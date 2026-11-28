@@ -1,9 +1,13 @@
 // useVault — the lock screen's doors: in which phase they are, and unlock / lock calls that play
 // the doors' animation around the real unlock and lock.
 //
-//   shut ──unlock──▶ checking ──right PIN──▶ turning ──▶ opening ──▶ open
-//     ▲                 └──wrong PIN──▶ shut                          │
-//     └────────── latching ◀── closing ◀────────────lock──────────────┘
+//   shut ──unlock──▶ checking ──right PIN──▶ opening ──▶ open
+//     ▲                 └──wrong PIN──▶ shut               │
+//     └────────── latching ◀── closing ◀───────lock────────┘
+//
+// While checking, the snowflake on the shield turns spoke by spoke like a vault dial; the doors
+// open once the PIN is right and the dial has made at least one step. The wheel turns back while
+// the doors finish closing, and the wallet locks when it has.
 //
 // The wallet opens as soon as the PIN is right (the dashboard mounts behind the closed doors); the
 // doors then take a moment to open. A lock closes the doors first and locks the wallet once they
@@ -12,23 +16,23 @@
 // immediate.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type VaultPhase = 'shut' | 'checking' | 'turning' | 'opening' | 'open' | 'closing' | 'latching';
+export type VaultPhase = 'shut' | 'checking' | 'opening' | 'open' | 'closing' | 'latching';
 
 /** Milliseconds for each animated step. */
 export interface VaultTimings {
-    /** the shortest "checking" the eye can follow, even when the PIN is checked faster */
+    /** one step of the dial: also the shortest "checking", even when the PIN is checked faster */
     checkMin: number;
-    /** the wheel turns home */
-    turn: number;
     /** the doors slide apart */
     open: number;
     /** the doors slide together */
     close: number;
-    /** the wheel turns back */
+    /** the wheel turns back, starting as the doors are about to meet */
     latch: number;
 }
 
-export const VAULT_TIMINGS: VaultTimings = { checkMin: 300, turn: 240, open: 420, close: 320, latch: 220 };
+export const VAULT_TIMINGS: VaultTimings = { checkMin: 300, open: 420, close: 320, latch: 220 };
+/** the part of the doors' closing after which the wheel starts turning back */
+const LATCH_AT = 0.75;
 let timings: VaultTimings = VAULT_TIMINGS;
 
 /** Tests only: how long each step takes (0 everywhere: no animation). */
@@ -94,11 +98,8 @@ export default function useVault<R>({ locked, unlock, lock }: {
         if (!ok) { setPhase('shut'); return false; }
         if (!motion) { setPhase('open'); return true; }
         after(Math.max(0, timings.checkMin - (Date.now() - started)), () => {
-            setPhase('turning');
-            after(timings.turn, () => {
-                setPhase('opening');
-                after(timings.open, () => setPhase('open'));
-            });
+            setPhase('opening');
+            after(timings.open, () => setPhase('open'));
         });
         return true;
     }, [setPhase]);
@@ -122,9 +123,9 @@ export default function useVault<R>({ locked, unlock, lock }: {
         if (!animate || p !== 'open' || !vaultMotion()) { clearTimers(); latest.current.lock(reason); return; }
         pending.current = { reason };
         setPhase('closing');
-        after(timings.close, () => {
+        after(timings.close * LATCH_AT, () => {
             setPhase('latching');
-            after(timings.latch, lockNow);
+            after(Math.max(timings.latch, timings.close * (1 - LATCH_AT)), lockNow);
         });
     }, [setPhase, lockNow]);
 
@@ -139,7 +140,7 @@ export default function useVault<R>({ locked, unlock, lock }: {
 
     /** A click or key while the doors open: show the dashboard at once. */
     const skip = useCallback(() => {
-        if (current.current === 'turning' || current.current === 'opening') { clearTimers(); setPhase('open'); }
+        if (current.current === 'opening') { clearTimers(); setPhase('open'); }
     }, [setPhase]);
 
     return { phase: shown, unlock: openDoors, lock: closeDoors, skip };

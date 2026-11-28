@@ -26,4 +26,4 @@ setKdfParamsForTests({ alg: 'argon2id', m: 64, t: 1, p: 1 });
 
 // The lock screen's doors open and close at once in tests (useVault.test covers the animation).
 import { setVaultTimingsForTests } from './core/components/vault/useVault';
-setVaultTimingsForTests({ checkMin: 0, turn: 0, open: 0, close: 0, latch: 0 });
+setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });

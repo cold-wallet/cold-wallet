@@ -195,6 +195,18 @@ async function argon2(pin: string, salt: Uint8Array, kdf: KdfParams): Promise<Ui
     return argon2OnMainThread(pin, salt, kdf);
 }
 
+/**
+ * Start the worker and get its code ready ahead of the first real use (e.g. while the PIN is typed),
+ * with a tiny derivation of a throwaway input, so the first check after a page load isn't slower than
+ * the rest. Does nothing without workers. Resolves whether the worker answered.
+ */
+export function warmUpKeyDerivation(): Promise<boolean> {
+    if (!getWorker()) return Promise.resolve(false);
+    // the input must not be empty: an empty one is refused before any of the code is loaded
+    return argon2('warm-up', new Uint8Array(16), { alg: 'argon2id', m: 8, t: 1, p: 1 })
+        .then((raw) => { raw.fill(0); return true; }, () => false); // a failed warm-up changes nothing
+}
+
 async function deriveKey(pin: string, salt: Uint8Array, kdf: KdfParams): Promise<CryptoKey> {
     const raw = await argon2(pin, salt, kdf);
     try {

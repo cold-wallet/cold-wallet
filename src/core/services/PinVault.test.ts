@@ -1,6 +1,7 @@
+import { argon2id } from 'hash-wasm';
 import {
   isNewerFormat, isWeakerThanCurrent, KeyDerivationTimeoutError, NewerFormatError, newPinKey, open, openWithKey, seal,
-  isSealed, setKdfParamsForTests, setWorkerFactoryForTests, WORKER_TIMEOUT_MS, WrongPinError,
+  isSealed, setKdfParamsForTests, setWorkerFactoryForTests, warmUpKeyDerivation, WORKER_TIMEOUT_MS, WrongPinError,
 } from './PinVault';
 
 const toB64 = (s: string) => btoa(s);
@@ -124,6 +125,21 @@ describe('PinVault worker', () => {
     // no worker is left, so the second attempt runs on the page and succeeds
     const key = await second;
     expect((await open(await seal({ a: 1 }, key), '2580')).data).toEqual({ a: 1 });
+  });
+
+  it('warms up with a job the worker can really run, and does nothing without workers', async () => {
+    setWorkerFactoryForTests(() => null);
+    expect(await warmUpKeyDerivation()).toBe(false);
+    // a stand-in worker that runs each job the way the real one does
+    const w = fakeWorker((self) => {
+      const [job] = (self.postMessage as ReturnType<typeof vi.fn>).mock.calls.at(-1) ?? [];
+      argon2id({ password: job.pin, salt: job.salt, parallelism: job.p, iterations: job.t, memorySize: job.m, hashLength: 32, outputType: 'binary' })
+        .then((raw) => self.onmessage?.({ data: { id: job.id, raw } } as MessageEvent),
+          (e) => self.onmessage?.({ data: { id: job.id, error: String(e) } } as MessageEvent));
+    });
+    setWorkerFactoryForTests(() => w);
+    expect(await warmUpKeyDerivation()).toBe(true);
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to the page when the worker cannot run', async () => {
