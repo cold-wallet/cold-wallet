@@ -264,16 +264,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         </div>
                     ))}
                     {groups.length === 0 && (
-                        <div className="emptylist">
+                        // an empty portfolio: the ways to start are in the overview, so this only says where
+                        // holdings will appear (and is left out where the overview sits right above it)
+                        <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-                            <div className="emptylist__t">{props.anyAssetExist ? `No holdings match “${q}”.` : 'No holdings yet'}</div>
-                            {!props.anyAssetExist && <div className="emptylist__s">Add your first asset or connect a source to get started.</div>}
-                            {!props.anyAssetExist && (
-                                <button className="addbtn" onClick={openAdd}>
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
-                                    Add asset
-                                </button>
-                            )}
+                            <div className="emptylist__t">{empty ? 'No holdings yet' : `No holdings match “${q}”.`}</div>
+                            {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
                         </div>
                     )}
                 </div>

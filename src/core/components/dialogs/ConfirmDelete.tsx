@@ -24,12 +24,8 @@ export default function ConfirmDelete({ props }: { props: Props }) {
     const userDataNew = { ...props.userData };
     userDataNew.assets = userDataNew.assets.filter((x) => x.id !== a.id);
     props.setUserData(userDataNew);
+    // deleting the last holding leaves the empty dashboard, which offers ways to add one
     props.stateReset();
-    const anyAssetExist = props.getAnyAssetExist(userDataNew, props.binanceUserData, props.okxUserData, props.monobankUserData, props.ccxtUserData);
-    if (!anyAssetExist) {
-      props.setCreatingNewAsset(true);
-      props.setShowCreateNewAssetWindow(true);
-    }
   }
 
   return (

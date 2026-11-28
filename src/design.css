@@ -88,6 +88,8 @@ body {
   /* compact overview: drop the legend (redundant with the list below) and the
      full-screen Expand breakdown (cramped on a phone; the list below covers detail) */
   .app:not(.m-classic) .legend--holdings { display: none; }
+  /* an empty portfolio: the overview's ways to start sit right above; no second empty state */
+  .app:not(.m-classic) .emptylist--start { display: none; }
   .app:not(.m-classic) .expandbtn { display: none; }
   .app:not(.m-classic) .chartwrap { grid-template-columns: 1fr; }
 
@@ -1066,5 +1068,8 @@ body {
 .startpanel { padding: 28px; }
 .startpanel__title { font-size: 18px; font-weight: 600; }
 .startpanel__sub { margin: 6px 0 20px; font-size: 13px; line-height: 1.55; color: var(--ink-2); max-width: 520px; }
-.startpanel__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-@media (max-width: 1100px) { .startpanel__grid { grid-template-columns: 1fr; } }
+/* three side by side when the panel has room for them, else stacked: never two and one left over */
+.startpanel { container-type: inline-size; }
+.startpanel__grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@container (min-width: 600px) { .startpanel__grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 560px) { .startpanel { padding: 20px; } }
