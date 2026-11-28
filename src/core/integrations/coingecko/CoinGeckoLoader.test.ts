@@ -113,28 +113,28 @@ describe('CoinGecko: requests stay within its rate limit', () => {
 });
 
 describe('CoinGecko: the saved coin directory', () => {
-  const saved = (withTokens: boolean) => {
+  const saved = (schema?: number) => {
     const storage = new InMemoryStorage();
     storage.setItem('coinGeckoCurrencies', JSON.stringify(directory));
     storage.setItem('coinGeckoCurrenciesFetchedAt', JSON.stringify(Date.now()));
-    if (withTokens) storage.setItem('coinGeckoTokens', JSON.stringify({}));
+    if (schema) storage.setItem('coinGeckoDirectorySchema', JSON.stringify(schema));
     const [repo, nullable] = StorageRepositoryFactory(storage);
     return { storage, factory: { createStorage: repo, createStorageNullable: nullable } as StorageFactory };
   };
-  const tokens = { 137: { WETH: ['0x00000000000000000000000000000000000000cc', 'polygon-pos-bridged-weth-polygon-pos'] } };
+  const tokens = { 137: { WETH: [['0x00000000000000000000000000000000000000cc', 'polygon-pos-bridged-weth-polygon-pos']] } };
 
-  it('is loaded again, within the week, when it was saved without the contracts of the coins it leaves out', async () => {
+  it('is loaded again, within the week, when an older version saved it', async () => {
     api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens }));
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
-    const { storage, factory } = saved(false);
+    const { storage, factory } = saved(1);
     const { result } = renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
     await waitFor(() => expect(result.current.coinGeckoTokens).toEqual(tokens));
     expect(JSON.parse(storage.getItem('coinGeckoTokens')!)).toEqual(tokens);
   });
 
-  it('is kept for the week when it has them', async () => {
+  it('is kept for the week once saved by this version, even where the browser could not keep the contracts', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
-    const { factory } = saved(true);
+    const { factory } = saved(2);
     renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
     await act(async () => { await Promise.resolve(); });
     expect(api.fetchCurrencies).not.toHaveBeenCalled();

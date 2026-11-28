@@ -16,7 +16,7 @@ import {chainIdToName, metaMaskChains} from "./MetaMaskChains";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
 import PLATFORM_CHAINID from "../coingecko/platforms";
-import {CoinGeckoTokenIndex, indexedToken, sameAsset} from "../coingecko/tokenIndex";
+import {CoinGeckoTokenIndex, indexedToken, isNativeCoin, sameAsset} from "../coingecko/tokenIndex";
 import coinGeckoApi from "../coingecko/apiClient";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
@@ -33,6 +33,10 @@ export function balanceRequestFor(
     if (b.token) {
         return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol};
     }
+    // the chain's own coin (it has no contract): never mistaken for a token that took its symbol
+    if (isNativeCoin(b.chainId, b.symbol)) {
+        return {address: b.address, chainId: b.chainId, symbol: b.symbol};
+    }
     const coin = coinGeckoCurrencies?.[b.symbol];
     if (coin?.platforms) {
         const entry = Object.entries(coin.platforms)
@@ -45,9 +49,6 @@ export function balanceRequestFor(
     const indexed = indexedToken(coinGeckoTokens, b.chainId, b.symbol);
     if (indexed) {
         return {address: b.address, token: indexed.token, chainId: b.chainId, symbol: b.symbol, coinId: indexed.coinId};
-    }
-    if (b.symbol === "ETH" && b.chainId === 1) {
-        return {address: b.address, chainId: 1, symbol: "ETH"};
     }
     return null;
 }
@@ -83,19 +84,42 @@ export function withoutUncheckable(
 }
 
 /** Requests re-checking the stored balances that have a saved contract but that a search over
- *  `searched` doesn't cover (the coin list stopped naming them): without these, such a balance
- *  would stay as it was found, counted in the totals even after it was sold. */
+ *  `searched` doesn't ask (the coin list stopped naming that contract): without these, such a
+ *  balance would stay as it was found, counted in the totals even after it was sold. */
 export function keptOutsideSearch(data: MetaMaskAccount, searched: BalanceRequest[]): BalanceRequest[] {
-    const id = (address: string, chainId: number, symbol: string) => `${address.toLowerCase()}|${chainId}|${symbol}`;
-    const covered = new Set(searched.map(r => id(r.address, r.chainId, r.symbol)));
+    const id = (address: string, chainId: number, token: string) => `${address.toLowerCase()}|${chainId}|${token.toLowerCase()}`;
+    const asked = new Set(searched.flatMap(r => r.token ? [id(r.address, r.chainId, r.token)] : []));
     const requests: BalanceRequest[] = [];
     Object.values(data).forEach(bySymbol => Object.values(bySymbol).forEach(byChain =>
         Object.values(byChain).forEach(b => {
-            if (b.token && !covered.has(id(b.address, b.chainId, b.symbol))) {
+            if (b.token && !asked.has(id(b.address, b.chainId, b.token))) {
                 requests.push({address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol});
             }
         })));
     return requests;
+}
+
+/** Is `r` an answer about the balance `stored`? A stored balance belongs to the contract it was found
+ *  with: an answer from another contract under the same symbol and chain (a bridged copy) leaves it. */
+const sameContract = (stored: AddressBalanceResult, r: { token?: string }) =>
+    !stored.token || !r.token || stored.token.toLowerCase() === r.token.toLowerCase();
+
+/** Store a non-zero balance, unless the row holds another contract's balance. */
+export function putBalance(acc: MetaMaskAccount, b: AddressBalanceResult): boolean {
+    const stored = acc[b.address]?.[b.symbol]?.[b.chainId];
+    if (stored && !sameContract(stored, b)) return false;
+    ((acc[b.address] ||= {})[b.symbol] ||= {})[b.chainId] = b;
+    return true;
+}
+
+/** Drop a balance confirmed empty, unless the row holds another contract's balance. */
+export function dropBalance(acc: MetaMaskAccount, b: { address: `0x${string}`; symbol: string; chainId: number; token?: string }): boolean {
+    const stored = acc[b.address]?.[b.symbol]?.[b.chainId];
+    if (!stored || !sameContract(stored, b)) return false;
+    delete acc[b.address][b.symbol][b.chainId];
+    if (!Object.keys(acc[b.address][b.symbol]).length) delete acc[b.address][b.symbol];
+    if (!Object.keys(acc[b.address]).length) delete acc[b.address];
+    return true;
 }
 
 export interface BalanceRequest {
@@ -258,9 +282,12 @@ export default function MetaMaskLoader(
         Object.entries(coinGeckoTokens || {}).forEach(([chain, bySymbol]) => {
             const chainId = Number(chain);
             if (!SCANNABLE_CHAIN_IDS.has(chainId)) return;
-            Object.entries(bySymbol).forEach(([symbol, [token, coinId]]) => tokenOptions.push({
-                address: address as `0x${string}`, token, chainId, symbol, coinId,
-            }));
+            Object.entries(bySymbol).forEach(([symbol, candidates]) => {
+                if (isNativeCoin(chainId, symbol) || !Array.isArray(candidates)) return; // (a directory saved by an older build)
+                candidates.forEach(([token, coinId]) => tokenOptions.push({
+                    address: address as `0x${string}`, token, chainId, symbol, coinId,
+                }));
+            });
         });
         return [optionEth, ...tokenOptions];
     }
@@ -280,10 +307,8 @@ export default function MetaMaskLoader(
         if (!pairs.length) return;
         const response = await coinGeckoApi.fetchUsdPricesById([...new Set(pairs.flatMap(p => [p.coinId, p.mainId]))]);
         if (!response.success) return; // asked again next time
-        pairs.forEach(p => {
-            const verdict = sameAsset(response.result, p.coinId, p.mainId);
-            if (verdict !== undefined) sameAssetVerdicts.current.set(p.coinId, verdict);
-        });
+        // no price for the directory's coin: the copy couldn't be valued under its symbol anyway
+        pairs.forEach(p => sameAssetVerdicts.current.set(p.coinId, sameAsset(response.result, p.coinId, p.mainId) ?? false));
     };
 
     const [batchSize, setBatchSize] = useState(BATCH_SIZE)
@@ -307,17 +332,6 @@ export default function MetaMaskLoader(
     const scanPauseUntil = useRef(0); // RPC backoff after a whole-batch failure
     const scanning = useRef(false);   // prevent overlapping ticks when a batch runs > REQUEST_DELAY_MS
 
-    const addBalance = (acc: MetaMaskAccount, b: AddressBalanceResult) => {
-        (acc[b.address] ||= {})[b.symbol] ||= {};
-        acc[b.address][b.symbol][b.chainId] = b;
-    };
-    const removeBalance = (acc: MetaMaskAccount, b: { address: `0x${string}`; symbol: string; chainId: number }): boolean => {
-        if (!acc[b.address]?.[b.symbol]?.[b.chainId]) return false;
-        delete acc[b.address][b.symbol][b.chainId];
-        if (!Object.keys(acc[b.address][b.symbol]).length) delete acc[b.address][b.symbol];
-        if (!Object.keys(acc[b.address]).length) delete acc[b.address];
-        return true;
-    };
 
     // a demo session gets one sample set of tokens when it opens (see BinanceLoader), not a new one
     // whenever the market list or the settings change
@@ -522,16 +536,20 @@ export default function MetaMaskLoader(
                     const next = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
                     results.forEach(r => {
                         if (!r) return;                              // errored → keep the row
-                        if (Number(r.value)) addBalance(next, r);    // non-zero → update
-                        else removeBalance(next, r);                 // confirmed zero → drop the row
+                        if (Number(r.value)) putBalance(next, r);    // non-zero → update
+                        else dropBalance(next, r);                   // confirmed zero → drop the row
                     });
                     latestData.current = next;
                     return next;
                 });
             }
-            results.forEach((r, i) => r
-                ? settle.ok(asked[i].key)
-                : settle.fail(asked[i].key, 'The network did not answer', 'retry'));
+            results.forEach((r, i) => {
+                const {key, request} = asked[i];
+                if (r) settle.ok(key);
+                else if (request.coinId && !sameAssetVerdicts.current.has(request.coinId)) {
+                    settle.fail(key, 'The price check for this token did not go through', 'retry');
+                } else settle.fail(key, 'The network did not answer', 'retry');
+            });
         });
     };
 
@@ -604,8 +622,8 @@ export default function MetaMaskLoader(
                 let changed = false;
                 results.forEach(r => {
                     if (!r) return;                                              // errored/skipped → keep
-                    if (Number(r.value)) { addBalance(next, r); changed = true; }     // non-zero → add/update
-                    else if (removeBalance(next, r)) changed = true;            // confirmed zero → drop
+                    if (Number(r.value)) { if (putBalance(next, r)) changed = true; }  // non-zero → add/update
+                    else if (dropBalance(next, r)) changed = true;              // confirmed zero → drop
                 });
                 // a whole pass for this wallet is done: drop balances it no longer covers and that
                 // can't be checked any other way (see withoutUncheckable)

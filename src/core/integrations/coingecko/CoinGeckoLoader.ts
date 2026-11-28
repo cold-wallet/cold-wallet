@@ -40,6 +40,9 @@ const SWEEP_BATCH = 500;
 const SWEEP_COOLDOWN_MS = 30 * 60_000; // pause between full sweeps
 const FAILURE_PAUSE_MS = COINGECKO_FAILURE_PAUSE_MS; // back off after any failure (rate limit etc.)
 const CURRENCIES_TTL_MS = 7 * 24 * 3_600_000;
+// What the saved directory holds; a directory saved by a version with another number is loaded again
+// (2: with the contracts of the coins it leaves out, see tokenIndex).
+const DIRECTORY_SCHEMA = 2;
 const FAILURES_BEFORE_GIVING_UP = 3;
 
 export default function CoinGeckoLoader(
@@ -60,6 +63,10 @@ export default function CoinGeckoLoader(
         coinGeckoTokens,
         setCoinGeckoTokens
     ] = storageFactory.createStorageNullable<CoinGeckoTokenIndex>("coinGeckoTokens");
+    const [
+        directorySchema,
+        setDirectorySchema
+    ] = storageFactory.createStorage<number>("coinGeckoDirectorySchema", () => 0);
 
     // the directory request failed (it isn't retried this session): no CoinGecko price is coming
     const [currenciesFailed, setCurrenciesFailed] = useState(false);
@@ -69,11 +76,12 @@ export default function CoinGeckoLoader(
         // `platforms` (added for the MetaMask token scan). Check platforms on USDT, not BTC —
         // Bitcoin has no EVM contract so its `platforms` is legitimately absent. A cached map
         // missing either marker is an older schema → refetch even within the weekly TTL. So is one
-        // saved without the contracts of the coins it leaves out (coinGeckoTokens).
+        // saved under another DIRECTORY_SCHEMA. (Not keyed on coinGeckoTokens being there: when the
+        // browser can't keep it, the directory isn't downloaded again on every load.)
         const corrected = coinGeckoCurrencies
             && coinGeckoCurrencies["BTC"]?.id === "bitcoin"
             && !!coinGeckoCurrencies["USDT"]?.platforms
-            && !!coinGeckoTokens;
+            && directorySchema === DIRECTORY_SCHEMA;
         // the 13k-coin directory rarely changes — refetch at most weekly
         if (corrected && Object.keys(coinGeckoCurrencies!).length
             && (Date.now() - coinGeckoCurrenciesFetchedAt) < CURRENCIES_TTL_MS) {
@@ -85,6 +93,7 @@ export default function CoinGeckoLoader(
                 if (response.success) {
                     setCoinGeckoCurrencies(response.result.currencies);
                     setCoinGeckoTokens(response.result.tokens);
+                    setDirectorySchema(DIRECTORY_SCHEMA);
                     setCoinGeckoCurrenciesFetchedAt(Date.now());
                     tracker.succeed(ticket, LIST_SCOPE);
                 } else {
