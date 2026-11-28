@@ -88,6 +88,8 @@ body {
   /* compact overview: drop the legend (redundant with the list below) and the
      full-screen Expand breakdown (cramped on a phone; the list below covers detail) */
   .app:not(.m-classic) .legend--holdings { display: none; }
+  /* an empty portfolio: the overview's ways to start sit right above; no second empty state */
+  .app:not(.m-classic) .emptylist--start { display: none; }
   .app:not(.m-classic) .expandbtn { display: none; }
   .app:not(.m-classic) .chartwrap { grid-template-columns: 1fr; }
 
@@ -219,7 +221,8 @@ body {
 .list { flex: 1; overflow-y: auto; padding: 4px 14px 20px; min-height: 0; }
 
 .emptylist { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 56px 28px; color: var(--ink-3); }
-.emptylist svg { width: 34px; height: 34px; color: var(--ink-3); opacity: .55; margin-bottom: 4px; }
+/* the shield only: not the icon on the button below it */
+.emptylist > svg { width: 34px; height: 34px; color: var(--ink-3); opacity: .55; margin-bottom: 4px; }
 .emptylist__t { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .emptylist__s { font-size: 12.5px; line-height: 1.5; max-width: 220px; }
 .emptylist .addbtn { margin-top: 12px; }
@@ -722,6 +725,30 @@ body {
 .optbtn.soon { cursor: not-allowed; opacity: .55; }
 .optbtn.soon:hover { background: var(--card); border-color: var(--line-2); }
 .optbtn.soon svg { color: var(--ink-3); }
+/* the same rounded chip as an integration's logo, so every card in Settings lines up */
+.optbtn__chip {
+  width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center;
+  background: var(--accent-dim); color: var(--accent);
+}
+.optbtn__chip svg { width: 18px; height: 18px; }
+.optbtn.soon .optbtn__chip { background: rgba(255,255,255,0.05); }
+
+/* "+ Add exchange integration…" and its search over the exchanges */
+.xpick__btn {
+  width: 100%; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px;
+  border-radius: var(--r-md); background: var(--card); border: 1px dashed var(--line-2);
+  color: var(--ink-2); font-family: var(--ui); font-size: 13.5px; cursor: pointer; transition: .15s;
+}
+.xpick__btn:hover { border-color: var(--accent-dim); color: var(--ink); }
+.xpick__btn svg { width: 15px; height: 15px; color: var(--accent); }
+.xpick { width: 100%; border: 1px solid var(--accent-dim); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.xpick__search { margin: 0; border-bottom: 1px solid var(--line); }
+.xpick__search input, .xpick__search input:focus { border: 0; border-radius: 0; background: transparent; }
+.xpick__list { list-style: none; margin: 0; padding: 4px; max-height: 232px; overflow-y: auto; }
+.xpick__opt { padding: 9px 12px; border-radius: var(--r-sm); font-size: 13.5px; color: var(--ink); cursor: pointer; }
+.xpick__opt.is-active { background: var(--card-hi); }
+.xpick__note { padding: 14px 12px; font-size: 13px; color: var(--ink-3); text-align: center; }
+.asset-hint { margin: -4px 0 10px; font-size: 12px; color: var(--ink-3); }
 .soontag { margin-left: auto; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 7px; align-self: center; }
 
 /* integration is clickable to configure */
@@ -1036,3 +1063,13 @@ body {
 .field small.hint { display: block; font-size: 11px; color: var(--ink-3); letter-spacing: 0; text-transform: none; margin-top: 6px; font-weight: 400; }
 .field small.hint--error { color: var(--danger); }
 .field small.hint--notice { color: var(--accent); }
+
+/* the overview of an empty portfolio */
+.startpanel { padding: 28px; }
+.startpanel__title { font-size: 18px; font-weight: 600; }
+.startpanel__sub { margin: 6px 0 20px; font-size: 13px; line-height: 1.55; color: var(--ink-2); max-width: 520px; }
+/* three side by side when the panel has room for them, else stacked: never two and one left over */
+.startpanel { container-type: inline-size; }
+.startpanel__grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@container (min-width: 600px) { .startpanel__grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 560px) { .startpanel { padding: 20px; } }

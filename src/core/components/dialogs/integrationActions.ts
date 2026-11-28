@@ -18,7 +18,8 @@ export function isConfigured(props: Props, key: string): boolean {
     case 'binance': return !!(s.binanceIntegrationApiKey && s.binanceIntegrationApiSecret);
     case 'okx': return !!(s.okxIntegrationApiKey && s.okxIntegrationApiSecret && s.okxIntegrationPassPhrase);
     case 'monobank': return !!s.monobankIntegrationToken;
-    case 'metamask': return true; // wallet connection, not inputs — always toggleable
+    // a wallet connection, not inputs: set up once a wallet has been connected
+    case 'metamask': return Object.keys(s.metaMask?.accounts || {}).length > 0;
     default: { const c = s.integrations && s.integrations[key]; return !!(c && c.apiKey && c.apiSecret); }
   }
 }

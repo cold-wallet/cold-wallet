@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import { sealUserDataHolder } from '../services/UserDataService';
@@ -8,6 +8,7 @@ import UserData, { UserSettings } from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import { dataImporter } from './settings/ImportData';
+import ccxtConnector from '../integrations/ccxt/ccxtConnector';
 import ApiResponse from '../domain/ApiResponse';
 import { setVaultTimingsForTests, VAULT_TIMINGS } from './vault/useVault';
 
@@ -28,7 +29,7 @@ vi.mock('../integrations/binance/BinanceLoader', () => ({
 // ccxt exchanges: records which exchange each sync asks for (no network)
 const { ccxtLoad } = vi.hoisted(() => ({ ccxtLoad: vi.fn() }));
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
-  default: { loadUserData: ccxtLoad, getExchanges: () => [], getExchangesAsync: async () => [] },
+  default: { loadUserData: ccxtLoad, getExchanges: () => [], getExchangesAsync: vi.fn(async () => [] as string[]) },
 }));
 
 // The wallet lives in memory; `saveElsewhere()` replaces it the way another tab would.
@@ -148,6 +149,89 @@ describe('forgot PIN: the start screen over the locked wallet', () => {
     await screen.findByTitle('Settings');
     fireEvent.click(screen.getByTitle('Lock'));
     await enterPin('9999');
+  });
+});
+
+describe('the "Add asset" window of an empty portfolio', () => {
+  it('opens once after a new wallet is created, and Cancel closes it', async () => {
+    await showLocked();
+    fireEvent.click(await screen.findByText('Forgot PIN?'));
+    fireEvent.click(screen.getByText('Go to start screen'));
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(screen.getByText('Create new wallet'));
+    for (let i = 0; i < 2; i++) {
+      for (const d of '9999') fireEvent.click(screen.getByRole('button', { name: d }));
+      fireEvent.click(screen.getByTitle('Confirm'));
+    }
+    await screen.findByRole('heading', { name: 'Add asset' });
+    fireEvent.click(screen.getByText('Cancel'));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Add asset' })).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('heading', { name: 'Add asset' })).toBeNull(); // and stays closed
+    expect(screen.getByText('No holdings yet')).toBeTruthy();
+  });
+
+  it('does not open by itself when an empty wallet is unlocked', async () => {
+    await start();
+    expect(screen.queryByRole('heading', { name: 'Add asset' })).toBeNull();
+  });
+
+  it('shows ways to start instead of empty charts', async () => {
+    await start();
+    expect(screen.getByText('Start your portfolio')).toBeTruthy();
+    expect(screen.queryByText('Allocation')).toBeNull();
+    expect(screen.queryByText('By source')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull(); // nothing to refresh
+    expect(screen.queryByPlaceholderText('Search assets or sources')).toBeNull();
+    fireEvent.click(screen.getByText('Import a backup'));
+    await screen.findByPlaceholderText(/Paste your backup token/);
+  });
+});
+
+describe('Settings: adding an exchange', () => {
+  it('searches the exchanges and opens the one picked', async () => {
+    vi.mocked(ccxtConnector.getExchangesAsync).mockResolvedValueOnce(['kraken', 'bybit', 'bitget']);
+    await start();
+    fireEvent.click(screen.getByTitle('Settings'));
+    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    const search = await screen.findByRole('combobox', { name: 'Search exchanges' });
+    await screen.findByRole('option', { name: 'Kraken' });
+    fireEvent.change(search, { target: { value: 'b' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Bybit', 'Bitget']);
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    // the settings of the exchange picked (the second match) are open
+    await waitFor(() => expect(document.querySelector('.cfg-title')?.textContent).toContain('Bitget'));
+  });
+
+  it('shows the list once it loads after a failed try', async () => {
+    vi.mocked(ccxtConnector.getExchangesAsync)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(['kraken']);
+    await start();
+    fireEvent.click(screen.getByTitle('Settings'));
+    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    await screen.findByText(/Couldn.t load the list of exchanges/);
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search exchanges' }), { key: 'Escape' });
+    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    await screen.findByRole('option', { name: 'Kraken' });
+  });
+});
+
+describe('deleting the last holding', () => {
+  it('leaves the empty dashboard without opening "Add asset"', async () => {
+    await start();
+    fireEvent.click(screen.getByText('Add an asset'));
+    fireEvent.click(await screen.findByText('BTC'));
+    fireEvent.change(await screen.findByPlaceholderText('0.00 BTC'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add asset' }));
+    fireEvent.click(await screen.findByTitle('Delete'));
+    await screen.findByText('Delete asset?');
+    fireEvent.click(within(document.querySelector('.dialog.confirm') as HTMLElement).getByRole('button', { name: 'Delete' }));
+    await screen.findByText('Start your portfolio');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('heading', { name: 'Add asset' })).toBeNull();
   });
 });
 

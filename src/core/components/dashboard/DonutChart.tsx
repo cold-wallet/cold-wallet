@@ -19,7 +19,10 @@ interface DonutChartProps {
   hidden: boolean;
 }
 
-export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, setHot, count, hidden }: DonutChartProps) {
+export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSegs: allLeaf, total, hot, setHot, count, hidden }: DonutChartProps) {
+  // segments worth nothing take no room and count for no ring
+  const some = (segs: ArcSeg[]) => segs.filter((s) => s.a1 - s.a0 > 0.01);
+  const typeSegs = some(allType), curSegs = some(allCur), leafSegs = some(allLeaf);
   const C = 50;
   const sep = 1.0;
   const span = (s: number, e: number) => (e - s >= 359.9 ? s + 359.9 : e);

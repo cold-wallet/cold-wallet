@@ -16,6 +16,7 @@ import HoldingRow from "../dashboard/HoldingRow";
 import PendingValue from "../dashboard/PendingValue";
 import RefreshButton from "../dashboard/RefreshButton";
 import { assetView, headerView, sourceView } from "../../refresh/describe";
+import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { NumericFormat } from "react-number-format";
 import { fmtUSD, splitCents, maskUSD, AMOUNT_MASK, amountDisplay } from "../../ui/format";
@@ -61,6 +62,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
+    // Nothing held yet: the overview offers ways to start instead of charts of nothing. A source
+    // that is switched on may still be syncing, so the header keeps its refresh button then.
+    const empty = !props.anyAssetExist;
+    const anySourceOn = props.binanceSettingsEnabled || props.okxSettingsEnabled || props.monobankSettingsEnabled
+        || props.metaMaskSettingsEnabled || props.enabledCcxtIntegrations.size > 0;
     const loadingCount = valued.filter((h) => h.pending).length;
     const noPriceCount = valued.filter((h) => !h.priced && !h.pending).length;
     const notCounted = loadingCount + noPriceCount;
@@ -91,6 +97,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     function openSettings() {
         props.stateReset();
         props.setShowConfigsWindow(true);
+    }
+    function openImport() {
+        openSettings();
+        props.setImportOrExportSettingRequested('import');
     }
     function editAsset(asset: AssetDTO) {
         props.stateReset();
@@ -146,13 +156,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 </svg>
                             </button>
                         )}
-                        <RefreshButton
-                            className="iconbtn refresh"
-                            label="Refresh all"
-                            store={props.refresh.store}
-                            view={headerView}
-                            onClick={props.refresh.refreshAll}
-                        />
+                        {/* nothing to refresh until something is held or a source is on */}
+                        {(!empty || anySourceOn) && (
+                            <RefreshButton
+                                className="iconbtn refresh"
+                                label="Refresh all"
+                                store={props.refresh.store}
+                                view={headerView}
+                                onClick={props.refresh.refreshAll}
+                            />
+                        )}
                         {!props.isDemoMode && props.userDataHolder.pinCodeEncrypted && (
                             <button className="iconbtn" title="Lock" onClick={props.lockWallet}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -198,7 +211,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     )}
                 </div>
 
-                <div className="searchrow">
+                {!empty && <div className="searchrow">
                     <div className="search">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
                         <input placeholder="Search assets or sources" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -207,7 +220,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
                         Add
                     </button>
-                </div>
+                </div>}
 
                 <div className="list">
                     {groups.map((g) => (
@@ -252,16 +265,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         </div>
                     ))}
                     {groups.length === 0 && (
-                        <div className="emptylist">
+                        // an empty portfolio: the ways to start are in the overview, so this only says where
+                        // holdings will appear (and is left out where the overview sits right above it)
+                        <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-                            <div className="emptylist__t">{props.anyAssetExist ? `No holdings match “${q}”.` : 'No holdings yet'}</div>
-                            {!props.anyAssetExist && <div className="emptylist__s">Add your first asset or connect a source to get started.</div>}
-                            {!props.anyAssetExist && (
-                                <button className="addbtn" onClick={openAdd}>
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
-                                    Add asset
-                                </button>
-                            )}
+                            <div className="emptylist__t">
+                                {empty ? 'No holdings yet' : q ? `No holdings match “${q}”.` : 'Only balances under $0.01'}
+                            </div>
+                            {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
+                            {/* holdings exist, but all of them are hidden as MetaMask dust */}
+                            {!empty && !q && <div className="emptylist__s">To see them, turn off “Hide small balances” in the MetaMask settings.</div>}
                         </div>
                     )}
                 </div>
@@ -271,10 +284,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             <main className="main">
                 <div className="main__head">
                     <div className="main__title">
-                        Overview <span>· {valued.length} holding{valued.length === 1 ? '' : 's'} across {sourceCount} source{sourceCount === 1 ? '' : 's'}</span>
+                        Overview {!empty && <span>· {valued.length} holding{valued.length === 1 ? '' : 's'} across {sourceCount} source{sourceCount === 1 ? '' : 's'}</span>}
                     </div>
                 </div>
 
+                {empty ? (
+                    <StartPanel sourcesOn={anySourceOn} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                ) : (<>
                 <div className="cards">
                     {classes.map((c) => {
                         const inClass = valued.filter((h) => h.kind === c.key);
@@ -379,7 +395,46 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         ))}
                     </div>
                 </div>
+                </>)}
             </main>
+        </div>
+    );
+}
+
+/** The overview of an empty portfolio: the ways to add what you hold, as on the start screen. */
+function StartPanel({ sourcesOn, store, onAdd, onConnect, onImport }: {
+    /** a source is switched on */
+    sourcesOn: boolean;
+    /** what is loading right now: a switched-on source may still be bringing its balances */
+    store: RefreshStore;
+    onAdd: () => void;
+    onConnect: () => void;
+    onImport: () => void;
+}) {
+    const loading = headerView(useRefreshStatus(store), Date.now()).spinning;
+    const [title, sub] = !sourcesOn
+        ? ['Start your portfolio', 'Add what you hold: by hand, from an exchange or wallet, or from a backup.']
+        : loading
+            ? ['Syncing your sources…', 'Balances from your connected sources are on their way. You can also add what you hold another way.']
+            : ['No balances yet', 'Your connected sources report no balances. Add what you hold another way, or check them in Settings.'];
+    return (
+        <div className="panel-lg startpanel">
+            <div className="startpanel__title">{title}</div>
+            <p className="startpanel__sub">{sub}</p>
+            <div className="startpanel__grid">
+                <button className="optbtn" onClick={onAdd}>
+                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg></span>
+                    <span>Add an asset<small>Enter an amount by hand</small></span>
+                </button>
+                <button className="optbtn" onClick={onConnect}>
+                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg></span>
+                    <span>Connect a source<small>Binance, OKX, MetaMask and more</small></span>
+                </button>
+                <button className="optbtn" onClick={onImport}>
+                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg></span>
+                    <span>Import a backup<small>Paste a backup token</small></span>
+                </button>
+            </div>
         </div>
     );
 }

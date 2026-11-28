@@ -50,13 +50,6 @@ export default interface Props {
     /** replace the stored wallet with a validated backup (`pin`: the one it was opened with) */
     importWallet: (imported: ImportedWallet, pin?: string) => Promise<void>,
     isDemoMode: boolean,
-    getAnyAssetExist: (
-        userData: UserData,
-        binanceUserData: AccountInfo | null,
-        okxUserData: OkxAccount | null,
-        monobankUserData: MonobankUserData | null,
-        ccxtAccountData: CcxtAccountsData,
-    ) => boolean,
 
     newAssetAmount: string | null,
     setNewAssetAmount: Dispatch<SetStateAction<string | null>>,
