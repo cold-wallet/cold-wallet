@@ -163,13 +163,13 @@ const OkxLoader = (
         });
     };
 
-    // polling every minute; parts that loaded meanwhile (a manual refresh) wait for the next tick
     // a demo session gets one sample portfolio when it opens (see BinanceLoader)
     useEffect(() => {
         if (isDemoMode) store(new OkxAccount(createDemoOkxAssets()));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isDemoMode]);
 
+    // polling every minute; parts that loaded meanwhile (a manual refresh) wait for the next tick
     let loadOkxUserData = () => {
         if (isDemoMode) return;
         const now = Date.now();

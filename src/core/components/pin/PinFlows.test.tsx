@@ -252,7 +252,7 @@ describe('start screen over a locked wallet', () => {
     const { onBack } = startOver();
     const note = screen.getByRole('note').textContent;
     expect(note).toMatch(/permanently deletes it from\s+this device/);
-    expect(note).toMatch(/only be restored from its backup token/);
+    expect(note).toMatch(/only be restored from its backup token, with the PIN of that token/);
     fireEvent.click(screen.getByText('Back to unlock'));
     expect(onBack).toHaveBeenCalled();
   });

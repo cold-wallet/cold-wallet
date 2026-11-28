@@ -1,0 +1,85 @@
+import React, { useState } from 'react';
+import { render, waitFor } from '@testing-library/react';
+import ColdWallet from './ColdWallet';
+import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
+import StorageRepositoryFactory from '../../web/storage/StorageRepositoryFactory';
+import InMemoryStorage from '../../web/storage/InMemoryStorage';
+import { initUserDataHolder } from '../services/UserDataService';
+import UserData from '../domain/UserData';
+import UserDataHolder from '../domain/UserDataHolder';
+import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
+import type StorageFactory from '../domain/StorageFactory';
+
+// setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
+vi.unmock('./ColdWallet');
+
+// Binance records whether each render asked it for a demo; the other loaders run for real.
+const { binanceDemo } = vi.hoisted(() => ({ binanceDemo: vi.fn() }));
+vi.mock('../integrations/binance/BinanceLoader', () => ({
+  default: (demo: boolean) => {
+    binanceDemo(demo);
+    return {
+      binancePrices: null, binancePricesLoaded: true,
+      binanceCurrencies: null, binanceCurrenciesLoaded: true,
+      binanceUserData: null, setBinanceUserData: () => undefined,
+      loadBinanceUserData: () => undefined,
+    };
+  },
+}));
+vi.mock('../integrations/ccxt/ccxtConnector', () => ({
+  default: { loadUserData: vi.fn(), getExchanges: () => [], getExchangesAsync: async () => [] },
+}));
+
+/** the device's wallet store, starting with nothing saved: the empty default holder (demo-flagged) */
+function noWallet(): UserDataStorageFactory {
+  function useHolder() {
+    const [value, setValue] = useState<UserDataHolder>(() => initUserDataHolder(new UserData(), true));
+    return [value, setValue] as ReturnType<UserDataStorageFactory['createStorage']>;
+  }
+  return { createStorage: useHolder } as UserDataStorageFactory;
+}
+function integrationStore(): { storage: InMemoryStorage, factory: StorageFactory } {
+  const storage = new InMemoryStorage();
+  const [repo, nullable] = StorageRepositoryFactory(storage);
+  return { storage, factory: { createStorage: repo, createStorageNullable: nullable } };
+}
+
+beforeEach(() => {
+  binanceDemo.mockReset();
+  // market data loaders have nothing to reach in tests; the dashboard measures its text
+  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+  vi.stubGlobal('ResizeObserver', class { observe() { /* nothing to measure */ } unobserve() { /* nothing */ } disconnect() { /* nothing */ } });
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'info').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('the demo flag of a device without a wallet', () => {
+  it('generates and stores no sample balances for the start screen', async () => {
+    const { storage, factory } = integrationStore();
+    render(<ColdWallet properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: factory,
+    }} />);
+    await waitFor(() => expect(binanceDemo).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(binanceDemo.mock.calls.every(([demo]) => demo === false)).toBe(true);
+    expect(storage.getItem('okxUserData')).toBeNull();
+    expect(storage.getItem('monobankUserData')).toBeNull();
+  });
+
+  it('an opened demo gets its sample portfolio', async () => {
+    const { storage, factory } = integrationStore();
+    render(<ColdWallet startInDemoMode properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: factory,
+    }} />);
+    await waitFor(() => expect(binanceDemo).toHaveBeenLastCalledWith(true));
+    await waitFor(() => expect(storage.getItem('okxUserData')).not.toBeNull());
+    expect(storage.getItem('monobankUserData')).not.toBeNull();
+  });
+});

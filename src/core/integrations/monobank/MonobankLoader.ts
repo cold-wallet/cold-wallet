@@ -125,13 +125,13 @@ const MonobankLoader = (
         });
     };
 
-    // polling every 5 minutes, never sooner than a minute after the previous request
     // a demo session gets one sample portfolio when it opens (see BinanceLoader)
     useEffect(() => {
         if (isDemoMode) setMonobankUserData(demoData());
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isDemoMode]);
 
+    // polling every 5 minutes, never sooner than a minute after the previous request
     const loadMonobankUserData = () => {
         if (isDemoMode) return;
         const s = stateOf(tracker.current(), MONOBANK);

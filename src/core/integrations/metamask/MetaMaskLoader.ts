@@ -73,6 +73,22 @@ export function withoutUncheckable(
     return next;
 }
 
+/** Requests re-checking the stored balances that have a saved contract but that a search over
+ *  `searched` doesn't cover (the coin list stopped naming them): without these, such a balance
+ *  would stay as it was found, counted in the totals even after it was sold. */
+export function keptOutsideSearch(data: MetaMaskAccount, searched: BalanceRequest[]): BalanceRequest[] {
+    const id = (address: string, chainId: number, symbol: string) => `${address.toLowerCase()}|${chainId}|${symbol}`;
+    const covered = new Set(searched.map(r => id(r.address, r.chainId, r.symbol)));
+    const requests: BalanceRequest[] = [];
+    Object.values(data).forEach(bySymbol => Object.values(bySymbol).forEach(byChain =>
+        Object.values(byChain).forEach(b => {
+            if (b.token && !covered.has(id(b.address, b.chainId, b.symbol))) {
+                requests.push({address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol});
+            }
+        })));
+    return requests;
+}
+
 export interface BalanceRequest {
     token?: `0x${string}` // undefined → native balance
     chainId: number
@@ -523,21 +539,29 @@ export default function MetaMaskLoader(
         scanning.current = true;
         try {
             const slice = options.slice(index, index + (batchSize === 2 ? 1 : batchSize));
-            const results = await fetchAllBalances(slice);
-            const merged = {...metaMaskUserData};
-            let changed = false;
-            results.forEach(r => {
-                if (!r) return;                                              // errored/skipped → keep
-                if (Number(r.value)) { addBalance(merged, r); changed = true; }   // non-zero → add/update
-                else if (removeBalance(merged, r)) changed = true;          // confirmed zero → drop
-            });
             const nextIndex = index + slice.length;
             const complete = nextIndex >= options.length;
-            // a whole pass for this wallet is done: drop balances it no longer covers and that can't
-            // be checked any other way (see withoutUncheckable)
-            const cleaned = complete ? withoutUncheckable(merged, options, coinGeckoCurrencies) : null;
-            if (cleaned) setMetaMaskUserData(cleaned);
-            else if (changed) setMetaMaskUserData(merged);
+            // The last batch of a pass also re-checks balances kept by their saved contract that the
+            // search no longer covers, so they don't freeze (see keptOutsideSearch).
+            const extra = complete ? keptOutsideSearch(latestData.current, options) : [];
+            const results = await fetchAllBalances([...slice, ...extra]);
+            // Applied to the latest balances, not a copy from when this batch started: a token
+            // refreshed by hand meanwhile keeps its new amount.
+            setMetaMaskUserData(prev => {
+                const next = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
+                let changed = false;
+                results.forEach(r => {
+                    if (!r) return;                                              // errored/skipped → keep
+                    if (Number(r.value)) { addBalance(next, r); changed = true; }     // non-zero → add/update
+                    else if (removeBalance(next, r)) changed = true;            // confirmed zero → drop
+                });
+                // a whole pass for this wallet is done: drop balances it no longer covers and that
+                // can't be checked any other way (see withoutUncheckable)
+                const cleaned = complete ? withoutUncheckable(next, options, coinGeckoCurrencies) : null;
+                const out = cleaned || (changed ? next : prev);
+                latestData.current = out;
+                return out;
+            });
 
             const stamp = Date.now();
             if (complete) {
