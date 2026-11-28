@@ -3,7 +3,7 @@
 // can be created or one imported from a token. The locked wallet stays until one of those finishes.
 import React, { useEffect, useRef, useState } from "react";
 import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from "../../pin/PinDialog";
-import { NewerFormatError, warmUpKeyDerivation } from "../../../services/PinVault";
+import { NewerFormatError } from "../../../services/PinVault";
 import type { LockReason } from "../../../services/UserDataService";
 import { AUTO_LOCK_AFTER } from "../../../utils/useIdleLock";
 import VaultEmblem from "../../vault/VaultEmblem";
@@ -39,8 +39,6 @@ export default function PinCodeOnLogin(
     const [wrongCount, setWrongCount] = useState(0);
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-    // the first check after a page load shouldn't wait for the browser to get ready
-    useEffect(() => { warmUpKeyDerivation(); }, []);
 
     async function acceptPinCode() {
         if (checking || !entry) return;

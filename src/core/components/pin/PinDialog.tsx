@@ -3,6 +3,7 @@
 // explanation, a status line, the keypad, and an optional footer (warning, "forgot PIN" link).
 import React, { useEffect, useRef, type ReactNode } from 'react';
 import PinPad from './PinPad';
+import { warmUpKeyDerivation } from '../../services/PinVault';
 
 interface PinDialogProps {
   title: string;
@@ -32,6 +33,9 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
   // (e.g. the import token textarea).
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.focus(); }, []);
+  // every PIN screen ends in a PIN check: get it ready while the PIN is typed, so the first check
+  // after a page load isn't slower than the rest
+  useEffect(() => { void warmUpKeyDerivation(); }, []);
   // A wrong PIN shakes the dialog: the class is put back each time so the animation runs again.
   // Only a change after opening counts (reopening after "Forgot PIN?" keeps the old count).
   const shown = useRef(shake);

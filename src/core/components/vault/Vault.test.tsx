@@ -28,6 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   delete (SVGElement.prototype as unknown as { animate?: unknown }).animate;
   setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });
 });
@@ -96,6 +97,5 @@ describe('Vault wheel', () => {
     v.to('checking');
     v.to('opening');
     expect(calls).toHaveLength(0);
-    vi.unstubAllGlobals();
   });
 });

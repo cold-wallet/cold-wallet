@@ -918,17 +918,19 @@ body {
   box-shadow: inset 1px 0 0 var(--line-2);
 }
 /* Each door's inner edge casts a shadow into the gap between them, the same on both sides. It is
-   only there while the gap is wide: shut doors would cast it onto each other. */
+   only there while the gap is wider than the shadow (narrower on phones): doors near each other
+   would cast it onto each other, the right one over the left. */
 .vault__door::after {
-  content: ''; position: absolute; top: 0; bottom: 0; width: 48px; opacity: 0; pointer-events: none;
+  content: ''; position: absolute; top: 0; bottom: 0; width: clamp(16px, 5vw, 48px); opacity: 0; pointer-events: none;
 }
 .vault__door--l::after { left: 100%; background: linear-gradient(90deg, rgba(0,0,0,.5), transparent); }
 .vault__door--r::after { right: 100%; background: linear-gradient(270deg, rgba(0,0,0,.5), transparent); }
 .vault[data-phase="opening"] .vault__door::after { animation: vault-edge-open var(--vault-open) linear forwards; }
 .vault[data-phase="closing"] .vault__door::after,
 .vault[data-phase="latching"] .vault__door::after { animation: vault-edge-close var(--vault-close) linear both; }
-@keyframes vault-edge-open { 0%, 30% { opacity: 0; } 55%, 100% { opacity: 1; } }
-@keyframes vault-edge-close { 0%, 45% { opacity: 1; } 75%, 100% { opacity: 0; } }
+/* fades out again before the doors leave the screen, so nothing lingers at its edges */
+@keyframes vault-edge-open { 0%, 35% { opacity: 0; } 60%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes vault-edge-close { 0%, 35% { opacity: 1; } 62%, 100% { opacity: 0; } }
 /* each door carries half of the shield: the halves meet on the seam */
 .vault__emblem { position: absolute; top: 50%; width: var(--emblem); height: auto; margin-top: calc(var(--emblem) * -0.594); }
 .vault__door--l .vault__emblem { right: calc(var(--emblem) / -2); }
@@ -961,6 +963,13 @@ body {
 @keyframes vault-close-l { from { transform: translateX(-101%); } }
 @keyframes vault-close-r { from { transform: translateX(101%); } }
 @media (max-width: 520px) { .vault { --emblem: 108px; } }
+/* short screens (a small phone with the browser's bars showing): the PIN card fits without scrolling */
+@media (max-height: 700px) {
+  .pin-dialog .pin-dots { margin: 18px 0 20px; }
+  .pin-dialog .keypad { gap: 10px; margin-bottom: 12px; }
+  .pin-dialog .key { height: 54px; }
+  .pin-dialog__title { gap: 10px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .vault__door, .vault__door::after { animation: none !important; }
   .vault__card { transition: none; }
