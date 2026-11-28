@@ -250,7 +250,6 @@ export default function ColdWallet(
         }
     }, [allAssets, neededPriceSymbols]);
 
-    const getAnyAssetExist = anyHoldingExists;
     const anyAssetExist = useMemo(
         () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData),
         [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData]
@@ -260,7 +259,8 @@ export default function ColdWallet(
     // always works.
     const [showCreateNewAssetWindow, setShowCreateNewAssetWindow] = useState(false);
     const [creatingNewAsset, setCreatingNewAsset] = useState(false);
-    const addAssetAfterCreate = useRef(false);
+    // the id of a wallet just created, whose first opening shows "Add asset"
+    const addAssetAfterCreate = useRef<string | null>(null);
 
     const [selectedPageNumber, setSelectedPageNumber] = useState(0);
     const [firstPageChartView, setFirstPageChartView] = useState('pie');
@@ -292,11 +292,11 @@ export default function ColdWallet(
     async function createWallet(pin: string) {
         const newUserData = new UserData(uuidGenerator.generateUUID());
         // set before the wallet opens: the render that opens it picks this up
-        addAssetAfterCreate.current = true;
+        addAssetAfterCreate.current = newUserData.id;
         try {
             await createStoredWallet(newUserData, pin);
         } catch (e) {
-            addAssetAfterCreate.current = false;
+            addAssetAfterCreate.current = null;
             throw e;
         }
         dropIntegrationBalances();
@@ -395,10 +395,12 @@ export default function ColdWallet(
 
     // Placed after the reset above, which a wallet replacing a locked one also triggers.
     useEffect(() => {
-        if (!addAssetAfterCreate.current || !loggedIn || shouldEnterPinCode) return;
-        addAssetAfterCreate.current = false;
-        setCreatingNewAsset(true);
-    }, [loggedIn, shouldEnterPinCode]);
+        const created = addAssetAfterCreate.current;
+        if (!created || !loggedIn || shouldEnterPinCode) return;
+        // whichever wallet opens next ends the wait: only the one just created gets the window
+        addAssetAfterCreate.current = null;
+        if (userData.id === created) setCreatingNewAsset(true);
+    }, [loggedIn, shouldEnterPinCode, userData.id]);
 
     const currencyService = useMemo(() => new CurrencyService(
         binanceCurrencies || {},
@@ -515,7 +517,6 @@ export default function ColdWallet(
         showConfigsWindow, setShowConfigsWindow,
         integrationWindowNameSelected, setIntegrationWindowNameSelected,
         termsAndPolicyAgreed, setTermsAndPolicyAgreed,
-        getAnyAssetExist,
 
         enabledCcxtIntegrations, setEnabledCcxtIntegrations,
         loadingUserDataFromResource, setLoadingUserDataFromResource,

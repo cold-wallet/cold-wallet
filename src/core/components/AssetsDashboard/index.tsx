@@ -16,6 +16,7 @@ import HoldingRow from "../dashboard/HoldingRow";
 import PendingValue from "../dashboard/PendingValue";
 import RefreshButton from "../dashboard/RefreshButton";
 import { assetView, headerView, sourceView } from "../../refresh/describe";
+import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { NumericFormat } from "react-number-format";
 import { fmtUSD, splitCents, maskUSD, AMOUNT_MASK, amountDisplay } from "../../ui/format";
@@ -268,8 +269,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         // holdings will appear (and is left out where the overview sits right above it)
                         <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-                            <div className="emptylist__t">{empty ? 'No holdings yet' : `No holdings match “${q}”.`}</div>
+                            <div className="emptylist__t">
+                                {empty ? 'No holdings yet' : q ? `No holdings match “${q}”.` : 'Only balances under $0.01'}
+                            </div>
                             {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
+                            {/* holdings exist, but all of them are hidden as MetaMask dust */}
+                            {!empty && !q && <div className="emptylist__s">To see them, turn off “Hide small balances” in the MetaMask settings.</div>}
                         </div>
                     )}
                 </div>
@@ -284,7 +289,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </div>
 
                 {empty ? (
-                    <StartPanel syncing={anySourceOn} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
                 ) : (<>
                 <div className="cards">
                     {classes.map((c) => {
@@ -397,21 +402,25 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 }
 
 /** The overview of an empty portfolio: the ways to add what you hold, as on the start screen. */
-function StartPanel({ syncing, onAdd, onConnect, onImport }: {
-    /** a source is switched on: its balances may still be on their way */
-    syncing: boolean;
+function StartPanel({ sourcesOn, store, onAdd, onConnect, onImport }: {
+    /** a source is switched on */
+    sourcesOn: boolean;
+    /** what is loading right now: a switched-on source may still be bringing its balances */
+    store: RefreshStore;
     onAdd: () => void;
     onConnect: () => void;
     onImport: () => void;
 }) {
+    const loading = headerView(useRefreshStatus(store), Date.now()).spinning;
+    const [title, sub] = !sourcesOn
+        ? ['Start your portfolio', 'Add what you hold: by hand, from an exchange or wallet, or from a backup.']
+        : loading
+            ? ['Syncing your sources…', 'Balances from your connected sources are on their way. You can also add what you hold another way.']
+            : ['No balances yet', 'Your connected sources report no balances. Add what you hold another way, or check them in Settings.'];
     return (
         <div className="panel-lg startpanel">
-            <div className="startpanel__title">{syncing ? 'Nothing here yet' : 'Start your portfolio'}</div>
-            <p className="startpanel__sub">
-                {syncing
-                    ? 'Your connected sources have no balances yet, or are still syncing. You can also add what you hold another way.'
-                    : 'Add what you hold: by hand, from an exchange or wallet, or from a backup.'}
-            </p>
+            <div className="startpanel__title">{title}</div>
+            <p className="startpanel__sub">{sub}</p>
             <div className="startpanel__grid">
                 <button className="optbtn" onClick={onAdd}>
                     <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg></span>

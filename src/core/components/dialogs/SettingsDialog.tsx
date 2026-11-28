@@ -269,7 +269,7 @@ function DefaultView({ props }: { props: Props }) {
         )}
         <button className="optbtn" style={{ marginBottom: 10 }} onClick={() => props.setPinCodeSettingsRequested(true)}>
           <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></span>
-          <span>{hasPin ? 'Change PIN' : 'Add PIN'}<small>{hasPin ? 'Pick a new 4–8 digit code' : 'Lock the app with a 4–8 digit code'}</small></span>
+          <span>{hasPin ? 'Change PIN' : 'Set a PIN'}<small>{hasPin ? 'Pick a new 4–8 digit code' : 'Lock the app with a 4–8 digit code'}</small></span>
         </button>
         <div className="duo">
           <button className="optbtn soon" disabled>
@@ -309,6 +309,7 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
     setActive(0);
     if (requested.current) return;
     requested.current = true;
+    setFailed(false); // a new try after a failed one
     ccxtConnector.getExchangesAsync()
       .then((all) => setExchanges(all))
       .catch(() => { setFailed(true); requested.current = false; });
@@ -326,7 +327,7 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
     props.setIntegrationWindowNameSelected(exchange);
   }
 
-  useEffect(() => { setActive(0); }, [query]);
+  useEffect(() => { setActive(0); }, [query, exchanges]);
   // keep the highlighted exchange in view while moving with the arrow keys
   useEffect(() => {
     const el = list.current?.children[active] as HTMLElement | undefined;
@@ -334,7 +335,7 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
   }, [active]);
 
   function onKey(e: React.KeyboardEvent) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(i + 1, matches.length - 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.max(0, Math.min(i + 1, matches.length - 1))); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); if (matches[active]) choose(matches[active]); }
     else if (e.key === 'Escape') { e.stopPropagation(); hide(); }
@@ -364,7 +365,10 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
           : matches.map((e, i) => (
             <li key={e} id={`xpick-${e}`} role="option" aria-selected={i === active}
                 className={'xpick__opt' + (i === active ? ' is-active' : '')}
-                onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setActive(i)} onClick={() => choose(e)}>
+                // picked on press, not on click: the search field keeps its focus, so on a phone the list
+                // can't close (on blur) before the tap lands
+                onMouseDown={(ev) => { ev.preventDefault(); if (ev.button === 0) choose(e); }}
+                onMouseEnter={() => setActive(i)}>
               {titleCase(e)}
             </li>
           ))}
@@ -436,7 +440,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   }
 
   const partner = PARTNERS.find((p) => p.key === name);
-  const title = partner ? partner.name : name;
+  const title = partner ? partner.name : titleCase(name); // as in the list and the exchange search
   const tint = partner ? partner.tint : '#9aa7b8';
   const mark = partner ? partner.mark : (name[0] || 'C').toUpperCase();
   const mmAddr = s.metaMask && s.metaMask.accounts ? Object.keys(s.metaMask.accounts)[0] : null;

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import { sealUserDataHolder } from '../services/UserDataService';
@@ -201,6 +201,37 @@ describe('Settings: adding an exchange', () => {
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(screen.queryByRole('listbox')).toBeNull();
+    // the settings of the exchange picked (the second match) are open
+    await waitFor(() => expect(document.querySelector('.cfg-title')?.textContent).toContain('Bitget'));
+  });
+
+  it('shows the list once it loads after a failed try', async () => {
+    vi.mocked(ccxtConnector.getExchangesAsync)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(['kraken']);
+    await start();
+    fireEvent.click(screen.getByTitle('Settings'));
+    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    await screen.findByText(/Couldn.t load the list of exchanges/);
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search exchanges' }), { key: 'Escape' });
+    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    await screen.findByRole('option', { name: 'Kraken' });
+  });
+});
+
+describe('deleting the last holding', () => {
+  it('leaves the empty dashboard without opening "Add asset"', async () => {
+    await start();
+    fireEvent.click(screen.getByText('Add an asset'));
+    fireEvent.click(await screen.findByText('BTC'));
+    fireEvent.change(await screen.findByPlaceholderText('0.00 BTC'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add asset' }));
+    fireEvent.click(await screen.findByTitle('Delete'));
+    await screen.findByText('Delete asset?');
+    fireEvent.click(within(document.querySelector('.dialog.confirm') as HTMLElement).getByRole('button', { name: 'Delete' }));
+    await screen.findByText('Start your portfolio');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('heading', { name: 'Add asset' })).toBeNull();
   });
 });
 
