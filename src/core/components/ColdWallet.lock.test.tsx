@@ -175,6 +175,17 @@ describe('the "Add asset" window of an empty portfolio', () => {
     await start();
     expect(screen.queryByRole('heading', { name: 'Add asset' })).toBeNull();
   });
+
+  it('shows ways to start instead of empty charts', async () => {
+    await start();
+    expect(screen.getByText('Start your portfolio')).toBeTruthy();
+    expect(screen.queryByText('Allocation')).toBeNull();
+    expect(screen.queryByText('By source')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull(); // nothing to refresh
+    expect(screen.queryByPlaceholderText('Search assets or sources')).toBeNull();
+    fireEvent.click(screen.getByText('Import a backup'));
+    await screen.findByPlaceholderText(/Paste your backup token/);
+  });
 });
 
 describe('Settings: adding an exchange', () => {

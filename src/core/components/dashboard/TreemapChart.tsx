@@ -18,14 +18,16 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot }: Treemap
   const H = 500;
   const pc = (v: number, t: number) => (v / t) * 100 + '%';
 
+  // a class or holding worth nothing gets no tile: a zero-size one would still draw its label, on top
+  // of the others in a corner
   const groups = squarify(
-    classes.map((c) => ({ key: c.key, label: c.label, value: c.usd, pct: c.pct })),
+    classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, label: c.label, value: c.usd, pct: c.pct })),
     0, 0, W, H,
   ) as GroupCell[];
 
   const cells: LeafCell[] = [];
   groups.forEach((g) => {
-    const items = leafSegs.filter((l) => l.kind === g.key).map((l) => ({ ...l, value: l.usd }));
+    const items = leafSegs.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
     (squarify(items, g.x, g.y, g.w, g.h) as LeafCell[]).forEach((s) => cells.push(s));
   });
 

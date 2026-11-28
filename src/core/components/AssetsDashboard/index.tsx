@@ -61,6 +61,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
+    // Nothing held yet: the overview offers ways to start instead of charts of nothing. A source
+    // that is switched on may still be syncing, so the header keeps its refresh button then.
+    const empty = !props.anyAssetExist;
+    const anySourceOn = props.binanceSettingsEnabled || props.okxSettingsEnabled || props.monobankSettingsEnabled
+        || props.metaMaskSettingsEnabled || props.enabledCcxtIntegrations.size > 0;
     const loadingCount = valued.filter((h) => h.pending).length;
     const noPriceCount = valued.filter((h) => !h.priced && !h.pending).length;
     const notCounted = loadingCount + noPriceCount;
@@ -91,6 +96,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     function openSettings() {
         props.stateReset();
         props.setShowConfigsWindow(true);
+    }
+    function openImport() {
+        openSettings();
+        props.setImportOrExportSettingRequested('import');
     }
     function editAsset(asset: AssetDTO) {
         props.stateReset();
@@ -146,13 +155,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 </svg>
                             </button>
                         )}
-                        <RefreshButton
-                            className="iconbtn refresh"
-                            label="Refresh all"
-                            store={props.refresh.store}
-                            view={headerView}
-                            onClick={props.refresh.refreshAll}
-                        />
+                        {/* nothing to refresh until something is held or a source is on */}
+                        {(!empty || anySourceOn) && (
+                            <RefreshButton
+                                className="iconbtn refresh"
+                                label="Refresh all"
+                                store={props.refresh.store}
+                                view={headerView}
+                                onClick={props.refresh.refreshAll}
+                            />
+                        )}
                         {!props.isDemoMode && props.userDataHolder.pinCodeEncrypted && (
                             <button className="iconbtn" title="Lock" onClick={props.lockWallet}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -198,7 +210,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     )}
                 </div>
 
-                <div className="searchrow">
+                {!empty && <div className="searchrow">
                     <div className="search">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
                         <input placeholder="Search assets or sources" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -207,7 +219,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
                         Add
                     </button>
-                </div>
+                </div>}
 
                 <div className="list">
                     {groups.map((g) => (
@@ -271,10 +283,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             <main className="main">
                 <div className="main__head">
                     <div className="main__title">
-                        Overview <span>· {valued.length} holding{valued.length === 1 ? '' : 's'} across {sourceCount} source{sourceCount === 1 ? '' : 's'}</span>
+                        Overview {!empty && <span>· {valued.length} holding{valued.length === 1 ? '' : 's'} across {sourceCount} source{sourceCount === 1 ? '' : 's'}</span>}
                     </div>
                 </div>
 
+                {empty ? (
+                    <StartPanel syncing={anySourceOn} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                ) : (<>
                 <div className="cards">
                     {classes.map((c) => {
                         const inClass = valued.filter((h) => h.kind === c.key);
@@ -379,7 +394,42 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         ))}
                     </div>
                 </div>
+                </>)}
             </main>
+        </div>
+    );
+}
+
+/** The overview of an empty portfolio: the ways to add what you hold, as on the start screen. */
+function StartPanel({ syncing, onAdd, onConnect, onImport }: {
+    /** a source is switched on: its balances may still be on their way */
+    syncing: boolean;
+    onAdd: () => void;
+    onConnect: () => void;
+    onImport: () => void;
+}) {
+    return (
+        <div className="panel-lg startpanel">
+            <div className="startpanel__title">{syncing ? 'Nothing here yet' : 'Start your portfolio'}</div>
+            <p className="startpanel__sub">
+                {syncing
+                    ? 'Your connected sources have no balances yet, or are still syncing. You can also add what you hold another way.'
+                    : 'Add what you hold: by hand, from an exchange or wallet, or from a backup.'}
+            </p>
+            <div className="startpanel__grid">
+                <button className="optbtn" onClick={onAdd}>
+                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg></span>
+                    <span>Add an asset<small>Enter an amount by hand</small></span>
+                </button>
+                <button className="optbtn" onClick={onConnect}>
+                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg></span>
+                    <span>Connect a source<small>Binance, OKX, MetaMask and more</small></span>
+                </button>
+                <button className="optbtn" onClick={onImport}>
+                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg></span>
+                    <span>Import a backup<small>Paste a backup token</small></span>
+                </button>
+            </div>
         </div>
     );
 }
