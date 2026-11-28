@@ -20,9 +20,9 @@ vi.mock('./binanceApiClient', async (importOriginal) => {
 type OnSection = (section: BinanceSection, info: AccountInfo, error?: unknown) => void;
 const coin = (id: string, currency: string) => new AssetDTO(id, currency, '1', currency, 8, AssetType.crypto, true);
 /** a device no other test wrote to, optionally with balances saved on an earlier visit */
-const device = (saved?: AccountInfo): StorageFactory => {
+const device = (saved?: AccountInfo, withMarketList = true): StorageFactory => {
   const storage = new InMemoryStorage();
-  storage.setItem('binanceCurrencies', JSON.stringify({ BTC: { symbol: 'BTC', precision: 8 } }));
+  if (withMarketList) storage.setItem('binanceCurrencies', JSON.stringify({ BTC: { symbol: 'BTC', precision: 8 } }));
   if (saved) storage.setItem('binanceUserData', JSON.stringify(saved));
   const [repo, nullable] = StorageRepositoryFactory(storage);
   return { createStorage: repo, createStorageNullable: nullable };
@@ -129,3 +129,47 @@ describe('Binance refresh, section by section', () => {
     }
   });
 });
+
+describe('Binance in the demo', () => {
+  it('one sample portfolio per demo session: polls, refreshes and the market list arriving keep it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      // a first visit: the market list isn't saved yet and arrives while the demo is open
+      const storage = device(undefined, false);
+      let marketList: (r: unknown) => void = () => undefined;
+      api.fetchBinanceCurrencies.mockReturnValue(new Promise((r) => { marketList = r; }));
+      const { result, rerender } = renderHook(({ demo }) => {
+        const tracker = useRefreshTracker();
+        return { tracker, ...BinanceLoader(demo, false, storage, storage, false, null, null, tracker) };
+      }, { initialProps: { demo: true } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      const first = result.current.binanceUserData?.account?.balances?.map((a) => a.id);
+      expect(first?.length).toBeGreaterThan(0);
+
+      await act(async () => { marketList(ApiResponse.success(200, { BTC: { symbol: 'BTC', precision: 8 } })); });
+      expect(result.current.binanceCurrencies).not.toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });           // polls
+      await act(async () => {
+        const refreshing = result.current.refreshBinance();
+        await vi.advanceTimersByTimeAsync(1_000);
+        await refreshing;
+      });
+      rerender({ demo: true });
+      expect(result.current.binanceUserData?.account?.balances?.map((a) => a.id)).toEqual(first);
+      expect(api.getUserInfoAsync).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('nothing demo is generated outside a demo session', async () => {
+    const storage = device();
+    const { result } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...BinanceLoader(false, false, storage, storage, false, null, null, tracker) };
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.binanceUserData).toBeNull();
+  });
+});
+
