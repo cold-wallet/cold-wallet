@@ -3,6 +3,13 @@ import axios, {AxiosResponse} from "axios";
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import PLATFORM_CHAINID from "./platforms";
+import {buildTokenIndex, CoinGeckoTokenIndex} from "./tokenIndex";
+
+/** The coin directory (one coin per symbol) and the contracts of the coins it leaves out. */
+export interface CoinGeckoDirectory {
+    currencies: { [symbol: string]: CoinGeckoCurrencyResponse };
+    tokens: CoinGeckoTokenIndex;
+}
 
 const name = "coingecko"
 const apiBaseUrl = "https://api.coingecko.com"
@@ -80,7 +87,7 @@ const apiClient = {
             )
         }
     },
-    async fetchCurrencies(): Promise<ApiResponse<{ [index: string]: CoinGeckoCurrencyResponse } | any>> {
+    async fetchCurrencies(): Promise<ApiResponse<CoinGeckoDirectory | any>> {
         try {
             // include_platform gives per-chain contract addresses, used to drive the MetaMask
             // token scan (covers tokens the small Uniswap list omits, e.g. XAUT/Tether Gold).
@@ -118,7 +125,8 @@ const apiClient = {
                 Object.entries(CANONICAL_IDS).forEach(([symbol, id]) => {
                     if (byId[id]) currencies[symbol] = trim(byId[id]);
                 });
-                return ApiResponse.success(200, currencies,)
+                const directory: CoinGeckoDirectory = {currencies, tokens: buildTokenIndex(list, currencies)};
+                return ApiResponse.success(200, directory)
             } else {
                 return ApiResponse.fail(
                     0,
@@ -131,6 +139,23 @@ const apiClient = {
                 error?.response?.status,
                 error.message || error.response?.data?.errorDescription,
             )
+        }
+    },
+    /** USD prices by coin id; a coin without one is left out of the answer. */
+    async fetchUsdPricesById(ids: string[]): Promise<ApiResponse<{ [id: string]: number } | any>> {
+        try {
+            const response: AxiosResponse<{ [id: string]: { usd?: number } }> = await axios.get(
+                apiBaseUrl + apiPrefix + "/simple/price",
+                {params: {ids: ids.join(","), vs_currencies: "usd", precision: "full"}},
+            );
+            const prices: { [id: string]: number } = {};
+            Object.entries(response.data || {}).forEach(([id, p]) => {
+                if (typeof p?.usd === "number" && p.usd > 0) prices[id] = p.usd;
+            });
+            return ApiResponse.success(200, prices);
+        } catch (error: any) {
+            console.warn(`Error fetching prices from ${name}:`, error.message || error);
+            return ApiResponse.fail(error?.response?.status, error.message);
         }
     },
     async fetchSubCurrencies(): Promise<ApiResponse<string[] | any>> {

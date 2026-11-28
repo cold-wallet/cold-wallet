@@ -30,7 +30,7 @@ describe('CoinGecko: is a price still on the way?', () => {
   });
 
   it('yes for a listed coin until CoinGecko answers, no for a coin it does not list', async () => {
-    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, directory));
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
     let answer: (r: unknown) => void = () => {};
     api.fetchPrices.mockReturnValue(new Promise((r) => { answer = r; }));
     const { result } = renderHook(() => CoinGeckoLoader(inMemoryStorageFactory, ['ODD', 'NOPE'], useRefreshTracker()));
@@ -58,7 +58,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, directory));
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
   });
   afterEach(() => vi.useRealTimers());
 
@@ -109,5 +109,34 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     await flush(18_000);                                 // pause over → retried within a couple of seconds
     expect(api.fetchPrices).toHaveBeenCalledTimes(2);
     expect(activeUnder(result.current.tracker.current(), 'prices/coingecko')).toBe(false);
+  });
+});
+
+describe('CoinGecko: the saved coin directory', () => {
+  const saved = (withTokens: boolean) => {
+    const storage = new InMemoryStorage();
+    storage.setItem('coinGeckoCurrencies', JSON.stringify(directory));
+    storage.setItem('coinGeckoCurrenciesFetchedAt', JSON.stringify(Date.now()));
+    if (withTokens) storage.setItem('coinGeckoTokens', JSON.stringify({}));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    return { storage, factory: { createStorage: repo, createStorageNullable: nullable } as StorageFactory };
+  };
+  const tokens = { 137: { WETH: ['0x00000000000000000000000000000000000000cc', 'polygon-pos-bridged-weth-polygon-pos'] } };
+
+  it('is loaded again, within the week, when it was saved without the contracts of the coins it leaves out', async () => {
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens }));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
+    const { storage, factory } = saved(false);
+    const { result } = renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
+    await waitFor(() => expect(result.current.coinGeckoTokens).toEqual(tokens));
+    expect(JSON.parse(storage.getItem('coinGeckoTokens')!)).toEqual(tokens);
+  });
+
+  it('is kept for the week when it has them', async () => {
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
+    const { factory } = saved(true);
+    renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
+    await act(async () => { await Promise.resolve(); });
+    expect(api.fetchCurrencies).not.toHaveBeenCalled();
   });
 });
