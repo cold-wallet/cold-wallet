@@ -933,15 +933,15 @@ body {
 }
 .vault__card > .dialog { box-shadow: 0 30px 80px -20px #000, 0 0 0 1px rgba(255,255,255,0.02); }
 .vault[data-phase="checking"] .vault__card,
-.vault[data-phase="turning"] .vault__card,
 .vault[data-phase="opening"] .vault__card { opacity: 0; transform: scale(.97); pointer-events: none; }
 
 .vault[data-phase="checking"] .vault__emblem,
-.vault[data-phase="turning"] .vault__emblem { filter: drop-shadow(0 0 26px color-mix(in oklab, var(--accent) 40%, transparent)); }
+.vault[data-phase="opening"] .vault__emblem { filter: drop-shadow(0 0 26px color-mix(in oklab, var(--accent) 40%, transparent)); }
 .vault[data-phase="opening"] .vault__door--l { animation: vault-open-l var(--vault-open) cubic-bezier(.7,0,.2,1) forwards; }
 .vault[data-phase="opening"] .vault__door--r { animation: vault-open-r var(--vault-open) cubic-bezier(.7,0,.2,1) forwards; }
-.vault[data-phase="closing"] .vault__door--l { animation: vault-close-l var(--vault-close) cubic-bezier(.5,0,.25,1) both; }
-.vault[data-phase="closing"] .vault__door--r { animation: vault-close-r var(--vault-close) cubic-bezier(.5,0,.25,1) both; }
+/* the same animation through "latching", so the doors finish closing while the wheel turns back */
+.vault[data-phase="closing"] .vault__door--l, .vault[data-phase="latching"] .vault__door--l { animation: vault-close-l var(--vault-close) cubic-bezier(.5,0,.25,1) both; }
+.vault[data-phase="closing"] .vault__door--r, .vault[data-phase="latching"] .vault__door--r { animation: vault-close-r var(--vault-close) cubic-bezier(.5,0,.25,1) both; }
 .vault[data-phase="opening"] .vault__door, .vault[data-phase="closing"] .vault__door { box-shadow: 0 0 60px rgba(0,0,0,.6); }
 @keyframes vault-open-l { to { transform: translateX(-101%); } }
 @keyframes vault-open-r { to { transform: translateX(101%); } }

@@ -1,13 +1,19 @@
 // Vault — the full-screen lock: two doors that meet in the middle, with the Cold Wallet shield split
 // across the seam, and the PIN card on top. While the PIN is checked the card steps aside and the
-// snowflake on the shield turns like a vault wheel; a right PIN turns it home and the doors slide
-// apart over the dashboard. Locking plays the same in reverse. Only transform and opacity animate.
+// snowflake on the shield turns spoke by spoke like a vault dial; on a right PIN it settles on a
+// spoke as the doors slide apart over the dashboard. Locking plays the same in reverse. Only
+// transform and opacity animate.
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import VaultEmblem from './VaultEmblem';
 import { vaultMotion, vaultTimings, type VaultPhase } from './useVault';
 
-/** one full turn of the wheel while the PIN is checked */
-const SPIN_MS = 1200;
+/** the dial rests this long on each spoke between steps */
+const STEP_REST_MS = 90;
+/** a dial caught mid-step settles on the next spoke this fast as the doors start to move (the doors
+ *  start slowly, so this is over before they have moved much) */
+const SETTLE_MS = 160;
+const EASE_STEP = 'cubic-bezier(.45,0,.25,1)';
+const EASE_CLICK = 'cubic-bezier(.2,.9,.3,1.15)';
 /** a check taking longer than this says so in words under the shield */
 const SLOW_CHECK_MS = 1500;
 
@@ -31,8 +37,9 @@ export default function Vault({ phase, onSkip, children }: {
     // every animation started on the wheels, so they can be stopped without getAnimations()
     const running = useRef<Animation[]>([]);
 
-    // The wheel: spins while checking, turns home on a right PIN, turns back when the doors lock.
-    // Nothing turns with reduced motion.
+    // The wheel: steps spoke by spoke while checking, settles on a spoke as the doors open, turns
+    // back as they lock. The snowflake looks the same every 60°, so a step that repeats from 0° to
+    // 60° reads as an endless turn. Nothing turns with reduced motion.
     useEffect(() => {
         const els = wheels.map((w) => w.current).filter((el): el is SVGGElement => !!el && typeof el.animate === 'function');
         const stop = () => { running.current.forEach((a) => a.cancel()); running.current = []; };
@@ -44,18 +51,23 @@ export default function Vault({ phase, onSkip, children }: {
         const t = vaultTimings();
         if (phase === 'checking') {
             stop();
-            play([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
-                { duration: SPIN_MS, iterations: Infinity, easing: 'linear' });
-        } else if (phase === 'turning') {
-            const from = angleOf(els[0]);
+            const step = t.checkMin + STEP_REST_MS;
+            play([
+                { transform: 'rotate(0deg)', easing: EASE_STEP },
+                { transform: 'rotate(60deg)', offset: t.checkMin / step },
+                { transform: 'rotate(60deg)' },
+            ], { duration: step, iterations: Infinity });
+        } else if (phase === 'opening') {
+            const from = angleOf(els[0]) % 60;
             stop();
-            const to = (Math.floor(from / 60) + 1) * 60; // on to the next spoke
-            play([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }],
-                { duration: t.turn, easing: 'cubic-bezier(.2,.9,.3,1.15)', fill: 'forwards' });
+            if (from > 0.5 && from < 59.5) {
+                play([{ transform: `rotate(${from}deg)` }, { transform: 'rotate(60deg)' }],
+                    { duration: SETTLE_MS, easing: EASE_CLICK, fill: 'forwards' });
+            }
         } else if (phase === 'latching') {
             stop();
             play([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-60deg)' }],
-                { duration: t.latch, easing: 'cubic-bezier(.2,.9,.3,1.15)', fill: 'forwards' });
+                { duration: t.latch, easing: EASE_CLICK, fill: 'forwards' });
         }
     }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -68,7 +80,7 @@ export default function Vault({ phase, onSkip, children }: {
         return () => window.clearTimeout(timer);
     }, [phase]);
 
-    const skippable = phase === 'turning' || phase === 'opening';
+    const skippable = phase === 'opening';
     useEffect(() => {
         if (!skippable) return;
         const onKey = () => onSkip();
@@ -91,7 +103,7 @@ export default function Vault({ phase, onSkip, children }: {
             {children && <div className="vault__card">{children}</div>}
             <p className="sr-only" role="status">
                 {/* "Unlocking…" is announced by the PIN card itself */}
-                {phase === 'turning' || phase === 'opening' ? 'Unlocked' : ''}
+                {phase === 'opening' ? 'Unlocked' : ''}
             </p>
         </div>
     );

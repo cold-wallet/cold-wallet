@@ -27,17 +27,17 @@ describe('useVault', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
-    setVaultTimingsForTests({ checkMin: 0, turn: 0, open: 0, close: 0, latch: 0 });
+    setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });
   });
 
-  it('opens the doors step by step after a right PIN, the wallet opening first', async () => {
+  it('opens the doors once the dial has made a step after a right PIN, the wallet opening first', async () => {
     const { hook, phase } = setup(true);
     expect(phase()).toBe('shut');
     await act(async () => { await hook.result.current.unlock('2580'); });
-    expect(phase()).toBe('checking'); // held for the shortest visible check
-    act(() => { vi.advanceTimersByTime(T.checkMin); });
-    expect(phase()).toBe('turning');
-    act(() => { vi.advanceTimersByTime(T.turn); });
+    expect(phase()).toBe('checking'); // held for one step of the dial
+    act(() => { vi.advanceTimersByTime(T.checkMin - 1); });
+    expect(phase()).toBe('checking');
+    act(() => { vi.advanceTimersByTime(1); });
     expect(phase()).toBe('opening');
     act(() => { vi.advanceTimersByTime(T.open); });
     expect(phase()).toBe('open');
@@ -65,8 +65,9 @@ describe('useVault', () => {
     act(() => hook.result.current.lock('manual'));
     expect(phase()).toBe('closing');
     expect(lock).not.toHaveBeenCalled(); // still open under the closing doors
-    act(() => { vi.advanceTimersByTime(T.close); });
+    act(() => { vi.advanceTimersByTime(T.close * 0.75); }); // the wheel turns back as the doors meet
     expect(phase()).toBe('latching');
+    expect(lock).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(T.latch); });
     expect(lock).toHaveBeenCalledWith('manual');
     expect(phase()).toBe('shut');
@@ -126,7 +127,7 @@ describe('useVault', () => {
   it('shuts when the wallet is locked elsewhere while the doors open', async () => {
     const { hook, phase } = setup(true);
     await act(async () => { await hook.result.current.unlock('2580'); });
-    act(() => { vi.advanceTimersByTime(T.checkMin + T.turn); });
+    act(() => { vi.advanceTimersByTime(T.checkMin); });
     expect(phase()).toBe('opening');
     hook.rerender({ locked: true });
     expect(phase()).toBe('shut');

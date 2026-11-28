@@ -108,7 +108,7 @@ describe('locking the open wallet', () => {
       expect(screen.queryByText('Enter PIN')).toBeNull(); // still open under the closing doors
       await screen.findByText('Enter PIN');
     } finally {
-      setVaultTimingsForTests({ checkMin: 0, turn: 0, open: 0, close: 0, latch: 0 });
+      setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });
     }
   });
 
