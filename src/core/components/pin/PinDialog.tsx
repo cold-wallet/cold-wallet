@@ -65,7 +65,8 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
           <b>{title}</b>
         </div>
         {intro && <p className="pin-dialog__intro">{intro}</p>}
-        {status && <p className={'pin-dialog__status' + (statusError ? ' is-error' : '')} role="status">{status}</p>}
+        {/* always there and a line high, so a message coming or going doesn't move the keypad */}
+        <p className={'pin-dialog__status' + (statusError ? ' is-error' : '')} role="status">{status}</p>
         <PinPad pinCode={pin} setPinCode={setPin} acceptPinCode={onAccept} disabled={busy} />
         {footer}
       </div>

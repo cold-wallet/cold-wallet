@@ -884,6 +884,9 @@ body {
   40%, 60% { transform: translateX(7px); }
 }
 @keyframes pin-dot-wrong { 0%, 40% { border-color: var(--danger); } }
+.pin-dialog__status { min-height: 1.55em; }
+.pin-dialog__status:not(:empty) { animation: pin-status-in .15s ease; }
+@keyframes pin-status-in { from { opacity: 0; } }
 .pin-dialog__status.is-error { color: var(--danger); }
 .pin-dialog__warn {
   display: flex; gap: 9px; align-items: flex-start; margin: 4px 0 0; padding: 11px 13px;
