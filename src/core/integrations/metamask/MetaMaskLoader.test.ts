@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import MetaMaskLoader, { balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './MetaMaskLoader';
+import MetaMaskLoader, { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './MetaMaskLoader';
 import { stateOf } from '../../refresh/refreshState';
 import { metaMaskScope } from '../../refresh/scopeKeys';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
@@ -102,6 +102,24 @@ describe('cleaning up after a complete token search', () => {
   });
 });
 
+describe('applying a batch of answers', () => {
+  const COPY_B = '0x00000000000000000000000000000000000000ee' as const;
+  it.each([
+    [balance('WETH', 137, '0.3', COPY_B), balance('WETH', 137, '0', OLD_WETH)],
+    [balance('WETH', 137, '0', OLD_WETH), balance('WETH', 137, '0.3', COPY_B)],
+  ])('moves a row to the copy the wallet now holds when the old copy answers zero (%#)', (...answers) => {
+    const acc = account(balance('WETH', 137, '0.3', OLD_WETH));
+    expect(applyBalances(acc, answers)).toBe(true);
+    expect(acc[WALLET].WETH[137].token).toBe(COPY_B);
+  });
+
+  it('keeps a row whose own contract did not answer', () => {
+    const acc = account(balance('WETH', 137, '0.3', OLD_WETH));
+    expect(applyBalances(acc, [null, balance('WETH', 137, '0.5', '0x00000000000000000000000000000000000000ee')])).toBe(false);
+    expect(acc[WALLET].WETH[137].formatted).toBe('0.3');
+  });
+});
+
 describe('re-checking what the search no longer covers', () => {
   it('asks again for balances kept by their saved contract, not for ones it covers or can only look up', () => {
     const data = account(balance('ETH', 1, '1.5'), balance('POL', 137, '95.78', POL_CONTRACT), balance('WETH', 137, '0.01', OLD_WETH), balance('MATIC', 137, '95.8'));
@@ -183,11 +201,13 @@ describe('a stored balance of a coin the list leaves out', () => {
       .toMatchObject({ kind: 'retry', message: 'The price check for this token did not go through' });
   });
 
-  it('is settled, not retried, when the familiar coin has no price to compare with', async () => {
+  it('stays as it was, settled and not retried, when the familiar coin has no price to compare with', async () => {
     prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.success(200, { 'polygon-pos-bridged-weth-polygon-pos': 2996 }));
     const { result } = open();
-    await act(async () => { await result.current.refreshMetaMaskAsset(result.current.metaMaskAssets[0].id); });
-    await waitFor(() => expect(result.current.metaMaskAssets).toEqual([]));   // can't be valued as WETH: not counted
+    const id = result.current.metaMaskAssets[0].id;
+    await act(async () => { await result.current.refreshMetaMaskAsset(id); });
+    expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.005']);
+    expect(stateOf(result.current.tracker.current(), metaMaskScope(id)).error?.kind).toBe('unavailable');
     expect(prices.fetchUsdPricesById).toHaveBeenCalledTimes(1);
   });
 });
@@ -213,7 +233,7 @@ describe('the token search', () => {
     delete (window as unknown as { ethereum?: unknown }).ethereum;
   });
 
-  function searching(saved: MetaMaskAccount, tokens: CoinGeckoTokenIndex) {
+  function searching(saved: MetaMaskAccount, tokens: CoinGeckoTokenIndex | null) {
     const storage = new InMemoryStorage();
     storage.setItem('metamaskUserData', JSON.stringify(saved));
     const [repo, nullable] = StorageRepositoryFactory(storage);
@@ -236,6 +256,12 @@ describe('the token search', () => {
     expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5', 'WETH 0.01']);
     const asked = chain.readContracts.mock.calls.flatMap(([, { contracts }]) => contracts.map((c: { address: string }) => c.address));
     expect(asked).not.toContain(ETH_NAMESAKE);
+  });
+
+  it('keeps a balance saved without its contract while the left-out coins are not loaded', async () => {
+    const { result, done } = searching(account(balance('WETH', 137, '0.01')), null);
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    expect(amounts(result.current.metaMaskAssets)).toContain('WETH 0.01');
   });
 
   it('leaves a balance found with another contract alone when the copy under its symbol answers zero', async () => {

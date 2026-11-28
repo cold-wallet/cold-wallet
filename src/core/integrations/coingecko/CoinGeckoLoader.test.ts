@@ -132,6 +132,17 @@ describe('CoinGecko: the saved coin directory', () => {
     expect(JSON.parse(storage.getItem('coinGeckoTokens')!)).toEqual(tokens);
   });
 
+  it('does not hand out contracts an older version saved in another shape, even when the new list does not come', async () => {
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
+    const { storage, factory } = saved(1);
+    storage.setItem('coinGeckoTokens', JSON.stringify({ 137: { WETH: ['0x00000000000000000000000000000000000000cc', 'polygon-pos-bridged-weth-polygon-pos'] } }));
+    const { result } = renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
+    await waitFor(() => expect(api.fetchCurrencies).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.coinGeckoTokens).toBeNull();
+  });
+
   it('is kept for the week once saved by this version, even where the browser could not keep the contracts', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
     const { factory } = saved(2);

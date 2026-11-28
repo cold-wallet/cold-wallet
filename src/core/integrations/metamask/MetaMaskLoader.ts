@@ -122,6 +122,16 @@ export function dropBalance(acc: MetaMaskAccount, b: { address: `0x${string}`; s
     return true;
 }
 
+/** Apply a batch of answers: the empty ones first, then the held ones. So when the wallet moved from
+ *  one copy of a token to another, the old copy's zero clears the row before the new copy is put in
+ *  (in the other order the new copy would be refused, the row still being the old one's). */
+export function applyBalances(acc: MetaMaskAccount, results: Array<AddressBalanceResult | null>): boolean {
+    let changed = false;
+    results.forEach(r => { if (r && !Number(r.value) && dropBalance(acc, r)) changed = true; });
+    results.forEach(r => { if (r && Number(r.value) && putBalance(acc, r)) changed = true; });
+    return changed;
+}
+
 export interface BalanceRequest {
     token?: `0x${string}` // undefined → native balance
     chainId: number
@@ -283,7 +293,7 @@ export default function MetaMaskLoader(
             const chainId = Number(chain);
             if (!SCANNABLE_CHAIN_IDS.has(chainId)) return;
             Object.entries(bySymbol).forEach(([symbol, candidates]) => {
-                if (isNativeCoin(chainId, symbol) || !Array.isArray(candidates)) return; // (a directory saved by an older build)
+                if (isNativeCoin(chainId, symbol) || !Array.isArray(candidates?.[0])) return; // (not a list of [contract, coin] pairs)
                 candidates.forEach(([token, coinId]) => tokenOptions.push({
                     address: address as `0x${string}`, token, chainId, symbol, coinId,
                 }));
@@ -296,8 +306,9 @@ export default function MetaMaskLoader(
         balanceRequestFor(b, coinGeckoCurrencies, coinGeckoTokens);
 
     // Coins the directory leaves out that were found on the wallet: is each the same asset as the
-    // directory's coin of its symbol (true), or another coin that took the symbol (false)?
-    const sameAssetVerdicts = useRef(new Map<string, boolean>());
+    // directory's coin of its symbol ('same'), another coin that took the symbol ('other'), or can't
+    // it be told because the directory's coin has no price ('unpriced')?
+    const sameAssetVerdicts = useRef(new Map<string, 'same' | 'other' | 'unpriced'>());
     const judgeSameAsset = async (requests: BalanceRequest[]) => {
         const pairs: { coinId: string, mainId: string }[] = [];
         requests.forEach(({coinId, symbol}) => {
@@ -307,8 +318,10 @@ export default function MetaMaskLoader(
         if (!pairs.length) return;
         const response = await coinGeckoApi.fetchUsdPricesById([...new Set(pairs.flatMap(p => [p.coinId, p.mainId]))]);
         if (!response.success) return; // asked again next time
-        // no price for the directory's coin: the copy couldn't be valued under its symbol anyway
-        pairs.forEach(p => sameAssetVerdicts.current.set(p.coinId, sameAsset(response.result, p.coinId, p.mainId) ?? false));
+        pairs.forEach(p => {
+            const verdict = sameAsset(response.result, p.coinId, p.mainId);
+            sameAssetVerdicts.current.set(p.coinId, verdict === undefined ? 'unpriced' : verdict ? 'same' : 'other');
+        });
     };
 
     const [batchSize, setBatchSize] = useState(BATCH_SIZE)
@@ -441,8 +454,10 @@ export default function MetaMaskLoader(
         hits.forEach(({req, index, value}) => {
             if (req.coinId) {
                 const verdict = sameAssetVerdicts.current.get(req.coinId);
-                if (verdict === undefined) return; // not judged yet → skipped; retried next round
-                if (!verdict) {
+                // not judged yet (retried next round), or nothing to compare its price with: not
+                // counted when new, and a balance kept from before stays as it is
+                if (verdict === undefined || verdict === 'unpriced') return;
+                if (verdict === 'other') {
                     // another coin under a famous symbol: not counted as that coin, so not shown
                     results[index] = {
                         chainId: req.chainId, address: req.address, symbol: req.symbol,
@@ -530,25 +545,22 @@ export default function MetaMaskLoader(
                 asked.forEach(a => settle.skip(a.key));
                 return;
             }
-            const changed = results.some(r => r);
-            if (changed) {
+            if (results.some(r => r)) {
                 setMetaMaskUserData(prev => {
+                    // an errored answer (null) keeps its row; a confirmed zero drops it
                     const next = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
-                    results.forEach(r => {
-                        if (!r) return;                              // errored → keep the row
-                        if (Number(r.value)) putBalance(next, r);    // non-zero → update
-                        else dropBalance(next, r);                   // confirmed zero → drop the row
-                    });
+                    if (!applyBalances(next, results)) return prev;
                     latestData.current = next;
                     return next;
                 });
             }
             results.forEach((r, i) => {
                 const {key, request} = asked[i];
+                const verdict = request.coinId ? sameAssetVerdicts.current.get(request.coinId) : null;
                 if (r) settle.ok(key);
-                else if (request.coinId && !sameAssetVerdicts.current.has(request.coinId)) {
-                    settle.fail(key, 'The price check for this token did not go through', 'retry');
-                } else settle.fail(key, 'The network did not answer', 'retry');
+                else if (verdict === 'unpriced') settle.fail(key, 'There is no price to check this token against', 'unavailable');
+                else if (verdict === undefined) settle.fail(key, 'The price check for this token did not go through', 'retry');
+                else settle.fail(key, 'The network did not answer', 'retry');
             });
         });
     };
@@ -618,16 +630,15 @@ export default function MetaMaskLoader(
             // Applied to the latest balances, not a copy from when this batch started: a token
             // refreshed by hand meanwhile keeps its new amount.
             setMetaMaskUserData(prev => {
+                // errored/skipped answers (null) keep their rows; confirmed zeros drop them
                 const next = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
-                let changed = false;
-                results.forEach(r => {
-                    if (!r) return;                                              // errored/skipped → keep
-                    if (Number(r.value)) { if (putBalance(next, r)) changed = true; }  // non-zero → add/update
-                    else if (dropBalance(next, r)) changed = true;              // confirmed zero → drop
-                });
+                const changed = applyBalances(next, results);
                 // a whole pass for this wallet is done: drop balances it no longer covers and that
-                // can't be checked any other way (see withoutUncheckable)
-                const cleaned = complete ? withoutUncheckable(next, options, coinGeckoCurrencies, coinGeckoTokens) : null;
+                // can't be checked any other way (see withoutUncheckable). Not while the contracts of
+                // the coins the directory leaves out are missing (not loaded yet, or the browser
+                // couldn't keep them): a balance saved without its contract may be checkable there.
+                const cleaned = complete && coinGeckoTokens
+                    ? withoutUncheckable(next, options, coinGeckoCurrencies, coinGeckoTokens) : null;
                 const out = cleaned || (changed ? next : prev);
                 latestData.current = out;
                 return out;

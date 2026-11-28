@@ -290,7 +290,8 @@ export default function CoinGeckoLoader(
         coinGeckoPrices, coinGeckoPricesLoaded,
         coinGeckoPricePending,
         coinGeckoCurrencies,
-        coinGeckoTokens,
+        // only as saved by this version: an older build kept them in another shape
+        coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
         prefetchCoinGeckoPrice,
         refreshCoinGeckoPrices,
