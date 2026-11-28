@@ -903,22 +903,32 @@ body {
 /* ===== Vault — the full-screen lock (components/vault) ===== */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .vault { --emblem: 132px; position: fixed; inset: 0; z-index: 100; overflow: hidden; }
-.vault__door {
-  position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; will-change: transform;
-  background-color: var(--bg);
-}
-.vault__door--l {
-  left: 0;
+.vault__door { position: absolute; top: 0; bottom: 0; width: 50%; will-change: transform; }
+.vault__door--l { left: 0; }
+.vault__door--r { right: 0; }
+.vault__panel { position: absolute; inset: 0; overflow: hidden; background-color: var(--bg); }
+.vault__door--l .vault__panel {
   background-image: radial-gradient(circle at 100% 50%, color-mix(in oklab, var(--accent) 13%, transparent) 0, transparent 340px),
     linear-gradient(90deg, transparent 0, rgba(255,255,255,0.018) 100%);
   box-shadow: inset -1px 0 0 var(--line-2);
 }
-.vault__door--r {
-  right: 0;
+.vault__door--r .vault__panel {
   background-image: radial-gradient(circle at 0% 50%, color-mix(in oklab, var(--accent) 13%, transparent) 0, transparent 340px),
     linear-gradient(270deg, transparent 0, rgba(255,255,255,0.018) 100%);
   box-shadow: inset 1px 0 0 var(--line-2);
 }
+/* Each door's inner edge casts a shadow into the gap between them, the same on both sides. It is
+   only there while the gap is wide: shut doors would cast it onto each other. */
+.vault__door::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 48px; opacity: 0; pointer-events: none;
+}
+.vault__door--l::after { left: 100%; background: linear-gradient(90deg, rgba(0,0,0,.5), transparent); }
+.vault__door--r::after { right: 100%; background: linear-gradient(270deg, rgba(0,0,0,.5), transparent); }
+.vault[data-phase="opening"] .vault__door::after { animation: vault-edge-open var(--vault-open) linear forwards; }
+.vault[data-phase="closing"] .vault__door::after,
+.vault[data-phase="latching"] .vault__door::after { animation: vault-edge-close var(--vault-close) linear both; }
+@keyframes vault-edge-open { 0%, 30% { opacity: 0; } 55%, 100% { opacity: 1; } }
+@keyframes vault-edge-close { 0%, 45% { opacity: 1; } 75%, 100% { opacity: 0; } }
 /* each door carries half of the shield: the halves meet on the seam */
 .vault__emblem { position: absolute; top: 50%; width: var(--emblem); height: auto; margin-top: calc(var(--emblem) * -0.594); }
 .vault__door--l .vault__emblem { right: calc(var(--emblem) / -2); }
@@ -946,14 +956,13 @@ body {
 /* the same animation through "latching", so the doors finish closing while the wheel turns back */
 .vault[data-phase="closing"] .vault__door--l, .vault[data-phase="latching"] .vault__door--l { animation: vault-close-l var(--vault-close) cubic-bezier(.5,0,.25,1) both; }
 .vault[data-phase="closing"] .vault__door--r, .vault[data-phase="latching"] .vault__door--r { animation: vault-close-r var(--vault-close) cubic-bezier(.5,0,.25,1) both; }
-.vault[data-phase="opening"] .vault__door, .vault[data-phase="closing"] .vault__door, .vault[data-phase="latching"] .vault__door { box-shadow: 0 0 60px rgba(0,0,0,.6); }
 @keyframes vault-open-l { to { transform: translateX(-101%); } }
 @keyframes vault-open-r { to { transform: translateX(101%); } }
 @keyframes vault-close-l { from { transform: translateX(-101%); } }
 @keyframes vault-close-r { from { transform: translateX(101%); } }
 @media (max-width: 520px) { .vault { --emblem: 108px; } }
 @media (prefers-reduced-motion: reduce) {
-  .vault__door { animation: none !important; }
+  .vault__door, .vault__door::after { animation: none !important; }
   .vault__card { transition: none; }
   .pin-dialog.is-shake, .pin-dialog.is-shake .pin-dot { animation: none; }
 }

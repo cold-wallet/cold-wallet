@@ -106,11 +106,12 @@ export default function Vault({ phase, onSkip, children }: {
     return (
         <div className="vault" data-phase={phase} onPointerDown={skippable ? onSkip : undefined}
              style={{ '--vault-open': `${t.open}ms`, '--vault-close': `${t.close}ms` } as React.CSSProperties}>
+            {/* a door moves; its panel clips the half shield; its edge casts a shadow into the gap */}
             <div className="vault__door vault__door--l">
-                <VaultEmblem className="vault__emblem" ref={wheels[0]} />
+                <div className="vault__panel"><VaultEmblem className="vault__emblem" ref={wheels[0]} /></div>
             </div>
             <div className="vault__door vault__door--r">
-                <VaultEmblem className="vault__emblem" ref={wheels[1]} />
+                <div className="vault__panel"><VaultEmblem className="vault__emblem" ref={wheels[1]} /></div>
             </div>
             {/* the PIN card's own status line announces it */}
             {slow && phase === 'checking' && <p className="vault__caption" aria-hidden="true">Unlocking…</p>}
