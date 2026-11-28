@@ -722,6 +722,30 @@ body {
 .optbtn.soon { cursor: not-allowed; opacity: .55; }
 .optbtn.soon:hover { background: var(--card); border-color: var(--line-2); }
 .optbtn.soon svg { color: var(--ink-3); }
+/* the same rounded chip as an integration's logo, so every card in Settings lines up */
+.optbtn__chip {
+  width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center;
+  background: var(--accent-dim); color: var(--accent);
+}
+.optbtn__chip svg { width: 18px; height: 18px; }
+.optbtn.soon .optbtn__chip { background: rgba(255,255,255,0.05); }
+
+/* "+ Add exchange integration…" and its search over the exchanges */
+.xpick__btn {
+  width: 100%; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px;
+  border-radius: var(--r-md); background: var(--card); border: 1px dashed var(--line-2);
+  color: var(--ink-2); font-family: var(--ui); font-size: 13.5px; cursor: pointer; transition: .15s;
+}
+.xpick__btn:hover { border-color: var(--accent-dim); color: var(--ink); }
+.xpick__btn svg { width: 15px; height: 15px; color: var(--accent); }
+.xpick { width: 100%; border: 1px solid var(--accent-dim); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.xpick__search { margin: 0; border-bottom: 1px solid var(--line); }
+.xpick__search input, .xpick__search input:focus { border: 0; border-radius: 0; background: transparent; }
+.xpick__list { list-style: none; margin: 0; padding: 4px; max-height: 232px; overflow-y: auto; }
+.xpick__opt { padding: 9px 12px; border-radius: var(--r-sm); font-size: 13.5px; color: var(--ink); cursor: pointer; }
+.xpick__opt.is-active { background: var(--card-hi); }
+.xpick__note { padding: 14px 12px; font-size: 13px; color: var(--ink-3); text-align: center; }
+.asset-hint { margin: -4px 0 10px; font-size: 12px; color: var(--ink-3); }
 .soontag { margin-left: auto; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 7px; align-self: center; }
 
 /* integration is clickable to configure */

@@ -207,15 +207,15 @@ function DefaultView({ props }: { props: Props }) {
   return (
     <div className="dlg__body">
       <div className="sect">
-        <div className="sect__label">Integrations <span className="muted">third-party sources</span></div>
+        <div className="sect__label">Integrations</div>
         <div className="intg-grid">
           {rows.map((r) => {
             const on = integrationEnabled(props, r.key);
             const err = errors[r.key];
             const busy = pending[r.key];
-            // a quick toggle makes sense once credentials are saved (enable/disable) or
-            // while it's currently on (disable). An unconfigured + off integration shows
-            // no toggle — the row opens the config to set it up first.
+            // a quick toggle makes sense once it has been set up (keys saved, a wallet connected)
+            // or while it's on. One never set up shows no toggle, like the others: the row
+            // opens its settings to set it up first.
             const showSwitch = isConfigured(props, r.key) || on;
             return (
               <div className={"intg cfg" + (on ? " on" : "")} key={r.key} onClick={() => props.setIntegrationWindowNameSelected(r.key)}>
@@ -240,31 +240,23 @@ function DefaultView({ props }: { props: Props }) {
           })}
         </div>
         <div className="addintg">
-          <CcxtAddSelect props={props} taken={rows.map((r) => r.key)} />
+          <ExchangePicker props={props} taken={rows.map((r) => r.key)} />
         </div>
       </div>
 
       <div className="sect">
-        <div className="sect__label">Data</div>
+        <div className="sect__label">Backup</div>
         <div className="duo">
           <button className="optbtn" onClick={() => props.setImportOrExportSettingRequested('export')}>
             {/* arrows from the wallet's side: a token goes out (up) on export, comes in (down) on import */}
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 15V3M8 7l4-4 4 4M4 21h16" /></svg>
+            <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 15V3M8 7l4-4 4 4M4 21h16" /></svg></span>
             <span>Export<small>Copy a backup token</small></span>
           </button>
           <button className="optbtn" onClick={() => props.setImportOrExportSettingRequested('import')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg>
+            <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg></span>
             <span>Import<small>Paste a backup token</small></span>
           </button>
         </div>
-        {props.refresh.coinGeckoCatalogue && props.refresh.coinGeckoCatalogue.total > 0 && (
-          <p className="data-desc" role="status">
-            Prices for the coin picker are loading in the background:{' '}
-            {Math.floor(props.refresh.coinGeckoCatalogue.done * 100 / props.refresh.coinGeckoCatalogue.total)}%
-            {' '}({props.refresh.coinGeckoCatalogue.done.toLocaleString('en-US')} of {props.refresh.coinGeckoCatalogue.total.toLocaleString('en-US')} coins).
-            Prices of your holdings load first.
-          </p>
-        )}
       </div>
 
       <div className="sect">
@@ -276,39 +268,108 @@ function DefaultView({ props }: { props: Props }) {
           </p>
         )}
         <button className="optbtn" style={{ marginBottom: 10 }} onClick={() => props.setPinCodeSettingsRequested(true)}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-          <span>{hasPin ? 'Change' : 'Add'} PIN<small>Lock the app with a 4–8 digit code</small></span>
+          <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></span>
+          <span>{hasPin ? 'Change PIN' : 'Add PIN'}<small>{hasPin ? 'Pick a new 4–8 digit code' : 'Lock the app with a 4–8 digit code'}</small></span>
         </button>
         <div className="duo">
-          <button className="optbtn soon" disabled><span>Pass-phrase</span><span className="soontag">Soon</span></button>
-          <button className="optbtn soon" disabled><span>Two-factor auth</span><span className="soontag">Soon</span></button>
+          <button className="optbtn soon" disabled>
+            <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg></span>
+            <span>Pass-phrase<small>Stronger than a PIN alone</small></span>
+            <span className="soontag">Soon</span>
+          </button>
+          <button className="optbtn soon" disabled>
+            <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v3.5h-1M9.5 15.5a3.5 3.5 0 0 0 5 0" /></svg></span>
+            <span>Passkey / Face ID<small>Unlock with this device</small></span>
+            <span className="soontag">Soon</span>
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-function CcxtAddSelect({ props, taken }: { props: Props; taken: string[] }) {
-  // The ccxt library is tens of MB; loading it just to list exchange names would block the
-  // app. Defer the load until the user actually opens this dropdown (focus), then populate.
-  const [options, setOptions] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
+const titleCase = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+
+/** "+ Add exchange integration…": opens a search over the exchanges ccxt supports. */
+function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
+  // The ccxt library is tens of MB; loading it just to list exchange names would block the app.
+  // The list loads only when the picker is opened.
+  const [open, setOpen] = useState(false);
+  const [exchanges, setExchanges] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [q, setQ] = useState('');
+  const [active, setActive] = useState(0);
   const requested = useRef(false);
-  const loadList = () => {
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+
+  function show() {
+    setOpen(true);
+    setQ('');
+    setActive(0);
     if (requested.current) return;
     requested.current = true;
-    setLoading(true);
     ccxtConnector.getExchangesAsync()
-      .then((list) => setOptions(list))
-      .catch(() => setOptions([]))
-      .finally(() => setLoading(false));
-  };
+      .then((all) => setExchanges(all))
+      .catch(() => { setFailed(true); requested.current = false; });
+  }
+  const hide = () => setOpen(false);
+
+  const query = q.trim().toLowerCase();
+  const matches = (exchanges || [])
+    .filter((e) => !taken.includes(e) && (!query || e.toLowerCase().includes(query)))
+    // names starting with what was typed come first
+    .sort((a, b) => Number(!a.toLowerCase().startsWith(query)) - Number(!b.toLowerCase().startsWith(query)));
+
+  function choose(exchange: string) {
+    hide();
+    props.setIntegrationWindowNameSelected(exchange);
+  }
+
+  useEffect(() => { setActive(0); }, [query]);
+  // keep the highlighted exchange in view while moving with the arrow keys
+  useEffect(() => {
+    const el = list.current?.children[active] as HTMLElement | undefined;
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }, [active]);
+
+  function onKey(e: React.KeyboardEvent) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(i + 1, matches.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (matches[active]) choose(matches[active]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); hide(); }
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="xpick__btn" onClick={show}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg>
+        Add exchange integration…
+      </button>
+    );
+  }
   return (
-    <select value="" onFocus={loadList} onMouseDown={loadList}
-            onChange={(e) => e.target.value && props.setIntegrationWindowNameSelected(e.target.value)}>
-      <option value="">{loading ? 'Loading exchanges…' : '+ Add exchange integration…'}</option>
-      {options.filter((e) => !taken.includes(e)).map((e) => <option key={e} value={e}>{e}</option>)}
-    </select>
+    <div className="xpick" ref={box}
+         onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null)) hide(); }}>
+      <div className="asset-search xpick__search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
+        <input autoFocus placeholder="Search exchanges…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
+               role="combobox" aria-expanded="true" aria-controls="xpick-list" aria-label="Search exchanges"
+               aria-activedescendant={matches[active] ? `xpick-${matches[active]}` : undefined} />
+      </div>
+      <ul className="xpick__list" id="xpick-list" role="listbox" ref={list}>
+        {failed ? <li className="xpick__note">Couldn&apos;t load the list of exchanges. Close and try again.</li>
+          : exchanges === null ? <li className="xpick__note">Loading exchanges…</li>
+          : matches.length === 0 ? <li className="xpick__note">No exchanges match “{q}”.</li>
+          : matches.map((e, i) => (
+            <li key={e} id={`xpick-${e}`} role="option" aria-selected={i === active}
+                className={'xpick__opt' + (i === active ? ' is-active' : '')}
+                onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setActive(i)} onClick={() => choose(e)}>
+              {titleCase(e)}
+            </li>
+          ))}
+      </ul>
+    </div>
   );
 }
 

@@ -255,14 +255,12 @@ export default function ColdWallet(
         () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData),
         [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData]
     )
-    const [showCreateNewAssetWindow, setShowCreateNewAssetWindow]
-        = useState(!anyAssetExist && loggedIn);
-    useEffect(() => setShowCreateNewAssetWindow(!anyAssetExist && loggedIn),
-        [anyAssetExist, loggedIn]);
-
-    const [creatingNewAsset, setCreatingNewAsset] = useState(!anyAssetExist && loggedIn);
-    useEffect(() => setCreatingNewAsset(!anyAssetExist && loggedIn),
-        [anyAssetExist, loggedIn]);
+    // The "Add asset" window. It opens by itself once, right after a new wallet is created; after
+    // that only when asked for (the empty dashboard has its own "Add asset" button), so closing it
+    // always works.
+    const [showCreateNewAssetWindow, setShowCreateNewAssetWindow] = useState(false);
+    const [creatingNewAsset, setCreatingNewAsset] = useState(false);
+    const addAssetAfterCreate = useRef(false);
 
     const [selectedPageNumber, setSelectedPageNumber] = useState(0);
     const [firstPageChartView, setFirstPageChartView] = useState('pie');
@@ -295,6 +293,7 @@ export default function ColdWallet(
         const newUserData = new UserData(uuidGenerator.generateUUID());
         await createStoredWallet(newUserData, pin);
         dropIntegrationBalances();
+        addAssetAfterCreate.current = true;
     }
 
     // Exchange balances are fetched with the settings of the wallet that is open. After an unlock or
@@ -328,12 +327,8 @@ export default function ColdWallet(
     const setWalletPin = setUserDataPin;
 
     function stateReset() {
-        setShowCreateNewAssetWindow(!getAnyAssetExist(
-            userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData,
-        ));
-        setCreatingNewAsset(!getAnyAssetExist(
-            userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData,
-        ));
+        setShowCreateNewAssetWindow(false);
+        setCreatingNewAsset(false);
         setNewAssetCurrency(null);
         setNewAssetAmount(null);
         setNewAssetName(null);
@@ -391,6 +386,13 @@ export default function ColdWallet(
         setStartingOver(false);
         if (!shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
     });
+
+    // Placed after the reset above, which a wallet replacing a locked one also triggers.
+    useEffect(() => {
+        if (!addAssetAfterCreate.current || !loggedIn || shouldEnterPinCode) return;
+        addAssetAfterCreate.current = false;
+        setCreatingNewAsset(true);
+    }, [loggedIn, shouldEnterPinCode]);
 
     const currencyService = useMemo(() => new CurrencyService(
         binanceCurrencies || {},
