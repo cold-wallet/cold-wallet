@@ -291,9 +291,15 @@ export default function ColdWallet(
     // A new wallet is always created locked with a PIN and opens unlocked.
     async function createWallet(pin: string) {
         const newUserData = new UserData(uuidGenerator.generateUUID());
-        await createStoredWallet(newUserData, pin);
-        dropIntegrationBalances();
+        // set before the wallet opens: the render that opens it picks this up
         addAssetAfterCreate.current = true;
+        try {
+            await createStoredWallet(newUserData, pin);
+        } catch (e) {
+            addAssetAfterCreate.current = false;
+            throw e;
+        }
+        dropIntegrationBalances();
     }
 
     // Exchange balances are fetched with the settings of the wallet that is open. After an unlock or
