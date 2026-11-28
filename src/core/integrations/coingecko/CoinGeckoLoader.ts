@@ -5,6 +5,7 @@ import StorageFactory from "../../domain/StorageFactory";
 import apiClient from "./apiClient";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
+import {CoinGeckoTokenIndex} from "./tokenIndex";
 import {RefreshTracker, useRetry} from "../../refresh/useRefreshTracker";
 import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
@@ -54,6 +55,11 @@ export default function CoinGeckoLoader(
         coinGeckoCurrenciesFetchedAt,
         setCoinGeckoCurrenciesFetchedAt
     ] = storageFactory.createStorage<number>("coinGeckoCurrenciesFetchedAt", () => 0);
+    // contracts of the coins the directory leaves out (see tokenIndex), for the MetaMask token search
+    const [
+        coinGeckoTokens,
+        setCoinGeckoTokens
+    ] = storageFactory.createStorageNullable<CoinGeckoTokenIndex>("coinGeckoTokens");
 
     // the directory request failed (it isn't retried this session): no CoinGecko price is coming
     const [currenciesFailed, setCurrenciesFailed] = useState(false);
@@ -62,10 +68,12 @@ export default function CoinGeckoLoader(
         // Sentinel: the corrected map resolves BTC to "bitcoin", and now carries per-chain
         // `platforms` (added for the MetaMask token scan). Check platforms on USDT, not BTC —
         // Bitcoin has no EVM contract so its `platforms` is legitimately absent. A cached map
-        // missing either marker is an older schema → refetch even within the weekly TTL.
+        // missing either marker is an older schema → refetch even within the weekly TTL. So is one
+        // saved without the contracts of the coins it leaves out (coinGeckoTokens).
         const corrected = coinGeckoCurrencies
             && coinGeckoCurrencies["BTC"]?.id === "bitcoin"
-            && !!coinGeckoCurrencies["USDT"]?.platforms;
+            && !!coinGeckoCurrencies["USDT"]?.platforms
+            && !!coinGeckoTokens;
         // the 13k-coin directory rarely changes — refetch at most weekly
         if (corrected && Object.keys(coinGeckoCurrencies!).length
             && (Date.now() - coinGeckoCurrenciesFetchedAt) < CURRENCIES_TTL_MS) {
@@ -75,7 +83,8 @@ export default function CoinGeckoLoader(
         apiClient.fetchCurrencies()
             .then((response: ApiResponse<{ [index: string]: CoinGeckoCurrencyResponse } | any>) => {
                 if (response.success) {
-                    setCoinGeckoCurrencies(response.result);
+                    setCoinGeckoCurrencies(response.result.currencies);
+                    setCoinGeckoTokens(response.result.tokens);
                     setCoinGeckoCurrenciesFetchedAt(Date.now());
                     tracker.succeed(ticket, LIST_SCOPE);
                 } else {
@@ -272,6 +281,7 @@ export default function CoinGeckoLoader(
         coinGeckoPrices, coinGeckoPricesLoaded,
         coinGeckoPricePending,
         coinGeckoCurrencies,
+        coinGeckoTokens,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
         prefetchCoinGeckoPrice,
         refreshCoinGeckoPrices,

@@ -16,15 +16,19 @@ import {chainIdToName, metaMaskChains} from "./MetaMaskChains";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
 import PLATFORM_CHAINID from "../coingecko/platforms";
+import {CoinGeckoTokenIndex, indexedToken, sameAsset} from "../coingecko/tokenIndex";
+import coinGeckoApi from "../coingecko/apiClient";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
  *  from its saved contract, or — for a balance saved before contracts were kept — by looking its
- *  symbol up in the CoinGecko coin list for that chain. Null: it can't be checked any more. */
+ *  symbol up in the CoinGecko coin list for that chain, then among the coins that list leaves out.
+ *  Null: it can't be checked any more. */
 export function balanceRequestFor(
     b: AddressBalanceResult,
     coinGeckoCurrencies: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
+    coinGeckoTokens?: CoinGeckoTokenIndex | null,
 ): BalanceRequest | null {
     if (b.token) {
         return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol};
@@ -37,6 +41,10 @@ export function balanceRequestFor(
             return {address: b.address, token: entry[1].toLowerCase() as `0x${string}`,
                 chainId: b.chainId, symbol: b.symbol};
         }
+    }
+    const indexed = indexedToken(coinGeckoTokens, b.chainId, b.symbol);
+    if (indexed) {
+        return {address: b.address, token: indexed.token, chainId: b.chainId, symbol: b.symbol, coinId: indexed.coinId};
     }
     if (b.symbol === "ETH" && b.chainId === 1) {
         return {address: b.address, chainId: 1, symbol: "ETH"};
@@ -53,13 +61,14 @@ export function withoutUncheckable(
     data: MetaMaskAccount,
     searched: BalanceRequest[],
     coinGeckoCurrencies: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
+    coinGeckoTokens?: CoinGeckoTokenIndex | null,
 ): MetaMaskAccount | null {
     const id = (address: string, chainId: number, symbol: string) => `${address.toLowerCase()}|${chainId}|${symbol}`;
     const covered = new Set(searched.map(r => id(r.address, r.chainId, r.symbol)));
     const stale: AddressBalanceResult[] = [];
     Object.values(data).forEach(bySymbol => Object.values(bySymbol).forEach(byChain =>
         Object.values(byChain).forEach(b => {
-            if (!covered.has(id(b.address, b.chainId, b.symbol)) && !balanceRequestFor(b, coinGeckoCurrencies)) {
+            if (!covered.has(id(b.address, b.chainId, b.symbol)) && !balanceRequestFor(b, coinGeckoCurrencies, coinGeckoTokens)) {
                 stale.push(b);
             }
         })));
@@ -94,6 +103,9 @@ export interface BalanceRequest {
     chainId: number
     symbol: string
     address: `0x${string}` // the WALLET address being scanned
+    /** a coin the CoinGecko directory leaves out (see tokenIndex): its balance counts under `symbol`
+     *  only once its price shows it is the same asset as the directory's coin of that symbol */
+    coinId?: string
 }
 
 const BATCH_SIZE = 300;
@@ -128,6 +140,7 @@ export default function MetaMaskLoader(
     loadingUserDataAllowed: boolean,
     binanceCurrencies: { [symbol: string]: BinanceCurrencyResponse } | null,
     coinGeckoCurrencies: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
+    coinGeckoTokens: CoinGeckoTokenIndex | null,
     storageFactory: StorageFactory,
     userData: UserData,
     tracker: RefreshTracker,
@@ -241,11 +254,37 @@ export default function MetaMaskLoader(
                 });
             });
         });
+        // … and those of the coins the directory leaves out: bridged copies such as WETH on Polygon
+        Object.entries(coinGeckoTokens || {}).forEach(([chain, bySymbol]) => {
+            const chainId = Number(chain);
+            if (!SCANNABLE_CHAIN_IDS.has(chainId)) return;
+            Object.entries(bySymbol).forEach(([symbol, [token, coinId]]) => tokenOptions.push({
+                address: address as `0x${string}`, token, chainId, symbol, coinId,
+            }));
+        });
         return [optionEth, ...tokenOptions];
     }
 
     const requestForBalance = (b: AddressBalanceResult): BalanceRequest | null =>
-        balanceRequestFor(b, coinGeckoCurrencies);
+        balanceRequestFor(b, coinGeckoCurrencies, coinGeckoTokens);
+
+    // Coins the directory leaves out that were found on the wallet: is each the same asset as the
+    // directory's coin of its symbol (true), or another coin that took the symbol (false)?
+    const sameAssetVerdicts = useRef(new Map<string, boolean>());
+    const judgeSameAsset = async (requests: BalanceRequest[]) => {
+        const pairs: { coinId: string, mainId: string }[] = [];
+        requests.forEach(({coinId, symbol}) => {
+            const mainId = coinGeckoCurrencies?.[symbol]?.id;
+            if (coinId && mainId && !sameAssetVerdicts.current.has(coinId)) pairs.push({coinId, mainId});
+        });
+        if (!pairs.length) return;
+        const response = await coinGeckoApi.fetchUsdPricesById([...new Set(pairs.flatMap(p => [p.coinId, p.mainId]))]);
+        if (!response.success) return; // asked again next time
+        pairs.forEach(p => {
+            const verdict = sameAsset(response.result, p.coinId, p.mainId);
+            if (verdict !== undefined) sameAssetVerdicts.current.set(p.coinId, verdict);
+        });
+    };
 
     const [batchSize, setBatchSize] = useState(BATCH_SIZE)
 
@@ -350,6 +389,7 @@ export default function MetaMaskLoader(
             .map((res, idx) => ({res, ...tokenRequests[idx]}))
             .filter(({res}) => res.status === 'success' && (res.result as bigint) > 0n)
             .map(({req, index, res}) => ({req, index, value: res.result as bigint}));
+        await judgeSameAsset(hits.map(h => h.req));
 
         // Phase B — resolve decimals ONLY for the non-zero hits we haven't seen before
         const needDecimals = hits.filter(h => !decimalsCache.current.has(decimalsKey(h.req.chainId, h.req.token!)));
@@ -385,6 +425,18 @@ export default function MetaMaskLoader(
         const results: Array<AddressBalanceResult | null> = new Array(requests.length).fill(null);
 
         hits.forEach(({req, index, value}) => {
+            if (req.coinId) {
+                const verdict = sameAssetVerdicts.current.get(req.coinId);
+                if (verdict === undefined) return; // not judged yet → skipped; retried next round
+                if (!verdict) {
+                    // another coin under a famous symbol: not counted as that coin, so not shown
+                    results[index] = {
+                        chainId: req.chainId, address: req.address, symbol: req.symbol,
+                        decimals: 0, formatted: "0", value: "0", token: req.token,
+                    };
+                    return;
+                }
+            }
             const decimals = decimalsCache.current.get(decimalsKey(req.chainId, req.token!));
             if (decimals === undefined) return; // decimals unresolved (rare) → skip; retried next round
             results[index] = {
@@ -507,7 +559,7 @@ export default function MetaMaskLoader(
                 const numberB = (erc20top100.indexOf(b.symbol) + 1) || 100;
                 return (numberA - numberB) || -1
             })
-    }, [wallet, coinGeckoCurrencies])
+    }, [wallet, coinGeckoCurrencies, coinGeckoTokens])
 
     // One sweep slice per tick. Resumes from the persisted cursor, backs off on RPC failure,
     // and stays idle once a full pass completed recently (no full re-scan on every mount).
@@ -557,7 +609,7 @@ export default function MetaMaskLoader(
                 });
                 // a whole pass for this wallet is done: drop balances it no longer covers and that
                 // can't be checked any other way (see withoutUncheckable)
-                const cleaned = complete ? withoutUncheckable(next, options, coinGeckoCurrencies) : null;
+                const cleaned = complete ? withoutUncheckable(next, options, coinGeckoCurrencies, coinGeckoTokens) : null;
                 const out = cleaned || (changed ? next : prev);
                 latestData.current = out;
                 return out;
@@ -592,8 +644,8 @@ export default function MetaMaskLoader(
         (wallet?.accounts?.length && metaMaskSettingsEnabled && loadingUserDataAllowed) ? REQUEST_DELAY_MS : null
     );
 
-    // Holdings that can be re-fetched on their own: the token's contract is still in the CoinGecko
-    // directory for that chain (or it's ETH on Ethereum). A balance found under an older directory
+    // Holdings that can be re-fetched on their own: the token's contract was saved with it, or is in
+    // the CoinGecko directory or its left-out coins for that chain (or it's ETH on Ethereum). A balance found under an older directory
     // (a token renamed since, or a bridged copy the directory no longer lists for that chain) can't.
     const refreshableIds = useMemo(() => {
         const ids = new Set<string>();
@@ -606,7 +658,7 @@ export default function MetaMaskLoader(
                 Object.values(byChain).forEach(b => { if (requestForBalance(b)) ids.add(balanceAssetId(b)); })));
         return ids;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDemoMode, metaMaskAssets, metaMaskUserData, coinGeckoCurrencies]);
+    }, [isDemoMode, metaMaskAssets, metaMaskUserData, coinGeckoCurrencies, coinGeckoTokens]);
     /** the holding can be refreshed on its own */
     const metaMaskRefreshable = (assetId: string) => refreshableIds.has(assetId);
 
