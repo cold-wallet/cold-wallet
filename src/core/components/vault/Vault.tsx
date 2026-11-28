@@ -9,8 +9,8 @@ import { vaultMotion, vaultTimings, type VaultPhase } from './useVault';
 
 /** the dial rests this long on each spoke between steps */
 const STEP_REST_MS = 90;
-/** a dial caught mid-step settles on the next spoke this fast as the doors start to move (the doors
- *  start slowly, so this is over before they have moved much) */
+/** a dial caught mid-step settles on a spoke this fast: the next one as the doors start to move
+ *  (they start slowly, so this is over before they have moved much), the nearest on a wrong PIN */
 const SETTLE_MS = 160;
 const EASE_STEP = 'cubic-bezier(.45,0,.25,1)';
 const EASE_CLICK = 'cubic-bezier(.2,.9,.3,1.15)';
@@ -36,6 +36,7 @@ export default function Vault({ phase, onSkip, children }: {
     const wheels = [useRef<SVGGElement>(null), useRef<SVGGElement>(null)];
     // every animation started on the wheels, so they can be stopped without getAnimations()
     const running = useRef<Animation[]>([]);
+    const previous = useRef<VaultPhase>(phase);
 
     // The wheel: steps spoke by spoke while checking, settles on a spoke as the doors open, turns
     // back as they lock. The snowflake looks the same every 60°, so a step that repeats from 0° to
@@ -46,8 +47,25 @@ export default function Vault({ phase, onSkip, children }: {
         const play = (frames: Keyframe[], options: KeyframeAnimationOptions) => {
             running.current.push(...els.map((el) => el.animate(frames, options)));
         };
-        if (phase === 'shut') { stop(); return; }
-        if (!els.length || !vaultMotion()) return;
+        const before = previous.current;
+        previous.current = phase;
+        const motion = els.length > 0 && vaultMotion();
+        const settle = (to: (from: number) => number) => {
+            const from = angleOf(els[0]) % 60;
+            stop();
+            const target = to(from);
+            if (Math.abs(target - from) > 0.5) {
+                play([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${target}deg)` }],
+                    { duration: SETTLE_MS, easing: EASE_CLICK, fill: 'forwards' });
+            }
+        };
+        if (phase === 'shut') {
+            // a wrong PIN: the dial stops and eases back onto the nearest spoke
+            if (before === 'checking' && motion) settle((from) => (from < 30 ? 0 : 60));
+            else stop();
+            return;
+        }
+        if (!motion) return;
         const t = vaultTimings();
         if (phase === 'checking') {
             stop();
@@ -58,12 +76,8 @@ export default function Vault({ phase, onSkip, children }: {
                 { transform: 'rotate(60deg)' },
             ], { duration: step, iterations: Infinity });
         } else if (phase === 'opening') {
-            const from = angleOf(els[0]) % 60;
-            stop();
-            if (from > 0.5 && from < 59.5) {
-                play([{ transform: `rotate(${from}deg)` }, { transform: 'rotate(60deg)' }],
-                    { duration: SETTLE_MS, easing: EASE_CLICK, fill: 'forwards' });
-            }
+            // the right PIN: a dial caught mid-step goes on to the next spoke
+            settle((from) => (from < 0.5 ? 0 : 60));
         } else if (phase === 'latching') {
             stop();
             play([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-60deg)' }],

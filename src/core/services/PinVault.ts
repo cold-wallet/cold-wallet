@@ -195,6 +195,16 @@ async function argon2(pin: string, salt: Uint8Array, kdf: KdfParams): Promise<Ui
     return argon2OnMainThread(pin, salt, kdf);
 }
 
+/**
+ * Start the worker and load its code ahead of the first real use (e.g. while the PIN is typed), so
+ * the first unlock after a page load isn't slower than the rest. Does nothing without workers.
+ */
+export function warmUpKeyDerivation(): void {
+    if (!getWorker()) return;
+    argon2('', new Uint8Array(16), { alg: 'argon2id', m: 8, t: 1, p: 1 })
+        .then((raw) => raw.fill(0), () => undefined); // a failed warm-up changes nothing
+}
+
 async function deriveKey(pin: string, salt: Uint8Array, kdf: KdfParams): Promise<CryptoKey> {
     const raw = await argon2(pin, salt, kdf);
     try {
