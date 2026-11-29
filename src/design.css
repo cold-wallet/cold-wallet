@@ -781,8 +781,10 @@ body {
 .cfg-fields { transition: opacity .2s; }
 .cfg-fields.off { opacity: .4; pointer-events: none; }
 .cfg-help { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; color: var(--accent); font-size: 12.5px; font-weight: 500; text-decoration: none; white-space: nowrap; }
-.cfg-help:hover { text-decoration: underline; }
+.cfg-help:hover, .cfg-help:focus-visible { text-decoration: underline; }
 .cfg-help svg { width: 14px; height: 14px; }
+/* still opens with the integration off: you need the key before you switch it on */
+.cfg-fields.off .cfg-help { pointer-events: auto; }
 .cfg-note {
   display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; padding: 12px 14px;
   background: color-mix(in oklab, var(--accent) 8%, transparent); border: 1px solid var(--accent-dim);

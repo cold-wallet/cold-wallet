@@ -219,6 +219,21 @@ describe('Settings: adding an exchange', () => {
   });
 });
 
+describe('Settings: an integration', () => {
+  it.each([
+    ['Monobank', 'How to get a monobank token', 'https://api.monobank.ua/'],
+    ['Binance', 'How to create Binance API keys', 'https://www.binance.com/en/support/faq/how-to-create-api-keys-on-binance-360002502072'],
+    ['OKX', 'How to create OKX API keys', 'https://www.okx.com/help/api-faq'],
+  ])('%s says where to get its key', async (name, text, href) => {
+    await start();
+    fireEvent.click(screen.getByTitle('Settings'));
+    fireEvent.click(await screen.findByText(name, { selector: '.intg__name' }));
+    const link = await screen.findByRole('link', { name: text });
+    expect(link.getAttribute('href')).toBe(href);
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+});
+
 describe('deleting the last holding', () => {
   it('leaves the empty dashboard without opening "Add asset"', async () => {
     await start();
