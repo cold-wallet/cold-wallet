@@ -176,13 +176,9 @@ const HANDLERS: Record<string, WrapHandler> = {
     'pin-device': {
         method: 'pin',
         portable: false,
-        async available(env, _wrap, store) {
-            try {
-                return !!(await store.get(env.id));
-            } catch {
-                // can't tell right now: offer the PIN, whose check then says what went wrong
-                return true;
-            }
+        async available(env, wrap, store) {
+            // can't tell right now: offer the PIN, whose check then says what went wrong
+            return (await deviceLayerStatus(env, wrap, store)) !== 'missing';
         },
         async unwrap(env, wrap, secretKey, store) {
             const w = asSecretWrap(wrap);
@@ -203,6 +199,42 @@ const HANDLERS: Record<string, WrapHandler> = {
 };
 
 const methodOf = (w: Wrap) => HANDLERS[w.type]?.method;
+
+/** Whether this browser's device key opens the device layer of a 'pin-device' wrap (no key
+ *  derivation): 'missing' when there is no key or another one, 'unavailable' when the key store
+ *  can't be read right now. */
+async function deviceLayerStatus(env: Envelope, wrap: Wrap, store: DeviceKeyStore): Promise<'ok' | 'missing' | 'unavailable'> {
+    let device: CryptoKey | null;
+    try {
+        device = await store.get(env.id);
+    } catch {
+        return 'unavailable';
+    }
+    if (!device || typeof wrap.iv2 !== 'string' || typeof wrap.ct !== 'string') return 'missing';
+    try {
+        await gcmDecrypt(device, wrap.iv2, wrap.ct, aad(env.id, wrap.type, 'device'));
+        return 'ok';
+    } catch {
+        return 'missing';
+    }
+}
+
+/**
+ * Whether the PIN can open `sealed` in this browser: 'ok', 'missing' (its device key is gone: only the
+ * pass-phrase can, and then a PIN is chosen for this device again), 'unavailable' (the key store
+ * can't be read right now), or 'no-device-key' (the PIN wrap needs none).
+ */
+export async function pinStatusHere(sealed: string, store: DeviceKeyStore = deviceKeyStore()):
+    Promise<'ok' | 'missing' | 'unavailable' | 'no-device-key'> {
+    let env: Envelope;
+    try {
+        env = parse(sealed);
+    } catch {
+        return 'no-device-key';
+    }
+    const wrap = env.wraps.find((w) => w.type === 'pin-device');
+    return wrap ? deviceLayerStatus(env, wrap, store) : 'no-device-key';
+}
 
 function wrongFor(method: UnlockMethod): Error {
     return method === 'pin' ? new WrongPinError() : new WrongPassPhraseError();
@@ -419,8 +451,10 @@ export async function withNewPin(sealed: string, proof: UnlockProof, pin: string
     try {
         const pinKey = typeof pin === 'string' ? await newPinKey(pin) : pin;
         const keys = await keysFor(env.id, raw);
-        const hadDeviceKey = env.wraps.some((w) => w.type === 'pin-device');
-        return { sealed: serialize(withWrap(env, 'pin', await pinWrap(env.id, raw, pinKey, store, hadDeviceKey))), keys };
+        // a PIN change keeps the device key, and fails rather than lose it while the key store can't be
+        // read; opened with the pass-phrase (the PIN no longer works here), it goes on without one then
+        const keepDeviceKey = proof.method === 'pin' && env.wraps.some((w) => w.type === 'pin-device');
+        return { sealed: serialize(withWrap(env, 'pin', await pinWrap(env.id, raw, pinKey, store, keepDeviceKey))), keys };
     } finally {
         raw.fill(0);
     }

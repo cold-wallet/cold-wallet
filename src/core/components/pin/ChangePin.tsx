@@ -3,7 +3,8 @@
 // locked with the new PIN only after it is confirmed; Back on any step returns to Settings unchanged.
 import React, { useEffect, useRef, useState } from 'react';
 import Props from '../Props';
-import PinDialog, { BROWSER_PIN_ERROR, DEVICE_KEY_GONE_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from './PinDialog';
+import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from './PinDialog';
+import RepairPin from '../passphrase/RepairPin';
 import { DeviceKeyMissingError } from '../../services/KeyVault';
 import { NewerFormatError } from '../../services/PinVault';
 import PinSetup from './PinSetup';
@@ -49,6 +50,12 @@ export default function ChangePin({ props }: { props: Props }) {
     props.setPinCodeSettingsRequested(false);
   }
 
+  // The PIN no longer opens the wallet in this browser: the pass-phrase stands in for it, and the PIN
+  // chosen after it is the new PIN.
+  if (failed === 'device') {
+    return <RepairPin props={props} title={title} onBack={back} onDone={back} />;
+  }
+
   if (!verified) {
     return (
       <PinDialog
@@ -56,7 +63,7 @@ export default function ChangePin({ props }: { props: Props }) {
         step="Step 1 of 3"
         onBack={back}
         busy={checking}
-        status={checking ? 'Checking…' : wrong ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed === 'device' ? DEVICE_KEY_GONE_PIN_ERROR : failed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
+        status={checking ? 'Checking…' : wrong ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
         statusError={(wrong || !!failed) && !checking}
         pin={entry}
         setPin={(v) => { setEntry(v); if (v) { setWrong(false); setFailed(null); } }}

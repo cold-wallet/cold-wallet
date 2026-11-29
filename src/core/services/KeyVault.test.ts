@@ -1,5 +1,5 @@
 import {
-  createV3, DeviceKeyMissingError, isV3, openV3, openV3WithKeys, openV3WithProof, portableV3, sealV3, v3Info,
+  createV3, DeviceKeyMissingError, pinStatusHere, isV3, openV3, openV3WithKeys, openV3WithProof, portableV3, sealV3, v3Info,
   v3UnlockState, withNewPassPhrase, withNewPin, WrongPassPhraseError,
 } from './KeyVault';
 import { memoryDeviceKeyStore } from './DeviceKeyStore';
@@ -217,15 +217,42 @@ describe('KeyVault', () => {
     }
   });
 
-  it('a new PIN fails without changing anything when the key store can\'t be read', async () => {
+  it('a PIN change fails without changing anything when the key store can\'t be read', async () => {
     const { sealed, store } = await wallet();
-    const { proof } = await openV3(sealed, 'passphrase', PHRASE, store);
+    const { proof } = await openV3(sealed, 'pin', '2580', store);
     store.unavailable = true;
     const error = await withNewPin(sealed, proof, '9999', store).catch((e) => e);
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(WrongPinError);
     store.unavailable = false;
     expect((await openV3(sealed, 'pin', '2580', store)).data).toEqual({ id: 'u1', n: 1 });
+  });
+
+  it('opened with the pass-phrase where the key store can\'t be read, takes a PIN without a device key', async () => {
+    const { sealed, store } = await wallet();
+    const { proof } = await openV3(sealed, 'passphrase', PHRASE, store);
+    store.unavailable = true;
+    const { sealed: recovered } = await withNewPin(sealed, proof, '4444', store);
+    expect(types(recovered)).toEqual(['passphrase', 'pin']);
+    expect((await openV3(recovered, 'pin', '4444', store)).data).toEqual({ id: 'u1', n: 1 });
+  });
+
+  it('tells whether the device key really opens the PIN wrap here, without deriving a key', async () => {
+    const { sealed, store } = await wallet();
+    expect(await pinStatusHere(sealed, store)).toBe('ok');
+    const key = store.keys.values().next().value as CryptoKey;
+    // another key under the same id (a new one made, the wallet not saved with it)
+    store.keys.set([...store.keys.keys()][0], await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) as CryptoKey);
+    expect(await pinStatusHere(sealed, store)).toBe('missing');
+    expect((await v3UnlockState(sealed, store)).methods).toEqual(['passphrase']);
+    store.keys.clear();
+    expect(await pinStatusHere(sealed, store)).toBe('missing');
+    store.unavailable = true;
+    expect(await pinStatusHere(sealed, store)).toBe('unavailable');
+    expect(key).toBeTruthy();
+    const fallback = memoryDeviceKeyStore();
+    fallback.failCreate = true;
+    expect(await pinStatusHere((await wallet(fallback)).sealed, fallback)).toBe('no-device-key');
   });
 });
 

@@ -199,6 +199,15 @@ export default interface Props {
     passPhraseInfo: V3Info | null,
     /** give the wallet a pass-phrase or a new one, after its current PIN was checked */
     setPassPhrase: (phrase: string, check: PinCheck, kind?: PassPhraseKind) => Promise<void>,
+    /** check a pass-phrase against the open wallet, in place of a PIN that no longer works here */
+    verifyPassPhrase: (phrase: string) => Promise<PinCheck | null>,
+    /** the PIN no longer opens the open wallet in this browser (its device key is gone) */
+    pinBrokenHere: boolean,
+    /** check again whether the PIN still opens the wallet here */
+    recheckPin: () => void,
+    /** Settings → put the PIN right (with the pass-phrase) is open */
+    pinRepairRequested: boolean,
+    setPinRepairRequested: Dispatch<SetStateAction<boolean>>,
     /** Settings → Pass-phrase is open */
     passPhraseSettingsRequested: boolean,
     setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,

@@ -9,7 +9,7 @@ import {
     type PinKey,
 } from "./PinVault";
 import {
-    createV3, isV3, openV3, openV3WithKeys, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin,
+    createV3, isV3, openV3, openV3WithKeys, pinStatusHere, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin,
     WrongPassPhraseError, type PassPhraseKind, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
 } from "./KeyVault";
 import {deviceKeyStore} from "./DeviceKeyStore";
@@ -268,6 +268,27 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     const unlockOptions = shouldEnterPinCode && checkedUnlockOptions?.holder === userDataHolder
         ? checkedUnlockOptions.options : storedUnlockOptions;
 
+    // While a wallet with a pass-phrase is open: whether its PIN still opens it in this browser. It
+    // doesn't once the device key is gone (site data partly cleared); the owner can put that right
+    // with the pass-phrase while the wallet is open, and is told so. Checked when it opens, when the
+    // tab is shown again, and on request (Settings).
+    const [pinBrokenHere, setPinBrokenHere] = useState(false);
+    const recheckPin = useCallback(async () => {
+        const current = sessionRef.current;
+        const stored = ownHolder.current.encryptedData;
+        if (!current?.vault || !isV3(stored)) { setPinBrokenHere(false); return; }
+        const status = await pinStatusHere(stored);
+        if (sessionRef.current?.vault === current.vault) setPinBrokenHere(status === 'missing');
+    }, []);
+    const openVault = session?.vault;
+    useEffect(() => {
+        if (!openVault) { setPinBrokenHere(false); return; }
+        void recheckPin();
+        const onVisible = () => { if (document.visibilityState === 'visible') void recheckPin(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => document.removeEventListener('visibilitychange', onVisible);
+    }, [openVault, recheckPin]);
+
     /** The open (or locked) wallet's pass-phrase: null when it has none. */
     const passPhraseInfo: V3Info | null = useMemo(
         () => (userDataHolder.pinCodeEncrypted ? v3Info(userDataHolder.encryptedData) : null),
@@ -347,8 +368,9 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         }
     };
 
-    /** Check a pass-phrase against the locked wallet (forgotten PIN, or a device key that is gone):
-     *  null when it is wrong. Throws when this browser couldn't check it. */
+    /** Check a pass-phrase against the stored wallet: null when it is wrong. Throws when this browser
+     *  couldn't check it. On the lock screen it comes before a new PIN (forgotten PIN, or a device key
+     *  that is gone); while open, it stands in for the PIN that no longer works here (see setUserDataPin). */
     const checkPassPhrase = async (phrase: string): Promise<PassPhraseCheck | null> => {
         const holder = ownHolder.current;
         if (!isV3(holder.encryptedData)) return null;
@@ -359,6 +381,10 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (e instanceof WrongPassPhraseError) return null;
             throw e;
         }
+    };
+    const verifyPassPhrase = async (phrase: string): Promise<PinCheck | null> => {
+        const checked = await checkPassPhrase(phrase);
+        return checked ? {pinKey: null, proof: checked.proof} : null;
     };
 
     /** After `checkPassPhrase`: lock the wallet with a new PIN for this device and open it. False when
@@ -425,6 +451,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
                 return true;
             });
             if (!saved) throw new Error('the new PIN was not saved');
+            void recheckPin();
             return;
         }
         const dataNow = userData;
@@ -549,7 +576,8 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         lockReason,
         unlock, verifyPin, lock,
         unlockOptions, checkPassPhrase, unlockWithPassPhrase,
-        passPhraseInfo, setPassPhrase,
+        passPhraseInfo, setPassPhrase, verifyPassPhrase,
+        pinBrokenHere, recheckPin,
         createWallet, importWallet, startDemo,
     }
 };

@@ -423,5 +423,29 @@ describe('UserDataService with a pass-phrase', () => {
     await act(async () => { ok = await again().unlock('6060'); });
     expect(ok).toBe(true);
   });
+
+  it('notices while open that the PIN no longer works here, and puts it right with the pass-phrase', async () => {
+    const { svc, stored } = await withPhrase();
+    await settle();
+    expect(svc().pinBrokenHere).toBe(false);
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore()); // this browser's key for it is gone
+    // the tab is shown again (jsdom says a page is never visible otherwise)
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    try {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    } finally {
+      delete (document as unknown as { visibilityState?: string }).visibilityState;
+    }
+    await waitFor(() => expect(svc().pinBrokenHere).toBe(true));
+    expect(svc().loggedIn).toBe(true);
+    await act(async () => { await expect(svc().verifyPin('2580')).rejects.toBeInstanceOf(DeviceKeyMissingError); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPassPhrase('not the words'); });
+    expect(check).toBeNull();
+    await act(async () => { check = await svc().verifyPassPhrase(PHRASE); });
+    await act(async () => { await svc().setUserDataPin('3131', check); });
+    await waitFor(() => expect(svc().pinBrokenHere).toBe(false));
+    expect((await v3Data(stored(), 'pin', '3131')).id).toBe('u1');
+  });
 });
 

@@ -4,7 +4,8 @@
 // saved, with an offer to export a new backup. Back on any step before saving leaves nothing changed.
 import React, { useEffect, useRef, useState } from 'react';
 import Props from '../Props';
-import PinDialog, { BROWSER_PIN_ERROR, DEVICE_KEY_GONE_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
+import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
+import RepairPin from './RepairPin';
 import { PIN_MIN } from '../pin/PinPad';
 import { NewerFormatError } from '../../services/PinVault';
 import type { PinCheck } from '../../services/UserDataService';
@@ -164,6 +165,14 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
     );
   }
 
+  // The PIN no longer opens the wallet in this browser: put it right with the pass-phrase first, then
+  // go on to the new pass-phrase (the old one, just typed, stands in for the PIN).
+  if (step === 'pin' && pinFailed === 'device') {
+    return <RepairPin props={props} title={title}
+                      onBack={() => { setPinFailed(null); setStep('about'); }}
+                      onDone={(proof) => { check.current = proof; setPinFailed(null); showWords(); }} />;
+  }
+
   if (step === 'pin') {
     return (
       <PinDialog
@@ -171,7 +180,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         step="Step 1 of 3"
         onBack={() => setStep('about')}
         busy={pinBusy}
-        status={pinBusy ? 'Checking…' : pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed === 'device' ? DEVICE_KEY_GONE_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
+        status={pinBusy ? 'Checking…' : pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
         statusError={(pinWrong || !!pinFailed) && !pinBusy}
         pin={pin}
         setPin={(v) => { setPin(v); if (v) { setPinWrong(false); setPinFailed(null); } }}

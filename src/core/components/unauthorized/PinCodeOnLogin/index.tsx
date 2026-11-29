@@ -37,6 +37,10 @@ const OTHER_METHOD_LINK: Record<UnlockMethod, string> = {
 
 type Failure = 'browser' | 'newer' | null;
 
+/** The PIN couldn't be checked (e.g. this browser's key store can't be read now), for a wallet that
+ *  the pass-phrase can open too. */
+const BROWSER_PIN_ERROR_OR_PHRASE = "This browser couldn't check the PIN. Nothing was changed. Try again, or unlock with your pass-phrase.";
+
 export default function PinCodeOnLogin(
     { props }: {
         props: {
@@ -203,7 +207,8 @@ export default function PinCodeOnLogin(
                           shake={wrongCount}
                           intro={LOCK_INTRO[lockReason ?? 'manual']}
                           busy={checking}
-                          status={checking ? 'Unlocking…' : wrong ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : undefined}
+                          status={checking ? 'Unlocking…' : wrong ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR
+                              : failed ? (hasPassPhrase ? BROWSER_PIN_ERROR_OR_PHRASE : BROWSER_PIN_ERROR) : undefined}
                           statusError={(wrong || !!failed) && !checking}
                           pin={entry}
                           setPin={(v) => { setEntry(v); if (v) { setWrong(false); setFailed(null); } }}

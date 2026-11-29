@@ -6,7 +6,7 @@ import Props from "../Props";
 
 import EditDialog from "../dialogs/EditDialog";
 import ConfirmDelete from "../dialogs/ConfirmDelete";
-import SettingsDialog from "../dialogs/SettingsDialog";
+import SettingsDialog, { PinBrokenNote } from "../dialogs/SettingsDialog";
 import LoadingView from "../dashboard/LoadingView";
 import ChartModal from "../dashboard/ChartModal";
 import FitText from "../dashboard/FitText";
@@ -342,6 +342,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 
             {/* ===== Overview ===== */}
             <main className="main">
+                {props.pinBrokenHere && <PinBrokenNote props={props} />}
                 <div className="main__head">
                     <div className="main__title">
                         Overview {!empty && <span>· {valued.length} holding{valued.length === 1 ? '' : 's'}<span className="main__across"> across </span><span className="main__dot"> · </span>{sourceCount} source{sourceCount === 1 ? '' : 's'}</span>}

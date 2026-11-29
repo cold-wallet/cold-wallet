@@ -15,6 +15,7 @@ import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
 import { isConfigured, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
 import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
+import RepairPin from "../passphrase/RepairPin";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
@@ -45,6 +46,9 @@ const KEY_HELP: Record<string, { href: string; text: string }> = {
 
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
+  // does the PIN still open the wallet here? (the Security section says when it doesn't)
+  const { recheckPin } = props;
+  useEffect(() => { recheckPin?.(); }, [recheckPin]);
 
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected) {
@@ -61,6 +65,10 @@ export default function SettingsDialog({ props }: { props: Props }) {
   // its Back returns here.
   if (props.pinCodeSettingsRequested) return <ChangePin props={props} />;
   if (props.passPhraseSettingsRequested) return <PassPhraseSettings props={props} />;
+  if (props.pinRepairRequested) {
+    const done = () => props.setPinRepairRequested(false);
+    return <RepairPin props={props} title="Fix the PIN" onBack={done} onDone={done} />;
+  }
 
   return (
     <div className="scrim" onClick={close}>
@@ -272,6 +280,7 @@ function DefaultView({ props }: { props: Props }) {
 
       <div className="sect">
         <div className="sect__label">Security</div>
+        {props.pinBrokenHere && <PinBrokenNote props={props} />}
         {props.pinChanged && (
           <p className="pin-changed" role="status">
             PIN changed. Backup tokens exported earlier still open only with the old PIN.{' '}
@@ -579,6 +588,18 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
         <button className="btn btn--p" onClick={() => onSaveSetting(props, () => props.stateReset())}>Save</button>
       </div>
     </div>
+  );
+}
+
+/** The PIN no longer opens the open wallet in this browser: say so, and how to put it right while
+ *  that is still possible. Also shown on the dashboard. */
+export function PinBrokenNote({ props }: { props: Props }) {
+  return (
+    <p className="pin-changed pin-broken" role="alert">
+      Your PIN no longer opens this wallet in this browser. Fix it now with your pass-phrase: once this page is
+      closed or reloaded, you&apos;ll need the pass-phrase to unlock.{' '}
+      <button className="pin-changed__link" onClick={() => { props.setShowConfigsWindow(true); props.setPinRepairRequested(true); }}>Fix now</button>
+    </p>
   );
 }
 
