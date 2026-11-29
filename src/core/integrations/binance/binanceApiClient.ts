@@ -108,9 +108,9 @@ const binanceApiClient = {
                     ...account,
                     balances: account.balances
                         .filter(balance => +balance.free + +balance.locked)
-                        // Simple Earn shows up in spot as "LD" + the coin (LDBTC); those come from the
-                        // earn sections (see isEarnWrapper)
-                        .filter(balance => !isEarnWrapper(balance.asset, binanceCurrencies))
+                        // Flexible Simple Earn shows up in spot as "LD" + the coin (LDBTC); those come
+                        // from the earn section (see isEarnWrapper)
+                        .filter(balance => !isEarnWrapper(balance.asset, binanceCurrencies, accountInfo.savingsFlexible))
                         .map(balance => new AssetDTO(
                             "binance_" + account.accountType + "_" + balance.asset,
                             balance.asset,
@@ -183,14 +183,24 @@ export interface SpotAccount {
     updateTime: number
 }
 
-/** "LDBTC": Binance Simple Earn's stand-in for BTC in the spot balances, not a coin of its own.
- *  A name starting with LD that the market list doesn't have counts as one, also for a coin that
- *  only Earn offers (LDBFUSD: BFUSD isn't traded in spot), whose balance the earn sections show.
- *  A real coin whose name starts with LD and that is newer than the saved list shows up once the
- *  list has been loaded again (daily, or at once with the refresh button). */
-export function isEarnWrapper(asset: string, binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null): boolean {
+/** "LDBTC": Binance's stand-in in the spot balances for BTC put into Flexible Simple Earn, not a
+ *  coin of its own; the Flexible Simple Earn section shows that balance. `flexibleEarn` is that
+ *  section as last loaded (undefined: not loaded yet).
+ *  - the rest of the name is a coin held in Flexible Simple Earn: a stand-in;
+ *  - a coin the market list has (LDO): a coin;
+ *  - the rest is a coin the market list has (LDBTC, put in since the section was last loaded): a
+ *    stand-in, the section shows it at its next refresh;
+ *  - neither: a coin newer than the saved list, shown (and the list loaded again for it).
+ *  Before the section has loaded, a name the market list doesn't have counts as a stand-in. */
+export function isEarnWrapper(asset: string,
+                              binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null,
+                              flexibleEarn?: AssetDTO[]): boolean {
     if (asset.indexOf("LD") !== 0 || asset.length <= 2) return false;
-    return !binanceCurrencies || !binanceCurrencies[asset];
+    if (!flexibleEarn) return !binanceCurrencies || !binanceCurrencies[asset];
+    const coin = asset.slice(2);
+    if (flexibleEarn.some(position => position.currency === coin)) return true;
+    if (binanceCurrencies?.[asset]) return false;
+    return !binanceCurrencies || !!binanceCurrencies[coin];
 }
 
 export class AccountInfo {

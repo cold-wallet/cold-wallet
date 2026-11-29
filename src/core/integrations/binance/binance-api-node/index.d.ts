@@ -574,10 +574,10 @@ declare module 'binance-api-node' {
 
     lendingAccount(options?: { useServerTime: boolean }): Promise<LendingAccount>
 
-      getSimpleEarnFlexibleProductPosition(options?: { useServerTime: boolean }):
+      getSimpleEarnFlexibleProductPosition(options?: { useServerTime?: boolean; current?: number; size?: number }):
           Promise<SimpleEarnFlexibleProductPositionResponse>
 
-      getSimpleEarnLockedProductPosition(options?: { useServerTime: boolean }):
+      getSimpleEarnLockedProductPosition(options?: { useServerTime?: boolean; current?: number; size?: number }):
           Promise<SimpleEarnLockedProductPositionResponse>
 
     fundingWallet(options?: {
