@@ -1,7 +1,7 @@
 // ui/visual.ts — bridges the real AssetDTO to the new design's visual needs
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO from '../domain/AssetDTO';
-import { sourceIconUrl } from './assetIcons';
+import { sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 
 export interface SourceMeta {
   key: string;
@@ -10,13 +10,15 @@ export interface SourceMeta {
   tint: string;
   /** bundled brand icon URL, or null to show the tinted `mark` letter */
   icon: string | null;
+  /** the smaller mark for the badge on each holding (falls back to `icon`) */
+  badge?: string | null;
 }
 
 /** Which funding source a holding came from (derived from the AssetDTO origin flags). */
 export function assetSource(a: AssetDTO): SourceMeta {
   if (a.isBinanceAsset) return { key: 'binance', label: 'Binance', mark: 'B', tint: '#e0a82e', icon: sourceIconUrl('binance') };
   if (a.isOkxAsset) return { key: 'okx', label: 'OKX', mark: 'X', tint: '#c9ccd1', icon: sourceIconUrl('okx') };
-  if (a.isMonobankAsset) return { key: 'monobank', label: 'Monobank', mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank') };
+  if (a.isMonobankAsset) return { key: 'monobank', label: 'Monobank', mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
   if (a.isMetaMaskAsset) return { key: 'metamask', label: 'MetaMask', mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
   if (a.isCcxtAsset) {
     const n = a.ccxtExchangeName || 'CCXT';

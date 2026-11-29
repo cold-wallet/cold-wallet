@@ -50,7 +50,7 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
       title={a.normalizedName}
     >
       <CoinChip className="coin" code={h.code} kind={h.kind} color={h.color} text={h.sym}>
-        <SourceMark className="coin__src" icon={h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />
+        <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />
       </CoinChip>
       <div className="row__main">
         <div className="row__top">

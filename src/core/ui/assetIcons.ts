@@ -36,6 +36,17 @@ const SOURCE_ALIASES: Record<string, string> = {
   htx: 'huobi',
 };
 
+/** Sources with a smaller mark for the badge on each holding (asset-icons/source/<key>-badge.svg):
+ *  a wordmark that reads on a source's own row is a smudge at badge size. */
+const SOURCE_BADGES = new Set(['monobank']);
+
+/** The mark for the small badge on a holding: the badge variant where there is one. */
+export function sourceBadgeUrl(key: string | null | undefined): string | null {
+  const k = (key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const resolved = SOURCE_ALIASES[k] || k;
+  return SOURCE_BADGES.has(resolved) ? BASE + 'source/' + resolved + '-badge.svg' : sourceIconUrl(key);
+}
+
 /** Icon for an integration: 'binance' | 'okx' | 'monobank' | 'metamask' or a CCXT exchange id. */
 export function sourceIconUrl(key: string | null | undefined): string | null {
   const k = (key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
