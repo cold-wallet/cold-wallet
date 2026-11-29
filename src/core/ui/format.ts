@@ -63,3 +63,8 @@ export function amountDisplay(rawAmount: string, scale: number, unitUsd?: number
   const decimals = i + 1;
   return { value: (neg ? '-' : '') + '0.' + frac.slice(0, decimals), decimalScale: decimals };
 }
+
+/** A share as a whole percent; a sliver that would round to 0 shows as "<1%". */
+export function shareText(share: number): string {
+  return share > 0 && share < 1 ? '<1%' : Math.round(share) + '%';
+}

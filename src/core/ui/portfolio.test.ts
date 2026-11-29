@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { sidebarGroups, totalUsd, valueAssets } from './portfolio';
+import { barSegments, classNet, classSlices, heldClasses, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -54,5 +54,49 @@ describe('valueAssets: prices on the way', () => {
     const loading = valueAssets([mm('REAL')], noFx, true, () => true);
     expect(loading.map((h) => h.code)).toEqual(['REAL']);
     expect(valueAssets([mm('SCAM')], noFx, true, () => false)).toEqual([]);
+  });
+});
+
+describe('the classes a portfolio holds', () => {
+  const h = (kind: string, usd: number, priced = true) => ({ kind, usd, priced }) as unknown as Valued;
+  const keys = (v: Valued[]) => heldClasses(classSlices(v.filter((x) => x.usd > 0), totalUsd(v.filter((x) => x.usd > 0))), v).map((c) => c.key);
+
+  it('are the classes with something worth anything, or still waiting for a price', () => {
+    expect(keys([h('crypto', 100), h('fiat', 50)])).toEqual(['fiat', 'crypto']);
+    expect(keys([h('crypto', 100)])).toEqual(['crypto']);
+    expect(keys([h('crypto', 100), h('fiat', 0, false)])).toEqual(['fiat', 'crypto']);
+  });
+
+  it('a portfolio of nothing but a debt has that debt\'s class (no empty card for the other)', () => {
+    expect(keys([h('fiat', -5000)])).toEqual(['fiat']);
+  });
+
+  it('a debt alone makes no class: it only counts in the sums', () => {
+    const v = [h('crypto', 100), h('fiat', -40)];
+    expect(keys(v)).toEqual(['crypto']);
+    expect(totalUsd(v)).toBe(60);
+  });
+
+  it("a class's sum counts its debts, as the total does", () => {
+    const v = [h('fiat', 500), h('fiat', -200), h('crypto', 100)];
+    expect(classNet(v, 'fiat')).toBe(300);
+    expect(classNet(v, 'fiat') + classNet(v, 'crypto')).toBe(totalUsd(v));
+  });
+});
+
+describe("a card's bar", () => {
+  const part = (key: string, usd: number) => ({ key, label: key, usd, color: '#' + key });
+
+  it('draws every currency while there are few', () => {
+    expect(barSegments([part('A', 5), part('B', 10)]).map((p) => p.key)).toEqual(['B', 'A']);
+  });
+
+  it('keeps the biggest and joins the rest into one "other" segment', () => {
+    const many = Array.from({ length: 35 }, (_, i) => part('T' + i, 35 - i));
+    const bar = barSegments(many);
+    expect(bar).toHaveLength(7);
+    expect(bar.slice(0, 6).map((p) => p.key)).toEqual(['T0', 'T1', 'T2', 'T3', 'T4', 'T5']);
+    expect(bar[6].key).toBe('__other');
+    expect(bar[6].usd).toBe(many.slice(6).reduce((s, p) => s + p.usd, 0));
   });
 });

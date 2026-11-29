@@ -126,6 +126,34 @@ export function classSlices(v: Valued[], total: number): ClassSlice[] {
   ];
 }
 
+/** The classes the portfolio holds: a holding worth something, or one whose price isn't known yet.
+ *  A debt alone (a card spent into its credit line) doesn't make a class: it counts in the sums.
+ *  A portfolio of nothing but debts has the classes of its debts. */
+export function heldClasses(classes: ClassSlice[], v: Valued[]): ClassSlice[] {
+  const held = classes.filter((c) => v.some((h) => h.kind === c.key && (h.usd > 0 || !h.priced)));
+  // nothing but debts: the classes those are in
+  return held.length ? held : classes.filter((c) => v.some((h) => h.kind === c.key));
+}
+
+/** A class's sum as the total counts it: debts included. */
+export function classNet(v: Valued[], kind: string): number {
+  return v.filter((h) => h.kind === kind).reduce((s, h) => s + h.usd, 0);
+}
+
+/** A card's bar: its biggest currencies, the rest as one "other" segment, so that a wallet of
+ *  dozens of tokens still shows its proportions (each segment needs a few pixels and a gap). */
+export const BAR_SEGMENTS = 7;
+export interface BarSegment { key: string; label: string; usd: number; color: string }
+export function barSegments(parts: BarSegment[], max = BAR_SEGMENTS): BarSegment[] {
+  const sorted = [...parts].filter((p) => p.usd > 0).sort((a, b) => b.usd - a.usd);
+  if (sorted.length <= max) return sorted;
+  const rest = sorted.slice(max - 1);
+  return [...sorted.slice(0, max - 1), {
+    key: '__other', label: rest.map((p) => p.label).join(', '),
+    usd: rest.reduce((s, p) => s + p.usd, 0), color: 'var(--line-2)',
+  }];
+}
+
 /** Per-currency aggregates, fiat-first then by value, colored by palette. */
 export function assetSlices(v: Valued[], total: number): AssetSlice[] {
   const map: Record<string, AssetSlice> = {};
