@@ -277,7 +277,7 @@ describe('UserDataService with a pass-phrase', () => {
   it('unlocks with the PIN day to day, and saves keep both ways working', async () => {
     const { svc, stored } = await withPhrase();
     act(() => svc().lock());
-    await waitFor(() => expect(svc().unlockOptions).toEqual({ methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: expect.any(Number) }));
+    await waitFor(() => expect(svc().unlockOptions).toEqual({ methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: expect.any(Number), phraseKind: null }));
     let ok = true;
     await act(async () => { ok = await svc().unlock('1111'); });
     expect(ok).toBe(false);
@@ -348,7 +348,7 @@ describe('UserDataService with a pass-phrase', () => {
     expect(holder.encryptedData).toBe(portableV3(stored().encryptedData));
 
     setDeviceKeyStoreForTests(memoryDeviceKeyStore()); // another browser
-    expect(await parseBackupToken(token)).toEqual({ ok: false, error: 'phrase-required', phraseSetAt: expect.any(Number) });
+    expect(await parseBackupToken(token)).toEqual({ ok: false, error: 'phrase-required', phraseSetAt: expect.any(Number), phraseKind: null });
     expect(await parseBackupToken(token, '2580')).toMatchObject({ ok: false, error: 'phrase-required' });
     expect(await parseBackupToken(token, undefined, 'nope nope nope')).toMatchObject({ ok: false, error: 'wrong-phrase' });
     const parsed = await parseBackupToken(token, undefined, PHRASE);
