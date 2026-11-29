@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import MetaMaskLoader, { balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './MetaMaskLoader';
+import MetaMaskLoader, { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './MetaMaskLoader';
+import { stateOf } from '../../refresh/refreshState';
+import { metaMaskScope } from '../../refresh/scopeKeys';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import inMemoryStorageFactory from '../../../web/storage/InMemoryStorageFactory';
 import UserData from '../../domain/UserData';
@@ -12,9 +14,13 @@ import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import ApiResponse from '../../domain/ApiResponse';
 
 vi.mock('../../../wagmiConfig', () => ({ wagmiConfig: {} }));
-vi.mock('@metamask/detect-provider', () => ({ default: async () => null }));
-const { chain, prices } = vi.hoisted(() => ({ chain: { readContracts: vi.fn() }, prices: { fetchUsdPricesById: vi.fn() } }));
-vi.mock('@wagmi/core', () => ({ readContracts: chain.readContracts, getPublicClient: () => null }));
+const { chain, prices, browser } = vi.hoisted(() => ({
+  chain: { readContracts: vi.fn(), getPublicClient: vi.fn() },
+  prices: { fetchUsdPricesById: vi.fn() },
+  browser: { provider: null as unknown },
+}));
+vi.mock('@metamask/detect-provider', () => ({ default: async () => browser.provider }));
+vi.mock('@wagmi/core', () => ({ readContracts: chain.readContracts, getPublicClient: chain.getPublicClient }));
 vi.mock('../coingecko/apiClient', () => ({ default: prices }));
 
 const WALLET = '0x000000000000000000000000000000000000beef' as const;
@@ -38,7 +44,9 @@ const coinList = {
 } as unknown as { [symbol: string]: CoinGeckoCurrencyResponse };
 // WETH on Polygon is a coin of its own on CoinGecko, left out of the list above
 const POLYGON_WETH = '0x00000000000000000000000000000000000000cc' as const;
-const leftOut: CoinGeckoTokenIndex = { 137: { WETH: [POLYGON_WETH, 'polygon-pos-bridged-weth-polygon-pos'] } };
+const leftOut: CoinGeckoTokenIndex = { 137: { WETH: [[POLYGON_WETH, 'polygon-pos-bridged-weth-polygon-pos']] } };
+// a coin of its own that took the ETH symbol on Ethereum
+const ETH_NAMESAKE = '0x00000000000000000000000000000000000000dd' as const;
 const searched: BalanceRequest[] = [
   { address: WALLET, chainId: 1, symbol: 'ETH' },
   { address: WALLET, chainId: 137, symbol: 'POL', token: POL_CONTRACT },
@@ -60,6 +68,16 @@ describe('re-checking a stored MetaMask balance', () => {
   it('then looks among the coins the list leaves out, naming the coin so it can be judged', () => {
     expect(balanceRequestFor(balance('WETH', 137, '0.01'), coinList, leftOut))
       .toEqual({ address: WALLET, chainId: 137, symbol: 'WETH', token: POLYGON_WETH, coinId: 'polygon-pos-bridged-weth-polygon-pos' });
+  });
+
+  it('keeps ETH on Ethereum the chain\'s own coin, whatever token took its symbol', () => {
+    const named: CoinGeckoTokenIndex = { 1: { ETH: [[ETH_NAMESAKE, 'the-infinite-garden']] } };
+    expect(balanceRequestFor(balance('ETH', 1, '1.5'), coinList, named)).toEqual({ address: WALLET, chainId: 1, symbol: 'ETH' });
+  });
+
+  it('gives up on a balance saved without a contract when several left-out coins share its symbol there', () => {
+    const two: CoinGeckoTokenIndex = { 137: { WETH: [[POLYGON_WETH, 'a'], [OLD_WETH, 'b']] } };
+    expect(balanceRequestFor(balance('WETH', 137, '0.01'), coinList, two)).toBeNull();
   });
 });
 
@@ -84,10 +102,34 @@ describe('cleaning up after a complete token search', () => {
   });
 });
 
+describe('applying a batch of answers', () => {
+  const COPY_B = '0x00000000000000000000000000000000000000ee' as const;
+  it.each([
+    [balance('WETH', 137, '0.3', COPY_B), balance('WETH', 137, '0', OLD_WETH)],
+    [balance('WETH', 137, '0', OLD_WETH), balance('WETH', 137, '0.3', COPY_B)],
+  ])('moves a row to the copy the wallet now holds when the old copy answers zero (%#)', (...answers) => {
+    const acc = account(balance('WETH', 137, '0.3', OLD_WETH));
+    expect(applyBalances(acc, answers)).toBe(true);
+    expect(acc[WALLET].WETH[137].token).toBe(COPY_B);
+  });
+
+  it('keeps a row whose own contract did not answer', () => {
+    const acc = account(balance('WETH', 137, '0.3', OLD_WETH));
+    expect(applyBalances(acc, [null, balance('WETH', 137, '0.5', '0x00000000000000000000000000000000000000ee')])).toBe(false);
+    expect(acc[WALLET].WETH[137].formatted).toBe('0.3');
+  });
+});
+
 describe('re-checking what the search no longer covers', () => {
   it('asks again for balances kept by their saved contract, not for ones it covers or can only look up', () => {
     const data = account(balance('ETH', 1, '1.5'), balance('POL', 137, '95.78', POL_CONTRACT), balance('WETH', 137, '0.01', OLD_WETH), balance('MATIC', 137, '95.8'));
     expect(keptOutsideSearch(data, searched)).toEqual([{ address: WALLET, chainId: 137, symbol: 'WETH', token: OLD_WETH }]);
+  });
+
+  it('asks again for a balance kept by its contract when the search asks another contract under its symbol', () => {
+    const data = account(balance('WETH', 137, '0.2', OLD_WETH));
+    const withCopy = [...searched, { address: WALLET, chainId: 137, symbol: 'WETH', token: POLYGON_WETH, coinId: 'polygon-pos-bridged-weth-polygon-pos' }];
+    expect(keptOutsideSearch(data, withCopy)).toEqual([{ address: WALLET, chainId: 137, symbol: 'WETH', token: OLD_WETH }]);
   });
 });
 
@@ -118,10 +160,14 @@ describe('a stored balance of a coin the list leaves out', () => {
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
-    return renderHook(() => MetaMaskLoader(false, true, binance, coinList, leftOut,
-      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
+    return renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...MetaMaskLoader(false, true, binance, coinList, leftOut,
+        { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
+    });
   }
   beforeEach(() => {
+    chain.getPublicClient.mockReset().mockReturnValue(null);
     chain.readContracts.mockReset()
       .mockResolvedValueOnce([{ status: 'success', result: 10n ** 16n }])  // balanceOf: 0.01
       .mockResolvedValueOnce([{ status: 'success', result: 18 }]);         // decimals
@@ -145,10 +191,95 @@ describe('a stored balance of a coin the list leaves out', () => {
     await waitFor(() => expect(result.current.metaMaskAssets).toEqual([]));
   });
 
-  it('keeps its last amount while its price could not be checked', async () => {
+  it('keeps its last amount while its price could not be checked, and says so', async () => {
     prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
     const { result } = open();
-    await act(async () => { await result.current.refreshMetaMaskAsset(result.current.metaMaskAssets[0].id); });
+    const id = result.current.metaMaskAssets[0].id;
+    await act(async () => { await result.current.refreshMetaMaskAsset(id); });
     expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.005']);
+    expect(stateOf(result.current.tracker.current(), metaMaskScope(id)).error)
+      .toMatchObject({ kind: 'retry', message: 'The price check for this token did not go through' });
+  });
+
+  it('stays as it was, settled and not retried, when the familiar coin has no price to compare with', async () => {
+    prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.success(200, { 'polygon-pos-bridged-weth-polygon-pos': 2996 }));
+    const { result } = open();
+    const id = result.current.metaMaskAssets[0].id;
+    await act(async () => { await result.current.refreshMetaMaskAsset(id); });
+    expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.005']);
+    expect(stateOf(result.current.tracker.current(), metaMaskScope(id)).error?.kind).toBe('unavailable');
+    expect(prices.fetchUsdPricesById).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the token search', () => {
+  const binance = { ETH: { symbol: 'ETH', precision: 8 } as unknown as BinanceCurrencyResponse, WETH: { symbol: 'WETH', precision: 8 } as unknown as BinanceCurrencyResponse };
+  // the chain answers balanceOf from this table (zero for anything else) and 18 decimals
+  let held: { [contract: string]: bigint } = {};
+  beforeEach(() => {
+    held = {};
+    browser.provider = {};
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? [WALLET] : '0x1'),
+      on: () => undefined, removeListener: () => undefined,
+    };
+    chain.readContracts.mockReset().mockImplementation(async (_config: unknown, { contracts }: { contracts: { address: string, functionName: string }[] }) =>
+      contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : (held[c.address] ?? 0n) })));
+    chain.getPublicClient.mockReset().mockReturnValue({ getBalance: async () => 15n * 10n ** 17n });   // 1.5 ETH
+    prices.fetchUsdPricesById.mockReset().mockResolvedValue(ApiResponse.success(200, {}));
+  });
+  afterEach(() => {
+    browser.provider = null;
+    delete (window as unknown as { ethereum?: unknown }).ethereum;
+  });
+
+  function searching(saved: MetaMaskAccount, tokens: CoinGeckoTokenIndex | null) {
+    const storage = new InMemoryStorage();
+    storage.setItem('metamaskUserData', JSON.stringify(saved));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.enabled = true;
+    const view = renderHook(() => MetaMaskLoader(false, true, binance, coinList, tokens,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
+    const done = () => JSON.parse(storage.getItem('metamaskScan') || '{}').completedAt > 0;
+    return { ...view, done };
+  }
+  const amounts = (assets: { currency: string, amount: string }[]) => assets.map((a) => `${a.currency} ${a.amount}`).sort();
+
+  it('searches the left-out copies too, and keeps ETH on Ethereum whatever token took its symbol', async () => {
+    held = { [POLYGON_WETH]: 10n ** 16n };
+    prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.success(200, { weth: 3000, 'polygon-pos-bridged-weth-polygon-pos': 2996 }));
+    // an index saved by the first build of this change still names a token for ETH on Ethereum
+    const { result, done } = searching(account(balance('ETH', 1, '1.5')),
+      { ...leftOut, 1: { ETH: [[ETH_NAMESAKE, 'the-infinite-garden']] } });
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5', 'WETH 0.01']);
+    const asked = chain.readContracts.mock.calls.flatMap(([, { contracts }]) => contracts.map((c: { address: string }) => c.address));
+    expect(asked).not.toContain(ETH_NAMESAKE);
+  });
+
+  it('keeps a balance saved without its contract while the left-out coins are not loaded', async () => {
+    const { result, done } = searching(account(balance('WETH', 137, '0.01')), null);
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    expect(amounts(result.current.metaMaskAssets)).toContain('WETH 0.01');
+  });
+
+  it('leaves a balance found with another contract alone when the copy under its symbol answers zero', async () => {
+    held = { [OLD_WETH]: 2n * 10n ** 17n };   // 0.2 WETH, saved with its contract
+    const { result, done } = searching(account(balance('WETH', 137, '0.2', OLD_WETH)), leftOut);
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    expect(amounts(result.current.metaMaskAssets)).toContain('WETH 0.2');
+  });
+
+  // in either order: whichever answer lands last must not undo the other
+  it.each([
+    [[POLYGON_WETH, 'polygon-pos-bridged-weth-polygon-pos'], [OLD_WETH, 'other-weth']],
+    [[OLD_WETH, 'other-weth'], [POLYGON_WETH, 'polygon-pos-bridged-weth-polygon-pos']],
+  ] as [`0x${string}`, string][][])('of two copies under one symbol, the empty one does not wipe the balance of the held one (%#)', async (...copies) => {
+    held = { [POLYGON_WETH]: 10n ** 16n };
+    prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.success(200, { weth: 3000, 'polygon-pos-bridged-weth-polygon-pos': 2996, 'other-weth': 2990 }));
+    const { result, done } = searching({}, { 137: { WETH: copies } });
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    expect(amounts(result.current.metaMaskAssets)).toContain('WETH 0.01');
   });
 });
