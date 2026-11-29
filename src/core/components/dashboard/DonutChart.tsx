@@ -16,10 +16,12 @@ interface DonutChartProps {
   hot: string | null;
   setHot: (key: string | null) => void;
   count: number;
+  /** all holdings, counted or not: the centre says "31 of 34" while some have no price */
+  of?: number;
   hidden: boolean;
 }
 
-export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSegs: allLeaf, total, hot, setHot, count, hidden }: DonutChartProps) {
+export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSegs: allLeaf, total, hot, setHot, count, of, hidden }: DonutChartProps) {
   // segments worth nothing take no room and count for no ring
   const some = (segs: ArcSeg[]) => segs.filter((s) => s.a1 - s.a0 > 0.01);
   const typeSegs = some(allType), curSegs = some(allCur), leafSegs = some(allLeaf);
@@ -89,7 +91,7 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
           <>
             <div className="donut__c-label">Total</div>
             <div className="donut__c-val num">{maskUSD(total, hidden, { cents: false })}</div>
-            <div className="donut__c-sub">{count} holding{count === 1 ? '' : 's'}</div>
+            <div className="donut__c-sub">{of !== undefined && of > count ? `${count} of ${of} holdings` : `${count} holding${count === 1 ? '' : 's'}`}</div>
           </>
         )}
       </div>

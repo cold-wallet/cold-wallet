@@ -37,6 +37,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
     const [hot, setHot] = useState<string | null>(null);
     const [activeId, setActiveId] = useState<string | null>(null);
+    /** the source group whose "+N not counted" is explained under its header */
+    const [noteFor, setNoteFor] = useState<string | null>(null);
     const [breakdownOpen, setBreakdownOpen] = useState(false);
     const view = props.firstPageChartView === 'tree' ? 'tree' : 'donut';
 
@@ -62,6 +64,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
+    // Cash / Manual is a source of holdings, not a connection
+    const connectedCount = new Set(valued.filter((h) => !h.manual).map((h) => h.source.key)).size;
     // Nothing held yet: the overview offers ways to start instead of charts of nothing. A source
     // that is switched on may still be syncing, so the header keeps its refresh button then.
     const empty = !props.anyAssetExist;
@@ -243,10 +247,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         ? (g.pending ? <PendingValue /> : '—')
                                         : maskUSD(g.sum, hidden, { cents: false })}
                                     {g.unpriced > 0 && g.unpriced < g.items.length && (
-                                        <span className="group__more" title={`${holdings(g.unpriced)} not counted: ${g.pending ? 'price loading' : 'no price'}`}>+{g.unpriced}</span>
+                                        // a tap says what "+3" means (a touch screen shows no tooltip)
+                                        <button type="button" className="group__more" aria-expanded={noteFor === g.k}
+                                            title={`${holdings(g.unpriced)} not counted: ${g.pending ? 'price loading' : 'no price'}`}
+                                            onClick={() => setNoteFor((k) => (k === g.k ? null : g.k))}>+{g.unpriced}</button>
                                     )}
                                 </span>
                             </div>
+                            {noteFor === g.k && g.unpriced > 0 && g.unpriced < g.items.length && (
+                                <div className="group__note">{holdings(g.unpriced)} not counted in the total: {g.pending ? 'price loading' : 'no price'}</div>
+                            )}
                             {g.k === 'metamask' && props.refresh.metaMaskScan && (
                                 <ScanLine label="Searching tokens" progress={props.refresh.metaMaskScan} />
                             )}
@@ -256,7 +266,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     h={h}
                                     hidden={hidden}
                                     active={activeId === h.id}
-                                    onSelect={setActiveId}
+                                    onSelect={(id) => setActiveId((cur) => (cur === id ? null : id))}
                                     onEdit={() => editAsset(h.asset)}
                                     onDelete={() => deleteAsset(h.asset)}
                                     refresh={refreshOf(h.asset)}
@@ -284,7 +294,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             <main className="main">
                 <div className="main__head">
                     <div className="main__title">
-                        Overview {!empty && <span>· {valued.length} holding{valued.length === 1 ? '' : 's'} across {sourceCount} source{sourceCount === 1 ? '' : 's'}</span>}
+                        Overview {!empty && <span>· {valued.length} holding{valued.length === 1 ? '' : 's'}<span className="main__across"> across </span><span className="main__dot"> · </span>{sourceCount} source{sourceCount === 1 ? '' : 's'}</span>}
                     </div>
                 </div>
 
@@ -307,8 +317,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <span className="dot" style={{ background: c.color }} />
                                 {classNothingPriced
                                     ? <span>{classPending ? 'price loading' : 'no price'}</span>
-                                    : <><span className="num">{c.pct.toFixed(2)}%</span> of portfolio</>}
-                                {classNotCounted > 0 && !classNothingPriced && <span> · {classNotCounted} not counted</span>}
+                                    : <><span className="num">{c.pct.toFixed(2)}%</span><span className="statcard__wide"> of portfolio</span></>}
+                                {/* a phone's narrow card leaves this out: the line under the total says it */}
+                                {classNotCounted > 0 && !classNothingPriced && <span className="statcard__wide"> · {classNotCounted} not counted</span>}
                             </div>
                             <div className="splitbar">
                                 {slices.filter((a) => a.kind === c.key).map((a) => (
@@ -347,7 +358,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     <div className="chartwrap">
                         {view === 'tree'
                             ? <TreemapChart classes={classes} leafSegs={chart.leafSegs} hot={hot} setHot={setHot} />
-                            : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} hidden={hidden} />}
+                            : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={valued.length} hidden={hidden} />}
                         <div className="legend legend--holdings">
                             {[...chart.leafSegs].sort((a, b) => b.usd - a.usd).map((l) => {
                                 const amt = amountDisplay(l.amount as string, l.scale as number);
@@ -380,7 +391,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     <div className="panel-lg">
                         <div className="panel-lg__head">
                             <div className="panel-lg__title">By source</div>
-                            <div className="panel-lg__hint">{sourceCount} connected</div>
+                            <div className="panel-lg__hint">{connectedCount} connected</div>
                         </div>
                         {sources.map((s) => (
                             <div className="mini" key={s.key}>

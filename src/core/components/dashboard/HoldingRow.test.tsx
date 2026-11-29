@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import HoldingRow from './HoldingRow';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import type { Valued } from '../../ui/portfolio';
@@ -28,5 +28,36 @@ describe('HoldingRow USD line', () => {
     row(false, false);
     expect(screen.getByText('no price')).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Price loading' })).toBeNull();
+  });
+});
+
+function tapped(manual: boolean) {
+  const asset = new AssetDTO('a1', 'BTC', '1', 'BTC Earnings', 8, AssetType.crypto);
+  const h = {
+    asset, id: 'a1', code: 'BTC', kind: 'crypto', usd: 90000, priced: true, pending: false,
+    source: manual
+      ? { key: 'manual', label: 'Manual', mark: 'M', tint: '#999', icon: null }
+      : { key: 'binance', label: 'Binance', mark: 'B', tint: '#e0a82e', icon: null },
+    manual, color: '#f7931a', sym: 'B', scale: 8, unitUsd: 90000,
+  } as unknown as Valued;
+  const on = { select: vi.fn(), edit: vi.fn(), del: vi.fn() };
+  const { container } = render(<HoldingRow h={h} hidden={false} active onSelect={on.select} onEdit={on.edit} onDelete={on.del} />);
+  // the strip under the row, not the hover buttons a wider screen shows
+  return { on, strip: within(container.querySelector('.row__more') as HTMLElement) };
+}
+
+describe('HoldingRow tapped (its actions, for phones)', () => {
+  it('offers Edit and Delete for a holding added by hand', () => {
+    const { on, strip } = tapped(true);
+    fireEvent.click(strip.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(strip.getByRole('button', { name: 'Delete' }));
+    expect(on.edit).toHaveBeenCalledTimes(1);
+    expect(on.del).toHaveBeenCalledTimes(1);
+    expect(on.select).not.toHaveBeenCalled(); // a button does not close the row under it
+  });
+  it('says where a synced holding comes from', () => {
+    const { strip } = tapped(false);
+    expect(strip.getByText('Synced from Binance, updates automatically')).toBeTruthy();
+    expect(strip.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });
