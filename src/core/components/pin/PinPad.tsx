@@ -23,7 +23,9 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
   const back = () => { if (!disabled && len) setPinCode(pinCode!.slice(0, -1) || null); };
   const accept = () => { if (!disabled && len >= PIN_MIN) acceptPinCode(); };
 
-  // The key last hit on the keyboard, lit up briefly so typing gives the same feedback as a tap.
+  // The key last tapped or clicked, lit up briefly. A digit typed on the keyboard lights nothing:
+  // the lit key would show anyone looking at the screen which digit it was (Delete and Enter, which
+  // give nothing away, still light up).
   const [lit, setLit] = useState<string | null>(null);
   const litTimer = useRef<number | undefined>(undefined);
 
@@ -43,6 +45,7 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
       if (key === null) return;
       // Stop Enter from also "clicking" a keypad button that has focus after a mouse tap.
       e.preventDefault();
+      if (key !== BACK && key !== OK) return;
       setLit(key);
       window.clearTimeout(litTimer.current);
       litTimer.current = window.setTimeout(() => setLit(null), 140);

@@ -95,6 +95,17 @@ describe('PinPad from the keyboard', () => {
   });
 });
 
+describe('PinPad: which key lights up', () => {
+  it('lights no digit typed on the keyboard, so the screen does not show it', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    fireEvent.keyDown(window, { key: '7' });
+    expect(screen.getByLabelText('1 of 8 digits entered')).toBeTruthy();
+    expect(document.querySelector('.key.is-pressed')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Backspace' }); // gives nothing away: lights up
+    expect(screen.getByTitle('Delete').className).toContain('is-pressed');
+  });
+});
+
 describe('PinPad on a touch screen', () => {
   it('takes a digit as the finger touches the key, and not again on the click that follows', () => {
     render(<PinSetup title="t" onDone={vi.fn()} />);
