@@ -215,8 +215,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     </div>
                     {/* The total, with the Fiat / Crypto split under it. On a wide screen it stands level with
                         the Fiat and Crypto cards (same top, same height); on a phone the three go together. */}
-                    {/* alone in its row where nothing stands beside it (an empty portfolio has no chart) */}
-                    <div className={'kpi-total' + (empty ? ' kpi-total--alone' : '')}>
+                    <div className="kpi-total">
                         <div ref={totalCard} data-max="32" className={'kpi kpi--total' + (labels.total === 'stack' ? ' kpi--stack' : '')}>
                             <div className="kpi__top">
                                 {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
@@ -225,7 +224,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     : <FitText className="kpi__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass="cents" /></FitText>}
                                 <span className="kpi__lbl" data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
                             </div>
-                            {single ? (<>
+                            {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
+                            {empty ? null : single ? (<>
                                 <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>
                                     {barSegments(slices.filter((a) => a.kind === single.key)).map((a) => <span key={a.key} title={a.label} style={{ flex: a.usd, background: a.color }} />)}
                                 </div>
