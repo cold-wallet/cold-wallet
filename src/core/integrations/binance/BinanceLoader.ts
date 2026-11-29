@@ -11,6 +11,8 @@ import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import {createDemoBinanceAssets} from "../../utils/DemoAssetsGenerator";
 
+/** a saved market list older than this is fetched again (once the wallet is open) */
+const MARKETS_TTL_MS = 24 * 3_600_000;
 // Heavy (staking / simple-earn) sections change slowly and 429 the most — refresh them at most
 // this often, while core balances refresh every 60s tick. Cuts heavy-endpoint proxy load ~5x.
 const HEAVY_INTERVAL_MS = 5 * 60_000;
@@ -81,11 +83,19 @@ const BinanceLoader = (
         setBinanceCurrencies
     ] = storageFactory.createStorageNullable<{ [index: string]: BinanceCurrencyResponse }>("binanceCurrencies");
 
-    const [binanceCurrenciesLoaded, setBinanceCurrenciesLoaded] = useState(false);
+    // The market list is big and rarely changes: one saved in the last day counts as loaded, and a
+    // newer one is fetched only once the wallet is open (not while the PIN is typed). With none saved
+    // it loads at once.
+    const [
+        binanceCurrenciesFetchedAt,
+        setBinanceCurrenciesFetchedAt
+    ] = storageFactory.createStorage<number>("binanceCurrenciesFetchedAt", () => 0);
+    const [binanceCurrenciesLoaded, setBinanceCurrenciesLoaded] = useState(() => !!binanceCurrencies);
     const loadBinanceCurrencies = (manual = false) => pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
         const response: ApiResponse<{ [index: string]: BinanceCurrencyResponse } | any> = await binanceApiClient.fetchBinanceCurrencies();
         if (response.success) {
             setBinanceCurrencies(response.result);
+            setBinanceCurrenciesFetchedAt(Date.now());
             setBinanceCurrenciesLoaded(true);
             settle.ok(PAIRS_SCOPE);
         } else {
@@ -93,7 +103,13 @@ const BinanceLoader = (
             settle.fail(PAIRS_SCOPE, response.error || 'Markets did not load', 'retry');
         }
     });
-    useEffect(() => { void loadBinanceCurrencies(); }, []);
+    useEffect(() => { if (!binanceCurrencies) void loadBinanceCurrencies(); }, []);
+    const marketsChecked = useRef(false);
+    useEffect(() => {
+        if (!pollingActive || !binanceCurrencies || marketsChecked.current) return;
+        marketsChecked.current = true;
+        if (Date.now() - binanceCurrenciesFetchedAt > MARKETS_TTL_MS) void loadBinanceCurrencies();
+    }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, PRICES_SCOPE, () => void loadBinancePrices());
     useRetry(tracker, PAIRS_SCOPE, () => void loadBinanceCurrencies());
 

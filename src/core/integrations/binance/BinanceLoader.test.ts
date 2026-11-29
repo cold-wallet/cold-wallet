@@ -173,3 +173,43 @@ describe('Binance in the demo', () => {
   });
 });
 
+
+describe('Binance market list', () => {
+  const at = (fetchedAt: number | null): StorageFactory => {
+    const storage = new InMemoryStorage();
+    if (fetchedAt !== null) {
+      storage.setItem('binanceCurrencies', JSON.stringify({ BTC: { symbol: 'BTC', precision: 8 } }));
+      storage.setItem('binanceCurrenciesFetchedAt', JSON.stringify(fetchedAt));
+    }
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    return { createStorage: repo, createStorageNullable: nullable };
+  };
+  const loader = (storage: StorageFactory) => renderHook(({ open }) => {
+    const tracker = useRefreshTracker();
+    return BinanceLoader(false, false, storage, storage, false, null, null, tracker, open);
+  }, { initialProps: { open: false } });
+  const settle = () => act(async () => { await Promise.resolve(); });
+
+  it('loads at once when none is saved', async () => {
+    const { result } = loader(at(null));
+    await waitFor(() => expect(result.current.binanceCurrenciesLoaded).toBe(true));
+    expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses one saved today, without loading it again', async () => {
+    const { result, rerender } = loader(at(Date.now() - 3_600_000));
+    expect(result.current.binanceCurrenciesLoaded).toBe(true);
+    rerender({ open: true });
+    await settle();
+    expect(api.fetchBinanceCurrencies).not.toHaveBeenCalled();
+  });
+
+  it('loads an older one again only once the wallet is open', async () => {
+    const { result, rerender } = loader(at(Date.now() - 2 * 24 * 3_600_000));
+    expect(result.current.binanceCurrenciesLoaded).toBe(true); // the saved one serves meanwhile
+    await settle();
+    expect(api.fetchBinanceCurrencies).not.toHaveBeenCalled();
+    rerender({ open: true });
+    await waitFor(() => expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1));
+  });
+});

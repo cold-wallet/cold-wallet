@@ -60,7 +60,12 @@ const binanceApiClient = {
     },
     fetchBinanceCurrencies: async (): Promise<ApiResponse<{ [index: string]: BinanceCurrencyResponse } | any>> => {
         try {
-            const response = await Binance().exchangeInfo();
+            // without the permission sets of every pair: they are most of the reply (17 MB → 7 MB)
+            // and nothing here reads them
+            // (the library passes any query on; its typings only know `symbol`)
+            const exchangeInfo = Binance().exchangeInfo as unknown as
+                (q: { showPermissionSets: boolean }) => ReturnType<ReturnType<typeof Binance>['exchangeInfo']>;
+            const response = await exchangeInfo({showPermissionSets: false});
             const binanceCurrenciesLoaded: {
                 [index: string]: BinanceCurrencyResponse
             } = reduceToObject(response.symbols, (symbol: Symbol) => {

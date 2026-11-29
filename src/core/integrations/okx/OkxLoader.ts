@@ -10,6 +10,8 @@ import StorageFactory from "../../domain/StorageFactory";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
 import {createDemoOkxAssets} from "../../utils/DemoAssetsGenerator";
 
+/** a saved market list older than this is fetched again (once the wallet is open) */
+const MARKETS_TTL_MS = 24 * 3_600_000;
 const PRICES_SCOPE = 'prices/okx';
 const PAIRS_SCOPE = 'prices/okx-markets';
 const USER_DATA_INTERVAL_MS = 60_000;
@@ -79,11 +81,19 @@ const OkxLoader = (
         setOkxCurrencies
     ] = storageFactory.createStorageNullable<{ [index: string]: OkxCurrencyResponse }>("okxCurrencies");
 
-    const [okxCurrenciesLoaded, setOkxCurrenciesLoaded] = useState(false);
+    // The market list is big and rarely changes: one saved in the last day counts as loaded, and a
+    // newer one is fetched only once the wallet is open (not while the PIN is typed). With none saved
+    // it loads at once.
+    const [
+        okxCurrenciesFetchedAt,
+        setOkxCurrenciesFetchedAt
+    ] = storageFactory.createStorage<number>("okxCurrenciesFetchedAt", () => 0);
+    const [okxCurrenciesLoaded, setOkxCurrenciesLoaded] = useState(() => !!okxCurrencies);
     const loadOkxCurrencies = (manual = false) => pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
         const response: ApiResponse<{ [index: string]: OkxCurrencyResponse } | any> = await okxApiClient.fetchCurrencies();
         if (response.success) {
             setOkxCurrencies(response.result);
+            setOkxCurrenciesFetchedAt(Date.now());
             setOkxCurrenciesLoaded(true);
             settle.ok(PAIRS_SCOPE);
         } else {
@@ -91,7 +101,13 @@ const OkxLoader = (
             settle.fail(PAIRS_SCOPE, response.error || 'Markets did not load', 'retry');
         }
     });
-    useEffect(() => { void loadOkxCurrencies(); }, []);
+    useEffect(() => { if (!okxCurrencies) void loadOkxCurrencies(); }, []);
+    const marketsChecked = useRef(false);
+    useEffect(() => {
+        if (!pollingActive || !okxCurrencies || marketsChecked.current) return;
+        marketsChecked.current = true;
+        if (Date.now() - okxCurrenciesFetchedAt > MARKETS_TTL_MS) void loadOkxCurrencies();
+    }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, PRICES_SCOPE, () => void loadOkxPrices());
     useRetry(tracker, PAIRS_SCOPE, () => void loadOkxCurrencies());
 
