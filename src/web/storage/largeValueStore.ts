@@ -3,8 +3,9 @@
 // JSON on the main thread while the PIN was being typed, and every save serialised it again. Here a
 // value is read only when it's asked for (after unlocking) and saved without JSON.
 //
-// Values saved in localStorage by an earlier version are moved over on their first read. Where
-// IndexedDB can't be opened (some private modes, some in-app browsers), localStorage is used as before.
+// Values in localStorage (saved by an earlier version, or by this one while IndexedDB couldn't be
+// used) are moved over on their first read. Where IndexedDB can't be opened (some private modes,
+// some in-app browsers), localStorage is used as before.
 import {Dispatch, SetStateAction, useEffect, useRef, useState} from "react";
 
 const DB_NAME = 'cold-wallet-cache';
@@ -29,12 +30,16 @@ function openDb(): Promise<IDBDatabase | null> {
     return opening;
 }
 
+/** One request in its own transaction. Done once the transaction is: a write counts only once it
+ *  is kept (a full disk can abort it at that point, after the request itself went through). */
 function run<T>(db: IDBDatabase, mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest): Promise<T> {
     return new Promise((resolve, reject) => {
         try {
-            const req = op(db.transaction(STORE, mode).objectStore(STORE));
-            req.onsuccess = () => resolve(req.result as T);
-            req.onerror = () => reject(req.error);
+            const tx = db.transaction(STORE, mode);
+            const req = op(tx.objectStore(STORE));
+            tx.oncomplete = () => resolve(req.result as T);
+            tx.onabort = () => reject(tx.error || req.error || new Error('IndexedDB transaction aborted'));
+            tx.onerror = () => reject(tx.error || req.error);
         } catch (e) {
             reject(e);
         }
@@ -63,26 +68,22 @@ function writeLocal(key: string, value: unknown): void {
 export async function readLarge<T>(key: string): Promise<T | null> {
     const db = await openDb();
     if (!db) return readLocal<T>(key);
-    let saved: T | undefined;
-    try {
-        saved = await run<T | undefined>(db, 'readonly', (s) => s.get(key));
-    } catch {
-        return readLocal<T>(key);
-    }
-    if (saved != null) {
-        // a copy an earlier version left in localStorage is older than this one: drop it
-        try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
-        return saved;
-    }
-    // saved by an earlier version: move it over once (if that fails it stays, and is read from there)
-    const legacy = readLocal<T>(key);
-    if (legacy != null) {
+    // A copy in localStorage is the newer one: an earlier version saved it there, or this one did
+    // while IndexedDB couldn't be used (a failed write takes its IndexedDB copy away, see writeLarge).
+    // It is moved over (if that fails it stays, and is read from there).
+    const local = readLocal<T>(key);
+    if (local != null) {
         try {
-            await run(db, 'readwrite', (s) => s.put(legacy, key));
+            await run(db, 'readwrite', (s) => s.put(local, key));
             localStorage.removeItem(key);
         } catch { /* keep it where it is */ }
+        return local;
     }
-    return legacy;
+    try {
+        return (await run<T | undefined>(db, 'readonly', (s) => s.get(key))) ?? null;
+    } catch {
+        return null;
+    }
 }
 
 export async function writeLarge(key: string, value: unknown): Promise<void> {

@@ -99,18 +99,35 @@ const binanceApiClient = {
         const accountInfo = binanceUserData ? {...binanceUserData} : new AccountInfo()
         // lockedStaking is disabled (Binance removed the endpoint) — no proxy call, no section.
         accountInfo.lockedStaking = []
+        // the Flexible Simple Earn positions were loaded during this refresh already (see 'spot')
+        let flexibleLoaded = false;
         // DEPRECATED: liquidityFarming was removed as Binance discontinued bswap endpoints in January 2024
         // Replacement: Simple Earn products (savingsFixed and savingsFlexible) provide similar functionality
         const loaders: [BinanceSection, () => Promise<void>][] = [
             ['spot', async () => {
                 const account: Account = await runThrottled(() => binanceApiService.accountInfo(), 'spot');
+                const held = account.balances.filter(balance => +balance.free + +balance.locked);
+                // An LD name that neither the Flexible Simple Earn positions as last loaded nor the
+                // market list explain: money just put into Earn, or a coin of its own? The positions
+                // are loaded now to tell, and until they tell, it isn't shown.
+                const unclear = held.map(b => b.asset).filter(a => earnUnclear(a, binanceCurrencies, accountInfo.savingsFlexible)
+                    && !earnCoins.has(a) && Date.now() - (earnCheckedAt.get(a) ?? 0) >= EARN_CHECK_GAP_MS);
+                if (unclear.length) {
+                    unclear.forEach(a => earnCheckedAt.set(a, Date.now()));
+                    try {
+                        accountInfo.savingsFlexible = await runThrottled(() => binanceApiService.savingsFlexible(), 'savingsFlexible');
+                        flexibleLoaded = true;
+                        unclear.filter(a => earnUnclear(a, binanceCurrencies, accountInfo.savingsFlexible)).forEach(a => earnCoins.add(a));
+                    } catch (e) {
+                        console.warn('could not load Flexible Simple Earn to tell an LD balance apart', e);
+                    }
+                }
                 accountInfo.account = {
                     ...account,
-                    balances: account.balances
-                        .filter(balance => +balance.free + +balance.locked)
+                    balances: held
                         // Flexible Simple Earn shows up in spot as "LD" + the coin (LDBTC); those come
                         // from the earn section (see isEarnWrapper)
-                        .filter(balance => !isEarnWrapper(balance.asset, binanceCurrencies, accountInfo.savingsFlexible))
+                        .filter(balance => !isEarnWrapper(balance.asset, binanceCurrencies, accountInfo.savingsFlexible, earnCoins))
                         .map(balance => new AssetDTO(
                             "binance_" + account.accountType + "_" + balance.asset,
                             balance.asset,
@@ -150,6 +167,8 @@ const binanceApiClient = {
                 accountInfo.savingsFixed = await runThrottled(() => binanceApiService.savingsFixed(), 'savingsFixed')
             }],
             ['savingsFlexible', async () => {
+                // loaded a moment ago for the spot balances: not asked for twice
+                if (flexibleLoaded) return;
                 accountInfo.savingsFlexible = await runThrottled(() => binanceApiService.savingsFlexible(), 'savingsFlexible')
             }],
         ];
@@ -183,6 +202,30 @@ export interface SpotAccount {
     updateTime: number
 }
 
+/** LD names found to be coins of their own: Flexible Simple Earn, freshly loaded, holds no such coin
+ *  (a listing newer than the saved market list). For this session; the market list catches up. */
+const earnCoins = new Set<string>();
+/** when the Flexible Simple Earn positions were last loaded to tell an LD name apart */
+const earnCheckedAt = new Map<string, number>();
+/** an unclear LD name asks for the positions at most this often (a failed try, mostly) */
+const EARN_CHECK_GAP_MS = 5 * 60_000;
+
+/** For tests: forget what was found out about LD names. */
+export function resetEarnChecksForTests() {
+    earnCoins.clear();
+    earnCheckedAt.clear();
+}
+
+/** An LD name that neither the Flexible Simple Earn positions (loaded) nor the market list explain. */
+export function earnUnclear(asset: string,
+                            binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null,
+                            flexibleEarn?: AssetDTO[]): boolean {
+    if (asset.indexOf("LD") !== 0 || asset.length <= 2 || !flexibleEarn || !binanceCurrencies) return false;
+    const coin = asset.slice(2);
+    return !flexibleEarn.some(position => position.currency === coin)
+        && !binanceCurrencies[asset] && !binanceCurrencies[coin];
+}
+
 /** "LDBTC": Binance's stand-in in the spot balances for BTC put into Flexible Simple Earn, not a
  *  coin of its own; the Flexible Simple Earn section shows that balance. `flexibleEarn` is that
  *  section as last loaded (undefined: not loaded yet).
@@ -190,17 +233,20 @@ export interface SpotAccount {
  *  - a coin the market list has (LDO): a coin;
  *  - the rest is a coin the market list has (LDBTC, put in since the section was last loaded): a
  *    stand-in, the section shows it at its next refresh;
- *  - neither: a coin newer than the saved list, shown (and the list loaded again for it).
+ *  - neither: a coin only once freshly loaded positions have shown it isn't in Earn (`knownCoins`);
+ *    until then a stand-in (an earn-only coin, such as BFUSD, just put in).
  *  Before the section has loaded, a name the market list doesn't have counts as a stand-in. */
 export function isEarnWrapper(asset: string,
                               binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null,
-                              flexibleEarn?: AssetDTO[]): boolean {
+                              flexibleEarn?: AssetDTO[],
+                              knownCoins: ReadonlySet<string> = new Set()): boolean {
     if (asset.indexOf("LD") !== 0 || asset.length <= 2) return false;
     if (!flexibleEarn) return !binanceCurrencies || !binanceCurrencies[asset];
     const coin = asset.slice(2);
     if (flexibleEarn.some(position => position.currency === coin)) return true;
     if (binanceCurrencies?.[asset]) return false;
-    return !binanceCurrencies || !!binanceCurrencies[coin];
+    if (!binanceCurrencies || binanceCurrencies[coin]) return true;
+    return !knownCoins.has(asset);
 }
 
 export class AccountInfo {

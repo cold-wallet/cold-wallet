@@ -258,7 +258,8 @@ class BinanceApiService {
         return rows
             .map((balance: SimpleEarnLockedProductPosition) => {
                 let name = `${balance.asset} Earning Fixed ${ratePercent(balance.apy)}%`;
-                const id = `binance ${name}`;
+                // two positions of one coin can have the same rate (subscribed twice): the position tells them apart
+                const id = balance.positionId != null ? `binance ${balance.asset} Earning Fixed #${balance.positionId}` : `binance ${name}`;
                 return new AssetDTO(
                     id,
                     balance.asset,
@@ -277,7 +278,8 @@ class BinanceApiService {
         return rows
             .map((position: SimpleEarnFlexibleProductPosition) => {
                 const name = `${position.asset} Earning Flexible ${ratePercent(position.latestAnnualPercentageRate)}%`;
-                const id = `binance ${name}`;
+                // by the product, not the rate: the rate changes from day to day, the holding is the same
+                const id = position.productId ? `binance ${position.asset} Earning Flexible ${position.productId}` : `binance ${name}`;
                 return new AssetDTO(
                     id,
                     position.asset,

@@ -91,17 +91,23 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
   // The click that follows a handled touch is skipped; a click with no touch before it (Enter or
   // Space on a focused key, a screen reader's or switch control's click) counts.
   // Every finger on the keypad has its own record (two thumbs often overlap: the last digit is still
-  // held while ✓ goes down), and so has every key a touch just handled, with when: the click a
-  // browser sends after a touch (on a phone often as a separate event, later) is recognised by
-  // these and skipped.
-  const touches = useRef(new Map<number, { id: string; x: number; y: number; deferred: boolean; moved: boolean }>());
-  const handled = useRef(new Map<string, number>());
+  // held while ✓ goes down), and every touch a click is still expected for has its own entry on its
+  // key, oldest first: the click a browser sends after a touch (on a phone often as a separate
+  // event, later, even after the next touch on the same key) takes the oldest one and is skipped.
+  type Pending = { at: number };
+  const touches = useRef(new Map<number, { id: string; x: number; y: number; deferred: boolean; moved: boolean; pending: Pending }>());
+  const pending = useRef(new Map<string, Pending[]>());
+  const forget = (id: string, entry: Pending) => {
+    const list = (pending.current.get(id) || []).filter((p) => p !== entry);
+    if (list.length) pending.current.set(id, list); else pending.current.delete(id);
+  };
   const keyProps = (id: string) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       if (e.button !== 0 || e.currentTarget.disabled) return;
-      handled.current.set(id, performance.now());
+      const entry = { at: performance.now() };
+      pending.current.set(id, [...(pending.current.get(id) || []), entry]);
       const deferred = id === OK || canScrollAround(e.currentTarget);
-      touches.current.set(e.pointerId, { id, x: e.clientX, y: e.clientY, deferred, moved: false });
+      touches.current.set(e.pointerId, { id, x: e.clientX, y: e.clientY, deferred, moved: false, pending: entry });
       if (deferred) light(id, 600); else { run(id); light(id); }
     },
     onPointerMove: (e: React.PointerEvent) => {
@@ -113,23 +119,26 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
       const t = touches.current.get(e.pointerId);
       if (!t) return;
       touches.current.delete(e.pointerId);
-      if (handled.current.has(t.id)) handled.current.set(t.id, performance.now());
+      t.pending.at = performance.now(); // its click comes after the lift
       if (!t.deferred) return;
       if (!t.moved) { run(t.id); light(t.id); } else light(null);
     },
     onPointerCancel: (e: React.PointerEvent) => {
-      // the browser took the touch for a scroll: a key waiting for the finger to lift doesn't count
+      // the browser took the touch for a scroll: a key waiting for the finger to lift doesn't count,
+      // and no click follows
       const t = touches.current.get(e.pointerId);
       touches.current.delete(e.pointerId);
       if (!t) return;
       if (t.deferred) light(null);
-      handled.current.delete(t.id);
+      forget(t.id, t.pending);
     },
     onClick: () => {
-      const at = handled.current.get(id);
-      handled.current.delete(id);
-      if (at !== undefined && performance.now() - at < CLICK_AFTER_TOUCH_MS) return;
-      run(id);
+      const now = performance.now();
+      // entries whose click never came (a touch that slid off the key) run out
+      const list = (pending.current.get(id) || []).filter((p) => now - p.at < CLICK_AFTER_TOUCH_MS);
+      const touch = list.shift();
+      if (list.length) pending.current.set(id, list); else pending.current.delete(id);
+      if (!touch) run(id);
     },
   });
 

@@ -182,6 +182,18 @@ describe('PinPad touches', () => {
     expect(screen.getByText('Step 2 of 2')).toBeTruthy();
   });
 
+  it("counts a key tapped twice once each, when the first tap's click comes after the second touch", () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const one = screen.getByRole('button', { name: '1' });
+    fireEvent.pointerDown(one, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(one, { pointerId: 1 });
+    fireEvent.pointerDown(one, { button: 0, pointerId: 2 }); // a WebView that delays its clicks
+    fireEvent.click(one, { detail: 1 });
+    fireEvent.pointerUp(one, { pointerId: 2 });
+    fireEvent.click(one, { detail: 1 });
+    expect(dots(2)).toBeTruthy();
+  });
+
   it('does not light ✓ while it is greyed out', () => {
     render(<PinSetup title="t" onDone={vi.fn()} />);
     const ok = screen.getByTitle('Confirm');

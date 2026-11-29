@@ -1,7 +1,7 @@
 import AssetDTO, {crypto} from "../../domain/AssetDTO";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
-import {isEarnWrapper} from "./binanceApiClient";
-import {allEarnPositions} from "./BinanceApiService";
+import {earnUnclear, isEarnWrapper} from "./binanceApiClient";
+import BinanceApiService, {allEarnPositions} from "./BinanceApiService";
 
 const list = Object.fromEntries(['BTC', 'USDT', 'LDO', 'ETH'].map((c) => [c, new BinanceCurrencyResponse(c, 8)]));
 const earn = (...coins: string[]) => coins.map((c) => new AssetDTO(`binance ${c} flex`, c, '1', `${c} flex`, 8, crypto, true));
@@ -27,9 +27,18 @@ describe('isEarnWrapper', () => {
         expect(isEarnWrapper('LDETH', list, earn('BTC'))).toBe(true);
     });
 
-    it('shows a coin newer than the saved list once Earn has loaded', () => {
-        expect(isEarnWrapper('LDNEW', list, earn('BTC'))).toBe(false);
-        expect(isEarnWrapper('LDNEW', list, earn())).toBe(false);
+    it('shows an LD name nothing explains only once fresh Earn positions have shown it is a coin', () => {
+        // an earn-only coin just put in, or a listing newer than the saved list: hidden until told
+        expect(isEarnWrapper('LDNEW', list, earn('BTC'))).toBe(true);
+        expect(isEarnWrapper('LDNEW', list, earn('BTC'), new Set(['LDNEW']))).toBe(false);
+    });
+
+    it('calls unclear only an LD name neither Earn nor the market list explain', () => {
+        expect(earnUnclear('LDNEW', list, earn('BTC'))).toBe(true);
+        expect(earnUnclear('LDBFUSD', list, earn('BFUSD'))).toBe(false);
+        expect(earnUnclear('LDETH', list, earn())).toBe(false);
+        expect(earnUnclear('LDO', list, earn())).toBe(false);
+        expect(earnUnclear('LDNEW', list, undefined)).toBe(false); // Earn not loaded yet: the old rule
     });
 
     it('before Earn has loaded, counts an unlisted LD name as a stand-in, as before', () => {
@@ -66,5 +75,26 @@ describe('allEarnPositions', () => {
 
     it('copes with an answer without rows', async () => {
         expect(await allEarnPositions(async () => ({total: 0}))).toEqual([]);
+    });
+});
+
+describe('Simple Earn holding ids', () => {
+    it('tells apart two locked positions of one coin at the same rate', async () => {
+        const service = new BinanceApiService('k', 's', list);
+        const position = (positionId: number) => ({positionId, asset: 'BTC', amount: '1', apy: '0.012'});
+        service.client = {getSimpleEarnLockedProductPosition: async () => ({rows: [position(1), position(2)], total: 2})} as never;
+        const ids = (await service.savingsFixed()).map((a) => a.id);
+        expect(new Set(ids).size).toBe(2);
+    });
+
+    it("keeps a flexible position's id when its rate changes", async () => {
+        const service = new BinanceApiService('k', 's', list);
+        const answer = (rate: string) => async () => ({rows: [{asset: 'USDT', productId: 'USDT001', totalAmount: '5', latestAnnualPercentageRate: rate}], total: 1});
+        service.client = {getSimpleEarnFlexibleProductPosition: answer('0.05')} as never;
+        const before = (await service.savingsFlexible())[0];
+        service.client = {getSimpleEarnFlexibleProductPosition: answer('0.04')} as never;
+        const after = (await service.savingsFlexible())[0];
+        expect(after.id).toBe(before.id);
+        expect(after.name).not.toBe(before.name); // the name still shows today's rate
     });
 });
