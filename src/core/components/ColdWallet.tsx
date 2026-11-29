@@ -32,7 +32,7 @@ import useRefreshTracker from "../refresh/useRefreshTracker";
 import {assetRefreshScope} from "../refresh/scopes";
 import {binanceSectionOf} from "../integrations/binance/binanceApiClient";
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
-import {newCacheKey} from "../utils/cacheKey";
+import {isCacheKey, newCacheKey} from "../utils/cacheKey";
 import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 
 export default function ColdWallet(
@@ -70,12 +70,14 @@ export default function ColdWallet(
     // encrypted data: readable only while it is open. A wallet that has no key yet gets one now.
     const walletStore = properties.integrationUserDataStorageFactory;
     const cacheKeyWanted = loggedIn && !isDemoMode && !shouldEnterPinCode && userDataHolder.pinCodeEncrypted;
-    const walletCache = walletStore.createWalletCache?.(cacheKeyWanted ? userData.cacheKey ?? null : null);
+    // a damaged key (an edited backup) counts as none: it is replaced
+    const cacheKey = isCacheKey(userData.cacheKey) ? userData.cacheKey : null;
+    const walletCache = walletStore.createWalletCache?.(cacheKeyWanted ? cacheKey : null, userData.id);
     const balanceStorage = walletCache?.storage ?? walletStore;
     // the saved balances are read (balances loaded before that would be shown, then replaced)
     const balancesReadable = !walletCache || !cacheKeyWanted || walletCache.ready;
     useEffect(() => {
-        if (walletCache && cacheKeyWanted && !userData.cacheKey) setUserData({...userData, cacheKey: newCacheKey()});
+        if (walletCache && cacheKeyWanted && !cacheKey) setUserData({...userData, cacheKey: newCacheKey()});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cacheKeyWanted, userData]);
 
@@ -674,7 +676,9 @@ export default function ColdWallet(
                             intro="This wallet has no PIN yet. Set one to lock it on this device."
                             onDone={setWalletPin}/>
                 : loggedIn
-                    ? <AssetsDashboard props={props}/>
+                    // not before the saved balances are read: a wallet held on exchanges would show
+                    // "No holdings yet" for a moment
+                    ? (balancesReadable ? <AssetsDashboard props={props}/> : null)
                     : <NotLoggedIn props={props}/>
             }
             {vault.phase !== 'open' && !(shouldEnterPinCode && startingOver) && (

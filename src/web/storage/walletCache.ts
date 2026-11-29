@@ -76,7 +76,8 @@ const write = (storage: Storage, name: string, value: string) => {
 /** The values read for one key; published only once all of them are read. */
 interface Session {
     cacheKey: string;
-    key: CryptoKey;
+    /** null: the browser couldn't use the key; values then live in memory only */
+    key: CryptoKey | null;
     values: Map<string, unknown>;
 }
 
@@ -88,6 +89,10 @@ interface Shared {
     changes: Map<string, number>;
     /** the key in use: published, or still being read */
     cacheKey: string | null;
+    /** whose key it is (the wallet's id): a new key for the same wallet keeps its values */
+    owner: string | null;
+    /** the latest value of each name while a key is in use (for a new key of the same wallet) */
+    latest: Map<string, unknown>;
     /** the session values are written with now (null: no key, or one still being read) */
     session: Session | null;
     /** values set while the key is still being read: saved (and shown) once it is */
@@ -103,10 +108,12 @@ function save(shared: Shared, name: string, value: unknown) {
     shared.changes.set(name, change);
     const session = shared.session;
     shared.waiting.delete(name);
+    if (value == null) shared.latest.delete(name);
+    else if (shared.cacheKey) shared.latest.set(name, value);
     // nothing to keep, or no key to keep it with: what was saved before no longer holds
-    if (value == null || !session) {
+    if (value == null || !session?.key) {
         remove(shared.storage, name);
-        if (value != null && shared.cacheKey) shared.waiting.set(name, value);
+        if (value != null && shared.cacheKey && !session) shared.waiting.set(name, value);
         return;
     }
     void encryptCached(session.key, name, value).then((stored) => {
@@ -144,7 +151,9 @@ function CachedValue<T>(shared: Shared, session: Session | null, name: string, i
 
     const set = useCallback((action: SetStateAction<T>) => {
         const next = typeof action === 'function' ? (action as (prev: T) => T)(latest.current) : action;
-        if (Object.is(next, latest.current)) return;
+        // nothing changes; but a clear while there is no key still has to remove what is saved (the
+        // value only looks empty: locked, nothing was read)
+        if (Object.is(next, latest.current) && !(next == null && !shared.session)) return;
         latest.current = next;
         setOwn({session: shared.session, value: next});
         save(shared, name, next);
@@ -153,18 +162,26 @@ function CachedValue<T>(shared: Shared, session: Session | null, name: string, i
     return [value, set];
 }
 
-export default function useWalletCache(storage: Storage, cacheKey: string | null): WalletCache {
+export default function useWalletCache(storage: Storage, cacheKey: string | null, owner: string | null = null): WalletCache {
     const shared = useRef<Shared>({
-        storage, names: new Set(), changes: new Map(), cacheKey: null, session: null, waiting: new Map(),
+        storage, names: new Set(), changes: new Map(), cacheKey: null, owner: null, latest: new Map(),
+        session: null, waiting: new Map(),
     }).current;
     const [published, setPublished] = useState<Session | null>(null);
     // only this key's values: another wallet's are gone as soon as its key changes (here, not in
     // the effect below, so that nothing set in between is written with the previous key)
     const session = published && published.cacheKey === cacheKey ? published : null;
-    if (shared.cacheKey !== cacheKey) {
+    if (shared.cacheKey !== cacheKey || shared.owner !== owner) {
+        // The same wallet with another key (taken from another tab, which made its own): its
+        // values are saved again with that key. Anything else starts from what that key reads.
+        const sameWallet = !!cacheKey && !!shared.cacheKey && !!owner && shared.owner === owner;
+        const kept = sameWallet ? [...shared.latest] : [];
         shared.cacheKey = cacheKey;
+        shared.owner = owner;
         shared.session = null;
-        shared.waiting.clear();
+        shared.latest.clear(); // nothing of a closed wallet stays in memory
+        shared.waiting = new Map(kept);
+        kept.forEach(([n, v]) => shared.latest.set(n, v));
     }
 
     useEffect(() => {
@@ -172,7 +189,11 @@ export default function useWalletCache(storage: Storage, cacheKey: string | null
         if (!cacheKey) return;
         let cancelled = false;
         void (async () => {
-            const key = await importCacheKey(cacheKey);
+            const key = await importCacheKey(cacheKey).catch((e) => {
+                // a key this browser can't use: the values stay in memory only, loading still goes on
+                console.warn('storage: could not use the wallet cache key', e);
+                return null;
+            });
             const names = [...shared.names];
             const startedAt = new Map(names.map((n) => [n, changeOf(shared, n)]));
             const values = new Map<string, unknown>();
@@ -180,7 +201,7 @@ export default function useWalletCache(storage: Storage, cacheKey: string | null
             const unreadable: string[] = [];
             for (const name of names) {
                 const stored = read(storage, name);
-                if (stored == null) continue;
+                if (stored == null || !key) continue;
                 if (stored.startsWith(PREFIX)) {
                     try {
                         values.set(name, await decryptCached(key, name, stored));
@@ -204,6 +225,7 @@ export default function useWalletCache(storage: Storage, cacheKey: string | null
             waiting.forEach(([n, v]) => values.set(n, v));
             const opened: Session = {cacheKey, key, values};
             shared.session = opened;
+            values.forEach((v, n) => { if (v != null) shared.latest.set(n, v); });
             setPublished(opened);
             unreadable.filter(unchanged).forEach((n) => remove(storage, n));
             plainOnes.filter(unchanged).forEach((n) => save(shared, n, values.get(n)));

@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import useWalletCache, { decryptCached, encryptCached, importCacheKey } from './walletCache';
 import InMemoryStorage from './InMemoryStorage';
-import { newCacheKey } from '../../core/utils/cacheKey';
+import { isCacheKey, newCacheKey } from '../../core/utils/cacheKey';
 
 interface Balances { BTC: string }
 
 /** the hook as ColdWallet uses it: two values read through the wallet's store */
-function useStore(storage: Storage, cacheKey: string | null) {
-  const cache = useWalletCache(storage, cacheKey);
+function useStore(storage: Storage, cacheKey: string | null, owner: string | null = 'w1') {
+  const cache = useWalletCache(storage, cacheKey, owner);
   const [binance, setBinance] = cache.storage.createStorageNullable<Balances>('binanceUserData');
   const [ccxt, setCcxt] = cache.storage.createStorage<Record<string, string[]>>('ccxtUserData', () => ({}));
   return { ready: cache.ready, binance, setBinance, ccxt, setCcxt };
@@ -155,5 +155,67 @@ describe('walletCache', () => {
     rerender({ k: null });
     await act(() => Promise.resolve());
     expect(storage.getItem('binanceUserData')).toBeNull();
+  });
+
+  it('clearing while locked removes what is saved, also in plain text (a new wallet replaces a locked one)', async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('binanceUserData', JSON.stringify({ BTC: '4' }));
+    const { result, rerender } = open(storage, null);
+    expect(result.current.binance).toBeNull(); // locked: nothing read, it only looks empty
+
+    act(() => result.current.setBinance(null));
+    expect(storage.getItem('binanceUserData')).toBeNull();
+    rerender({ k: newCacheKey() });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.binance).toBeNull();
+  });
+
+  it('a key the browser cannot use: ready anyway, values in memory only', async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('binanceUserData', JSON.stringify({ BTC: '6' }));
+    const { result } = open(storage, 'AAAA');
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.binance).toBeNull();
+    act(() => result.current.setBinance({ BTC: '7' }));
+    expect(result.current.binance).toEqual({ BTC: '7' });
+    await act(() => Promise.resolve());
+    expect(storage.getItem('binanceUserData')).toBeNull();
+  });
+
+  it('the same wallet with a new key (from another tab) saves its values again with that key', async () => {
+    const storage = new InMemoryStorage();
+    const first = newCacheKey();
+    const second = newCacheKey();
+    const { result, rerender } = open(storage, first);
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.setBinance({ BTC: '8' }));
+    await waitFor(() => expect(storage.getItem('binanceUserData')).not.toBeNull());
+
+    rerender({ k: second });
+    await waitFor(() => expect(result.current.binance).toEqual({ BTC: '8' }));
+    await waitFor(async () => expect(await stored(storage, second, 'binanceUserData')).toEqual({ BTC: '8' }));
+  });
+
+  it("another wallet's key doesn't take over the values of the one before", async () => {
+    const storage = new InMemoryStorage();
+    const { result, rerender } = renderHook(({ k, o }) => useStore(storage, k, o), { initialProps: { k: newCacheKey(), o: 'w1' } });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.setBinance({ BTC: '9' }));
+    await waitFor(() => expect(storage.getItem('binanceUserData')).not.toBeNull());
+
+    rerender({ k: newCacheKey(), o: 'w2' });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.binance).toBeNull();
+    expect(storage.getItem('binanceUserData')).toBeNull(); // the first wallet's copy doesn't open: removed
+  });
+});
+
+describe('isCacheKey', () => {
+  it('accepts a key made by newCacheKey and nothing else', () => {
+    expect(isCacheKey(newCacheKey())).toBe(true);
+    expect(isCacheKey('AAAA')).toBe(false);
+    expect(isCacheKey(42)).toBe(false);
+    expect(isCacheKey(undefined)).toBe(false);
+    expect(isCacheKey('!'.repeat(43) + '=')).toBe(false);
   });
 });

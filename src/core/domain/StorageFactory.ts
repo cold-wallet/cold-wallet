@@ -15,10 +15,11 @@ export default interface StorageFactory {
     /**
      * Values only the open wallet may read (its exchange balances, its addresses), kept encrypted with
      * the wallet's own cache key (`UserData.cacheKey`, stored inside the encrypted wallet data). A hook:
-     * call it on every render. Without a key (locked) the values live in memory only. Optional: a store
-     * without it (in memory, the demo) is used as it is.
+     * call it on every render. Without a key (locked) the values live in memory only. `owner` is the
+     * wallet's id: a new key for the same wallet saves its values again with that key. Optional: a
+     * store without it (in memory, the demo) is used as it is.
      */
-    createWalletCache?(cacheKey: string | null): WalletCache
+    createWalletCache?(cacheKey: string | null, owner?: string | null): WalletCache
 
 }
 

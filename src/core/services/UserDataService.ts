@@ -35,6 +35,17 @@ function withoutStoredPin(userData: UserData): UserData {
 }
 
 /**
+ * A restored wallet gets its own cache key on this device (see walletCache): the backup's belongs to
+ * the device it was made on.
+ */
+function withoutCacheKey(userData: UserData): UserData {
+    if (!userData || !("cacheKey" in userData)) return userData;
+    const rest = { ...userData };
+    delete rest.cacheKey;
+    return rest;
+}
+
+/**
  * Bring decrypted user data up to today's rules without dropping anything: amounts are put in
  * canonical form (trailing zeros / exponents removed); values that can't be parsed are kept as-is
  * so nothing a user stored silently disappears. A missing assets list becomes empty.
@@ -580,7 +591,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
      *  locked with weaker key parameters, is re-saved with the PIN it was opened with. */
     const importWallet = async (imported: ImportedWallet, pin?: string): Promise<void> => {
         const since = epoch.current;
-        const data = sanitizeUserData(withoutStoredPin(imported.data));
+        const data = withoutCacheKey(sanitizeUserData(withoutStoredPin(imported.data)));
         if (!imported.holder.pinCodeEncrypted) {
             generation.current++;
             replacingWallet();

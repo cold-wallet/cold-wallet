@@ -20,8 +20,8 @@ class LocalStorageFactory implements StorageFactory {
     }
 
     // encrypted with the open wallet's cache key (see walletCache)
-    createWalletCache(cacheKey: string | null): WalletCache {
-        return WalletCacheRepository(localStorage, cacheKey);
+    createWalletCache(cacheKey: string | null, owner: string | null = null): WalletCache {
+        return WalletCacheRepository(localStorage, cacheKey, owner);
     }
 }
 
