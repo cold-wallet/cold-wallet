@@ -86,7 +86,21 @@ export default function ColdWallet(
     // Market data works in the background only while the doors are open: on the lock screen the PIN
     // keypad has the page to itself (the first load at start still runs, so prices are there on
     // unlocking; the polling, the price sweep and reading the big coin list wait).
-    const marketActive = vault.phase === 'open';
+    // After unlocking it starts once the doors are open and the browser has a moment (an idle
+    // callback, at most a second away), so the first scroll or tap on the dashboard isn't kept waiting.
+    const doorsOpen = vault.phase === 'open';
+    const [marketActive, setMarketActive] = useState(doorsOpen);
+    useEffect(() => {
+        if (!doorsOpen) { setMarketActive(false); return; }
+        if (marketActive) return;
+        const go = () => setMarketActive(true);
+        if (typeof window.requestIdleCallback === 'function') {
+            const id = window.requestIdleCallback(go, { timeout: 1_000 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const t = window.setTimeout(go, 300);
+        return () => window.clearTimeout(t);
+    }, [doorsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // What is loading or failed, for the refresh buttons; every loader reports to it.
     const refreshTracker = useRefreshTracker();
@@ -104,7 +118,8 @@ export default function ColdWallet(
         coinGeckoCatalogue,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
 
-    const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode;
+    // balances too: not while the doors open (their replies would land in the middle of it)
+    const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode && marketActive;
     // A demo that is actually open. A device without a wallet also carries the demo flag (its empty
     // default holder), but nothing demo may be generated for its start screen.
     const demoSession = isDemoMode && loggedIn;
@@ -401,6 +416,13 @@ export default function ColdWallet(
         setStartingOver(false);
         if (!shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
     });
+    // Balances wait for the doors to open (see loadingUserDataAllowed): load them as soon as that
+    // is allowed, for the wallet just opened (or imported) too.
+    const wasMarketActive = useRef(marketActive);
+    useEffect(() => {
+        if (marketActive && !wasMarketActive.current && !shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
+        wasMarketActive.current = marketActive;
+    }, [marketActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Placed after the reset above, which a wallet replacing a locked one also triggers.
     useEffect(() => {

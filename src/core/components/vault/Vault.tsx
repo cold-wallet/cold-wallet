@@ -17,7 +17,7 @@ const EASE_CLICK = 'cubic-bezier(.2,.9,.3,1.15)';
 /** a check taking longer than this says so in words under the shield */
 const SLOW_CHECK_MS = 1500;
 
-function angleOf(el: SVGGElement): number {
+function angleOf(el: HTMLElement): number {
     const m = getComputedStyle(el).transform;
     if (!m || m === 'none') return 0;
     const [a, b] = m.slice(m.indexOf('(') + 1).split(',').map(Number);
@@ -33,7 +33,7 @@ export default function Vault({ phase, onSkip, children }: {
     /** the PIN card, while the wallet is locked */
     children?: ReactNode;
 }) {
-    const wheels = [useRef<SVGGElement>(null), useRef<SVGGElement>(null)];
+    const wheels = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)];
     // every animation started on the wheels, so they can be stopped without getAnimations()
     const running = useRef<Animation[]>([]);
     const previous = useRef<VaultPhase>(phase);
@@ -42,7 +42,7 @@ export default function Vault({ phase, onSkip, children }: {
     // back as they lock. The snowflake looks the same every 60°, so a step that repeats from 0° to
     // 60° reads as an endless turn. Nothing turns with reduced motion.
     useEffect(() => {
-        const els = wheels.map((w) => w.current).filter((el): el is SVGGElement => !!el && typeof el.animate === 'function');
+        const els = wheels.map((w) => w.current).filter((el): el is HTMLSpanElement => !!el && typeof el.animate === 'function');
         const stop = () => { running.current.forEach((a) => a.cancel()); running.current = []; };
         const play = (frames: Keyframe[], options: KeyframeAnimationOptions) => {
             running.current.push(...els.map((el) => el.animate(frames, options)));

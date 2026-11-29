@@ -14,7 +14,7 @@ beforeEach(() => {
   calls = [];
   angle = 0;
   setVaultTimingsForTests(VAULT_TIMINGS);
-  (SVGElement.prototype as unknown as { animate: unknown }).animate = function (frames: Keyframe[], options: KeyframeAnimationOptions) {
+  (HTMLElement.prototype as unknown as { animate: unknown }).animate = function (frames: Keyframe[], options: KeyframeAnimationOptions) {
     calls.push({ frames, options });
     return { cancel: vi.fn() } as unknown as Animation;
   };
@@ -29,7 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  delete (SVGElement.prototype as unknown as { animate?: unknown }).animate;
+  delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
   setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });
 });
 
