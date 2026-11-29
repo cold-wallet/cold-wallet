@@ -49,7 +49,7 @@ export const wordCount = (phrase: string) => normalizePassPhrase(phrase).split('
 
 /** estimated guesses (log10) a pass-phrase of one's own needs at least: far beyond reach, given the
  *  cost of each guess (Argon2id) */
-export const MIN_GUESSES_LOG10 = 14;
+export const MIN_GUESSES_LOG10 = 18;
 
 type Estimator = (phrase: string) => { score: number; guessesLog10: number; warning: string | null };
 let estimator: Promise<Estimator> | null = null;

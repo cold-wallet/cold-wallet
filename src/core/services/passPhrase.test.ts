@@ -1,5 +1,5 @@
 import {
-  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_OWN_WORDS, normalizePassPhrase, randomIndex, wordCount,
+  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_OWN_WORDS, MIN_GUESSES_LOG10, normalizePassPhrase, randomIndex, wordCount,
 } from './passPhrase';
 import WORDS from './passPhraseWords';
 
@@ -41,6 +41,11 @@ describe('passPhrase', () => {
     expect(await checkOwnPassPhrase('password password')).toMatchObject({ ok: false, reason: 'weak' });
     expect(await checkOwnPassPhrase('qwertyuiop asdfghjkl')).toMatchObject({ ok: false, reason: 'weak' });
     expect(await checkOwnPassPhrase('sunshine sunshine sunshine')).toMatchObject({ ok: false, reason: 'weak' });
+    // ordinary sentences and lyrics are guessed far sooner than their length suggests
+    expect(MIN_GUESSES_LOG10).toBe(18);
+    expect(await checkOwnPassPhrase('my dog is called rex')).toMatchObject({ ok: false, reason: 'weak' });
+    expect(await checkOwnPassPhrase('iloveyou forever and ever')).toMatchObject({ ok: false, reason: 'weak' });
+    expect(await checkOwnPassPhrase('correct horse battery staple')).toMatchObject({ ok: true });
     // a wallet recovery phrase has 12 words or more: it can't be one's own pass-phrase here
     expect(MAX_OWN_WORDS).toBe(10);
     const twelve = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
