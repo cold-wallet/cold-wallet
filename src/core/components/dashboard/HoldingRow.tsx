@@ -39,6 +39,14 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
     <div
       className={'row' + (active ? ' is-active' : '') + (busy ? ' row--busy' : '')}
       onClick={() => onSelect(h.id)}
+      // reachable from the keyboard: Tab to it, Enter or Space opens its actions (on a phone's layout
+      // the strip below; on a wide screen focusing it shows the buttons, as hovering does)
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        onSelect(h.id);
+      }}
       title={a.normalizedName}
     >
       <CoinChip className="coin" code={h.code} kind={h.kind} color={h.color} text={h.sym}>

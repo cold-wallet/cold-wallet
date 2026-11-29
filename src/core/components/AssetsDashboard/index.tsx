@@ -146,7 +146,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <div className="brand__mark brand__mark--logo">
                             <img src="/favicon.svg" alt="" />
                         </div>
-                        <div>
+                        <div className="brand__text">
                             <div className="brand__name">Cold Wallet</div>
                             <div className="brand__sub">{props.isDemoMode ? 'Demo mode' : 'Portfolio'}</div>
                         </div>
@@ -358,7 +358,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     <div className="chartwrap">
                         {view === 'tree'
                             ? <TreemapChart classes={classes} leafSegs={chart.leafSegs} hot={hot} setHot={setHot} />
-                            : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={valued.length} hidden={hidden} />}
+                            : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
                         <div className="legend legend--holdings">
                             {[...chart.leafSegs].sort((a, b) => b.usd - a.usd).map((l) => {
                                 const amt = amountDisplay(l.amount as string, l.scale as number);

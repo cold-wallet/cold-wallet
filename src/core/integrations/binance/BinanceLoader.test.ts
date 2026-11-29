@@ -244,6 +244,19 @@ describe('Binance market list', () => {
     await waitFor(() => expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1));
   });
 
+  it("a demo's sample balances do not ask for the list", async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('binanceCurrencies', JSON.stringify({ BTC: { symbol: 'BTC', precision: 8 } }));
+    storage.setItem('binanceCurrenciesFetchedAt', JSON.stringify(Date.now() - 2 * 3_600_000));
+    storage.setItem('binanceUserData', JSON.stringify(new AccountInfo(undefined, [], [], [], [], [coin('binance_funding_NEW', 'NEW')])));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const factory = { createStorage: repo, createStorageNullable: nullable };
+    renderHook(() => BinanceLoader(true, false, factory, factory, false, null, null, useRefreshTracker(), true));
+    await settle();
+    expect(api.fetchBinanceCurrencies).not.toHaveBeenCalled();
+    expect(storage.getItem('binanceUnlisted')).toBe('[]');
+  });
+
   it('a refresh click also loads a day-old list', async () => {
     const { result } = loader(at(Date.now() - 2 * 24 * 3_600_000));
     await act(async () => { await result.current.refreshBinancePrices(); });

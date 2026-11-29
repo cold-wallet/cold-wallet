@@ -36,12 +36,12 @@ describe('a held coin the market list lacks', () => {
 
 describe('Binance Simple Earn in the spot balances', () => {
   const markets = { BTC: { symbol: 'BTC', precision: 8 }, LDO: { symbol: 'LDO', precision: 8 } } as never;
-  it('takes "LD" + a listed coin for the earn stand-in', () => {
+  it('takes an LD name the market list lacks for the earn stand-in, also of an earn-only coin', () => {
     expect(isEarnWrapper('LDBTC', markets)).toBe(true);
+    expect(isEarnWrapper('LDBFUSD', markets)).toBe(true); // BFUSD isn't traded in spot
   });
-  it('keeps a coin of its own whose name starts with LD', () => {
-    expect(isEarnWrapper('LDO', markets)).toBe(false);          // listed
-    expect(isEarnWrapper('LDNEWCOIN', markets)).toBe(false);    // newer than the saved list
+  it('keeps a listed coin of its own whose name starts with LD', () => {
+    expect(isEarnWrapper('LDO', markets)).toBe(false);
     expect(isEarnWrapper('BTC', markets)).toBe(false);
   });
 });

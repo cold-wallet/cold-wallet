@@ -118,6 +118,64 @@ describe('PinPad on a touch screen', () => {
   });
 });
 
+describe('PinPad touches', () => {
+  const dots = (n: number) => screen.getByLabelText(`${n} of 8 digits entered`);
+  /** the keypad inside something that can scroll right now (a very short screen) */
+  function inScroller() {
+    render(<div data-testid="scroller" style={{ overflowY: 'auto' }}><PinSetup title="t" onDone={vi.fn()} /></div>);
+    const box = screen.getByTestId('scroller');
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 900 });
+    Object.defineProperty(box, 'clientHeight', { configurable: true, value: 400 });
+  }
+
+  it('where something can scroll, a digit counts when the finger lifts, not before', () => {
+    inScroller();
+    const five = screen.getByRole('button', { name: '5' });
+    fireEvent.pointerDown(five, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    expect(dots(0)).toBeTruthy();
+    expect(five.className).toContain('is-pressed'); // lit at once all the same
+    fireEvent.pointerUp(five, { pointerId: 1, clientX: 12, clientY: 11 });
+    fireEvent.click(five, { detail: 1 });
+    expect(dots(1)).toBeTruthy();
+  });
+
+  it('where something can scroll, a swipe that starts on a key types nothing', () => {
+    inScroller();
+    const five = screen.getByRole('button', { name: '5' });
+    fireEvent.pointerDown(five, { button: 0, pointerId: 1, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(five, { pointerId: 1, clientX: 10, clientY: 60 });
+    fireEvent.pointerUp(five, { pointerId: 1, clientX: 10, clientY: 40 });
+    fireEvent.click(five, { detail: 1 });
+    const two = screen.getByRole('button', { name: '2' });
+    fireEvent.pointerDown(two, { button: 0, pointerId: 2, clientX: 10, clientY: 100 });
+    fireEvent.pointerCancel(two, { pointerId: 2 }); // the browser took it for a scroll
+    expect(dots(0)).toBeTruthy();
+  });
+
+  it('sends the PIN when the finger lifts from ✓, not when it touches it', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
+    const ok = screen.getByTitle('Confirm');
+    fireEvent.pointerDown(ok, { button: 0, pointerId: 1 });
+    expect(screen.getByText('Step 1 of 2')).toBeTruthy();
+    fireEvent.pointerUp(ok, { pointerId: 1 });
+    expect(screen.getByText('Step 2 of 2')).toBeTruthy();
+  });
+
+  it('does not light ✓ while it is greyed out', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const ok = screen.getByTitle('Confirm');
+    fireEvent.pointerDown(ok, { button: 0, pointerId: 1 });
+    expect(ok.className).not.toContain('is-pressed');
+  });
+
+  it('takes a click with no touch before it (a screen reader or switch control)', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '7' }), { detail: 1 });
+    expect(dots(1)).toBeTruthy();
+  });
+});
+
 describe('PinSetup when the browser fails', () => {
   it('says nothing was saved and lets the user start over', async () => {
     const onDone = vi.fn(async () => { throw new Error('out of memory'); });

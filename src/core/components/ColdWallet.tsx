@@ -479,7 +479,13 @@ export default function ColdWallet(
     const refreshPrices = () => Promise.all([
         refreshBinancePrices(), refreshOkxPrices(), refreshMonobankRates(), refreshCoinGeckoPrices(),
     ]);
+    /** A refresh asked for in the moment between the doors opening and the browser being idle:
+     *  balances may load at once (the reload that follows covers every source). */
+    function wakeBalances() {
+        if (doorsOpen && !marketActive && !shouldEnterPinCode) setMarketActive(true);
+    }
     function refreshSource(sourceKey: string) {
+        wakeBalances();
         if (sourceKey === 'binance') void refreshBinance();
         else if (sourceKey === 'okx') void refreshOkx();
         else if (sourceKey === 'monobank') void refreshMonobank();
@@ -487,6 +493,7 @@ export default function ColdWallet(
         else if (sourceKey.startsWith('ccxt:')) void refreshCcxt([sourceKey.slice('ccxt:'.length)]);
     }
     function refreshAll() {
+        wakeBalances();
         void refreshPrices();
         void refreshBinance();
         void refreshOkx();
@@ -495,6 +502,7 @@ export default function ColdWallet(
         void refreshMetaMaskKnown();
     }
     function refreshAsset(asset: AssetDTO) {
+        wakeBalances();
         if (asset.isBinanceAsset) {
             const section = binanceSectionOf(binanceUserData, asset.id);
             if (section) void refreshBinance([section]);

@@ -109,8 +109,7 @@ const binanceApiClient = {
                     balances: account.balances
                         .filter(balance => +balance.free + +balance.locked)
                         // Simple Earn shows up in spot as "LD" + the coin (LDBTC); those come from the
-                        // earn sections. Only a name whose rest is a listed coin counts as one, so a
-                        // coin listed after the saved market list, whose name starts with LD, stays.
+                        // earn sections (see isEarnWrapper)
                         .filter(balance => !isEarnWrapper(balance.asset, binanceCurrencies))
                         .map(balance => new AssetDTO(
                             "binance_" + account.accountType + "_" + balance.asset,
@@ -184,11 +183,14 @@ export interface SpotAccount {
     updateTime: number
 }
 
-/** "LDBTC": Binance Simple Earn's stand-in for BTC in the spot balances, not a coin of its own */
+/** "LDBTC": Binance Simple Earn's stand-in for BTC in the spot balances, not a coin of its own.
+ *  A name starting with LD that the market list doesn't have counts as one, also for a coin that
+ *  only Earn offers (LDBFUSD: BFUSD isn't traded in spot), whose balance the earn sections show.
+ *  A real coin whose name starts with LD and that is newer than the saved list shows up once the
+ *  list has been loaded again (daily, or at once with the refresh button). */
 export function isEarnWrapper(asset: string, binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null): boolean {
     if (asset.indexOf("LD") !== 0 || asset.length <= 2) return false;
-    if (!binanceCurrencies) return true; // no list yet: as before, treat it as earn
-    return !binanceCurrencies[asset] && !!binanceCurrencies[asset.slice(2)];
+    return !binanceCurrencies || !binanceCurrencies[asset];
 }
 
 export class AccountInfo {

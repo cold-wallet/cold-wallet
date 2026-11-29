@@ -143,7 +143,8 @@ const OkxLoader = (
     // A held coin the market list doesn't have: a listing newer than the list (load it again), or a
     // coin it no longer lists (remembered, so it doesn't cost a download on every visit).
     useEffect(() => {
-        if (!pollingActive || !okxCurrencies || !okxUserData) return;
+        // not for a demo's sample balances: they say nothing about this device's wallet
+        if (isDemoMode || !pollingActive || !okxCurrencies || !okxUserData) return;
         const held = OkxAccount.getAllAssets(okxUserData).map((a) => a.currency);
         const demand = marketsDemand(held, okxCurrencies, okxUnlisted, okxCurrenciesFetchedAt, Date.now());
         if (demand === 'load') {

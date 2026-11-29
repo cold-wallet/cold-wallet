@@ -63,21 +63,26 @@ function writeLocal(key: string, value: unknown): void {
 export async function readLarge<T>(key: string): Promise<T | null> {
     const db = await openDb();
     if (!db) return readLocal<T>(key);
-    // saved by an earlier version: move it over once
+    let saved: T | undefined;
+    try {
+        saved = await run<T | undefined>(db, 'readonly', (s) => s.get(key));
+    } catch {
+        return readLocal<T>(key);
+    }
+    if (saved != null) {
+        // a copy an earlier version left in localStorage is older than this one: drop it
+        try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
+        return saved;
+    }
+    // saved by an earlier version: move it over once (if that fails it stays, and is read from there)
     const legacy = readLocal<T>(key);
     if (legacy != null) {
         try {
             await run(db, 'readwrite', (s) => s.put(legacy, key));
             localStorage.removeItem(key);
-        } catch { /* keep it where it is; read from there next time */ }
-        return legacy;
+        } catch { /* keep it where it is */ }
     }
-    try {
-        const v = await run<T | undefined>(db, 'readonly', (s) => s.get(key));
-        return v ?? null;
-    } catch {
-        return null;
-    }
+    return legacy;
 }
 
 export async function writeLarge(key: string, value: unknown): Promise<void> {

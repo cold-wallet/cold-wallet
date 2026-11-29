@@ -16,7 +16,8 @@ interface DonutChartProps {
   hot: string | null;
   setHot: (key: string | null) => void;
   count: number;
-  /** all holdings, counted or not: the centre says "31 of 34" while some have no price */
+  /** the holdings drawn plus those without a price yet: the centre says "31 of 34" while some have
+   *  none (holdings worth nothing or less, e.g. a margin debt, aren't drawn and aren't counted here) */
   of?: number;
   hidden: boolean;
 }

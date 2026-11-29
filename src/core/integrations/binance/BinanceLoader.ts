@@ -145,7 +145,8 @@ const BinanceLoader = (
     // A held coin the market list doesn't have: a listing newer than the list (load it again), or a
     // coin it no longer lists (remembered, so it doesn't cost a download on every visit).
     useEffect(() => {
-        if (!pollingActive || !binanceCurrencies || !binanceUserData) return;
+        // not for a demo's sample balances: they say nothing about this device's wallet
+        if (isDemoMode || !pollingActive || !binanceCurrencies || !binanceUserData) return;
         const held = AccountInfo.getAllAssets(binanceUserData).map((a) => a.currency);
         const demand = marketsDemand(held, binanceCurrencies, binanceUnlisted, binanceCurrenciesFetchedAt, Date.now());
         if (demand === 'load') {

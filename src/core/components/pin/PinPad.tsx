@@ -16,6 +16,20 @@ interface PinPadProps {
 
 const BACK = 'back';
 const OK = 'ok';
+/** a finger that moves further than this between touching and lifting was scrolling, not tapping */
+const TAP_SLOP_PX = 10;
+/** a click this soon after a touch on the same key is that touch's own click */
+const CLICK_AFTER_TOUCH_MS = 1_000;
+
+/** Something around `el` can scroll right now, so a swipe that starts on a key may be a scroll. */
+function canScrollAround(el: Element): boolean {
+  for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1) return true;
+  }
+  const page = document.scrollingElement;
+  const frozen = [document.body, document.documentElement].some((n) => getComputedStyle(n).overflowY === 'hidden');
+  return !!page && !frozen && page.scrollHeight > page.clientHeight + 1;
+}
 
 export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = false }: PinPadProps) {
   const len = pinCode?.length || 0;
@@ -59,18 +73,59 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
 
   const cls = (base: string, id: string) => base + (lit === id ? ' is-pressed' : '');
 
-  // A tap counts the moment the finger touches the key (pointerdown), not when it lifts (click):
-  // the digit and the key's light show up at once. The click that follows is then skipped; a click
-  // from the keyboard (Enter / Space on a focused key: detail 0) still counts.
-  const keyProps = (id: string, act: () => void) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      if (e.button !== 0) return;
-      act();
-      setLit(id);
-      window.clearTimeout(litTimer.current);
-      litTimer.current = window.setTimeout(() => setLit(null), 140);
+  const run = (id: string) => {
+    const now = latest.current;
+    if (id === BACK) now.back(); else if (id === OK) now.accept(); else now.press(id);
+  };
+  const light = (id: string | null, ms = 140) => {
+    setLit(id);
+    window.clearTimeout(litTimer.current);
+    if (id) litTimer.current = window.setTimeout(() => setLit(null), ms);
+  };
+
+  // A key lights up the moment a finger touches it. A digit or Delete counts right then too, like
+  // the keypad of a phone's own lock screen: the PIN card fits the screen (see the CSS), so a swipe
+  // starting on a key has nothing to scroll. Where something can scroll after all (a very short
+  // screen, a large system font), and always for ✓ (a sent PIN can't be taken back), the key counts
+  // when the finger lifts, unless it moved or the browser took the touch for a scroll.
+  // The click that follows a handled touch is skipped; a click with no touch before it (Enter or
+  // Space on a focused key, a screen reader's or switch control's click) counts.
+  const touch = useRef<{ id: string; pointer: number; x: number; y: number; deferred: boolean; moved: boolean } | null>(null);
+  // the key a touch just handled, and when: the click a browser sends after it (on a phone often as
+  // a separate event, later) is recognised by these and skipped
+  const handled = useRef<{ id: string; at: number } | null>(null);
+  const keyProps = (id: string) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0 || e.currentTarget.disabled) return;
+      handled.current = { id, at: performance.now() };
+      const deferred = id === OK || canScrollAround(e.currentTarget);
+      touch.current = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, deferred, moved: false };
+      if (deferred) light(id, 600); else { run(id); light(id); }
     },
-    onClick: (e: React.MouseEvent) => { if (e.detail === 0) act(); },
+    onPointerMove: (e: React.PointerEvent) => {
+      const t = touch.current;
+      if (!t || t.pointer !== e.pointerId || t.moved) return;
+      if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP_PX) { t.moved = true; if (t.deferred) light(null); }
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const t = touch.current;
+      touch.current = null;
+      if (handled.current) handled.current.at = performance.now();
+      if (!t || t.pointer !== e.pointerId || !t.deferred) return;
+      if (!t.moved) { run(t.id); light(t.id); } else light(null);
+    },
+    onPointerCancel: () => {
+      // the browser took the touch for a scroll: a key waiting for the finger to lift doesn't count
+      if (touch.current?.deferred) light(null);
+      touch.current = null;
+      handled.current = null;
+    },
+    onClick: () => {
+      const h = handled.current;
+      handled.current = null;
+      if (h && h.id === id && performance.now() - h.at < CLICK_AFTER_TOUCH_MS) return;
+      run(id);
+    },
   });
 
   return (
@@ -82,13 +137,13 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
       </div>
       <div className={'keypad' + (disabled ? ' is-busy' : '')} aria-busy={disabled}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-          <button key={d} className={cls('key', d)} disabled={disabled} {...keyProps(d, () => press(d))}>{d}</button>
+          <button key={d} className={cls('key', d)} disabled={disabled} {...keyProps(d)}>{d}</button>
         ))}
-        <button className={cls('key key--ok', OK)} disabled={disabled || len < PIN_MIN} {...keyProps(OK, accept)} title="Confirm">
+        <button className={cls('key key--ok', OK)} disabled={disabled || len < PIN_MIN} {...keyProps(OK)} title="Confirm">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><path d="M5 12l5 5L20 6" /></svg>
         </button>
-        <button className={cls('key', '0')} disabled={disabled} {...keyProps('0', () => press('0'))}>0</button>
-        <button className={cls('key key--muted', BACK)} disabled={disabled} {...keyProps(BACK, back)} title="Delete">
+        <button className={cls('key', '0')} disabled={disabled} {...keyProps('0')}>0</button>
+        <button className={cls('key key--muted', BACK)} disabled={disabled} {...keyProps(BACK)} title="Delete">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 4H8L2 12l6 8h13a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1zM18 9l-6 6M12 9l6 6" /></svg>
         </button>
       </div>

@@ -61,3 +61,23 @@ describe('HoldingRow tapped (its actions, for phones)', () => {
     expect(strip.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });
+
+describe('HoldingRow from the keyboard', () => {
+  it('opens its actions with Enter or Space, so they can be reached without a mouse', () => {
+    const asset = new AssetDTO('a1', 'EUR', '10', 'Savings', 2, AssetType.fiat);
+    const h = {
+      asset, id: 'a1', code: 'EUR', kind: 'fiat', usd: 11.5, priced: true, pending: false,
+      source: { key: 'manual', label: 'Manual', mark: 'M', tint: '#999', icon: null },
+      manual: true, color: '#999', sym: '€', scale: 2, unitUsd: 0,
+    } as unknown as Valued;
+    const onSelect = vi.fn();
+    const { container } = render(<HoldingRow h={h} hidden={false} active={false} onSelect={onSelect} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const row = container.querySelector('.row') as HTMLElement;
+    expect(row.tabIndex).toBe(0);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    fireEvent.keyDown(row, { key: ' ' });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(screen.getByTitle('Edit'), { key: 'Enter' }); // a button inside acts for itself
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+});

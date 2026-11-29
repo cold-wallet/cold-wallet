@@ -99,7 +99,7 @@ export default function CoinGeckoLoader(
         // the 16k-coin directory rarely changes — refetch at most weekly (a date "in the future",
         // after the device clock went back, counts as due)
         const age = Date.now() - coinGeckoCurrenciesFetchedAt;
-        if (corrected && Object.keys(coinGeckoCurrencies!).length && age >= 0 && age < CURRENCIES_TTL_MS) {
+        if (corrected && directoryEntries.length && age >= 0 && age < CURRENCIES_TTL_MS) {
             return
         }
         if (Date.now() - listTriedAt.current < CURRENCIES_RETRY_MS) return;
@@ -273,10 +273,12 @@ export default function CoinGeckoLoader(
     fetchRef.current = fetchPrices;
 
     // held/picker symbols: refresh as soon as the set settles after a change (new asset added), …
+    // (not while locked: an auto-lock empties the holdings, and that change needs no request)
     useEffect(() => {
+        if (!active) return;
         const t = setTimeout(() => void fetchRef.current(neededRef.current, {track: true, queue: true}), NEEDED_SETTLE_MS);
         return () => clearTimeout(t);
-    }, [neededSet, coinGeckoCurrencies]);
+    }, [neededSet, coinGeckoCurrencies, active]);
     // …and one combined needed+sweep request per tick
     useInterval(() => {
         checkDirectory();
@@ -284,7 +286,7 @@ export default function CoinGeckoLoader(
     }, active ? TICK_MS : null);
     // after a failure: once the pause is over (the polling tick would come up to 30 s later)
     useRetry(tracker, PRICES_SCOPE, () => void fetchRef.current(neededRef.current, {track: true}),
-        () => FAILURE_PAUSE_MS);
+        () => FAILURE_PAUSE_MS, active);
 
     /** Manual refresh of the held coins' prices (answered at once when they loaded seconds ago). */
     const refreshCoinGeckoPrices = (): Promise<void> => {
