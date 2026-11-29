@@ -1,7 +1,8 @@
 import {Dispatch, SetStateAction} from "react";
 import UserData from "../domain/UserData";
 import UserDataHolder from "../domain/UserDataHolder";
-import type {ImportedWallet} from "../services/UserDataService";
+import type {ImportedWallet, PinCheck} from "../services/UserDataService";
+import type {PassPhraseKind, V3Info} from "../services/KeyVault";
 import AssetDTO from "../domain/AssetDTO";
 import MonobankUserData from "../integrations/monobank/MonobankUserData";
 import BinanceCurrencyResponse from "../integrations/binance/BinanceCurrencyResponse";
@@ -189,10 +190,20 @@ export default interface Props {
     /** the PIN was just changed: Settings notes that older backups keep the old PIN */
     pinChanged: boolean,
     setPinChanged: Dispatch<SetStateAction<boolean>>,
-    /** check a PIN against the stored wallet without changing anything */
-    verifyPin: (pin: string) => Promise<boolean>,
-    /** set or change the wallet's PIN: the data is locked with it and stays unlocked */
-    setWalletPin: (pin: string) => Promise<void>,
+    /** check a PIN against the stored wallet without changing anything: null when it is wrong */
+    verifyPin: (pin: string) => Promise<PinCheck | null>,
+    /** set or change the wallet's PIN: the data is locked with it and stays unlocked. A wallet with
+     *  a pass-phrase needs the result of checking its current PIN. */
+    setWalletPin: (pin: string, check?: PinCheck | null) => Promise<void>,
+    /** the wallet's pass-phrase (null: it has none) */
+    passPhraseInfo: V3Info | null,
+    /** give the wallet a pass-phrase or a new one, after its current PIN was checked */
+    setPassPhrase: (phrase: string, check: PinCheck, kind?: PassPhraseKind) => Promise<void>,
+    /** the wallet couldn't be stored in this browser (storage full): it is only in this page */
+    walletNotStored: boolean,
+    /** Settings → Pass-phrase is open */
+    passPhraseSettingsRequested: boolean,
+    setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,
     /** Create a new empty wallet locked with `pin` (replaces whatever is stored on this device). */
     createWallet: (pin: string) => Promise<void>,
     /** Lock the wallet now (it has a PIN): open dialogs close, the PIN screen shows. */

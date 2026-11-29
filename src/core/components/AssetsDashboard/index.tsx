@@ -342,6 +342,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 
             {/* ===== Overview ===== */}
             <main className="main">
+                {props.walletNotStored && (
+                    <p className="pin-changed not-stored" role="alert">
+                        This browser couldn&apos;t save the wallet (its storage may be full), so it won&apos;t be here once this page
+                        is closed. Export a backup now.{' '}
+                        <button className="pin-changed__link" onClick={() => { props.setShowConfigsWindow(true); props.setImportOrExportSettingRequested('export'); }}>Export backup</button>
+                    </p>
+                )}
                 <div className="main__head">
                     <div className="main__title">
                         Overview {!empty && <span>· {valued.length} holding{valued.length === 1 ? '' : 's'}<span className="main__across"> across </span><span className="main__dot"> · </span>{sourceCount} source{sourceCount === 1 ? '' : 's'}</span>}

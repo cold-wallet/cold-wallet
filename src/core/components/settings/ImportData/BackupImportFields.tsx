@@ -3,6 +3,9 @@
 import React from "react";
 import type { useBackupImport } from "./useBackupImport";
 import PinDialog from "../../pin/PinDialog";
+import PinSetup from "../../pin/PinSetup";
+import PassPhraseEntry from "../../passphrase/PassPhraseEntry";
+import { BROWSER_PHRASE_ERROR, formatPhraseDate } from "../../passphrase/passPhraseText";
 import { BACKUP_ERROR_TEXT } from "../../../services/userDataValidation";
 
 type ImportState = ReturnType<typeof useBackupImport>;
@@ -32,6 +35,32 @@ export default function BackupImportFields({ state, autoFocus }: { state: Import
                     pin={state.pin}
                     setPin={state.setPin}
                     onAccept={state.submitPin}
+                />
+            )}
+            {state.askingPhrase && !state.opened && (
+                <PassPhraseEntry
+                    title="Enter backup pass-phrase"
+                    intro={`This backup opens with the pass-phrase the wallet had when it was exported${state.phraseSetAt ? ` (set ${formatPhraseDate(state.phraseSetAt)})` : ''}. If it was changed later, the old one still opens this backup.`}
+                    onBack={state.cancelPhrase}
+                    busy={state.busy}
+                    shake={state.phraseShake}
+                    status={state.busy ? 'Checking…'
+                        : state.phraseError === 'browser' ? BROWSER_PHRASE_ERROR
+                        : state.phraseError ? BACKUP_ERROR_TEXT[state.phraseError] : undefined}
+                    statusError={!!state.phraseError && !state.busy}
+                    submitLabel="Check backup"
+                    kind={state.phraseKind}
+                    onEdit={state.clearPhraseError}
+                    onSubmit={state.submitPhrase}
+                />
+            )}
+            {state.askingPhrase && state.opened && (
+                <PinSetup
+                    title="PIN for this device"
+                    intro="The backup opened. Choose the PIN that will unlock this wallet on this device."
+                    hasPassPhrase
+                    onBack={state.backToPhrase}
+                    onDone={state.choosePin}
                 />
             )}
         </>

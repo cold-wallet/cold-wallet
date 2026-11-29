@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import UserDataService, { initUserDataHolder, sealUserDataHolder, type ImportedWallet } from './UserDataService';
+import UserDataService, {
+  initUserDataHolder, sealUserDataHolder, type ImportedWallet, type PassPhraseCheck, type PinCheck,
+} from './UserDataService';
+import { DeviceKeyMissingError, isV3, openV3, portableV3 } from './KeyVault';
+import { deviceKeyStore, memoryDeviceKeyStore, setDeviceKeyStoreForTests } from './DeviceKeyStore';
+import { parseBackupToken } from './userDataValidation';
+import { dataImporter } from '../components/settings/ImportData';
 import cypherService from './CypherService';
 import { DEFAULT_KDF, isSealed, NewerFormatError, newPinKey, open, seal, setKdfParamsForTests } from './PinVault';
 import UserData, { UserSettings } from '../domain/UserData';
@@ -9,21 +15,32 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 
 // In-memory storage seeded with `initial`; `stored()` reads what the service last saved, and
 // `saveElsewhere()` replaces it the way another tab would.
-function memoryStorage(initial: UserDataHolder) {
+function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean } = {}) {
   let last = initial;
   let set: (h: UserDataHolder) => void = () => {};
+  // whether the browser still has it stored: `clearSiteData()` takes it away; a save (not of a demo
+  // holder, which is never stored) puts it back
+  let present = !initial.demo;
+  let writes = 0;
   function useHolder() {
     const [value, setValue] = useState(initial);
     last = value;
     set = setValue;
-    return [value, setValue] as ReturnType<UserDataStorageFactory['createStorage']>;
+    const store = (h: UserDataHolder | ((p: UserDataHolder) => UserDataHolder)) => {
+      setValue(h);
+      if (typeof h !== 'function' && !h.demo && !options.failWrites) { present = true; writes++; }
+    };
+    return [value, store] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
-  const factory: UserDataStorageFactory = { createStorage: useHolder };
-  return { factory, stored: () => last, saveElsewhere: (h: UserDataHolder) => act(() => set(h)) };
+  const factory: UserDataStorageFactory = { createStorage: useHolder, isStored: () => present };
+  return {
+    factory, stored: () => last, saveElsewhere: (h: UserDataHolder) => act(() => set(h)),
+    clearSiteData: () => { present = false; }, isPresent: () => present, writes: () => writes,
+  };
 }
 
-function run(holder: UserDataHolder) {
-  const storage = memoryStorage(holder);
+function run(holder: UserDataHolder, options: { failWrites?: boolean } = {}) {
+  const storage = memoryStorage(holder, options);
   const hook = renderHook(() => UserDataService({ storageFactory: storage.factory }));
   return { ...storage, hook, svc: () => hook.result.current };
 }
@@ -80,9 +97,9 @@ describe('UserDataService', () => {
     await act(async () => { await svc().setUserDataPin('4321'); });
     expect(stored().pinCodeEncrypted).toBe(true);
     expect(svc().loggedIn).toBe(true); // stays unlocked
-    expect(await svc().verifyPin('4321')).toBe(true);
+    expect(await svc().verifyPin('4321')).not.toBeNull();
     await act(async () => { await svc().setUserDataPin('9999'); });
-    expect(await svc().verifyPin('4321')).toBe(false);
+    expect(await svc().verifyPin('4321')).toBeNull();
     expect((await open<UserData>(stored().encryptedData, '9999')).data.id).toBe('u1');
   });
 
@@ -214,7 +231,7 @@ describe('UserDataService', () => {
   });
 
   it('says when the stored wallet was saved by a newer version, and keeps it', async () => {
-    const newer = new UserDataHolder(true, 'cw3.' + btoa('{"v":3}'), false);
+    const newer = new UserDataHolder(true, 'cw4.' + btoa('{"v":4}'), false);
     const { svc, stored } = run(newer);
     await act(async () => {
       await expect(svc().unlock('2580')).rejects.toBeInstanceOf(NewerFormatError);
@@ -236,3 +253,282 @@ describe('UserDataService', () => {
     expect(DEFAULT_KDF.m).toBeGreaterThan(today.m); // the real parameters are far stronger
   });
 });
+
+const PHRASE = 'tundra pebble outrun gravity sulfur lantern';
+
+describe('UserDataService with a pass-phrase', () => {
+  // an unlocked PIN wallet given a pass-phrase
+  async function withPhrase(pin = '2580') {
+    const ctx = run(await sealed(pin));
+    await act(async () => { await ctx.svc().unlock(pin); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await ctx.svc().verifyPin(pin); });
+    await act(async () => { await ctx.svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    return ctx;
+  }
+  const v3Data = async (h: UserDataHolder, method: 'pin' | 'passphrase', secret: string) =>
+    (await openV3<UserData>(h.encryptedData, method, secret)).data;
+
+  it('moves a PIN-only wallet to the pass-phrase format, staying unlocked with the same data', async () => {
+    const { svc, stored } = await withPhrase();
+    expect(isV3(stored().encryptedData)).toBe(true);
+    expect(svc().loggedIn).toBe(true);
+    expect(svc().passPhraseInfo?.phraseSetAt).toBeGreaterThan(0);
+    expect((await v3Data(stored(), 'pin', '2580')).id).toBe('u1');
+    expect((await v3Data(stored(), 'passphrase', PHRASE)).id).toBe('u1');
+  });
+
+  it('a wallet without a pass-phrase has no device key and no pass-phrase info', async () => {
+    const { svc } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    expect(svc().passPhraseInfo).toBeNull();
+    expect((deviceKeyStore() as ReturnType<typeof memoryDeviceKeyStore>).keys.size).toBe(0);
+  });
+
+  it('unlocks with the PIN day to day, and saves keep both ways working', async () => {
+    const { svc, stored } = await withPhrase();
+    act(() => svc().lock());
+    await waitFor(() => expect(svc().unlockOptions).toEqual({ methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: expect.any(Number), phraseKind: null }));
+    let ok = true;
+    await act(async () => { ok = await svc().unlock('1111'); });
+    expect(ok).toBe(false);
+    await act(async () => { ok = await svc().unlock('2580'); });
+    expect(ok).toBe(true);
+    act(() => svc().setUserData({ ...svc().userData, lastOnline: 7 }));
+    await waitFor(async () => expect((await v3Data(stored(), 'pin', '2580')).lastOnline).toBe(7));
+    expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(7);
+  });
+
+  it('asks for the pass-phrase when the device key is gone, then takes a new PIN for this device', async () => {
+    const { svc, stored } = await withPhrase();
+    act(() => svc().lock());
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore()); // site data cleared: localStorage stayed, the key didn't
+    await act(async () => { await expect(svc().unlock('2580')).rejects.toBeInstanceOf(DeviceKeyMissingError); });
+    // a fresh look at the lock screen (it is worked out when the stored wallet changes)
+    const { svc: again } = run(stored());
+    await waitFor(() => expect(again().unlockOptions).toMatchObject({ methods: ['passphrase'], deviceKeyMissing: true }));
+    let check: PassPhraseCheck | null = null;
+    await act(async () => { check = await again().checkPassPhrase('wrong words here'); });
+    expect(check).toBeNull();
+    await act(async () => { check = await again().checkPassPhrase(PHRASE); });
+    expect(check).not.toBeNull();
+    let ok = false;
+    await act(async () => { ok = await again().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '6060'); });
+    expect(ok).toBe(true);
+    expect(again().loggedIn).toBe(true);
+  });
+
+  it('unlocks with the pass-phrase after a forgotten PIN; the new PIN works and the old one doesn\'t', async () => {
+    const { svc, stored } = await withPhrase();
+    act(() => svc().lock());
+    let check: PassPhraseCheck | null = null;
+    await act(async () => { check = await svc().checkPassPhrase(PHRASE); });
+    await act(async () => { await svc().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '7531'); });
+    expect(svc().loggedIn).toBe(true);
+    await expect(v3Data(stored(), 'pin', '2580')).rejects.toThrow();
+    expect((await v3Data(stored(), 'pin', '7531')).id).toBe('u1');
+    expect((await v3Data(stored(), 'passphrase', PHRASE)).id).toBe('u1');
+  });
+
+  it('changes the PIN without touching the pass-phrase or the backups', async () => {
+    const { svc, stored } = await withPhrase();
+    const before = dataImporter.generateExportData(stored());
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await expect(svc().setUserDataPin('8888')).rejects.toThrow(); // without the current PIN
+    await act(async () => { await svc().setUserDataPin('8888', check); });
+    expect((await v3Data(stored(), 'pin', '8888')).id).toBe('u1');
+    expect(dataImporter.generateExportData(stored())).toBe(before);
+  });
+
+  it('changes the pass-phrase with the PIN alone; older backups keep the old pass-phrase', async () => {
+    const { svc, stored } = await withPhrase();
+    const oldToken = dataImporter.generateExportData(stored());
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await act(async () => { await svc().setPassPhrase('velvet otters juggle spicy comets at dawn', check as unknown as PinCheck); });
+    await expect(v3Data(stored(), 'passphrase', PHRASE)).rejects.toThrow();
+    expect((await v3Data(stored(), 'passphrase', 'velvet otters juggle spicy comets at dawn')).id).toBe('u1');
+    expect((await parseBackupToken(oldToken, undefined, PHRASE)).ok).toBe(true);
+  });
+
+  it('exports only what the pass-phrase opens, and restores it with a PIN chosen for this device', async () => {
+    const { stored } = await withPhrase();
+    const token = dataImporter.generateExportData(stored());
+    const holder = JSON.parse(decodeURIComponent(atob(token)));
+    expect(holder.encryptedData).toBe(portableV3(stored().encryptedData));
+
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore()); // another browser
+    expect(await parseBackupToken(token)).toEqual({ ok: false, error: 'phrase-required', phraseSetAt: expect.any(Number), phraseKind: null });
+    expect(await parseBackupToken(token, '2580')).toMatchObject({ ok: false, error: 'phrase-required' });
+    expect(await parseBackupToken(token, undefined, 'nope nope nope')).toMatchObject({ ok: false, error: 'wrong-phrase' });
+    const parsed = await parseBackupToken(token, undefined, PHRASE);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const target = run(await sealed('1111', wallet('other')));
+    await act(async () => { await target.svc().importWallet(parsed.wallet, '4040'); });
+    expect(target.svc().loggedIn).toBe(true);
+    expect(target.svc().userData.id).toBe('u1');
+    expect((await v3Data(target.stored(), 'pin', '4040')).id).toBe('u1');
+    await expect(target.svc().importWallet(parsed.wallet)).rejects.toThrow(); // a PIN is required
+  });
+
+  it('keeps a wallet without a device key where the browser can\'t keep one', async () => {
+    const store = memoryDeviceKeyStore();
+    store.failCreate = true;
+    setDeviceKeyStoreForTests(store);
+    const { svc, stored } = await withPhrase();
+    expect(svc().passPhraseInfo?.pin).toBe('pin');
+    act(() => svc().lock());
+    let ok = false;
+    await act(async () => { ok = await svc().unlock('2580'); });
+    expect(ok).toBe(true);
+    expect(isV3(stored().encryptedData)).toBe(true);
+  });
+
+  it('follows a save from another tab of the same wallet, and locks when another wallet replaced it', async () => {
+    const { svc, stored, saveElsewhere } = await withPhrase();
+    // another tab changed the PIN: the same data key still opens the data, so this tab stays open
+    const other = run(stored());
+    await act(async () => { await other.svc().unlock('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await other.svc().verifyPin('2580'); });
+    await act(async () => { await other.svc().setUserDataPin('1212', check); });
+    saveElsewhere(other.stored());
+    await settle();
+    expect(svc().loggedIn).toBe(true);
+    // a save here keeps the PIN set there
+    act(() => svc().setUserData({ ...svc().userData, lastOnline: 9 }));
+    await waitFor(async () => expect((await v3Data(stored(), 'pin', '1212')).lastOnline).toBe(9));
+
+    saveElsewhere(await sealed('2580', wallet('someone-else')));
+    await waitFor(() => expect(svc().loggedIn).toBe(false));
+    expect(svc().lockReason).toBe('elsewhere');
+  });
+
+  it('a new wallet clears the device keys of the one it replaces', async () => {
+    const { svc } = await withPhrase();
+    const keys = (deviceKeyStore() as ReturnType<typeof memoryDeviceKeyStore>).keys;
+    expect(keys.size).toBe(1);
+    await act(async () => { await svc().createWallet(wallet('fresh'), '1357'); });
+    await waitFor(() => expect(keys.size).toBe(0));
+  });
+
+  it('asks for the PIN again on the next lock after recovering from a lost device key', async () => {
+    const { svc, stored } = await withPhrase();
+    act(() => svc().lock());
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore());
+    const { svc: again } = run(stored());
+    await waitFor(() => expect(again().unlockOptions?.deviceKeyMissing).toBe(true));
+    let check: PassPhraseCheck | null = null;
+    await act(async () => { check = await again().checkPassPhrase(PHRASE); });
+    await act(async () => { await again().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '6060'); });
+    expect(again().unlockOptions).toBeNull(); // nothing kept while open
+    act(() => again().lock());
+    // at once, before the device key was looked up again: not the previous lock's answer
+    expect(again().unlockOptions).toMatchObject({ methods: ['pin', 'passphrase'], deviceKeyMissing: false });
+    await settle();
+    expect(again().unlockOptions).toMatchObject({ methods: ['pin', 'passphrase'], deviceKeyMissing: false });
+    let ok = false;
+    await act(async () => { ok = await again().unlock('6060'); });
+    expect(ok).toBe(true);
+  });
+
+
+  const showTab = () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    try {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    } finally {
+      delete (document as unknown as { visibilityState?: string }).visibilityState;
+    }
+  };
+
+  it('locks at once when this browser\'s key for the open wallet disappears; only the pass-phrase opens it then', async () => {
+    const { svc, stored } = await withPhrase();
+    await settle();
+    const before = stored();
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore()); // cleared on purpose by whoever has the open tab
+    showTab();
+    await waitFor(() => expect(svc().loggedIn).toBe(false));
+    expect(svc().lockReason).toBe('device');
+    expect(stored()).toBe(before); // nothing new written
+    await waitFor(() => expect(svc().unlockOptions).toMatchObject({ methods: ['passphrase'], deviceKeyMissing: true }));
+    await act(async () => { await expect(svc().unlock('2580')).rejects.toBeInstanceOf(DeviceKeyMissingError); });
+  });
+
+  it('locks when checking the PIN finds this browser\'s key gone', async () => {
+    const { svc } = await withPhrase();
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore());
+    await act(async () => { await expect(svc().verifyPin('2580')).rejects.toBeInstanceOf(DeviceKeyMissingError); });
+    expect(svc().loggedIn).toBe(false);
+    expect(svc().lockReason).toBe('device');
+  });
+
+  it('forgets an open wallet whose stored copy was cleared, and never writes it back', async () => {
+    const ctx = run(await sealed('2580'));
+    await act(async () => { await ctx.svc().unlock('2580'); });
+    const writesBefore = ctx.writes();
+    ctx.clearSiteData();
+    // a save that comes after the clearing (a balance refresh, an edit)
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 99 }));
+    await settle();
+    expect(ctx.isPresent()).toBe(false);
+    expect(ctx.writes()).toBe(writesBefore);
+    expect(ctx.svc().loggedIn).toBe(false);
+    expect(ctx.svc().shouldEnterPinCode).toBe(false); // nothing to unlock: the start screen
+    expect(ctx.stored().demo).toBe(true);
+  });
+
+  it('notices the cleared copy when the tab is shown or focused again', async () => {
+    const { svc, clearSiteData, isPresent } = await withPhrase();
+    clearSiteData();
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(svc().loggedIn).toBe(false));
+    expect(isPresent()).toBe(false);
+    expect((deviceKeyStore() as ReturnType<typeof memoryDeviceKeyStore>).keys.size).toBe(0);
+  });
+
+  it('keeps a new wallet open when this browser couldn\'t store it, and says so', async () => {
+    const ctx = run(initUserDataHolder(new UserData(), true), { failWrites: true }); // storage full
+    await act(async () => { await ctx.svc().createWallet(wallet('fresh'), '1357'); });
+    await settle();
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 3 }));
+    await settle();
+    expect(ctx.svc().loggedIn).toBe(true);
+    expect(ctx.svc().userData.id).toBe('fresh');
+    expect(ctx.svc().walletNotStored).toBe(true);
+    expect(ctx.svc().forgottenCount).toBe(0);
+  });
+
+  it('forgets a locked wallet whose stored copy was cleared, instead of offering to unlock it', async () => {
+    const { svc, clearSiteData, isPresent, writes } = await withPhrase();
+    act(() => svc().lock());
+    const writesBefore = writes();
+    clearSiteData();
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(svc().shouldEnterPinCode).toBe(false));
+    expect(svc().loggedIn).toBe(false);
+    expect(svc().forgottenCount).toBe(1);
+    let ok = true;
+    await act(async () => { ok = await svc().unlock('2580'); });
+    expect(ok).toBe(false);
+    expect(isPresent()).toBe(false);
+    expect(writes()).toBe(writesBefore);
+  });
+
+  it('a pass-phrase recovery under way doesn\'t write back a wallet cleared meanwhile', async () => {
+    const { svc, clearSiteData, isPresent } = await withPhrase();
+    act(() => svc().lock());
+    let check: PassPhraseCheck | null = null;
+    await act(async () => { check = await svc().checkPassPhrase(PHRASE); });
+    clearSiteData();
+    let ok = true;
+    await act(async () => { ok = await svc().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '6060'); });
+    expect(ok).toBe(false);
+    expect(isPresent()).toBe(false);
+    expect(svc().loggedIn).toBe(false);
+  });
+});
+

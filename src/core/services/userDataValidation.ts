@@ -6,6 +6,7 @@ import cypherService from './CypherService';
 import UserData from '../domain/UserData';
 import { DEFAULT_PIN_CODE, openUserDataHolder, type ImportedWallet } from './UserDataService';
 import { isNewerFormat, NewerFormatError, WrongPinError } from './PinVault';
+import { isV3, openV3, portableV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
 import { validateAmount } from '../utils/amount';
 
 const holderSchema = z.object({
@@ -30,8 +31,11 @@ const userDataSchema = z.object({
   lastOnline: z.number().optional(),
 }).passthrough();
 
-export type BackupError = 'not-a-backup' | 'damaged' | 'demo' | 'newer-version' | 'pin-required' | 'wrong-pin' | 'browser';
-export type BackupResult = { ok: true; wallet: ImportedWallet } | { ok: false; error: BackupError };
+export type BackupError = 'not-a-backup' | 'damaged' | 'demo' | 'newer-version' | 'pin-required' | 'wrong-pin'
+  | 'phrase-required' | 'wrong-phrase' | 'browser';
+export type BackupResult = { ok: true; wallet: ImportedWallet }
+  /** for a backup with a pass-phrase: when the pass-phrase it needs was set, and how it was made */
+  | { ok: false; error: BackupError; phraseSetAt?: number | null; phraseKind?: PassPhraseKind | null };
 
 export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
   'not-a-backup': "This isn't a Cold Wallet backup token. Copy it again from Export.",
@@ -40,6 +44,8 @@ export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
   'newer-version': 'This backup was made by a newer version of Cold Wallet. Reload the page to update, then try again.',
   'pin-required': 'This backup is protected with a PIN. Enter it so the backup can be checked before restoring.',
   'wrong-pin': 'Wrong PIN, or the backup is damaged. Nothing was changed.',
+  'phrase-required': 'This backup is protected with a pass-phrase. Enter it so the backup can be checked before restoring.',
+  'wrong-phrase': 'Wrong pass-phrase, or the backup is damaged. Nothing was changed.',
   browser: "This browser couldn't check the backup (it may be short on memory). Nothing was changed. Try again, or use another browser.",
 };
 
@@ -49,7 +55,7 @@ export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
  * decrypted JSON is validated. A cut or mangled token fails to decrypt / parse here, so it can never
  * overwrite the stored portfolio. A PIN-protected backup without `pin` returns 'pin-required'.
  */
-export async function parseBackupToken(token: string, pin?: string): Promise<BackupResult> {
+export async function parseBackupToken(token: string, pin?: string, phrase?: string): Promise<BackupResult> {
   let parsed: unknown;
   try {
     const text = Buffer.from(token.replace(/\s+/g, ''), 'base64').toString('ascii');
@@ -61,6 +67,7 @@ export async function parseBackupToken(token: string, pin?: string): Promise<Bac
   if (!holder.success) return { ok: false, error: 'not-a-backup' };
   if (holder.data.demo) return { ok: false, error: 'demo' };
   if (isNewerFormat(holder.data.encryptedData)) return { ok: false, error: 'newer-version' };
+  if (isV3(holder.data.encryptedData)) return parsePassPhraseBackup(holder.data.encryptedData, phrase);
 
   const pinProtected = holder.data.pinCodeEncrypted;
   if (pinProtected && !pin) return { ok: false, error: 'pin-required' };
@@ -82,4 +89,23 @@ export async function parseBackupToken(token: string, pin?: string): Promise<Bac
   }
   if (!userDataSchema.safeParse(payload).success) return { ok: false, error: failed };
   return { ok: true, wallet: { holder: stored, data: payload as UserData, pinKey } };
+}
+
+/** A backup with a pass-phrase: opened with `phrase`; without it, 'phrase-required'. */
+async function parsePassPhraseBackup(encrypted: string, phrase?: string): Promise<BackupResult> {
+  const info = v3Info(encrypted);
+  if (!info || info.phraseSetAt === null) return { ok: false, error: 'damaged' };
+  const { phraseSetAt, phraseKind } = info;
+  if (!phrase) return { ok: false, error: 'phrase-required', phraseSetAt, phraseKind };
+  let payload: unknown, proof;
+  try {
+    ({ data: payload, proof } = await openV3<unknown>(encrypted, 'passphrase', phrase));
+  } catch (e) {
+    if (e instanceof NewerFormatError) return { ok: false, error: 'newer-version' };
+    if (e instanceof WrongPassPhraseError) return { ok: false, error: 'wrong-phrase', phraseSetAt, phraseKind };
+    return { ok: false, error: 'browser', phraseSetAt, phraseKind };
+  }
+  if (!userDataSchema.safeParse(payload).success) return { ok: false, error: 'damaged' };
+  const stored = new UserDataHolder(true, portableV3(encrypted), false);
+  return { ok: true, wallet: { holder: stored, data: payload as UserData, pinKey: null, phraseProof: proof } };
 }

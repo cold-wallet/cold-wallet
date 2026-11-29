@@ -8,6 +8,14 @@ class UserDataLocalStorageFactory implements UserDataStorageFactory {
         [UserDataHolder, Dispatch<SetStateAction<UserDataHolder>>] {
         return UserDataLocalStorageRepositoryFactory(key, initializer);
     }
+
+    isStored(key: string): boolean {
+        try {
+            return localStorage.getItem(key) !== null;
+        } catch {
+            return true; // can't be read right now: not taken as cleared
+        }
+    }
 }
 
 const userDataStorageFactoryImpl: UserDataStorageFactory = new UserDataLocalStorageFactory();

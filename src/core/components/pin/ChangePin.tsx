@@ -6,11 +6,14 @@ import Props from '../Props';
 import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from './PinDialog';
 import { NewerFormatError } from '../../services/PinVault';
 import PinSetup from './PinSetup';
+import type { PinCheck } from '../../services/UserDataService';
 import { PIN_MIN } from './PinPad';
 
 export default function ChangePin({ props }: { props: Props }) {
   const hasPin = props.userDataHolder.pinCodeEncrypted;
   const [verified, setVerified] = useState(!hasPin);
+  // what checking the current PIN gave (a wallet with a pass-phrase needs it to change the PIN)
+  const check = useRef<PinCheck | null>(null);
   const [entry, setEntry] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -25,9 +28,10 @@ export default function ChangePin({ props }: { props: Props }) {
     setChecking(true);
     let ok = false, error: 'browser' | 'newer' | null = null;
     try {
-      ok = await props.verifyPin(entry);
+      check.current = await props.verifyPin(entry);
+      ok = !!check.current;
     } catch (e) {
-      error = e instanceof NewerFormatError ? 'newer' : 'browser';
+      error = e instanceof NewerFormatError ? 'newer' : 'browser'; // the PIN unusable here: the wallet has locked
     }
     if (!mounted.current) return;
     setChecking(false);
@@ -38,8 +42,9 @@ export default function ChangePin({ props }: { props: Props }) {
   }
 
   async function save(pin: string) {
-    await props.setWalletPin(pin);
-    if (hasPin) props.setPinChanged(true); // Settings then says what this means for older backups
+    await props.setWalletPin(pin, check.current);
+    // Settings then says what this means for older backups (a pass-phrase opens those: they stay as they are)
+    if (hasPin && !props.passPhraseInfo) props.setPinChanged(true);
     props.setPinCodeSettingsRequested(false);
   }
 
@@ -58,5 +63,5 @@ export default function ChangePin({ props }: { props: Props }) {
       />
     );
   }
-  return <PinSetup title={title} onBack={back} onDone={save} stepOffset={hasPin ? 1 : 0} />;
+  return <PinSetup title={title} onBack={back} onDone={save} stepOffset={hasPin ? 1 : 0} hasPassPhrase={!!props.passPhraseInfo} />;
 }

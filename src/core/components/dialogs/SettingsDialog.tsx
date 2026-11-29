@@ -3,6 +3,7 @@
 //   integrationWindowNameSelected → IntegrationConfig (real *Settings field bindings + validation)
 //   importOrExportSettingRequested → Export / Import (dataImporter)
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
+//   passPhraseSettingsRequested → PassPhraseSettings (own compact dialogs; set or change, never remove)
 //   else → default view (Integrations · Data · Security)
 import React, { useEffect, useRef, useState } from "react";
 import Props from "../Props";
@@ -13,6 +14,11 @@ import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
 import { isConfigured, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
 import ChangePin from "../pin/ChangePin";
+import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from "../pin/PinDialog";
+import { PIN_MIN } from "../pin/PinPad";
+import { NewerFormatError } from "../../services/PinVault";
+import PassPhraseSettings from "../passphrase/PassPhraseSettings";
+import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
 
@@ -45,7 +51,8 @@ export default function SettingsDialog({ props }: { props: Props }) {
 
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected) {
-    body = <IntegrationConfig props={props} name={props.integrationWindowNameSelected} />;
+    // keyed by the integration: another one starts with its keys hidden and asks for the PIN again
+    body = <IntegrationConfig key={props.integrationWindowNameSelected} props={props} name={props.integrationWindowNameSelected} />;
   } else if (props.importOrExportSettingRequested === 'export') {
     body = <ExportView props={props} />;
   } else if (props.importOrExportSettingRequested === 'import') {
@@ -57,6 +64,8 @@ export default function SettingsDialog({ props }: { props: Props }) {
   // Change PIN replaces the Settings window with the compact PIN dialog every PIN screen uses;
   // its Back returns here.
   if (props.pinCodeSettingsRequested) return <ChangePin props={props} />;
+  if (props.passPhraseSettingsRequested) return <PassPhraseSettings props={props} />;
+
 
   return (
     <div className="scrim" onClick={close}>
@@ -279,10 +288,11 @@ function DefaultView({ props }: { props: Props }) {
           <span>{hasPin ? 'Change PIN' : 'Set a PIN'}<small>{hasPin ? 'Pick a new 4–8 digit code' : 'Lock the app with a 4–8 digit code'}</small></span>
         </button>
         <div className="duo">
-          <button className="optbtn soon" disabled>
+          <button className="optbtn" disabled={!hasPin} onClick={() => props.setPassPhraseSettingsRequested(true)}>
             <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg></span>
-            <span>Pass-phrase<small>Stronger than a PIN alone</small></span>
-            <span className="soontag">Soon</span>
+            <span>Pass-phrase<small>{props.passPhraseInfo
+              ? `Set ${formatPhraseDate(props.passPhraseInfo.phraseSetAt)}`
+              : 'Protects backups; a way back in'}</small></span>
           </button>
           <button className="optbtn soon" disabled>
             <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v3.5h-1M9.5 15.5a3.5 3.5 0 0 0 5 0" /></svg></span>
@@ -413,6 +423,15 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
 
   const enabled = integrationEnabled(props, name); // shared temporary (pending) state
   const [shown, setShown] = useState<Record<string, boolean>>({});
+  // Keys and tokens are hidden; showing them asks for the PIN, once while this integration is open
+  // (a wallet without a PIN, e.g. the demo, has nothing to ask).
+  const [showAllowed, setShowAllowed] = useState(!props.userDataHolder.pinCodeEncrypted);
+  const [askingPinFor, setAskingPinFor] = useState<string | null>(null);
+  function toggleShown(id: string) {
+    if (shown[id]) { setShown((sh) => ({ ...sh, [id]: false })); return; }
+    if (!showAllowed) { setAskingPinFor(id); return; }
+    setShown((sh) => ({ ...sh, [id]: true }));
+  }
 
   // a failed Save sets the per-integration invalid flag — surface it as a message.
   const invalid = name === 'binance' ? props.binanceApiKeysInputInvalid
@@ -423,12 +442,12 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   let fields: FieldBinding[] = [];
   if (name === 'binance') {
     fields = [
-      { id: 'key', label: 'binance API key', defaultValue: s.binanceIntegrationApiKey || '', setValue: props.setBinanceApiKeyInput, invalid: props.binanceApiKeysInputInvalid, setInvalid: props.setBinanceApiKeysInputInvalid },
+      { id: 'key', label: 'binance API key', secret: true, defaultValue: s.binanceIntegrationApiKey || '', setValue: props.setBinanceApiKeyInput, invalid: props.binanceApiKeysInputInvalid, setInvalid: props.setBinanceApiKeysInputInvalid },
       { id: 'secret', label: 'binance API secret', secret: true, defaultValue: s.binanceIntegrationApiSecret || '', setValue: props.setBinanceApiSecretInput, invalid: props.binanceApiKeysInputInvalid, setInvalid: props.setBinanceApiKeysInputInvalid },
     ];
   } else if (name === 'okx') {
     fields = [
-      { id: 'key', label: 'OKX API key', defaultValue: s.okxIntegrationApiKey || '', setValue: props.setOkxApiKeyInput, invalid: props.okxApiKeysInputInvalid, setInvalid: props.setOkxApiKeysInputInvalid },
+      { id: 'key', label: 'OKX API key', secret: true, defaultValue: s.okxIntegrationApiKey || '', setValue: props.setOkxApiKeyInput, invalid: props.okxApiKeysInputInvalid, setInvalid: props.setOkxApiKeysInputInvalid },
       { id: 'secret', label: 'OKX API secret', secret: true, defaultValue: s.okxIntegrationApiSecret || '', setValue: props.setOkxApiSecretInput, invalid: props.okxApiKeysInputInvalid, setInvalid: props.setOkxApiKeysInputInvalid },
       { id: 'pass', label: 'OKX API pass-phrase', secret: true, defaultValue: s.okxIntegrationPassPhrase || '', setValue: props.setOkxApiPassPhraseInput, invalid: props.okxApiKeysInputInvalid, setInvalid: props.setOkxApiKeysInputInvalid },
       { id: 'sub', label: 'OKX API sub-account name', optional: true, defaultValue: s.okxIntegrationSubAccountName || '', setValue: props.setOkxApiSubAccountNameInput, invalid: false, setInvalid: props.setOkxApiKeysInputInvalid },
@@ -441,7 +460,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
     // generic ccxt exchange
     const cfg = (s.integrations && s.integrations[name]) || undefined;
     fields = [
-      { id: 'key', label: name + ' API key', defaultValue: (cfg && cfg.apiKey) || '', setValue: props.setCurrentIntegrationApiKey, invalid: props.currentSettingInputsInvalid, setInvalid: props.setCurrentSettingInputsInvalid },
+      { id: 'key', label: name + ' API key', secret: true, defaultValue: (cfg && cfg.apiKey) || '', setValue: props.setCurrentIntegrationApiKey, invalid: props.currentSettingInputsInvalid, setInvalid: props.setCurrentSettingInputsInvalid },
       { id: 'secret', label: name + ' API secret', secret: true, defaultValue: (cfg && cfg.apiSecret) || '', setValue: props.setCurrentIntegrationApiSecret, invalid: props.currentSettingInputsInvalid, setInvalid: props.setCurrentSettingInputsInvalid },
     ];
   }
@@ -454,6 +473,11 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
 
   return (
     <div className="dlg__body">
+      {askingPinFor && (
+        <ShowKeysPin props={props} title={title}
+                     onCancel={() => setAskingPinFor(null)}
+                     onAllowed={() => { setShowAllowed(true); setShown((sh) => ({ ...sh, [askingPinFor]: true })); setAskingPinFor(null); }} />
+      )}
       <div className="cfg-head">
         <Back onClick={cancel} />
         <div className="cfg-title">
@@ -537,7 +561,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                     onChange={(e) => { f.setValue(f.id === 'pass' ? e.target.value : e.target.value.trim()); f.setInvalid(false); }}
                   />
                   {f.secret && (
-                    <button onClick={() => setShown((sh) => ({ ...sh, [f.id]: !sh[f.id] }))} title={shown[f.id] ? 'Hide' : 'Show'}
+                    <button onClick={() => toggleShown(f.id)} title={shown[f.id] ? 'Hide' : 'Show'} aria-label={(shown[f.id] ? 'Hide ' : 'Show ') + f.label}
                       style={{ position: 'absolute', right: 6, top: 6, width: 30, height: 28, border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 16, height: 16 }}>
                         {shown[f.id] ? <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /> : <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM1 1l22 22" />}
@@ -575,6 +599,59 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
       </div>
     </div>
   );
+}
+
+/** The PIN asked for before an integration's saved keys are shown (once while that integration is open). */
+function ShowKeysPin({ props, title, onCancel, onAllowed }: { props: Props; title: string; onCancel: () => void; onAllowed: () => void }) {
+  const [pin, setPin] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState(0);
+  const [failed, setFailed] = useState<'wrong' | 'browser' | 'newer' | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  async function check() {
+    if (busy || !pin || pin.length < PIN_MIN) return;
+    setBusy(true);
+    let ok = false, error: 'browser' | 'newer' | null = null;
+    try {
+      ok = !!(await props.verifyPin(pin));
+    } catch (e) {
+      error = e instanceof NewerFormatError ? 'newer' : 'browser'; // the PIN unusable here: the wallet has locked
+    }
+    if (!mounted.current) return;
+    setBusy(false);
+    setPin(null);
+    if (ok) { onAllowed(); return; }
+    setFailed(error ?? 'wrong');
+    if (!error) setWrong((n) => n + 1);
+  }
+  return (
+    <PinDialog
+      title="Show saved keys"
+      intro={`Enter your PIN to show the ${title} keys.`}
+      onBack={onCancel}
+      busy={busy}
+      shake={wrong}
+      status={busy ? 'Checking…' : failed === 'wrong' ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : undefined}
+      statusError={!!failed && !busy}
+      pin={pin}
+      setPin={(v) => { setPin(v); if (v) setFailed(null); }}
+      onAccept={check}
+    />
+  );
+}
+
+/** Safari on iPhone / iPad outside a Home Screen app: it may delete a site's storage after days
+ *  without a visit, the wallet included. */
+function safariMayClearData(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const ios = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // other browsers and in-app browsers on iOS keep their own rules
+  if (/CriOS|FxiOS|EdgiOS|OPiOS|MetaMask/i.test(ua)) return false;
+  const homeScreen = (navigator as { standalone?: boolean }).standalone === true
+    || (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches);
+  return ios && !homeScreen;
 }
 
 function ExportView({ props }: { props: Props }) {
@@ -617,7 +694,20 @@ function ExportView({ props }: { props: Props }) {
         <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
         <div className="cfg-title"><b>Export backup</b></div>
       </div>
-      <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
+      {props.passPhraseInfo ? (
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); your PIN isn’t part of it. Keep the token and the pass-phrase in different places, and share neither.</p>
+      ) : (<>
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
+        {props.userDataHolder.pinCodeEncrypted && (
+          <p className="pin-changed export-phrase" role="note">
+            This backup is protected only by your PIN. A pass-phrase protects it far better.{' '}
+            <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
+          </p>
+        )}
+      </>)}
+      {safariMayClearData() && (
+        <p className="data-desc">Safari may clear this site’s data after a week without a visit, unless Cold Wallet is on your Home Screen. Keep a backup up to date.</p>
+      )}
       <div className="token-box"><code ref={tokenBox}>{token}</code></div>
       <div className="data-actbar">
         <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy}>

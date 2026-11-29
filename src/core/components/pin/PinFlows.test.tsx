@@ -386,7 +386,8 @@ describe('Settings: change PIN', () => {
     const props = {
       userData: { id: 'u', assets: [], settings: {} },
       userDataHolder: { pinCodeEncrypted: pinCode !== null },
-      verifyPin: vi.fn(async (pin: string) => pin === pinCode),
+      verifyPin: vi.fn(async (pin: string) => (pin === pinCode ? { pinKey: null, proof: null } : null)),
+      passPhraseInfo: null,
       setWalletPin: vi.fn(async () => undefined),
       setPinCodeSettingsRequested: vi.fn(),
       setPinChanged: vi.fn(),
@@ -406,7 +407,7 @@ describe('Settings: change PIN', () => {
     expect(screen.getByText('Step 3 of 3')).toBeTruthy();
     expect(props.setWalletPin).not.toHaveBeenCalled();
     typePin('4444');
-    expect(props.setWalletPin).toHaveBeenCalledWith('4444');
+    expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof: null });
     await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
     expect(props.setPinChanged).toHaveBeenCalledWith(true); // Settings mentions older backups
   });

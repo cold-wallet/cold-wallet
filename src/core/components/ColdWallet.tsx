@@ -57,6 +57,9 @@ export default function ColdWallet(
         loggedIn,
         lockReason,
         unlock, verifyPin, lock,
+        unlockOptions, checkPassPhrase, unlockWithPassPhrase,
+        passPhraseInfo, setPassPhrase,
+        walletNotStored, forgottenCount,
         createWallet: createStoredWallet, importWallet, startDemo,
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
@@ -299,6 +302,7 @@ export default function ColdWallet(
     const [importDataBuffer, setImportDataBuffer] = useState<string | null>(null);
 
     const [pinCodeSettingsRequested, setPinCodeSettingsRequested] = useState(false);
+    const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
     const [pinChanged, setPinChanged] = useState(false);
 
     // Cached integration balances belong to the wallet they were fetched for; they are dropped when
@@ -393,6 +397,7 @@ export default function ColdWallet(
 
         setPinCodeSettingsRequested(false);
         setPinChanged(false);
+        setPassPhraseSettingsRequested(false);
 
         setEnabledCcxtIntegrations(getEnabledCcxtIntegrations())
         setLoadingUserDataFromResource(null)
@@ -415,6 +420,16 @@ export default function ColdWallet(
         stateReset();
         setStartingOver(false);
         if (!shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
+    });
+    // A wallet forgotten because its stored copy was cleared: nothing of it stays on screen (an open
+    // dialog, a half-filled form) for the next wallet to show.
+    const forgottenSeen = useRef(forgottenCount);
+    useEffect(() => {
+        if (forgottenSeen.current === forgottenCount) return;
+        forgottenSeen.current = forgottenCount;
+        refreshTracker.reset();
+        stateReset();
+        setStartingOver(false);
     });
     // Balances wait for the doors to open (see loadingUserDataAllowed): load them as soon as that
     // is allowed, for the wallet just opened (or imported) too.
@@ -624,6 +639,8 @@ export default function ColdWallet(
         pinCodeSettingsRequested, setPinCodeSettingsRequested,
         pinChanged, setPinChanged,
         verifyPin, setWalletPin,
+        passPhraseInfo, setPassPhrase, walletNotStored,
+        passPhraseSettingsRequested, setPassPhraseSettingsRequested,
         createWallet,
         lockWallet: () => lockWallet('manual'),
         currencyService,
@@ -649,6 +666,10 @@ export default function ColdWallet(
                     {shouldEnterPinCode && <PinCodeOnLogin props={{
                         unlock: vault.unlock,
                         lockReason,
+                        unlockOptions,
+                        // the dial turns while the pass-phrase is checked; the doors open after the new PIN
+                        checkPassPhrase: (phrase) => vault.spin(() => checkPassPhrase(phrase)),
+                        unlockWithPassPhrase: (check, pin) => vault.openWith(() => unlockWithPassPhrase(check, pin)),
                         startOver: () => { stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>
