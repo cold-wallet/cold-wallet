@@ -31,6 +31,8 @@ export interface VaultTimings {
 }
 
 export const VAULT_TIMINGS: VaultTimings = { checkMin: 300, open: 420, close: 320, latch: 220 };
+/** the doors wait at most this long for the dashboard under them to be drawn */
+const PAINT_WAIT_MS = 250;
 /** the part of the doors' closing after which the wheel starts turning back */
 const LATCH_AT = 0.75;
 let timings: VaultTimings = VAULT_TIMINGS;
@@ -70,8 +72,24 @@ export default function useVault<R>({ locked, unlock, lock }: {
     const setPhase = useCallback((p: VaultPhase) => { current.current = p; setPhaseState(p); }, []);
 
     const timers = useRef<number[]>([]);
-    const clearTimers = () => { timers.current.forEach((t) => window.clearTimeout(t)); timers.current = []; };
+    const frames = useRef<number[]>([]);
+    const clearTimers = () => {
+        timers.current.forEach((t) => window.clearTimeout(t)); timers.current = [];
+        frames.current.forEach((f) => window.cancelAnimationFrame(f)); frames.current = [];
+    };
     const after = (ms: number, run: () => void) => { timers.current.push(window.setTimeout(run, ms)); };
+    /** once the page has drawn what was just rendered (two frames on), or after PAINT_WAIT_MS at
+     *  the latest (a tab that stops drawing, e.g. hidden, must not keep the doors shut) */
+    const afterPaint = (run: () => void) => {
+        let done = false;
+        const go = () => { if (!done) { done = true; run(); } };
+        if (typeof window.requestAnimationFrame === 'function') {
+            frames.current.push(window.requestAnimationFrame(() => {
+                frames.current.push(window.requestAnimationFrame(go));
+            }));
+        }
+        after(PAINT_WAIT_MS, go);
+    };
     useEffect(() => clearTimers, []);
 
     // Store what is shown, so the next step starts from it.
@@ -97,10 +115,12 @@ export default function useVault<R>({ locked, unlock, lock }: {
         if (current.current !== 'checking') return ok; // locked again meanwhile
         if (!ok) { setPhase('shut'); return false; }
         if (!motion) { setPhase('open'); return true; }
-        after(Math.max(0, timings.checkMin - (Date.now() - started)), () => {
+        // The dashboard was just rendered under the doors: they start once it has been drawn, so
+        // its first (heaviest) frame falls on the turning wheel, not in the middle of the doors' slide.
+        after(Math.max(0, timings.checkMin - (Date.now() - started)), () => afterPaint(() => {
             setPhase('opening');
             after(timings.open, () => setPhase('open'));
-        });
+        }));
         return true;
     }, [setPhase]);
 

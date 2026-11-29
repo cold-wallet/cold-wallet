@@ -49,6 +49,8 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
   }, [shake]);
   const dialog = (
       <div className="dialog pin-dialog" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
+        {/* title side: in a short landscape screen it stands beside the keypad (see the CSS) */}
+        <div className="pin-dialog__side">
         {(onBack || step) && (
           <div className="pin-dialog__head">
             {onBack && (
@@ -71,6 +73,7 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
         {intro && <p className="pin-dialog__intro">{intro}</p>}
         {/* always there and a line high, so a message coming or going doesn't move the keypad */}
         <p className={'pin-dialog__status' + (statusError ? ' is-error' : '')} role="status">{status}</p>
+        </div>
         <PinPad pinCode={pin} setPinCode={setPin} acceptPinCode={onAccept} disabled={busy} />
         {footer}
       </div>

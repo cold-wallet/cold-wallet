@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
-import { cryptoIconUrl, sourceIconUrl } from '../../ui/assetIcons';
-import { CRYPTO_ICON_CODES, SOURCE_ICON_KEYS } from '../../ui/assetIcons.data';
+import { cryptoIconUrl, sourceBadgeUrl, sourceIconUrl } from '../../ui/assetIcons';
+import { CRYPTO_ICON_CODES, SOURCE_BADGE_KEYS, SOURCE_ICON_KEYS } from '../../ui/assetIcons.data';
 import { fiatSymbol, fiatTint } from '../../ui/fiatGlyph';
 import { CoinChip, SourceMark } from './AssetIcon';
 
@@ -37,7 +37,13 @@ describe('asset icon lookup', () => {
     const crypto = names(import.meta.glob('/public/asset-icons/crypto/*.svg'));
     expect(crypto).toEqual(CRYPTO_ICON_CODES.map((c) => c.toLowerCase() + '.svg').sort());
     const sources = names(import.meta.glob('/public/asset-icons/source/*.svg'));
-    expect(sources).toEqual(SOURCE_ICON_KEYS.map((k) => k + '.svg').sort());
+    expect(sources).toEqual([...SOURCE_ICON_KEYS.map((k) => k + '.svg'), ...SOURCE_BADGE_KEYS.map((k) => k + '-badge.svg')].sort());
+  });
+
+  it("gives a holding's badge the smaller mark where a source has one", () => {
+    expect(sourceBadgeUrl('monobank')).toMatch(/source\/monobank-badge\.svg$/);
+    expect(sourceBadgeUrl('binance')).toBe(sourceIconUrl('binance'));
+    expect(sourceBadgeUrl('nosuchexchange')).toBeNull();
   });
 });
 

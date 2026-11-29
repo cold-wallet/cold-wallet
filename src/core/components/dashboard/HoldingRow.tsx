@@ -39,10 +39,18 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
     <div
       className={'row' + (active ? ' is-active' : '') + (busy ? ' row--busy' : '')}
       onClick={() => onSelect(h.id)}
+      // reachable from the keyboard: Tab to it, Enter or Space opens its actions (on a phone's layout
+      // the strip below; on a wide screen focusing it shows the buttons, as hovering does)
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        onSelect(h.id);
+      }}
       title={a.normalizedName}
     >
       <CoinChip className="coin" code={h.code} kind={h.kind} color={h.color} text={h.sym}>
-        <SourceMark className="coin__src" icon={h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />
+        <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />
       </CoinChip>
       <div className="row__main">
         <div className="row__top">
@@ -91,6 +99,31 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
         )}
       </div>
       </div>
+      {/* A phone has no hover: a tap on the row opens its actions here, under it (CSS shows this
+          strip only in the phone layout; a wider screen has the hover buttons above). */}
+      {active && (
+        <div className="row__more" onClick={(e) => e.stopPropagation()}>
+          {h.manual ? (
+            <>
+              <button type="button" className="btn row__btn" onClick={onEdit}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+                Edit
+              </button>
+              <button type="button" className="btn row__btn row__btn--del" onClick={onDelete}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
+                Delete
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="row__synced">Synced from {h.source.label}, updates automatically</span>
+              {refresh && (
+                <RefreshButton className="act refresh" label={'Refresh ' + h.code} store={refresh.store} view={refresh.view} onClick={refresh.onClick} />
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

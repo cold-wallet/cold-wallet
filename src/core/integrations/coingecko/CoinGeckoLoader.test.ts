@@ -11,10 +11,13 @@ import { activeUnder } from '../../refresh/refreshState';
 const { api } = vi.hoisted(() => ({ api: { fetchCurrencies: vi.fn(), fetchPrices: vi.fn() } }));
 vi.mock('./apiClient', () => ({ default: api }));
 
+// a directory of believable size (a reply with hardly any coins is taken for a broken one)
+const filler = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`F${i}`, { id: `filler-${i}`, symbol: `f${i}`, name: `Filler ${i}` }]));
 const directory = {
   BTC: { id: 'bitcoin', symbol: 'btc', name: 'Bitcoin' },
   USDT: { id: 'tether', symbol: 'usdt', name: 'Tether', platforms: { ethereum: '0x' } },
   ODD: { id: 'odd-coin', symbol: 'odd', name: 'Odd' },
+  ...filler,
 };
 
 beforeEach(() => { api.fetchCurrencies.mockReset(); api.fetchPrices.mockReset(); });
@@ -109,6 +112,46 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     await flush(18_000);                                 // pause over → retried within a couple of seconds
     expect(api.fetchPrices).toHaveBeenCalledTimes(2);
     expect(activeUnder(result.current.tracker.current(), 'prices/coingecko')).toBe(false);
+  });
+});
+
+describe('CoinGecko while the wallet is locked', () => {
+  const device = (): StorageFactory => {
+    const [repo, nullable] = StorageRepositoryFactory(new InMemoryStorage());
+    return { createStorage: repo, createStorageNullable: nullable };
+  };
+  const flush = async (ms: number) => {
+    for (let t = 0; t < ms; t += 100) await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(100, ms - t)); });
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('tries the coin list again an hour after a failed download, not before', async () => {
+    api.fetchCurrencies.mockResolvedValueOnce(ApiResponse.fail(0, 'offline'));
+    renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker(), true));
+    await flush(500);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+    await flush(30 * 60_000);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+    await flush(31 * 60_000);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(2);
+  }, 60_000);
+
+  it('leaves the coin list and the price sweep until the wallet opens', async () => {
+    const storage = device();
+    const { rerender } = renderHook(({ open }) => CoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), open),
+      { initialProps: { open: false } });
+    await flush(65_000); // two sweep ticks
+    expect(api.fetchCurrencies).not.toHaveBeenCalled();
+    expect(api.fetchPrices).not.toHaveBeenCalled();
+    rerender({ open: true });
+    await flush(800);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(1);
   });
 });
 

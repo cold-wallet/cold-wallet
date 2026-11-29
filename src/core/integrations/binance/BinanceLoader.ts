@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import binanceApiClient, {AccountInfo, BinanceSection, CORE_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
 import {isRetryable} from "./proxyThrottle";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
@@ -43,6 +44,8 @@ const BinanceLoader = (
     binanceIntegrationApiKey: string | null,
     binanceIntegrationApiSecret: string | null,
     tracker: RefreshTracker,
+    /** false while the wallet is locked: the regular polling waits (the load at start still runs) */
+    pollingActive = true,
 ) => {
     const [
         binancePrices,
@@ -63,34 +66,71 @@ const BinanceLoader = (
         }
     });
     useEffect(() => { void loadBinancePrices(); }, []);
-    useInterval(() => {
+    const pollPrices = () => {
+        checkMarkets();
         if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), Date.now(), PRICES_INTERVAL_MS)) void loadBinancePrices();
-    }, PRICES_INTERVAL_MS);
+    };
+    useInterval(pollPrices, pollingActive ? PRICES_INTERVAL_MS : null);
+    // back from the lock screen: catch up at once if a poll was missed meanwhile
+    const pollingWas = useRef(pollingActive);
+    useEffect(() => {
+        if (pollingActive && !pollingWas.current) pollPrices();
+        pollingWas.current = pollingActive;
+    }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const [
         binanceCurrencies,
         setBinanceCurrencies
     ] = storageFactory.createStorageNullable<{ [index: string]: BinanceCurrencyResponse }>("binanceCurrencies");
 
-    const [binanceCurrenciesLoaded, setBinanceCurrenciesLoaded] = useState(false);
-    const loadBinanceCurrencies = (manual = false) => pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
-        const response: ApiResponse<{ [index: string]: BinanceCurrencyResponse } | any> = await binanceApiClient.fetchBinanceCurrencies();
-        if (response.success) {
-            setBinanceCurrencies(response.result);
-            setBinanceCurrenciesLoaded(true);
-            settle.ok(PAIRS_SCOPE);
-        } else {
-            console.warn('Error fetching currencies from binance:', response.error);
-            settle.fail(PAIRS_SCOPE, response.error || 'Markets did not load', 'retry');
-        }
-    });
-    useEffect(() => { void loadBinanceCurrencies(); }, []);
+    // The market list (see marketList): kept, so a saved one counts as loaded at start; loaded again
+    // when it is a day old (checked on unlocking and with every price poll) or when a held coin is
+    // missing from it. With none saved it loads at once.
+    const [
+        binanceCurrenciesFetchedAt,
+        setBinanceCurrenciesFetchedAt
+    ] = storageFactory.createStorage<number>("binanceCurrenciesFetchedAt", () => 0);
+    // held coins the list was found not to have although fresh (delisted, left in a wallet)
+    const [
+        binanceUnlisted,
+        setBinanceUnlisted
+    ] = storageFactory.createStorage<string[]>("binanceUnlisted", () => []);
+    const [binanceCurrenciesLoaded, setBinanceCurrenciesLoaded] = useState(() => !!binanceCurrencies);
+    const marketsTriedAt = useRef(0);
+    const loadBinanceCurrencies = (manual = false) => {
+        marketsTriedAt.current = Date.now();
+        return pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
+            const response: ApiResponse<{ [index: string]: BinanceCurrencyResponse } | any> = await binanceApiClient.fetchBinanceCurrencies();
+            if (response.success && plausibleMarkets(response.result)) {
+                setBinanceCurrencies(response.result);
+                setBinanceCurrenciesFetchedAt(Date.now());
+                setBinanceUnlisted([]);
+                setBinanceCurrenciesLoaded(true);
+                settle.ok(PAIRS_SCOPE);
+            } else {
+                // a reply with hardly any coins isn't saved over the list we have
+                const error = response.success ? 'The market list came back nearly empty' : response.error;
+                console.warn('Error fetching currencies from binance:', error);
+                settle.fail(PAIRS_SCOPE, error || 'Markets did not load', 'retry');
+            }
+        });
+    };
+    /** a day-old list (or one saved "in the future") is loaded again; after a failed try, not
+     *  before an hour has passed (the retries of that try go on meanwhile) */
+    const checkMarkets = () => {
+        if (!binanceCurrencies || !marketsStale(binanceCurrenciesFetchedAt, Date.now())) return;
+        if (Date.now() - marketsTriedAt.current < MARKETS_MIN_GAP_MS) return;
+        if (stateOf(tracker.current(), PAIRS_SCOPE).running) return;
+        void loadBinanceCurrencies();
+    };
+    useEffect(() => { if (!binanceCurrencies) void loadBinanceCurrencies(); }, []);
+    useEffect(() => { if (pollingActive) checkMarkets(); }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, PRICES_SCOPE, () => void loadBinancePrices());
     useRetry(tracker, PAIRS_SCOPE, () => void loadBinanceCurrencies());
 
-    /** Manual refresh of Binance's prices (and its market list, if it never loaded). */
+    /** Manual refresh of Binance's prices (and its market list, if it never loaded or is a day old). */
     const refreshBinancePrices = () => {
-        const keys = binanceCurrenciesLoaded ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
+        const keys = binanceCurrenciesLoaded && !marketsStale(binanceCurrenciesFetchedAt, Date.now()) ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
         const plan = planManual(tracker.current(), keys, Date.now());
         tracker.pulse(plan.fresh);
         return Promise.all(plan.fetch.map(k => k === PAIRS_SCOPE ? loadBinanceCurrencies(true) : loadBinancePrices(true)))
@@ -101,6 +141,22 @@ const BinanceLoader = (
         binanceUserData,
         setBinanceUserData
     ] = userDataStorageFactory.createStorageNullable<AccountInfo>("binanceUserData");
+
+    // A held coin the market list doesn't have: a listing newer than the list (load it again), or a
+    // coin it no longer lists (remembered, so it doesn't cost a download on every visit).
+    useEffect(() => {
+        // not for a demo's sample balances: they say nothing about this device's wallet
+        if (isDemoMode || !pollingActive || !binanceCurrencies || !binanceUserData) return;
+        const held = AccountInfo.getAllAssets(binanceUserData).map((a) => a.currency);
+        const demand = marketsDemand(held, binanceCurrencies, binanceUnlisted, binanceCurrenciesFetchedAt, Date.now());
+        if (demand === 'load') {
+            if (Date.now() - marketsTriedAt.current >= MARKETS_MIN_GAP_MS && !stateOf(tracker.current(), PAIRS_SCOPE).running) {
+                void loadBinanceCurrencies();
+            }
+        } else if (demand) {
+            setBinanceUnlisted((u) => [...u, ...demand]);
+        }
+    }, [pollingActive, binanceUserData, binanceCurrencies, binanceUnlisted, binanceCurrenciesFetchedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // The latest balances, also between a set and the render that shows it: a queued run starts
     // from what the previous one loaded.

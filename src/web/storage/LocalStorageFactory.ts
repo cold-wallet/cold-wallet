@@ -1,6 +1,7 @@
 import StorageFactory from "../../core/domain/StorageFactory";
 import React, {Dispatch, SetStateAction} from "react";
 import LocalStorageRepository, {NullableLocalStorageRepository} from "./LocalStorageRepository";
+import {useLargeValue as LargeValueRepository} from "./largeValueStore";
 
 class LocalStorageFactory implements StorageFactory {
 
@@ -10,6 +11,11 @@ class LocalStorageFactory implements StorageFactory {
 
     createStorage<T>(key: string, initializer: () => T): [T, Dispatch<SetStateAction<T>>] {
         return LocalStorageRepository(key, initializer);
+    }
+
+    // IndexedDB, read when asked for (see largeValueStore)
+    createLargeStorageNullable<T>(key: string, enabled: boolean): [T | null, Dispatch<SetStateAction<T | null>>, boolean] {
+        return LargeValueRepository<T>(key, enabled);
     }
 }
 

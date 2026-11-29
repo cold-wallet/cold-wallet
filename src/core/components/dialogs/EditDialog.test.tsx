@@ -15,7 +15,7 @@ function makeProps(over: Partial<Props>): Props {
     isNewAssetAmountInvalid: false,
     isNewAssetNameInvalid: false,
     binanceCurrencies: null,
-    currencyOptions: [],
+    currencyOptions: () => [],
     userData: new UserData('u1', new UserSettings(), []),
     setUserData: vi.fn(),
     stateReset: vi.fn(),

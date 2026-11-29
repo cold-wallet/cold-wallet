@@ -56,6 +56,10 @@ export const SOURCE_ICON_KEYS: readonly string[] = [
   'monobank', 'okx', 'paradex', 'upbit', 'whitebit',
 ];
 
+/** Sources with a smaller mark for the badge on each holding, at asset-icons/source/<key>-badge.svg:
+ *  a wordmark that reads on a source's own row is a smudge at badge size. */
+export const SOURCE_BADGE_KEYS: readonly string[] = ['monobank'];
+
 /** Crypto icons drawn as a circle with transparent corners (cryptocurrency-icons); the chip
  *  scales them up so the circle fills its rounded-square tile like the web3icons tiles do. */
 export const ROUND_CRYPTO_ICON_CODES: readonly string[] = [

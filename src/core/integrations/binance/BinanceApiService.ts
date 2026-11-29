@@ -7,9 +7,7 @@ import {
     IsolatedAssetSingle,
     IsolatedCrossAccount,
     SimpleEarnFlexibleProductPosition,
-    SimpleEarnFlexibleProductPositionResponse,
     SimpleEarnLockedProductPosition,
-    SimpleEarnLockedProductPositionResponse
 } from "binance-api-node";
 import AssetDTO, {crypto, fiat} from "../../domain/AssetDTO";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
@@ -26,6 +24,25 @@ const proxyUrl = "https://ntrocp887e.execute-api.eu-central-1.amazonaws.com/prod
 // a human-readable product name, round the percentage to 3 decimals and drop trailing zeros.
 function ratePercent(rate: number | string): string {
     return String(Number((+rate * 100).toFixed(3)));
+}
+
+/** Simple Earn answers a page of positions at a time (10 unless asked for more) */
+const EARN_PAGE_SIZE = 100;
+/** a bound on the pages followed, should an answer's total never be reached */
+const EARN_MAX_PAGES = 20;
+
+/** Every position, page after page, until the answer's total has come. */
+export async function allEarnPositions<T>(
+    load: (page: { current: number; size: number }) => Promise<{ rows?: T[]; total?: number | string }>,
+): Promise<T[]> {
+    const rows: T[] = [];
+    for (let current = 1; current <= EARN_MAX_PAGES; current++) {
+        const page = await load({current, size: EARN_PAGE_SIZE});
+        const got = page.rows || [];
+        rows.push(...got);
+        if (got.length < EARN_PAGE_SIZE || rows.length >= +(page.total ?? 0)) break;
+    }
+    return rows;
 }
 
 class BinanceApiService {
@@ -68,7 +85,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.netAsset,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -87,7 +104,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.netAsset,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -105,7 +122,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.balance,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -124,7 +141,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.balance,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -142,7 +159,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.free,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -161,7 +178,7 @@ class BinanceApiService {
     //         balance.asset,
     //         balance.amount,
     //         name,
-    //         (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+    //         (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
     //         fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
     //         true,
     //     )
@@ -179,7 +196,7 @@ class BinanceApiService {
                 balance.asset,
                 balance.amount,
                 name,
-                (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                 fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                 true,
             )
@@ -197,7 +214,7 @@ class BinanceApiService {
                 balance.asset,
                 balance.amount,
                 name,
-                (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                 fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                 true,
             )
@@ -235,19 +252,20 @@ class BinanceApiService {
     // }
 
     async savingsFixed(): Promise<AssetDTO[]> {
-        let savingsAccount: SimpleEarnLockedProductPositionResponse =
-            await this.client.getSimpleEarnLockedProductPosition();
+        const rows = await allEarnPositions<SimpleEarnLockedProductPosition>(
+            (page) => this.client.getSimpleEarnLockedProductPosition(page));
 
-        return savingsAccount.rows
+        return rows
             .map((balance: SimpleEarnLockedProductPosition) => {
                 let name = `${balance.asset} Earning Fixed ${ratePercent(balance.apy)}%`;
-                const id = `binance ${name}`;
+                // two positions of one coin can have the same rate (subscribed twice): the position tells them apart
+                const id = balance.positionId != null ? `binance ${balance.asset} Earning Fixed #${balance.positionId}` : `binance ${name}`;
                 return new AssetDTO(
                     id,
                     balance.asset,
                     balance.amount,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -255,18 +273,19 @@ class BinanceApiService {
     }
 
     async savingsFlexible(): Promise<AssetDTO[]> {
-        let savingsAccount: SimpleEarnFlexibleProductPositionResponse =
-            await this.client.getSimpleEarnFlexibleProductPosition();
-        return savingsAccount.rows
+        const rows = await allEarnPositions<SimpleEarnFlexibleProductPosition>(
+            (page) => this.client.getSimpleEarnFlexibleProductPosition(page));
+        return rows
             .map((position: SimpleEarnFlexibleProductPosition) => {
                 const name = `${position.asset} Earning Flexible ${ratePercent(position.latestAnnualPercentageRate)}%`;
-                const id = `binance ${name}`;
+                // by the product, not the rate: the rate changes from day to day, the holding is the same
+                const id = position.productId ? `binance ${position.asset} Earning Flexible ${position.productId}` : `binance ${name}`;
                 return new AssetDTO(
                     id,
                     position.asset,
                     position.totalAmount,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[position.asset].precision) || 8,
+                    (this.binanceCurrencies?.[position.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(position.asset) ? fiat : crypto,
                     true,
                 )

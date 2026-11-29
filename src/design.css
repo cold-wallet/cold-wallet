@@ -68,6 +68,8 @@ body {
     display: flex; flex-direction: column;
     height: auto; min-height: 100vh; overflow: visible;
     padding-inline: 16px;
+    /* room under the last panel, above a phone's gesture bar */
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   }
   /* promote sidebar + main children into .app so sections can interleave */
   .app:not(.m-classic) .side,
@@ -83,7 +85,8 @@ body {
   .app:not(.m-classic) .toprow          { order: 7; }
 
   /* let the list grow to its full height instead of scrolling in a peephole */
-  .app:not(.m-classic) .list { flex: none; height: auto; overflow: visible; padding: 4px 0 28px; }
+  /* bottom padding small: By source's own margin makes the gap, as between the other sections */
+  .app:not(.m-classic) .list { flex: none; height: auto; overflow: visible; padding: 4px 0 4px; }
 
   /* compact overview: drop the legend (redundant with the list below) and the
      full-screen Expand breakdown (cramped on a phone; the list below covers detail) */
@@ -96,43 +99,64 @@ body {
   /* keep search + Add reachable once you scroll into the list */
   .app:not(.m-classic) .searchrow {
     position: sticky; top: 0; z-index: 5;
-    background: var(--panel); padding: 12px 0;
+    /* edge to edge, so the bar reads as part of the page rather than a box floating over it */
+    margin-inline: -16px; padding: 12px 16px;
+    margin-top: 6px; /* with its own padding: the 18px the other sections keep */
+    background: var(--bg); box-shadow: 0 10px 14px -12px rgba(0, 0, 0, .7);
   }
 
-  /* touch has no hover: actions sit inline before the price. A 3-level subgrid
-     (list → group → row) makes every row share ONE set of column tracks, so the
-     price column auto-sizes to the widest amount and the buttons line up across
-     all rows with a standard gap — independent of each amount's length. */
-  .app:not(.m-classic) .list {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    column-gap: 10px;
+  /* Each row sizes its own columns: the name takes what its own amount leaves, so one long
+     amount elsewhere in the list no longer shrinks every name to a letter. A phone has no
+     hover, so the buttons stay out of the row: a tap on it opens its actions underneath
+     (.row__more). A holding being refreshed, or failing, keeps its refresh button in the row. */
+  /* the row reaches into the page gutter, so a tapped row's card has room inside while its
+     icon stays lined up with the group headers */
+  .app:not(.m-classic) .row { padding-inline: 10px; margin-inline: -10px; column-gap: 12px; }
+  .app:not(.m-classic) .row .tag { display: none; }
+  .app:not(.m-classic) .row__end { max-width: 50vw; }
+  .app:not(.m-classic) .row__actions,
+  .app:not(.m-classic) .row:hover .row__actions,
+  .app:not(.m-classic) .row:focus-visible .row__actions,
+  .app:not(.m-classic) .row:has(:focus-visible) .row__actions { display: none; }
+  .app:not(.m-classic) .row--busy:not(.is-active) .row__actions { display: flex; }
+  .app:not(.m-classic) .row--busy .row__actions .lock,
+  .app:not(.m-classic) .row--busy .row__actions [aria-hidden="true"] { display: none; }
+  .app:not(.m-classic) .row__more { display: flex; }
+}
+
+/* A phone on its side: the screen is short, so what is sized by width is held to the height too.
+   The chart fits the screen whole, the sticky search bar is slimmer. (svh: the height with the
+   browser's bars showing, so the chart doesn't change size as they hide and show on scrolling.) */
+@media (max-width: 980px) and (max-height: 520px) and (orientation: landscape) {
+  .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 140px)); max-width: min(360px, calc(100svh - 140px)); }
+  .app:not(.m-classic) .treemap { min-height: min(312px, calc(100vh - 140px)); min-height: min(312px, calc(100svh - 140px)); }
+  .app:not(.m-classic) .searchrow { padding-block: 8px; }
+}
+
+/* A phone on its side (or a small tablet or window lying across): the FIAT and CRYPTO cards stand
+   in a column on the left and Allocation on the right, so the overview fits the short screen and the
+   chart fills its panel instead of sitting small in the middle of a full-width one. Only on a short
+   screen: on a taller one (a tablet, upright or not, a desktop window) the chart grows to 360px and
+   the cards beside it would stretch into mostly empty boxes, so they stay in a row above it. */
+@media (min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
+  .app:not(.m-classic) {
+    display: grid; grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.6fr);
+    column-gap: 16px; align-content: start;
   }
-  .app:not(.m-classic) .list > * { grid-column: 1 / -1; }
-  .app:not(.m-classic) .group { display: grid; grid-template-columns: subgrid; }
-  .app:not(.m-classic) .group__head { grid-column: 1 / -1; }
-  .app:not(.m-classic) .row {
-    display: grid; grid-template-columns: subgrid; grid-column: 1 / -1;
-    padding-inline: 0;
+  .app:not(.m-classic) > *,
+  .app:not(.m-classic) .side > *,
+  .app:not(.m-classic) .main > * { grid-column: 1 / -1; }
+  .app:not(.m-classic) .cards { grid-column: 1; grid-template-columns: 1fr; grid-auto-rows: 1fr; margin-bottom: 0; }
+  .app:not(.m-classic) .main > .panel-lg { grid-column: 2; }
+  .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 120px)); max-width: min(360px, calc(100svh - 120px)); }
+  /* The chart fills its panel: the row is as tall as the two cards, and the chart area takes what
+     the panel's title leaves, as wide and as tall as it is (cqw / cqh: % of that area). */
+  @supports (width: 1cqh) {
+    .app:not(.m-classic) .main > .panel-lg { display: flex; flex-direction: column; min-height: 0; padding: 14px 16px; }
+    .app:not(.m-classic) .main > .panel-lg .chartwrap { flex: 1; min-height: 0; container-type: size; place-items: center; }
+    .app:not(.m-classic) .donut { width: min(100cqw, 100cqh); max-width: none; }
+    .app:not(.m-classic) .treemap { width: 100%; height: 100%; min-height: 0; }
   }
-  .app:not(.m-classic) .row > * { grid-row: 1; }
-  .app:not(.m-classic) .coin        { grid-column: 1; }
-  .app:not(.m-classic) .row__main   { grid-column: 2; min-width: 0; }
-  /* the row__end flex wrapper vanishes so actions + right are direct subgrid items here */
-  .app:not(.m-classic) .row__end    { display: contents; }
-  .app:not(.m-classic) .row__actions {
-    display: flex; grid-column: 3; position: static; transform: none; margin: 0;
-    opacity: 1; pointer-events: auto;
-  }
-  .app:not(.m-classic) .row__right  { grid-column: 4; }
-  .app:not(.m-classic) .row__usd,
-  .app:not(.m-classic) .row__amt { white-space: nowrap; }
-  /* row__end is display:contents here, so its 200px cap doesn't apply: cap the shared
-     price column through row__right instead, or one long amount line narrows every row's name. */
-  .app:not(.m-classic) .row__right { min-width: 0; max-width: 45vw; }
-  .app:not(.m-classic) .row__usd,
-  .app:not(.m-classic) .row__amt { overflow: hidden; text-overflow: ellipsis; }
-  .app:not(.m-classic) .row:hover .row__right { opacity: 1; }
 }
 
 /* ===== Sidebar ===== */
@@ -165,6 +189,12 @@ body {
 .brand__name { font-weight: 600; font-size: 15px; letter-spacing: 0.01em; white-space: nowrap; line-height: 1.15; }
 .brand__sub { font-size: 11px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
 .brand__spacer { flex: 1; }
+/* the narrowest phones (320px): logo, name and four buttons still fit on one line */
+@media (max-width: 360px) {
+  .brand { gap: 6px; }
+  .brand__text { min-width: 0; overflow: hidden; }
+  .brand .iconbtn { width: 32px; height: 32px; }
+}
 .iconbtn {
   width: 34px; height: 34px; border-radius: 10px; flex: none;
   border: 1px solid var(--line-2); background: var(--card);
@@ -193,7 +223,9 @@ body {
 @keyframes pending-dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-.12em); } }
 @media (prefers-reduced-motion: reduce) { .pending i { animation: none; opacity: .6; } }
 .total__delta--warn { background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); }
-.group__more { margin-left: 4px; font-size: .9em; color: var(--ink-3); }
+.group__more { margin-left: 4px; font: inherit; font-size: .9em; color: var(--ink-3); background: none; border: 0; padding: 4px 2px; cursor: pointer; }
+.group__more[aria-expanded="true"] { color: var(--ink-2); text-decoration: underline; }
+.group__note { margin: -4px 6px 8px; font-size: 12px; color: var(--ink-3); }
 
 /* holdings whose price isn't known yet are left out of the total; this says so */
 .total__note { margin-top: 8px; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); }
@@ -335,8 +367,21 @@ body {
 /* display:none (not opacity) so a hidden cluster reserves no space — flex gap skips it. */
 .row__actions { display: none; order: -1; gap: 6px; }
 .row:hover .row__actions { display: flex; }
+/* from the keyboard: a focused row shows its buttons, as hovering does, so Tab reaches them (only
+   for keyboard focus: a row clicked with the mouse doesn't keep them out after the mouse leaves) */
+.row:focus-visible .row__actions, .row:has(:focus-visible) .row__actions { display: flex; }
+.row:focus-visible { outline: 2px solid var(--accent-dim); outline-offset: -2px; }
 /* a holding being refreshed (or failing) keeps its buttons visible */
 .row--busy .row__actions { display: flex; }
+/* a tapped row's actions, on phones (see the stacked layout) */
+.row__more {
+  display: none; grid-column: 1 / -1; align-items: center; gap: 8px;
+  padding-top: 10px; cursor: default;
+}
+.row__btn { height: 38px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.row__btn svg { width: 15px; height: 15px; }
+.row__btn--del:hover { color: #fff; background: var(--danger); border-color: var(--danger); }
+.row__synced { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-3); }
 .act {
   width: 30px; height: 30px; border-radius: 8px; cursor: pointer; display: grid; place-items: center;
   border: 1px solid var(--line-2); background: var(--card-hi); color: var(--ink-2); transition: .12s;
@@ -383,6 +428,9 @@ body {
 .main__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
 .main__title { font-size: 19px; font-weight: 600; }
 .main__title span { color: var(--ink-3); font-weight: 400; }
+/* "34 holdings across 4 sources"; a phone has room for one line only: "34 holdings · 4 sources" */
+.main__dot { display: none; }
+@media (max-width: 560px) { .main__across { display: none; } .main__dot { display: inline; } }
 .seg { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
 .seg button {
   border: 0; background: none; cursor: pointer; color: var(--ink-3);
@@ -397,6 +445,8 @@ body {
   padding: 18px 20px; box-shadow: var(--shadow);
   min-width: 0; /* let the 1fr columns stay equal even with long amounts (FitText handles shrink) */
 }
+/* a phone's half-width card keeps only the share */
+@media (max-width: 560px) { .statcard__wide { display: none; } }
 .statcard__label { font-size: 11px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
 .statcard__val { font-size: 26px; font-weight: 600; margin-top: 8px; }
 .statcard__row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--ink-3); }
@@ -423,9 +473,16 @@ body {
 .donut.has-hover .arc { opacity: 0.32; }
 .donut.has-hover .arc.hot { opacity: 1; }
 .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
-.donut__c-label { font-size: 11px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
-.donut__c-val { font-size: 25px; font-weight: 600; margin-top: 3px; }
-.donut__c-sub { font-size: 12px; margin-top: 4px; color: var(--ink-2); }
+/* The words in the hole grow and shrink with the donut (cqw: % of its width), so they stay inside the
+   hole on a small chart too (a phone on its side). The hole is 34% of the width; the sum also
+   shrinks with its length (--len, set by DonutChart): a mono digit is about 0.6em wide. The px
+   lines before are for browsers without container units. */
+.donut { container-type: inline-size; }
+.donut__c-label { font-size: 11px; font-size: clamp(7px, 3cqw, 11px); color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
+.donut__c-val { font-size: 25px; font-size: clamp(9px, min(6.9cqw, calc(52cqw / var(--len, 8))), 25px); font-weight: 600; margin-top: 3px; white-space: nowrap; }
+.donut__c-sub { font-size: 12px; font-size: clamp(7.5px, 3.3cqw, 12px); margin-top: 4px; color: var(--ink-2); white-space: nowrap; }
+/* a hovered holding's line ("TICKER · 12.3%") can be long: it stops at the hole's width */
+.donut__c-sub { justify-self: center; max-width: 32cqw; overflow: hidden; text-overflow: ellipsis; }
 
 .legend { display: flex; flex-direction: column; gap: 3px; }
 .legend--holdings { max-height: 420px; overflow-y: auto; padding-right: 3px; }
@@ -461,9 +518,28 @@ body {
 .mini + .mini { border-top: 1px solid var(--line); }
 .mini__bar { flex: 1; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .mini__bar i { display: block; height: 100%; border-radius: 999px; }
-.mini__name { font-size: 12.5px; width: 84px; font-weight: 500; }
+.mini__name { font-size: 12.5px; width: 110px; font-weight: 500; }
 .mini__val { font-size: 12px; color: var(--ink-2); width: 78px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; gap: 1px; }
 .mini__pct { font-size: 10px; color: var(--ink-3); }
+/* A phone leaves the bar between name and sum only a few pixels: it goes under the name instead,
+   across the middle column. */
+@media (max-width: 560px) {
+  .mini {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 12px; row-gap: 7px; align-items: center;
+  }
+  .mini > :first-child { grid-row: 1 / 3; }
+  .mini__name { width: auto; grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini__bar { grid-column: 2; grid-row: 2; }
+  .mini__val { grid-column: 3; grid-row: 1 / 3; }
+}
+
+/* An open window (every dialog sits on the dim backdrop) holds the page still: the dashboard behind
+   it scrolls neither from a swipe on the backdrop nor when the window's own content runs out. */
+/* (on body only: it passes its overflow on to the page, which keeps its scroll position; hiding it
+   on html as well would hand the scrolling to another box and jump the page to the top) */
+body:has(.scrim) { overflow: hidden; }
+.scrim, .scrim .dialog, .scrim .fs { overscroll-behavior: contain; }
 
 /* dialog */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 50; }
@@ -515,6 +591,11 @@ body {
   display: grid; place-items: center; padding: 24px;
   background: var(--bg); background-image: var(--bg-grad); background-attachment: fixed;
 }
+/* Full-screen views taller than a short screen (a phone on its side) scroll themselves, and centre
+   their card only while it fits: auto margins never push it above the top, out of reach. */
+.welcome, .loading { overflow-y: auto; overscroll-behavior: contain; place-items: start center; }
+.welcome__card, .loading__card { margin-block: auto; }
+
 .welcome__card {
   width: min(440px, 100%);
   display: flex; flex-direction: column; align-items: center;
@@ -931,6 +1012,14 @@ body {
 
 /* ===== Vault — the full-screen lock (components/vault) ===== */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* The shield with its snowflake (VaultEmblem): the snowflake is its own box over the shield, so it
+   turns on the graphics card. Its box is centred on (256, 244) of the shield's 256×312 picture and
+   is 208 units square: left (256-104-128)/256, top (244-104-104)/312, width 208/256, height 208/312. */
+.emblem { display: block; position: relative; }
+.emblem__shield { display: block; width: 100%; height: auto; }
+.emblem__wheel { position: absolute; left: 9.375%; top: 11.538%; width: 81.25%; height: 66.667%; transform-origin: 50% 50%; will-change: transform; }
+.emblem__wheel svg { display: block; width: 100%; height: 100%; }
+
 .vault { --emblem: 132px; position: fixed; inset: 0; z-index: 100; overflow: hidden; }
 .vault__door { position: absolute; top: 0; bottom: 0; width: 50%; will-change: transform; }
 .vault__door--l { left: 0; }
@@ -964,7 +1053,6 @@ body {
 .vault__emblem { position: absolute; top: 50%; width: var(--emblem); height: auto; margin-top: calc(var(--emblem) * -0.594); }
 .vault__door--l .vault__emblem { right: calc(var(--emblem) / -2); }
 .vault__door--r .vault__emblem { left: calc(var(--emblem) / -2); }
-.vault-wheel { transform-box: fill-box; transform-origin: center; }
 .vault__caption {
   position: absolute; left: 0; right: 0; top: calc(50% + var(--emblem) * 0.62 + 14px); margin: 0;
   text-align: center; font-size: 13px; color: var(--ink-2); animation: vault-caption-in .3s ease both;
@@ -972,16 +1060,24 @@ body {
 @keyframes vault-caption-in { from { opacity: 0; } }
 
 .vault__card {
-  position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+  position: absolute; inset: 0; display: grid; place-items: start center; padding: 16px; overflow-y: auto;
   transition: opacity .18s ease, transform .18s ease;
 }
+.vault__card > .dialog { margin-block: auto; }
 .vault__card > .dialog { box-shadow: 0 30px 80px -20px #000, 0 0 0 1px rgba(255,255,255,0.02); }
 .vault[data-phase="checking"] .vault__card,
 .vault[data-phase="opening"] .vault__card { opacity: 0; transform: scale(.97); pointer-events: none; }
 
-/* the glow fades as the doors start to part, before its edge at the seam could show */
-.vault__emblem { transition: filter .15s ease; }
-.vault[data-phase="checking"] .vault__emblem { filter: drop-shadow(0 0 26px color-mix(in oklab, var(--accent) 40%, transparent)); }
+/* The glow while the PIN is checked: a soft light behind the shield that only fades in and out (a
+   filter on the emblem would be redrawn on every frame of the turning snowflake). It fades as the
+   doors start to part, before its edge at the seam could show. */
+.vault__emblem { isolation: isolate; }
+.vault__emblem::before {
+  content: ''; position: absolute; inset: -22% -30%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 34%, transparent), transparent);
+  opacity: 0; transition: opacity .15s ease; will-change: opacity;
+}
+.vault[data-phase="checking"] .vault__emblem::before { opacity: 1; }
 .vault[data-phase="opening"] .vault__door--l { animation: vault-open-l var(--vault-open) cubic-bezier(.7,0,.2,1) forwards; }
 .vault[data-phase="opening"] .vault__door--r { animation: vault-open-r var(--vault-open) cubic-bezier(.7,0,.2,1) forwards; }
 /* the same animation through "latching", so the doors finish closing while the wheel turns back */
@@ -992,12 +1088,53 @@ body {
 @keyframes vault-close-l { from { transform: translateX(-101%); } }
 @keyframes vault-close-r { from { transform: translateX(101%); } }
 @media (max-width: 520px) { .vault { --emblem: 108px; } }
-/* short screens (a small phone with the browser's bars showing): the PIN card fits without scrolling */
-@media (max-height: 700px) {
-  .pin-dialog .pin-dots { margin: 18px 0 20px; }
-  .pin-dialog .keypad { gap: 10px; margin-bottom: 12px; }
-  .pin-dialog .key { height: 54px; }
-  .pin-dialog__title { gap: 10px; }
+/* The PIN card always fits the screen's height, so it never scrolls: a swipe that starts on a key
+   then has nothing to scroll and can't be mistaken for a tap. On short screens (a small phone with
+   the browser's bars showing) the keys, gaps and margins follow the screen's height — svh, the
+   height with the browser's bars showing, which stays put while they hide and show on scrolling
+   (the vh line before it is the fallback). Keys stay at least 40px tall, enough for a finger. */
+.pin-dialog__side { display: contents; }
+@media (max-height: 760px) {
+  .vault__card { padding: 8px; }
+  .pin-dialog { padding: clamp(14px, 3vh, 24px); padding: clamp(14px, 3svh, 24px); }
+  .pin-dialog__head { min-height: 30px; margin-bottom: 4px; }
+  .pin-dialog__title { gap: clamp(6px, 1.6vh, 14px); gap: clamp(6px, 1.6svh, 14px); margin: 0 0 4px; }
+  .pin-dialog__mark { width: clamp(32px, 6.5vh, 50px); width: clamp(32px, 6.5svh, 50px); }
+  .pin-dialog__chip { width: clamp(34px, 6.5vh, 44px); height: clamp(34px, 6.5vh, 44px); width: clamp(34px, 6.5svh, 44px); height: clamp(34px, 6.5svh, 44px); }
+  .pin-dialog .pin-dots { margin: clamp(10px, 2.6vh, 30px) 0 clamp(12px, 3vh, 34px); margin: clamp(10px, 2.6svh, 30px) 0 clamp(12px, 3svh, 34px); }
+  .pin-dialog .keypad { gap: clamp(6px, 1.4vh, 12px); margin-bottom: clamp(6px, 1.6vh, 18px); gap: clamp(6px, 1.4svh, 12px); margin-bottom: clamp(6px, 1.6svh, 18px); }
+  .pin-dialog .key { height: clamp(40px, 8.2vh, 64px); font-size: clamp(19px, 3.4vh, 24px); height: clamp(40px, 8.2svh, 64px); font-size: clamp(19px, 3.4svh, 24px); }
+}
+/* Very short portrait screens (a small phone with the browser's bars showing): the icon gives way
+   and the text gets tighter, so the longer steps of a new PIN fit too. */
+@media (max-height: 600px) and (orientation: portrait) {
+  .pin-dialog__mark, .pin-dialog__chip { display: none; }
+  .pin-dialog__head { min-height: 28px; margin-bottom: 0; }
+  .pin-dialog__title b { font-size: 16px; }
+  .pin-dialog__intro, .pin-dialog__status { font-size: 12.5px; line-height: 1.45; margin-bottom: 4px; }
+  .pin-dialog__warn { padding: 8px 10px; font-size: 12px; line-height: 1.4; }
+}
+/* A phone on its side has room across, not down: the title, the dots and the footer stand to the
+   left of the keypad, so the card fits even 320px of height. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .pin-dialog {
+    width: min(700px, calc(100vw - 24px)); max-width: none;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 250px);
+    grid-template-rows: 1fr auto 1fr; column-gap: 28px; align-items: center;
+  }
+  .pin-dialog__side { display: block; grid-column: 1; grid-row: 1; align-self: end; }
+  .pin-dialog .pin-dots { grid-column: 1; grid-row: 2; margin: 8px 0; gap: 8px; }
+  .pin-dialog .pin-dot { flex: none; width: 14px; height: 14px; }
+  /* the steps of a new PIN carry more text: the icon gives way, the text gets tighter */
+  .pin-dialog__mark, .pin-dialog__chip { display: none; }
+  .pin-dialog__title { margin: 0 0 4px; }
+  .pin-dialog__title b { font-size: 16px; }
+  .pin-dialog__intro, .pin-dialog__status { font-size: 12.5px; line-height: 1.45; margin-bottom: 4px; }
+  .pin-dialog__warn { margin-top: 4px; padding: 8px 10px; font-size: 12px; line-height: 1.4; }
+  .pin-dialog__head { min-height: 28px; margin-bottom: 0; }
+  .pin-dialog > :not(.pin-dialog__side):not(.pin-dots):not(.keypad) { grid-column: 1; grid-row: 3; align-self: start; }
+  .pin-dialog .keypad { grid-column: 2; grid-row: 1 / 4; width: 100%; margin: 0; gap: 8px; }
+  .pin-dialog .key { height: clamp(36px, calc((100vh - 96px) / 4), 56px); height: clamp(36px, calc((100svh - 96px) / 4), 56px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .vault__door, .vault__door::after { animation: none !important; }
@@ -1075,3 +1212,69 @@ body {
 .startpanel__grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 @container (min-width: 600px) { .startpanel__grid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 560px) { .startpanel { padding: 20px; } }
+
+/* ===== Windows follow the screen's height =====
+   Every window keeps its usual size on a tall screen and closes up on a short one (a phone, a phone
+   on its side, a laptop with the browser's bars and the dock showing), so it scrolls only when its
+   content can't fit at all (a long list, or a field with the on-screen keyboard up). Each size below
+   is clamp(the least it may be, a share of the screen's height, its usual size): the usual size
+   holds from about 800px of height up. --h is 1% of the screen's height with the browser's bars
+   showing (svh): the smallest it gets, so nothing changes size as a phone's browser hides and shows
+   its bars while the page scrolls. */
+:root { --h: 1vh; }
+@supports (height: 1svh) { :root { --h: 1svh; } }
+
+.dialog {
+  padding: clamp(14px, calc(var(--h) * 3), 24px);
+  max-height: calc(var(--h) * 100 - clamp(16px, calc(var(--h) * 3.5), 28px));
+}
+.dialog--lg { padding: 0; max-height: calc(var(--h) * 100 - clamp(16px, calc(var(--h) * 6), 64px)); }
+.dialog h3 { margin-bottom: clamp(10px, calc(var(--h) * 2.25), 18px); }
+.dlg__head h3 { margin: 0; }
+.dialog__actions { margin-top: clamp(12px, calc(var(--h) * 2.75), 22px); }
+.btn { height: clamp(38px, calc(var(--h) * 5.25), 42px); }
+.field { margin-bottom: clamp(8px, calc(var(--h) * 1.75), 14px); }
+.field input, .field select { height: clamp(36px, calc(var(--h) * 5), 40px); }
+
+/* Settings */
+.dlg__head { padding: clamp(12px, calc(var(--h) * 2.5), 20px) clamp(16px, calc(var(--h) * 3), 24px); }
+.dlg__body { padding: clamp(4px, var(--h), 8px) clamp(16px, calc(var(--h) * 3), 24px) clamp(14px, calc(var(--h) * 3), 24px); }
+.sect { margin-top: clamp(12px, calc(var(--h) * 2.75), 22px); }
+.sect__label { margin-bottom: clamp(8px, calc(var(--h) * 1.5), 12px); }
+.intg-grid, .duo { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
+.intg { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); }
+.optbtn { padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+.xpick__btn { height: clamp(38px, calc(var(--h) * 5.5), 44px); }
+.cfg-head { margin: clamp(8px, calc(var(--h) * 1.75), 14px) 0 clamp(12px, calc(var(--h) * 2.75), 22px); }
+.enable-row { padding-block: clamp(10px, calc(var(--h) * 1.9), 15px); margin-bottom: clamp(10px, calc(var(--h) * 2.25), 18px); }
+.cfg-note { margin-top: clamp(10px, calc(var(--h) * 2.25), 18px); padding-block: clamp(8px, calc(var(--h) * 1.5), 12px); }
+.cfg-foot { margin-top: clamp(14px, calc(var(--h) * 3.25), 26px); }
+.data-desc { margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
+.token-box { max-height: clamp(80px, calc(var(--h) * 25), 230px); padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+.import-area { min-height: clamp(90px, calc(var(--h) * 19), 150px); }
+
+/* Add asset */
+.asset-search { margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
+.asset-search input { height: clamp(38px, calc(var(--h) * 5.5), 44px); }
+.asset-search svg { top: 50%; transform: translateY(-50%); }
+.pop-label { margin: 4px 0 clamp(8px, calc(var(--h) * 1.5), 12px); }
+.asset-grid { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
+.asset-card { padding-block: clamp(8px, calc(var(--h) * 2), 16px); gap: clamp(5px, calc(var(--h) * 1.1), 9px); }
+.asset-card__ico { width: clamp(30px, calc(var(--h) * 5), 40px); height: clamp(30px, calc(var(--h) * 5), 40px); }
+.connect-cta { margin-top: clamp(10px, calc(var(--h) * 2), 16px); padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+.sel-chip { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
+
+/* Delete */
+.confirm__ico { width: clamp(36px, calc(var(--h) * 6), 48px); height: clamp(36px, calc(var(--h) * 6), 48px); margin-bottom: clamp(8px, calc(var(--h) * 2), 16px); }
+.confirm__asset { margin-top: clamp(10px, calc(var(--h) * 2), 16px); padding: clamp(8px, calc(var(--h) * 1.5), 12px); }
+
+/* Window-specific sizes the rules above would otherwise override (they come later and are just as
+   specific): the delete window's title stays close to its text, the action buttons under a tapped
+   holding keep their own height, and a phone on its side shows the popular coins in one row. */
+.confirm h3 { margin-bottom: 8px; }
+.row__btn { height: 38px; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .asset-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .asset-card { padding: 10px 4px; gap: 6px; }
+  .asset-card__ico { width: 32px; height: 32px; font-size: 15px; }
+}

@@ -83,6 +83,25 @@ export default function ColdWallet(
         }
     }, [startInDemoMode, loggedIn, isDemoMode, startDemo]);
 
+    // Market data works in the background only while the doors are open: on the lock screen the PIN
+    // keypad has the page to itself (the first load at start still runs, so prices are there on
+    // unlocking; the polling, the price sweep and reading the big coin list wait).
+    // After unlocking it starts once the doors are open and the browser has a moment (an idle
+    // callback, at most a second away), so the first scroll or tap on the dashboard isn't kept waiting.
+    const doorsOpen = vault.phase === 'open';
+    const [marketActive, setMarketActive] = useState(doorsOpen);
+    useEffect(() => {
+        if (!doorsOpen) { setMarketActive(false); return; }
+        if (marketActive) return;
+        const go = () => setMarketActive(true);
+        if (typeof window.requestIdleCallback === 'function') {
+            const id = window.requestIdleCallback(go, { timeout: 1_000 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const t = window.setTimeout(go, 300);
+        return () => window.clearTimeout(t);
+    }, [doorsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // What is loading or failed, for the refresh buttons; every loader reports to it.
     const refreshTracker = useRefreshTracker();
 
@@ -97,9 +116,10 @@ export default function ColdWallet(
         coinGeckoPricePending,
         refreshCoinGeckoPrices,
         coinGeckoCatalogue,
-    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker)
+    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
 
-    const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode;
+    // balances too: not while the doors open (their replies would land in the middle of it)
+    const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode && marketActive;
     // A demo that is actually open. A device without a wallet also carries the demo flag (its empty
     // default holder), but nothing demo may be generated for its start screen.
     const demoSession = isDemoMode && loggedIn;
@@ -118,6 +138,7 @@ export default function ColdWallet(
         userData.settings.binanceIntegrationApiKey,
         userData.settings.binanceIntegrationApiSecret,
         refreshTracker,
+        marketActive,
     );
     const {
         okxPrices, okxPricesLoaded,
@@ -136,6 +157,7 @@ export default function ColdWallet(
         userData.settings.okxIntegrationPassPhrase,
         userData.settings.okxIntegrationSubAccountName,
         refreshTracker,
+        marketActive,
     );
     const {
         monobankRates,
@@ -153,6 +175,7 @@ export default function ColdWallet(
         userData.settings.monobankIntegrationEnabled,
         userData.settings.monobankIntegrationToken,
         refreshTracker,
+        marketActive,
     );
 
     const [newAssetCurrency, setNewAssetCurrency] = useState<string | null>(null);
@@ -393,6 +416,13 @@ export default function ColdWallet(
         setStartingOver(false);
         if (!shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
     });
+    // Balances wait for the doors to open (see loadingUserDataAllowed): load them as soon as that
+    // is allowed, for the wallet just opened (or imported) too.
+    const wasMarketActive = useRef(marketActive);
+    useEffect(() => {
+        if (marketActive && !wasMarketActive.current && !shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
+        wasMarketActive.current = marketActive;
+    }, [marketActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Placed after the reset above, which a wallet replacing a locked one also triggers.
     useEffect(() => {
@@ -449,7 +479,13 @@ export default function ColdWallet(
     const refreshPrices = () => Promise.all([
         refreshBinancePrices(), refreshOkxPrices(), refreshMonobankRates(), refreshCoinGeckoPrices(),
     ]);
+    /** A refresh asked for in the moment between the doors opening and the browser being idle:
+     *  balances may load at once (the reload that follows covers every source). */
+    function wakeBalances() {
+        if (doorsOpen && !marketActive && !shouldEnterPinCode) setMarketActive(true);
+    }
     function refreshSource(sourceKey: string) {
+        wakeBalances();
         if (sourceKey === 'binance') void refreshBinance();
         else if (sourceKey === 'okx') void refreshOkx();
         else if (sourceKey === 'monobank') void refreshMonobank();
@@ -457,6 +493,7 @@ export default function ColdWallet(
         else if (sourceKey.startsWith('ccxt:')) void refreshCcxt([sourceKey.slice('ccxt:'.length)]);
     }
     function refreshAll() {
+        wakeBalances();
         void refreshPrices();
         void refreshBinance();
         void refreshOkx();
@@ -465,6 +502,7 @@ export default function ColdWallet(
         void refreshMetaMaskKnown();
     }
     function refreshAsset(asset: AssetDTO) {
+        wakeBalances();
         if (asset.isBinanceAsset) {
             const section = binanceSectionOf(binanceUserData, asset.id);
             if (section) void refreshBinance([section]);
@@ -495,7 +533,12 @@ export default function ColdWallet(
             }))
     }
 
-    const currencyOptions = useMemo(getCurrencyOptions, [binanceCurrencies,
+    // 16k coin names sorted: only when the Add asset search first asks for them, and once per change
+    // of the lists (not each time one of the four sources loads at start, behind the lock screen)
+    const currencyOptions = useMemo(() => {
+        let sorted: Option[] | null = null;
+        return () => (sorted ??= getCurrencyOptions());
+    }, [binanceCurrencies,
         monobankCurrencies,
         okxCurrencies,
         coinGeckoCurrencies])

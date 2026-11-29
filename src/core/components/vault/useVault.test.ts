@@ -18,6 +18,8 @@ function setup(initiallyLocked: boolean, unlockResult: boolean | Error = true) {
 }
 
 const T = VAULT_TIMINGS;
+/** the doors wait for the dashboard under them to be drawn: two frames, or this long at the latest */
+const PAINT = 250;
 
 describe('useVault', () => {
   beforeEach(() => {
@@ -38,6 +40,8 @@ describe('useVault', () => {
     act(() => { vi.advanceTimersByTime(T.checkMin - 1); });
     expect(phase()).toBe('checking');
     act(() => { vi.advanceTimersByTime(1); });
+    expect(phase()).toBe('checking'); // the dashboard under the doors is being drawn
+    act(() => { vi.advanceTimersByTime(PAINT); });
     expect(phase()).toBe('opening');
     act(() => { vi.advanceTimersByTime(T.open); });
     expect(phase()).toBe('open');
@@ -103,7 +107,7 @@ describe('useVault', () => {
   it('shows the dashboard at once when the opening is skipped', async () => {
     const { hook, phase } = setup(true);
     await act(async () => { await hook.result.current.unlock('2580'); });
-    act(() => { vi.advanceTimersByTime(T.checkMin); });
+    act(() => { vi.advanceTimersByTime(T.checkMin + PAINT); });
     act(() => hook.result.current.skip());
     expect(phase()).toBe('open');
   });
@@ -127,7 +131,7 @@ describe('useVault', () => {
   it('shuts when the wallet is locked elsewhere while the doors open', async () => {
     const { hook, phase } = setup(true);
     await act(async () => { await hook.result.current.unlock('2580'); });
-    act(() => { vi.advanceTimersByTime(T.checkMin); });
+    act(() => { vi.advanceTimersByTime(T.checkMin + PAINT); });
     expect(phase()).toBe('opening');
     hook.rerender({ locked: true });
     expect(phase()).toBe('shut');

@@ -2,7 +2,7 @@
 // Icons live in public/asset-icons/ (same origin, never a CDN — see LICENSES.md there) and are
 // fetched by <img> only when shown. A null result means "no icon": callers keep the coloured
 // text chip / letter mark, so unknown currencies and exchanges render exactly as before.
-import { CRYPTO_ICON_CODES, ROUND_CRYPTO_ICON_CODES, SOURCE_ICON_KEYS } from './assetIcons.data';
+import { CRYPTO_ICON_CODES, ROUND_CRYPTO_ICON_CODES, SOURCE_BADGE_KEYS, SOURCE_ICON_KEYS } from './assetIcons.data';
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'asset-icons/';
 const CRYPTO = new Set(CRYPTO_ICON_CODES);
@@ -35,6 +35,15 @@ const SOURCE_ALIASES: Record<string, string> = {
   okxus: 'okx',
   htx: 'huobi',
 };
+
+const SOURCE_BADGES = new Set(SOURCE_BADGE_KEYS);
+
+/** The mark for the small badge on a holding: the badge variant where there is one. */
+export function sourceBadgeUrl(key: string | null | undefined): string | null {
+  const k = (key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const resolved = SOURCE_ALIASES[k] || k;
+  return SOURCE_BADGES.has(resolved) ? BASE + 'source/' + resolved + '-badge.svg' : sourceIconUrl(key);
+}
 
 /** Icon for an integration: 'binance' | 'okx' | 'monobank' | 'metamask' or a CCXT exchange id. */
 export function sourceIconUrl(key: string | null | undefined): string | null {

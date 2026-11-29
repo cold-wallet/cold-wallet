@@ -95,6 +95,119 @@ describe('PinPad from the keyboard', () => {
   });
 });
 
+describe('PinPad: which key lights up', () => {
+  it('lights no digit typed on the keyboard, so the screen does not show it', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    fireEvent.keyDown(window, { key: '7' });
+    expect(screen.getByLabelText('1 of 8 digits entered')).toBeTruthy();
+    expect(document.querySelector('.key.is-pressed')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Backspace' }); // gives nothing away: lights up
+    expect(screen.getByTitle('Delete').className).toContain('is-pressed');
+  });
+});
+
+describe('PinPad on a touch screen', () => {
+  it('takes a digit as the finger touches the key, and not again on the click that follows', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const one = screen.getByRole('button', { name: '1' });
+    fireEvent.pointerDown(one, { button: 0 });
+    expect(screen.getByLabelText('1 of 8 digits entered')).toBeTruthy(); // before the finger lifts
+    fireEvent.click(one, { detail: 1 });
+    expect(screen.getByLabelText('1 of 8 digits entered')).toBeTruthy();
+    expect(one.className).toContain('is-pressed');
+  });
+});
+
+describe('PinPad touches', () => {
+  const dots = (n: number) => screen.getByLabelText(`${n} of 8 digits entered`);
+  /** the keypad inside something that can scroll right now (a very short screen) */
+  function inScroller() {
+    render(<div data-testid="scroller" style={{ overflowY: 'auto' }}><PinSetup title="t" onDone={vi.fn()} /></div>);
+    const box = screen.getByTestId('scroller');
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 900 });
+    Object.defineProperty(box, 'clientHeight', { configurable: true, value: 400 });
+  }
+
+  it('where something can scroll, a digit counts when the finger lifts, not before', () => {
+    inScroller();
+    const five = screen.getByRole('button', { name: '5' });
+    fireEvent.pointerDown(five, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    expect(dots(0)).toBeTruthy();
+    expect(five.className).toContain('is-pressed'); // lit at once all the same
+    fireEvent.pointerUp(five, { pointerId: 1, clientX: 12, clientY: 11 });
+    fireEvent.click(five, { detail: 1 });
+    expect(dots(1)).toBeTruthy();
+  });
+
+  it('where something can scroll, a swipe that starts on a key types nothing', () => {
+    inScroller();
+    const five = screen.getByRole('button', { name: '5' });
+    fireEvent.pointerDown(five, { button: 0, pointerId: 1, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(five, { pointerId: 1, clientX: 10, clientY: 60 });
+    fireEvent.pointerUp(five, { pointerId: 1, clientX: 10, clientY: 40 });
+    fireEvent.click(five, { detail: 1 });
+    const two = screen.getByRole('button', { name: '2' });
+    fireEvent.pointerDown(two, { button: 0, pointerId: 2, clientX: 10, clientY: 100 });
+    fireEvent.pointerCancel(two, { pointerId: 2 }); // the browser took it for a scroll
+    expect(dots(0)).toBeTruthy();
+  });
+
+  it('sends the PIN when the finger lifts from ✓, not when it touches it', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
+    const ok = screen.getByTitle('Confirm');
+    fireEvent.pointerDown(ok, { button: 0, pointerId: 1 });
+    expect(screen.getByText('Step 1 of 2')).toBeTruthy();
+    fireEvent.pointerUp(ok, { pointerId: 1 });
+    expect(screen.getByText('Step 2 of 2')).toBeTruthy();
+  });
+
+  it('takes overlapping touches of two thumbs, each once', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const key = (name: string) => screen.getByRole('button', { name });
+    // 5 is still held when 6 goes down; each touch's own click comes after its lift
+    fireEvent.pointerDown(key('5'), { button: 0, pointerId: 1 });
+    fireEvent.pointerDown(key('6'), { button: 0, pointerId: 2 });
+    fireEvent.pointerUp(key('5'), { pointerId: 1 });
+    fireEvent.click(key('5'), { detail: 1 });
+    fireEvent.pointerUp(key('6'), { pointerId: 2 });
+    fireEvent.click(key('6'), { detail: 1 });
+    expect(dots(2)).toBeTruthy();
+    for (const d of '78') fireEvent.click(key(d));
+    // the last digit is still held when ✓ goes down, and lifts first
+    fireEvent.pointerDown(key('8'), { button: 0, pointerId: 3 });
+    fireEvent.pointerDown(screen.getByTitle('Confirm'), { button: 0, pointerId: 4 });
+    fireEvent.pointerUp(key('8'), { pointerId: 3 });
+    fireEvent.pointerUp(screen.getByTitle('Confirm'), { pointerId: 4 });
+    expect(screen.getByText('Step 2 of 2')).toBeTruthy();
+  });
+
+  it("counts a key tapped twice once each, when the first tap's click comes after the second touch", () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const one = screen.getByRole('button', { name: '1' });
+    fireEvent.pointerDown(one, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(one, { pointerId: 1 });
+    fireEvent.pointerDown(one, { button: 0, pointerId: 2 }); // a WebView that delays its clicks
+    fireEvent.click(one, { detail: 1 });
+    fireEvent.pointerUp(one, { pointerId: 2 });
+    fireEvent.click(one, { detail: 1 });
+    expect(dots(2)).toBeTruthy();
+  });
+
+  it('does not light ✓ while it is greyed out', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const ok = screen.getByTitle('Confirm');
+    fireEvent.pointerDown(ok, { button: 0, pointerId: 1 });
+    expect(ok.className).not.toContain('is-pressed');
+  });
+
+  it('takes a click with no touch before it (a screen reader or switch control)', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '7' }), { detail: 1 });
+    expect(dots(1)).toBeTruthy();
+  });
+});
+
 describe('PinSetup when the browser fails', () => {
   it('says nothing was saved and lets the user start over', async () => {
     const onDone = vi.fn(async () => { throw new Error('out of memory'); });

@@ -200,5 +200,6 @@ export default interface Props {
 
     priceService: PriceService,
     currencyService: CurrencyService,
-    currencyOptions: Option[],
+    /** every currency and coin, sorted (built on the first call) */
+    currencyOptions: () => Option[],
 }
