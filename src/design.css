@@ -1129,15 +1129,7 @@ body:has(.scrim) { overflow: hidden; }
 .asset-card__code { font-size: 13px; font-weight: 600; }
 .asset-card__name { font-size: 10.5px; color: var(--ink-3); margin-top: -5px; }
 
-/* short screens (a phone on its side): windows lose some padding so their buttons stay in view,
-   and the popular coins stand in one row */
-@media (max-height: 520px) {
-  .dialog { padding: 16px; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
-  .dialog--lg { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
-  .dlg__head { padding: 12px 18px; }
-  .dlg__body { padding: 6px 18px 16px; }
-  .confirm__ico { width: 40px; height: 40px; margin-bottom: 10px; }
-}
+/* a phone on its side: the popular coins stand in one row */
 @media (max-height: 520px) and (orientation: landscape) {
   .asset-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
   .asset-card { padding: 10px 4px; gap: 6px; }
@@ -1191,3 +1183,57 @@ body:has(.scrim) { overflow: hidden; }
 .startpanel__grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 @container (min-width: 600px) { .startpanel__grid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 560px) { .startpanel { padding: 20px; } }
+
+/* ===== Windows follow the screen's height =====
+   Every window keeps its usual size on a tall screen and closes up on a short one (a phone, a phone
+   on its side, a laptop with the browser's bars and the dock showing), so it scrolls only when its
+   content can't fit at all (a long list, or a field with the on-screen keyboard up). Each size below
+   is clamp(the least it may be, a share of the screen's height, its usual size): the usual size
+   holds from about 800px of height up. --h is 1% of the visible height (dvh: without the browser's
+   bars, where the browser knows it). */
+:root { --h: 1vh; }
+@supports (height: 1dvh) { :root { --h: 1dvh; } }
+
+.dialog {
+  padding: clamp(14px, calc(var(--h) * 3), 24px);
+  max-height: calc(var(--h) * 100 - clamp(16px, calc(var(--h) * 3.5), 28px));
+}
+.dialog--lg { padding: 0; max-height: calc(var(--h) * 100 - clamp(16px, calc(var(--h) * 6), 64px)); }
+.dialog h3 { margin-bottom: clamp(10px, calc(var(--h) * 2.25), 18px); }
+.dlg__head h3 { margin: 0; }
+.dialog__actions { margin-top: clamp(12px, calc(var(--h) * 2.75), 22px); }
+.btn { height: clamp(38px, calc(var(--h) * 5.25), 42px); }
+.field { margin-bottom: clamp(8px, calc(var(--h) * 1.75), 14px); }
+.field input, .field select { height: clamp(36px, calc(var(--h) * 5), 40px); }
+
+/* Settings */
+.dlg__head { padding: clamp(12px, calc(var(--h) * 2.5), 20px) clamp(16px, calc(var(--h) * 3), 24px); }
+.dlg__body { padding: clamp(4px, var(--h), 8px) clamp(16px, calc(var(--h) * 3), 24px) clamp(14px, calc(var(--h) * 3), 24px); }
+.sect { margin-top: clamp(12px, calc(var(--h) * 2.75), 22px); }
+.sect__label { margin-bottom: clamp(8px, calc(var(--h) * 1.5), 12px); }
+.intg-grid, .duo { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
+.intg { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); }
+.optbtn { padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+.xpick__btn { height: clamp(38px, calc(var(--h) * 5.5), 44px); }
+.cfg-head { margin: clamp(8px, calc(var(--h) * 1.75), 14px) 0 clamp(12px, calc(var(--h) * 2.75), 22px); }
+.enable-row { padding-block: clamp(10px, calc(var(--h) * 1.9), 15px); margin-bottom: clamp(10px, calc(var(--h) * 2.25), 18px); }
+.cfg-note { margin-top: clamp(10px, calc(var(--h) * 2.25), 18px); padding-block: clamp(8px, calc(var(--h) * 1.5), 12px); }
+.cfg-foot { margin-top: clamp(14px, calc(var(--h) * 3.25), 26px); }
+.data-desc { margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
+.token-box { max-height: clamp(80px, calc(var(--h) * 25), 230px); padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+.import-area { min-height: clamp(90px, calc(var(--h) * 19), 150px); }
+
+/* Add asset */
+.asset-search { margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
+.asset-search input { height: clamp(38px, calc(var(--h) * 5.5), 44px); }
+.asset-search svg { top: 50%; transform: translateY(-50%); }
+.pop-label { margin: 4px 0 clamp(8px, calc(var(--h) * 1.5), 12px); }
+.asset-grid { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
+.asset-card { padding-block: clamp(8px, calc(var(--h) * 2), 16px); gap: clamp(5px, calc(var(--h) * 1.1), 9px); }
+.asset-card__ico { width: clamp(30px, calc(var(--h) * 5), 40px); height: clamp(30px, calc(var(--h) * 5), 40px); }
+.connect-cta { margin-top: clamp(10px, calc(var(--h) * 2), 16px); padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+.sel-chip { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
+
+/* Delete */
+.confirm__ico { width: clamp(36px, calc(var(--h) * 6), 48px); height: clamp(36px, calc(var(--h) * 6), 48px); margin-bottom: clamp(8px, calc(var(--h) * 2), 16px); }
+.confirm__asset { margin-top: clamp(10px, calc(var(--h) * 2), 16px); padding: clamp(8px, calc(var(--h) * 1.5), 12px); }
