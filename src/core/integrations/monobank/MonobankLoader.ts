@@ -33,6 +33,8 @@ const MonobankLoader = (
     monobankIntegrationEnabled: boolean,
     monobankIntegrationToken: string | null,
     tracker: RefreshTracker,
+    /** false while the wallet is locked: the regular polling waits (the load at start still runs) */
+    pollingActive = true,
 ) => {
 
     const [
@@ -63,9 +65,16 @@ const MonobankLoader = (
         }
     });
     useEffect(() => { void loadMonobank(); }, []);
-    useInterval(() => {
+    const pollRates = () => {
         if (dueForPoll(stateOf(tracker.current(), RATES_SCOPE), Date.now(), RATES_INTERVAL_MS)) void loadMonobank();
-    }, RATES_INTERVAL_MS);
+    };
+    useInterval(pollRates, pollingActive ? RATES_INTERVAL_MS : null);
+    // back from the lock screen: catch up at once if a poll was missed meanwhile
+    const pollingWas = useRef(pollingActive);
+    useEffect(() => {
+        if (pollingActive && !pollingWas.current) pollRates();
+        pollingWas.current = pollingActive;
+    }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, RATES_SCOPE, () => void loadMonobank(), () => MONOBANK_MIN_GAP_MS);
 
     /** Manual refresh of the exchange rates: at most once a minute, like every request. */

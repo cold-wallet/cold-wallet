@@ -49,11 +49,20 @@ export default function CoinGeckoLoader(
     storageFactory: StorageFactory,
     neededSymbols: string[],
     tracker: RefreshTracker,
+    /** false while the wallet is locked: the coin list isn't read, and the background price sweep
+     *  waits, so the PIN keypad has the page to itself */
+    active = true,
 ) {
+    // The directory is big (16k coins, megabytes): kept where reading it doesn't block the page, and
+    // read only once the wallet is open. `…Ready`: that read is done.
+    const large = <T,>(key: string): [T | null, (v: T | null) => void, boolean] => storageFactory.createLargeStorageNullable
+        ? storageFactory.createLargeStorageNullable<T>(key, active)
+        : [...storageFactory.createStorageNullable<T>(key), true];
     const [
         coinGeckoCurrencies,
-        setCoinGeckoCurrencies
-    ] = storageFactory.createStorageNullable<{ [index: string]: CoinGeckoCurrencyResponse }>("coinGeckoCurrencies");
+        setCoinGeckoCurrencies,
+        currenciesReady,
+    ] = large<{ [index: string]: CoinGeckoCurrencyResponse }>("coinGeckoCurrencies");
     const [
         coinGeckoCurrenciesFetchedAt,
         setCoinGeckoCurrenciesFetchedAt
@@ -61,8 +70,9 @@ export default function CoinGeckoLoader(
     // contracts of the coins the directory leaves out (see tokenIndex), for the MetaMask token search
     const [
         coinGeckoTokens,
-        setCoinGeckoTokens
-    ] = storageFactory.createStorageNullable<CoinGeckoTokenIndex>("coinGeckoTokens");
+        setCoinGeckoTokens,
+        tokensReady,
+    ] = large<CoinGeckoTokenIndex>("coinGeckoTokens");
     const [
         directorySchema,
         setDirectorySchema
@@ -104,7 +114,13 @@ export default function CoinGeckoLoader(
                 }
             });
     };
-    useEffect(loadCoinGeckoCurrencies, []);
+    // once per session, when the saved directory has been read (it may make the download unnecessary)
+    const listChecked = useRef(false);
+    useEffect(() => {
+        if (!active || !currenciesReady || !tokensReady || listChecked.current) return;
+        listChecked.current = true;
+        loadCoinGeckoCurrencies();
+    }, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Persist ONLY the held/needed prices (small). The full sweep is ~2MB and blew the
     // localStorage quota, yet PriceService only ever looks up held-asset + cross-rate symbols.
@@ -122,7 +138,8 @@ export default function CoinGeckoLoader(
     // Which coins a price may still come for: CoinGecko hasn't answered a request that included
     // them yet. A coin it answered without a price, or one it doesn't list, has no price coming;
     // after FAILURES_BEFORE_GIVING_UP failed requests in a row it stops claiming one is on the way.
-    const [answered, setAnswered] = useState<Set<string>>(() => new Set());
+    // A ref, not state: thousands of coins, and every answer re-renders anyway (new prices).
+    const answered = useRef<Set<string>>(new Set());
     const [failuresInRow, setFailuresInRow] = useState(0);
 
     const [sweepIndex, setSweepIndex] = useState(0);
@@ -134,6 +151,11 @@ export default function CoinGeckoLoader(
         neededSymbols.forEach(s => set.add(s.toUpperCase()));
         return set;
     }, [neededSymbols.join(',')]);
+
+    // the directory as a list, made once per directory (not on every render or request)
+    const directoryEntries = useMemo(
+        () => (coinGeckoCurrencies ? Object.entries(coinGeckoCurrencies) : []),
+        [coinGeckoCurrencies]);
 
     // The subset of prices worth persisting — held assets + cross-rate favourites. Prices are
     // keyed by lowercase symbol; neededSet is uppercase.
@@ -172,15 +194,14 @@ export default function CoinGeckoLoader(
             return Promise.resolve()
         }
         const toLoad = {} as { [index: string]: CoinGeckoCurrencyResponse };
-        Object.entries(coinGeckoCurrencies).forEach(([ticker, currency]) => {
-            if (symbols.has(ticker)) {
-                toLoad[ticker] = currency
-            }
+        symbols.forEach((ticker) => {
+            const currency = coinGeckoCurrencies[ticker];
+            if (currency) toLoad[ticker] = currency;
         });
 
         let nextIndex = sweepIndex;
         if (advanceSweep && Date.now() >= sweepCooldownUntil.current) {
-            const entries = Object.entries(coinGeckoCurrencies);
+            const entries = directoryEntries;
             const slice = entries.slice(sweepIndex, sweepIndex + SWEEP_BATCH);
             slice.forEach(([ticker, currency]) => toLoad[ticker] = currency);
             nextIndex = sweepIndex + slice.length;
@@ -200,11 +221,7 @@ export default function CoinGeckoLoader(
                 if (response.success) {
                     if (track) tracker.succeed(ticket, PRICES_SCOPE);
                     setFailuresInRow(0);
-                    setAnswered((prev) => {
-                        const next = new Set(prev);
-                        Object.keys(toLoad).forEach((ticker) => next.add(ticker));
-                        return next;
-                    });
+                    Object.keys(toLoad).forEach((ticker) => answered.current.add(ticker));
                     const merged = {...pricesRef.current, ...(response.result)};
                     pricesRef.current = merged;
                     setCoinGeckoPrices(merged)             // full map, in memory only
@@ -212,7 +229,7 @@ export default function CoinGeckoLoader(
                     setCoinGeckoPricesLoaded(true)
                     if (advanceSweep) {
                         setSweepIndex(nextIndex)
-                        const total = Object.keys(coinGeckoCurrencies).length;
+                        const total = directoryEntries.length;
                         const at = nextIndex || total;
                         console.log(`coingecko sweep at ${at} of ${total} (${(at * 100 / total).toFixed(1)}%)`)
                     }
@@ -253,7 +270,7 @@ export default function CoinGeckoLoader(
         return () => clearTimeout(t);
     }, [neededSet, coinGeckoCurrencies]);
     // …and one combined needed+sweep request per tick
-    useInterval(() => void fetchPrices(neededSet, {sweep: true, track: true}), TICK_MS);
+    useInterval(() => void fetchPrices(neededSet, {sweep: true, track: true}), active ? TICK_MS : null);
     // after a failure: once the pause is over (the polling tick would come up to 30 s later)
     useRetry(tracker, PRICES_SCOPE, () => void fetchRef.current(neededRef.current, {track: true}),
         () => FAILURE_PAUSE_MS);
@@ -266,7 +283,7 @@ export default function CoinGeckoLoader(
     };
 
     // the background catalogue: null while it rests between passes or has nothing to go through
-    const catalogueTotal = coinGeckoCurrencies ? Object.keys(coinGeckoCurrencies).length : 0;
+    const catalogueTotal = directoryEntries.length;
     const coinGeckoCatalogue: CatalogueProgress | null =
         catalogueTotal && Date.now() >= sweepCooldownUntil.current
             ? {done: Math.min(sweepIndex, catalogueTotal), total: catalogueTotal}
@@ -283,7 +300,7 @@ export default function CoinGeckoLoader(
         if (coinGeckoPrices[ticker.toLowerCase()]) return false;
         if (failuresInRow >= FAILURES_BEFORE_GIVING_UP) return false;
         if (!coinGeckoCurrencies) return !currenciesFailed; // the directory is still loading
-        return !!coinGeckoCurrencies[ticker] && !answered.has(ticker);
+        return !!coinGeckoCurrencies[ticker] && !answered.current.has(ticker);
     };
 
     return {

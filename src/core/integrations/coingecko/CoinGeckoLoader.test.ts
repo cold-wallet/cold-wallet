@@ -112,6 +112,35 @@ describe('CoinGecko: requests stay within its rate limit', () => {
   });
 });
 
+describe('CoinGecko while the wallet is locked', () => {
+  const device = (): StorageFactory => {
+    const [repo, nullable] = StorageRepositoryFactory(new InMemoryStorage());
+    return { createStorage: repo, createStorageNullable: nullable };
+  };
+  const flush = async (ms: number) => {
+    for (let t = 0; t < ms; t += 100) await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(100, ms - t)); });
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('leaves the coin list and the price sweep until the wallet opens', async () => {
+    const storage = device();
+    const { rerender } = renderHook(({ open }) => CoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), open),
+      { initialProps: { open: false } });
+    await flush(65_000); // two sweep ticks
+    expect(api.fetchCurrencies).not.toHaveBeenCalled();
+    expect(api.fetchPrices).not.toHaveBeenCalled();
+    rerender({ open: true });
+    await flush(800);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('CoinGecko: the saved coin directory', () => {
   const saved = (schema?: number) => {
     const storage = new InMemoryStorage();

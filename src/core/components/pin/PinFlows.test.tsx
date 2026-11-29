@@ -95,6 +95,18 @@ describe('PinPad from the keyboard', () => {
   });
 });
 
+describe('PinPad on a touch screen', () => {
+  it('takes a digit as the finger touches the key, and not again on the click that follows', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const one = screen.getByRole('button', { name: '1' });
+    fireEvent.pointerDown(one, { button: 0 });
+    expect(screen.getByLabelText('1 of 8 digits entered')).toBeTruthy(); // before the finger lifts
+    fireEvent.click(one, { detail: 1 });
+    expect(screen.getByLabelText('1 of 8 digits entered')).toBeTruthy();
+    expect(one.className).toContain('is-pressed');
+  });
+});
+
 describe('PinSetup when the browser fails', () => {
   it('says nothing was saved and lets the user start over', async () => {
     const onDone = vi.fn(async () => { throw new Error('out of memory'); });

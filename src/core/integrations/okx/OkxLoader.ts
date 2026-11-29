@@ -41,6 +41,8 @@ const OkxLoader = (
     okxIntegrationPassPhrase: string | null,
     okxIntegrationSubAccountName: string | null,
     tracker: RefreshTracker,
+    /** false while the wallet is locked: the regular polling waits (the load at start still runs) */
+    pollingActive = true,
 ) => {
     const [
         okxPrices,
@@ -61,9 +63,16 @@ const OkxLoader = (
         }
     });
     useEffect(() => { void loadOkxPrices(); }, []);
-    useInterval(() => {
+    const pollPrices = () => {
         if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), Date.now(), PRICES_INTERVAL_MS)) void loadOkxPrices();
-    }, PRICES_INTERVAL_MS);
+    };
+    useInterval(pollPrices, pollingActive ? PRICES_INTERVAL_MS : null);
+    // back from the lock screen: catch up at once if a poll was missed meanwhile
+    const pollingWas = useRef(pollingActive);
+    useEffect(() => {
+        if (pollingActive && !pollingWas.current) pollPrices();
+        pollingWas.current = pollingActive;
+    }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const [
         okxCurrencies,

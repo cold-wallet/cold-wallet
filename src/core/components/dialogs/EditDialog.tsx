@@ -95,10 +95,7 @@ export default function EditDialog({ props }: { props: Props }) {
     props.stateReset();
   }
 
-  const results = (props.currencyOptions || []).filter((o) => {
-    if (!q) return false;
-    return (o.value || '').toLowerCase().includes(q.toLowerCase());
-  }).slice(0, 60);
+  const results = q ? props.currencyOptions().filter((o) => (o.value || '').toLowerCase().includes(q.toLowerCase())).slice(0, 60) : [];
 
   const cur = (currency || '') as string;
   const color = assetColor(cur);

@@ -56,6 +56,20 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
 
   const cls = (base: string, id: string) => base + (lit === id ? ' is-pressed' : '');
 
+  // A tap counts the moment the finger touches the key (pointerdown), not when it lifts (click):
+  // the digit and the key's light show up at once. The click that follows is then skipped; a click
+  // from the keyboard (Enter / Space on a focused key: detail 0) still counts.
+  const keyProps = (id: string, act: () => void) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      act();
+      setLit(id);
+      window.clearTimeout(litTimer.current);
+      litTimer.current = window.setTimeout(() => setLit(null), 140);
+    },
+    onClick: (e: React.MouseEvent) => { if (e.detail === 0) act(); },
+  });
+
   return (
     <>
       <div className="pin-dots" aria-label={`${len} of ${PIN_MAX} digits entered`}>
@@ -65,13 +79,13 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
       </div>
       <div className={'keypad' + (disabled ? ' is-busy' : '')} aria-busy={disabled}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-          <button key={d} className={cls('key', d)} disabled={disabled} onClick={() => press(d)}>{d}</button>
+          <button key={d} className={cls('key', d)} disabled={disabled} {...keyProps(d, () => press(d))}>{d}</button>
         ))}
-        <button className={cls('key key--ok', OK)} disabled={disabled || len < PIN_MIN} onClick={accept} title="Confirm">
+        <button className={cls('key key--ok', OK)} disabled={disabled || len < PIN_MIN} {...keyProps(OK, accept)} title="Confirm">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><path d="M5 12l5 5L20 6" /></svg>
         </button>
-        <button className={cls('key', '0')} disabled={disabled} onClick={() => press('0')}>0</button>
-        <button className={cls('key key--muted', BACK)} disabled={disabled} onClick={back} title="Delete">
+        <button className={cls('key', '0')} disabled={disabled} {...keyProps('0', () => press('0'))}>0</button>
+        <button className={cls('key key--muted', BACK)} disabled={disabled} {...keyProps(BACK, back)} title="Delete">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 4H8L2 12l6 8h13a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1zM18 9l-6 6M12 9l6 6" /></svg>
         </button>
       </div>

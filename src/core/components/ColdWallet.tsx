@@ -83,6 +83,11 @@ export default function ColdWallet(
         }
     }, [startInDemoMode, loggedIn, isDemoMode, startDemo]);
 
+    // Market data works in the background only while the doors are open: on the lock screen the PIN
+    // keypad has the page to itself (the first load at start still runs, so prices are there on
+    // unlocking; the polling, the price sweep and reading the big coin list wait).
+    const marketActive = vault.phase === 'open';
+
     // What is loading or failed, for the refresh buttons; every loader reports to it.
     const refreshTracker = useRefreshTracker();
 
@@ -97,7 +102,7 @@ export default function ColdWallet(
         coinGeckoPricePending,
         refreshCoinGeckoPrices,
         coinGeckoCatalogue,
-    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker)
+    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
 
     const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode;
     // A demo that is actually open. A device without a wallet also carries the demo flag (its empty
@@ -118,6 +123,7 @@ export default function ColdWallet(
         userData.settings.binanceIntegrationApiKey,
         userData.settings.binanceIntegrationApiSecret,
         refreshTracker,
+        marketActive,
     );
     const {
         okxPrices, okxPricesLoaded,
@@ -136,6 +142,7 @@ export default function ColdWallet(
         userData.settings.okxIntegrationPassPhrase,
         userData.settings.okxIntegrationSubAccountName,
         refreshTracker,
+        marketActive,
     );
     const {
         monobankRates,
@@ -153,6 +160,7 @@ export default function ColdWallet(
         userData.settings.monobankIntegrationEnabled,
         userData.settings.monobankIntegrationToken,
         refreshTracker,
+        marketActive,
     );
 
     const [newAssetCurrency, setNewAssetCurrency] = useState<string | null>(null);
@@ -495,7 +503,12 @@ export default function ColdWallet(
             }))
     }
 
-    const currencyOptions = useMemo(getCurrencyOptions, [binanceCurrencies,
+    // 16k coin names sorted: only when the Add asset search first asks for them, and once per change
+    // of the lists (not each time one of the four sources loads at start, behind the lock screen)
+    const currencyOptions = useMemo(() => {
+        let sorted: Option[] | null = null;
+        return () => (sorted ??= getCurrencyOptions());
+    }, [binanceCurrencies,
         monobankCurrencies,
         okxCurrencies,
         coinGeckoCurrencies])
