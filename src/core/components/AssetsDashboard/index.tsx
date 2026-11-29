@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
 
@@ -15,12 +15,14 @@ import TreemapChart from "../dashboard/TreemapChart";
 import HoldingRow from "../dashboard/HoldingRow";
 import PendingValue from "../dashboard/PendingValue";
 import RollingNumber from "../dashboard/RollingNumber";
+import KpiLegend from "../dashboard/KpiLegend";
+import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import { assetView, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { NumericFormat } from "react-number-format";
-import { fmtUSD, maskUSD, AMOUNT_MASK, amountDisplay } from "../../ui/format";
+import { fmtUSD, maskUSD, AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
 import { assetSym, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
@@ -41,6 +43,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     /** the source group whose "+N not counted" is explained under its header */
     const [noteFor, setNoteFor] = useState<string | null>(null);
     const [breakdownOpen, setBreakdownOpen] = useState(false);
+    // the total card and the Fiat / Crypto cards: where each one's label goes (see useKpiLabels)
+    const totalCard = useRef<HTMLDivElement>(null);
+    const fiatCard = useRef<HTMLDivElement>(null);
+    const cryptoCard = useRef<HTMLDivElement>(null);
+    const labels = useKpiLabels(totalCard, [fiatCard, cryptoCard]);
     const view = props.firstPageChartView === 'tree' ? 'tree' : 'donut';
 
     // every holding: manual + each connected integration (collected in ColdWallet)
@@ -189,29 +196,43 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" clipRule="evenodd"><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14.13 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.07.66-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.14.24.42.32.61.22l2.49-1c.52.39 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.19.1.47.02.61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" /></svg>
                         </button>
                     </div>
-                    <div className="total">
-                        <div>
-                            <div className="total__label">Total balance</div>
-                            {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
-                            {nothingPriced
-                                ? <div className="total__val num">{loadingCount ? <PendingValue /> : '—'}</div>
-                                : <FitText className="total__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass="cents" /></FitText>}
+                    {/* The total, with the Fiat / Crypto split under it. On a wide screen it stands level with
+                        the Fiat and Crypto cards (same top, same height); on a phone the three go together. */}
+                    <div className="kpi-total">
+                        <div ref={totalCard} data-max="32" className={'kpi kpi--total' + (labels.total === 'stack' ? ' kpi--stack' : '')}>
+                            <div className="kpi__top">
+                                {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
+                                {nothingPriced
+                                    ? <div className="kpi__val num">{loadingCount ? <PendingValue /> : '—'}</div>
+                                    : <FitText className="kpi__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass="cents" /></FitText>}
+                                <span className="kpi__lbl" data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
+                            </div>
+                            <div className={'kpi__bar' + (chartTotal > 0 ? '' : ' kpi__bar--empty')}>
+                                {classes.filter((c) => c.usd > 0).map((c) => <span key={c.key} title={`${c.label} ${c.pct.toFixed(2)}%`} style={{ flex: c.usd, background: c.color }} />)}
+                            </div>
+                            <div className="kpi__leg kpi__leg--split">
+                                {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right */}
+                                {chartTotal > 0 && classes.map((c, i) => {
+                                    const dot = <i className="dot" style={{ background: c.color }} />;
+                                    return <span key={c.key} className="kpi__item">{i === 0 && dot}{c.label} <b>{shareText(c.pct)}</b>{i > 0 && dot}</span>;
+                                })}
+                            </div>
                         </div>
                         {props.pricesStale && (
                             <div className="total__delta total__delta--warn" title="A price source hasn't answered: some values may use prices saved earlier">
                                 may be outdated
                             </div>
                         )}
+                        {notCounted > 0 && (
+                            <div className="total__note" role="status">
+                                {!noPriceCount
+                                    ? `${holdings(loadingCount)} not counted yet: price loading`
+                                    : !loadingCount
+                                        ? `${holdings(noPriceCount)} not counted: no price`
+                                        : `${holdings(notCounted)} not counted: ${loadingCount} price loading, ${noPriceCount} no price`}
+                            </div>
+                        )}
                     </div>
-                    {notCounted > 0 && (
-                        <div className="total__note" role="status">
-                            {!noPriceCount
-                                ? `${holdings(loadingCount)} not counted yet: price loading`
-                                : !loadingCount
-                                    ? `${holdings(noPriceCount)} not counted: no price`
-                                    : `${holdings(notCounted)} not counted: ${loadingCount} price loading, ${noPriceCount} no price`}
-                        </div>
-                    )}
                 </div>
 
                 {!empty && <div className="searchrow">
@@ -306,25 +327,27 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         const classNotCounted = inClass.filter((h) => !h.priced).length;
                         const classNothingPriced = classNotCounted > 0 && classNotCounted === inClass.length;
                         const classPending = inClass.some((h) => h.pending);
+                        const parts = slices.filter((a) => a.kind === c.key);
+                        // its share of the portfolio is on the total card; here, what the card is made of
+                        const legend = parts.map((a) => ({ key: a.key, label: a.label, share: c.usd ? a.usd / c.usd * 100 : 0, color: a.color }));
                         return (
-                        <div className="statcard" key={c.key}>
-                            <div className="statcard__label">{c.label}</div>
-                            {classNothingPriced
-                                ? <div className="statcard__val num">{classPending ? <PendingValue /> : '—'}</div>
-                                : <FitText className="statcard__val num" max={26} min={13}><RollingNumber text={maskUSD(c.usd, hidden)} /></FitText>}
-                            <div className="statcard__row">
-                                <span className="dot" style={{ background: c.color }} />
+                        <div ref={c.key === 'fiat' ? fiatCard : cryptoCard} data-max="26" key={c.key}
+                             className={'statcard kpi' + (labels.cards === 'stack' ? ' kpi--stack' : '')}
+                             title={classNotCounted > 0 && !classNothingPriced ? `${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}` : undefined}>
+                            <div className="kpi__top">
                                 {classNothingPriced
-                                    ? <span>{classPending ? 'price loading' : 'no price'}</span>
-                                    : <><span className="num">{c.pct.toFixed(2)}%</span><span className="statcard__wide"> of portfolio</span></>}
-                                {/* a phone's narrow card leaves this out: the line under the total says it */}
-                                {classNotCounted > 0 && !classNothingPriced && <span className="statcard__wide"> · {classNotCounted} not counted</span>}
+                                    ? <div className="kpi__val num">{classPending ? <PendingValue /> : '—'}</div>
+                                    : <FitText className="kpi__val num" max={26} min={13}><RollingNumber text={maskUSD(c.usd, hidden)} /></FitText>}
+                                <span className="kpi__lbl" data-full={c.label}>{c.label}</span>
                             </div>
-                            <div className="splitbar">
-                                {slices.filter((a) => a.kind === c.key).map((a) => (
+                            <div className={'kpi__bar' + (parts.length ? '' : ' kpi__bar--empty')}>
+                                {parts.map((a) => (
                                     <span key={a.key} title={a.label} style={{ flex: a.usd, background: a.color }} />
                                 ))}
                             </div>
+                            {classNothingPriced || !parts.length
+                                ? <div className="kpi__leg">{classNothingPriced ? (classPending ? 'price loading' : 'no price') : '\u00A0'}</div>
+                                : <KpiLegend items={legend} />}
                         </div>
                         );
                     })}
