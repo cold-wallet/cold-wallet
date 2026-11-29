@@ -101,13 +101,14 @@ export default function useVault<R>({ locked, unlock, lock }: {
     const latest = useRef({ unlock, lock });
     latest.current = { unlock, lock };
 
-    const openDoors = useCallback(async (pin: string): Promise<boolean> => {
+    /** Open the doors once `attempt` (any check that unlocks the wallet) resolves true. */
+    const openWith = useCallback(async (attempt: () => Promise<boolean>): Promise<boolean> => {
         const motion = vaultMotion();
         const started = Date.now();
         setPhase('checking');
         let ok: boolean;
         try {
-            ok = await latest.current.unlock(pin);
+            ok = await attempt();
         } catch (e) {
             if (current.current === 'checking') setPhase('shut');
             throw e;
@@ -122,6 +123,23 @@ export default function useVault<R>({ locked, unlock, lock }: {
             after(timings.open, () => setPhase('open'));
         }));
         return true;
+    }, [setPhase]);
+
+    const openDoors = useCallback((pin: string) => openWith(() => latest.current.unlock(pin)), [openWith]);
+
+    /** Turn the dial while `work` runs (a check that doesn't open the wallet yet, e.g. a pass-phrase
+     *  before a new PIN is chosen), at least one step of it; the doors stay shut. */
+    const spin = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
+        const started = Date.now();
+        setPhase('checking');
+        try {
+            const result = await work();
+            const rest = vaultMotion() ? timings.checkMin - (Date.now() - started) : 0;
+            if (rest > 0) await new Promise((r) => window.setTimeout(r, rest));
+            return result;
+        } finally {
+            if (current.current === 'checking') setPhase('shut');
+        }
     }, [setPhase]);
 
     // The reason of a lock waiting for the doors to shut.
@@ -163,5 +181,5 @@ export default function useVault<R>({ locked, unlock, lock }: {
         if (current.current === 'opening') { clearTimers(); setPhase('open'); }
     }, [setPhase]);
 
-    return { phase: shown, unlock: openDoors, lock: closeDoors, skip };
+    return { phase: shown, unlock: openDoors, openWith, spin, lock: closeDoors, skip };
 }

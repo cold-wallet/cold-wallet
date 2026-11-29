@@ -2,11 +2,13 @@
 // screen's "Import wallet"): paste a token, press Import; a PIN-protected backup then asks for its
 // PIN in the same keypad dialog as every other PIN screen. The stored data is replaced only after the
 // token decrypted and validated (see parseBackupToken); Back on the PIN dialog returns to the token
-// with nothing changed.
+// with nothing changed. A backup with a pass-phrase asks for it instead, then for the PIN that will
+// unlock the restored wallet on this device; it is restored once that PIN is confirmed.
 import { useState } from "react";
 import Props from "../../Props";
 import { dataImporter } from "./index";
-import { BACKUP_ERROR_TEXT, type BackupError } from "../../../services/userDataValidation";
+import { BACKUP_ERROR_TEXT, parseBackupToken, type BackupError } from "../../../services/userDataValidation";
+import type { ImportedWallet } from "../../../services/UserDataService";
 import { PIN_MIN } from "../../pin/PinPad";
 
 export function useBackupImport(props: Props, onImported: () => void) {
@@ -19,6 +21,13 @@ export function useBackupImport(props: Props, onImported: () => void) {
     const [pinError, setPinError] = useState<'wrong-pin' | 'browser' | null>(null);
     // a token or PIN is being checked
     const [busy, setBusy] = useState(false);
+    // a backup with a pass-phrase: its dialog, why the last try failed, when the pass-phrase was set,
+    // and the backup once it opened (then the PIN for this device is chosen)
+    const [askingPhrase, setAskingPhrase] = useState(false);
+    const [phraseError, setPhraseError] = useState<'wrong-phrase' | 'browser' | 'newer-version' | null>(null);
+    const [phraseSetAt, setPhraseSetAt] = useState<number | null>(null);
+    const [phraseShake, setPhraseShake] = useState(0);
+    const [opened, setOpened] = useState<ImportedWallet | null>(null);
 
     function setText(value: string) {
         setTextState(value);
@@ -50,6 +59,11 @@ export function useBackupImport(props: Props, onImported: () => void) {
             setPinState(null);
             setPinError(null);
             setAskingPin(true);
+        } else if (result.error === 'phrase-required') {
+            setError(null);
+            setPhraseError(null);
+            setPhraseSetAt(result.phraseSetAt ?? null);
+            setAskingPhrase(true);
         } else {
             setError(result.error);
         }
@@ -73,10 +87,42 @@ export function useBackupImport(props: Props, onImported: () => void) {
         setPinError(null);
     }
 
+    async function submitPhrase(phrase: string) {
+        if (busy) return;
+        setBusy(true);
+        setPhraseError(null);
+        const result = await parseBackupToken(text, undefined, phrase).finally(() => setBusy(false));
+        if (result.ok) {
+            setOpened(result.wallet);
+            return;
+        }
+        if (result.error === 'wrong-phrase') setPhraseShake((n) => n + 1);
+        if (result.error === 'wrong-phrase' || result.error === 'browser' || result.error === 'newer-version') setPhraseError(result.error);
+        else { setAskingPhrase(false); setError(result.error); }
+    }
+
+    /** The PIN for this device, confirmed: restore the backup with it. Rejects when the browser couldn't
+     *  (PinSetup says so; nothing was replaced). */
+    async function choosePin(newPin: string) {
+        if (!opened) return;
+        await props.importWallet(opened, newPin);
+        setAskingPhrase(false);
+        setOpened(null);
+        finish();
+    }
+
+    function cancelPhrase() {
+        setAskingPhrase(false);
+        setOpened(null);
+        setPhraseError(null);
+    }
+
     const errorText = error ? BACKUP_ERROR_TEXT[error] : null;
 
     return {
         text, setText, error, errorText, tokenLooksValid, canSubmit, submit,
         askingPin, pin, setPin, pinError, submitPin, cancelPin, busy,
+        askingPhrase, phraseError, phraseSetAt, phraseShake, opened, submitPhrase, choosePin, cancelPhrase,
+        backToPhrase: () => setOpened(null),
     };
 }

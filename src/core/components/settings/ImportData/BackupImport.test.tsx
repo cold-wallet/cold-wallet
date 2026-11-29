@@ -5,6 +5,8 @@ import BackupImportFields from './BackupImportFields';
 import { dataImporter } from './index';
 import { sealUserDataHolder } from '../../../services/UserDataService';
 import { newPinKey } from '../../../services/PinVault';
+import { createV3 } from '../../../services/KeyVault';
+import UserDataHolder from '../../../domain/UserDataHolder';
 import UserData, { UserSettings } from '../../../domain/UserData';
 import AssetDTO, { AssetType } from '../../../domain/AssetDTO';
 import type Props from '../../Props';
@@ -125,3 +127,54 @@ describe('backup import with a PIN', () => {
     expect(onImported).not.toHaveBeenCalled();
   });
 });
+
+describe('backup import with a pass-phrase', () => {
+  const PHRASE = 'tundra pebble outrun gravity sulfur lantern';
+  async function phraseToken() {
+    const data = new UserData('u1', new UserSettings(), [new AssetDTO('a', 'EUR', '100', 'Savings', 2, AssetType.fiat)]);
+    const { sealed } = await createV3(data, PHRASE, await newPinKey('2580'));
+    return dataImporter.generateExportData(new UserDataHolder(true, sealed, false));
+  }
+  const phraseDialog = () => screen.queryByRole('dialog', { name: 'Enter backup pass-phrase' });
+  const statuses = () => screen.getAllByRole('status').map((s) => s.textContent).join(' ');
+
+  it('asks for the pass-phrase, then a PIN for this device, and restores only once it is confirmed', async () => {
+    const props = makeProps();
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await phraseToken() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(phraseDialog()).not.toBeNull());
+    expect(screen.getByText(/the old one still opens this backup/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'not the words' } });
+    fireEvent.click(screen.getByText('Check backup'));
+    await waitFor(() => expect(statuses()).toMatch(/Wrong pass-phrase/));
+    expect(props.importWallet).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'Tundra pebble outrun gravity sulfur lantern' } });
+    fireEvent.click(screen.getByText('Check backup'));
+    await screen.findByText('PIN for this device');
+    expect(props.importWallet).not.toHaveBeenCalled();
+    typePin('4444'); confirmPin();
+    typePin('4444'); confirmPin();
+    await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(1));
+    const [wallet, pin] = (props.importWallet as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(pin).toBe('4444');
+    expect(wallet.data.id).toBe('u1');
+    expect(wallet.phraseProof).toBeTruthy();
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+
+  it('goes back to the token with nothing changed', async () => {
+    const props = makeProps();
+    render(<Harness props={props} onImported={vi.fn()} />);
+    fireEvent.change(textarea(), { target: { value: await phraseToken() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(phraseDialog()).not.toBeNull());
+    fireEvent.click(screen.getByText('Back'));
+    expect(phraseDialog()).toBeNull();
+    expect(props.importWallet).not.toHaveBeenCalled();
+  });
+});
+

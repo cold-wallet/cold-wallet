@@ -655,6 +655,10 @@ export default function ColdWallet(
                     {shouldEnterPinCode && <PinCodeOnLogin props={{
                         unlock: vault.unlock,
                         lockReason,
+                        unlockOptions,
+                        // the dial turns while the pass-phrase is checked; the doors open after the new PIN
+                        checkPassPhrase: (phrase) => vault.spin(() => checkPassPhrase(phrase)),
+                        unlockWithPassPhrase: (check, pin) => vault.openWith(() => unlockWithPassPhrase(check, pin)),
                         startOver: () => { stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>

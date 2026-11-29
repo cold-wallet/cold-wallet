@@ -138,4 +138,35 @@ describe('useVault', () => {
     act(() => { vi.advanceTimersByTime(T.open); });
     expect(phase()).toBe('shut'); // the opening's last step was dropped
   });
+
+  it('turns the dial while a pass-phrase is checked, at least one step, and leaves the doors shut', async () => {
+    const { hook, phase } = setup(true);
+    let result: string | null = null;
+    let done = false;
+    act(() => { void hook.result.current.spin(async () => 'checked').then((r) => { result = r; done = true; }); });
+    expect(phase()).toBe('checking');
+    await act(async () => { vi.advanceTimersByTime(T.checkMin - 1); });
+    expect(done).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(done).toBe(true);
+    expect(result).toBe('checked');
+    expect(phase()).toBe('shut');
+  });
+
+  it('shuts the dial again when the check fails, and passes the error on', async () => {
+    const { hook, phase } = setup(true);
+    await act(async () => {
+      await expect(hook.result.current.spin(async () => { throw new Error('no memory'); })).rejects.toThrow('no memory');
+    });
+    expect(phase()).toBe('shut');
+  });
+
+  it('opens the doors after any check that unlocks the wallet', async () => {
+    const { hook, phase } = setup(true);
+    await act(async () => {
+      await hook.result.current.openWith(async () => { hook.rerender({ locked: false }); return true; });
+    });
+    act(() => { vi.advanceTimersByTime(T.checkMin + PAINT + T.open); });
+    expect(phase()).toBe('open');
+  });
 });

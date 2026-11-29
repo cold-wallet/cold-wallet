@@ -4,6 +4,9 @@ import type Props from '../Props';
 import PassPhraseSettings from './PassPhraseSettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
 import WORDS from '../../services/passPhraseWords';
+import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
+import { DeviceKeyMissingError } from '../../services/KeyVault';
+import type { UnlockOptions } from '../../services/UserDataService';
 import { wordlist as walletWordlist } from '@scure/bip39/wordlists/english';
 
 function typePin(pin: string) {
@@ -160,3 +163,77 @@ describe('Settings: export', () => {
     expect(screen.queryByText(/protected only by your PIN/)).toBeNull();
   });
 });
+
+describe('lock screen with a pass-phrase', () => {
+  const BOTH: UnlockOptions = { methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: 1 };
+  function lock(over: Record<string, unknown> = {}) {
+    const p = {
+      unlock: vi.fn(async (pin: string) => pin === '2580'),
+      startOver: vi.fn(),
+      unlockOptions: BOTH,
+      checkPassPhrase: vi.fn(async (phrase: string) => (phrase === 'right words' ? { proof: {} } : null)),
+      unlockWithPassPhrase: vi.fn(async () => true),
+      ...over,
+    };
+    render(<PinCodeOnLogin props={p as never} />);
+    return p;
+  }
+
+  it('offers the pass-phrase for a forgotten PIN, then a new PIN', async () => {
+    const p = lock();
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    expect(screen.getByText(/then choose a new PIN/)).toBeTruthy();
+    type('Pass-phrase', 'wrong words');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(status()).toMatch(/Wrong pass-phrase/));
+    type('Pass-phrase', 'right words');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText('Choose a new PIN');
+    expect(screen.getByText(/your pass-phrase unlocks the wallet/)).toBeTruthy(); // not "lost forever"
+    typePin('7777');
+    typePin('7777');
+    await waitFor(() => expect(p.unlockWithPassPhrase).toHaveBeenCalledWith({ proof: {} }, '7777'));
+  });
+
+  it('goes straight to the pass-phrase when this browser lost the device key', () => {
+    lock({ unlockOptions: { methods: ['passphrase'], deviceKeyMissing: true, phraseSetAt: 1 } });
+    expect(screen.getByText(/no longer has the key that lets your PIN open this wallet/)).toBeTruthy();
+    expect(screen.queryByText('Back')).toBeNull(); // the PIN can't be used here
+  });
+
+  it('switches to the pass-phrase when the PIN turns out unusable here', async () => {
+    lock({ unlock: vi.fn(async () => { throw new DeviceKeyMissingError(); }) });
+    typePin('2580');
+    await screen.findByText(/no longer has the key/);
+    expect(status()).not.toMatch(/Wrong PIN|couldn't check/);
+  });
+
+  it('never calls a browser failure a wrong pass-phrase', async () => {
+    lock({ checkPassPhrase: vi.fn(async () => { throw new Error('out of memory'); }) });
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    type('Pass-phrase', 'right words');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(status()).toMatch(/This browser couldn't check the pass-phrase/));
+    expect(status()).not.toMatch(/Wrong/);
+  });
+
+  it('keeps the start screen as the last resort, after the pass-phrase', () => {
+    const p = lock();
+    expect(screen.queryByText('Forgot PIN?')).toBeNull();
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    fireEvent.click(screen.getByText('Forgot the pass-phrase too?'));
+    expect(screen.getByText(/Without its PIN or its pass-phrase/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy(); // back on the pass-phrase
+    fireEvent.click(screen.getByText('Forgot the pass-phrase too?'));
+    fireEvent.click(screen.getByText('Go to start screen'));
+    expect(p.startOver).toHaveBeenCalled();
+  });
+
+  it('a wallet without a pass-phrase keeps "Forgot PIN?"', () => {
+    lock({ unlockOptions: { methods: ['pin'], deviceKeyMissing: false, phraseSetAt: null } });
+    expect(screen.getByText('Forgot PIN?')).toBeTruthy();
+    expect(screen.queryByText(/pass-phrase/)).toBeNull();
+  });
+});
+
