@@ -240,24 +240,33 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     const isDemoMode = userDataHolder.demo;
     const shouldEnterPinCode = !isDemoMode && userDataHolder.pinCodeEncrypted && !session;
 
-    // How the locked wallet can be opened here: worked out (it may look for the device key) whenever
-    // the lock screen shows or the stored wallet changes.
-    const [unlockOptions, setUnlockOptions] = useState<UnlockOptions | null>(null);
-    useEffect(() => {
-        if (!shouldEnterPinCode) return;
+    // How the locked wallet can be opened here. First from what is stored (at once, so the lock screen
+    // never shows a previous lock's answer), then, for a wallet with a pass-phrase, after looking for
+    // the device key; worked out again on every lock and whenever the stored wallet changes.
+    const storedUnlockOptions: UnlockOptions | null = useMemo(() => {
+        if (!shouldEnterPinCode) return null;
         const stored = userDataHolder.encryptedData;
-        if (!isV3(stored)) { setUnlockOptions(PIN_ONLY); return; }
+        if (!isV3(stored)) return PIN_ONLY;
+        const info = v3Info(stored);
+        return {
+            methods: info?.pin ? ['pin', 'passphrase'] : ['passphrase'],
+            deviceKeyMissing: false, phraseSetAt: info?.phraseSetAt ?? null, phraseKind: info?.phraseKind ?? null,
+        };
+    }, [shouldEnterPinCode, userDataHolder]);
+    const [checkedUnlockOptions, setCheckedUnlockOptions] = useState<{ holder: UserDataHolder, options: UnlockOptions } | null>(null);
+    useEffect(() => {
+        if (!shouldEnterPinCode) { setCheckedUnlockOptions(null); return; }
+        const holder = userDataHolder;
+        if (!isV3(holder.encryptedData)) return;
         let live = true;
-        v3UnlockState(stored).then(
-            (state) => { if (live) setUnlockOptions(state); },
-            // can't be told: offer both; the PIN's check then says what went wrong
-            () => {
-                const info = v3Info(stored);
-                if (live) setUnlockOptions({methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: info?.phraseSetAt ?? null, phraseKind: info?.phraseKind ?? null});
-            },
+        v3UnlockState(holder.encryptedData).then(
+            (options) => { if (live) setCheckedUnlockOptions({holder, options}); },
+            () => undefined, // can't be told: what is stored stands; the PIN's check then says what went wrong
         );
         return () => { live = false; };
     }, [shouldEnterPinCode, userDataHolder]);
+    const unlockOptions = shouldEnterPinCode && checkedUnlockOptions?.holder === userDataHolder
+        ? checkedUnlockOptions.options : storedUnlockOptions;
 
     /** The open (or locked) wallet's pass-phrase: null when it has none. */
     const passPhraseInfo: V3Info | null = useMemo(
@@ -441,8 +450,6 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     const setPassPhrase = async (phrase: string, check: PinCheck, kind?: PassPhraseKind): Promise<void> => {
         if (!loggedIn) throw new Error('the wallet is locked');
         const since = epoch.current;
-        // ask the browser not to clear this site's storage on its own (the device key lives there)
-        void Promise.resolve().then(() => navigator.storage?.persist?.()).catch(() => undefined);
         if (isV3(ownHolder.current.encryptedData)) {
             const proof = check.proof;
             if (!proof) throw new Error('the current PIN is needed');

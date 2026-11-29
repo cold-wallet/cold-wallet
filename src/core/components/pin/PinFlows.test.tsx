@@ -6,6 +6,7 @@ import NotLoggedIn from '../unauthorized/NotLoggedIn';
 import ChangePin from './ChangePin';
 import type Props from '../Props';
 import { NewerFormatError } from '../../services/PinVault';
+import { DeviceKeyMissingError } from '../../services/KeyVault';
 
 function typePin(pin: string) {
   for (const d of pin) fireEvent.click(screen.getByRole('button', { name: d }));
@@ -410,6 +411,22 @@ describe('Settings: change PIN', () => {
     expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof: null });
     await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
     expect(props.setPinChanged).toHaveBeenCalledWith(true); // Settings mentions older backups
+  });
+
+  it('says when this browser lost the key the PIN needs, not that it failed', async () => {
+    const props = {
+      userData: { id: 'u', assets: [], settings: {} },
+      userDataHolder: { pinCodeEncrypted: true },
+      verifyPin: vi.fn(async () => { throw new DeviceKeyMissingError(); }),
+      setWalletPin: vi.fn(),
+      setPinCodeSettingsRequested: vi.fn(),
+      setPinChanged: vi.fn(),
+      passPhraseInfo: { id: 'x', phraseSetAt: 1, phraseKind: null, pin: 'pin-device' },
+    } as unknown as Props;
+    render(<ChangePin props={props} />);
+    typePin('2580');
+    await waitFor(() => expect(status()).toMatch(/unlock it with your pass-phrase/));
+    expect(status()).not.toMatch(/short on memory/);
   });
 
   it('goes back to Settings without saving', async () => {

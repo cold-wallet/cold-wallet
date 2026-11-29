@@ -36,17 +36,24 @@ export function randomIndex(n: number): number {
 }
 
 let words: Promise<string[]> | null = null;
-const loadWords = () => (words ??= import('./passPhraseWords').then((m) => m.default));
+/** A lazily loaded part that failed (offline, a chunk the browser couldn't fetch) is tried again next time. */
+function retryable<T>(load: () => Promise<T>, forget: () => void): Promise<T> {
+    return load().catch((e) => { forget(); throw e; });
+}
+const loadWords = () => (words ??= retryable(() => import('./passPhraseWords').then((m) => m.default), () => { words = null; }));
 
 let wordSet: Promise<Set<string>> | null = null;
 /** The words generated pass-phrases are made of (to point out a mistyped one). */
-export const loadGeneratedWordSet = () => (wordSet ??= loadWords().then((list) => new Set(list)));
+export const loadGeneratedWordSet = () => (wordSet ??= retryable(() => loadWords().then((list) => new Set(list)), () => { wordSet = null; }));
 
 /** A new random pass-phrase, as its words. */
 export async function generatePassPhrase(count = GENERATED_WORDS): Promise<string[]> {
     const list = await loadWords();
     return Array.from({ length: count }, () => list[randomIndex(list.length)]);
 }
+
+/** Letters other than a–z (another keyboard layout, e.g. Cyrillic): the generated words have none. */
+export const hasForeignLetters = (text: string) => /\p{L}/u.test(text.replace(/[a-z]/giu, ''));
 
 /** How many words a pass-phrase has, as it is used (see normalizePassPhrase). */
 export const wordCount = (phrase: string) => normalizePassPhrase(phrase).split(' ').filter(Boolean).length;
@@ -58,7 +65,7 @@ export const MIN_GUESSES_LOG10 = 18;
 type Estimator = (phrase: string) => { score: number; guessesLog10: number; warning: string | null };
 let estimator: Promise<Estimator> | null = null;
 function loadEstimator(): Promise<Estimator> {
-    return (estimator ??= Promise.all([
+    return (estimator ??= retryable(() => Promise.all([
         import('@zxcvbn-ts/core'), import('@zxcvbn-ts/language-common'), import('@zxcvbn-ts/language-en'),
     ]).then(([core, common, en]) => {
         const zxcvbn = new core.ZxcvbnFactory({
@@ -70,12 +77,12 @@ function loadEstimator(): Promise<Estimator> {
             const r = zxcvbn.check(phrase);
             return { score: r.score, guessesLog10: r.guessesLog10, warning: r.feedback.warning || null };
         };
-    }));
+    }), () => { estimator = null; }));
 }
 
 export type OwnPassPhraseCheck =
     | { ok: true; score: number }
-    | { ok: false; reason: 'too-many-words' | 'short' | 'long' | 'weak'; score: number; warning?: string | null };
+    | { ok: false; reason: 'too-many-words' | 'short' | 'long' | 'weak' | 'unavailable'; score: number; warning?: string | null };
 
 /** Whether a pass-phrase of one's own may be used. `score` (0–4) is for a strength meter. */
 export async function checkOwnPassPhrase(phrase: string): Promise<OwnPassPhraseCheck> {

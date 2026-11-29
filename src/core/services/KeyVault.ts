@@ -251,9 +251,25 @@ async function passPhraseWrap(id: string, raw: Uint8Array, phrase: string, at: n
 
 const kindOf = (w: Wrap): PassPhraseKind | null => (w.kind === 'generated' || w.kind === 'own' ? w.kind : null);
 
-/** The PIN wrap, with a new device key when this browser can keep one. */
-async function pinWrap(id: string, raw: Uint8Array, pinKey: PinKey, store: DeviceKeyStore): Promise<Wrap> {
-    const device = await store.create(id);
+/** The device key to wrap with: the one already kept for this wallet, or a new one when there is
+ *  none (null: this browser can't keep one). The kept key is never replaced here, so a wrap that is
+ *  made and then not saved (another tab saved first, the wallet locked meanwhile) can't leave the
+ *  stored wallet with a wrap whose key is gone. When the key store can't be read, a wallet that
+ *  has a device key (`hadDeviceKey`) fails like any browser error, nothing changed; one without
+ *  goes on without. */
+async function deviceKeyFor(id: string, store: DeviceKeyStore, hadDeviceKey: boolean): Promise<CryptoKey | null> {
+    try {
+        const kept = await store.get(id);
+        if (kept) return kept;
+    } catch (e) {
+        if (hadDeviceKey) throw e;
+    }
+    return store.create(id);
+}
+
+/** The PIN wrap, inside this browser's device key when it can keep one. */
+async function pinWrap(id: string, raw: Uint8Array, pinKey: PinKey, store: DeviceKeyStore, hadDeviceKey = false): Promise<Wrap> {
+    const device = await deviceKeyFor(id, store, hadDeviceKey);
     if (!device) {
         return { type: 'pin', kdf: pinKey.kdf, salt: pinKey.salt, ...(await gcmEncrypt(pinKey.key, raw, aad(id, 'pin'))) };
     }
@@ -322,7 +338,7 @@ export async function openV3<T>(sealed: string, method: UnlockMethod, secret: st
         if (isWeakerThanCurrent(key.kdf)) {
             try {
                 const fresh = method === 'pin'
-                    ? await pinWrap(env.id, raw, await newPinKey(typed), store)
+                    ? await pinWrap(env.id, raw, await newPinKey(typed), store, wrap.type === 'pin-device')
                     : await passPhraseWrap(env.id, raw, typed, typeof wrap.at === 'number' ? wrap.at : Date.now(), kindOf(wrap) ?? undefined);
                 upgraded = serialize(withWrap(env, method, fresh));
             } catch {
@@ -403,7 +419,8 @@ export async function withNewPin(sealed: string, proof: UnlockProof, pin: string
     try {
         const pinKey = typeof pin === 'string' ? await newPinKey(pin) : pin;
         const keys = await keysFor(env.id, raw);
-        return { sealed: serialize(withWrap(env, 'pin', await pinWrap(env.id, raw, pinKey, store))), keys };
+        const hadDeviceKey = env.wraps.some((w) => w.type === 'pin-device');
+        return { sealed: serialize(withWrap(env, 'pin', await pinWrap(env.id, raw, pinKey, store, hadDeviceKey))), keys };
     } finally {
         raw.fill(0);
     }

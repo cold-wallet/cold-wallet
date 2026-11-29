@@ -197,5 +197,35 @@ describe('KeyVault', () => {
     const { sealed: unknown } = await createV3({ id: 'u2' }, PHRASE, await newPinKey('2580'), store);
     expect(v3Info(unknown)?.phraseKind).toBeNull();
   });
+
+  it('never replaces the device key, so a new wrap that is not saved leaves the stored one working', async () => {
+    const today = { alg: 'argon2id' as const, m: 64, t: 1, p: 1 };
+    try {
+      setKdfParamsForTests({ ...today, m: 32 });
+      const { sealed, store } = await wallet();
+      setKdfParamsForTests(today);
+      const keyBefore = store.keys.values().next().value;
+      // a check that upgrades the weak wrap, its result not stored (as when only verifying the PIN)
+      expect((await openV3(sealed, 'pin', '2580', store)).upgraded).not.toBeNull();
+      // a new PIN made and then dropped (locked meanwhile, another tab saved first)
+      const { proof } = await openV3(sealed, 'passphrase', PHRASE, store);
+      await withNewPin(sealed, proof, '9999', store);
+      expect(store.keys.values().next().value).toBe(keyBefore);
+      expect((await openV3(sealed, 'pin', '2580', store)).data).toEqual({ id: 'u1', n: 1 });
+    } finally {
+      setKdfParamsForTests(today);
+    }
+  });
+
+  it('a new PIN fails without changing anything when the key store can\'t be read', async () => {
+    const { sealed, store } = await wallet();
+    const { proof } = await openV3(sealed, 'passphrase', PHRASE, store);
+    store.unavailable = true;
+    const error = await withNewPin(sealed, proof, '9999', store).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(WrongPinError);
+    store.unavailable = false;
+    expect((await openV3(sealed, 'pin', '2580', store)).data).toEqual({ id: 'u1', n: 1 });
+  });
 });
 

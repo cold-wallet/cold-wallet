@@ -250,11 +250,12 @@ describe('lock screen with a pass-phrase', () => {
     expect(screen.queryByText('Back')).toBeNull(); // the PIN can't be used here
   });
 
-  it('switches to the pass-phrase when the PIN turns out unusable here', async () => {
+  it('switches to the pass-phrase when the PIN turns out unusable here, with no way back to it', async () => {
     lock({ unlock: vi.fn(async () => { throw new DeviceKeyMissingError(); }) });
     typePin('2580');
     await screen.findByText(/no longer has the key/);
     expect(status()).not.toMatch(/Wrong PIN|couldn't check/);
+    expect(screen.queryByText('Back')).toBeNull();
   });
 
   it('never calls a browser failure a wrong pass-phrase', async () => {

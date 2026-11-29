@@ -403,4 +403,25 @@ describe('UserDataService with a pass-phrase', () => {
     await act(async () => { await svc().createWallet(wallet('fresh'), '1357'); });
     await waitFor(() => expect(keys.size).toBe(0));
   });
+
+  it('asks for the PIN again on the next lock after recovering from a lost device key', async () => {
+    const { svc, stored } = await withPhrase();
+    act(() => svc().lock());
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore());
+    const { svc: again } = run(stored());
+    await waitFor(() => expect(again().unlockOptions?.deviceKeyMissing).toBe(true));
+    let check: PassPhraseCheck | null = null;
+    await act(async () => { check = await again().checkPassPhrase(PHRASE); });
+    await act(async () => { await again().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '6060'); });
+    expect(again().unlockOptions).toBeNull(); // nothing kept while open
+    act(() => again().lock());
+    // at once, before the device key was looked up again: not the previous lock's answer
+    expect(again().unlockOptions).toMatchObject({ methods: ['pin', 'passphrase'], deviceKeyMissing: false });
+    await settle();
+    expect(again().unlockOptions).toMatchObject({ methods: ['pin', 'passphrase'], deviceKeyMissing: false });
+    let ok = false;
+    await act(async () => { ok = await again().unlock('6060'); });
+    expect(ok).toBe(true);
+  });
 });
+

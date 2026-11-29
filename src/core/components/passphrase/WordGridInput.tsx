@@ -5,7 +5,11 @@
 // that isn't one of the words pass-phrases are made of is pointed out, so a typo shows where it is.
 // The words are hidden except in the field being typed in, unless shown with the button.
 import React, { useEffect, useRef, useState } from 'react';
-import { GENERATED_WORDS, loadGeneratedWordSet } from '../../services/passPhrase';
+import { GENERATED_WORDS, hasForeignLetters, loadGeneratedWordSet } from '../../services/passPhrase';
+
+/** Hidden with CSS where the browser can (no password manager or "save password" prompts); as a
+ *  password field elsewhere. */
+const cssMasking = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
 
 const lettersOf = (text: string) => text.toLowerCase().split(/[^a-z]+/u).filter(Boolean);
 
@@ -25,6 +29,8 @@ export default function WordGridInput({ count = GENERATED_WORDS, onSubmit, busy 
   const [focused, setFocused] = useState<number | null>(null);
   const [visible, setVisible] = useState(false);
   const [known, setKnown] = useState<Set<string> | null>(null);
+  // the last thing typed had letters of another keyboard layout, which were left out
+  const [foreign, setForeign] = useState(false);
   const fields = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
@@ -51,6 +57,7 @@ export default function WordGridInput({ count = GENERATED_WORDS, onSubmit, busy 
   }
 
   function change(i: number, raw: string) {
+    setForeign(hasForeignLetters(raw));
     // typed: words are split at spaces only, and anything but letters is dropped (a digit typed
     // into a word doesn't split it); pasted text goes through `paste`
     const parts = raw.toLowerCase().split(/\s+/u).map((p) => p.replace(/[^a-z]/gu, '')).filter(Boolean);
@@ -96,7 +103,7 @@ export default function WordGridInput({ count = GENERATED_WORDS, onSubmit, busy 
             <span className="phrase-grid__n" aria-hidden="true">{i + 1}</span>
             <input
               ref={(el) => { fields.current[i] = el; }}
-              type="text"
+              type={!visible && focused !== i && !cssMasking ? 'password' : 'text'}
               className={!visible && focused !== i ? 'is-masked' : ''}
               aria-label={`Word ${i + 1}`}
               value={w}
@@ -114,8 +121,9 @@ export default function WordGridInput({ count = GENERATED_WORDS, onSubmit, busy 
         ))}
       </ol>
       <div className="phrase-row">
-        <p className={'phrase-grid__hint' + (firstUnknown !== -1 ? ' is-error' : '')} aria-live="polite">
-          {firstUnknown !== -1 ? `Word ${firstUnknown + 1} isn't one of the pass-phrase words. Check what you wrote down.` : ''}
+        <p className={'phrase-grid__hint' + (firstUnknown !== -1 || foreign ? ' is-error' : '')} aria-live="polite">
+          {foreign ? 'The words use English letters a–z: switch the keyboard to English.'
+            : firstUnknown !== -1 ? `Word ${firstUnknown + 1} isn't one of the pass-phrase words. Check what you wrote down.` : ''}
         </p>
         <button type="button" className="pin-reset" onClick={() => setVisible((v) => !v)} aria-pressed={visible}>
           {visible ? 'Hide words' : 'Show words'}

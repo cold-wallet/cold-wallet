@@ -4,13 +4,13 @@
 // saved, with an offer to export a new backup. Back on any step before saving leaves nothing changed.
 import React, { useEffect, useRef, useState } from 'react';
 import Props from '../Props';
-import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
+import PinDialog, { BROWSER_PIN_ERROR, DEVICE_KEY_GONE_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PIN_MIN } from '../pin/PinPad';
 import { NewerFormatError } from '../../services/PinVault';
 import type { PinCheck } from '../../services/UserDataService';
-import type { PassPhraseKind } from '../../services/KeyVault';
+import { DeviceKeyMissingError, type PassPhraseKind } from '../../services/KeyVault';
 import {
-  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_LENGTH, MAX_OWN_WORDS, MIN_OWN_LENGTH, normalizePassPhrase, randomIndex,
+  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, hasForeignLetters, MAX_LENGTH, MAX_OWN_WORDS, MIN_OWN_LENGTH, normalizePassPhrase, randomIndex,
   type OwnPassPhraseCheck,
 } from '../../services/passPhrase';
 import PassPhraseDialog, { PhraseInput } from './PassPhraseDialog';
@@ -34,6 +34,7 @@ function ownHint(own: string, check: OwnPassPhraseCheck | null): { text: string;
     case 'too-many-words': return { text: `Use at most ${MAX_OWN_WORDS} words.`, error: true };
     case 'short': return { text: `Use at least ${MIN_OWN_LENGTH} characters.`, error: true };
     case 'long': return { text: `Use at most ${MAX_LENGTH} characters.`, error: true };
+    case 'unavailable': return { text: "This browser couldn't load the strength check (it may be offline). Try again, or use the generated words.", error: true };
     default: return { text: check.warning ? `Too easy to guess. ${check.warning}` : 'Too easy to guess. Add more unrelated words.', error: true };
   }
 }
@@ -51,16 +52,16 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   const [pin, setPin] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [pinWrong, setPinWrong] = useState(false);
-  const [pinFailed, setPinFailed] = useState<'browser' | 'newer' | null>(null);
+  const [pinFailed, setPinFailed] = useState<'browser' | 'newer' | 'device' | null>(null);
   async function checkPin() {
     if (pinBusy || !pin || pin.length < PIN_MIN) return;
     setPinBusy(true);
-    let error: 'browser' | 'newer' | null = null;
+    let error: 'browser' | 'newer' | 'device' | null = null;
     try {
       check.current = await props.verifyPin(pin);
     } catch (e) {
       check.current = null;
-      error = e instanceof NewerFormatError ? 'newer' : 'browser';
+      error = e instanceof NewerFormatError ? 'newer' : e instanceof DeviceKeyMissingError ? 'device' : 'browser';
     }
     if (!mounted.current) return;
     setPinBusy(false);
@@ -78,6 +79,8 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   const [mismatch, setMismatch] = useState(false);
   // the words stay blurred until tapped, so nobody looking at the screen sees them by chance
   const [revealed, setRevealed] = useState(false);
+  // letters of another keyboard layout were typed into a check field (and left out)
+  const [foreignLetters, setForeignLetters] = useState(false);
   const checkFields = useRef<(HTMLInputElement | null)[]>([]);
   function newWords() {
     setWords(null);
@@ -109,7 +112,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
     if (!own) return;
     let live = true;
     const timer = window.setTimeout(() => {
-      checkOwnPassPhrase(own).then((r) => { if (live) setStrength(r); }, () => { if (live) setStrength({ ok: false, reason: 'weak', score: 0 }); });
+      checkOwnPassPhrase(own).then((r) => { if (live) setStrength(r); }, () => { if (live) setStrength({ ok: false, reason: 'unavailable', score: 0 }); });
     }, 250);
     return () => { live = false; window.clearTimeout(timer); };
   }, [own]);
@@ -168,7 +171,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         step="Step 1 of 3"
         onBack={() => setStep('about')}
         busy={pinBusy}
-        status={pinBusy ? 'Checking…' : pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
+        status={pinBusy ? 'Checking…' : pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed === 'device' ? DEVICE_KEY_GONE_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
         statusError={(pinWrong || !!pinFailed) && !pinBusy}
         pin={pin}
         setPin={(v) => { setPin(v); if (v) { setPinWrong(false); setPinFailed(null); } }}
@@ -220,8 +223,9 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         onBack={() => setStep('words')}
         busy={saving}
         intro={`From what you wrote down, type words ${positions.slice(0, 2).map((p) => p + 1).join(', ')} and ${positions[2] + 1}.`}
-        status={saveStatus ?? (mismatch ? "These don't match. Check what you wrote down, or go back to see the words." : undefined)}
-        statusError={(mismatch || saveFailed) && !saving}
+        status={saveStatus ?? (mismatch ? "These don't match. Check what you wrote down, or go back to see the words."
+          : foreignLetters ? 'The words use English letters a–z: switch the keyboard to English.' : undefined)}
+        statusError={(mismatch || saveFailed || foreignLetters) && !saving}
         warmUp
       >
         <div className="phrase-checks">
@@ -236,6 +240,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
                   // swipe typing, a paste) go into this field and the next ones; a space typed at the
                   // end goes on to the next field.
                   const typed = e.target.value;
+                  setForeignLetters(hasForeignLetters(typed));
                   const parts = typed.toLowerCase().split(/\s+/u).map((p) => p.replace(/[^a-z]/gu, '')).filter(Boolean);
                   const next = [...answers];
                   if (parts.length === 0) next[i] = '';

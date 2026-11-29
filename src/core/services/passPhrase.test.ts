@@ -1,5 +1,5 @@
 import {
-  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_OWN_WORDS, MIN_GUESSES_LOG10, normalizePassPhrase, randomIndex, wordCount,
+  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, hasForeignLetters, MAX_OWN_WORDS, MIN_GUESSES_LOG10, normalizePassPhrase, randomIndex, wordCount,
 } from './passPhrase';
 import WORDS from './passPhraseWords';
 
@@ -28,6 +28,12 @@ describe('passPhrase', () => {
   it('normalises case, spacing and separators', () => {
     expect(normalizePassPhrase('  Tundra  pebble-OUTRUN__gravity\n')).toBe('tundra pebble outrun gravity');
     expect(normalizePassPhrase('ﬁne')).toBe('fine');
+  });
+
+  it('spots letters of another keyboard layout', () => {
+    expect(hasForeignLetters('лурк')).toBe(true);
+    expect(hasForeignLetters('lurk ü')).toBe(true);
+    expect(hasForeignLetters('Lurk 1. -')).toBe(false);
   });
 
   it('counts words as they are used', () => {

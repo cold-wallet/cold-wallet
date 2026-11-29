@@ -85,4 +85,23 @@ describe('WordGridInput', () => {
     fireEvent.click(screen.getByText('Show words'));
     expect(field(1).className).not.toContain('is-masked');
   });
+
+  it('says to switch to English letters when another layout is typed', () => {
+    grid();
+    fireEvent.change(field(1), { target: { value: 'лурк' } });
+    expect(field(1).value).toBe('');
+    expect(screen.getByText(/switch the keyboard to English/)).toBeTruthy();
+    fireEvent.change(field(1), { target: { value: 'lurk' } });
+    expect(screen.queryByText(/switch the keyboard to English/)).toBeNull();
+  });
+
+  it('hides words as a password field where CSS masking is not available', () => {
+    grid();
+    fireEvent.change(field(1), { target: { value: 'lurk' } });
+    act(() => field(2).focus());
+    const css = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
+    expect(field(1).type).toBe(css ? 'text' : 'password');
+    expect(field(2).type).toBe('text');
+  });
 });
+

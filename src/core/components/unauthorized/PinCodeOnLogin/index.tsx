@@ -58,7 +58,9 @@ export default function PinCodeOnLogin(
     const { unlock, lockReason, startOver, unlockOptions, checkPassPhrase, unlockWithPassPhrase } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
-    const pinUsable = methods.includes('pin');
+    // the PIN turned out unusable here (its device key is gone), whatever was worked out before
+    const [pinFailedHere, setPinFailedHere] = useState(false);
+    const pinUsable = methods.includes('pin') && !pinFailedHere;
 
     const [step, setStep] = useState<Step>('unlock');
     const [phraseReason, setPhraseReason] = useState<PhraseReason>('forgot');
@@ -105,6 +107,7 @@ export default function PinCodeOnLogin(
         if (!mounted.current) return; // unlocked: this screen is gone
         setChecking(false);
         setEntry(null);
+        if (deviceGone) setPinFailedHere(true);
         if (deviceGone && hasPassPhrase) { askPassPhrase('device'); return; }
         setWrong(!ok && !error);
         if (!ok && !error) setWrongCount((n) => n + 1);
@@ -167,7 +170,7 @@ export default function PinCodeOnLogin(
                 : phraseFailed === 'newer' ? NEWER_VERSION_PIN_ERROR
                 : phraseFailed ? BROWSER_PHRASE_ERROR : undefined}
             statusError={(!!phraseWrong || !!phraseFailed) && !checking}
-            onBack={pinUsable && phraseReason === 'forgot' ? () => setStep('unlock') : undefined}
+            onBack={pinUsable ? () => setStep('unlock') : undefined}
             submitLabel="Continue"
             kind={unlockOptions?.phraseKind ?? null}
             onEdit={() => { setPhraseWrong(null); setPhraseFailed(null); }}

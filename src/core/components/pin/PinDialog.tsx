@@ -85,6 +85,10 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
  *  "wrong PIN", so nobody gives up a wallet over a browser problem. */
 export const BROWSER_PIN_ERROR = "This browser couldn't check the PIN (it may be short on memory). Nothing was changed. Try again, or open the wallet in another browser.";
 
+/** The PIN can't open the wallet in this browser any more (its device key is gone): only the
+ *  pass-phrase can, from the lock screen. */
+export const DEVICE_KEY_GONE_PIN_ERROR = "This browser no longer has the key that lets your PIN open this wallet. Lock the wallet, then unlock it with your pass-phrase.";
+
 /** The stored wallet was saved by a newer version of the app (an older copy of the page is open). */
 export const NEWER_VERSION_PIN_ERROR = "This wallet was saved by a newer version of Cold Wallet. Reload the page to update it, then unlock.";
 
