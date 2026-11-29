@@ -396,7 +396,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         {sources.map((s) => (
                             <div className="mini" key={s.key}>
                                 <SourceMark className="group__chip" icon={s.icon} mark={s.mark} tint={s.tint} style={{ marginRight: 2 }} />
-                                <span className="mini__name" style={{ width: 110 }}>{s.label}</span>
+                                <span className="mini__name">{s.label}</span>
                                 <span className="mini__bar"><i style={{ width: s.pct + '%', background: 'var(--accent)' }} /></span>
                                 <span className="mini__val num">
                                     <span className="mini__usd">{maskUSD(s.usd, hidden, { cents: false })}</span>
