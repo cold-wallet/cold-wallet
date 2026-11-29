@@ -49,6 +49,8 @@ export default function BackupImportFields({ state, autoFocus }: { state: Import
                         : state.phraseError ? BACKUP_ERROR_TEXT[state.phraseError] : undefined}
                     statusError={!!state.phraseError && !state.busy}
                     submitLabel="Check backup"
+                    kind={state.phraseKind}
+                    onEdit={state.clearPhraseError}
                     onSubmit={state.submitPhrase}
                 />
             )}

@@ -10,7 +10,7 @@ import {
 } from "./PinVault";
 import {
     createV3, isV3, openV3, openV3WithKeys, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin,
-    WrongPassPhraseError, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
+    WrongPassPhraseError, type PassPhraseKind, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
 } from "./KeyVault";
 import {deviceKeyStore} from "./DeviceKeyStore";
 
@@ -120,9 +120,11 @@ export interface UnlockOptions {
     /** the PIN can't open it here any more (site data was cleared): the pass-phrase is needed */
     deviceKeyMissing: boolean;
     phraseSetAt: number | null;
+    /** how the pass-phrase was made (generated words are asked for word by word), when known */
+    phraseKind: PassPhraseKind | null;
 }
 
-const PIN_ONLY: UnlockOptions = {methods: ['pin'], deviceKeyMissing: false, phraseSetAt: null};
+const PIN_ONLY: UnlockOptions = {methods: ['pin'], deviceKeyMissing: false, phraseSetAt: null, phraseKind: null};
 
 /** Seal `data` the way the open wallet is stored (`stored`: the wallet as stored now). */
 async function sealForSession(data: UserData, session: Session, stored: string): Promise<UserDataHolder> {
@@ -249,7 +251,10 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         v3UnlockState(stored).then(
             (state) => { if (live) setUnlockOptions(state); },
             // can't be told: offer both; the PIN's check then says what went wrong
-            () => { if (live) setUnlockOptions({methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: v3Info(stored)?.phraseSetAt ?? null}); },
+            () => {
+                const info = v3Info(stored);
+                if (live) setUnlockOptions({methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: info?.phraseSetAt ?? null, phraseKind: info?.phraseKind ?? null});
+            },
         );
         return () => { live = false; };
     }, [shouldEnterPinCode, userDataHolder]);
@@ -433,7 +438,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
      * A wallet that had only a PIN is stored in the format with a pass-phrase from now on. Rejects when
      * it could not be saved: it locked meanwhile, another tab replaced it, or saving failed.
      */
-    const setPassPhrase = async (phrase: string, check: PinCheck): Promise<void> => {
+    const setPassPhrase = async (phrase: string, check: PinCheck, kind?: PassPhraseKind): Promise<void> => {
         if (!loggedIn) throw new Error('the wallet is locked');
         const since = epoch.current;
         // ask the browser not to clear this site's storage on its own (the device key lives there)
@@ -443,7 +448,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (!proof) throw new Error('the current PIN is needed');
             const saved = await enqueue(async (stillCurrent) => {
                 if (epoch.current !== since || !sessionRef.current?.vault) return false;
-                const sealed = await withNewPassPhrase(ownHolder.current.encryptedData, proof, phrase);
+                const sealed = await withNewPassPhrase(ownHolder.current.encryptedData, proof, phrase, deviceKeyStore(), kind);
                 if (!stillCurrent() || epoch.current !== since) return false;
                 writeHolder(new UserDataHolder(true, sealed, false));
                 return true;
@@ -458,7 +463,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         const saved = await enqueue(async (stillCurrent) => {
             const current = sessionRef.current;
             if (epoch.current !== since || !current || current.vault) return false;
-            const {sealed, keys} = await createV3(withoutStoredPin(current.data), phrase, pinKey);
+            const {sealed, keys} = await createV3(withoutStoredPin(current.data), phrase, pinKey, deviceKeyStore(), kind);
             if (!stillCurrent() || epoch.current !== since) return false;
             writeHolder(new UserDataHolder(true, sealed, false));
             openSession({pinKey: null, vault: keys, data: sessionRef.current?.data ?? current.data});

@@ -44,6 +44,11 @@ export class DeviceKeyMissingError extends Error {
 /** What the user gives to open the wallet. */
 export type UnlockMethod = 'pin' | 'passphrase';
 
+/** How a pass-phrase was made: generated words (entered word by word), or one's own (entered as a
+ *  line). Kept beside the pass-phrase wrap only as a hint for the screen that asks for it: either
+ *  form of entry gives the same pass-phrase. */
+export type PassPhraseKind = 'generated' | 'own';
+
 interface Wrap {
     type: string;
     [field: string]: unknown;
@@ -237,10 +242,14 @@ async function encryptData(data: unknown, keys: VaultKeys): Promise<Envelope['da
     return gcmEncrypt(keys.data, enc.encode(JSON.stringify(data)), aad(keys.id, 'data'));
 }
 
-async function passPhraseWrap(id: string, raw: Uint8Array, phrase: string, at: number): Promise<Wrap> {
+async function passPhraseWrap(id: string, raw: Uint8Array, phrase: string, at: number, kind?: PassPhraseKind): Promise<Wrap> {
     const key = await newPinKey(normalizePassPhrase(phrase));
-    return { type: 'passphrase', kdf: key.kdf, salt: key.salt, ...(await gcmEncrypt(key.key, raw, aad(id, 'passphrase'))), at };
+    const wrap: Wrap = { type: 'passphrase', kdf: key.kdf, salt: key.salt, ...(await gcmEncrypt(key.key, raw, aad(id, 'passphrase'))), at };
+    if (kind) wrap.kind = kind;
+    return wrap;
 }
+
+const kindOf = (w: Wrap): PassPhraseKind | null => (w.kind === 'generated' || w.kind === 'own' ? w.kind : null);
 
 /** The PIN wrap, with a new device key when this browser can keep one. */
 async function pinWrap(id: string, raw: Uint8Array, pinKey: PinKey, store: DeviceKeyStore): Promise<Wrap> {
@@ -314,7 +323,7 @@ export async function openV3<T>(sealed: string, method: UnlockMethod, secret: st
             try {
                 const fresh = method === 'pin'
                     ? await pinWrap(env.id, raw, await newPinKey(typed), store)
-                    : await passPhraseWrap(env.id, raw, typed, typeof wrap.at === 'number' ? wrap.at : Date.now());
+                    : await passPhraseWrap(env.id, raw, typed, typeof wrap.at === 'number' ? wrap.at : Date.now(), kindOf(wrap) ?? undefined);
                 upgraded = serialize(withWrap(env, method, fresh));
             } catch {
                 // e.g. not enough memory for the stronger key: keep the current one, try again next time
@@ -372,13 +381,13 @@ export async function sealV3(data: unknown, keys: VaultKeys, stored: string): Pr
  * A wallet with a pass-phrase, made from data that so far had only a PIN: a new data key, wrapped by
  * the pass-phrase and by the PIN (`pinKey`, the key the PIN was just checked with).
  */
-export async function createV3(data: unknown, phrase: string, pinKey: PinKey, store: DeviceKeyStore = deviceKeyStore()):
-    Promise<{ sealed: string; keys: VaultKeys }> {
+export async function createV3(data: unknown, phrase: string, pinKey: PinKey, store: DeviceKeyStore = deviceKeyStore(),
+                               kind?: PassPhraseKind): Promise<{ sealed: string; keys: VaultKeys }> {
     const id = toB64(crypto.getRandomValues(new Uint8Array(16)));
     const raw = crypto.getRandomValues(new Uint8Array(32));
     try {
         const keys = await keysFor(id, raw);
-        const wraps = [await passPhraseWrap(id, raw, phrase, Date.now()), await pinWrap(id, raw, pinKey, store)];
+        const wraps = [await passPhraseWrap(id, raw, phrase, Date.now(), kind), await pinWrap(id, raw, pinKey, store)];
         return { sealed: serialize({ v: 3, id, data: await encryptData(data, keys), wraps }), keys };
     } finally {
         raw.fill(0);
@@ -401,12 +410,12 @@ export async function withNewPin(sealed: string, proof: UnlockProof, pin: string
 }
 
 /** Replace the pass-phrase of `sealed`, opened with `proof`. Backups made before keep the old one. */
-export async function withNewPassPhrase(sealed: string, proof: UnlockProof, phrase: string, store: DeviceKeyStore = deviceKeyStore()):
-    Promise<string> {
+export async function withNewPassPhrase(sealed: string, proof: UnlockProof, phrase: string, store: DeviceKeyStore = deviceKeyStore(),
+                                        kind?: PassPhraseKind): Promise<string> {
     const env = parse(sealed);
     const raw = await rawFromProof(env, proof, store);
     try {
-        return serialize(withWrap(env, 'passphrase', await passPhraseWrap(env.id, raw, phrase, Date.now())));
+        return serialize(withWrap(env, 'passphrase', await passPhraseWrap(env.id, raw, phrase, Date.now(), kind)));
     } finally {
         raw.fill(0);
     }
@@ -422,6 +431,8 @@ export interface V3Info {
     id: string;
     /** when the pass-phrase in it was set (ms), null without one */
     phraseSetAt: number | null;
+    /** how that pass-phrase was made, when known */
+    phraseKind: PassPhraseKind | null;
     /** how the PIN opens it here: with the device key, without one, or not at all (a backup token) */
     pin: 'pin-device' | 'pin' | null;
 }
@@ -434,9 +445,15 @@ export function v3Info(sealed: string): V3Info | null {
     } catch {
         return null;
     }
-    const at = env.wraps.filter((w) => w.type === 'passphrase' && typeof w.at === 'number').map((w) => w.at as number);
+    const phrases = env.wraps.filter((w) => w.type === 'passphrase' && typeof w.at === 'number')
+        .sort((a, b) => (b.at as number) - (a.at as number));
     const pin = env.wraps.find((w) => w.type === 'pin-device') ? 'pin-device' : env.wraps.find((w) => w.type === 'pin') ? 'pin' : null;
-    return { id: env.id, phraseSetAt: at.length ? Math.max(...at) : null, pin };
+    return {
+        id: env.id,
+        phraseSetAt: phrases.length ? phrases[0].at as number : null,
+        phraseKind: phrases.length ? kindOf(phrases[0]) : null,
+        pin,
+    };
 }
 
 export interface V3UnlockState {
@@ -445,6 +462,7 @@ export interface V3UnlockState {
     /** it has a PIN wrap for this browser, but the device key it needs is gone */
     deviceKeyMissing: boolean;
     phraseSetAt: number | null;
+    phraseKind: PassPhraseKind | null;
 }
 
 /** How `sealed` can be opened in this browser now. */
@@ -460,5 +478,6 @@ export async function v3UnlockState(sealed: string, store: DeviceKeyStore = devi
     }
     if (methods.has('pin')) deviceKeyMissing = false;
     const order: UnlockMethod[] = ['pin', 'passphrase'];
-    return { methods: order.filter((m) => methods.has(m)), deviceKeyMissing, phraseSetAt: v3Info(sealed)?.phraseSetAt ?? null };
+    const info = v3Info(sealed);
+    return { methods: order.filter((m) => methods.has(m)), deviceKeyMissing, phraseSetAt: info?.phraseSetAt ?? null, phraseKind: info?.phraseKind ?? null };
 }

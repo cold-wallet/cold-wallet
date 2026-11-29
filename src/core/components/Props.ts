@@ -2,7 +2,7 @@ import {Dispatch, SetStateAction} from "react";
 import UserData from "../domain/UserData";
 import UserDataHolder from "../domain/UserDataHolder";
 import type {ImportedWallet, PinCheck} from "../services/UserDataService";
-import type {V3Info} from "../services/KeyVault";
+import type {PassPhraseKind, V3Info} from "../services/KeyVault";
 import AssetDTO from "../domain/AssetDTO";
 import MonobankUserData from "../integrations/monobank/MonobankUserData";
 import BinanceCurrencyResponse from "../integrations/binance/BinanceCurrencyResponse";
@@ -198,7 +198,7 @@ export default interface Props {
     /** the wallet's pass-phrase (null: it has none) */
     passPhraseInfo: V3Info | null,
     /** give the wallet a pass-phrase or a new one, after its current PIN was checked */
-    setPassPhrase: (phrase: string, check: PinCheck) => Promise<void>,
+    setPassPhrase: (phrase: string, check: PinCheck, kind?: PassPhraseKind) => Promise<void>,
     /** Settings → Pass-phrase is open */
     passPhraseSettingsRequested: boolean,
     setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,

@@ -1232,11 +1232,46 @@ body:has(.scrim) { overflow: hidden; }
 .phrase-meter span.on { background: var(--danger); }
 .phrase-meter[data-ok] span.on { background: var(--accent); }
 .export-phrase { margin: -6px 0 16px; }
+/* The words to write down: blurred under a cover until tapped. */
+.phrase-reveal { position: relative; }
+.phrase-reveal:not(.is-revealed) .phrase-words { filter: blur(5px); user-select: none; }
+.phrase-reveal__cover {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border: 1px dashed var(--line-2); border-radius: var(--r-md); background: color-mix(in oklab, var(--panel-2) 55%, transparent);
+  color: var(--ink); font-family: var(--ui); cursor: pointer; padding: 10px;
+}
+.phrase-reveal__cover b { font-size: 14px; font-weight: 600; }
+.phrase-reveal__cover span { font-size: 12px; color: var(--ink-3); }
+.phrase-reveal__cover:hover { border-color: var(--accent); }
+.phrase-reveal__cover:disabled { cursor: progress; }
+/* A generated pass-phrase typed word by word: numbered fields, as it was written down. */
+.phrase-grid { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 6px; padding: 0; }
+.phrase-grid li {
+  display: flex; align-items: center; gap: 6px; min-width: 0; height: 44px; padding: 0 4px 0 10px; box-sizing: border-box;
+  border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--line-2);
+}
+.phrase-grid li:focus-within { border-color: var(--accent); }
+.phrase-grid li.is-bad { border-color: var(--danger); }
+.phrase-grid__n { font: 500 11px var(--ui); color: var(--ink-3); min-width: 1.4ch; }
+.phrase-grid input {
+  flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; padding: 0;
+  color: var(--ink); font: 600 16px var(--mono); /* 16px: iOS doesn't zoom into the field */
+}
+.phrase-grid input.is-masked { -webkit-text-security: disc; text-security: disc; }
+.phrase-grid__hint { margin: 0; font-size: 12px; color: var(--ink-3); min-height: 1.4em; flex: 1; }
+.phrase-grid__hint.is-error { color: var(--danger); }
+.phrase-grid-wrap .phrase-row { margin-bottom: 10px; }
+.phrase-switch { margin-top: 10px; }
+
 /* A phone on its side: one column, compact, so the field and its button stay above the keyboard. */
 @media (max-height: 520px) and (orientation: landscape) {
   .pin-dialog.phrase-dialog { display: block; width: min(560px, calc(100vw - 24px)); }
   .phrase-dialog .phrase-words { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
   .phrase-dialog .phrase-words li { padding: 7px 10px; font-size: 14px; }
+  .phrase-dialog .phrase-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 4px; }
+  .phrase-dialog .phrase-grid li { height: 38px; }
+  .phrase-dialog .phrase-grid-wrap .phrase-row { margin-bottom: 6px; }
+  .phrase-switch { margin-top: 6px; }
   .phrase-dialog .dialog__actions { margin-top: 10px; }
   .phrase-field { margin: 4px 0 8px; }
 }

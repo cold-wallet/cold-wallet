@@ -130,9 +130,9 @@ describe('backup import with a PIN', () => {
 
 describe('backup import with a pass-phrase', () => {
   const PHRASE = 'tundra pebble outrun gravity sulfur lantern';
-  async function phraseToken() {
+  async function phraseToken(kind?: 'generated' | 'own', phrase = PHRASE) {
     const data = new UserData('u1', new UserSettings(), [new AssetDTO('a', 'EUR', '100', 'Savings', 2, AssetType.fiat)]);
-    const { sealed } = await createV3(data, PHRASE, await newPinKey('2580'));
+    const { sealed } = await createV3(data, phrase, await newPinKey('2580'), undefined, kind);
     return dataImporter.generateExportData(new UserDataHolder(true, sealed, false));
   }
   const phraseDialog = () => screen.queryByRole('dialog', { name: 'Enter backup pass-phrase' });
@@ -175,6 +175,19 @@ describe('backup import with a pass-phrase', () => {
     fireEvent.click(screen.getByText('Back'));
     expect(phraseDialog()).toBeNull();
     expect(props.importWallet).not.toHaveBeenCalled();
+  });
+
+  it('asks for a generated pass-phrase word by word', async () => {
+    const props = makeProps();
+    render(<Harness props={props} onImported={vi.fn()} />);
+    const words = 'lurk service stonework clump awry rehab';
+    fireEvent.change(textarea(), { target: { value: await phraseToken('generated', words) } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(phraseDialog()).not.toBeNull());
+    fireEvent.paste(screen.getByLabelText('Word 1'), { clipboardData: { getData: () => words } });
+    await waitFor(() => expect((screen.getByText('Check backup') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Check backup'));
+    await screen.findByText('PIN for this device');
   });
 });
 

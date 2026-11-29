@@ -38,6 +38,10 @@ export function randomIndex(n: number): number {
 let words: Promise<string[]> | null = null;
 const loadWords = () => (words ??= import('./passPhraseWords').then((m) => m.default));
 
+let wordSet: Promise<Set<string>> | null = null;
+/** The words generated pass-phrases are made of (to point out a mistyped one). */
+export const loadGeneratedWordSet = () => (wordSet ??= loadWords().then((list) => new Set(list)));
+
 /** A new random pass-phrase, as its words. */
 export async function generatePassPhrase(count = GENERATED_WORDS): Promise<string[]> {
     const list = await loadWords();

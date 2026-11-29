@@ -9,6 +9,7 @@ import Props from "../../Props";
 import { dataImporter } from "./index";
 import { BACKUP_ERROR_TEXT, parseBackupToken, type BackupError } from "../../../services/userDataValidation";
 import type { ImportedWallet } from "../../../services/UserDataService";
+import type { PassPhraseKind } from "../../../services/KeyVault";
 import { PIN_MIN } from "../../pin/PinPad";
 
 export function useBackupImport(props: Props, onImported: () => void) {
@@ -26,6 +27,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
     const [askingPhrase, setAskingPhrase] = useState(false);
     const [phraseError, setPhraseError] = useState<'wrong-phrase' | 'browser' | 'newer-version' | null>(null);
     const [phraseSetAt, setPhraseSetAt] = useState<number | null>(null);
+    const [phraseKind, setPhraseKind] = useState<PassPhraseKind | null>(null);
     const [phraseShake, setPhraseShake] = useState(0);
     const [opened, setOpened] = useState<ImportedWallet | null>(null);
 
@@ -63,6 +65,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
             setError(null);
             setPhraseError(null);
             setPhraseSetAt(result.phraseSetAt ?? null);
+            setPhraseKind(result.phraseKind ?? null);
             setAskingPhrase(true);
         } else {
             setError(result.error);
@@ -122,7 +125,8 @@ export function useBackupImport(props: Props, onImported: () => void) {
     return {
         text, setText, error, errorText, tokenLooksValid, canSubmit, submit,
         askingPin, pin, setPin, pinError, submitPin, cancelPin, busy,
-        askingPhrase, phraseError, phraseSetAt, phraseShake, opened, submitPhrase, choosePin, cancelPhrase,
+        askingPhrase, phraseError, phraseSetAt, phraseKind, phraseShake, opened, submitPhrase, choosePin, cancelPhrase,
+        clearPhraseError: () => setPhraseError(null),
         backToPhrase: () => setOpened(null),
     };
 }

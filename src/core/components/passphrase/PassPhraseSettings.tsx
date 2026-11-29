@@ -8,6 +8,7 @@ import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/Pi
 import { PIN_MIN } from '../pin/PinPad';
 import { NewerFormatError } from '../../services/PinVault';
 import type { PinCheck } from '../../services/UserDataService';
+import type { PassPhraseKind } from '../../services/KeyVault';
 import {
   checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_LENGTH, MAX_OWN_WORDS, MIN_OWN_LENGTH, normalizePassPhrase, randomIndex,
   type OwnPassPhraseCheck,
@@ -75,6 +76,9 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   const [positions, setPositions] = useState<number[]>(pickPositions);
   const [answers, setAnswers] = useState(['', '', '']);
   const [mismatch, setMismatch] = useState(false);
+  // the words stay blurred until tapped, so nobody looking at the screen sees them by chance
+  const [revealed, setRevealed] = useState(false);
+  const checkFields = useRef<(HTMLInputElement | null)[]>([]);
   function newWords() {
     setWords(null);
     setWordsFailed(false);
@@ -92,7 +96,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
     if (!words || !verifyReady) return;
     const ok = positions.every((p, i) => normalizePassPhrase(answers[i]) === words[p]);
     if (!ok) { setMismatch(true); return; }
-    void save(words.join(' '));
+    void save(words.join(' '), 'generated');
   }
 
   // one's own
@@ -112,18 +116,18 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   function confirmOwn() {
     if (!repeat.trim()) return;
     if (normalizePassPhrase(repeat) !== normalizePassPhrase(own)) { setRepeatWrong(true); return; }
-    void save(own);
+    void save(own, 'own');
   }
 
   // saving
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  async function save(phrase: string) {
+  async function save(phrase: string, kind: PassPhraseKind) {
     if (saving || !check.current) return;
     setSaving(true);
     setSaveFailed(false);
     try {
-      await props.setPassPhrase(phrase, check.current);
+      await props.setPassPhrase(phrase, check.current, kind);
       if (mounted.current) setStep('done');
     } catch {
       if (mounted.current) setSaveFailed(true);
@@ -183,15 +187,26 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         status={wordsFailed ? "This browser couldn't make the words. Try again." : undefined}
         statusError={wordsFailed}
       >
-        <ol className="phrase-words" aria-label="Your pass-phrase" aria-busy={!words}>
-          {(words ?? Array.from({ length: GENERATED_WORDS }, () => '')).map((w, i) => <li key={i}>{w || ' '}</li>)}
-        </ol>
+        <div className={'phrase-reveal' + (revealed ? ' is-revealed' : '')}>
+          <ol className="phrase-words" aria-label="Your pass-phrase" aria-busy={!words} aria-hidden={!revealed}>
+            {(words ?? Array.from({ length: GENERATED_WORDS }, () => '')).map((w, i) => (
+              // nothing of the words is on the page until they are revealed
+              <li key={i}>{revealed && w ? w : '••••••'}</li>
+            ))}
+          </ol>
+          {!revealed && (
+            <button type="button" className="phrase-reveal__cover" onClick={() => setRevealed(true)} disabled={!words}>
+              <b>Tap to reveal</b>
+              <span>Make sure no one is watching your screen.</span>
+            </button>
+          )}
+        </div>
         <div className="phrase-row">
           <button className="ghostbtn" onClick={newWords}>New words</button>
           <button className="pin-reset" onClick={() => setStep('own')}>Use my own pass-phrase</button>
         </div>
         <div className="dialog__actions">
-          <button className="btn btn--p" disabled={!words} onClick={() => { setMismatch(false); setSaveFailed(false); setStep('verify'); }}>I wrote them down</button>
+          <button className="btn btn--p" disabled={!words || !revealed} onClick={() => { setMismatch(false); setSaveFailed(false); setStep('verify'); }}>I wrote them down</button>
         </div>
       </PassPhraseDialog>
     );
@@ -214,9 +229,34 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
             <label key={p} className="phrase-check">
               <span>Word {p + 1}</span>
               <input
+                ref={(el) => { checkFields.current[i] = el; }}
                 value={answers[i]}
-                onChange={(e) => { const next = [...answers]; next[i] = e.target.value; setAnswers(next); setMismatch(false); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') verify(); }}
+                onChange={(e) => {
+                  // letters only, as the words are. Several words at once (a phone's suggestion or
+                  // swipe typing, a paste) go into this field and the next ones; a space typed at the
+                  // end goes on to the next field.
+                  const typed = e.target.value;
+                  const parts = typed.toLowerCase().split(/\s+/u).map((p) => p.replace(/[^a-z]/gu, '')).filter(Boolean);
+                  const next = [...answers];
+                  if (parts.length === 0) next[i] = '';
+                  parts.slice(0, positions.length - i).forEach((w, k) => { next[i + k] = w; });
+                  setAnswers(next);
+                  setMismatch(false);
+                  const endsWithSpace = /\s$/u.test(typed) && parts.length > 0;
+                  if (parts.length > 1 || endsWithSpace) {
+                    const lastFilled = i + parts.length - 1;
+                    checkFields.current[Math.min(endsWithSpace ? lastFilled + 1 : lastFilled, positions.length - 1)]?.focus();
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    if (i < positions.length - 1) { if (answers[i]) checkFields.current[i + 1]?.focus(); } else if (e.key === 'Enter') verify();
+                  } else if (e.key === 'Backspace' && !answers[i] && i > 0) {
+                    e.preventDefault();
+                    checkFields.current[i - 1]?.focus();
+                  }
+                }}
                 autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 autoFocus={i === 0} disabled={saving} aria-invalid={mismatch || undefined}
               />

@@ -6,7 +6,7 @@ import cypherService from './CypherService';
 import UserData from '../domain/UserData';
 import { DEFAULT_PIN_CODE, openUserDataHolder, type ImportedWallet } from './UserDataService';
 import { isNewerFormat, NewerFormatError, WrongPinError } from './PinVault';
-import { isV3, openV3, portableV3, v3Info, WrongPassPhraseError } from './KeyVault';
+import { isV3, openV3, portableV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
 import { validateAmount } from '../utils/amount';
 
 const holderSchema = z.object({
@@ -34,8 +34,8 @@ const userDataSchema = z.object({
 export type BackupError = 'not-a-backup' | 'damaged' | 'demo' | 'newer-version' | 'pin-required' | 'wrong-pin'
   | 'phrase-required' | 'wrong-phrase' | 'browser';
 export type BackupResult = { ok: true; wallet: ImportedWallet }
-  /** `phraseSetAt`: for a backup with a pass-phrase, when the pass-phrase it needs was set */
-  | { ok: false; error: BackupError; phraseSetAt?: number | null };
+  /** for a backup with a pass-phrase: when the pass-phrase it needs was set, and how it was made */
+  | { ok: false; error: BackupError; phraseSetAt?: number | null; phraseKind?: PassPhraseKind | null };
 
 export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
   'not-a-backup': "This isn't a Cold Wallet backup token. Copy it again from Export.",
@@ -95,15 +95,15 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
 async function parsePassPhraseBackup(encrypted: string, phrase?: string): Promise<BackupResult> {
   const info = v3Info(encrypted);
   if (!info || info.phraseSetAt === null) return { ok: false, error: 'damaged' };
-  const phraseSetAt = info.phraseSetAt;
-  if (!phrase) return { ok: false, error: 'phrase-required', phraseSetAt };
+  const { phraseSetAt, phraseKind } = info;
+  if (!phrase) return { ok: false, error: 'phrase-required', phraseSetAt, phraseKind };
   let payload: unknown, proof;
   try {
     ({ data: payload, proof } = await openV3<unknown>(encrypted, 'passphrase', phrase));
   } catch (e) {
     if (e instanceof NewerFormatError) return { ok: false, error: 'newer-version' };
-    if (e instanceof WrongPassPhraseError) return { ok: false, error: 'wrong-phrase', phraseSetAt };
-    return { ok: false, error: 'browser', phraseSetAt };
+    if (e instanceof WrongPassPhraseError) return { ok: false, error: 'wrong-phrase', phraseSetAt, phraseKind };
+    return { ok: false, error: 'browser', phraseSetAt, phraseKind };
   }
   if (!userDataSchema.safeParse(payload).success) return { ok: false, error: 'damaged' };
   const stored = new UserDataHolder(true, portableV3(encrypted), false);

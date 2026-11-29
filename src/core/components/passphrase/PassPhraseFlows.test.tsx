@@ -32,8 +32,16 @@ async function toWords() {
   fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
   typePin('2580');
   await screen.findByText('Write down your pass-phrase');
-  await waitFor(() => expect(screen.getAllByRole('listitem')[0].textContent?.trim()).not.toBe(''));
+  await reveal();
   return screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
+}
+
+/** Tap the cover over the words once they are made, and wait for them to show. */
+async function reveal() {
+  const cover = await screen.findByRole('button', { name: /Tap to reveal/ });
+  await waitFor(() => expect((cover as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(cover);
+  await waitFor(() => expect(screen.getAllByRole('listitem')[0].textContent).toMatch(/^[a-z]+$/));
 }
 
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -46,6 +54,37 @@ describe('Settings: pass-phrase', () => {
     expect(screen.queryByText(/Remove/)).toBeNull();
   });
 
+  it('keeps the words hidden until tapped, and asks to check that no one is watching', async () => {
+    settings();
+    fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
+    typePin('2580');
+    await screen.findByText('Write down your pass-phrase');
+    expect(screen.getByText(/Make sure no one is watching/)).toBeTruthy();
+    expect((screen.getByText('I wrote them down') as HTMLButtonElement).disabled).toBe(true);
+    screen.getAllByRole('listitem', { hidden: true }).forEach((li) => expect(WORDS).not.toContain(li.textContent));
+    await reveal();
+    expect((screen.getByText('I wrote them down') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('takes only letters in the check fields, and a space goes on to the next one', async () => {
+    settings();
+    const words = await toWords();
+    fireEvent.click(screen.getByText('I wrote them down'));
+    const [first, second] = screen.getAllByRole('textbox');
+    fireEvent.change(first, { target: { value: 'Ab1.c' } });
+    expect((first as HTMLInputElement).value).toBe('abc');
+    first.focus();
+    fireEvent.keyDown(first, { key: ' ' });
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second, { key: 'Backspace' });
+    expect(document.activeElement).toBe(first);
+    expect(words).toHaveLength(6);
+    // several words at once (a phone's suggestion, swipe typing): each into its own field
+    const third = screen.getAllByRole('textbox')[2];
+    fireEvent.change(first, { target: { value: 'One two Three' } });
+    expect([first, second, third].map((f) => (f as HTMLInputElement).value)).toEqual(['one', 'two', 'three']);
+  });
+
   it('asks for the PIN, shows six words to write down, checks three of them, then saves', async () => {
     const props = settings();
     fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
@@ -53,7 +92,7 @@ describe('Settings: pass-phrase', () => {
     await waitFor(() => expect(status()).toMatch(/Wrong PIN/));
     typePin('2580');
     await screen.findByText('Write down your pass-phrase');
-    await waitFor(() => expect(screen.getAllByRole('listitem')[0].textContent?.trim()).not.toBe(''));
+    await reveal();
     const words = screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
     expect(words).toHaveLength(6);
     words.forEach((w) => expect(WORDS).toContain(w));
@@ -72,7 +111,7 @@ describe('Settings: pass-phrase', () => {
     fields.forEach((f, i) => fireEvent.change(f, { target: { value: ` ${words[positions[i]].toUpperCase()} ` } }));
     fireEvent.click(screen.getByText('Save pass-phrase'));
     await screen.findByText('Pass-phrase set');
-    expect(props.setPassPhrase).toHaveBeenCalledWith(words.join(' '), CHECK);
+    expect(props.setPassPhrase).toHaveBeenCalledWith(words.join(' '), CHECK, 'generated');
     expect(screen.getByText(/protected by the PIN alone/)).toBeTruthy();
     fireEvent.click(screen.getByText('Export backup'));
     expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(false);
@@ -99,16 +138,16 @@ describe('Settings: pass-phrase', () => {
     type('Pass-phrase again', 'velvet  otters juggle 41 spicy comets at dawn');
     fireEvent.click(screen.getByText('Save pass-phrase'));
     await screen.findByText('Pass-phrase set');
-    expect(props.setPassPhrase).toHaveBeenCalledWith('Velvet otters juggle 41 spicy comets at dawn', CHECK);
+    expect(props.setPassPhrase).toHaveBeenCalledWith('Velvet otters juggle 41 spicy comets at dawn', CHECK, 'own');
   }, 20_000);
 
   it('says older backups keep the old pass-phrase after a change', async () => {
-    settings({ passPhraseInfo: { id: 'x', phraseSetAt: Date.UTC(2026, 10, 12), pin: 'pin-device' } } as Partial<Props>);
+    settings({ passPhraseInfo: { id: 'x', phraseSetAt: Date.UTC(2026, 10, 12), phraseKind: 'generated', pin: 'pin-device' } } as Partial<Props>);
     expect(screen.getByText(/Set on/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Change pass-phrase' }));
     typePin('2580');
     await screen.findByText('Write down your pass-phrase');
-    await waitFor(() => expect(screen.getAllByRole('listitem')[0].textContent?.trim()).not.toBe(''));
+    await reveal();
     const words = screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
     fireEvent.click(screen.getByText('I wrote them down'));
     const positions = screen.getAllByText(/^Word \d$/).map((el) => Number(el.textContent?.slice(5)) - 1);
@@ -164,7 +203,7 @@ describe('Settings: export', () => {
 });
 
 describe('lock screen with a pass-phrase', () => {
-  const BOTH: UnlockOptions = { methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: 1 };
+  const BOTH: UnlockOptions = { methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: 1, phraseKind: 'own' };
   function lock(over: Record<string, unknown> = {}) {
     const p = {
       unlock: vi.fn(async (pin: string) => pin === '2580'),
@@ -194,8 +233,19 @@ describe('lock screen with a pass-phrase', () => {
     await waitFor(() => expect(p.unlockWithPassPhrase).toHaveBeenCalledWith({ proof: {} }, '7777'));
   });
 
+  it('asks for generated words one by one, and can switch to a single line', async () => {
+    const p = lock({ unlockOptions: { ...BOTH, phraseKind: 'generated' } });
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    expect(screen.getAllByLabelText(/^Word \d$/)).toHaveLength(6);
+    fireEvent.click(screen.getByText('Type it as one line instead'));
+    expect(screen.queryAllByLabelText(/^Word \d$/)).toHaveLength(0);
+    type('Pass-phrase', 'right words');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(p.checkPassPhrase).toHaveBeenCalledWith('right words'));
+  });
+
   it('goes straight to the pass-phrase when this browser lost the device key', () => {
-    lock({ unlockOptions: { methods: ['passphrase'], deviceKeyMissing: true, phraseSetAt: 1 } });
+    lock({ unlockOptions: { methods: ['passphrase'], deviceKeyMissing: true, phraseSetAt: 1, phraseKind: 'own' } });
     expect(screen.getByText(/no longer has the key that lets your PIN open this wallet/)).toBeTruthy();
     expect(screen.queryByText('Back')).toBeNull(); // the PIN can't be used here
   });
@@ -230,7 +280,7 @@ describe('lock screen with a pass-phrase', () => {
   });
 
   it('a wallet without a pass-phrase keeps "Forgot PIN?"', () => {
-    lock({ unlockOptions: { methods: ['pin'], deviceKeyMissing: false, phraseSetAt: null } });
+    lock({ unlockOptions: { methods: ['pin'], deviceKeyMissing: false, phraseSetAt: null, phraseKind: null } });
     expect(screen.getByText('Forgot PIN?')).toBeTruthy();
     expect(screen.queryByText(/pass-phrase/)).toBeNull();
   });

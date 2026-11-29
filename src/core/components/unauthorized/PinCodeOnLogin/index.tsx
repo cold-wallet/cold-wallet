@@ -169,6 +169,8 @@ export default function PinCodeOnLogin(
             statusError={(!!phraseWrong || !!phraseFailed) && !checking}
             onBack={pinUsable && phraseReason === 'forgot' ? () => setStep('unlock') : undefined}
             submitLabel="Continue"
+            kind={unlockOptions?.phraseKind ?? null}
+            onEdit={() => { setPhraseWrong(null); setPhraseFailed(null); }}
             onSubmit={(p) => { setPhraseWrong(null); setPhraseFailed(null); void acceptPassPhrase(p); }}
             footer={
                 <button className="pin-reset" disabled={checking} onClick={() => forgot('phrase')}>

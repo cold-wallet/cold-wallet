@@ -182,4 +182,20 @@ describe('KeyVault', () => {
     expect(keys.master.extractable).toBe(false);
     await expect(crypto.subtle.exportKey('raw', keys.data)).rejects.toThrow();
   });
+
+  it('keeps how the pass-phrase was made beside it, also in backups and after a change', async () => {
+    const store = memoryDeviceKeyStore();
+    const { sealed } = await createV3({ id: 'u1' }, PHRASE, await newPinKey('2580'), store, 'generated');
+    expect(v3Info(sealed)?.phraseKind).toBe('generated');
+    expect(v3Info(portableV3(sealed))?.phraseKind).toBe('generated');
+    expect((await v3UnlockState(sealed, store)).phraseKind).toBe('generated');
+    const { proof } = await openV3(sealed, 'pin', '2580', store);
+    const changed = await withNewPassPhrase(sealed, proof, 'my own long pass phrase here', store, 'own');
+    expect(v3Info(changed)?.phraseKind).toBe('own');
+    // only a hint: the same words typed in one line open it either way
+    expect((await openV3(sealed, 'passphrase', PHRASE.toUpperCase(), store)).data).toEqual({ id: 'u1' });
+    const { sealed: unknown } = await createV3({ id: 'u2' }, PHRASE, await newPinKey('2580'), store);
+    expect(v3Info(unknown)?.phraseKind).toBeNull();
+  });
 });
+
