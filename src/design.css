@@ -149,6 +149,14 @@ body {
   .app:not(.m-classic) .cards { grid-column: 1; grid-template-columns: 1fr; grid-auto-rows: 1fr; margin-bottom: 0; }
   .app:not(.m-classic) .main > .panel-lg { grid-column: 2; }
   .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 120px)); max-width: min(360px, calc(100svh - 120px)); }
+  /* The chart fills its panel: the row is as tall as the two cards, and the chart area takes what
+     the panel's title leaves, as wide and as tall as it is (cqw / cqh: % of that area). */
+  @supports (width: 1cqh) {
+    .app:not(.m-classic) .main > .panel-lg { display: flex; flex-direction: column; min-height: 0; padding: 14px 16px; }
+    .app:not(.m-classic) .main > .panel-lg .chartwrap { flex: 1; min-height: 0; container-type: size; place-items: center; }
+    .app:not(.m-classic) .donut { width: min(100cqw, 100cqh); max-width: none; }
+    .app:not(.m-classic) .treemap { width: 100%; height: 100%; min-height: 0; }
+  }
 }
 
 /* ===== Sidebar ===== */
