@@ -40,6 +40,10 @@ const SWEEP_BATCH = 500;
 const SWEEP_COOLDOWN_MS = 30 * 60_000; // pause between full sweeps
 const FAILURE_PAUSE_MS = COINGECKO_FAILURE_PAUSE_MS; // back off after any failure (rate limit etc.)
 const CURRENCIES_TTL_MS = 7 * 24 * 3_600_000;
+// after a failed download, the next try (the saved directory serves meanwhile)
+const CURRENCIES_RETRY_MS = 3_600_000;
+// fewer coins than this is a broken reply, not the directory (it lists ~16k)
+const CURRENCIES_MIN = 1_000;
 // What the saved directory holds; a directory saved by a version with another number is loaded again
 // (2: with the contracts of the coins it leaves out, see tokenIndex).
 const DIRECTORY_SCHEMA = 2;
@@ -92,15 +96,19 @@ export default function CoinGeckoLoader(
             && coinGeckoCurrencies["BTC"]?.id === "bitcoin"
             && !!coinGeckoCurrencies["USDT"]?.platforms
             && directorySchema === DIRECTORY_SCHEMA;
-        // the 13k-coin directory rarely changes — refetch at most weekly
-        if (corrected && Object.keys(coinGeckoCurrencies!).length
-            && (Date.now() - coinGeckoCurrenciesFetchedAt) < CURRENCIES_TTL_MS) {
+        // the 16k-coin directory rarely changes — refetch at most weekly (a date "in the future",
+        // after the device clock went back, counts as due)
+        const age = Date.now() - coinGeckoCurrenciesFetchedAt;
+        if (corrected && Object.keys(coinGeckoCurrencies!).length && age >= 0 && age < CURRENCIES_TTL_MS) {
             return
         }
+        if (Date.now() - listTriedAt.current < CURRENCIES_RETRY_MS) return;
+        listTriedAt.current = Date.now();
         const ticket = tracker.begin([LIST_SCOPE], false);
         apiClient.fetchCurrencies()
             .then((response: ApiResponse<{ [index: string]: CoinGeckoCurrencyResponse } | any>) => {
-                if (response.success) {
+                if (response.success && Object.keys(response.result?.currencies || {}).length >= CURRENCIES_MIN) {
+                    setCurrenciesFailed(false);
                     setCoinGeckoCurrencies(response.result.currencies);
                     setCoinGeckoTokens(response.result.tokens);
                     setDirectorySchema(DIRECTORY_SCHEMA);
@@ -109,18 +117,18 @@ export default function CoinGeckoLoader(
                 } else {
                     setCurrenciesFailed(true);
                     // not retried this session (see currenciesFailed): nothing to wait for
-                    tracker.fail(ticket, LIST_SCOPE, response.error || 'Coin list did not load', 'unavailable');
-                    console.warn(`Error fetching currencies from ${name}:`, response.error);
+                    // a reply with hardly any coins isn't saved over the directory we have
+                    const error = response.success ? 'The coin list came back nearly empty' : response.error;
+                    tracker.fail(ticket, LIST_SCOPE, error || 'Coin list did not load', 'unavailable');
+                    console.warn(`Error fetching currencies from ${name}:`, error);
                 }
             });
     };
-    // once per session, when the saved directory has been read (it may make the download unnecessary)
-    const listChecked = useRef(false);
-    useEffect(() => {
-        if (!active || !currenciesReady || !tokensReady || listChecked.current) return;
-        listChecked.current = true;
-        loadCoinGeckoCurrencies();
-    }, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Checked once the saved directory has been read (it may make the download unnecessary), on every
+    // unlock, and with each polling tick below, so a tab left open for weeks keeps it current too.
+    const listTriedAt = useRef(0);
+    const checkDirectory = () => { if (active && currenciesReady && tokensReady) loadCoinGeckoCurrencies(); };
+    useEffect(checkDirectory, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Persist ONLY the held/needed prices (small). The full sweep is ~2MB and blew the
     // localStorage quota, yet PriceService only ever looks up held-asset + cross-rate symbols.
@@ -270,7 +278,10 @@ export default function CoinGeckoLoader(
         return () => clearTimeout(t);
     }, [neededSet, coinGeckoCurrencies]);
     // …and one combined needed+sweep request per tick
-    useInterval(() => void fetchPrices(neededSet, {sweep: true, track: true}), active ? TICK_MS : null);
+    useInterval(() => {
+        checkDirectory();
+        void fetchPrices(neededSet, {sweep: true, track: true});
+    }, active ? TICK_MS : null);
     // after a failure: once the pause is over (the polling tick would come up to 30 s later)
     useRetry(tracker, PRICES_SCOPE, () => void fetchRef.current(neededRef.current, {track: true}),
         () => FAILURE_PAUSE_MS);

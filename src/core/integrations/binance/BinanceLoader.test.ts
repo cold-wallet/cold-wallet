@@ -46,9 +46,13 @@ function render(storage: StorageFactory, keys = { key: 'test-key', secret: 'test
   }, { initialProps: keys });
 }
 
+/** a market list of believable size (a reply with hardly any coins is taken for a broken one) */
+const markets = Object.fromEntries([['BTC', { symbol: 'BTC', precision: 8 }],
+  ...Array.from({ length: 150 }, (_, i) => [`C${i}`, { symbol: `C${i}`, precision: 8 }])]);
+
 beforeEach(() => {
   api.fetchBinancePrices.mockReset().mockResolvedValue(ApiResponse.success(200, {}));
-  api.fetchBinanceCurrencies.mockReset().mockResolvedValue(ApiResponse.success(200, { BTC: { symbol: 'BTC', precision: 8 } }));
+  api.fetchBinanceCurrencies.mockReset().mockResolvedValue(ApiResponse.success(200, markets));
   api.getUserInfoAsync.mockReset();
 });
 
@@ -146,7 +150,7 @@ describe('Binance in the demo', () => {
       const first = result.current.binanceUserData?.account?.balances?.map((a) => a.id);
       expect(first?.length).toBeGreaterThan(0);
 
-      await act(async () => { marketList(ApiResponse.success(200, { BTC: { symbol: 'BTC', precision: 8 } })); });
+      await act(async () => { marketList(ApiResponse.success(200, markets)); });
       expect(result.current.binanceCurrencies).not.toBeNull();
       await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });           // polls
       await act(async () => {
@@ -202,6 +206,48 @@ describe('Binance market list', () => {
     rerender({ open: true });
     await settle();
     expect(api.fetchBinanceCurrencies).not.toHaveBeenCalled();
+  });
+
+  it('loads it again a day later in a session that never ends (with the price polling)', async () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = loader(at(Date.now() - 23 * 3_600_000));
+      rerender({ open: true });
+      await act(async () => { await vi.advanceTimersByTimeAsync(30 * 60_000); });
+      expect(api.fetchBinanceCurrencies).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60_000); });
+      expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the list it has when the reply has hardly any coins', async () => {
+    api.fetchBinanceCurrencies.mockResolvedValue(ApiResponse.success(200, { BTC: { symbol: 'BTC', precision: 8 } }));
+    const { result } = loader(at(null));
+    await waitFor(() => expect(api.fetchBinanceCurrencies).toHaveBeenCalled());
+    await settle();
+    expect(result.current.binanceCurrencies).toBeNull();
+    expect(result.current.binanceCurrenciesLoaded).toBe(false);
+  });
+
+  it('loads it again when a held coin is missing from it (a newer listing)', async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('binanceCurrencies', JSON.stringify({ BTC: { symbol: 'BTC', precision: 8 } }));
+    storage.setItem('binanceCurrenciesFetchedAt', JSON.stringify(Date.now() - 2 * 3_600_000));
+    storage.setItem('binanceUserData', JSON.stringify(new AccountInfo(undefined, [], [], [], [], [coin('binance_funding_NEW', 'NEW')])));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const { rerender } = loader({ createStorage: repo, createStorageNullable: nullable });
+    await settle();
+    expect(api.fetchBinanceCurrencies).not.toHaveBeenCalled(); // locked: later
+    rerender({ open: true });
+    await waitFor(() => expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1));
+  });
+
+  it('a refresh click also loads a day-old list', async () => {
+    const { result } = loader(at(Date.now() - 2 * 24 * 3_600_000));
+    await act(async () => { await result.current.refreshBinancePrices(); });
+    expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1);
   });
 
   it('loads an older one again only once the wallet is open', async () => {

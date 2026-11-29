@@ -68,7 +68,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.netAsset,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -87,7 +87,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.netAsset,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -105,7 +105,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.balance,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -124,7 +124,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.balance,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -142,7 +142,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.free,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -161,7 +161,7 @@ class BinanceApiService {
     //         balance.asset,
     //         balance.amount,
     //         name,
-    //         (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+    //         (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
     //         fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
     //         true,
     //     )
@@ -179,7 +179,7 @@ class BinanceApiService {
                 balance.asset,
                 balance.amount,
                 name,
-                (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                 fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                 true,
             )
@@ -197,7 +197,7 @@ class BinanceApiService {
                 balance.asset,
                 balance.amount,
                 name,
-                (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                 fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                 true,
             )
@@ -247,7 +247,7 @@ class BinanceApiService {
                     balance.asset,
                     balance.amount,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[balance.asset].precision) || 8,
+                    (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
                     true,
                 )
@@ -266,7 +266,7 @@ class BinanceApiService {
                     position.asset,
                     position.totalAmount,
                     name,
-                    (this.binanceCurrencies && this.binanceCurrencies[position.asset].precision) || 8,
+                    (this.binanceCurrencies?.[position.asset]?.precision) || 8,
                     fiatCurrencies.getByStringCode(position.asset) ? fiat : crypto,
                     true,
                 )

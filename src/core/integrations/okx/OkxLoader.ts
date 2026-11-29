@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import okxApiClient, {OkxAccount, withOkxSpotCurrency} from "./okxApiClient";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
@@ -10,8 +11,6 @@ import StorageFactory from "../../domain/StorageFactory";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
 import {createDemoOkxAssets} from "../../utils/DemoAssetsGenerator";
 
-/** a saved market list older than this is fetched again (once the wallet is open) */
-const MARKETS_TTL_MS = 24 * 3_600_000;
 const PRICES_SCOPE = 'prices/okx';
 const PAIRS_SCOPE = 'prices/okx-markets';
 const USER_DATA_INTERVAL_MS = 60_000;
@@ -66,6 +65,7 @@ const OkxLoader = (
     });
     useEffect(() => { void loadOkxPrices(); }, []);
     const pollPrices = () => {
+        checkMarkets();
         if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), Date.now(), PRICES_INTERVAL_MS)) void loadOkxPrices();
     };
     useInterval(pollPrices, pollingActive ? PRICES_INTERVAL_MS : null);
@@ -81,39 +81,54 @@ const OkxLoader = (
         setOkxCurrencies
     ] = storageFactory.createStorageNullable<{ [index: string]: OkxCurrencyResponse }>("okxCurrencies");
 
-    // The market list is big and rarely changes: one saved in the last day counts as loaded, and a
-    // newer one is fetched only once the wallet is open (not while the PIN is typed). With none saved
-    // it loads at once.
+    // The market list (see marketList): kept, so a saved one counts as loaded at start; loaded again
+    // when it is a day old (checked on unlocking and with every price poll) or when a held coin is
+    // missing from it. With none saved it loads at once.
     const [
         okxCurrenciesFetchedAt,
         setOkxCurrenciesFetchedAt
     ] = storageFactory.createStorage<number>("okxCurrenciesFetchedAt", () => 0);
+    // held coins the list was found not to have although fresh (delisted, left in a wallet)
+    const [
+        okxUnlisted,
+        setOkxUnlisted
+    ] = storageFactory.createStorage<string[]>("okxUnlisted", () => []);
     const [okxCurrenciesLoaded, setOkxCurrenciesLoaded] = useState(() => !!okxCurrencies);
-    const loadOkxCurrencies = (manual = false) => pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
-        const response: ApiResponse<{ [index: string]: OkxCurrencyResponse } | any> = await okxApiClient.fetchCurrencies();
-        if (response.success) {
-            setOkxCurrencies(response.result);
-            setOkxCurrenciesFetchedAt(Date.now());
-            setOkxCurrenciesLoaded(true);
-            settle.ok(PAIRS_SCOPE);
-        } else {
-            console.warn('Error fetching currencies from okx:', response.error);
-            settle.fail(PAIRS_SCOPE, response.error || 'Markets did not load', 'retry');
-        }
-    });
+    const marketsTriedAt = useRef(0);
+    const loadOkxCurrencies = (manual = false) => {
+        marketsTriedAt.current = Date.now();
+        return pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
+            const response: ApiResponse<{ [index: string]: OkxCurrencyResponse } | any> = await okxApiClient.fetchCurrencies();
+            if (response.success && plausibleMarkets(response.result)) {
+                setOkxCurrencies(response.result);
+                setOkxCurrenciesFetchedAt(Date.now());
+                setOkxUnlisted([]);
+                setOkxCurrenciesLoaded(true);
+                settle.ok(PAIRS_SCOPE);
+            } else {
+                // a reply with hardly any coins isn't saved over the list we have
+                const error = response.success ? 'The market list came back nearly empty' : response.error;
+                console.warn('Error fetching currencies from okx:', error);
+                settle.fail(PAIRS_SCOPE, error || 'Markets did not load', 'retry');
+            }
+        });
+    };
+    /** a day-old list (or one saved "in the future") is loaded again; after a failed try, not
+     *  before an hour has passed (the retries of that try go on meanwhile) */
+    const checkMarkets = () => {
+        if (!okxCurrencies || !marketsStale(okxCurrenciesFetchedAt, Date.now())) return;
+        if (Date.now() - marketsTriedAt.current < MARKETS_MIN_GAP_MS) return;
+        if (stateOf(tracker.current(), PAIRS_SCOPE).running) return;
+        void loadOkxCurrencies();
+    };
     useEffect(() => { if (!okxCurrencies) void loadOkxCurrencies(); }, []);
-    const marketsChecked = useRef(false);
-    useEffect(() => {
-        if (!pollingActive || !okxCurrencies || marketsChecked.current) return;
-        marketsChecked.current = true;
-        if (Date.now() - okxCurrenciesFetchedAt > MARKETS_TTL_MS) void loadOkxCurrencies();
-    }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (pollingActive) checkMarkets(); }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, PRICES_SCOPE, () => void loadOkxPrices());
     useRetry(tracker, PAIRS_SCOPE, () => void loadOkxCurrencies());
 
-    /** Manual refresh of OKX's prices (and its market list, if it never loaded). */
+    /** Manual refresh of OKX's prices (and its market list, if it never loaded or is a day old). */
     const refreshOkxPrices = () => {
-        const keys = okxCurrenciesLoaded ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
+        const keys = okxCurrenciesLoaded && !marketsStale(okxCurrenciesFetchedAt, Date.now()) ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
         const plan = planManual(tracker.current(), keys, Date.now());
         tracker.pulse(plan.fresh);
         return Promise.all(plan.fetch.map(k => k === PAIRS_SCOPE ? loadOkxCurrencies(true) : loadOkxPrices(true)))
@@ -124,6 +139,21 @@ const OkxLoader = (
         okxUserData,
         setOkxUserData
     ] = userDataStorageFactory.createStorageNullable<OkxAccount>("okxUserData");
+
+    // A held coin the market list doesn't have: a listing newer than the list (load it again), or a
+    // coin it no longer lists (remembered, so it doesn't cost a download on every visit).
+    useEffect(() => {
+        if (!pollingActive || !okxCurrencies || !okxUserData) return;
+        const held = OkxAccount.getAllAssets(okxUserData).map((a) => a.currency);
+        const demand = marketsDemand(held, okxCurrencies, okxUnlisted, okxCurrenciesFetchedAt, Date.now());
+        if (demand === 'load') {
+            if (Date.now() - marketsTriedAt.current >= MARKETS_MIN_GAP_MS && !stateOf(tracker.current(), PAIRS_SCOPE).running) {
+                void loadOkxCurrencies();
+            }
+        } else if (demand) {
+            setOkxUnlisted((u) => [...u, ...demand]);
+        }
+    }, [pollingActive, okxUserData, okxCurrencies, okxUnlisted, okxCurrenciesFetchedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // the latest balances, also between a set and the render that shows it
     const latest = useRef(okxUserData);
