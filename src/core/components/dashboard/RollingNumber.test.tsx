@@ -1,6 +1,9 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
 import RollingNumber from './RollingNumber';
+import HoldingRow from './HoldingRow';
+import AssetDTO, { AssetType } from '../../domain/AssetDTO';
+import type { Valued } from '../../ui/portfolio';
 import { planRoll, rollValue, type RollColumn } from '../../ui/roll';
 
 const cols = (parts: ReturnType<typeof planRoll>) => (parts || []).filter((p): p is RollColumn => typeof p !== 'string');
@@ -47,6 +50,24 @@ describe('planRoll', () => {
     expect(parts.map((p) => (typeof p === 'string' ? p : p.cells[p.fromTop ? p.cells.length - 1 : 0])).join('')).toBe('$10.01');
   });
 
+  it('counts a negative amount the way its size goes, not round the dial', () => {
+    // a debt growing from -5,000 to -5,200: the value shrinks (the strip moves up) and the
+    // hundreds count 0 → 2, two steps
+    expect(cols(planRoll('-5,000.00', '-5,200.00'))[0]).toEqual({ cells: ['0', '1', '2'], fromTop: true });
+    // paid down to -4,900: the value grows (the strip moves down), counting 5 → 4 and 2 → 9
+    const [thousands, hundreds] = cols(planRoll('-5,200.00', '-4,900.00'));
+    expect(thousands).toEqual({ cells: ['4', '5'], fromTop: false });
+    expect(hundreds).toEqual({ cells: ['9', '0', '1', '2'], fromTop: false });
+  });
+
+  it('rolls away a leading digit and its separator the new value no longer has', () => {
+    const parts = planRoll('$1,000.00', '$999.99')!;
+    expect(parts[0]).toBe('$');
+    expect(parts[1]).toEqual({ cells: ['1', '\u00A0'], fromTop: true, out: true });
+    expect(parts[2]).toEqual({ cells: [',', '\u00A0'], fromTop: true, out: true });
+    expect(cols(parts).filter((c) => !c.out)).toHaveLength(5);
+  });
+
   it('nothing to roll: same value, a mask, the sub-cent floor', () => {
     expect(planRoll('$5.00', '$5.00')).toBeNull();
     expect(planRoll('*****', '$5.00')).toBeNull();
@@ -57,6 +78,7 @@ describe('planRoll', () => {
 
 describe('RollingNumber', () => {
   let finish: Array<() => void>;
+  const realMatchMedia = window.matchMedia;
   beforeEach(() => {
     finish = [];
     (HTMLElement.prototype as unknown as { animate: unknown }).animate = vi.fn(() => {
@@ -69,17 +91,39 @@ describe('RollingNumber', () => {
   });
   afterEach(() => {
     delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+    window.matchMedia = realMatchMedia;
   });
+  const land = () => act(async () => { const f = finish; finish = []; f.forEach((done) => done()); });
 
   it('shows plain text at first, rolls a change, and is plain text again once it lands', async () => {
     const { container, rerender } = render(<RollingNumber text="$10.00" />);
     expect(container.innerHTML).toBe('$10.00');
     rerender(<RollingNumber text="$12.00" />);
     expect(container.querySelectorAll('.roll__strip')).toHaveLength(1);
-    expect(container.textContent).toContain('$1');
     expect(container.querySelector('.roll__digit')!.textContent).toBe('2');
-    await act(async () => { finish.forEach((f) => f()); });
+    expect(container.querySelector('.roll__strip')!.textContent).toBe('210');
+    await land();
     expect(container.innerHTML).toBe('$12.00');
+  });
+
+  it('a change during a roll lets it land, then rolls on to the newest value', async () => {
+    const { container, rerender } = render(<RollingNumber text="$10" />);
+    rerender(<RollingNumber text="$12" />);
+    rerender(<RollingNumber text="$15" />);
+    // still rolling to $12: nothing snapped
+    expect(container.querySelector('.roll__digit')!.textContent).toBe('2');
+    await land();
+    // then from $12 on to $15
+    expect(container.querySelector('.roll__strip')!.textContent).toBe('5432');
+    await land();
+    expect(container.innerHTML).toBe('$15');
+  });
+
+  it('a switch to the mask during a roll shows it at once', () => {
+    const { container, rerender } = render(<RollingNumber text="$10" />);
+    rerender(<RollingNumber text="$12" />);
+    rerender(<RollingNumber text="*****" />);
+    expect(container.innerHTML).toBe('*****');
   });
 
   it('a new subject shows its amount without a roll', () => {
@@ -104,5 +148,31 @@ describe('RollingNumber', () => {
     rerender(<RollingNumber text="<$0.01" centsClass="cents" />);
     expect(container.querySelector('.cents')).toBeNull();
     expect(container.textContent).toBe('<$0.01');
+  });
+});
+
+describe('the dashboard rolls its amounts', () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    (HTMLElement.prototype as unknown as { animate: unknown }).animate = vi.fn(() => ({ finished: new Promise<void>(vi.fn()), cancel: vi.fn() }));
+    window.matchMedia = vi.fn(() => ({ matches: false })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+    window.matchMedia = realMatchMedia;
+  });
+
+  it('a holding whose value changes rolls its USD value and its amount', () => {
+    const holding = (amount: string, usd: number) => ({
+      asset: new AssetDTO('a1', 'EUR', amount, 'Savings', 2, AssetType.fiat), id: 'a1', code: 'EUR', kind: 'fiat', usd,
+      priced: true, pending: false, source: { key: 'manual', label: 'Manual', mark: 'M', tint: '#999', icon: null },
+      manual: true, color: '#999', sym: '€', scale: 2, unitUsd: 1.15,
+    }) as unknown as Valued;
+    const props = { hidden: false, active: false, onSelect: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn() };
+    const { container, rerender } = render(<HoldingRow h={holding('10', 11.5)} {...props} />);
+    expect(container.querySelector('.roll__strip')).toBeNull();
+    rerender(<HoldingRow h={holding('12', 13.8)} {...props} />);
+    expect(container.querySelector('.row__amt .roll__strip')).not.toBeNull();
+    expect(container.querySelector('.row__usd .roll__strip')).not.toBeNull();
   });
 });

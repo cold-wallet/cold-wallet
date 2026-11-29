@@ -5,37 +5,58 @@
 //
 // At rest it's plain text. While it rolls, each changed digit is a column: the final digit, kept in
 // place but transparent (so the width, the baseline, copying and screen readers stay as they are),
-// with a strip of digits over it that slides into place on the graphics card.
+// with a strip of digits over it that slides into place on the graphics card. A leading digit the
+// new value no longer has rolls away to blank, and its place then closes.
 //
-// No roll on the first show, on a switch to or from the privacy mask, for "<$0.01", when `subject`
-// changes (the donut's centre showing another slice is a different value, not a change), or with
-// reduced motion.
+// A change that comes while a roll is running doesn't cut it short: the roll lands, then rolls on
+// to the newest value. No roll on the first show, on a switch to or from the privacy mask, for
+// "<$0.01", when `subject` changes (the donut's centre showing another slice is a different value,
+// not a change), with reduced motion, off screen, in an amount cut short by "…", or past a budget of
+// strips rolling at once.
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { planRoll, type RollPart } from '../../ui/roll';
+import { planRoll, rollValue, type RollPart } from '../../ui/roll';
 
 const DURATION_MS = 800;
 /** each digit to the left starts a little later, like a carry running through the wheels */
 const STAGGER_MS = 35;
 const EASING = 'cubic-bezier(.4, 0, .2, 1)';
+/** at most this many digit strips roll at once on the page (a refresh can change every amount) */
+const MAX_STRIPS = 120;
+
+let rollingStrips = 0;
 
 const motionOk = () => typeof window !== 'undefined'
   && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-interface Roll { parts: RollPart[]; to: string; n: number }
+interface Roll { parts: RollPart[]; to: string; subject: unknown }
 
-/** Splits rendered parts at a character index (a rolling digit counts as one character). */
+/** Splits rendered parts at a character index of the new text (a rolling digit counts as one
+ *  character, one rolling away as none: it sits before the first digit). */
 function splitParts(parts: RollPart[], at: number): [RollPart[], RollPart[]] {
   const head: RollPart[] = [];
   const tail: RollPart[] = [];
   let pos = 0;
   for (const p of parts) {
-    if (typeof p !== 'string') { (pos < at ? head : tail).push(p); pos++; continue; }
+    if (typeof p !== 'string') {
+      if (p.out) { head.push(p); continue; }
+      (pos < at ? head : tail).push(p);
+      pos++;
+      continue;
+    }
     if (pos + p.length <= at) head.push(p);
     else if (pos >= at) tail.push(p);
     else { head.push(p.slice(0, at - pos)); tail.push(p.slice(at - pos)); }
     pos += p.length;
   }
   return [head, tail];
+}
+
+/** Rolling here would show nothing or be cut: off screen, or in an amount cut short by "…". */
+function notWorthRolling(el: HTMLElement): boolean {
+  const host = el.parentElement;
+  if (host && host.scrollWidth > host.clientWidth + 1 && getComputedStyle(host).textOverflow === 'ellipsis') return true;
+  const r = el.getBoundingClientRect();
+  return r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth;
 }
 
 /**
@@ -47,22 +68,33 @@ export default function RollingNumber({ text, subject, centsClass }: { text: str
   const [seen, setSeen] = useState({ text, subject });
   const [roll, setRoll] = useState<Roll | null>(null);
   const box = useRef<HTMLSpanElement>(null);
-  const count = useRef(0);
+  // the newest props, for a roll that lands and goes on to them
+  const latest = useRef({ text, subject });
+  latest.current = { text, subject };
 
   // worked out while rendering, so the new value never shows for a frame before it rolls
   if (seen.text !== text || seen.subject !== subject) {
-    const parts = seen.subject === subject && motionOk() ? planRoll(seen.text, text) : null;
     setSeen({ text, subject });
-    setRoll(parts ? { parts, to: text, n: ++count.current } : null);
+    const same = seen.subject === subject && motionOk();
+    if (roll && same && rollValue(text) !== null) {
+      // a roll is running: it lands first, then rolls on to this value (see the effect)
+    } else {
+      const parts = same ? planRoll(seen.text, text) : null;
+      setRoll(parts ? { parts, to: text, subject } : null);
+    }
   }
-  const active = roll && roll.to === text ? roll : null;
 
   useLayoutEffect(() => {
     const el = box.current;
-    if (!active || !el) return;
+    if (!roll || !el) return;
     const strips = Array.from(el.querySelectorAll<HTMLElement>('.roll__strip'));
-    if (!strips.length || typeof strips[0].animate !== 'function') { setRoll(null); return; }
-    const anims = strips.map((s, i) => {
+    if (!strips.length || typeof strips[0].animate !== 'function'
+        || rollingStrips + strips.length > MAX_STRIPS || notWorthRolling(el)) {
+      setRoll(null);
+      return;
+    }
+    rollingStrips += strips.length;
+    const anims: Animation[] = strips.map((s, i) => {
       const last = -(1 - 1 / s.childElementCount) * 100 + '%';
       const fromTop = s.dataset.top === '1';
       return s.animate(
@@ -70,17 +102,30 @@ export default function RollingNumber({ text, subject, centsClass }: { text: str
         { duration: DURATION_MS, delay: (strips.length - 1 - i) * STAGGER_MS, easing: EASING, fill: 'both' },
       );
     });
+    // a digit rolling away gives its place back once it's mostly gone
+    el.querySelectorAll<HTMLElement>('.roll__col--out').forEach((c) => {
+      anims.push(c.animate([{ width: c.offsetWidth + 'px' }, { width: '0px' }],
+        { duration: DURATION_MS * 0.45, delay: DURATION_MS * 0.55, easing: EASING, fill: 'both' }));
+    });
     let done = false;
+    const release = () => { if (!done) { done = true; rollingStrips -= strips.length; } };
     Promise.all(anims.map((a) => a.finished)).then(() => {
-      if (!done) setRoll((r) => (r && r.n === active.n ? null : r));
+      if (done) return;
+      release();
+      // land, or roll on to a value that came meanwhile
+      const want = latest.current;
+      const parts = want.text !== roll.to && want.subject === roll.subject && motionOk() ? planRoll(roll.to, want.text) : null;
+      setRoll((r) => (r === roll ? (parts ? { parts, to: want.text, subject: want.subject } : null) : r));
     }, () => { /* cancelled: a newer value took over */ });
-    return () => { done = true; anims.forEach((a) => a.cancel()); };
-  }, [active]);
+    return () => { release(); anims.forEach((a) => a.cancel()); };
+  }, [roll]);
 
-  const at = centsClass && !text.startsWith('<') ? text.lastIndexOf('.') : -1;
+  const shown = roll ? roll.to : text;
+  const at = centsClass && !shown.startsWith('<') ? shown.lastIndexOf('.') : -1;
   const draw = (parts: RollPart[]) => parts.map((p, i) => typeof p === 'string' ? p : (
-    <span key={i} className="roll__col">
-      <span className="roll__digit">{p.cells[p.fromTop ? p.cells.length - 1 : 0]}</span>
+    <span key={i} className={'roll__col' + (p.out ? ' roll__col--out' : '')}>
+      {/* holds the place: the landing digit, or the one rolling away (hidden from screen readers) */}
+      <span className="roll__digit" aria-hidden={p.out || undefined}>{p.cells[p.fromTop === !p.out ? p.cells.length - 1 : 0]}</span>
       <span className="roll__clip" aria-hidden="true">
         <span className="roll__strip" data-top={p.fromTop ? '1' : '0'}>
           {p.cells.map((c, k) => <span key={k}>{c}</span>)}
@@ -88,7 +133,9 @@ export default function RollingNumber({ text, subject, centsClass }: { text: str
       </span>
     </span>
   ));
-  const [head, tail] = active ? splitParts(active.parts, at < 0 ? text.length : at) : [[text.slice(0, at < 0 ? undefined : at)], [at < 0 ? '' : text.slice(at)]];
+  const [head, tail] = roll
+    ? splitParts(roll.parts, at < 0 ? shown.length : at)
+    : [[shown.slice(0, at < 0 ? undefined : at)], [at < 0 ? '' : shown.slice(at)]];
   const content = <>{draw(head)}{at >= 0 && <span className={centsClass}>{draw(tail)}</span>}</>;
-  return active ? <span ref={box} className="roll">{content}</span> : content;
+  return roll ? <span ref={box} className="roll">{content}</span> : content;
 }

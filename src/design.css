@@ -226,6 +226,7 @@ body {
 /* an amount rolling to a new value (RollingNumber): a changed digit is a column whose own digit
    holds the place, see-through, with a strip of digits sliding over it; the strip is clipped to
    the column and fades out at its top and bottom edge like a drum turning away */
+.roll { white-space: nowrap; } /* each column is a box a line could break around */
 .roll__col { position: relative; display: inline-block; }
 .roll__digit { color: transparent; }
 .roll__clip {

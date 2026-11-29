@@ -24,42 +24,68 @@ function places(text: string): (number | null)[] {
   return out;
 }
 
-/** One column of a roll: the cells from top to bottom, and which end shows first. */
-export interface RollColumn { cells: string[]; fromTop: boolean }
+/** One column of a roll: the cells from top to bottom, and which end shows first. `out`: a leading
+ *  digit or separator the new value no longer has, rolling away to blank (its width then closes). */
+export interface RollColumn { cells: string[]; fromTop: boolean; out?: boolean }
 export type RollPart = string | RollColumn;
+
+const BLANK = ' ';
 
 /**
  * How `from` rolls into `to`: the new text split into unchanged runs and rolling digits, lined up
  * by place (units under units, first decimal under first decimal), so "$9.99" → "$10.01" rolls the
- * units, both decimals and brings the tens in from blank. Null when there's nothing to roll.
+ * units, both decimals and brings the tens in from blank, and "$1,000" → "$999" rolls the "1," away.
+ * Null when there's nothing to roll.
+ *
+ * The strip moves down when the value grows and up when it shrinks. The digits count the way the
+ * magnitude goes: a debt growing from -5,000 to -5,200 counts 0 → 2 (two steps), not round the dial.
  */
 export function planRoll(from: string, to: string): RollPart[] | null {
   const a = rollValue(from);
   const b = rollValue(to);
   if (a === null || b === null || a === b) return null;
-  const up = b > a; // the value grows: the strip moves down
+  const down = b > a; // the value grows: the strip moves down, the new digit comes from above
+  const countUp = Math.abs(b) > Math.abs(a);
+  // cells top to bottom: moving down, the new digit is on top; moving up, the old one is
+  const column = (seq: string[], out = false): RollColumn => ({ cells: down ? seq : seq.reverse(), fromTop: !down, ...(out ? { out } : {}) });
+
+  const fromPlaces = places(from);
+  const toPlaces = places(to);
   const old = new Map<number, number>();
-  places(from).forEach((p, i) => { if (p !== null) old.set(p, +from[i]); });
+  fromPlaces.forEach((p, i) => { if (p !== null) old.set(p, +from[i]); });
+
+  // the old value's leading digits (and their separators) above the new value's highest place
+  const top = Math.max(-1, ...toPlaces.filter((p): p is number => p !== null && p >= 0));
+  const firstOld = fromPlaces.findIndex((p) => p !== null);
+  const keepOld = fromPlaces.findIndex((p) => p !== null && p <= top);
+  const gone = firstOld >= 0 && keepOld > firstOld ? from.slice(firstOld, keepOld) : '';
+
   const parts: RollPart[] = [];
   let run = '';
   let rolled = false;
-  places(to).forEach((p, i) => {
+  const flush = () => { if (run) { parts.push(run); run = ''; } };
+  const firstNew = toPlaces.findIndex((p) => p !== null);
+  toPlaces.forEach((p, i) => {
     const ch = to[i];
+    if (i === firstNew && gone) {
+      flush();
+      for (const g of gone) parts.push(column([BLANK, g], true));
+      rolled = true;
+    }
     if (p === null) { run += ch; return; }
     const d = +ch;
     // a new leading digit comes in from blank; a decimal that wasn't there was a 0
     const o = old.has(p) ? old.get(p)! : p < 0 ? 0 : null;
     if (o === d) { run += ch; return; }
-    if (run) { parts.push(run); run = ''; }
-    // growing: from the old digit counting up to the new one, laid out with the new one on top;
-    // shrinking: counting down, the old one on top
-    const steps = o === null ? 1 : up ? (d - o + 10) % 10 : (o - d + 10) % 10;
+    flush();
+    // the digits from the new one back to the old one, the way the magnitude went
+    const steps = o === null ? 1 : countUp ? (d - o + 10) % 10 : (o - d + 10) % 10;
     const seq: string[] = [];
-    for (let k = 0; k <= steps; k++) seq.push(String((d + (up ? -k : k) + 100) % 10));
-    if (o === null) seq[seq.length - 1] = '\u00A0';
-    parts.push({ cells: up ? seq : seq.reverse(), fromTop: !up });
+    for (let k = 0; k <= steps; k++) seq.push(String((d + (countUp ? -k : k) + 100) % 10));
+    if (o === null) seq[seq.length - 1] = BLANK;
+    parts.push(column(seq));
     rolled = true;
   });
-  if (run) parts.push(run);
+  flush();
   return rolled ? parts : null;
 }
