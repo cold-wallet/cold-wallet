@@ -154,6 +154,7 @@ body {
   .app:not(.m-classic) .brand { grid-row: 1; }
   .app:not(.m-classic) .main__head { grid-row: 2; }
   .app:not(.m-classic) .kpi-total { grid-column: 1; grid-row: 3; }
+  .app:not(.m-classic) .kpi-total--alone { grid-column: 1 / -1; } /* an empty portfolio: no chart beside it */
   .app:not(.m-classic) .cards { grid-column: 1; grid-row: 4; grid-template-columns: 1fr; grid-auto-rows: 1fr; margin-bottom: 0; }
   .app:not(.m-classic) .main > .panel-lg { grid-column: 2; grid-row: 3 / span 2; }
   .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 120px)); max-width: min(360px, calc(100svh - 120px)); }
@@ -230,14 +231,18 @@ body {
 .kpi--total .kpi__val .cents { color: var(--ink-3); font-size: 0.66em; line-height: 1; } /* its own line box would make the line taller */
 .kpi__lbl { font-size: 11px; line-height: 14px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; flex: none; }
 .kpi__bar { display: flex; height: 9px; border-radius: 999px; overflow: hidden; gap: 2px; margin-top: 14px; }
-.kpi__bar span { display: block; min-width: 2px; }
+.kpi__bar span { display: block; min-width: 2px; } /* at most 7 segments, see barSegments */
 .kpi__bar--empty { background: var(--line); }
 .kpi__leg {
   position: relative; display: flex; align-items: center; gap: 12px; margin-top: 8px; min-width: 0;
   font: 500 11.5px/15px var(--mono); color: var(--ink-3); white-space: nowrap; overflow: hidden;
 }
 .kpi__leg--split { justify-content: space-between; }
-.kpi__item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kpi__item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* a code too long for the card ends in "…" (a flex box can't do that itself, its text can) */
+.kpi__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi__item b, .kpi__item .dot { flex: none; }
+.kpi__note { flex: none; margin-left: auto; }
 .kpi__item b { color: var(--ink-2); font-weight: 600; }
 .kpi__more { flex: none; }
 /* the legend's hidden copy, measured to see how many items fit */
@@ -475,7 +480,7 @@ body {
 /* ===== Overview ===== */
 .main { overflow-y: auto; padding: 28px 34px 40px; min-height: 0; }
 .main__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
-.main__title { font-size: 19px; font-weight: 600; }
+.main__title { font-size: 19px; font-weight: 600; line-height: 24px; } /* 24px in any font: see .brand */
 .main__title span { color: var(--ink-3); font-weight: 400; }
 /* "34 holdings across 4 sources"; a phone has room for one line only: "34 holdings · 4 sources" */
 .main__dot { display: none; }

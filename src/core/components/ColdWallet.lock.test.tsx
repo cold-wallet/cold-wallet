@@ -250,6 +250,25 @@ describe('deleting the last holding', () => {
   });
 });
 
+describe('the Fiat / Crypto cards', () => {
+  const add = async (code: string, amount: string) => {
+    fireEvent.click(screen.queryByText('Add an asset') || screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(await screen.findByText(code));
+    fireEvent.change(await screen.findByPlaceholderText(`0.00 ${code}`), { target: { value: amount } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add asset' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add asset' })).toBeNull());
+  };
+
+  it('give way while only one class is held, and come back with the other', async () => {
+    await start();
+    await add('BTC', '1');
+    expect(document.querySelector('.kpi--total')).not.toBeNull();
+    expect(document.querySelector('.cards')).toBeNull();
+    await add('USD', '100');
+    await waitFor(() => expect(document.querySelectorAll('.cards .kpi')).toHaveLength(2));
+  });
+});
+
 describe('exchange balances', () => {
   it('are fetched for the opened wallet right after unlocking', async () => {
     loadBinance.mockClear();

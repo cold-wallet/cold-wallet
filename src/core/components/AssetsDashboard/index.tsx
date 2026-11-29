@@ -29,6 +29,7 @@ import { normalizeAmount } from "../../utils/amount";
 import {
     assetSlices,
     chartData,
+    barSegments,
     classNet,
     classSlices,
     heldClasses,
@@ -94,6 +95,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // class, its card would repeat the total: the Fiat / Crypto cards give way and the total card
     // shows what that class is made of instead of a 100% split.
     const held = heldClasses(classes, valued);
+    // per class: its holdings, how many have no price, whether one is on its way
+    const classState = (key: string) => {
+        const inClass = valued.filter((h) => h.kind === key);
+        const notCounted = inClass.filter((h) => !h.priced).length;
+        return { notCounted, nothingPriced: notCounted > 0 && notCounted === inClass.length, pending: inClass.some((h) => h.pending) };
+    };
     const single = held.length === 1 ? held[0] : null;
     const shareIn = (c: { usd: number }) => (a: { key: string; label: string; usd: number; color: string }) =>
         ({ key: a.key, label: a.label, share: c.usd ? a.usd / c.usd * 100 : 0, color: a.color });
@@ -208,7 +215,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     </div>
                     {/* The total, with the Fiat / Crypto split under it. On a wide screen it stands level with
                         the Fiat and Crypto cards (same top, same height); on a phone the three go together. */}
-                    <div className="kpi-total">
+                    {/* alone in its row where nothing stands beside it (an empty portfolio has no chart) */}
+                    <div className={'kpi-total' + (empty ? ' kpi-total--alone' : '')}>
                         <div ref={totalCard} data-max="32" className={'kpi kpi--total' + (labels.total === 'stack' ? ' kpi--stack' : '')}>
                             <div className="kpi__top">
                                 {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
@@ -219,7 +227,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             </div>
                             {single ? (<>
                                 <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>
-                                    {slices.filter((a) => a.kind === single.key).map((a) => <span key={a.key} title={a.label} style={{ flex: a.usd, background: a.color }} />)}
+                                    {barSegments(slices.filter((a) => a.kind === single.key)).map((a) => <span key={a.key} title={a.label} style={{ flex: a.usd, background: a.color }} />)}
                                 </div>
                                 {single.usd > 0
                                     ? <KpiLegend items={slices.filter((a) => a.kind === single.key).map(shareIn(single))} />
@@ -232,7 +240,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right */}
                                     {chartTotal > 0 && classes.map((c, i) => {
                                         const dot = <i className="dot" style={{ background: c.color }} />;
-                                        return <span key={c.key} className="kpi__item">{i === 0 && dot}{c.label} <b>{shareText(c.pct)}</b>{i > 0 && dot}</span>;
+                                        // a class whose prices are all still to come has no share yet, not 0%
+                                        const st = classState(c.key);
+                                        const share = st.nothingPriced ? (st.pending ? <PendingValue /> : '—') : shareText(c.pct);
+                                        return <span key={c.key} className="kpi__item">{i === 0 && dot}<span className="kpi__name">{c.label}</span> <b>{share}</b>{i > 0 && dot}</span>;
                                     })}
                                 </div>
                             </>)}
@@ -342,10 +353,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {
-                        const inClass = valued.filter((h) => h.kind === c.key);
-                        const classNotCounted = inClass.filter((h) => !h.priced).length;
-                        const classNothingPriced = classNotCounted > 0 && classNotCounted === inClass.length;
-                        const classPending = inClass.some((h) => h.pending);
+                        const { notCounted: classNotCounted, nothingPriced: classNothingPriced, pending: classPending } = classState(c.key);
                         const parts = slices.filter((a) => a.kind === c.key);
                         // its share of the portfolio is on the total card; here, what the card is made of
                         const legend = parts.map(shareIn(c));
@@ -353,8 +361,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         const net = classNet(valued, c.key);
                         return (
                         <div ref={c.key === 'fiat' ? fiatCard : cryptoCard} data-max="26" key={c.key}
-                             className={'statcard kpi' + (labels.cards === 'stack' ? ' kpi--stack' : '')}
-                             title={classNotCounted > 0 && !classNothingPriced ? `${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}` : undefined}>
+                             className={'statcard kpi' + (labels.cards === 'stack' ? ' kpi--stack' : '')}>
                             <div className="kpi__top">
                                 {classNothingPriced
                                     ? <div className="kpi__val num">{classPending ? <PendingValue /> : '—'}</div>
@@ -362,13 +369,15 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <span className="kpi__lbl" data-full={c.label}>{c.label}</span>
                             </div>
                             <div className={'kpi__bar' + (parts.length ? '' : ' kpi__bar--empty')}>
-                                {parts.map((a) => (
+                                {barSegments(parts).map((a) => (
                                     <span key={a.key} title={a.label} style={{ flex: a.usd, background: a.color }} />
                                 ))}
                             </div>
                             {classNothingPriced || !parts.length
                                 ? <div className="kpi__leg">{classNothingPriced ? (classPending ? 'price loading' : 'no price') : '\u00A0'}</div>
-                                : <KpiLegend items={legend} />}
+                                // holdings of this class left out of its sum (no price yet) say so at the end
+                                : <KpiLegend items={legend} note={classNotCounted > 0 ? `${classNotCounted} not counted` : undefined}
+                                             noteTitle={`${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}`} />}
                         </div>
                         );
                     })}

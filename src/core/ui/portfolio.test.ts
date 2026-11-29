@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { classNet, classSlices, heldClasses, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
+import { barSegments, classNet, classSlices, heldClasses, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -77,5 +77,22 @@ describe('the classes a portfolio holds', () => {
     const v = [h('fiat', 500), h('fiat', -200), h('crypto', 100)];
     expect(classNet(v, 'fiat')).toBe(300);
     expect(classNet(v, 'fiat') + classNet(v, 'crypto')).toBe(totalUsd(v));
+  });
+});
+
+describe("a card's bar", () => {
+  const part = (key: string, usd: number) => ({ key, label: key, usd, color: '#' + key });
+
+  it('draws every currency while there are few', () => {
+    expect(barSegments([part('A', 5), part('B', 10)]).map((p) => p.key)).toEqual(['B', 'A']);
+  });
+
+  it('keeps the biggest and joins the rest into one "other" segment', () => {
+    const many = Array.from({ length: 35 }, (_, i) => part('T' + i, 35 - i));
+    const bar = barSegments(many);
+    expect(bar).toHaveLength(7);
+    expect(bar.slice(0, 6).map((p) => p.key)).toEqual(['T0', 'T1', 'T2', 'T3', 'T4', 'T5']);
+    expect(bar[6].key).toBe('__other');
+    expect(bar[6].usd).toBe(many.slice(6).reduce((s, p) => s + p.usd, 0));
   });
 });

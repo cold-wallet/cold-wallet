@@ -1,6 +1,6 @@
 import React from 'react';
 import { render } from '@testing-library/react';
-import { chooseLabels, type Parts } from './useKpiLabels';
+import { chooseLabels, standTogether, type Parts } from './useKpiLabels';
 import KpiLegend from './KpiLegend';
 import { shareText } from '../../ui/format';
 
@@ -34,7 +34,23 @@ describe('chooseLabels', () => {
   });
 });
 
+describe('standTogether', () => {
+  it('a row: the same top; a column: the same left and width; a phone upright: neither', () => {
+    expect(standTogether([{ top: 74, left: 22, width: 416 }, { top: 74, left: 494, width: 440 }, { top: 74, left: 950, width: 440 }])).toBe(true);
+    expect(standTogether([{ top: 108, left: 16, width: 255 }, { top: 260, left: 16, width: 255 }, { top: 412, left: 16, width: 255 }])).toBe(true);
+    expect(standTogether([{ top: 108, left: 16, width: 343 }, { top: 240, left: 16, width: 164 }, { top: 240, left: 195, width: 164 }])).toBe(false);
+    expect(standTogether([{ top: 74, left: 22, width: 416 }])).toBe(false);
+  });
+});
+
 describe('the Fiat / Crypto legend', () => {
+  it('keeps a note at its end', () => {
+    const { container } = render(<KpiLegend items={[{ key: 'USD', label: 'USD', share: 100, color: '#111' }]} note="2 not counted" noteTitle="2 holdings not counted: price loading" />);
+    const note = container.querySelector('.kpi__leg > .kpi__note') as HTMLElement;
+    expect(note.textContent).toBe('2 not counted');
+    expect(note.getAttribute('title')).toBe('2 holdings not counted: price loading');
+  });
+
   it('writes a sliver as <1%', () => {
     expect(shareText(0.4)).toBe('<1%');
     expect(shareText(0)).toBe('0%');
