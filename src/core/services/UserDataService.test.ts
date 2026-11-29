@@ -18,14 +18,25 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 function memoryStorage(initial: UserDataHolder) {
   let last = initial;
   let set: (h: UserDataHolder) => void = () => {};
+  // whether the browser still has it stored: `clearSiteData()` takes it away; a save (not of a demo
+  // holder, which is never stored) puts it back
+  let present = !initial.demo;
+  let writes = 0;
   function useHolder() {
     const [value, setValue] = useState(initial);
     last = value;
     set = setValue;
-    return [value, setValue] as ReturnType<UserDataStorageFactory['createStorage']>;
+    const store = (h: UserDataHolder | ((p: UserDataHolder) => UserDataHolder)) => {
+      setValue(h);
+      if (typeof h !== 'function' && !h.demo) { present = true; writes++; }
+    };
+    return [value, store] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
-  const factory: UserDataStorageFactory = { createStorage: useHolder };
-  return { factory, stored: () => last, saveElsewhere: (h: UserDataHolder) => act(() => set(h)) };
+  const factory: UserDataStorageFactory = { createStorage: useHolder, isStored: () => present };
+  return {
+    factory, stored: () => last, saveElsewhere: (h: UserDataHolder) => act(() => set(h)),
+    clearSiteData: () => { present = false; }, isPresent: () => present, writes: () => writes,
+  };
 }
 
 function run(holder: UserDataHolder) {
@@ -424,28 +435,59 @@ describe('UserDataService with a pass-phrase', () => {
     expect(ok).toBe(true);
   });
 
-  it('notices while open that the PIN no longer works here, and puts it right with the pass-phrase', async () => {
-    const { svc, stored } = await withPhrase();
-    await settle();
-    expect(svc().pinBrokenHere).toBe(false);
-    setDeviceKeyStoreForTests(memoryDeviceKeyStore()); // this browser's key for it is gone
-    // the tab is shown again (jsdom says a page is never visible otherwise)
+
+  const showTab = () => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     try {
       act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     } finally {
       delete (document as unknown as { visibilityState?: string }).visibilityState;
     }
-    await waitFor(() => expect(svc().pinBrokenHere).toBe(true));
-    expect(svc().loggedIn).toBe(true);
+  };
+
+  it('locks at once when this browser\'s key for the open wallet disappears; only the pass-phrase opens it then', async () => {
+    const { svc, stored } = await withPhrase();
+    await settle();
+    const before = stored();
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore()); // cleared on purpose by whoever has the open tab
+    showTab();
+    await waitFor(() => expect(svc().loggedIn).toBe(false));
+    expect(svc().lockReason).toBe('device');
+    expect(stored()).toBe(before); // nothing new written
+    await waitFor(() => expect(svc().unlockOptions).toMatchObject({ methods: ['passphrase'], deviceKeyMissing: true }));
+    await act(async () => { await expect(svc().unlock('2580')).rejects.toBeInstanceOf(DeviceKeyMissingError); });
+  });
+
+  it('locks when checking the PIN finds this browser\'s key gone', async () => {
+    const { svc } = await withPhrase();
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore());
     await act(async () => { await expect(svc().verifyPin('2580')).rejects.toBeInstanceOf(DeviceKeyMissingError); });
-    let check: PinCheck | null = null;
-    await act(async () => { check = await svc().verifyPassPhrase('not the words'); });
-    expect(check).toBeNull();
-    await act(async () => { check = await svc().verifyPassPhrase(PHRASE); });
-    await act(async () => { await svc().setUserDataPin('3131', check); });
-    await waitFor(() => expect(svc().pinBrokenHere).toBe(false));
-    expect((await v3Data(stored(), 'pin', '3131')).id).toBe('u1');
+    expect(svc().loggedIn).toBe(false);
+    expect(svc().lockReason).toBe('device');
+  });
+
+  it('forgets an open wallet whose stored copy was cleared, and never writes it back', async () => {
+    const ctx = run(await sealed('2580'));
+    await act(async () => { await ctx.svc().unlock('2580'); });
+    const writesBefore = ctx.writes();
+    ctx.clearSiteData();
+    // a save that comes after the clearing (a balance refresh, an edit)
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 99 }));
+    await settle();
+    expect(ctx.isPresent()).toBe(false);
+    expect(ctx.writes()).toBe(writesBefore);
+    expect(ctx.svc().loggedIn).toBe(false);
+    expect(ctx.svc().shouldEnterPinCode).toBe(false); // nothing to unlock: the start screen
+    expect(ctx.stored().demo).toBe(true);
+  });
+
+  it('notices the cleared copy when the tab is shown or focused again', async () => {
+    const { svc, clearSiteData, isPresent } = await withPhrase();
+    clearSiteData();
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(svc().loggedIn).toBe(false));
+    expect(isPresent()).toBe(false);
+    expect((deviceKeyStore() as ReturnType<typeof memoryDeviceKeyStore>).keys.size).toBe(0);
   });
 });
 

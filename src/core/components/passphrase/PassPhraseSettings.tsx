@@ -5,11 +5,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Props from '../Props';
 import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
-import RepairPin from './RepairPin';
 import { PIN_MIN } from '../pin/PinPad';
 import { NewerFormatError } from '../../services/PinVault';
 import type { PinCheck } from '../../services/UserDataService';
-import { DeviceKeyMissingError, type PassPhraseKind } from '../../services/KeyVault';
+import type { PassPhraseKind } from '../../services/KeyVault';
 import {
   checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, hasForeignLetters, MAX_LENGTH, MAX_OWN_WORDS, MIN_OWN_LENGTH, normalizePassPhrase, randomIndex,
   type OwnPassPhraseCheck,
@@ -53,16 +52,16 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   const [pin, setPin] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [pinWrong, setPinWrong] = useState(false);
-  const [pinFailed, setPinFailed] = useState<'browser' | 'newer' | 'device' | null>(null);
+  const [pinFailed, setPinFailed] = useState<'browser' | 'newer' | null>(null);
   async function checkPin() {
     if (pinBusy || !pin || pin.length < PIN_MIN) return;
     setPinBusy(true);
-    let error: 'browser' | 'newer' | 'device' | null = null;
+    let error: 'browser' | 'newer' | null = null;
     try {
       check.current = await props.verifyPin(pin);
     } catch (e) {
       check.current = null;
-      error = e instanceof NewerFormatError ? 'newer' : e instanceof DeviceKeyMissingError ? 'device' : 'browser';
+      error = e instanceof NewerFormatError ? 'newer' : 'browser'; // the PIN unusable here: the wallet has locked
     }
     if (!mounted.current) return;
     setPinBusy(false);
@@ -163,14 +162,6 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         </div>
       </PassPhraseDialog>
     );
-  }
-
-  // The PIN no longer opens the wallet in this browser: put it right with the pass-phrase first, then
-  // go on to the new pass-phrase (the old one, just typed, stands in for the PIN).
-  if (step === 'pin' && pinFailed === 'device') {
-    return <RepairPin props={props} title={title}
-                      onBack={() => { setPinFailed(null); setStep('about'); }}
-                      onDone={(proof) => { check.current = proof; setPinFailed(null); showWords(); }} />;
   }
 
   if (step === 'pin') {

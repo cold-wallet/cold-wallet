@@ -1,0 +1,102 @@
+// Saved keys and tokens of an integration are hidden; showing them asks for the PIN once while that
+// integration is open, and again for another integration.
+import React from 'react';
+import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type Props from '../Props';
+import SettingsDialog from './SettingsDialog';
+
+function typePin(pin: string) {
+  pin.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));
+  fireEvent.keyDown(window, { key: 'Enter' });
+}
+
+function settingsFor(name: string, over: Record<string, unknown> = {}) {
+  const base: Record<string, unknown> = {
+    integrationWindowNameSelected: name,
+    importOrExportSettingRequested: null,
+    pinCodeSettingsRequested: false,
+    passPhraseSettingsRequested: false,
+    userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.x', demo: false },
+    userData: { id: 'u', assets: [], settings: {
+      binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'BINANCE-KEY', binanceIntegrationApiSecret: 'BINANCE-SECRET',
+      okxIntegrationEnabled: true, okxIntegrationApiKey: 'OKX-KEY', okxIntegrationApiSecret: 'OKX-SECRET', okxIntegrationPassPhrase: 'OKX-PASS',
+    } },
+    binanceSettingsEnabled: true,
+    okxSettingsEnabled: true,
+    enabledCcxtIntegrations: new Set(),
+    verifyPin: vi.fn(async (pin: string) => (pin === '2580' ? { pinKey: null, proof: null } : null)),
+    ...over,
+  };
+  // anything else Settings reads: setters and loaders do nothing, flags are off
+  const props = new Proxy(base, {
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+  }) as unknown as Props;
+  const view = render(<SettingsDialog props={props} />);
+  return { props, view };
+}
+const field = (label: string) => screen.getByPlaceholderText(label) as HTMLInputElement;
+const show = (label: string) => fireEvent.click(screen.getByRole('button', { name: `Show ${label}` }));
+
+describe('showing saved keys', () => {
+  it('keeps API keys and secrets hidden by default', () => {
+    settingsFor('binance');
+    expect(field('binance API key').type).toBe('password');
+    expect(field('binance API secret').type).toBe('password');
+  });
+
+  it('asks for the PIN once, then shows the other keys of the same integration without asking', async () => {
+    const { props } = settingsFor('okx');
+    show('OKX API secret');
+    await screen.findByRole('dialog', { name: 'Show saved keys' });
+    expect(field('OKX API secret').type).toBe('password');
+    typePin('1111');
+    await waitFor(() => expect(screen.getAllByRole('status').map((s) => s.textContent).join(' ')).toMatch(/Wrong PIN/));
+    expect(field('OKX API secret').type).toBe('password');
+    typePin('2580');
+    await waitFor(() => expect(field('OKX API secret').type).toBe('text'));
+    expect(screen.queryByRole('dialog', { name: 'Show saved keys' })).toBeNull();
+    show('OKX API key');
+    show('OKX API pass-phrase');
+    expect(field('OKX API key').type).toBe('text');
+    expect(field('OKX API pass-phrase').type).toBe('text');
+    expect(props.verifyPin).toHaveBeenCalledTimes(2);
+    // hiding again needs nothing
+    fireEvent.click(screen.getByRole('button', { name: 'Hide OKX API key' }));
+    expect(field('OKX API key').type).toBe('password');
+  });
+
+  it('asks again for another integration', async () => {
+    const { view } = settingsFor('okx');
+    show('OKX API key');
+    typePin('2580');
+    await waitFor(() => expect(field('OKX API key').type).toBe('text'));
+    view.unmount();
+    settingsFor('binance');
+    show('binance API key');
+    await screen.findByRole('dialog', { name: 'Show saved keys' });
+    expect(field('binance API key').type).toBe('password');
+  });
+
+  it('cancelling leaves the keys hidden', async () => {
+    settingsFor('binance');
+    show('binance API secret');
+    const dialog = await screen.findByRole('dialog', { name: 'Show saved keys' });
+    fireEvent.click(within(dialog).getByText('Back'));
+    expect(screen.queryByRole('dialog', { name: 'Show saved keys' })).toBeNull();
+    expect(field('binance API secret').type).toBe('password');
+  });
+
+  it('never calls a browser failure a wrong PIN', async () => {
+    settingsFor('binance', { verifyPin: vi.fn(async () => { throw new Error('out of memory'); }) });
+    show('binance API secret');
+    typePin('2580');
+    await waitFor(() => expect(screen.getAllByRole('status').map((s) => s.textContent).join(' ')).toMatch(/couldn't check the PIN/));
+    expect(field('binance API secret').type).toBe('password');
+  });
+
+  it('a wallet without a PIN (the demo) shows them without asking', () => {
+    settingsFor('binance', { userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true } });
+    show('binance API secret');
+    expect(field('binance API secret').type).toBe('text');
+  });
+});

@@ -9,10 +9,15 @@ import {
     type PinKey,
 } from "./PinVault";
 import {
-    createV3, isV3, openV3, openV3WithKeys, pinStatusHere, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin,
+    createV3, DeviceKeyMissingError, isV3, openV3, openV3WithKeys, pinStatusHere, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin,
     WrongPassPhraseError, type PassPhraseKind, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
 } from "./KeyVault";
 import {deviceKeyStore} from "./DeviceKeyStore";
+
+/** where the wallet is stored */
+const HOLDER_KEY = "userDataHolder";
+/** how often an open wallet checks that what it is stored with is still there */
+export const STILL_HERE_CHECK_MS = 10_000;
 
 export const DEFAULT_PIN_CODE = "0123456789"
 const unauthorizedId = "unauthorized";
@@ -146,14 +151,14 @@ async function openForSession(encrypted: string, session: Session): Promise<User
 }
 
 /** Why the wallet was locked while open: no activity, the user locked it, it changed in another tab,
- *  or an older copy of the app in another tab saved it. */
-export type LockReason = 'idle' | 'manual' | 'elsewhere' | 'outdated';
+ *  an older copy of the app in another tab saved it, or this browser's key for it disappeared. */
+export type LockReason = 'idle' | 'manual' | 'elsewhere' | 'outdated' | 'device';
 
 export default function UserDataService({storageFactory}: { storageFactory: UserDataStorageFactory }) {
 
     const [userDataHolder, setStoredHolder]
         = storageFactory.createStorage(
-        "userDataHolder", () => initUserDataHolder(new UserData(), true)
+        HOLDER_KEY, () => initUserDataHolder(new UserData(), true)
     );
     // The holder this tab last wrote or adopted. A different one in storage was written by another tab.
     const ownHolder = useRef(userDataHolder);
@@ -268,26 +273,45 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     const unlockOptions = shouldEnterPinCode && checkedUnlockOptions?.holder === userDataHolder
         ? checkedUnlockOptions.options : storedUnlockOptions;
 
-    // While a wallet with a pass-phrase is open: whether its PIN still opens it in this browser. It
-    // doesn't once the device key is gone (site data partly cleared); the owner can put that right
-    // with the pass-phrase while the wallet is open, and is told so. Checked when it opens, when the
-    // tab is shown again, and on request (Settings).
-    const [pinBrokenHere, setPinBrokenHere] = useState(false);
-    const recheckPin = useCallback(async () => {
+    // While the wallet is open, what it is stored with must stay in place. Either can vanish behind the
+    // app's back: the browser's data for the site cleared by its owner or by the browser, or on purpose
+    // by someone who found the wallet open. Nothing is offered to put it right while open:
+    //  - this browser's key for it is gone: the wallet locks at once; only the pass-phrase opens it;
+    //  - the stored wallet is gone: it is forgotten here too, keys and data leave memory, and nothing
+    //    is written back (removing it may be just what clearing the data was for).
+    // Checked before every save, when the tab is shown or focused again, and every few seconds.
+    const storedStillThere = () => storageFactory.isStored?.(HOLDER_KEY) !== false;
+    const forgetCleared = useCallback(() => {
+        generation.current++; // saves still queued are dropped
+        closeSession(null);
+        writeHolder(initUserDataHolder(new UserData(), true)); // the start screen; such a holder is never stored
+        void deviceKeyStore().keepOnly(null);
+    }, [closeSession, writeHolder]);
+    const checkStillHere = useCallback(async () => {
         const current = sessionRef.current;
+        if (!current) return;
+        if (!storedStillThere()) { forgetCleared(); return; }
         const stored = ownHolder.current.encryptedData;
-        if (!current?.vault || !isV3(stored)) { setPinBrokenHere(false); return; }
+        if (!current.vault || !isV3(stored)) return;
         const status = await pinStatusHere(stored);
-        if (sessionRef.current?.vault === current.vault) setPinBrokenHere(status === 'missing');
-    }, []);
-    const openVault = session?.vault;
+        if (status === 'missing' && sessionRef.current?.vault === current.vault) closeSession('device');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [forgetCleared, closeSession]);
+    const isOpen = !!session;
     useEffect(() => {
-        if (!openVault) { setPinBrokenHere(false); return; }
-        void recheckPin();
-        const onVisible = () => { if (document.visibilityState === 'visible') void recheckPin(); };
-        document.addEventListener('visibilitychange', onVisible);
-        return () => document.removeEventListener('visibilitychange', onVisible);
-    }, [openVault, recheckPin]);
+        if (!isOpen) return;
+        void checkStillHere();
+        const onShown = () => { if (document.visibilityState === 'visible') void checkStillHere(); };
+        const onFocus = () => { void checkStillHere(); };
+        document.addEventListener('visibilitychange', onShown);
+        window.addEventListener('focus', onFocus);
+        const timer = window.setInterval(() => { void checkStillHere(); }, STILL_HERE_CHECK_MS);
+        return () => {
+            document.removeEventListener('visibilitychange', onShown);
+            window.removeEventListener('focus', onFocus);
+            window.clearInterval(timer);
+        };
+    }, [isOpen, checkStillHere]);
 
     /** The open (or locked) wallet's pass-phrase: null when it has none. */
     const passPhraseInfo: V3Info | null = useMemo(
@@ -364,6 +388,8 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             return {pinKey, proof: null};
         } catch (e) {
             if (e instanceof WrongPinError) return null;
+            // this browser's key for the wallet is gone (see checkStillHere): it locks at once
+            if (e instanceof DeviceKeyMissingError && sessionRef.current) closeSession('device');
             throw e;
         }
     };
@@ -381,10 +407,6 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (e instanceof WrongPassPhraseError) return null;
             throw e;
         }
-    };
-    const verifyPassPhrase = async (phrase: string): Promise<PinCheck | null> => {
-        const checked = await checkPassPhrase(phrase);
-        return checked ? {pinKey: null, proof: checked.proof} : null;
     };
 
     /** After `checkPassPhrase`: lock the wallet with a new PIN for this device and open it. False when
@@ -422,6 +444,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (!current) return; // locked, even if this callback was made while it was open
             openSession({...current, data: next});
             enqueue(async (stillCurrent) => {
+                if (!storedStillThere()) { forgetCleared(); return false; } // never written back
                 const sealed = await sealForSession(next, current, ownHolder.current.encryptedData);
                 if (!stillCurrent()) return false;
                 writeHolder(sealed);
@@ -445,19 +468,20 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             const pinKey = await newPinKey(pin);
             const saved = await enqueue(async (stillCurrent) => {
                 if (epoch.current !== since || !sessionRef.current?.vault) return false;
+                if (!storedStillThere()) { forgetCleared(); return false; }
                 const {sealed} = await withNewPin(ownHolder.current.encryptedData, proof, pinKey);
                 if (!stillCurrent() || epoch.current !== since) return false;
                 writeHolder(new UserDataHolder(true, sealed, false));
                 return true;
             });
             if (!saved) throw new Error('the new PIN was not saved');
-            void recheckPin();
             return;
         }
         const dataNow = userData;
         const pinKey = await newPinKey(pin);
         const saved = await enqueue(async (stillCurrent) => {
             if (epoch.current !== since) return false; // locked meanwhile: it stays locked, PIN unchanged
+            if (!storedStillThere()) { forgetCleared(); return false; }
             // the latest data, including changes saved while the key was being derived
             const data = sessionRef.current?.data ?? dataNow;
             const holder = await sealUserDataHolder(data, pinKey);
@@ -482,6 +506,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (!proof) throw new Error('the current PIN is needed');
             const saved = await enqueue(async (stillCurrent) => {
                 if (epoch.current !== since || !sessionRef.current?.vault) return false;
+                if (!storedStillThere()) { forgetCleared(); return false; }
                 const sealed = await withNewPassPhrase(ownHolder.current.encryptedData, proof, phrase, deviceKeyStore(), kind);
                 if (!stillCurrent() || epoch.current !== since) return false;
                 writeHolder(new UserDataHolder(true, sealed, false));
@@ -497,6 +522,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         const saved = await enqueue(async (stillCurrent) => {
             const current = sessionRef.current;
             if (epoch.current !== since || !current || current.vault) return false;
+            if (!storedStillThere()) { forgetCleared(); return false; }
             const {sealed, keys} = await createV3(withoutStoredPin(current.data), phrase, pinKey, deviceKeyStore(), kind);
             if (!stillCurrent() || epoch.current !== since) return false;
             writeHolder(new UserDataHolder(true, sealed, false));
@@ -576,8 +602,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         lockReason,
         unlock, verifyPin, lock,
         unlockOptions, checkPassPhrase, unlockWithPassPhrase,
-        passPhraseInfo, setPassPhrase, verifyPassPhrase,
-        pinBrokenHere, recheckPin,
+        passPhraseInfo, setPassPhrase,
         createWallet, importWallet, startDemo,
     }
 };

@@ -6,7 +6,6 @@ import NotLoggedIn from '../unauthorized/NotLoggedIn';
 import ChangePin from './ChangePin';
 import type Props from '../Props';
 import { NewerFormatError } from '../../services/PinVault';
-import { DeviceKeyMissingError } from '../../services/KeyVault';
 
 function typePin(pin: string) {
   for (const d of pin) fireEvent.click(screen.getByRole('button', { name: d }));
@@ -411,32 +410,6 @@ describe('Settings: change PIN', () => {
     expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof: null });
     await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
     expect(props.setPinChanged).toHaveBeenCalledWith(true); // Settings mentions older backups
-  });
-
-  it('puts the PIN right with the pass-phrase when this browser lost the key the PIN needs', async () => {
-    const proofCheck = { pinKey: null, proof: { method: 'passphrase' } };
-    const props = {
-      userData: { id: 'u', assets: [], settings: {} },
-      userDataHolder: { pinCodeEncrypted: true },
-      verifyPin: vi.fn(async () => { throw new DeviceKeyMissingError(); }),
-      verifyPassPhrase: vi.fn(async (p: string) => (p === 'right words' ? proofCheck : null)),
-      setWalletPin: vi.fn(async () => undefined),
-      setPinCodeSettingsRequested: vi.fn(),
-      setPinChanged: vi.fn(),
-      passPhraseInfo: { id: 'x', phraseSetAt: 1, phraseKind: 'own', pin: 'pin-device' },
-    } as unknown as Props;
-    render(<ChangePin props={props} />);
-    typePin('2580');
-    await screen.findByText(/no longer has the key that lets your PIN open this wallet/);
-    expect(screen.queryByText(/short on memory/)).toBeNull();
-    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'right words' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    await screen.findByText('Step 2 of 3');
-    typePin('4444');
-    typePin('4444');
-    await waitFor(() => expect(props.setWalletPin).toHaveBeenCalledWith('4444', proofCheck));
-    await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
-    expect(props.setPinChanged).not.toHaveBeenCalled(); // backups are unaffected
   });
 
   it('goes back to Settings without saving', async () => {

@@ -4,8 +4,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Props from '../Props';
 import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from './PinDialog';
-import RepairPin from '../passphrase/RepairPin';
-import { DeviceKeyMissingError } from '../../services/KeyVault';
 import { NewerFormatError } from '../../services/PinVault';
 import PinSetup from './PinSetup';
 import type { PinCheck } from '../../services/UserDataService';
@@ -19,7 +17,7 @@ export default function ChangePin({ props }: { props: Props }) {
   const [entry, setEntry] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [failed, setFailed] = useState<'browser' | 'newer' | 'device' | null>(null);
+  const [failed, setFailed] = useState<'browser' | 'newer' | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const back = () => props.setPinCodeSettingsRequested(false);
@@ -28,12 +26,12 @@ export default function ChangePin({ props }: { props: Props }) {
   async function checkCurrent() {
     if (checking || !entry || entry.length < PIN_MIN) return;
     setChecking(true);
-    let ok = false, error: 'browser' | 'newer' | 'device' | null = null;
+    let ok = false, error: 'browser' | 'newer' | null = null;
     try {
       check.current = await props.verifyPin(entry);
       ok = !!check.current;
     } catch (e) {
-      error = e instanceof NewerFormatError ? 'newer' : e instanceof DeviceKeyMissingError ? 'device' : 'browser';
+      error = e instanceof NewerFormatError ? 'newer' : 'browser'; // the PIN unusable here: the wallet has locked
     }
     if (!mounted.current) return;
     setChecking(false);
@@ -48,12 +46,6 @@ export default function ChangePin({ props }: { props: Props }) {
     // Settings then says what this means for older backups (a pass-phrase opens those: they stay as they are)
     if (hasPin && !props.passPhraseInfo) props.setPinChanged(true);
     props.setPinCodeSettingsRequested(false);
-  }
-
-  // The PIN no longer opens the wallet in this browser: the pass-phrase stands in for it, and the PIN
-  // chosen after it is the new PIN.
-  if (failed === 'device') {
-    return <RepairPin props={props} title={title} onBack={back} onDone={back} />;
   }
 
   if (!verified) {

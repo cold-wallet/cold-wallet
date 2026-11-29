@@ -1232,12 +1232,6 @@ body:has(.scrim) { overflow: hidden; }
 .phrase-meter span.on { background: var(--danger); }
 .phrase-meter[data-ok] span.on { background: var(--accent); }
 .export-phrase { margin: -6px 0 16px; }
-/* The PIN no longer opens the open wallet in this browser (Settings → Security, and the dashboard). */
-.pin-broken {
-  border-color: color-mix(in oklab, var(--danger) 40%, transparent);
-  background: color-mix(in oklab, var(--danger) 8%, transparent);
-}
-.main > .pin-broken { margin: 0 0 14px; }
 /* The words to write down: blurred under a cover until tapped. */
 .phrase-reveal { position: relative; }
 .phrase-reveal:not(.is-revealed) .phrase-words { filter: blur(5px); user-select: none; }
