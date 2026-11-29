@@ -33,6 +33,13 @@ const PARTNERS = [
   { key: 'metamask', name: 'MetaMask', mark: 'M', tint: '#e2761b' },
 ];
 
+/** where each partner explains how to get the key or token its fields ask for */
+const KEY_HELP: Record<string, { href: string; text: string }> = {
+  monobank: { href: 'https://api.monobank.ua/', text: 'How to get a monobank token' },
+  binance: { href: 'https://www.binance.com/en/support/faq/how-to-create-api-keys-on-binance-360002502072', text: 'How to create Binance API keys' },
+  okx: { href: 'https://www.okx.com/help/api-faq', text: 'How to create OKX API keys' },
+};
+
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
 
@@ -541,6 +548,12 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 </div>
               </div>
             ))}
+            {KEY_HELP[name] && (
+              <a className="cfg-help" href={KEY_HELP[name].href} target="_blank" rel="noreferrer">
+                {KEY_HELP[name].text}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+              </a>
+            )}
             {(props.binanceUserDataLoading || props.okxUserDataLoading || props.monobankUserDataLoading || props.loadingUserDataFromResource === name) && <progress style={{ width: '100%' }} />}
             {invalid && (
               <div className="import-err" style={{ marginTop: 10 }}>
