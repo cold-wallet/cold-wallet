@@ -90,40 +90,45 @@ export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = 
   // when the finger lifts, unless it moved or the browser took the touch for a scroll.
   // The click that follows a handled touch is skipped; a click with no touch before it (Enter or
   // Space on a focused key, a screen reader's or switch control's click) counts.
-  const touch = useRef<{ id: string; pointer: number; x: number; y: number; deferred: boolean; moved: boolean } | null>(null);
-  // the key a touch just handled, and when: the click a browser sends after it (on a phone often as
-  // a separate event, later) is recognised by these and skipped
-  const handled = useRef<{ id: string; at: number } | null>(null);
+  // Every finger on the keypad has its own record (two thumbs often overlap: the last digit is still
+  // held while ✓ goes down), and so has every key a touch just handled, with when: the click a
+  // browser sends after a touch (on a phone often as a separate event, later) is recognised by
+  // these and skipped.
+  const touches = useRef(new Map<number, { id: string; x: number; y: number; deferred: boolean; moved: boolean }>());
+  const handled = useRef(new Map<string, number>());
   const keyProps = (id: string) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       if (e.button !== 0 || e.currentTarget.disabled) return;
-      handled.current = { id, at: performance.now() };
+      handled.current.set(id, performance.now());
       const deferred = id === OK || canScrollAround(e.currentTarget);
-      touch.current = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, deferred, moved: false };
+      touches.current.set(e.pointerId, { id, x: e.clientX, y: e.clientY, deferred, moved: false });
       if (deferred) light(id, 600); else { run(id); light(id); }
     },
     onPointerMove: (e: React.PointerEvent) => {
-      const t = touch.current;
-      if (!t || t.pointer !== e.pointerId || t.moved) return;
+      const t = touches.current.get(e.pointerId);
+      if (!t || t.moved) return;
       if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP_PX) { t.moved = true; if (t.deferred) light(null); }
     },
     onPointerUp: (e: React.PointerEvent) => {
-      const t = touch.current;
-      touch.current = null;
-      if (handled.current) handled.current.at = performance.now();
-      if (!t || t.pointer !== e.pointerId || !t.deferred) return;
+      const t = touches.current.get(e.pointerId);
+      if (!t) return;
+      touches.current.delete(e.pointerId);
+      if (handled.current.has(t.id)) handled.current.set(t.id, performance.now());
+      if (!t.deferred) return;
       if (!t.moved) { run(t.id); light(t.id); } else light(null);
     },
-    onPointerCancel: () => {
+    onPointerCancel: (e: React.PointerEvent) => {
       // the browser took the touch for a scroll: a key waiting for the finger to lift doesn't count
-      if (touch.current?.deferred) light(null);
-      touch.current = null;
-      handled.current = null;
+      const t = touches.current.get(e.pointerId);
+      touches.current.delete(e.pointerId);
+      if (!t) return;
+      if (t.deferred) light(null);
+      handled.current.delete(t.id);
     },
     onClick: () => {
-      const h = handled.current;
-      handled.current = null;
-      if (h && h.id === id && performance.now() - h.at < CLICK_AFTER_TOUCH_MS) return;
+      const at = handled.current.get(id);
+      handled.current.delete(id);
+      if (at !== undefined && performance.now() - at < CLICK_AFTER_TOUCH_MS) return;
       run(id);
     },
   });

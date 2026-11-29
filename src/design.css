@@ -116,7 +116,8 @@ body {
   .app:not(.m-classic) .row__end { max-width: 50vw; }
   .app:not(.m-classic) .row__actions,
   .app:not(.m-classic) .row:hover .row__actions,
-  .app:not(.m-classic) .row:focus-within .row__actions { display: none; }
+  .app:not(.m-classic) .row:focus-visible .row__actions,
+  .app:not(.m-classic) .row:has(:focus-visible) .row__actions { display: none; }
   .app:not(.m-classic) .row--busy:not(.is-active) .row__actions { display: flex; }
   .app:not(.m-classic) .row--busy .row__actions .lock,
   .app:not(.m-classic) .row--busy .row__actions [aria-hidden="true"] { display: none; }
@@ -124,10 +125,11 @@ body {
 }
 
 /* A phone on its side: the screen is short, so what is sized by width is held to the height too.
-   The chart fits the screen whole, the sticky search bar is slimmer. */
+   The chart fits the screen whole, the sticky search bar is slimmer. (svh: the height with the
+   browser's bars showing, so the chart doesn't change size as they hide and show on scrolling.) */
 @media (max-width: 980px) and (max-height: 520px) and (orientation: landscape) {
-  .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 140px)); max-width: min(360px, calc(100dvh - 140px)); }
-  .app:not(.m-classic) .treemap { min-height: min(312px, calc(100vh - 140px)); min-height: min(312px, calc(100dvh - 140px)); }
+  .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 140px)); max-width: min(360px, calc(100svh - 140px)); }
+  .app:not(.m-classic) .treemap { min-height: min(312px, calc(100vh - 140px)); min-height: min(312px, calc(100svh - 140px)); }
   .app:not(.m-classic) .searchrow { padding-block: 8px; }
 }
 
@@ -339,8 +341,9 @@ body {
 /* display:none (not opacity) so a hidden cluster reserves no space — flex gap skips it. */
 .row__actions { display: none; order: -1; gap: 6px; }
 .row:hover .row__actions { display: flex; }
-/* from the keyboard: a focused row shows its buttons, as hovering does, so Tab reaches them */
-.row:focus-within .row__actions { display: flex; }
+/* from the keyboard: a focused row shows its buttons, as hovering does, so Tab reaches them (only
+   for keyboard focus: a row clicked with the mouse doesn't keep them out after the mouse leaves) */
+.row:focus-visible .row__actions, .row:has(:focus-visible) .row__actions { display: flex; }
 .row:focus-visible { outline: 2px solid var(--accent-dim); outline-offset: -2px; }
 /* a holding being refreshed (or failing) keeps its buttons visible */
 .row--busy .row__actions { display: flex; }
@@ -444,9 +447,14 @@ body {
 .donut.has-hover .arc { opacity: 0.32; }
 .donut.has-hover .arc.hot { opacity: 1; }
 .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
-.donut__c-label { font-size: 11px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
-.donut__c-val { font-size: 25px; font-weight: 600; margin-top: 3px; }
-.donut__c-sub { font-size: 12px; margin-top: 4px; color: var(--ink-2); }
+/* The words in the hole grow and shrink with the donut (cqw: % of its width), so they stay inside the
+   hole on a small chart too (a phone on its side). The hole is 34% of the width; the sum also
+   shrinks with its length (--len, set by DonutChart): a mono digit is about 0.6em wide. The px
+   lines before are for browsers without container units. */
+.donut { container-type: inline-size; }
+.donut__c-label { font-size: 11px; font-size: clamp(7px, 3cqw, 11px); color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
+.donut__c-val { font-size: 25px; font-size: clamp(9px, min(6.9cqw, calc(52cqw / var(--len, 8))), 25px); font-weight: 600; margin-top: 3px; white-space: nowrap; }
+.donut__c-sub { font-size: 12px; font-size: clamp(7.5px, 3.3cqw, 12px); margin-top: 4px; color: var(--ink-2); white-space: nowrap; }
 
 .legend { display: flex; flex-direction: column; gap: 3px; }
 .legend--holdings { max-height: 420px; overflow-y: auto; padding-right: 3px; }
@@ -1054,20 +1062,20 @@ body:has(.scrim) { overflow: hidden; }
 @media (max-width: 520px) { .vault { --emblem: 108px; } }
 /* The PIN card always fits the screen's height, so it never scrolls: a swipe that starts on a key
    then has nothing to scroll and can't be mistaken for a tap. On short screens (a small phone with
-   the browser's bars showing) the keys, gaps and margins follow the visible height — dvh, without
-   the browser's bars, where the browser knows it (the vh line before it is the fallback). Keys stay
-   at least 40px tall, enough for a finger. */
+   the browser's bars showing) the keys, gaps and margins follow the screen's height — svh, the
+   height with the browser's bars showing, which stays put while they hide and show on scrolling
+   (the vh line before it is the fallback). Keys stay at least 40px tall, enough for a finger. */
 .pin-dialog__side { display: contents; }
 @media (max-height: 760px) {
   .vault__card { padding: 8px; }
-  .pin-dialog { padding: clamp(14px, 3vh, 24px); padding: clamp(14px, 3dvh, 24px); }
+  .pin-dialog { padding: clamp(14px, 3vh, 24px); padding: clamp(14px, 3svh, 24px); }
   .pin-dialog__head { min-height: 30px; margin-bottom: 4px; }
-  .pin-dialog__title { gap: clamp(6px, 1.6vh, 14px); gap: clamp(6px, 1.6dvh, 14px); margin: 0 0 4px; }
-  .pin-dialog__mark { width: clamp(32px, 6.5vh, 50px); width: clamp(32px, 6.5dvh, 50px); }
-  .pin-dialog__chip { width: clamp(34px, 6.5vh, 44px); height: clamp(34px, 6.5vh, 44px); width: clamp(34px, 6.5dvh, 44px); height: clamp(34px, 6.5dvh, 44px); }
-  .pin-dialog .pin-dots { margin: clamp(10px, 2.6vh, 30px) 0 clamp(12px, 3vh, 34px); margin: clamp(10px, 2.6dvh, 30px) 0 clamp(12px, 3dvh, 34px); }
-  .pin-dialog .keypad { gap: clamp(6px, 1.4vh, 12px); margin-bottom: clamp(6px, 1.6vh, 18px); gap: clamp(6px, 1.4dvh, 12px); margin-bottom: clamp(6px, 1.6dvh, 18px); }
-  .pin-dialog .key { height: clamp(40px, 8.2vh, 64px); font-size: clamp(19px, 3.4vh, 24px); height: clamp(40px, 8.2dvh, 64px); font-size: clamp(19px, 3.4dvh, 24px); }
+  .pin-dialog__title { gap: clamp(6px, 1.6vh, 14px); gap: clamp(6px, 1.6svh, 14px); margin: 0 0 4px; }
+  .pin-dialog__mark { width: clamp(32px, 6.5vh, 50px); width: clamp(32px, 6.5svh, 50px); }
+  .pin-dialog__chip { width: clamp(34px, 6.5vh, 44px); height: clamp(34px, 6.5vh, 44px); width: clamp(34px, 6.5svh, 44px); height: clamp(34px, 6.5svh, 44px); }
+  .pin-dialog .pin-dots { margin: clamp(10px, 2.6vh, 30px) 0 clamp(12px, 3vh, 34px); margin: clamp(10px, 2.6svh, 30px) 0 clamp(12px, 3svh, 34px); }
+  .pin-dialog .keypad { gap: clamp(6px, 1.4vh, 12px); margin-bottom: clamp(6px, 1.6vh, 18px); gap: clamp(6px, 1.4svh, 12px); margin-bottom: clamp(6px, 1.6svh, 18px); }
+  .pin-dialog .key { height: clamp(40px, 8.2vh, 64px); font-size: clamp(19px, 3.4vh, 24px); height: clamp(40px, 8.2svh, 64px); font-size: clamp(19px, 3.4svh, 24px); }
 }
 /* Very short portrait screens (a small phone with the browser's bars showing): the icon gives way
    and the text gets tighter, so the longer steps of a new PIN fit too. */
@@ -1098,7 +1106,7 @@ body:has(.scrim) { overflow: hidden; }
   .pin-dialog__head { min-height: 28px; margin-bottom: 0; }
   .pin-dialog > :not(.pin-dialog__side):not(.pin-dots):not(.keypad) { grid-column: 1; grid-row: 3; align-self: start; }
   .pin-dialog .keypad { grid-column: 2; grid-row: 1 / 4; width: 100%; margin: 0; gap: 8px; }
-  .pin-dialog .key { height: clamp(36px, calc((100vh - 96px) / 4), 56px); height: clamp(36px, calc((100dvh - 96px) / 4), 56px); }
+  .pin-dialog .key { height: clamp(36px, calc((100vh - 96px) / 4), 56px); height: clamp(36px, calc((100svh - 96px) / 4), 56px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .vault__door, .vault__door::after { animation: none !important; }
@@ -1128,13 +1136,6 @@ body:has(.scrim) { overflow: hidden; }
 .asset-card__ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; font-weight: 600; }
 .asset-card__code { font-size: 13px; font-weight: 600; }
 .asset-card__name { font-size: 10.5px; color: var(--ink-3); margin-top: -5px; }
-
-/* a phone on its side: the popular coins stand in one row */
-@media (max-height: 520px) and (orientation: landscape) {
-  .asset-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-  .asset-card { padding: 10px 4px; gap: 6px; }
-  .asset-card__ico { width: 32px; height: 32px; font-size: 15px; }
-}
 
 .asset-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; padding: 0 6px; }
 .asset-list::-webkit-scrollbar { width: 8px; }
@@ -1189,10 +1190,11 @@ body:has(.scrim) { overflow: hidden; }
    on its side, a laptop with the browser's bars and the dock showing), so it scrolls only when its
    content can't fit at all (a long list, or a field with the on-screen keyboard up). Each size below
    is clamp(the least it may be, a share of the screen's height, its usual size): the usual size
-   holds from about 800px of height up. --h is 1% of the visible height (dvh: without the browser's
-   bars, where the browser knows it). */
+   holds from about 800px of height up. --h is 1% of the screen's height with the browser's bars
+   showing (svh): the smallest it gets, so nothing changes size as a phone's browser hides and shows
+   its bars while the page scrolls. */
 :root { --h: 1vh; }
-@supports (height: 1dvh) { :root { --h: 1dvh; } }
+@supports (height: 1svh) { :root { --h: 1svh; } }
 
 .dialog {
   padding: clamp(14px, calc(var(--h) * 3), 24px);
@@ -1237,3 +1239,14 @@ body:has(.scrim) { overflow: hidden; }
 /* Delete */
 .confirm__ico { width: clamp(36px, calc(var(--h) * 6), 48px); height: clamp(36px, calc(var(--h) * 6), 48px); margin-bottom: clamp(8px, calc(var(--h) * 2), 16px); }
 .confirm__asset { margin-top: clamp(10px, calc(var(--h) * 2), 16px); padding: clamp(8px, calc(var(--h) * 1.5), 12px); }
+
+/* Window-specific sizes the rules above would otherwise override (they come later and are just as
+   specific): the delete window's title stays close to its text, the action buttons under a tapped
+   holding keep their own height, and a phone on its side shows the popular coins in one row. */
+.confirm h3 { margin-bottom: 8px; }
+.row__btn { height: 38px; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .asset-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .asset-card { padding: 10px 4px; gap: 6px; }
+  .asset-card__ico { width: 32px; height: 32px; font-size: 15px; }
+}

@@ -22,6 +22,9 @@ interface DonutChartProps {
   hidden: boolean;
 }
 
+/** the sum's length, so the CSS can shrink a long one to fit the hole (see .donut__c-val) */
+const lenStyle = (text: string) => ({ '--len': Math.max(text.length, 6) } as React.CSSProperties);
+
 export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSegs: allLeaf, total, hot, setHot, count, of, hidden }: DonutChartProps) {
   // segments worth nothing take no room and count for no ring
   const some = (segs: ArcSeg[]) => segs.filter((s) => s.a1 - s.a0 > 0.01);
@@ -83,7 +86,7 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
         {hotInfo ? (
           <>
             <div className="donut__c-label">{hotSub}</div>
-            <div className="donut__c-val num">{maskUSD(hotInfo.usd, hidden, { cents: false })}</div>
+            <div className="donut__c-val num" style={lenStyle(maskUSD(hotInfo.usd, hidden, { cents: false }))}>{maskUSD(hotInfo.usd, hidden, { cents: false })}</div>
             <div className="donut__c-sub num" style={{ color: hotInfo.color }}>
               {hotInfo.label} · {hotInfo.pct.toFixed(2)}%
             </div>
@@ -91,7 +94,7 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
         ) : (
           <>
             <div className="donut__c-label">Total</div>
-            <div className="donut__c-val num">{maskUSD(total, hidden, { cents: false })}</div>
+            <div className="donut__c-val num" style={lenStyle(maskUSD(total, hidden, { cents: false }))}>{maskUSD(total, hidden, { cents: false })}</div>
             <div className="donut__c-sub">{of !== undefined && of > count ? `${count} of ${of} holdings` : `${count} holding${count === 1 ? '' : 's'}`}</div>
           </>
         )}

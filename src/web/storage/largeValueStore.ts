@@ -91,6 +91,8 @@ export async function writeLarge(key: string, value: unknown): Promise<void> {
     try {
         await run(db, 'readwrite', (s) => value == null ? s.delete(key) : s.put(value, key));
     } catch {
+        // kept in localStorage instead: the older copy in IndexedDB must not be read in its place
+        try { await run(db, 'readwrite', (s) => s.delete(key)); } catch { /* nothing more to do */ }
         writeLocal(key, value);
     }
 }

@@ -162,6 +162,26 @@ describe('PinPad touches', () => {
     expect(screen.getByText('Step 2 of 2')).toBeTruthy();
   });
 
+  it('takes overlapping touches of two thumbs, each once', () => {
+    render(<PinSetup title="t" onDone={vi.fn()} />);
+    const key = (name: string) => screen.getByRole('button', { name });
+    // 5 is still held when 6 goes down; each touch's own click comes after its lift
+    fireEvent.pointerDown(key('5'), { button: 0, pointerId: 1 });
+    fireEvent.pointerDown(key('6'), { button: 0, pointerId: 2 });
+    fireEvent.pointerUp(key('5'), { pointerId: 1 });
+    fireEvent.click(key('5'), { detail: 1 });
+    fireEvent.pointerUp(key('6'), { pointerId: 2 });
+    fireEvent.click(key('6'), { detail: 1 });
+    expect(dots(2)).toBeTruthy();
+    for (const d of '78') fireEvent.click(key(d));
+    // the last digit is still held when ✓ goes down, and lifts first
+    fireEvent.pointerDown(key('8'), { button: 0, pointerId: 3 });
+    fireEvent.pointerDown(screen.getByTitle('Confirm'), { button: 0, pointerId: 4 });
+    fireEvent.pointerUp(key('8'), { pointerId: 3 });
+    fireEvent.pointerUp(screen.getByTitle('Confirm'), { pointerId: 4 });
+    expect(screen.getByText('Step 2 of 2')).toBeTruthy();
+  });
+
   it('does not light ✓ while it is greyed out', () => {
     render(<PinSetup title="t" onDone={vi.fn()} />);
     const ok = screen.getByTitle('Confirm');
