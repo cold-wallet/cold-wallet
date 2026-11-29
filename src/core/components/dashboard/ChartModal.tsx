@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { arcPath, shade, squarify, type SquarifyCell } from '../../ui/geometry';
 import { maskUSD, amountDisplay } from '../../ui/format';
 import AmountText from './AmountText';
+import RollingNumber from './RollingNumber';
 import { shortenAddresses } from '../../ui/visual';
 import { CoinChip } from './AssetIcon';
 import type { Valued } from '../../ui/portfolio';
@@ -136,7 +137,7 @@ export default function ChartModal({ valued, total, colorMap, classColor, chart,
               </svg>
               <div className="fs-center">
                 <div className="fs-center__l">{focus ? focus.sub || '' : 'TOTAL'}</div>
-                <div className="fs-center__v num">{maskUSD(info.usd, hidden, { cents: false })}</div>
+                <div className="fs-center__v num"><RollingNumber text={maskUSD(info.usd, hidden, { cents: false })} subject={focus?._k} /></div>
                 <div className="fs-center__p num">{total ? (info.usd / total * 100).toFixed(1) : 0}%</div>
               </div>
             </div>
@@ -182,7 +183,7 @@ export default function ChartModal({ valued, total, colorMap, classColor, chart,
           <div className="fs__detail">
             <div className="fs-d-head">
               <div className="fs-d-name">{info.label}</div>
-              <div className="fs-d-val"><span className="num">{maskUSD(info.usd, hidden)}</span> · <span className="num">{total ? (info.usd / total * 100).toFixed(2) : 0}%</span> · {info.items.length} holding{info.items.length === 1 ? '' : 's'}</div>
+              <div className="fs-d-val"><span className="num"><RollingNumber text={maskUSD(info.usd, hidden)} subject={focus?._k} /></span> · <span className="num">{total ? (info.usd / total * 100).toFixed(2) : 0}%</span> · {info.items.length} holding{info.items.length === 1 ? '' : 's'}</div>
             </div>
             <div className="fs-d-list">
               {sortedItems.map((h) => {
@@ -198,7 +199,7 @@ export default function ChartModal({ valued, total, colorMap, classColor, chart,
                       </div>
                     </div>
                     <div className="fs-d-usd">
-                      <div className="num">{maskUSD(h.usd, hidden)}</div>
+                      <div className="num"><RollingNumber text={maskUSD(h.usd, hidden)} /></div>
                       <div className="num fs-d-pct">{total ? (h.usd / total * 100).toFixed(2) : 0}%</div>
                     </div>
                   </div>

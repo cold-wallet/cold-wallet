@@ -14,12 +14,13 @@ import DonutChart from "../dashboard/DonutChart";
 import TreemapChart from "../dashboard/TreemapChart";
 import HoldingRow from "../dashboard/HoldingRow";
 import PendingValue from "../dashboard/PendingValue";
+import RollingNumber from "../dashboard/RollingNumber";
 import RefreshButton from "../dashboard/RefreshButton";
 import { assetView, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { NumericFormat } from "react-number-format";
-import { fmtUSD, splitCents, maskUSD, AMOUNT_MASK, amountDisplay } from "../../ui/format";
+import { fmtUSD, maskUSD, AMOUNT_MASK, amountDisplay } from "../../ui/format";
 import { assetSym, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
@@ -79,8 +80,6 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const maxLeaf = Math.max(...chart.leafSegs.map((l) => l.usd), 1);
     const hidden = props.hideAmounts;
     const totalStr = hidden ? AMOUNT_MASK : fmtUSD(total);
-    // "<$0.01" (sub-cent dust) has no cents tail to mute — keep it whole.
-    const [totalInt, totalCents] = (hidden || totalStr.startsWith('<')) ? [totalStr, ''] : splitCents(totalStr);
 
     // a holding's own refresh button, for sources that can load part of an account
     function refreshOf(asset: AssetDTO) {
@@ -196,7 +195,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
                             {nothingPriced
                                 ? <div className="total__val num">{loadingCount ? <PendingValue /> : '—'}</div>
-                                : <FitText className="total__val num" max={32} min={16}>{totalInt}<span className="cents">{totalCents}</span></FitText>}
+                                : <FitText className="total__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass="cents" /></FitText>}
                         </div>
                         {props.pricesStale && (
                             <div className="total__delta total__delta--warn" title="A price source hasn't answered: some values may use prices saved earlier">
@@ -245,7 +244,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <span className="group__sum num">
                                     {g.unpriced === g.items.length
                                         ? (g.pending ? <PendingValue /> : '—')
-                                        : maskUSD(g.sum, hidden, { cents: false })}
+                                        : <RollingNumber text={maskUSD(g.sum, hidden, { cents: false })} />}
                                     {g.unpriced > 0 && g.unpriced < g.items.length && (
                                         // a tap says what "+3" means (a touch screen shows no tooltip)
                                         <button type="button" className="group__more" aria-expanded={noteFor === g.k}
@@ -312,7 +311,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             <div className="statcard__label">{c.label}</div>
                             {classNothingPriced
                                 ? <div className="statcard__val num">{classPending ? <PendingValue /> : '—'}</div>
-                                : <FitText className="statcard__val num" max={26} min={13}>{maskUSD(c.usd, hidden)}</FitText>}
+                                : <FitText className="statcard__val num" max={26} min={13}><RollingNumber text={maskUSD(c.usd, hidden)} /></FitText>}
                             <div className="statcard__row">
                                 <span className="dot" style={{ background: c.color }} />
                                 {classNothingPriced
@@ -373,10 +372,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         <CoinChip className="legend__chip" code={l.code as string || ''} kind={l.kind as 'fiat' | 'crypto'} color={l.color} text={Array.from(assetSym(l.code as string || '')).slice(0, 3).join('')} />
                                         <span className="legend__amt num">
                                             {hidden ? `${AMOUNT_MASK}\u00A0${l.code}` : (
-                                                <><NumericFormat displayType="text" thousandSeparator valueIsNumericString decimalScale={amt.decimalScale} value={amt.value} />{'\u00A0'}{l.code}</>
+                                                <><NumericFormat displayType="text" thousandSeparator valueIsNumericString decimalScale={amt.decimalScale} value={amt.value} renderText={(v) => <RollingNumber text={v} />} />{'\u00A0'}{l.code}</>
                                             )}
                                         </span>
-                                        <span className="legend__usd num">{maskUSD(l.usd, hidden, { cents: false })}</span>
+                                        <span className="legend__usd num"><RollingNumber text={maskUSD(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
                                         <span className="legend__pct num">{l.pct.toFixed(2)}%</span>
                                     </div>
@@ -399,7 +398,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <span className="mini__name">{s.label}</span>
                                 <span className="mini__bar"><i style={{ width: s.pct + '%', background: 'var(--accent)' }} /></span>
                                 <span className="mini__val num">
-                                    <span className="mini__usd">{maskUSD(s.usd, hidden, { cents: false })}</span>
+                                    <span className="mini__usd"><RollingNumber text={maskUSD(s.usd, hidden, { cents: false })} /></span>
                                     <span className="mini__pct">{s.pct.toFixed(1)}%</span>
                                 </span>
                             </div>
