@@ -126,6 +126,17 @@ export function classSlices(v: Valued[], total: number): ClassSlice[] {
   ];
 }
 
+/** The classes the portfolio holds: a holding worth something, or one whose price isn't known yet.
+ *  A debt alone (a card spent into its credit line) doesn't make a class: it counts in the sums. */
+export function heldClasses(classes: ClassSlice[], v: Valued[]): ClassSlice[] {
+  return classes.filter((c) => v.some((h) => h.kind === c.key && (h.usd > 0 || !h.priced)));
+}
+
+/** A class's sum as the total counts it: debts included. */
+export function classNet(v: Valued[], kind: string): number {
+  return v.filter((h) => h.kind === kind).reduce((s, h) => s + h.usd, 0);
+}
+
 /** Per-currency aggregates, fiat-first then by value, colored by palette. */
 export function assetSlices(v: Valued[], total: number): AssetSlice[] {
   const map: Record<string, AssetSlice> = {};

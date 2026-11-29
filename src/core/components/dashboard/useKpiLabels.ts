@@ -65,7 +65,8 @@ export function chooseLabels(total: Parts | null, cards: (Parts | null)[], toget
   if (total) t = fits(total, total.full) ? 'full' : fits(total, total.short) ? 'short' : 'stack';
   const present = cards.filter((c): c is Parts => !!c);
   let c: CardLabel = present.length && present.every((p) => fits(p, p.full)) ? 'inline' : 'stack';
-  if (together && (t === 'stack' || c === 'stack')) { t = 'stack'; c = 'stack'; }
+  // (with one class there are no Fiat / Crypto cards: the total card stands alone)
+  if (together && present.length && (t === 'stack' || c === 'stack')) { t = 'stack'; c = 'stack'; }
   return { total: t, cards: c };
 }
 

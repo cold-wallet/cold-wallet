@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { sidebarGroups, totalUsd, valueAssets } from './portfolio';
+import { classNet, classSlices, heldClasses, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -54,5 +54,28 @@ describe('valueAssets: prices on the way', () => {
     const loading = valueAssets([mm('REAL')], noFx, true, () => true);
     expect(loading.map((h) => h.code)).toEqual(['REAL']);
     expect(valueAssets([mm('SCAM')], noFx, true, () => false)).toEqual([]);
+  });
+});
+
+describe('the classes a portfolio holds', () => {
+  const h = (kind: string, usd: number, priced = true) => ({ kind, usd, priced }) as unknown as Valued;
+  const keys = (v: Valued[]) => heldClasses(classSlices(v.filter((x) => x.usd > 0), totalUsd(v.filter((x) => x.usd > 0))), v).map((c) => c.key);
+
+  it('are the classes with something worth anything, or still waiting for a price', () => {
+    expect(keys([h('crypto', 100), h('fiat', 50)])).toEqual(['fiat', 'crypto']);
+    expect(keys([h('crypto', 100)])).toEqual(['crypto']);
+    expect(keys([h('crypto', 100), h('fiat', 0, false)])).toEqual(['fiat', 'crypto']);
+  });
+
+  it('a debt alone makes no class: it only counts in the sums', () => {
+    const v = [h('crypto', 100), h('fiat', -40)];
+    expect(keys(v)).toEqual(['crypto']);
+    expect(totalUsd(v)).toBe(60);
+  });
+
+  it("a class's sum counts its debts, as the total does", () => {
+    const v = [h('fiat', 500), h('fiat', -200), h('crypto', 100)];
+    expect(classNet(v, 'fiat')).toBe(300);
+    expect(classNet(v, 'fiat') + classNet(v, 'crypto')).toBe(totalUsd(v));
   });
 });

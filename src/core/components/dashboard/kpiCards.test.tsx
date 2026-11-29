@@ -28,6 +28,10 @@ describe('chooseLabels', () => {
     // "Total" beside the amount counts as beside: the cards keep theirs too
     expect(chooseLabels(total(246, 185), [card(300, 166), card(300, 151, 50)], true)).toEqual({ total: 'short', cards: 'inline' });
   });
+
+  it('with one class there are no Fiat / Crypto cards: the total card keeps its own label', () => {
+    expect(chooseLabels(total(374, 185), [null, null], true).total).toBe('full');
+  });
 });
 
 describe('the Fiat / Crypto legend', () => {

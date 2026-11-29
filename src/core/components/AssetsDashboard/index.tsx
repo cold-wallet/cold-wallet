@@ -29,7 +29,9 @@ import { normalizeAmount } from "../../utils/amount";
 import {
     assetSlices,
     chartData,
+    classNet,
     classSlices,
+    heldClasses,
     sidebarGroups,
     sourceBreakdown,
     totalUsd,
@@ -87,6 +89,14 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const maxLeaf = Math.max(...chart.leafSegs.map((l) => l.usd), 1);
     const hidden = props.hideAmounts;
     const totalStr = hidden ? AMOUNT_MASK : fmtUSD(total);
+    // The classes the portfolio holds: a holding worth something, or one whose price isn't known yet
+    // (a debt alone, such as a card spent into its credit line, is counted in the sums only). With one
+    // class, its card would repeat the total: the Fiat / Crypto cards give way and the total card
+    // shows what that class is made of instead of a 100% split.
+    const held = heldClasses(classes, valued);
+    const single = held.length === 1 ? held[0] : null;
+    const shareIn = (c: { usd: number }) => (a: { key: string; label: string; usd: number; color: string }) =>
+        ({ key: a.key, label: a.label, share: c.usd ? a.usd / c.usd * 100 : 0, color: a.color });
 
     // a holding's own refresh button, for sources that can load part of an account
     function refreshOf(asset: AssetDTO) {
@@ -207,16 +217,25 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     : <FitText className="kpi__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass="cents" /></FitText>}
                                 <span className="kpi__lbl" data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
                             </div>
-                            <div className={'kpi__bar' + (chartTotal > 0 ? '' : ' kpi__bar--empty')}>
-                                {classes.filter((c) => c.usd > 0).map((c) => <span key={c.key} title={`${c.label} ${c.pct.toFixed(2)}%`} style={{ flex: c.usd, background: c.color }} />)}
-                            </div>
-                            <div className="kpi__leg kpi__leg--split">
-                                {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right */}
-                                {chartTotal > 0 && classes.map((c, i) => {
-                                    const dot = <i className="dot" style={{ background: c.color }} />;
-                                    return <span key={c.key} className="kpi__item">{i === 0 && dot}{c.label} <b>{shareText(c.pct)}</b>{i > 0 && dot}</span>;
-                                })}
-                            </div>
+                            {single ? (<>
+                                <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>
+                                    {slices.filter((a) => a.kind === single.key).map((a) => <span key={a.key} title={a.label} style={{ flex: a.usd, background: a.color }} />)}
+                                </div>
+                                {single.usd > 0
+                                    ? <KpiLegend items={slices.filter((a) => a.kind === single.key).map(shareIn(single))} />
+                                    : <div className="kpi__leg">{'\u00A0'}</div>}
+                            </>) : (<>
+                                <div className={'kpi__bar' + (chartTotal > 0 ? '' : ' kpi__bar--empty')}>
+                                    {classes.filter((c) => c.usd > 0).map((c) => <span key={c.key} title={`${c.label} ${c.pct.toFixed(2)}%`} style={{ flex: c.usd, background: c.color }} />)}
+                                </div>
+                                <div className="kpi__leg kpi__leg--split">
+                                    {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right */}
+                                    {chartTotal > 0 && classes.map((c, i) => {
+                                        const dot = <i className="dot" style={{ background: c.color }} />;
+                                        return <span key={c.key} className="kpi__item">{i === 0 && dot}{c.label} <b>{shareText(c.pct)}</b>{i > 0 && dot}</span>;
+                                    })}
+                                </div>
+                            </>)}
                         </div>
                         {props.pricesStale && (
                             <div className="total__delta total__delta--warn" title="A price source hasn't answered: some values may use prices saved earlier">
@@ -321,7 +340,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 {empty ? (
                     <StartPanel sourcesOn={anySourceOn} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
                 ) : (<>
-                <div className="cards">
+                {!single && <div className="cards">
                     {classes.map((c) => {
                         const inClass = valued.filter((h) => h.kind === c.key);
                         const classNotCounted = inClass.filter((h) => !h.priced).length;
@@ -329,7 +348,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         const classPending = inClass.some((h) => h.pending);
                         const parts = slices.filter((a) => a.kind === c.key);
                         // its share of the portfolio is on the total card; here, what the card is made of
-                        const legend = parts.map((a) => ({ key: a.key, label: a.label, share: c.usd ? a.usd / c.usd * 100 : 0, color: a.color }));
+                        const legend = parts.map(shareIn(c));
+                        // a debt counts in the card's sum, as in the total (the bar shows what is held)
+                        const net = classNet(valued, c.key);
                         return (
                         <div ref={c.key === 'fiat' ? fiatCard : cryptoCard} data-max="26" key={c.key}
                              className={'statcard kpi' + (labels.cards === 'stack' ? ' kpi--stack' : '')}
@@ -337,7 +358,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             <div className="kpi__top">
                                 {classNothingPriced
                                     ? <div className="kpi__val num">{classPending ? <PendingValue /> : '—'}</div>
-                                    : <FitText className="kpi__val num" max={26} min={13}><RollingNumber text={maskUSD(c.usd, hidden)} /></FitText>}
+                                    : <FitText className="kpi__val num" max={26} min={13}><RollingNumber text={maskUSD(net, hidden)} /></FitText>}
                                 <span className="kpi__lbl" data-full={c.label}>{c.label}</span>
                             </div>
                             <div className={'kpi__bar' + (parts.length ? '' : ' kpi__bar--empty')}>
@@ -351,7 +372,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         </div>
                         );
                     })}
-                </div>
+                </div>}
 
                 <div className="panel-lg">
                     <div className="panel-lg__head">
