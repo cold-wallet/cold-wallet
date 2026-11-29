@@ -123,6 +123,14 @@ body {
   .app:not(.m-classic) .row__more { display: flex; }
 }
 
+/* A phone on its side: the screen is short, so what is sized by width is held to the height too.
+   The chart fits the screen whole, the sticky search bar is slimmer. */
+@media (max-width: 980px) and (max-height: 520px) and (orientation: landscape) {
+  .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 140px)); max-width: min(360px, calc(100dvh - 140px)); }
+  .app:not(.m-classic) .treemap { min-height: min(312px, calc(100vh - 140px)); min-height: min(312px, calc(100dvh - 140px)); }
+  .app:not(.m-classic) .searchrow { padding-block: 8px; }
+}
+
 /* ===== Sidebar ===== */
 .side {
   display: flex; flex-direction: column;
@@ -547,6 +555,11 @@ body:has(.scrim) { overflow: hidden; }
   display: grid; place-items: center; padding: 24px;
   background: var(--bg); background-image: var(--bg-grad); background-attachment: fixed;
 }
+/* Full-screen views taller than a short screen (a phone on its side) scroll themselves, and centre
+   their card only while it fits: auto margins never push it above the top, out of reach. */
+.welcome, .loading { overflow-y: auto; overscroll-behavior: contain; place-items: start center; }
+.welcome__card, .loading__card { margin-block: auto; }
+
 .welcome__card {
   width: min(440px, 100%);
   display: flex; flex-direction: column; align-items: center;
@@ -1011,9 +1024,10 @@ body:has(.scrim) { overflow: hidden; }
 @keyframes vault-caption-in { from { opacity: 0; } }
 
 .vault__card {
-  position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+  position: absolute; inset: 0; display: grid; place-items: start center; padding: 16px; overflow-y: auto;
   transition: opacity .18s ease, transform .18s ease;
 }
+.vault__card > .dialog { margin-block: auto; }
 .vault__card > .dialog { box-shadow: 0 30px 80px -20px #000, 0 0 0 1px rgba(255,255,255,0.02); }
 .vault[data-phase="checking"] .vault__card,
 .vault[data-phase="opening"] .vault__card { opacity: 0; transform: scale(.97); pointer-events: none; }
@@ -1114,6 +1128,21 @@ body:has(.scrim) { overflow: hidden; }
 .asset-card__ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; font-weight: 600; }
 .asset-card__code { font-size: 13px; font-weight: 600; }
 .asset-card__name { font-size: 10.5px; color: var(--ink-3); margin-top: -5px; }
+
+/* short screens (a phone on its side): windows lose some padding so their buttons stay in view,
+   and the popular coins stand in one row */
+@media (max-height: 520px) {
+  .dialog { padding: 16px; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .dialog--lg { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .dlg__head { padding: 12px 18px; }
+  .dlg__body { padding: 6px 18px 16px; }
+  .confirm__ico { width: 40px; height: 40px; margin-bottom: 10px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .asset-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .asset-card { padding: 10px 4px; gap: 6px; }
+  .asset-card__ico { width: 32px; height: 32px; font-size: 15px; }
+}
 
 .asset-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; padding: 0 6px; }
 .asset-list::-webkit-scrollbar { width: 8px; }
