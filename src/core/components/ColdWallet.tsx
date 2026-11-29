@@ -59,6 +59,7 @@ export default function ColdWallet(
         unlock, verifyPin, lock,
         unlockOptions, checkPassPhrase, unlockWithPassPhrase,
         passPhraseInfo, setPassPhrase,
+        walletNotStored, forgottenCount,
         createWallet: createStoredWallet, importWallet, startDemo,
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
@@ -420,6 +421,16 @@ export default function ColdWallet(
         setStartingOver(false);
         if (!shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
     });
+    // A wallet forgotten because its stored copy was cleared: nothing of it stays on screen (an open
+    // dialog, a half-filled form) for the next wallet to show.
+    const forgottenSeen = useRef(forgottenCount);
+    useEffect(() => {
+        if (forgottenSeen.current === forgottenCount) return;
+        forgottenSeen.current = forgottenCount;
+        refreshTracker.reset();
+        stateReset();
+        setStartingOver(false);
+    });
     // Balances wait for the doors to open (see loadingUserDataAllowed): load them as soon as that
     // is allowed, for the wallet just opened (or imported) too.
     const wasMarketActive = useRef(marketActive);
@@ -628,7 +639,7 @@ export default function ColdWallet(
         pinCodeSettingsRequested, setPinCodeSettingsRequested,
         pinChanged, setPinChanged,
         verifyPin, setWalletPin,
-        passPhraseInfo, setPassPhrase,
+        passPhraseInfo, setPassPhrase, walletNotStored,
         passPhraseSettingsRequested, setPassPhraseSettingsRequested,
         createWallet,
         lockWallet: () => lockWallet('manual'),

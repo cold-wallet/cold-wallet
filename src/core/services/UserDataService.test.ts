@@ -15,7 +15,7 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 
 // In-memory storage seeded with `initial`; `stored()` reads what the service last saved, and
 // `saveElsewhere()` replaces it the way another tab would.
-function memoryStorage(initial: UserDataHolder) {
+function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean } = {}) {
   let last = initial;
   let set: (h: UserDataHolder) => void = () => {};
   // whether the browser still has it stored: `clearSiteData()` takes it away; a save (not of a demo
@@ -28,7 +28,7 @@ function memoryStorage(initial: UserDataHolder) {
     set = setValue;
     const store = (h: UserDataHolder | ((p: UserDataHolder) => UserDataHolder)) => {
       setValue(h);
-      if (typeof h !== 'function' && !h.demo) { present = true; writes++; }
+      if (typeof h !== 'function' && !h.demo && !options.failWrites) { present = true; writes++; }
     };
     return [value, store] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
@@ -39,8 +39,8 @@ function memoryStorage(initial: UserDataHolder) {
   };
 }
 
-function run(holder: UserDataHolder) {
-  const storage = memoryStorage(holder);
+function run(holder: UserDataHolder, options: { failWrites?: boolean } = {}) {
+  const storage = memoryStorage(holder, options);
   const hook = renderHook(() => UserDataService({ storageFactory: storage.factory }));
   return { ...storage, hook, svc: () => hook.result.current };
 }
@@ -488,6 +488,47 @@ describe('UserDataService with a pass-phrase', () => {
     await waitFor(() => expect(svc().loggedIn).toBe(false));
     expect(isPresent()).toBe(false);
     expect((deviceKeyStore() as ReturnType<typeof memoryDeviceKeyStore>).keys.size).toBe(0);
+  });
+
+  it('keeps a new wallet open when this browser couldn\'t store it, and says so', async () => {
+    const ctx = run(initUserDataHolder(new UserData(), true), { failWrites: true }); // storage full
+    await act(async () => { await ctx.svc().createWallet(wallet('fresh'), '1357'); });
+    await settle();
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 3 }));
+    await settle();
+    expect(ctx.svc().loggedIn).toBe(true);
+    expect(ctx.svc().userData.id).toBe('fresh');
+    expect(ctx.svc().walletNotStored).toBe(true);
+    expect(ctx.svc().forgottenCount).toBe(0);
+  });
+
+  it('forgets a locked wallet whose stored copy was cleared, instead of offering to unlock it', async () => {
+    const { svc, clearSiteData, isPresent, writes } = await withPhrase();
+    act(() => svc().lock());
+    const writesBefore = writes();
+    clearSiteData();
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(svc().shouldEnterPinCode).toBe(false));
+    expect(svc().loggedIn).toBe(false);
+    expect(svc().forgottenCount).toBe(1);
+    let ok = true;
+    await act(async () => { ok = await svc().unlock('2580'); });
+    expect(ok).toBe(false);
+    expect(isPresent()).toBe(false);
+    expect(writes()).toBe(writesBefore);
+  });
+
+  it('a pass-phrase recovery under way doesn\'t write back a wallet cleared meanwhile', async () => {
+    const { svc, clearSiteData, isPresent } = await withPhrase();
+    act(() => svc().lock());
+    let check: PassPhraseCheck | null = null;
+    await act(async () => { check = await svc().checkPassPhrase(PHRASE); });
+    clearSiteData();
+    let ok = true;
+    await act(async () => { ok = await svc().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '6060'); });
+    expect(ok).toBe(false);
+    expect(isPresent()).toBe(false);
+    expect(svc().loggedIn).toBe(false);
   });
 });
 

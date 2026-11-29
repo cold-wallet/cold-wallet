@@ -30,6 +30,7 @@ function settingsFor(name: string, over: Record<string, unknown> = {}) {
   // anything else Settings reads: setters and loaders do nothing, flags are off
   const props = new Proxy(base, {
     get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+    set: (t, k: string, v) => { t[k] = v; return true; },
   }) as unknown as Props;
   const view = render(<SettingsDialog props={props} />);
   return { props, view };
@@ -65,13 +66,14 @@ describe('showing saved keys', () => {
     expect(field('OKX API key').type).toBe('password');
   });
 
-  it('asks again for another integration', async () => {
-    const { view } = settingsFor('okx');
+  it('asks again when the same dialog switches to another integration', async () => {
+    const { props, view } = settingsFor('okx');
     show('OKX API key');
     typePin('2580');
     await waitFor(() => expect(field('OKX API key').type).toBe('text'));
-    view.unmount();
-    settingsFor('binance');
+    // the same Settings dialog, now on Binance
+    (props as unknown as Record<string, unknown>).integrationWindowNameSelected = 'binance';
+    view.rerender(<SettingsDialog props={props} />);
     show('binance API key');
     await screen.findByRole('dialog', { name: 'Show saved keys' });
     expect(field('binance API key').type).toBe('password');

@@ -1232,6 +1232,12 @@ body:has(.scrim) { overflow: hidden; }
 .phrase-meter span.on { background: var(--danger); }
 .phrase-meter[data-ok] span.on { background: var(--accent); }
 .export-phrase { margin: -6px 0 16px; }
+/* The wallet couldn't be stored in this browser (dashboard). */
+.not-stored {
+  margin: 0 0 14px;
+  border-color: color-mix(in oklab, var(--danger) 40%, transparent);
+  background: color-mix(in oklab, var(--danger) 8%, transparent);
+}
 /* The words to write down: blurred under a cover until tapped. */
 .phrase-reveal { position: relative; }
 .phrase-reveal:not(.is-revealed) .phrase-words { filter: blur(5px); user-select: none; }

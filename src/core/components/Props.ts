@@ -199,6 +199,8 @@ export default interface Props {
     passPhraseInfo: V3Info | null,
     /** give the wallet a pass-phrase or a new one, after its current PIN was checked */
     setPassPhrase: (phrase: string, check: PinCheck, kind?: PassPhraseKind) => Promise<void>,
+    /** the wallet couldn't be stored in this browser (storage full): it is only in this page */
+    walletNotStored: boolean,
     /** Settings → Pass-phrase is open */
     passPhraseSettingsRequested: boolean,
     setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,

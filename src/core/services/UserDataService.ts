@@ -280,26 +280,53 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     //  - the stored wallet is gone: it is forgotten here too, keys and data leave memory, and nothing
     //    is written back (removing it may be just what clearing the data was for).
     // Checked before every save, when the tab is shown or focused again, and every few seconds.
-    const storedStillThere = () => storageFactory.isStored?.(HOLDER_KEY) !== false;
+    // Only a wallet seen in storage (read from it, or found there after it was written) can have its
+    // stored copy cleared: one whose write failed (storage full) was never there, so it stays open and
+    // the user is told it isn't kept.
+    const seenStored = useRef(storageFactory.isStored?.(HOLDER_KEY) ?? true);
+    const [notStored, setNotStored] = useState(false);
+    const storedStillThere = () => {
+        const present = storageFactory.isStored?.(HOLDER_KEY);
+        if (present === undefined) return true;
+        if (present) { seenStored.current = true; setNotStored(false); return true; }
+        if (!seenStored.current) { setNotStored(true); return true; }
+        return false;
+    };
+    /** Another wallet takes the place of the stored one (new, imported, demo, forgotten). */
+    const replacingWallet = () => { seenStored.current = false; setNotStored(false); };
+    // Bumped each time an open or locked wallet is forgotten, so the screens around it reset too.
+    const [forgottenCount, setForgottenCount] = useState(0);
     const forgetCleared = useCallback(() => {
         generation.current++; // saves still queued are dropped
         closeSession(null);
+        seenStored.current = false;
+        setNotStored(false);
         writeHolder(initUserDataHolder(new UserData(), true)); // the start screen; such a holder is never stored
         void deviceKeyStore().keepOnly(null);
+        setForgottenCount((n) => n + 1);
     }, [closeSession, writeHolder]);
+    /** The stored wallet was cleared while this was under way: it is forgotten (true), not written back. */
+    const goneMeanwhile = () => {
+        if (storedStillThere()) return false;
+        forgetCleared();
+        return true;
+    };
     const checkStillHere = useCallback(async () => {
         const current = sessionRef.current;
-        if (!current) return;
+        const holder = ownHolder.current;
+        // the lock screen too: a locked wallet whose stored copy was cleared isn't offered for unlocking
+        if (!current && !(holder.pinCodeEncrypted && !holder.demo)) return;
         if (!storedStillThere()) { forgetCleared(); return; }
-        const stored = ownHolder.current.encryptedData;
+        if (!current) return;
+        const stored = holder.encryptedData;
         if (!current.vault || !isV3(stored)) return;
         const status = await pinStatusHere(stored);
         if (status === 'missing' && sessionRef.current?.vault === current.vault) closeSession('device');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [forgetCleared, closeSession]);
-    const isOpen = !!session;
+    const watched = !!session || shouldEnterPinCode;
     useEffect(() => {
-        if (!isOpen) return;
+        if (!watched) return;
         void checkStillHere();
         const onShown = () => { if (document.visibilityState === 'visible') void checkStillHere(); };
         const onFocus = () => { void checkStillHere(); };
@@ -311,7 +338,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             window.removeEventListener('focus', onFocus);
             window.clearInterval(timer);
         };
-    }, [isOpen, checkStillHere]);
+    }, [watched, checkStillHere]);
 
     /** The open (or locked) wallet's pass-phrase: null when it has none. */
     const passPhraseInfo: V3Info | null = useMemo(
@@ -325,6 +352,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
      *  a new key; otherwise it opens as it is and the next unlock tries again. */
     const unlock = async (pin: string): Promise<boolean> => {
         const holder = ownHolder.current;
+        if (goneMeanwhile()) return false;
         if (isV3(holder.encryptedData)) return unlockV3(holder, pin);
         let opened;
         try {
@@ -348,11 +376,13 @@ export default function UserDataService({storageFactory}: { storageFactory: User
                 // older format keep that format (saved with the PIN); the next unlock tries again
             }
             if (ownHolder.current !== holder) return unlock(pin);
+            if (goneMeanwhile()) return false;
             if (upgraded) {
                 writeHolder(upgraded.holder);
                 pinKey = upgraded.pinKey;
             }
         }
+        if (goneMeanwhile()) return false;
         openSession(pinKey ? {pinKey, data} : {pinKey: null, legacyPin: pin, data});
         return true;
     };
@@ -370,6 +400,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         if (ownHolder.current !== holder) return unlock(pin);
         const data = sanitizeUserData(withoutStoredPin(opened.data));
         if (!data?.id) return false;
+        if (goneMeanwhile()) return false;
         if (opened.upgraded) writeHolder(new UserDataHolder(true, opened.upgraded, false));
         openSession({pinKey: null, vault: opened.keys, data});
         return true;
@@ -426,6 +457,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             const data = sanitizeUserData(withoutStoredPin(await openV3WithKeys<UserData>(made.sealed, made.keys)));
             if (ownHolder.current !== holder) continue; // saved in another tab meanwhile: again, with that
             if (!data?.id) return false;
+            if (goneMeanwhile()) return false;
             writeHolder(new UserDataHolder(true, made.sealed, false));
             openSession({pinKey: null, vault: made.keys, data});
             void deviceKeyStore().keepOnly(made.keys.id);
@@ -538,6 +570,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         const pinKey = await newPinKey(pin);
         const holder = await sealUserDataHolder(data, pinKey);
         generation.current++;
+        replacingWallet();
         writeHolder(holder);
         openSession({pinKey, data});
         void deviceKeyStore().keepOnly(null);
@@ -550,6 +583,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         const data = sanitizeUserData(withoutStoredPin(imported.data));
         if (!imported.holder.pinCodeEncrypted) {
             generation.current++;
+            replacingWallet();
             writeHolder(new UserDataHolder(false, imported.holder.encryptedData, false));
             closeSession(null);
             void deviceKeyStore().keepOnly(null);
@@ -560,6 +594,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (!pin) throw new Error('PIN required');
             const made = await withNewPin(imported.holder.encryptedData, imported.phraseProof, await newPinKey(pin));
             generation.current++;
+            replacingWallet();
             writeHolder(new UserDataHolder(true, made.sealed, false));
             if (epoch.current === since) openSession({pinKey: null, vault: made.keys, data});
             void deviceKeyStore().keepOnly(made.keys.id);
@@ -580,6 +615,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             }
         }
         generation.current++;
+        replacingWallet();
         writeHolder(holder);
         void deviceKeyStore().keepOnly(null);
         // locked while this ran: the restored wallet stays locked too
@@ -589,6 +625,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     /** Switch to a demo wallet (kept in memory only). */
     const startDemo = (holder: UserDataHolder) => {
         generation.current++;
+        replacingWallet();
         writeHolder(holder);
         closeSession(null);
     };
@@ -603,6 +640,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         unlock, verifyPin, lock,
         unlockOptions, checkPassPhrase, unlockWithPassPhrase,
         passPhraseInfo, setPassPhrase,
+        walletNotStored: notStored, forgottenCount,
         createWallet, importWallet, startDemo,
     }
 };
