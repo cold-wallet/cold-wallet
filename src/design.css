@@ -222,6 +222,19 @@ body {
 .pending i:nth-child(3) { animation-delay: .4s; }
 @keyframes pending-dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-.12em); } }
 @media (prefers-reduced-motion: reduce) { .pending i { animation: none; opacity: .6; } }
+
+/* an amount rolling to a new value (RollingNumber): a changed digit is a column whose own digit
+   holds the place, see-through, with a strip of digits sliding over it; the strip is clipped to
+   the column and fades out at its top and bottom edge like a drum turning away */
+.roll__col { position: relative; display: inline-block; }
+.roll__digit { color: transparent; }
+.roll__clip {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 8%, #000 92%, transparent);
+}
+.roll__strip { position: absolute; top: 0; left: 0; right: 0; display: block; will-change: transform; }
+.roll__strip > span { display: block; text-align: center; }
 .total__delta--warn { background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); }
 .group__more { margin-left: 4px; font: inherit; font-size: .9em; color: var(--ink-3); background: none; border: 0; padding: 4px 2px; cursor: pointer; }
 .group__more[aria-expanded="true"] { color: var(--ink-2); text-decoration: underline; }

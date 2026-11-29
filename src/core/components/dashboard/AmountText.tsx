@@ -4,6 +4,7 @@
 import React from 'react';
 import { NumericFormat } from 'react-number-format';
 import { AMOUNT_MASK, type AmountParts } from '../../ui/format';
+import RollingNumber from './RollingNumber';
 
 const NBSP = ' ';
 /** Integer parts longer than this (meme / spam tokens) are shown in scientific notation. */
@@ -25,7 +26,7 @@ export default function AmountText({ amt, code, hidden }: { amt: AmountParts; co
   }
   return (
     <>
-      <NumericFormat displayType="text" thousandSeparator valueIsNumericString decimalScale={amt.decimalScale} value={amt.value} />
+      <NumericFormat displayType="text" thousandSeparator valueIsNumericString decimalScale={amt.decimalScale} value={amt.value} renderText={(v) => <RollingNumber text={v} />} />
       {NBSP}<Code code={code} />
     </>
   );

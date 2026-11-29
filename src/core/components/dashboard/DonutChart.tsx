@@ -5,6 +5,7 @@
 // the center (it replaces the old innermost "total" ring).
 import React from 'react';
 import { maskUSD } from '../../ui/format';
+import RollingNumber from './RollingNumber';
 import { arcPath } from '../../ui/geometry';
 import type { ArcSeg } from '../../ui/portfolio';
 
@@ -86,7 +87,7 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
         {hotInfo ? (
           <>
             <div className="donut__c-label">{hotSub}</div>
-            <div className="donut__c-val num" style={lenStyle(maskUSD(hotInfo.usd, hidden, { cents: false }))}>{maskUSD(hotInfo.usd, hidden, { cents: false })}</div>
+            <div className="donut__c-val num" style={lenStyle(maskUSD(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={maskUSD(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
             <div className="donut__c-sub num" style={{ color: hotInfo.color }}>
               {hotInfo.label} · {hotInfo.pct.toFixed(2)}%
             </div>
@@ -94,7 +95,7 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
         ) : (
           <>
             <div className="donut__c-label">Total</div>
-            <div className="donut__c-val num" style={lenStyle(maskUSD(total, hidden, { cents: false }))}>{maskUSD(total, hidden, { cents: false })}</div>
+            <div className="donut__c-val num" style={lenStyle(maskUSD(total, hidden, { cents: false }))}><RollingNumber text={maskUSD(total, hidden, { cents: false })} /></div>
             <div className="donut__c-sub">{of !== undefined && of > count ? `${count} of ${of} holdings` : `${count} holding${count === 1 ? '' : 's'}`}</div>
           </>
         )}

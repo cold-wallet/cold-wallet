@@ -63,10 +63,3 @@ export function amountDisplay(rawAmount: string, scale: number, unitUsd?: number
   const decimals = i + 1;
   return { value: (neg ? '-' : '') + '0.' + frac.slice(0, decimals), decimalScale: decimals };
 }
-
-/** Split the trailing ".dd" of a formatted total for the muted-cents style. */
-export function splitCents(str: string): [string, string] {
-  const i = str.lastIndexOf('.');
-  if (i < 0) return [str, ''];
-  return [str.slice(0, i), str.slice(i)];
-}
