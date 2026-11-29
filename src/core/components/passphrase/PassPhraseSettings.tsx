@@ -9,7 +9,7 @@ import { PIN_MIN } from '../pin/PinPad';
 import { NewerFormatError } from '../../services/PinVault';
 import type { PinCheck } from '../../services/UserDataService';
 import {
-  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_LENGTH, MIN_OWN_LENGTH, normalizePassPhrase, randomIndex,
+  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_LENGTH, MAX_OWN_WORDS, MIN_OWN_LENGTH, normalizePassPhrase, randomIndex,
   type OwnPassPhraseCheck,
 } from '../../services/passPhrase';
 import PassPhraseDialog, { PhraseInput } from './PassPhraseDialog';
@@ -26,11 +26,11 @@ function pickPositions(): number[] {
 }
 
 function ownHint(own: string, check: OwnPassPhraseCheck | null): { text: string; error?: boolean } {
-  if (!own) return { text: `At least ${MIN_OWN_LENGTH} characters. A few unrelated words work well.` };
+  if (!own) return { text: `At least ${MIN_OWN_LENGTH} characters, at most ${MAX_OWN_WORDS} words. A few unrelated words work well.` };
   if (!check) return { text: 'Checking…' };
   if (check.ok) return { text: 'Strong enough.' };
   switch (check.reason) {
-    case 'wallet-phrase': return { text: "This looks like a crypto wallet's recovery phrase. Never type one here: choose a different pass-phrase.", error: true };
+    case 'too-many-words': return { text: `Use at most ${MAX_OWN_WORDS} words.`, error: true };
     case 'short': return { text: `Use at least ${MIN_OWN_LENGTH} characters.`, error: true };
     case 'long': return { text: `Use at most ${MAX_LENGTH} characters.`, error: true };
     default: return { text: check.warning ? `Too easy to guess. ${check.warning}` : 'Too easy to guess. Add more unrelated words.', error: true };

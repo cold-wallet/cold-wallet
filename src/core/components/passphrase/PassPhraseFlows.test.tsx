@@ -7,7 +7,6 @@ import WORDS from '../../services/passPhraseWords';
 import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import { DeviceKeyMissingError } from '../../services/KeyVault';
 import type { UnlockOptions } from '../../services/UserDataService';
-import { wordlist as walletWordlist } from '@scure/bip39/wordlists/english';
 
 function typePin(pin: string) {
   pin.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));
@@ -88,8 +87,8 @@ describe('Settings: pass-phrase', () => {
     type('Pass-phrase', 'short one');
     await waitFor(() => expect(status()).toMatch(/at least 16 characters/), { timeout: 5000 });
     expect(next().disabled).toBe(true);
-    type('Pass-phrase', walletWordlist.slice(30, 42).join(' '));
-    await waitFor(() => expect(status()).toMatch(/recovery phrase/), { timeout: 5000 });
+    type('Pass-phrase', 'one two three four five six seven eight nine ten eleven twelve');
+    await waitFor(() => expect(status()).toMatch(/at most 10 words/), { timeout: 5000 });
     expect(next().disabled).toBe(true);
     type('Pass-phrase', 'Velvet otters juggle 41 spicy comets at dawn');
     await waitFor(() => expect(next().disabled).toBe(false), { timeout: 5000 });

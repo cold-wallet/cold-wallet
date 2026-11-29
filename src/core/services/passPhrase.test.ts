@@ -1,8 +1,7 @@
 import {
-  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, looksLikeWalletRecoveryPhrase, normalizePassPhrase, randomIndex,
+  checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, MAX_OWN_WORDS, normalizePassPhrase, randomIndex, wordCount,
 } from './passPhrase';
 import WORDS from './passPhraseWords';
-import { wordlist as walletWordlist } from '@scure/bip39/wordlists/english';
 
 describe('passPhrase', () => {
   it('makes six words from the word list, not twelve or twenty-four', async () => {
@@ -31,12 +30,9 @@ describe('passPhrase', () => {
     expect(normalizePassPhrase('ﬁne')).toBe('fine');
   });
 
-  it('spots a wallet recovery phrase', async () => {
-    const twelve = walletWordlist.slice(100, 112).join(' ');
-    expect(await looksLikeWalletRecoveryPhrase(twelve)).toBe(true);
-    expect(await looksLikeWalletRecoveryPhrase(twelve.toUpperCase())).toBe(true);
-    expect(await looksLikeWalletRecoveryPhrase(walletWordlist.slice(0, 6).join(' '))).toBe(false);
-    expect(await looksLikeWalletRecoveryPhrase(`${walletWordlist.slice(0, 11).join(' ')} zzzz`)).toBe(false);
+  it('counts words as they are used', () => {
+    expect(wordCount('  tundra-pebble  outrun ')).toBe(3);
+    expect(wordCount('')).toBe(0);
   });
 
   it('accepts a strong pass-phrase of one\'s own and refuses weak ones', async () => {
@@ -45,7 +41,11 @@ describe('passPhrase', () => {
     expect(await checkOwnPassPhrase('password password')).toMatchObject({ ok: false, reason: 'weak' });
     expect(await checkOwnPassPhrase('qwertyuiop asdfghjkl')).toMatchObject({ ok: false, reason: 'weak' });
     expect(await checkOwnPassPhrase('sunshine sunshine sunshine')).toMatchObject({ ok: false, reason: 'weak' });
-    expect(await checkOwnPassPhrase(walletWordlist.slice(200, 224).join(' '))).toMatchObject({ ok: false, reason: 'wallet-phrase' });
+    // a wallet recovery phrase has 12 words or more: it can't be one's own pass-phrase here
+    expect(MAX_OWN_WORDS).toBe(10);
+    const twelve = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    expect(await checkOwnPassPhrase(twelve)).toMatchObject({ ok: false, reason: 'too-many-words' });
+    expect(await checkOwnPassPhrase('velvet otters juggle spicy comets near ten quiet amber kites')).toMatchObject({ ok: true });
     expect(await checkOwnPassPhrase('x'.repeat(300))).toMatchObject({ ok: false, reason: 'long' });
   }, 20_000);
 });
