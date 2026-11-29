@@ -26,7 +26,7 @@ describe('parseBackupToken', () => {
   });
 
   it('says a backup from a newer version is one, without asking for its PIN', async () => {
-    const token = toToken({ pinCodeEncrypted: true, encryptedData: 'cw3.' + btoa('{"v":3,"data":{}}'), demo: false });
+    const token = toToken({ pinCodeEncrypted: true, encryptedData: 'cw4.' + btoa('{"v":4,"data":{}}'), demo: false });
     expect(await parseBackupToken(token)).toEqual({ ok: false, error: 'newer-version' });
   });
 

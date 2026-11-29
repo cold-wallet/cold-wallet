@@ -78,7 +78,8 @@ describe('PinVault', () => {
   });
 
   it('recognises data saved by a newer version', () => {
-    expect(isNewerFormat('cw3.abc')).toBe(true);
+    expect(isNewerFormat('cw4.abc')).toBe(true);
+    expect(isNewerFormat('cw3.abc')).toBe(false); // a wallet with a pass-phrase (KeyVault)
     expect(isNewerFormat('cw12.abc')).toBe(true);
     expect(isNewerFormat('cw2.abc')).toBe(false);
     expect(isNewerFormat('U2FsdGVkX1+abc')).toBe(false);

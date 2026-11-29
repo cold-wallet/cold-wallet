@@ -214,7 +214,7 @@ describe('UserDataService', () => {
   });
 
   it('says when the stored wallet was saved by a newer version, and keeps it', async () => {
-    const newer = new UserDataHolder(true, 'cw3.' + btoa('{"v":3}'), false);
+    const newer = new UserDataHolder(true, 'cw4.' + btoa('{"v":4}'), false);
     const { svc, stored } = run(newer);
     await act(async () => {
       await expect(svc().unlock('2580')).rejects.toBeInstanceOf(NewerFormatError);

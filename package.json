@@ -5,7 +5,11 @@
   "dependencies": {
     "@binance/connector": "^3.6.1",
     "@metamask/detect-provider": "^2.0.0",
+    "@scure/bip39": "^1.6.0",
     "@wagmi/core": "^2.19.0",
+    "@zxcvbn-ts/core": "^4.3.0",
+    "@zxcvbn-ts/language-common": "^4.2.0",
+    "@zxcvbn-ts/language-en": "^4.1.2",
     "axios": "^1.6.7",
     "binance-api-node": "^0.12.9",
     "ccxt": "^4.4.100",

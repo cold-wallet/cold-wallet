@@ -45,7 +45,8 @@ interface Envelope {
 }
 
 const PREFIX = 'cw2.';
-// "cw<version>." — anything above 2 was written by a newer version of the app.
+// "cw<version>." — anything above the newest version this app reads (cw3, see KeyVault) was written
+// by a newer version of the app.
 const VERSIONED = /^cw(\d+)\./;
 
 /** The data can't be opened with this PIN: a wrong PIN, or altered / malformed data. Any other
@@ -77,16 +78,16 @@ export const isSealed = (encrypted: string) => typeof encrypted === 'string' && 
 
 export function isNewerFormat(encrypted: string): boolean {
     const m = typeof encrypted === 'string' ? VERSIONED.exec(encrypted) : null;
-    return !!m && Number(m[1]) > 2;
+    return !!m && Number(m[1]) > 3;
 }
 
-function toB64(bytes: Uint8Array): string {
+export function toB64(bytes: Uint8Array): string {
     let s = '';
     for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     return btoa(s);
 }
 
-function fromB64(b64: string): Uint8Array<ArrayBuffer> {
+export function fromB64(b64: string): Uint8Array<ArrayBuffer> {
     const s = atob(b64);
     const out = new Uint8Array(new ArrayBuffer(s.length));
     for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
@@ -96,7 +97,7 @@ function fromB64(b64: string): Uint8Array<ArrayBuffer> {
 // Bounds for parameters read from stored data or a pasted token, so a crafted token can't make
 // the browser allocate gigabytes or spin for minutes. Well-formed parameters beyond them (stronger
 // ones a newer version may use) are reported as a newer format, not as a wrong PIN.
-function checkKdf(kdf: unknown): KdfParams {
+export function checkKdf(kdf: unknown): KdfParams {
     const k = kdf as KdfParams;
     const wellFormed = !!k && k.alg === 'argon2id'
         && Number.isInteger(k.m) && Number.isInteger(k.t) && Number.isInteger(k.p)
@@ -207,7 +208,9 @@ export function warmUpKeyDerivation(): Promise<boolean> {
         .then((raw) => { raw.fill(0); return true; }, () => false); // a failed warm-up changes nothing
 }
 
-async function deriveKey(pin: string, salt: Uint8Array, kdf: KdfParams): Promise<CryptoKey> {
+/** Argon2id(`pin`) with these parameters → a non-extractable AES-256-GCM key. Also used for the
+ *  pass-phrase key (see KeyVault). */
+export async function deriveKey(pin: string, salt: Uint8Array, kdf: KdfParams): Promise<CryptoKey> {
     const raw = await argon2(pin, salt, kdf);
     try {
         return await crypto.subtle.importKey('raw', raw as Uint8Array<ArrayBuffer>, 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -216,7 +219,8 @@ async function deriveKey(pin: string, salt: Uint8Array, kdf: KdfParams): Promise
     }
 }
 
-/** A new key for `pin` with a fresh random salt (new wallet, or a PIN being set or changed). */
+/** A new key for `pin` with a fresh random salt (new wallet, or a PIN being set or changed). Also
+ *  used for a new pass-phrase key (see KeyVault). */
 export async function newPinKey(pin: string): Promise<PinKey> {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const kdf = kdfForNewKeys;
