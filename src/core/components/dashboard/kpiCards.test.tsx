@@ -1,6 +1,6 @@
 import React from 'react';
 import { render } from '@testing-library/react';
-import { chooseLabels, standTogether, type Parts } from './useKpiLabels';
+import { chooseLabels, layoutRect, standTogether, useKpiLabels, type Parts } from './useKpiLabels';
 import KpiLegend from './KpiLegend';
 import { shareText } from '../../ui/format';
 
@@ -40,6 +40,43 @@ describe('standTogether', () => {
     expect(standTogether([{ top: 108, left: 16, width: 255 }, { top: 260, left: 16, width: 255 }, { top: 412, left: 16, width: 255 }])).toBe(true);
     expect(standTogether([{ top: 108, left: 16, width: 343 }, { top: 240, left: 16, width: 164 }, { top: 240, left: 195, width: 164 }])).toBe(false);
     expect(standTogether([{ top: 74, left: 22, width: 416 }])).toBe(false);
+  });
+});
+
+describe('layoutRect', () => {
+  it('adds back the scroll around a card, so a scrolled overview still stands in one row with the sidebar', () => {
+    const main = document.createElement('div');
+    const card = document.createElement('div');
+    main.appendChild(card);
+    document.body.appendChild(main);
+    Object.defineProperty(main, 'scrollTop', { value: 60, configurable: true });
+    card.getBoundingClientRect = () => ({ top: 14, left: 494, width: 240 } as DOMRect);
+    expect(layoutRect(card)).toEqual({ top: 74, left: 494, width: 240 });
+    expect(standTogether([{ top: 74, left: 22, width: 416 }, layoutRect(card), layoutRect(card)])).toBe(true);
+    main.remove();
+  });
+});
+
+describe('useKpiLabels', () => {
+  it('still watches the cards for resizes after a remount (StrictMode does one in development)', () => {
+    const live = new Set<object>();
+    class FakeObserver {
+      observe() { live.add(this); }
+      unobserve() { live.delete(this); }
+      disconnect() { live.delete(this); }
+    }
+    const real = window.ResizeObserver;
+    window.ResizeObserver = FakeObserver as unknown as typeof ResizeObserver;
+    function Cards() {
+      const total = React.useRef<HTMLDivElement>(null);
+      useKpiLabels(total, []);
+      return <div ref={total} className="kpi"><div className="kpi__val">$1</div><span className="kpi__lbl" data-full="Total balance">Total balance</span></div>;
+    }
+    const { unmount } = render(<React.StrictMode><Cards /></React.StrictMode>);
+    expect(live.size).toBe(1);
+    unmount();
+    expect(live.size).toBe(0);
+    window.ResizeObserver = real;
   });
 });
 

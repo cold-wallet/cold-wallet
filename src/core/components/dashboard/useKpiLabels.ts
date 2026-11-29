@@ -79,9 +79,20 @@ export function standTogether(rects: { top: number; left: number; width: number 
   return rest.every((r) => near(r.top, first.top)) || rest.every((r) => near(r.left, first.left) && near(r.width, first.width));
 }
 
+/** Where an element sits in its layout, not on the screen: the scroll of every box around it is
+ *  added back (on a wide screen the Fiat / Crypto cards scroll with the overview, the total card in
+ *  the sidebar doesn't, so their screen positions part as soon as the overview is scrolled). */
+export function layoutRect(el: HTMLElement): { top: number; left: number; width: number } {
+  const r = el.getBoundingClientRect();
+  let top = r.top;
+  let left = r.left;
+  for (let n = el.parentElement; n; n = n.parentElement) { top += n.scrollTop; left += n.scrollLeft; }
+  return { top, left, width: r.width };
+}
+
 function measure(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[]): KpiLabels {
   const els = [total.current, ...cards.map((r) => r.current)].filter((e): e is HTMLElement => !!e);
-  const together = standTogether(els.map((e) => e.getBoundingClientRect()));
+  const together = standTogether(els.map(layoutRect));
   return chooseLabels(parts(total.current), cards.map((r) => parts(r.current)), together);
 }
 
@@ -118,7 +129,8 @@ export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTM
     els.forEach((e) => { if (e) ro.observe(e); });
     observer.current = ro;
   });
-  useLayoutEffect(() => () => observer.current?.disconnect(), []);
+  // (cleared, so that a remount, as StrictMode does in development, attaches a new one)
+  useLayoutEffect(() => () => { observer.current?.disconnect(); observer.current = null; }, []);
 
   // the web font arriving changes every width
   useLayoutEffect(() => {

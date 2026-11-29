@@ -67,6 +67,10 @@ describe('the classes a portfolio holds', () => {
     expect(keys([h('crypto', 100), h('fiat', 0, false)])).toEqual(['fiat', 'crypto']);
   });
 
+  it('a portfolio of nothing but a debt has that debt\'s class (no empty card for the other)', () => {
+    expect(keys([h('fiat', -5000)])).toEqual(['fiat']);
+  });
+
   it('a debt alone makes no class: it only counts in the sums', () => {
     const v = [h('crypto', 100), h('fiat', -40)];
     expect(keys(v)).toEqual(['crypto']);

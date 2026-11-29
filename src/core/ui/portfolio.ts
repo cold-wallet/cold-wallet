@@ -127,9 +127,12 @@ export function classSlices(v: Valued[], total: number): ClassSlice[] {
 }
 
 /** The classes the portfolio holds: a holding worth something, or one whose price isn't known yet.
- *  A debt alone (a card spent into its credit line) doesn't make a class: it counts in the sums. */
+ *  A debt alone (a card spent into its credit line) doesn't make a class: it counts in the sums.
+ *  A portfolio of nothing but debts has the classes of its debts. */
 export function heldClasses(classes: ClassSlice[], v: Valued[]): ClassSlice[] {
-  return classes.filter((c) => v.some((h) => h.kind === c.key && (h.usd > 0 || !h.priced)));
+  const held = classes.filter((c) => v.some((h) => h.kind === c.key && (h.usd > 0 || !h.priced)));
+  // nothing but debts: the classes those are in
+  return held.length ? held : classes.filter((c) => v.some((h) => h.kind === c.key));
 }
 
 /** A class's sum as the total counts it: debts included. */
