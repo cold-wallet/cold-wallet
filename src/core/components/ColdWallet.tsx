@@ -396,6 +396,7 @@ export default function ColdWallet(
 
         setPinCodeSettingsRequested(false);
         setPinChanged(false);
+        setPassPhraseSettingsRequested(false);
 
         setEnabledCcxtIntegrations(getEnabledCcxtIntegrations())
         setLoadingUserDataFromResource(null)

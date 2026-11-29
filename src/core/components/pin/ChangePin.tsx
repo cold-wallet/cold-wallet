@@ -63,5 +63,5 @@ export default function ChangePin({ props }: { props: Props }) {
       />
     );
   }
-  return <PinSetup title={title} onBack={back} onDone={save} stepOffset={hasPin ? 1 : 0} />;
+  return <PinSetup title={title} onBack={back} onDone={save} stepOffset={hasPin ? 1 : 0} hasPassPhrase={!!props.passPhraseInfo} />;
 }

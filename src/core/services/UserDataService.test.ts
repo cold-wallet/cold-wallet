@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import UserDataService, { initUserDataHolder, sealUserDataHolder, type ImportedWallet, type PinCheck } from './UserDataService';
+import UserDataService, {
+  initUserDataHolder, sealUserDataHolder, type ImportedWallet, type PassPhraseCheck, type PinCheck,
+} from './UserDataService';
 import { DeviceKeyMissingError, isV3, openV3, portableV3 } from './KeyVault';
 import { deviceKeyStore, memoryDeviceKeyStore, setDeviceKeyStoreForTests } from './DeviceKeyStore';
 import { parseBackupToken } from './userDataValidation';
@@ -294,13 +296,13 @@ describe('UserDataService with a pass-phrase', () => {
     // a fresh look at the lock screen (it is worked out when the stored wallet changes)
     const { svc: again } = run(stored());
     await waitFor(() => expect(again().unlockOptions).toMatchObject({ methods: ['passphrase'], deviceKeyMissing: true }));
-    let check = null;
+    let check: PassPhraseCheck | null = null;
     await act(async () => { check = await again().checkPassPhrase('wrong words here'); });
     expect(check).toBeNull();
     await act(async () => { check = await again().checkPassPhrase(PHRASE); });
     expect(check).not.toBeNull();
     let ok = false;
-    await act(async () => { ok = await again().unlockWithPassPhrase(check as never, '6060'); });
+    await act(async () => { ok = await again().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '6060'); });
     expect(ok).toBe(true);
     expect(again().loggedIn).toBe(true);
   });
@@ -308,9 +310,9 @@ describe('UserDataService with a pass-phrase', () => {
   it('unlocks with the pass-phrase after a forgotten PIN; the new PIN works and the old one doesn\'t', async () => {
     const { svc, stored } = await withPhrase();
     act(() => svc().lock());
-    let check = null;
+    let check: PassPhraseCheck | null = null;
     await act(async () => { check = await svc().checkPassPhrase(PHRASE); });
-    await act(async () => { await svc().unlockWithPassPhrase(check as never, '7531'); });
+    await act(async () => { await svc().unlockWithPassPhrase(check as unknown as PassPhraseCheck, '7531'); });
     expect(svc().loggedIn).toBe(true);
     await expect(v3Data(stored(), 'pin', '2580')).rejects.toThrow();
     expect((await v3Data(stored(), 'pin', '7531')).id).toBe('u1');

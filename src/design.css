@@ -1048,6 +1048,8 @@ body:has(.scrim) { overflow: hidden; }
   border: 1px solid color-mix(in oklab, var(--danger) 30%, transparent); border-radius: var(--r-sm);
 }
 .pin-dialog__warn svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--danger); }
+.pin-dialog__warn--soft { border-color: var(--line-2); background: var(--card); }
+.pin-dialog__warn--soft svg { color: var(--accent); }
 .pin-reset { display: block; margin: 6px auto 0; background: none; border: 0; cursor: pointer; font-family: var(--ui); font-size: 12.5px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
 .pin-reset:hover { color: var(--ink); }
 .pin-reset-confirm { text-align: center; }
@@ -1186,6 +1188,62 @@ body:has(.scrim) { overflow: hidden; }
 }
 .pin-changed__link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .pin-reset-confirm .dialog__actions { justify-content: center; }
+
+/* Pass-phrase screens: the PIN dialog's frame with a field or the words in place of the keypad. */
+.phrase-dialog { width: 400px; }
+.phrase-dialog .pin-dialog__intro p { margin: 0 0 8px; }
+.phrase-dialog .pin-dialog__intro p:last-child { margin-bottom: 0; }
+.phrase-note { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2); }
+.phrase-field { position: relative; margin: 8px 0 12px; }
+.phrase-field input {
+  width: 100%; box-sizing: border-box; height: 46px; padding: 0 46px 0 14px; border-radius: var(--r-sm);
+  background: var(--card); border: 1px solid var(--line-2); color: var(--ink);
+  font-family: var(--ui); font-size: 16px; /* 16px: iOS doesn't zoom into the field */ outline: none;
+}
+.phrase-field input:focus { border-color: var(--accent); }
+.phrase-field.is-bad input { border-color: var(--danger); }
+.phrase-field__eye {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px;
+  display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--ink-3); cursor: pointer;
+}
+.phrase-field__eye:hover { color: var(--ink); }
+.phrase-field__eye svg { width: 18px; height: 18px; }
+.phrase-submit { width: 100%; flex: none; }
+.phrase-words { list-style: none; counter-reset: word; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; padding: 0; }
+.phrase-words li {
+  counter-increment: word; display: flex; align-items: baseline; gap: 8px; min-width: 0;
+  padding: 10px 12px; border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--line-2);
+  font: 600 15px/1.2 var(--mono); color: var(--ink); overflow-wrap: anywhere;
+}
+.phrase-words li::before { content: counter(word); font: 500 11px var(--ui); color: var(--ink-3); min-width: 1ch; }
+.phrase-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.phrase-row .pin-reset { margin: 0; }
+.phrase-dialog .dialog__actions { margin-top: 16px; }
+.phrase-checks { display: grid; gap: 8px; margin: 8px 0 4px; }
+.phrase-check { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-3); }
+.phrase-check input {
+  width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--card); border: 1px solid var(--line-2); color: var(--ink); font: 16px var(--mono); outline: none;
+}
+.phrase-check input:focus { border-color: var(--accent); }
+.phrase-check input[aria-invalid] { border-color: var(--danger); }
+.phrase-meter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: -4px 0 12px; }
+.phrase-meter span { height: 4px; border-radius: 4px; background: var(--line-2); transition: background .15s; }
+.phrase-meter span.on { background: var(--danger); }
+.phrase-meter[data-ok] span.on { background: var(--accent); }
+.export-phrase { margin: -6px 0 16px; }
+/* A phone on its side: one column, compact, so the field and its button stay above the keyboard. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .pin-dialog.phrase-dialog { display: block; width: min(560px, calc(100vw - 24px)); }
+  .phrase-dialog .phrase-words { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
+  .phrase-dialog .phrase-words li { padding: 7px 10px; font-size: 14px; }
+  .phrase-dialog .dialog__actions { margin-top: 10px; }
+  .phrase-field { margin: 4px 0 8px; }
+}
+@media (max-width: 360px) {
+  .phrase-words li { padding: 9px 10px; font-size: 14px; }
+  .phrase-check { grid-template-columns: 62px 1fr; }
+}
 
 /* Add-asset dialog */
 .asset-search { position: relative; margin-bottom: 16px; }

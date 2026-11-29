@@ -3,6 +3,7 @@
 //   integrationWindowNameSelected → IntegrationConfig (real *Settings field bindings + validation)
 //   importOrExportSettingRequested → Export / Import (dataImporter)
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
+//   passPhraseSettingsRequested → PassPhraseSettings (own compact dialogs; set or change, never remove)
 //   else → default view (Integrations · Data · Security)
 import React, { useEffect, useRef, useState } from "react";
 import Props from "../Props";
@@ -13,6 +14,8 @@ import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
 import { isConfigured, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
 import ChangePin from "../pin/ChangePin";
+import PassPhraseSettings from "../passphrase/PassPhraseSettings";
+import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
 
@@ -57,6 +60,7 @@ export default function SettingsDialog({ props }: { props: Props }) {
   // Change PIN replaces the Settings window with the compact PIN dialog every PIN screen uses;
   // its Back returns here.
   if (props.pinCodeSettingsRequested) return <ChangePin props={props} />;
+  if (props.passPhraseSettingsRequested) return <PassPhraseSettings props={props} />;
 
   return (
     <div className="scrim" onClick={close}>
@@ -279,10 +283,11 @@ function DefaultView({ props }: { props: Props }) {
           <span>{hasPin ? 'Change PIN' : 'Set a PIN'}<small>{hasPin ? 'Pick a new 4–8 digit code' : 'Lock the app with a 4–8 digit code'}</small></span>
         </button>
         <div className="duo">
-          <button className="optbtn soon" disabled>
+          <button className="optbtn" disabled={!hasPin} onClick={() => props.setPassPhraseSettingsRequested(true)}>
             <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg></span>
-            <span>Pass-phrase<small>Stronger than a PIN alone</small></span>
-            <span className="soontag">Soon</span>
+            <span>Pass-phrase<small>{props.passPhraseInfo
+              ? `Set ${formatPhraseDate(props.passPhraseInfo.phraseSetAt)}`
+              : 'Protects backups; a way back in'}</small></span>
           </button>
           <button className="optbtn soon" disabled>
             <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v3.5h-1M9.5 15.5a3.5 3.5 0 0 0 5 0" /></svg></span>
@@ -577,6 +582,19 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   );
 }
 
+/** Safari on iPhone / iPad outside a Home Screen app: it may delete a site's storage after days
+ *  without a visit, the wallet included. */
+function safariMayClearData(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const ios = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // other browsers and in-app browsers on iOS keep their own rules
+  if (/CriOS|FxiOS|EdgiOS|OPiOS|MetaMask/i.test(ua)) return false;
+  const homeScreen = (navigator as { standalone?: boolean }).standalone === true
+    || (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches);
+  return ios && !homeScreen;
+}
+
 function ExportView({ props }: { props: Props }) {
   const token = dataImporter.generateExportData(props.userDataHolder);
   // The clipboard API is missing or refused in some places (in-app browsers such as MetaMask's,
@@ -617,7 +635,20 @@ function ExportView({ props }: { props: Props }) {
         <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
         <div className="cfg-title"><b>Export backup</b></div>
       </div>
-      <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
+      {props.passPhraseInfo ? (
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); your PIN isn’t part of it. Keep the token and the pass-phrase in different places, and share neither.</p>
+      ) : (<>
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
+        {props.userDataHolder.pinCodeEncrypted && (
+          <p className="pin-changed export-phrase" role="note">
+            This backup is protected only by your PIN. A pass-phrase protects it far better.{' '}
+            <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
+          </p>
+        )}
+      </>)}
+      {safariMayClearData() && (
+        <p className="data-desc">Safari may clear this site’s data after a week without a visit, unless Cold Wallet is on your Home Screen. Keep a backup up to date.</p>
+      )}
       <div className="token-box"><code ref={tokenBox}>{token}</code></div>
       <div className="data-actbar">
         <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy}>

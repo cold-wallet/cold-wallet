@@ -7,7 +7,7 @@
 // Back on the confirming step returns to the first one; only there does it leave the flow.
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PIN_MAX, PIN_MIN } from './PinPad';
-import PinDialog, { ForgetPinWarning } from './PinDialog';
+import PinDialog, { ForgetPinWarning, PassPhraseBackupNote } from './PinDialog';
 
 interface PinSetupProps {
   title: string;
@@ -19,9 +19,15 @@ interface PinSetupProps {
   onDone: (pin: string) => void | Promise<void>;
   /** steps shown before this flow (Change PIN asks for the current PIN first) */
   stepOffset?: number;
+  /** the wallet has a pass-phrase: a forgotten PIN isn't the end of it, the warning says so */
+  hasPassPhrase?: boolean;
+  /** shown above the title in place of the lock icon */
+  mark?: ReactNode;
+  /** rendered without its own backdrop (on the lock screen's doors) */
+  bare?: boolean;
 }
 
-export default function PinSetup({ title, intro, onBack, onDone, stepOffset = 0 }: PinSetupProps) {
+export default function PinSetup({ title, intro, onBack, onDone, stepOffset = 0, hasPassPhrase = false, mark, bare }: PinSetupProps) {
   const [first, setFirst] = useState<string | null>(null);
   const [entry, setEntry] = useState<string | null>(null);
   const [mismatch, setMismatch] = useState(false);
@@ -72,7 +78,9 @@ export default function PinSetup({ title, intro, onBack, onDone, stepOffset = 0 
       pin={entry}
       setPin={setEntry}
       onAccept={accept}
-      footer={<ForgetPinWarning />}
+      mark={mark}
+      bare={bare}
+      footer={hasPassPhrase ? <PassPhraseBackupNote /> : <ForgetPinWarning />}
     />
   );
 }
