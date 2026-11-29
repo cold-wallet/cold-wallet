@@ -1,0 +1,159 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import useWalletCache, { decryptCached, encryptCached, importCacheKey } from './walletCache';
+import InMemoryStorage from './InMemoryStorage';
+import { newCacheKey } from '../../core/utils/cacheKey';
+
+interface Balances { BTC: string }
+
+/** the hook as ColdWallet uses it: two values read through the wallet's store */
+function useStore(storage: Storage, cacheKey: string | null) {
+  const cache = useWalletCache(storage, cacheKey);
+  const [binance, setBinance] = cache.storage.createStorageNullable<Balances>('binanceUserData');
+  const [ccxt, setCcxt] = cache.storage.createStorage<Record<string, string[]>>('ccxtUserData', () => ({}));
+  return { ready: cache.ready, binance, setBinance, ccxt, setCcxt };
+}
+
+const open = (storage: Storage, cacheKey: string | null) =>
+  renderHook(({ k }) => useStore(storage, k), { initialProps: { k: cacheKey } });
+
+/** what is stored under `name`, decrypted with `cacheKey` */
+async function stored(storage: Storage, cacheKey: string, name: string) {
+  return decryptCached(await importCacheKey(cacheKey), name, storage.getItem(name) ?? '');
+}
+
+describe('walletCache', () => {
+  it('saves values encrypted: nothing of them is readable in storage', async () => {
+    const storage = new InMemoryStorage();
+    const key = newCacheKey();
+    const { result } = open(storage, key);
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    act(() => result.current.setBinance({ BTC: '0.75' }));
+    await waitFor(() => expect(storage.getItem('binanceUserData')).toMatch(/^cwc1\./));
+    expect(storage.getItem('binanceUserData')).not.toContain('BTC');
+    expect(storage.getItem('binanceUserData')).not.toContain('0.75');
+    expect(await stored(storage, key, 'binanceUserData')).toEqual({ BTC: '0.75' });
+  });
+
+  it('reads the saved values back once the same key comes again (unlocked again)', async () => {
+    const storage = new InMemoryStorage();
+    const key = newCacheKey();
+    const k = await importCacheKey(key);
+    storage.setItem('binanceUserData', await encryptCached(k, 'binanceUserData', { BTC: '1' }));
+    storage.setItem('ccxtUserData', await encryptCached(k, 'ccxtUserData', { kraken: ['ETH'] }));
+
+    const { result } = open(storage, key);
+    expect(result.current.binance).toBeNull(); // not before the key is read
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.binance).toEqual({ BTC: '1' });
+    expect(result.current.ccxt).toEqual({ kraken: ['ETH'] });
+  });
+
+  it('a locked wallet (no key) shows nothing saved and writes nothing', async () => {
+    const storage = new InMemoryStorage();
+    const key = newCacheKey();
+    const { result, rerender } = open(storage, key);
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.setBinance({ BTC: '2' }));
+    await waitFor(() => expect(storage.getItem('binanceUserData')).not.toBeNull());
+    const saved = storage.getItem('binanceUserData');
+
+    rerender({ k: null });
+    expect(result.current.ready).toBe(false);
+    expect(result.current.binance).toBeNull();
+    expect(result.current.ccxt).toEqual({});
+    await act(() => Promise.resolve());
+    expect(storage.getItem('binanceUserData')).toBe(saved);
+
+    rerender({ k: key });
+    await waitFor(() => expect(result.current.binance).toEqual({ BTC: '2' }));
+  });
+
+  it("drops what another wallet saved: it doesn't open with this key", async () => {
+    const storage = new InMemoryStorage();
+    const other = await importCacheKey(newCacheKey());
+    storage.setItem('binanceUserData', await encryptCached(other, 'binanceUserData', { BTC: '9' }));
+
+    const { result } = open(storage, newCacheKey());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.binance).toBeNull();
+    expect(storage.getItem('binanceUserData')).toBeNull();
+  });
+
+  it('a value saved under another name does not open there', async () => {
+    const storage = new InMemoryStorage();
+    const key = newCacheKey();
+    const k = await importCacheKey(key);
+    storage.setItem('binanceUserData', await encryptCached(k, 'okxUserData', { BTC: '3' }));
+
+    const { result } = open(storage, key);
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.binance).toBeNull();
+  });
+
+  it('takes over balances an earlier version saved in plain JSON, and saves them encrypted', async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('ccxtUserData', JSON.stringify({ kraken: ['BTC'] }));
+    const key = newCacheKey();
+
+    const { result } = open(storage, key);
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.ccxt).toEqual({ kraken: ['BTC'] });
+    await waitFor(() => expect(storage.getItem('ccxtUserData')).toMatch(/^cwc1\./));
+    expect(await stored(storage, key, 'ccxtUserData')).toEqual({ kraken: ['BTC'] });
+  });
+
+  it('a value cleared before the key is read stays cleared (a wallet replaced the old one)', async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('ccxtUserData', JSON.stringify({ kraken: ['BTC'] }));
+    const { result, rerender } = open(storage, null);
+
+    act(() => result.current.setCcxt({}));
+    expect(storage.getItem('ccxtUserData')).toBeNull();
+    rerender({ k: newCacheKey() });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.ccxt).toEqual({});
+  });
+
+  it('a value set while the key is being read is kept, shown and saved', async () => {
+    const storage = new InMemoryStorage();
+    const key = newCacheKey();
+    const k = await importCacheKey(key);
+    storage.setItem('binanceUserData', await encryptCached(k, 'binanceUserData', { BTC: 'old' }));
+
+    const { result } = open(storage, key);
+    act(() => result.current.setBinance({ BTC: 'new' })); // before the read finished
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.binance).toEqual({ BTC: 'new' });
+    await waitFor(async () => expect(await stored(storage, key, 'binanceUserData')).toEqual({ BTC: 'new' }));
+  });
+
+  it('setting null removes the saved value; a functional update sees the latest value', async () => {
+    const storage = new InMemoryStorage();
+    const { result } = open(storage, newCacheKey());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.setCcxt((d) => ({ ...d, kraken: ['BTC'] }));
+      result.current.setCcxt((d) => ({ ...d, bybit: ['ETH'] }));
+    });
+    expect(result.current.ccxt).toEqual({ kraken: ['BTC'], bybit: ['ETH'] });
+
+    act(() => result.current.setBinance({ BTC: '1' }));
+    await waitFor(() => expect(storage.getItem('binanceUserData')).not.toBeNull());
+    act(() => result.current.setBinance(null));
+    expect(storage.getItem('binanceUserData')).toBeNull();
+    await act(() => Promise.resolve()); // the earlier write, still encrypting, doesn't bring it back
+    expect(storage.getItem('binanceUserData')).toBeNull();
+  });
+
+  it('a write still being encrypted when the wallet locks is not saved', async () => {
+    const storage = new InMemoryStorage();
+    const key = newCacheKey();
+    const { result, rerender } = open(storage, key);
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.setBinance({ BTC: '5' }));
+    rerender({ k: null });
+    await act(() => Promise.resolve());
+    expect(storage.getItem('binanceUserData')).toBeNull();
+  });
+});

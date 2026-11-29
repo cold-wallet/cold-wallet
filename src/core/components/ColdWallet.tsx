@@ -32,6 +32,7 @@ import useRefreshTracker from "../refresh/useRefreshTracker";
 import {assetRefreshScope} from "../refresh/scopes";
 import {binanceSectionOf} from "../integrations/binance/binanceApiClient";
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
+import {newCacheKey} from "../utils/cacheKey";
 import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 
 export default function ColdWallet(
@@ -39,9 +40,9 @@ export default function ColdWallet(
         properties: {
             storageFactory: StorageFactory,
             userDataStorageFactory: UserDataStorageFactory,
-            // Store for integration *UserData (binance/okx/monobank). In-memory during a demo
-            // session so injected demo assets never persist; the plain localStorage factory
-            // otherwise.
+            // Store for what belongs to the wallet: exchange balances, MetaMask addresses and balances.
+            // In-memory during a demo session so injected demo assets never persist; otherwise
+            // localStorage, encrypted with the wallet's cache key (createWalletCache).
             integrationUserDataStorageFactory: StorageFactory,
         },
         startInDemoMode?: boolean,
@@ -64,6 +65,19 @@ export default function ColdWallet(
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
     });
+
+    // The wallet's balances and addresses are saved encrypted with its own cache key, kept inside its
+    // encrypted data: readable only while it is open. A wallet that has no key yet gets one now.
+    const walletStore = properties.integrationUserDataStorageFactory;
+    const cacheKeyWanted = loggedIn && !isDemoMode && !shouldEnterPinCode && userDataHolder.pinCodeEncrypted;
+    const walletCache = walletStore.createWalletCache?.(cacheKeyWanted ? userData.cacheKey ?? null : null);
+    const balanceStorage = walletCache?.storage ?? walletStore;
+    // the saved balances are read (balances loaded before that would be shown, then replaced)
+    const balancesReadable = !walletCache || !cacheKeyWanted || walletCache.ready;
+    useEffect(() => {
+        if (walletCache && cacheKeyWanted && !userData.cacheKey) setUserData({...userData, cacheKey: newCacheKey()});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cacheKeyWanted, userData]);
 
     // The lock screen's doors close before the wallet locks, and open once the PIN is right. An
     // auto-lock is immediate: by then nobody should see the wallet any longer.
@@ -121,8 +135,10 @@ export default function ColdWallet(
         coinGeckoCatalogue,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
 
-    // balances too: not while the doors open (their replies would land in the middle of it)
-    const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode && marketActive;
+    // balances too: not while the doors open (their replies would land in the middle of it), and
+    // not before the saved ones are read
+    const balancesActive = marketActive && balancesReadable;
+    const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode && balancesActive;
     // A demo that is actually open. A device without a wallet also carries the demo flag (its empty
     // default holder), but nothing demo may be generated for its start screen.
     const demoSession = isDemoMode && loggedIn;
@@ -136,7 +152,7 @@ export default function ColdWallet(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
-        properties.integrationUserDataStorageFactory,
+        balanceStorage,
         userData.settings.binanceIntegrationEnabled,
         userData.settings.binanceIntegrationApiKey,
         userData.settings.binanceIntegrationApiSecret,
@@ -153,7 +169,7 @@ export default function ColdWallet(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
-        properties.integrationUserDataStorageFactory,
+        balanceStorage,
         userData.settings.okxIntegrationEnabled,
         userData.settings.okxIntegrationApiKey,
         userData.settings.okxIntegrationApiSecret,
@@ -174,7 +190,7 @@ export default function ColdWallet(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
-        properties.integrationUserDataStorageFactory,
+        balanceStorage,
         userData.settings.monobankIntegrationEnabled,
         userData.settings.monobankIntegrationToken,
         refreshTracker,
@@ -237,7 +253,7 @@ export default function ColdWallet(
         getEnabledCcxtIntegrations,
         loadCcxtUserData,
         refreshCcxt,
-    } = CcxtLoader(loadingUserDataAllowed, properties.storageFactory, userData, refreshTracker)
+    } = CcxtLoader(loadingUserDataAllowed, balanceStorage, userData, refreshTracker)
 
     const [loadingUserDataFromResource, setLoadingUserDataFromResource] = useState<string | null>(null);
     const [currentIntegrationApiKey, setCurrentIntegrationApiKey] = useState<string | null>(null);
@@ -259,7 +275,7 @@ export default function ColdWallet(
         metaMaskHasProvider,
         metaMaskIsConnecting,
         metaMaskHandleConnect,
-    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, properties.storageFactory, userData, refreshTracker)
+    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker)
 
     // every holding the dashboard shows: manual + each integration that is switched on
     const allAssets = useMemo(() => collectHoldings({
@@ -431,13 +447,13 @@ export default function ColdWallet(
         stateReset();
         setStartingOver(false);
     });
-    // Balances wait for the doors to open (see loadingUserDataAllowed): load them as soon as that
-    // is allowed, for the wallet just opened (or imported) too.
-    const wasMarketActive = useRef(marketActive);
+    // Balances wait for the doors to open and the saved ones to be read (see loadingUserDataAllowed):
+    // load them as soon as that is allowed, for the wallet just opened (or imported) too.
+    const wasBalancesActive = useRef(balancesActive);
     useEffect(() => {
-        if (marketActive && !wasMarketActive.current && !shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
-        wasMarketActive.current = marketActive;
-    }, [marketActive]); // eslint-disable-line react-hooks/exhaustive-deps
+        if (balancesActive && !wasBalancesActive.current && !shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
+        wasBalancesActive.current = balancesActive;
+    }, [balancesActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Placed after the reset above, which a wallet replacing a locked one also triggers.
     useEffect(() => {
