@@ -57,6 +57,8 @@ export default function ColdWallet(
         loggedIn,
         lockReason,
         unlock, verifyPin, lock,
+        unlockOptions, checkPassPhrase, unlockWithPassPhrase,
+        passPhraseInfo, setPassPhrase,
         createWallet: createStoredWallet, importWallet, startDemo,
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
@@ -299,6 +301,7 @@ export default function ColdWallet(
     const [importDataBuffer, setImportDataBuffer] = useState<string | null>(null);
 
     const [pinCodeSettingsRequested, setPinCodeSettingsRequested] = useState(false);
+    const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
     const [pinChanged, setPinChanged] = useState(false);
 
     // Cached integration balances belong to the wallet they were fetched for; they are dropped when
@@ -624,6 +627,8 @@ export default function ColdWallet(
         pinCodeSettingsRequested, setPinCodeSettingsRequested,
         pinChanged, setPinChanged,
         verifyPin, setWalletPin,
+        passPhraseInfo, setPassPhrase,
+        passPhraseSettingsRequested, setPassPhraseSettingsRequested,
         createWallet,
         lockWallet: () => lockWallet('manual'),
         currencyService,

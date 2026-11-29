@@ -8,6 +8,11 @@ import {
     isNewerFormat, isSealed, isWeakerThanCurrent, NewerFormatError, newPinKey, open, openWithKey, seal, WrongPinError,
     type PinKey,
 } from "./PinVault";
+import {
+    createV3, isV3, openV3, openV3WithKeys, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin,
+    WrongPassPhraseError, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
+} from "./KeyVault";
+import {deviceKeyStore} from "./DeviceKeyStore";
 
 export const DEFAULT_PIN_CODE = "0123456789"
 const unauthorizedId = "unauthorized";
@@ -78,24 +83,57 @@ export interface ImportedWallet {
     data: UserData;
     /** set when the backup was opened with a PIN in the current format */
     pinKey: PinKey | null;
+    /** set when the backup has a pass-phrase and was opened with it: a PIN for this device is then
+     *  chosen before it is restored */
+    phraseProof?: UnlockProof;
 }
 
 interface Session {
-    /** null: a wallet in the older format that this browser couldn't move to a PIN key (see unlock) */
+    /** null: a wallet in the older format that this browser couldn't move to a PIN key (see unlock),
+     *  or a wallet with a pass-phrase (see `vault`) */
     pinKey: PinKey | null;
     /** the PIN of such a wallet, needed to keep saving it in its own format; unset otherwise */
     legacyPin?: string;
+    /** the keys of a wallet with a pass-phrase */
+    vault?: VaultKeys;
     data: UserData;
 }
 
-/** Seal `data` the way the open wallet is stored. */
-async function sealForSession(data: UserData, session: Session): Promise<UserDataHolder> {
+/** The result of a right PIN (see verifyPin): lets the next step change the PIN or the pass-phrase
+ *  without deriving the key again. */
+export interface PinCheck {
+    /** the key the PIN was checked with (a wallet without a pass-phrase in the current format) */
+    pinKey: PinKey | null;
+    /** a wallet with a pass-phrase */
+    proof: UnlockProof | null;
+}
+
+/** The result of a right pass-phrase on the lock screen (see checkPassPhrase). */
+export interface PassPhraseCheck {
+    proof: UnlockProof;
+}
+
+/** How the locked wallet can be opened in this browser (for the lock screen). */
+export interface UnlockOptions {
+    /** the usual way first */
+    methods: UnlockMethod[];
+    /** the PIN can't open it here any more (site data was cleared): the pass-phrase is needed */
+    deviceKeyMissing: boolean;
+    phraseSetAt: number | null;
+}
+
+const PIN_ONLY: UnlockOptions = {methods: ['pin'], deviceKeyMissing: false, phraseSetAt: null};
+
+/** Seal `data` the way the open wallet is stored (`stored`: the wallet as stored now). */
+async function sealForSession(data: UserData, session: Session, stored: string): Promise<UserDataHolder> {
+    if (session.vault) return new UserDataHolder(true, await sealV3(withoutStoredPin(data), session.vault, stored), false);
     if (session.pinKey) return sealUserDataHolder(data, session.pinKey);
     return new UserDataHolder(true, cypherService.encrypt(withoutStoredPin(data), session.legacyPin!), false);
 }
 
-/** Open stored data with what the open session holds (its key, or the PIN of an older-format wallet). */
+/** Open stored data with what the open session holds (its keys, or the PIN of an older-format wallet). */
 async function openForSession(encrypted: string, session: Session): Promise<UserData> {
+    if (session.vault) return openV3WithKeys<UserData>(encrypted, session.vault);
     if (session.pinKey) return openWithKey<UserData>(encrypted, session.pinKey);
     if (isSealed(encrypted)) throw new WrongPinError();
     try {
@@ -171,8 +209,9 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (!data?.id) throw new WrongPinError();
             return data;
         };
-        const fromOlderApp = !!current.pinKey && userDataHolder.pinCodeEncrypted
-            && !isSealed(userDataHolder.encryptedData) && !isNewerFormat(userDataHolder.encryptedData);
+        const stored = userDataHolder.encryptedData;
+        const fromOlderApp = userDataHolder.pinCodeEncrypted && !isNewerFormat(stored) && !isV3(stored)
+            && (!!current.vault || !!current.pinKey) && !isSealed(stored);
         adopt().then(
             (data) => {
                 if (epoch.current === since && ownHolder.current === userDataHolder) openSession({...current, data});
@@ -199,12 +238,35 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     const isDemoMode = userDataHolder.demo;
     const shouldEnterPinCode = !isDemoMode && userDataHolder.pinCodeEncrypted && !session;
 
+    // How the locked wallet can be opened here: worked out (it may look for the device key) whenever
+    // the lock screen shows or the stored wallet changes.
+    const [unlockOptions, setUnlockOptions] = useState<UnlockOptions | null>(null);
+    useEffect(() => {
+        if (!shouldEnterPinCode) return;
+        const stored = userDataHolder.encryptedData;
+        if (!isV3(stored)) { setUnlockOptions(PIN_ONLY); return; }
+        let live = true;
+        v3UnlockState(stored).then(
+            (state) => { if (live) setUnlockOptions(state); },
+            // can't be told: offer both; the PIN's check then says what went wrong
+            () => { if (live) setUnlockOptions({methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: v3Info(stored)?.phraseSetAt ?? null}); },
+        );
+        return () => { live = false; };
+    }, [shouldEnterPinCode, userDataHolder]);
+
+    /** The open (or locked) wallet's pass-phrase: null when it has none. */
+    const passPhraseInfo: V3Info | null = useMemo(
+        () => (userDataHolder.pinCodeEncrypted ? v3Info(userDataHolder.encryptedData) : null),
+        [userDataHolder],
+    );
+
     /** Unlock with `pin`; false on a wrong PIN. Throws when this browser couldn't check it, or
      *  NewerFormatError (the stored wallet is left untouched). Data from older versions, or locked
      *  with weaker key parameters than today's, is re-saved on the way when this browser can derive
      *  a new key; otherwise it opens as it is and the next unlock tries again. */
     const unlock = async (pin: string): Promise<boolean> => {
         const holder = ownHolder.current;
+        if (isV3(holder.encryptedData)) return unlockV3(holder, pin);
         let opened;
         try {
             opened = await openUserDataHolder(holder, pin);
@@ -236,14 +298,76 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         return true;
     };
 
-    /** Check `pin` against the stored wallet without changing anything. Throws like `unlock`. */
-    const verifyPin = async (pin: string): Promise<boolean> => {
+    /** `unlock` for a wallet with a pass-phrase. Also throws DeviceKeyMissingError: the PIN can't
+     *  open it in this browser any more, the pass-phrase is needed. */
+    const unlockV3 = async (holder: UserDataHolder, pin: string): Promise<boolean> => {
+        let opened;
         try {
-            await openUserDataHolder(ownHolder.current, pin);
-            return true;
+            opened = await openV3<UserData>(holder.encryptedData, 'pin', pin);
         } catch (e) {
             if (e instanceof WrongPinError) return false;
             throw e;
+        }
+        if (ownHolder.current !== holder) return unlock(pin);
+        const data = sanitizeUserData(withoutStoredPin(opened.data));
+        if (!data?.id) return false;
+        if (opened.upgraded) writeHolder(new UserDataHolder(true, opened.upgraded, false));
+        openSession({pinKey: null, vault: opened.keys, data});
+        return true;
+    };
+
+    /** Check `pin` against the stored wallet without changing anything: null on a wrong PIN, otherwise
+     *  what the next step (a new PIN, a pass-phrase) needs. Throws like `unlock`. */
+    const verifyPin = async (pin: string): Promise<PinCheck | null> => {
+        const holder = ownHolder.current;
+        try {
+            if (isV3(holder.encryptedData)) {
+                const {proof} = await openV3(holder.encryptedData, 'pin', pin);
+                return {pinKey: null, proof};
+            }
+            const {pinKey} = await openUserDataHolder(holder, pin);
+            return {pinKey, proof: null};
+        } catch (e) {
+            if (e instanceof WrongPinError) return null;
+            throw e;
+        }
+    };
+
+    /** Check a pass-phrase against the locked wallet (forgotten PIN, or a device key that is gone):
+     *  null when it is wrong. Throws when this browser couldn't check it. */
+    const checkPassPhrase = async (phrase: string): Promise<PassPhraseCheck | null> => {
+        const holder = ownHolder.current;
+        if (!isV3(holder.encryptedData)) return null;
+        try {
+            const {proof} = await openV3(holder.encryptedData, 'passphrase', phrase);
+            return {proof};
+        } catch (e) {
+            if (e instanceof WrongPassPhraseError) return null;
+            throw e;
+        }
+    };
+
+    /** After `checkPassPhrase`: lock the wallet with a new PIN for this device and open it. False when
+     *  the pass-phrase no longer opens what is stored (changed in another tab meanwhile). */
+    const unlockWithPassPhrase = async (check: PassPhraseCheck, pin: string): Promise<boolean> => {
+        const pinKey = await newPinKey(pin);
+        for (;;) {
+            const holder = ownHolder.current;
+            if (!isV3(holder.encryptedData)) return false;
+            let made;
+            try {
+                made = await withNewPin(holder.encryptedData, check.proof, pinKey);
+            } catch (e) {
+                if (e instanceof WrongPassPhraseError) return false;
+                throw e;
+            }
+            const data = sanitizeUserData(withoutStoredPin(await openV3WithKeys<UserData>(made.sealed, made.keys)));
+            if (ownHolder.current !== holder) continue; // saved in another tab meanwhile: again, with that
+            if (!data?.id) return false;
+            writeHolder(new UserDataHolder(true, made.sealed, false));
+            openSession({pinKey: null, vault: made.keys, data});
+            void deviceKeyStore().keepOnly(made.keys.id);
+            return true;
         }
     };
 
@@ -256,10 +380,9 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         if (holder.pinCodeEncrypted) {
             const current = sessionRef.current;
             if (!current) return; // locked, even if this callback was made while it was open
-            const {pinKey} = current;
             openSession({...current, data: next});
             enqueue(async (stillCurrent) => {
-                const sealed = await sealForSession(next, current);
+                const sealed = await sealForSession(next, current, ownHolder.current.encryptedData);
                 if (!stillCurrent()) return false;
                 writeHolder(sealed);
                 return true;
@@ -270,10 +393,26 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     }) as Dispatch<SetStateAction<UserData>>
 
     /** Lock the wallet with a new PIN (setting the first one, or changing it). Rejects when the PIN
-     *  could not be saved: it locked meanwhile, another tab replaced the wallet, or saving failed. */
-    const setUserDataPin = async (pin: string): Promise<void> => {
+     *  could not be saved: it locked meanwhile, another tab replaced the wallet, or saving failed.
+     *  A wallet with a pass-phrase needs `check` (its current PIN, see verifyPin); only the PIN's own
+     *  part changes, so its backups stay as they are. */
+    const setUserDataPin = async (pin: string, check?: PinCheck | null): Promise<void> => {
         if (!loggedIn) return;
         const since = epoch.current;
+        if (isV3(ownHolder.current.encryptedData)) {
+            const proof = check?.proof;
+            if (!proof) throw new Error('the current PIN is needed');
+            const pinKey = await newPinKey(pin);
+            const saved = await enqueue(async (stillCurrent) => {
+                if (epoch.current !== since || !sessionRef.current?.vault) return false;
+                const {sealed} = await withNewPin(ownHolder.current.encryptedData, proof, pinKey);
+                if (!stillCurrent() || epoch.current !== since) return false;
+                writeHolder(new UserDataHolder(true, sealed, false));
+                return true;
+            });
+            if (!saved) throw new Error('the new PIN was not saved');
+            return;
+        }
         const dataNow = userData;
         const pinKey = await newPinKey(pin);
         const saved = await enqueue(async (stillCurrent) => {
@@ -289,6 +428,46 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         if (!saved) throw new Error('the new PIN was not saved');
     };
 
+    /**
+     * Give the open wallet a pass-phrase, or a new one. `check` is its current PIN (see verifyPin).
+     * A wallet that had only a PIN is stored in the format with a pass-phrase from now on. Rejects when
+     * it could not be saved: it locked meanwhile, another tab replaced it, or saving failed.
+     */
+    const setPassPhrase = async (phrase: string, check: PinCheck): Promise<void> => {
+        if (!loggedIn) throw new Error('the wallet is locked');
+        const since = epoch.current;
+        // ask the browser not to clear this site's storage on its own (the device key lives there)
+        void Promise.resolve().then(() => navigator.storage?.persist?.()).catch(() => undefined);
+        if (isV3(ownHolder.current.encryptedData)) {
+            const proof = check.proof;
+            if (!proof) throw new Error('the current PIN is needed');
+            const saved = await enqueue(async (stillCurrent) => {
+                if (epoch.current !== since || !sessionRef.current?.vault) return false;
+                const sealed = await withNewPassPhrase(ownHolder.current.encryptedData, proof, phrase);
+                if (!stillCurrent() || epoch.current !== since) return false;
+                writeHolder(new UserDataHolder(true, sealed, false));
+                return true;
+            });
+            if (!saved) throw new Error('the pass-phrase was not saved');
+            return;
+        }
+        // the key the PIN was checked with wraps the new data key, so the PIN isn't derived again
+        const legacyPin = sessionRef.current?.legacyPin;
+        const pinKey = check.pinKey ?? (legacyPin ? await newPinKey(legacyPin) : null);
+        if (!pinKey) throw new Error('the current PIN is needed');
+        const saved = await enqueue(async (stillCurrent) => {
+            const current = sessionRef.current;
+            if (epoch.current !== since || !current || current.vault) return false;
+            const {sealed, keys} = await createV3(withoutStoredPin(current.data), phrase, pinKey);
+            if (!stillCurrent() || epoch.current !== since) return false;
+            writeHolder(new UserDataHolder(true, sealed, false));
+            openSession({pinKey: null, vault: keys, data: sessionRef.current?.data ?? current.data});
+            void deviceKeyStore().keepOnly(keys.id);
+            return true;
+        });
+        if (!saved) throw new Error('the pass-phrase was not saved');
+    };
+
     /** Replace whatever is stored with a new wallet locked with `pin`. */
     const createWallet = async (data: UserData, pin: string): Promise<void> => {
         const pinKey = await newPinKey(pin);
@@ -296,6 +475,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         generation.current++;
         writeHolder(holder);
         openSession({pinKey, data});
+        void deviceKeyStore().keepOnly(null);
     };
 
     /** Replace whatever is stored with a validated backup. A backup in an older PIN format, or
@@ -307,6 +487,17 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             generation.current++;
             writeHolder(new UserDataHolder(false, imported.holder.encryptedData, false));
             closeSession(null);
+            void deviceKeyStore().keepOnly(null);
+            return;
+        }
+        if (imported.phraseProof) {
+            // opened with its pass-phrase: locked with the PIN chosen for this device
+            if (!pin) throw new Error('PIN required');
+            const made = await withNewPin(imported.holder.encryptedData, imported.phraseProof, await newPinKey(pin));
+            generation.current++;
+            writeHolder(new UserDataHolder(true, made.sealed, false));
+            if (epoch.current === since) openSession({pinKey: null, vault: made.keys, data});
+            void deviceKeyStore().keepOnly(made.keys.id);
             return;
         }
         let {pinKey, holder} = imported;
@@ -325,6 +516,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         }
         generation.current++;
         writeHolder(holder);
+        void deviceKeyStore().keepOnly(null);
         // locked while this ran: the restored wallet stays locked too
         if (epoch.current === since) openSession(pinKey ? {pinKey, data} : {pinKey: null, legacyPin: pin, data});
     };
@@ -344,6 +536,8 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         loggedIn,
         lockReason,
         unlock, verifyPin, lock,
+        unlockOptions, checkPassPhrase, unlockWithPassPhrase,
+        passPhraseInfo, setPassPhrase,
         createWallet, importWallet, startDemo,
     }
 };
