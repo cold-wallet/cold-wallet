@@ -10,4 +10,8 @@ export default interface UserDataStorageFactory {
      *  while the app is open). Left out where that can't change behind the app's back. */
     isStored?(key: string): boolean
 
+    /** The sealed data of the wallet stored under `key` right now: null when nothing is stored there,
+     *  undefined when it can't be read. Left out where writes can't fail. */
+    storedSealed?(key: string): string | null | undefined
+
 }

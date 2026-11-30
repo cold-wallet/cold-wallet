@@ -8,6 +8,7 @@ import { NewerFormatError } from '../../services/PinVault';
 import PinSetup from './PinSetup';
 import type { PinCheck } from '../../services/UserDataService';
 import { PIN_MIN } from './PinPad';
+import usePasskeyInstead from '../passkey/usePasskeyInstead';
 
 export default function ChangePin({ props }: { props: Props }) {
   const hasPin = props.userDataHolder.pinCodeEncrypted;
@@ -22,10 +23,12 @@ export default function ChangePin({ props }: { props: Props }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const back = () => props.setPinCodeSettingsRequested(false);
   const title = hasPin ? 'Change PIN' : 'Set a PIN';
+  const instead = usePasskeyInstead(props, (c) => { check.current = c; setVerified(true); }, checking);
 
   async function checkCurrent() {
     if (checking || !entry || entry.length < PIN_MIN) return;
     setChecking(true);
+    instead.clear();
     let ok = false, error: 'browser' | 'newer' | null = null;
     try {
       check.current = await props.verifyPin(entry);
@@ -54,12 +57,13 @@ export default function ChangePin({ props }: { props: Props }) {
         title={title}
         step="Step 1 of 3"
         onBack={back}
-        busy={checking}
-        status={checking ? 'Checking…' : wrong ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
-        statusError={(wrong || !!failed) && !checking}
+        busy={checking || instead.busy}
+        status={checking ? 'Checking…' : instead.status ?? (wrong ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : 'Enter your current PIN.')}
+        statusError={(instead.status ? instead.statusError : wrong || !!failed) && !checking}
         pin={entry}
-        setPin={(v) => { setEntry(v); if (v) { setWrong(false); setFailed(null); } }}
+        setPin={(v) => { setEntry(v); if (v) { setWrong(false); setFailed(null); instead.clear(); } }}
         onAccept={checkCurrent}
+        footer={instead.link}
       />
     );
   }

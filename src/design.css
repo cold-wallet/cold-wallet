@@ -1018,7 +1018,9 @@ body:has(.scrim) { overflow: hidden; }
 /* PIN dialog — one look for every PIN screen (new wallet, no-PIN wallet, unlock, change PIN) */
 .pin-dialog { width: 380px; max-width: calc(100vw - 32px); }
 .pin-dialog:focus { outline: none; }
-.pin-dialog__head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 10px; }
+/* below the Back row as much room as above it (the dialog's own padding), also on short screens */
+.pin-dialog__head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 24px; }
+.pin-dialog__head + .pin-dialog__title { margin-top: 0; }
 .pin-dialog__step { margin-left: auto; font-size: 12px; color: var(--ink-3); }
 .pin-dialog__title { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 4px 0 8px; text-align: center; }
 .pin-dialog__title b { font-size: 18px; font-weight: 600; line-height: 1.25; }
@@ -1051,7 +1053,10 @@ body:has(.scrim) { overflow: hidden; }
 .pin-dialog__warn svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--danger); }
 .pin-dialog__warn--soft { border-color: var(--line-2); background: var(--card); }
 .pin-dialog__warn--soft svg { color: var(--accent); }
-.pin-reset { display: block; margin: 6px auto 0; background: none; border: 0; cursor: pointer; font-family: var(--ui); font-size: 12.5px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+.pin-reset { display: block; margin: 2px auto 0; background: none; border: 0; cursor: pointer; font-family: var(--ui); font-size: 12.5px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+/* the text links under PIN and passkey screens: the same look, a target big enough to tap (24px+) */
+.pin-reset { min-height: 28px; padding: 5px 10px; border-radius: 8px; line-height: 18px; }
+.pin-reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .pin-reset:hover { color: var(--ink); }
 .pin-reset-confirm { text-align: center; }
 .pin-changed { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--accent-dim); background: color-mix(in oklab, var(--accent) 8%, transparent); font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
@@ -1143,7 +1148,7 @@ body:has(.scrim) { overflow: hidden; }
 @media (max-height: 760px) {
   .vault__card { padding: 8px; }
   .pin-dialog { padding: clamp(14px, 3vh, 24px); padding: clamp(14px, 3svh, 24px); }
-  .pin-dialog__head { min-height: 30px; margin-bottom: 4px; }
+  .pin-dialog__head { min-height: 30px; margin-bottom: clamp(14px, 3vh, 24px); margin-bottom: clamp(14px, 3svh, 24px); }
   .pin-dialog__title { gap: clamp(6px, 1.6vh, 14px); gap: clamp(6px, 1.6svh, 14px); margin: 0 0 4px; }
   .pin-dialog__mark { width: clamp(32px, 6.5vh, 50px); width: clamp(32px, 6.5svh, 50px); }
   .pin-dialog__chip { width: clamp(34px, 6.5vh, 44px); height: clamp(34px, 6.5vh, 44px); width: clamp(34px, 6.5svh, 44px); height: clamp(34px, 6.5svh, 44px); }
@@ -1155,7 +1160,7 @@ body:has(.scrim) { overflow: hidden; }
    and the text gets tighter, so the longer steps of a new PIN fit too. */
 @media (max-height: 600px) and (orientation: portrait) {
   .pin-dialog__mark, .pin-dialog__chip { display: none; }
-  .pin-dialog__head { min-height: 28px; margin-bottom: 0; }
+  .pin-dialog__head { min-height: 28px; margin-bottom: clamp(14px, 3vh, 24px); margin-bottom: clamp(14px, 3svh, 24px); }
   .pin-dialog__title b { font-size: 16px; }
   .pin-dialog__intro, .pin-dialog__status { font-size: 12.5px; line-height: 1.45; margin-bottom: 4px; }
   .pin-dialog__warn { padding: 8px 10px; font-size: 12px; line-height: 1.4; }
@@ -1177,10 +1182,14 @@ body:has(.scrim) { overflow: hidden; }
   .pin-dialog__title b { font-size: 16px; }
   .pin-dialog__intro, .pin-dialog__status { font-size: 12.5px; line-height: 1.45; margin-bottom: 4px; }
   .pin-dialog__warn { margin-top: 4px; padding: 8px 10px; font-size: 12px; line-height: 1.4; }
-  .pin-dialog__head { min-height: 28px; margin-bottom: 0; }
+  .pin-dialog__head { min-height: 28px; margin-bottom: clamp(14px, 3vh, 24px); margin-bottom: clamp(14px, 3svh, 24px); }
   .pin-dialog > :not(.pin-dialog__side):not(.pin-dots):not(.keypad) { grid-column: 1; grid-row: 3; align-self: start; }
   .pin-dialog .keypad { grid-column: 2; grid-row: 1 / 4; width: 100%; margin: 0; gap: 8px; }
   .pin-dialog .key { height: clamp(36px, calc((100vh - 96px) / 4), 56px); height: clamp(36px, calc((100svh - 96px) / 4), 56px); }
+  /* "Forgot …?" has no keypad: one column, like the pass-phrase screens */
+  .pin-dialog.pin-reset-confirm { display: block; width: min(560px, calc(100vw - 24px)); }
+  .pin-reset-confirm .data-desc { margin: 0 0 8px; }
+  .pin-reset-confirm .dialog__actions { margin-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vault__door, .vault__door::after { animation: none !important; }
@@ -1219,7 +1228,7 @@ body:has(.scrim) { overflow: hidden; }
 }
 .phrase-words li::before { content: counter(word); font: 500 11px var(--ui); color: var(--ink-3); min-width: 1ch; }
 .phrase-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.phrase-row .pin-reset { margin: 0; }
+.phrase-row .pin-reset { margin: 0 -10px; } /* the text lines up with the row; the padding is only to tap */
 .phrase-dialog .dialog__actions { margin-top: 16px; }
 .phrase-checks { display: grid; gap: 8px; margin: 8px 0 4px; }
 .phrase-check { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-3); }
@@ -1274,13 +1283,23 @@ body:has(.scrim) { overflow: hidden; }
 /* A phone on its side: one column, compact, so the field and its button stay above the keyboard. */
 @media (max-height: 520px) and (orientation: landscape) {
   .pin-dialog.phrase-dialog { display: block; width: min(560px, calc(100vw - 24px)); }
+  /* no room to spare here: below Back only a little, so the step's button stays in view */
+  .phrase-dialog .pin-dialog__head { margin-bottom: 8px; }
   .phrase-dialog .phrase-words { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
-  .phrase-dialog .phrase-words li { padding: 7px 10px; font-size: 14px; }
+  .phrase-dialog .phrase-words li { padding: 5px 10px; font-size: 14px; }
+  /* every step fits without scrolling to its button: tighter controls, no empty status line (these
+     dialogs have no keypad to keep still) */
+  .phrase-dialog .backbtn { padding-block: 6px; }
+  .phrase-dialog .pin-dialog__status:empty { min-height: 0; margin: 0; }
+  .phrase-dialog .phrase-row .ghostbtn { padding-block: 6px; }
+  .phrase-dialog .phrase-checks { gap: 6px; margin: 4px 0 2px; }
+  .phrase-dialog .phrase-check input { height: 36px; }
+  .phrase-dialog .btn { height: 38px; }
   .phrase-dialog .phrase-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 4px; }
   .phrase-dialog .phrase-grid li { height: 38px; }
   .phrase-dialog .phrase-grid-wrap .phrase-row { margin-bottom: 6px; }
   .phrase-switch { margin-top: 6px; }
-  .phrase-dialog .dialog__actions { margin-top: 10px; }
+  .phrase-dialog .dialog__actions { margin-top: 8px; }
   .phrase-field { margin: 4px 0 8px; }
 }
 @media (max-width: 360px) {
@@ -1422,3 +1441,17 @@ body:has(.scrim) { overflow: hidden; }
   .asset-card { padding: 10px 4px; gap: 6px; }
   .asset-card__ico { width: 32px; height: 32px; font-size: 15px; }
 }
+
+/* Settings → Passkeys */
+.passkey-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.passkey-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--card); }
+.passkey-list__name { display: flex; flex-direction: column; min-width: 0; }
+.passkey-list__name b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.passkey-list__name small { font-size: 12px; color: var(--ink-3); }
+.passkey-go { justify-content: center; }
+.passkey-go .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.passkey-go .btn svg { width: 18px; height: 18px; flex: none; }
+/* "Forgot …?" with a passkey: "Use a passkey" on a row of its own above Cancel / start screen */
+.pin-reset-confirm .dialog__actions { flex-wrap: wrap; }
+.pin-reset-confirm .passkey-first { flex: 1 0 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pin-reset-confirm .passkey-first svg { width: 18px; height: 18px; flex: none; }

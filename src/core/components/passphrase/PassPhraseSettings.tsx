@@ -15,6 +15,7 @@ import {
 } from '../../services/passPhrase';
 import PassPhraseDialog, { PhraseInput } from './PassPhraseDialog';
 import { formatPhraseDate } from './passPhraseText';
+import usePasskeyInstead from '../passkey/usePasskeyInstead';
 
 type Step = 'about' | 'pin' | 'words' | 'verify' | 'own' | 'own-repeat' | 'done';
 
@@ -53,9 +54,11 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   const [pinBusy, setPinBusy] = useState(false);
   const [pinWrong, setPinWrong] = useState(false);
   const [pinFailed, setPinFailed] = useState<'browser' | 'newer' | null>(null);
+  const instead = usePasskeyInstead(props, (c) => { check.current = c; showWords(); }, pinBusy);
   async function checkPin() {
     if (pinBusy || !pin || pin.length < PIN_MIN) return;
     setPinBusy(true);
+    instead.clear();
     let error: 'browser' | 'newer' | null = null;
     try {
       check.current = await props.verifyPin(pin);
@@ -152,7 +155,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
           <p>{changing
             ? `Set on ${formatPhraseDate(info?.phraseSetAt)}. Backups exported since then need it to restore.`
             : 'A pass-phrase protects your backups, and unlocks the wallet if you forget the PIN or this browser’s data is cleared.'}</p>
-          <p>Day to day you still unlock with your PIN. A pass-phrase can be changed, but not removed.</p>
+          <p>Day to day you still unlock with your PIN{info?.passkeys?.length ? ' or a passkey' : ''}. A pass-phrase can be changed, but not removed.</p>
           {info?.pin === 'pin' && <p className="phrase-note">This browser can’t keep a device key, so on this device the PIN alone protects the wallet. Backups still need the pass-phrase.</p>}
         </>}
       >
@@ -170,12 +173,13 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         title={title}
         step="Step 1 of 3"
         onBack={() => setStep('about')}
-        busy={pinBusy}
-        status={pinBusy ? 'Checking…' : pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
-        statusError={(pinWrong || !!pinFailed) && !pinBusy}
+        busy={pinBusy || instead.busy}
+        status={pinBusy ? 'Checking…' : instead.status ?? (pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.')}
+        statusError={(instead.status ? instead.statusError : pinWrong || !!pinFailed) && !pinBusy}
         pin={pin}
-        setPin={(v) => { setPin(v); if (v) { setPinWrong(false); setPinFailed(null); } }}
+        setPin={(v) => { setPin(v); if (v) { setPinWrong(false); setPinFailed(null); instead.clear(); } }}
         onAccept={checkPin}
+        footer={instead.link}
       />
     );
   }
@@ -334,6 +338,12 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         <button className="btn" onClick={close}>Done</button>
         <button className="btn btn--p" onClick={() => { close(); props.setImportOrExportSettingRequested('export'); }}>Export backup</button>
       </div>
+      {/* the first pass-phrase lets the wallet have a passkey: often what the user came for */}
+      {!changing && props.passkeysHere && !props.isDemoMode && (
+        <button className="pin-reset" onClick={() => { close(); props.setPasskeySettingsRequested(true); }}>
+          Add a passkey (Face ID, fingerprint) next
+        </button>
+      )}
     </PassPhraseDialog>
   );
 }

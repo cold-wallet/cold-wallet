@@ -1,0 +1,29 @@
+// components/passkey/passkeyText.ts — what to say when a passkey didn't work.
+import { PasskeyCancelledError, PasskeyExistsError, PasskeyPrfUnsupportedError } from '../../services/passkey';
+import { NewerFormatError } from '../../services/PinVault';
+import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
+import { PasskeyNotSavedError } from '../../services/UserDataService';
+
+export const PASSKEY_WAITING = 'Waiting for your passkey…';
+export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";
+
+/** Why using or making a passkey failed, for the status line; `fallback`: what else to do; `making`:
+ *  a new passkey was being made or used for the first time (not one the wallet already has). */
+export function passkeyErrorText(e: unknown, fallback = 'use the PIN', making = false): string {
+    if (e instanceof PasskeyCancelledError) {
+        return making
+            ? `No passkey was given. Try again, or ${fallback}.`
+            : `No passkey was given, or it isn't on this device. Try again, or ${fallback}.`;
+    }
+    if (e instanceof PasskeyExistsError) return 'This device or password manager already has a passkey for this wallet.';
+    if (e instanceof PasskeyPrfUnsupportedError) {
+        return "This passkey can't unlock the wallet: this browser or password manager doesn't support it yet. Nothing was changed.";
+    }
+    if (e instanceof NewerFormatError) return NEWER_VERSION_PIN_ERROR;
+    if (e instanceof PasskeyNotSavedError) {
+        return e.reason === 'forgotten'
+            ? "This browser's data for Cold Wallet was cleared meanwhile, and the wallet with it. Nothing was added."
+            : 'The wallet changed meanwhile (it was locked, or changed in another tab). Nothing was added. Go back and try again.';
+    }
+    return `This browser couldn't use a passkey. Nothing was changed. Try again, or ${fallback}.`;
+}

@@ -16,6 +16,17 @@ class UserDataLocalStorageFactory implements UserDataStorageFactory {
             return true; // can't be read right now: not taken as cleared
         }
     }
+
+    storedSealed(key: string): string | null | undefined {
+        try {
+            const raw = localStorage.getItem(key);
+            if (raw === null) return null;
+            const sealed = (JSON.parse(raw) as { encryptedData?: unknown })?.encryptedData;
+            return typeof sealed === 'string' ? sealed : undefined;
+        } catch {
+            return undefined;
+        }
+    }
 }
 
 const userDataStorageFactoryImpl: UserDataStorageFactory = new UserDataLocalStorageFactory();

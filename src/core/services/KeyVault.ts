@@ -6,6 +6,8 @@
 //   pin-device — a key derived from the PIN, inside a second layer made with this browser's device
 //                key (see DeviceKeyStore). Kept in this browser only.
 //   pin        — the same without the device layer, for browsers that can't keep a device key.
+//   passkey    — a key derived from the secret a passkey gives (see passkey.ts). Kept in this browser
+//                only; a wallet may have several (a phone, a security key).
 // Changing the PIN or the pass-phrase replaces one wrap; the data is not encrypted again. Wraps of a
 // type this version doesn't know (added by a later version) are kept as they are and never used.
 //
@@ -20,6 +22,7 @@ import {
 } from './PinVault';
 import { deviceKeyStore, type DeviceKeyStore } from './DeviceKeyStore';
 import { normalizePassPhrase } from './passPhrase';
+import type { NewPasskey, PasskeyCandidate, PasskeySecret } from './passkey';
 
 export const V3_PREFIX = 'cw3.';
 export const isV3 = (sealed: unknown): sealed is string => typeof sealed === 'string' && sealed.startsWith(V3_PREFIX);
@@ -41,8 +44,20 @@ export class DeviceKeyMissingError extends Error {
     }
 }
 
+/** This passkey doesn't open the wallet (another wallet's, or one removed from it), or the data is
+ *  damaged. */
+export class WrongPasskeyError extends Error {
+    constructor() {
+        super('wrong passkey or damaged data');
+        this.name = 'WrongPasskeyError';
+    }
+}
+
 /** What the user gives to open the wallet. */
-export type UnlockMethod = 'pin' | 'passphrase';
+export type UnlockMethod = 'pin' | 'passphrase' | 'passkey';
+
+/** The ways to open a wallet, the usual one first. */
+export const UNLOCK_ORDER: readonly UnlockMethod[] = ['pin', 'passkey', 'passphrase'];
 
 /** How a pass-phrase was made: generated words (entered word by word), or one's own (entered as a
  *  line). Kept beside the pass-phrase wrap only as a hint for the screen that asks for it: either
@@ -77,12 +92,20 @@ export interface VaultKeys {
     data: CryptoKey;
 }
 
-/** A secret already checked against one of the wallet's wraps: the key derived from it, so the
- *  step that follows (a new PIN, a new pass-phrase) needs no second derivation. */
+/** The key that opens one wrap, made from what the user gave. `ref` names that wrap: its salt, or a
+ *  passkey's credential id. `kdf`: how a typed secret was derived (none for a passkey). */
+interface WrapKey {
+    key: CryptoKey;
+    ref: string;
+    kdf?: KdfParams;
+}
+
+/** A secret already checked against one of the wallet's wraps: the key made from it, so the step
+ *  that follows (a new PIN, a new pass-phrase, a passkey) needs no second derivation or prompt. */
 export interface UnlockProof {
     id: string;
     method: UnlockMethod;
-    secretKey: PinKey;
+    secretKey: WrapKey;
 }
 
 class Malformed extends Error {}
@@ -134,14 +157,32 @@ function asSecretWrap(w: Wrap): SecretWrap {
 }
 
 /** The key for a wrap from what the user typed (Argon2id with the wrap's own salt and parameters). */
-async function deriveFor(wrap: SecretWrap, secret: string): Promise<PinKey> {
+async function deriveFor(wrap: SecretWrap, secret: string): Promise<WrapKey> {
     const kdf = checkKdf(wrap.kdf); // WrongPinError when malformed, NewerFormatError when beyond this version
     const salt = fromB64(wrap.salt);
     if (salt.length < 8) throw new WrongSecret();
-    return { key: await deriveKey(secret, salt, kdf), kdf, salt: wrap.salt };
+    return { key: await deriveKey(secret, salt, kdf), kdf, ref: wrap.salt };
 }
 
-/** How each type of wrap is opened. A later version adds types here (e.g. a passkey). */
+/** The key a passkey's secret makes for wallet `id` (HKDF: the secret is already random). */
+async function passkeyKey(prf: Uint8Array, id: string): Promise<CryptoKey> {
+    if (prf.length < 32) throw new WrongSecret();
+    const base = await crypto.subtle.importKey('raw', prf as Uint8Array<ArrayBuffer>, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+        { name: 'HKDF', hash: 'SHA-256', salt: fromB64(id), info: enc.encode('cold-wallet/passkey') },
+        base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+/** The key for a passkey wrap from what a passkey gave: only for the wrap of that passkey. */
+const passkeyKeyFor = (id: string, secret: PasskeySecret) => async (wrap: SecretWrap): Promise<WrapKey> => {
+    if (wrap.cred !== secret.cred) throw new WrongSecret();
+    return { key: await passkeyKey(secret.prf, id), ref: secret.cred };
+};
+
+/** What names a wrap for a proof (see WrapKey). */
+const refOf = (w: Wrap) => (w.type === 'passkey' ? w.cred : w.salt);
+
+/** How each type of wrap is opened. A later version adds types here. */
 interface WrapHandler {
     method: UnlockMethod;
     /** goes into a backup token (otherwise kept in this browser only) */
@@ -150,11 +191,11 @@ interface WrapHandler {
     available(env: Envelope, wrap: Wrap, store: DeviceKeyStore): Promise<boolean>;
     /** the data key's bytes. `secretKey` derives (or returns) the key for this wrap; it is called
      *  only once whatever else the wrap needs is known to be there. */
-    unwrap(env: Envelope, wrap: Wrap, secretKey: (w: SecretWrap) => Promise<PinKey>, store: DeviceKeyStore):
-        Promise<{ raw: Uint8Array; key: PinKey }>;
+    unwrap(env: Envelope, wrap: Wrap, secretKey: (w: SecretWrap) => Promise<WrapKey>, store: DeviceKeyStore):
+        Promise<{ raw: Uint8Array; key: WrapKey }>;
 }
 
-async function unwrapSimple(env: Envelope, wrap: Wrap, secretKey: (w: SecretWrap) => Promise<PinKey>) {
+async function unwrapSimple(env: Envelope, wrap: Wrap, secretKey: (w: SecretWrap) => Promise<WrapKey>) {
     const w = asSecretWrap(wrap);
     const key = await secretKey(w);
     return { raw: await gcmDecrypt(key.key, w.iv, w.ct, aad(env.id, w.type)), key };
@@ -195,6 +236,13 @@ const HANDLERS: Record<string, WrapHandler> = {
             const key = await secretKey(w);
             return { raw: await gcmDecrypt(key.key, w.iv, toB64(inner), aad(env.id, w.type, 'pin')), key };
         },
+    },
+    passkey: {
+        method: 'passkey',
+        portable: false,
+        // whether passkeys work in this browser is for the caller to tell (see passkeysSupported)
+        available: async (env, wrap) => typeof wrap.cred === 'string',
+        unwrap: (env, wrap, secretKey) => unwrapSimple(env, wrap, secretKey),
     },
 };
 
@@ -237,16 +285,20 @@ export async function pinStatusHere(sealed: string, store: DeviceKeyStore = devi
 }
 
 function wrongFor(method: UnlockMethod): Error {
-    return method === 'pin' ? new WrongPinError() : new WrongPassPhraseError();
+    return method === 'pin' ? new WrongPinError() : method === 'passkey' ? new WrongPasskeyError() : new WrongPassPhraseError();
 }
+
+const isWrong = (e: unknown) => e instanceof WrongPinError || e instanceof WrongPassPhraseError || e instanceof WrongPasskeyError;
 
 /** Errors that mean "this secret (or this data) doesn't match", as the error for the method. */
 function asWrong(e: unknown, method: UnlockMethod): unknown {
-    return e instanceof WrongSecret || e instanceof Malformed || e instanceof WrongPinError || e instanceof WrongPassPhraseError
-        ? wrongFor(method) : e;
+    return e instanceof WrongSecret || e instanceof Malformed || isWrong(e) ? wrongFor(method) : e;
 }
 
-const secretFor = (method: UnlockMethod, secret: string) => (method === 'passphrase' ? normalizePassPhrase(secret) : secret);
+/** The ways opened with something typed. */
+type TypedMethod = Exclude<UnlockMethod, 'passkey'>;
+
+const secretFor = (method: TypedMethod, secret: string) => (method === 'passphrase' ? normalizePassPhrase(secret) : secret);
 
 /** A key derived from the data key for one purpose ('data': the wallet itself). */
 export async function purposeKey(master: CryptoKey, id: string, purpose: string): Promise<CryptoKey> {
@@ -317,7 +369,7 @@ function withWrap(env: Envelope, method: UnlockMethod, wrap: Wrap): Envelope {
 }
 
 /** Open the wraps of `method` in turn (normally there is one) until one opens. */
-async function openWraps(env: Envelope, method: UnlockMethod, secretKey: (w: SecretWrap) => Promise<PinKey>,
+async function openWraps(env: Envelope, method: UnlockMethod, secretKey: (w: SecretWrap) => Promise<WrapKey>,
                          store: DeviceKeyStore, match: (w: Wrap) => boolean = () => true) {
     const wraps = env.wraps.filter((w) => methodOf(w) === method && match(w));
     let failure: unknown = wrongFor(method);
@@ -327,7 +379,7 @@ async function openWraps(env: Envelope, method: UnlockMethod, secretKey: (w: Sec
             return { raw, key, wrap };
         } catch (e) {
             failure = asWrong(e, method);
-            if (!(failure instanceof WrongPinError || failure instanceof WrongPassPhraseError)) throw failure;
+            if (!isWrong(failure)) throw failure;
         }
     }
     throw failure;
@@ -337,7 +389,7 @@ async function openWraps(env: Envelope, method: UnlockMethod, secretKey: (w: Sec
  *  wrap it was made for is gone (changed meanwhile). */
 async function rawFromProof(env: Envelope, proof: UnlockProof, store: DeviceKeyStore): Promise<Uint8Array> {
     if (proof.id !== env.id) throw wrongFor(proof.method);
-    const { raw } = await openWraps(env, proof.method, async () => proof.secretKey, store, (w) => w.salt === proof.secretKey.salt);
+    const { raw } = await openWraps(env, proof.method, async () => proof.secretKey, store, (w) => refOf(w) === proof.secretKey.ref);
     return raw;
 }
 
@@ -348,7 +400,7 @@ async function rawFromProof(env: Envelope, proof: UnlockProof, store: DeviceKeyS
  * do the work. A wrap made with weaker parameters than today's is made again: `upgraded` is then
  * the data to store (null otherwise, or when this browser couldn't make it).
  */
-export async function openV3<T>(sealed: string, method: UnlockMethod, secret: string, store: DeviceKeyStore = deviceKeyStore()):
+export async function openV3<T>(sealed: string, method: TypedMethod, secret: string, store: DeviceKeyStore = deviceKeyStore()):
     Promise<{ data: T; keys: VaultKeys; proof: UnlockProof; upgraded: string | null }> {
     let env: Envelope;
     try {
@@ -367,7 +419,7 @@ export async function openV3<T>(sealed: string, method: UnlockMethod, secret: st
             throw asWrong(e, method);
         }
         let upgraded: string | null = null;
-        if (isWeakerThanCurrent(key.kdf)) {
+        if (key.kdf && isWeakerThanCurrent(key.kdf)) {
             try {
                 const fresh = method === 'pin'
                     ? await pinWrap(env.id, raw, await newPinKey(typed), store, wrap.type === 'pin-device')
@@ -403,6 +455,64 @@ export async function openV3WithProof<T>(sealed: string, proof: UnlockProof, sto
     } finally {
         raw.fill(0);
     }
+}
+
+/** Open `sealed` with what a passkey gave (see passkeySecret). Throws WrongPasskeyError when that
+ *  passkey doesn't open it; otherwise like `openV3`. */
+export async function openV3WithPasskey<T>(sealed: string, secret: PasskeySecret, store: DeviceKeyStore = deviceKeyStore()):
+    Promise<{ data: T; keys: VaultKeys; proof: UnlockProof }> {
+    let env: Envelope;
+    try {
+        env = parse(sealed);
+    } catch {
+        throw new WrongPasskeyError();
+    }
+    const { raw, key } = await openWraps(env, 'passkey', passkeyKeyFor(env.id, secret), store);
+    try {
+        const keys = await keysFor(env.id, raw);
+        try {
+            return { data: await decryptData<T>(env, keys), keys, proof: { id: env.id, method: 'passkey', secretKey: key } };
+        } catch (e) {
+            throw asWrong(e, 'passkey');
+        }
+    } finally {
+        raw.fill(0);
+    }
+}
+
+/** The passkeys that may open `sealed`, for asking one of them (see passkeySecret). */
+export function passkeyCandidates(sealed: string): PasskeyCandidate[] {
+    try {
+        return parse(sealed).wraps
+            .filter((w) => w.type === 'passkey' && typeof w.cred === 'string' && typeof w.salt === 'string')
+            .map((w) => ({ cred: w.cred as string, salt: fromB64(w.salt as string) }));
+    } catch {
+        return [];
+    }
+}
+
+/** Add a passkey (just made, see createPasskey) to `sealed`, opened with `proof`. `label` names it in
+ *  the list. A wrap kept for the same passkey is replaced. */
+export async function withPasskey(sealed: string, proof: UnlockProof, passkey: NewPasskey, label: string,
+                                  store: DeviceKeyStore = deviceKeyStore()): Promise<string> {
+    const env = parse(sealed);
+    const raw = await rawFromProof(env, proof, store);
+    try {
+        const key = await passkeyKey(passkey.prf, env.id);
+        const wrap: Wrap = {
+            type: 'passkey', cred: passkey.cred, salt: toB64(passkey.salt),
+            ...(await gcmEncrypt(key, raw, aad(env.id, 'passkey'))), at: Date.now(), label,
+        };
+        return serialize({ ...env, wraps: [...env.wraps.filter((w) => !(w.type === 'passkey' && w.cred === passkey.cred)), wrap] });
+    } finally {
+        raw.fill(0);
+    }
+}
+
+/** `sealed` without the passkey `cred` (no secret needed: it only takes a way in away). */
+export function withoutPasskey(sealed: string, cred: string): string {
+    const env = parse(sealed);
+    return serialize({ ...env, wraps: env.wraps.filter((w) => !(w.type === 'passkey' && w.cred === cred)) });
 }
 
 /** Open `sealed` with the keys of the open wallet (it was saved in another tab). Throws
@@ -452,8 +562,10 @@ export async function withNewPin(sealed: string, proof: UnlockProof, pin: string
         const pinKey = typeof pin === 'string' ? await newPinKey(pin) : pin;
         const keys = await keysFor(env.id, raw);
         // a PIN change keeps the device key, and fails rather than lose it while the key store can't be
-        // read; opened with the pass-phrase (the PIN no longer works here), it goes on without one then
-        const keepDeviceKey = proof.method === 'pin' && env.wraps.some((w) => w.type === 'pin-device');
+        // read (also when a passkey stands in for the PIN); opened with the pass-phrase (the PIN no
+        // longer works here), it goes on without one then. A passkey opens a wallet whose device key is
+        // gone too: the store then answers that it has none, and a new key is made.
+        const keepDeviceKey = proof.method !== 'passphrase' && env.wraps.some((w) => w.type === 'pin-device');
         return { sealed: serialize(withWrap(env, 'pin', await pinWrap(env.id, raw, pinKey, store, keepDeviceKey))), keys };
     } finally {
         raw.fill(0);
@@ -478,6 +590,13 @@ export function portableV3(sealed: string): string {
     return serialize({ ...env, wraps: env.wraps.filter((w) => HANDLERS[w.type]?.portable === true) });
 }
 
+/** A passkey kept in a wallet: which one, the name it was given, when it was added (ms). */
+export interface PasskeyInfo {
+    cred: string;
+    label: string;
+    at: number | null;
+}
+
 export interface V3Info {
     id: string;
     /** when the pass-phrase in it was set (ms), null without one */
@@ -486,6 +605,8 @@ export interface V3Info {
     phraseKind: PassPhraseKind | null;
     /** how the PIN opens it here: with the device key, without one, or not at all (a backup token) */
     pin: 'pin-device' | 'pin' | null;
+    /** the passkeys that open it here, in the order added */
+    passkeys: PasskeyInfo[];
 }
 
 /** Facts about `sealed` that need no secret. Null when it isn't readable data of this format. */
@@ -504,6 +625,11 @@ export function v3Info(sealed: string): V3Info | null {
         phraseSetAt: phrases.length ? phrases[0].at as number : null,
         phraseKind: phrases.length ? kindOf(phrases[0]) : null,
         pin,
+        passkeys: env.wraps.filter((w) => w.type === 'passkey' && typeof w.cred === 'string').map((w) => ({
+            cred: w.cred as string,
+            label: typeof w.label === 'string' && w.label ? w.label : 'Passkey',
+            at: typeof w.at === 'number' ? w.at : null,
+        })),
     };
 }
 
@@ -528,7 +654,6 @@ export async function v3UnlockState(sealed: string, store: DeviceKeyStore = devi
         else if (wrap.type === 'pin-device') deviceKeyMissing = true;
     }
     if (methods.has('pin')) deviceKeyMissing = false;
-    const order: UnlockMethod[] = ['pin', 'passphrase'];
     const info = v3Info(sealed);
-    return { methods: order.filter((m) => methods.has(m)), deviceKeyMissing, phraseSetAt: info?.phraseSetAt ?? null, phraseKind: info?.phraseKind ?? null };
+    return { methods: UNLOCK_ORDER.filter((m) => methods.has(m)), deviceKeyMissing, phraseSetAt: info?.phraseSetAt ?? null, phraseKind: info?.phraseKind ?? null };
 }

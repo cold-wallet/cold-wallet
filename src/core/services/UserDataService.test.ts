@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import UserDataService, {
-  initUserDataHolder, sealUserDataHolder, type ImportedWallet, type PassPhraseCheck, type PinCheck,
+  initUserDataHolder, PasskeyNotSavedError, sealUserDataHolder, type ImportedWallet, type PassPhraseCheck, type PasskeyCheck, type PinCheck,
 } from './UserDataService';
+import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
+import { PasskeyCancelledError } from './passkey';
 import { DeviceKeyMissingError, isV3, openV3, portableV3 } from './KeyVault';
 import { deviceKeyStore, memoryDeviceKeyStore, setDeviceKeyStoreForTests } from './DeviceKeyStore';
 import { parseBackupToken } from './userDataValidation';
@@ -22,17 +24,19 @@ function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean 
   // holder, which is never stored) puts it back
   let present = !initial.demo;
   let writes = 0;
+  // what a reload would read back: only writes that landed
+  let storedSealed: string | null = initial.demo ? null : initial.encryptedData;
   function useHolder() {
     const [value, setValue] = useState(initial);
     last = value;
     set = setValue;
     const store = (h: UserDataHolder | ((p: UserDataHolder) => UserDataHolder)) => {
       setValue(h);
-      if (typeof h !== 'function' && !h.demo && !options.failWrites) { present = true; writes++; }
+      if (typeof h !== 'function' && !h.demo && !options.failWrites) { present = true; writes++; storedSealed = h.encryptedData; }
     };
     return [value, store] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
-  const factory: UserDataStorageFactory = { createStorage: useHolder, isStored: () => present };
+  const factory: UserDataStorageFactory = { createStorage: useHolder, isStored: () => present, storedSealed: () => (present ? storedSealed : null) };
   return {
     factory, stored: () => last, saveElsewhere: (h: UserDataHolder) => act(() => set(h)),
     clearSiteData: () => { present = false; }, isPresent: () => present, writes: () => writes,
@@ -42,7 +46,8 @@ function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean 
 function run(holder: UserDataHolder, options: { failWrites?: boolean } = {}) {
   const storage = memoryStorage(holder, options);
   const hook = renderHook(() => UserDataService({ storageFactory: storage.factory }));
-  return { ...storage, hook, svc: () => hook.result.current };
+  // `options.failWrites` can be changed later: writes from then on fail (storage full)
+  return { ...storage, hook, svc: () => hook.result.current, options };
 }
 
 const wallet = (id = 'u1') => new UserData(id, new UserSettings(), []);
@@ -597,5 +602,272 @@ describe('UserDataService in the demo', () => {
     expect(stored().demo).toBe(true);
     expect(svc().userData.id).toBe('demo-2');
     expect([...browserKeys().keys()]).toEqual(['real-wallet']);
+  });
+});
+
+describe('UserDataService with a passkey', () => {
+  let fake: FakePasskeys;
+  beforeEach(() => { fake = installFakePasskeys(); });
+  afterEach(() => fake.uninstall());
+
+  async function withPhrase(pin = '2580') {
+    const ctx = run(await sealed(pin));
+    await act(async () => { await ctx.svc().unlock(pin); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await ctx.svc().verifyPin(pin); });
+    await act(async () => { await ctx.svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    return ctx;
+  }
+  async function withPasskey(pin = '2580') {
+    const ctx = await withPhrase(pin);
+    let check: PinCheck | null = null;
+    await act(async () => { check = await ctx.svc().verifyPin(pin); });
+    await act(async () => { await ctx.svc().addPasskey(check as unknown as PinCheck); });
+    return ctx;
+  }
+  const checkPasskey = async (svc: () => ReturnType<typeof UserDataService>) => {
+    let check: PasskeyCheck | null = null;
+    await act(async () => { check = await svc().checkPasskey(); });
+    return check as PasskeyCheck | null;
+  };
+
+  it('adds a passkey after the PIN; the locked wallet then opens with it, the PIN and the pass-phrase staying', async () => {
+    const { svc, stored } = await withPasskey();
+    expect(svc().passPhraseInfo?.passkeys).toEqual([{ cred: expect.any(String), label: 'Mac', at: expect.any(Number) }]);
+    expect(svc().passkeysHere).toBe(true);
+    act(() => svc().lock());
+    await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['pin', 'passkey', 'passphrase']));
+    const check = await checkPasskey(svc);
+    expect(check?.pinWorksHere).toBe(true);
+    let ok = false;
+    await act(async () => { ok = await svc().unlockWithPasskey(check as PasskeyCheck); });
+    expect(ok).toBe(true);
+    expect(svc().userData.id).toBe('u1');
+    act(() => svc().lock());
+    await act(async () => { ok = await svc().unlock('2580'); });
+    expect(ok).toBe(true);
+    expect((await openV3<UserData>(stored().encryptedData, 'passphrase', PHRASE)).data.id).toBe('u1');
+  });
+
+  it('knows at once that passkeys may work here (the lock screen doesn\'t pick another way meanwhile), then asks the browser', async () => {
+    const { stored } = await withPasskey();
+    const { svc: first } = run(stored());
+    expect(first().passkeysHere).toBe(true); // the first render
+    fake.uninstall();
+    fake = installFakePasskeys({ prfCapability: false });
+    const { svc: noPrf } = run(stored());
+    await waitFor(() => expect(noPrf().passkeysHere).toBe(false));
+    await waitFor(() => expect(noPrf().unlockOptions?.methods).toEqual(['pin', 'passphrase']));
+  });
+
+  it('isn\'t offered where this browser can\'t use passkeys', async () => {
+    const { stored } = await withPasskey();
+    fake.uninstall();
+    const { svc: elsewhere } = run(stored());
+    await waitFor(() => expect(elsewhere().unlockOptions?.methods).toEqual(['pin', 'passphrase']));
+    expect(elsewhere().passkeysHere).toBe(false);
+  });
+
+  it('opens a wallet whose device key is gone, then takes a new PIN for this device', async () => {
+    const { svc } = await withPasskey();
+    act(() => svc().lock());
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore());
+    const check = await checkPasskey(svc);
+    expect(check?.pinWorksHere).toBe(false);
+    let ok = false;
+    await act(async () => { ok = await svc().unlockWithPassPhrase(check as PasskeyCheck, '6060'); });
+    expect(ok).toBe(true);
+    act(() => svc().lock());
+    await act(async () => { ok = await svc().unlock('6060'); });
+    expect(ok).toBe(true);
+  });
+
+  it('a second passkey shares the wallet\'s salt, and each of them opens it', async () => {
+    const { svc, stored } = await withPasskey();
+    const first = new Map(fake.passkeys);
+    fake.passkeys.clear(); // another device or security key
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await act(async () => { await svc().addPasskey(check as unknown as PinCheck); });
+    first.forEach((v, k) => fake.passkeys.set(k, v));
+    const wraps = JSON.parse(atob(stored().encryptedData.slice(4))).wraps.filter((w: { type: string }) => w.type === 'passkey');
+    expect(wraps).toHaveLength(2);
+    expect(new Set(wraps.map((w: { salt: string }) => w.salt)).size).toBe(1);
+    act(() => svc().lock());
+    for (const w of wraps) {
+      fake.pick = w.cred;
+      const opened = await checkPasskey(svc);
+      expect(opened?.pinWorksHere).toBe(true);
+    }
+  });
+
+  it('a passkey stands in for the PIN while open: it changes the PIN', async () => {
+    const { svc } = await withPasskey();
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPasskey(); });
+    expect(check).not.toBeNull();
+    await act(async () => { await svc().setUserDataPin('7777', check); });
+    act(() => svc().lock());
+    let ok = false;
+    await act(async () => { ok = await svc().unlock('7777'); });
+    expect(ok).toBe(true);
+  });
+
+  it('removes a passkey: it no longer opens the wallet, and the password manager is told', async () => {
+    const { svc } = await withPasskey();
+    act(() => svc().lock());
+    const check = await checkPasskey(svc);
+    await act(async () => { await svc().unlock('2580'); });
+    const cred = svc().passPhraseInfo!.passkeys[0].cred;
+    await act(async () => { await svc().removePasskey(cred); });
+    expect(svc().passPhraseInfo?.passkeys).toEqual([]);
+    expect(fake.forgotten).toEqual([cred]);
+    act(() => svc().lock());
+    await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['pin', 'passphrase']));
+    // a check made before the removal
+    let ok = true;
+    await act(async () => { ok = await svc().unlockWithPasskey(check as PasskeyCheck); });
+    expect(ok).toBe(false);
+  });
+
+  it('a cancelled prompt changes nothing; a passkey that couldn\'t be saved is let go', async () => {
+    const { svc, stored } = await withPhrase();
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    const before = stored();
+    fake.next = 'cancel';
+    await act(async () => { await expect(svc().addPasskey(check as unknown as PinCheck)).rejects.toBeInstanceOf(PasskeyCancelledError); });
+    expect(stored()).toBe(before);
+    let adding: Promise<void> = Promise.resolve();
+    act(() => { adding = svc().addPasskey(check as unknown as PinCheck); svc().lock(); });
+    await act(async () => { await expect(adding).rejects.toBeInstanceOf(PasskeyNotSavedError); });
+    expect(fake.forgotten).toHaveLength(1);
+    expect(stored()).toBe(before);
+  });
+
+  it('a wallet replaced by a new one: its passkeys are said to be unused', async () => {
+    const { svc } = await withPasskey();
+    const cred = svc().passPhraseInfo!.passkeys[0].cred;
+    expect(fake.forgotten).toEqual([]);
+    await act(async () => { await svc().createWallet(wallet('u2'), '1357'); });
+    expect(fake.forgotten).toEqual([cred]);
+  });
+
+  it('a new wallet that couldn\'t be stored leaves the old one stored, and its passkeys kept', async () => {
+    const ctx = await withPasskey();
+    ctx.options.failWrites = true; // storage full
+    await act(async () => { await ctx.svc().createWallet(wallet('u2'), '1357'); });
+    expect(fake.forgotten).toEqual([]);
+    ctx.options.failWrites = false;
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 3 })); // now it is stored
+    await waitFor(() => expect(fake.forgotten).toHaveLength(1));
+  });
+
+  it('a wallet cleared while a passkey is being added: not added, said so, the wallet forgotten', async () => {
+    const { svc, clearSiteData } = await withPasskey();
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    fake.passkeys.clear(); // another device or security key
+    let adding: Promise<void> = Promise.resolve();
+    act(() => { adding = svc().addPasskey(check as unknown as PinCheck); clearSiteData(); });
+    const error = await act(async () => adding.then(() => null, (e) => e));
+    expect(error).toBeInstanceOf(PasskeyNotSavedError);
+    expect((error as PasskeyNotSavedError).reason).toBe('forgotten');
+    expect(svc().loggedIn).toBe(false);
+  });
+
+  it('replacements that couldn\'t be stored, one after another: each replaced wallet\'s passkeys are reported once it is no longer stored', async () => {
+    const ctx = await withPasskey(); // W1, stored
+    const w1 = ctx.svc().passPhraseInfo!.passkeys[0].cred;
+    ctx.options.failWrites = true; // storage full from here on
+    // W2, in this page only, also gets a pass-phrase and a passkey
+    await act(async () => { await ctx.svc().createWallet(wallet('u2'), '1357'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await ctx.svc().verifyPin('1357'); });
+    await act(async () => { await ctx.svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    await act(async () => { check = await ctx.svc().verifyPin('1357'); });
+    fake.passkeys.clear();
+    await act(async () => { await ctx.svc().addPasskey(check as unknown as PinCheck); });
+    const w2 = ctx.svc().passPhraseInfo!.passkeys[0].cred;
+    // W3 replaces W2: W2 was never stored, so its passkey goes; W1 is still the stored one and keeps its own
+    await act(async () => { await ctx.svc().createWallet(wallet('u3'), '2468'); });
+    await waitFor(() => expect(fake.forgotten).toContain(w2));
+    expect(fake.forgotten).not.toContain(w1);
+    // W3 gets stored: now W1's passkey goes too
+    ctx.options.failWrites = false;
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 5 }));
+    await waitFor(() => expect(fake.forgotten).toContain(w1));
+  }, 20_000); // several PIN and pass-phrase key derivations
+
+  it('a check that no longer opens the stored wallet (its PIN changed in another tab): not added, the passkey let go', async () => {
+    const { svc, stored, saveElsewhere } = await withPasskey();
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    // another tab changes the PIN: the stored wallet no longer has the PIN wrap this check was made with
+    const { svc: other } = run(stored());
+    await act(async () => { await other().unlock('2580'); });
+    let otherCheck: PinCheck | null = null;
+    await act(async () => { otherCheck = await other().verifyPin('2580'); });
+    await act(async () => { await other().setUserDataPin('8642', otherCheck); });
+    await settle();
+    const changed = (other as unknown as () => ReturnType<typeof UserDataService>)().userDataHolder;
+    await saveElsewhere(changed);
+    await settle();
+    expect(svc().loggedIn).toBe(true); // a PIN change elsewhere keeps this tab open (same data key)
+    fake.passkeys.clear(); // another device or security key: the new passkey is made
+    const before = fake.forgotten.length;
+    await act(async () => { await expect(svc().addPasskey(check as unknown as PinCheck)).rejects.toBeInstanceOf(PasskeyNotSavedError); });
+    expect(fake.forgotten.length).toBe(before + 1);
+  });
+
+  it('a wallet forgotten because its stored copy was cleared: its passkeys are said to be unused', async () => {
+    const { svc, clearSiteData } = await withPasskey();
+    const cred = svc().passPhraseInfo!.passkeys[0].cred;
+    clearSiteData();
+    act(() => svc().setUserData({ ...svc().userData, lastOnline: 1 }));
+    await waitFor(() => expect(svc().loggedIn).toBe(false));
+    expect(fake.forgotten).toEqual([cred]);
+  });
+
+  it('the demo offers no passkey and asks the browser for none', async () => {
+    const { svc } = run(initUserDataHolder(wallet('demo'), true));
+    await settle();
+    expect(svc().isDemoMode).toBe(true);
+    expect(svc().passkeysHere).toBe(false);
+    let check: PasskeyCheck | null = { proof: {} as never, pinWorksHere: true };
+    await act(async () => { check = await svc().checkPasskey(); });
+    expect(check).toBeNull();
+    await act(async () => { await expect(svc().addPasskey({ pinKey: null, proof: {} as never })).rejects.toThrow(); });
+    expect(fake.lastGet).toBeUndefined();
+    expect(fake.lastCreate).toBeUndefined();
+  });
+
+  it('a demo with a PIN and a pass-phrase offers no passkey either, locked or open', async () => {
+    const data = wallet('demo-1');
+    data.demo = true;
+    const storage = memoryStorage(initUserDataHolder(data, true));
+    const demoKeys = memoryDeviceKeyStore();
+    const hook = renderHook(() => UserDataService({ storageFactory: storage.factory, demo: true, deviceKeys: demoKeys }));
+    const svc = () => hook.result.current;
+    await act(async () => { await svc().setUserDataPin('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await act(async () => { await svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await act(async () => { await expect(svc().addPasskey(check as unknown as PinCheck)).rejects.toThrow('demo'); });
+    act(() => svc().lock());
+    await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['pin', 'passphrase']));
+    expect(svc().passkeysHere).toBe(false);
+    expect(fake.lastCreate).toBeUndefined();
+    expect(fake.lastGet).toBeUndefined();
+  }, 15_000); // four PIN and pass-phrase key derivations
+
+  it('needs a pass-phrase first', async () => {
+    const { svc } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await act(async () => { await expect(svc().addPasskey(check as unknown as PinCheck)).rejects.toThrow('pass-phrase'); });
+    expect(fake.passkeys.size).toBe(0);
   });
 });

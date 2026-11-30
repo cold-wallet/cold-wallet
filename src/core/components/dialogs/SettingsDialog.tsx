@@ -18,6 +18,9 @@ import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from "../pin/Pi
 import { PIN_MIN } from "../pin/PinPad";
 import { NewerFormatError } from "../../services/PinVault";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
+import PasskeySettings from "../passkey/PasskeySettings";
+import { PasskeyIcon } from "../passkey/PasskeyIcon";
+import usePasskeyInstead from "../passkey/usePasskeyInstead";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
@@ -71,6 +74,7 @@ export default function SettingsDialog({ props }: { props: Props }) {
   // its Back returns here.
   if (props.pinCodeSettingsRequested) return <ChangePin props={props} />;
   if (props.passPhraseSettingsRequested) return <PassPhraseSettings props={props} />;
+  if (props.passkeySettingsRequested && !props.isDemoMode) return <PasskeySettings props={props} />;
 
 
   return (
@@ -235,6 +239,7 @@ function DefaultView({ props }: { props: Props }) {
   ];
 
   const hasPin = props.userDataHolder.pinCodeEncrypted;
+  const passkeyCount = props.passPhraseInfo?.passkeys.length ?? 0;
 
   return (
     <div className="dlg__body">
@@ -310,10 +315,12 @@ function DefaultView({ props }: { props: Props }) {
               ? `Set ${formatPhraseDate(props.passPhraseInfo.phraseSetAt)}`
               : 'Protects backups; a way back in'}</small></span>
           </button>
-          <button className="optbtn soon" disabled>
-            <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v3.5h-1M9.5 15.5a3.5 3.5 0 0 0 5 0" /></svg></span>
-            <span>Passkey / Face ID<small>Unlock with this device</small></span>
-            <span className="soontag">Soon</span>
+          {/* not in the demo: it touches nothing outside the page */}
+          <button className="optbtn" disabled={!hasPin || props.isDemoMode} onClick={() => props.setPasskeySettingsRequested(true)}>
+            <span className="optbtn__chip"><PasskeyIcon /></span>
+            <span>Passkey (Face ID, fingerprint)<small>{props.isDemoMode ? 'Not in the demo'
+              : passkeyCount ? `${passkeyCount} passkey${passkeyCount > 1 ? 's' : ''}`
+              : 'Unlock with this device'}</small></span>
           </button>
         </div>
       </div>
@@ -651,9 +658,11 @@ function ShowKeysPin({ props, title, onCancel, onAllowed }: { props: Props; titl
   const [failed, setFailed] = useState<'wrong' | 'browser' | 'newer' | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const instead = usePasskeyInstead(props, () => onAllowed(), busy);
   async function check() {
     if (busy || !pin || pin.length < PIN_MIN) return;
     setBusy(true);
+    instead.clear();
     let ok = false, error: 'browser' | 'newer' | null = null;
     try {
       ok = !!(await props.verifyPin(pin));
@@ -672,13 +681,14 @@ function ShowKeysPin({ props, title, onCancel, onAllowed }: { props: Props; titl
       title="Show saved keys"
       intro={`Enter your PIN to show the ${title} keys.`}
       onBack={onCancel}
-      busy={busy}
+      busy={busy || instead.busy}
       shake={wrong}
-      status={busy ? 'Checking…' : failed === 'wrong' ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : undefined}
-      statusError={!!failed && !busy}
+      status={busy ? 'Checking…' : instead.status ?? (failed === 'wrong' ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : undefined)}
+      statusError={(instead.status ? instead.statusError : !!failed) && !busy}
       pin={pin}
-      setPin={(v) => { setPin(v); if (v) setFailed(null); }}
+      setPin={(v) => { setPin(v); if (v) { setFailed(null); instead.clear(); } }}
       onAccept={check}
+      footer={instead.link}
     />
   );
 }
@@ -739,7 +749,9 @@ function ExportView({ props }: { props: Props }) {
       {props.demoPage ? (
         <p className="data-desc">This token is a backup of the demo wallet. It can be restored only in the demo: try Import with it to see how restoring works.</p>
       ) : props.passPhraseInfo ? (
-        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); your PIN isn’t part of it. Keep the token and the pass-phrase in different places, and share neither.</p>
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); {props.passPhraseInfo.passkeys?.length
+          ? 'your PIN and passkeys aren’t part of it: after restoring you choose a PIN, and can add a passkey again'
+          : 'your PIN isn’t part of it'}. Keep the token and the pass-phrase in different places, and share neither.</p>
       ) : (<>
         <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
         {props.userDataHolder.pinCodeEncrypted && !props.demoPage && (

@@ -118,6 +118,24 @@ describe('Settings: pass-phrase', () => {
     expect(props.setImportOrExportSettingRequested).toHaveBeenCalledWith('export');
   });
 
+  it('a first pass-phrase offers a passkey next (it is what a wallet needs for one); not in the demo, not on a change', async () => {
+    const props = settings({ passkeysHere: true, setPasskeySettingsRequested: vi.fn() } as Partial<Props>);
+    const words = await toWords();
+    fireEvent.click(screen.getByText('I wrote them down'));
+    const positions = screen.getAllByText(/^Word \d$/).map((el) => Number(el.textContent?.slice(5)) - 1);
+    screen.getAllByRole('textbox').forEach((f, i) => fireEvent.change(f, { target: { value: words[positions[i]] } }));
+    fireEvent.click(screen.getByText('Save pass-phrase'));
+    await screen.findByText('Pass-phrase set');
+    fireEvent.click(screen.getByText(/Add a passkey/));
+    expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(false);
+    expect(props.setPasskeySettingsRequested).toHaveBeenCalledWith(true);
+  });
+
+  it('says a passkey unlocks day to day too, where the wallet has one', () => {
+    settings({ passPhraseInfo: { id: 'w', phraseSetAt: 1, phraseKind: 'own', pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText(/Day to day you still unlock with your PIN or a passkey/)).toBeTruthy();
+  });
+
   it('takes a pass-phrase of one\'s own only when it is strong, and typed twice the same', async () => {
     const props = settings();
     await toWords();
@@ -193,6 +211,11 @@ describe('Settings: export', () => {
     expect(screen.getByText(/protected only by your PIN/)).toBeTruthy();
     fireEvent.click(screen.getByText('Set a pass-phrase'));
     expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
+  });
+
+  it('tells a wallet with passkeys that they stay out of the backup', () => {
+    exportView({ passPhraseInfo: { id: 'x', phraseSetAt: 1, pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText(/your PIN and passkeys aren’t part of it/)).toBeTruthy();
   });
 
   it('tells a wallet with a pass-phrase that restoring needs it', () => {
