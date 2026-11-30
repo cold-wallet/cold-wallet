@@ -16,17 +16,14 @@ const demoDeviceKeys = memoryDeviceKeyStore();
 // real stores above already use it as they load.)
 const demoMarketStorageFactory = ReadOnlyKeysStorageFactory(storageFactory, window.localStorage, ['coinGeckoPrices']);
 
-let oldPinRemoved = false;
 /** Remove a value left in sessionStorage by older versions; not by the demo, which changes nothing
  *  outside its page. */
 function removeOldPin() {
-    if (oldPinRemoved) return;
-    oldPinRemoved = true;
     try { window.sessionStorage?.removeItem('pinCode'); } catch { /* storage unavailable */ }
 }
 
 function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
-    if (!startInDemoMode) removeOldPin();
+    useEffect(() => { if (!startInDemoMode) removeOldPin(); }, [startInDemoMode]);
 
     // A demo keeps nothing and changes nothing outside the page: its wallet, its balances, its
     // preferences (hidden amounts) and its device keys live in memory, so leaving or reloading the

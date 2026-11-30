@@ -31,3 +31,19 @@ describe('going back to a demo that was left', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 });
+
+describe('the value older versions left in sessionStorage', () => {
+  afterEach(() => sessionStorage.clear());
+
+  it('goes when the real wallet\'s page opens', () => {
+    sessionStorage.setItem('pinCode', '1234');
+    render(<App />);
+    expect(sessionStorage.getItem('pinCode')).toBeNull();
+  });
+
+  it('stays when the demo opens: the demo changes nothing outside its page', () => {
+    sessionStorage.setItem('pinCode', '1234');
+    render(<App startInDemoMode />);
+    expect(sessionStorage.getItem('pinCode')).toBe('1234');
+  });
+});

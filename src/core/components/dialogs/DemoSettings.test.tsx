@@ -5,6 +5,7 @@ import { render, fireEvent, screen } from '@testing-library/react';
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
 import PinSetup from '../pin/PinSetup';
+import { page } from '../../utils/page';
 
 function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
@@ -129,6 +130,18 @@ describe('Settings in the demo', () => {
     expect(document.activeElement).toBe(stay);
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(leave);
+  });
+});
+
+describe('leaving the demo from "Not in the demo"', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens the start screen (or the wallet the device has) with a full page load', () => {
+    const go = vi.spyOn(page, 'go').mockImplementation(() => undefined);
+    demoSettings(null);
+    fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave the demo' }));
+    expect(go).toHaveBeenCalledWith('/');
   });
 });
 
