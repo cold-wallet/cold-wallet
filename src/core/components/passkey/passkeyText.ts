@@ -13,7 +13,7 @@ export function passkeyErrorText(e: unknown, fallback = 'use the PIN', making = 
     if (e instanceof PasskeyCancelledError) {
         return making
             ? `No passkey was given. Try again, or ${fallback}.`
-            : `No passkey was given, or this device doesn't have the wallet's passkey (it may have been removed from your password manager). Try again, or ${fallback}.`;
+            : `No passkey was given, or it isn't on this device. Try again, or ${fallback}.`;
     }
     if (e instanceof PasskeyExistsError) return 'This device or password manager already has a passkey for this wallet.';
     if (e instanceof PasskeyPrfUnsupportedError) {

@@ -1181,6 +1181,10 @@ body:has(.scrim) { overflow: hidden; }
   .pin-dialog > :not(.pin-dialog__side):not(.pin-dots):not(.keypad) { grid-column: 1; grid-row: 3; align-self: start; }
   .pin-dialog .keypad { grid-column: 2; grid-row: 1 / 4; width: 100%; margin: 0; gap: 8px; }
   .pin-dialog .key { height: clamp(36px, calc((100vh - 96px) / 4), 56px); height: clamp(36px, calc((100svh - 96px) / 4), 56px); }
+  /* "Forgot …?" has no keypad: one column, like the pass-phrase screens */
+  .pin-dialog.pin-reset-confirm { display: block; width: min(560px, calc(100vw - 24px)); }
+  .pin-reset-confirm .data-desc { margin: 0 0 8px; }
+  .pin-reset-confirm .dialog__actions { margin-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vault__door, .vault__door::after { animation: none !important; }

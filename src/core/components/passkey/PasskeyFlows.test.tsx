@@ -50,7 +50,7 @@ describe('lock screen with a passkey', () => {
   it('says why a passkey didn\'t open it, and keeps the PIN', async () => {
     lock({ checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
     fireEvent.click(screen.getByText('Unlock with a passkey'));
-    await waitFor(() => expect(status()).toMatch(/No passkey was given, or this device doesn't have the wallet's passkey \(it may have been removed from your password manager\)\. Try again, or use the PIN/));
+    await waitFor(() => expect(status()).toMatch(/No passkey was given, or it isn't on this device\. Try again, or use the PIN/));
     typePin('2580');
     await waitFor(() => expect(status()).not.toMatch(/No passkey/));
   });
@@ -262,7 +262,7 @@ describe('Settings: passkeys', () => {
     typePin('2580');
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
     await waitFor(() => expect(status()).toMatch(/No passkey was given. Try again, or go back/));
-    expect(status()).not.toMatch(/doesn't have/);
+    expect(status()).not.toMatch(/isn't on this device/);
   });
 
   it('removes one after asking', async () => {

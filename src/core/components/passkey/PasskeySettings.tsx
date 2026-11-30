@@ -145,7 +145,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
         busy={creating}
         intro={<>
           <p>Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager).</p>
-          <p>The passkey works only on this site. Keep your pass-phrase: it opens the wallet if the passkey is lost.</p>
+          <p>The passkey works only on this site. Keep your pass-phrase: it opens the wallet if the passkey is lost (also if it is removed from the password manager).</p>
         </>}
         status={createStatus?.text}
         statusError={!!createStatus?.error && !creating}
