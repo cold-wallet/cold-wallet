@@ -1283,6 +1283,8 @@ body:has(.scrim) { overflow: hidden; }
 /* A phone on its side: one column, compact, so the field and its button stay above the keyboard. */
 @media (max-height: 520px) and (orientation: landscape) {
   .pin-dialog.phrase-dialog { display: block; width: min(560px, calc(100vw - 24px)); }
+  /* no room to spare here: below Back only a little, so the step's button stays in view */
+  .phrase-dialog .pin-dialog__head { margin-bottom: 8px; }
   .phrase-dialog .phrase-words { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
   .phrase-dialog .phrase-words li { padding: 7px 10px; font-size: 14px; }
   .phrase-dialog .phrase-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 4px; }
