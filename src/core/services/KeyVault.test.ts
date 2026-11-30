@@ -385,9 +385,20 @@ describe('KeyVault without a pass-phrase', () => {
     expect(v3Info(withPhrase)?.hasPassPhrase).toBe(true);
     expect((await openV3(withPhrase, 'passphrase', PHRASE, store)).data).toEqual({ id: 'u1' });
     // the next unlock with the PIN binds it to this browser's device key, with the same PIN
-    const { upgraded } = await openV3(withPhrase, 'pin', '1357', store);
+    const { upgraded, rebound } = await openV3(withPhrase, 'pin', '1357', store);
     expect(types(upgraded!)).toEqual(['passphrase', 'passkey', 'pin-device']);
+    expect(rebound).toBe(true); // same PIN key: a check made before still opens it
     expect((await openV3(upgraded!, 'pin', '1357', store)).upgraded).toBeNull();
+  });
+
+  it('a pass-phrase wallet in a browser that can\'t keep a device key isn\'t saved again on every PIN unlock', async () => {
+    const noKeys = { ...memoryDeviceKeyStore(), create: async () => null };
+    const { sealed } = await createV3({ id: 'u1' }, PHRASE, await newPinKey('2580'), noKeys);
+    expect(types(sealed)).toContain('pin');
+    const opened = await openV3(sealed, 'pin', '2580', noKeys);
+    expect(opened.data).toEqual({ id: 'u1' });
+    expect(opened.upgraded).toBeNull();
+    expect(opened.rebound).toBe(false);
   });
 
   it('a first pass-phrase confirmed with the PIN binds the PIN to the device key at once', async () => {

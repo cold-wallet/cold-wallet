@@ -686,16 +686,21 @@ function ExportView({ props }: { props: Props }) {
   // a backup opens with the pass-phrase, or the PIN: a wallet with passkeys only can't make one yet
   // (the PIN goes into the token only without the device layer, see portableV3)
   if (props.vaultInfo && !props.demoPage && !props.vaultInfo.hasPassPhrase && props.vaultInfo.pin !== 'pin') {
+    // a PIN saved by an earlier version, still tied to this browser: it goes into a backup once it is
+    // typed again (unlocking with it, or confirming with it, see verifyPin)
+    const pinTied = props.vaultInfo.pin === 'pin-device';
     return (
       <div className="dlg__body">
         <div className="cfg-head">
           <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
           <div className="cfg-title"><b>Export backup</b></div>
         </div>
-        <p className="data-desc">A backup token opens with a pass-phrase or a PIN, and this wallet has neither yet. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.</p>
+        <p className="data-desc">{pinTied
+          ? 'A backup token opens with a pass-phrase or a PIN. This wallet’s PIN can go into one once you unlock with it again: lock the wallet, unlock it with the PIN, then export. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.'
+          : 'A backup token opens with a pass-phrase or a PIN, and this wallet has neither yet. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.'}</p>
         <div className="cfg-foot">
           {/* Export stays underneath: once the pass-phrase or the PIN is saved, the token is shown */}
-          <button className="btn" onClick={() => props.setPinCodeSettingsRequested(true)}>Set a PIN</button>
+          {!pinTied && <button className="btn" onClick={() => props.setPinCodeSettingsRequested(true)}>Set a PIN</button>}
           <button className="btn btn--p" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
         </div>
       </div>

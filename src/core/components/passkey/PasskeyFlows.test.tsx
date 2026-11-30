@@ -537,6 +537,17 @@ describe('Change PIN with a passkey', () => {
     typePin('4321');
     typePin('4321');
     await waitFor(() => expect(props.setWalletPin).toHaveBeenCalledWith('4321', PASSKEY_CHECK));
+    await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
+    expect(props.setPinChanged).not.toHaveBeenCalled(); // the pass-phrase opens the backups: nothing to say
+  });
+
+  it('without a pass-phrase, its backups open with the PIN: Settings then says the old PIN opens them', async () => {
+    const props = changePin({ vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
+    fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
+    await screen.findByText(/Step 2 of 3/);
+    typePin('4321');
+    typePin('4321');
+    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith(true));
   });
 
   it('a wallet with only a passkey sets its first PIN, confirmed with the passkey', async () => {

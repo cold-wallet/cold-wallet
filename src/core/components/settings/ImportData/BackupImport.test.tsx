@@ -6,6 +6,7 @@ import { dataImporter } from './index';
 import { sealUserDataHolder } from '../../../services/UserDataService';
 import { newPinKey } from '../../../services/PinVault';
 import { createV3 } from '../../../services/KeyVault';
+import { BACKUP_ERROR_TEXT } from '../../../services/userDataValidation';
 import UserDataHolder from '../../../domain/UserDataHolder';
 import UserData, { UserSettings } from '../../../domain/UserData';
 import AssetDTO, { AssetType } from '../../../domain/AssetDTO';
@@ -250,6 +251,24 @@ describe('backup import of a wallet without a pass-phrase (its PIN)', () => {
     fireEvent.click(await screen.findByText('Keep using the PIN only'));
     await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(1));
     expect(props.importWalletWithPasskey).not.toHaveBeenCalled();
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+
+  it('"Keep using the PIN only" that this browser couldn\'t save says so and can be tried again', async () => {
+    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn() } as unknown as Props;
+    (props.importWallet as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('storage full'));
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await pinV3Token() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(pinDialog()).not.toBeNull());
+    typePin('2580'); confirmPin();
+    fireEvent.click(await screen.findByText('Keep using the PIN only'));
+    await screen.findByText(BACKUP_ERROR_TEXT.browser);
+    expect(onImported).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Unlock on this device' })).not.toBeNull();
+    fireEvent.click(screen.getByText('Keep using the PIN only'));
+    await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onImported).toHaveBeenCalled());
   });
 

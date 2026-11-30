@@ -508,13 +508,16 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         return true;
     };
 
-    /** Check `pin` against the stored wallet without changing anything: null on a wrong PIN, otherwise
-     *  what the next step (a new PIN, a pass-phrase) needs. Throws like `unlock`. */
+    /** Check `pin` against the stored wallet: null on a wrong PIN, otherwise what the next step (a new
+     *  PIN, a pass-phrase) needs. Throws like `unlock`. Nothing else changes, except what an unlock
+     *  with the PIN would put right too: the PIN bound to this browser's device key once the wallet has
+     *  a pass-phrase (set with a passkey), or let go of it without one. */
     const verifyPin = async (pin: string): Promise<PinCheck | null> => {
         const holder = ownHolder.current;
         try {
             if (isV3(holder.encryptedData)) {
-                const {proof} = await openV3(holder.encryptedData, 'pin', pin, keyStore());
+                const {proof, upgraded, rebound} = await openV3(holder.encryptedData, 'pin', pin, keyStore());
+                if (rebound && upgraded) saveRebound(holder.encryptedData, upgraded);
                 return {pinKey: null, proof};
             }
             const {pinKey} = await openUserDataHolder(holder, pin);
@@ -525,6 +528,19 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
             if (e instanceof DeviceKeyMissingError && sessionRef.current) closeSession('device');
             throw e;
         }
+    };
+
+    /** Store `rebound` (see openV3) in place of `opened`, in the save queue, while the wallet stays open
+     *  and nothing else was saved meanwhile (otherwise the next unlock or PIN check does it). The PIN
+     *  key is the same, so a check made from `opened` still fits. */
+    const saveRebound = (opened: string, rebound: string) => {
+        const since = epoch.current;
+        void enqueue(async (stillCurrent) => {
+            if (epoch.current !== since || !sessionRef.current?.vault || !stillCurrent()) return false;
+            if (ownHolder.current.encryptedData !== opened || !storedStillThere()) return false;
+            writeHolder(new UserDataHolder(true, rebound, false));
+            return true;
+        });
     };
 
     /** Check a pass-phrase against the stored wallet: null when it is wrong. Throws when this browser

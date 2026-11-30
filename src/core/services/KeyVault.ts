@@ -427,10 +427,11 @@ async function rawFromProof(env: Envelope, proof: UnlockProof, store: DeviceKeyS
  * secret or damaged data, DeviceKeyMissingError when the PIN can't be used in this browser any more,
  * NewerFormatError for parameters beyond this version; any other error means this browser couldn't
  * do the work. A wrap made with weaker parameters than today's is made again: `upgraded` is then
- * the data to store (null otherwise, or when this browser couldn't make it).
+ * the data to store (null otherwise, or when this browser couldn't make it). `rebound`: all that
+ * changed is the PIN's device layer (same PIN key, so `proof` still fits what is upgraded).
  */
 export async function openV3<T>(sealed: string, method: TypedMethod, secret: string, store: DeviceKeyStore = deviceKeyStore()):
-    Promise<{ data: T; keys: VaultKeys; proof: UnlockProof; upgraded: string | null }> {
+    Promise<{ data: T; keys: VaultKeys; proof: UnlockProof; upgraded: string | null; rebound: boolean }> {
     let env: Envelope;
     try {
         env = parse(sealed);
@@ -447,7 +448,7 @@ export async function openV3<T>(sealed: string, method: TypedMethod, secret: str
         } catch (e) {
             throw asWrong(e, method);
         }
-        let upgraded: string | null = null;
+        let upgraded: string | null = null, rebound = false;
         const device = hasPassPhraseWrap(env);
         if (key.kdf && isWeakerThanCurrent(key.kdf)) {
             try {
@@ -463,12 +464,12 @@ export async function openV3<T>(sealed: string, method: TypedMethod, secret: str
             // now, where this browser can keep one; the other way round, the PIN alone. Same PIN key.
             try {
                 const fresh = await pinWrap(env.id, raw, { key: key.key, kdf: key.kdf, salt: key.ref }, store, { device });
-                if (fresh.type !== wrap.type) upgraded = serialize(withWrap(env, 'pin', fresh));
+                if (fresh.type !== wrap.type) { upgraded = serialize(withWrap(env, 'pin', fresh)); rebound = true; }
             } catch {
                 // the key store can't be used right now: as it is, try again next time
             }
         }
-        return { data, keys, proof: { id: env.id, method, secretKey: key }, upgraded };
+        return { data, keys, proof: { id: env.id, method, secretKey: key }, upgraded, rebound };
     } finally {
         raw.fill(0);
     }

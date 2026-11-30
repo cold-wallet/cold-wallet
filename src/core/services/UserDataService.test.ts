@@ -955,6 +955,39 @@ describe('UserDataService with a passkey', () => {
     expect(svc().vaultInfo?.passkeys).toEqual([]);
   }, 15_000);
 
+  it('a PIN typed to confirm the open wallet binds it to the device key, as an unlock would; the check still fits', async () => {
+    const { svc, stored } = run(await sealed('1111', wallet('old')));
+    await act(async () => { await svc().createWalletWithPasskey(wallet('fresh')); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPasskey(); });
+    await act(async () => { await svc().setUserDataPin('4646', check); });
+    await act(async () => { await svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    expect(svc().vaultInfo?.pin).toBe('pin'); // a pass-phrase set with the passkey: the PIN isn't bound yet
+    let pinCheck: PinCheck | null = null;
+    await act(async () => { pinCheck = await svc().verifyPin('4646'); });
+    expect(pinCheck).not.toBeNull();
+    await waitFor(() => expect(svc().vaultInfo?.pin).toBe('pin-device'));
+    expect(svc().loggedIn).toBe(true);
+    // what the check gave opens what is stored now: the PIN can be changed with it
+    await act(async () => { await svc().setUserDataPin('5757', pinCheck); });
+    expect((await openV3<UserData>(stored().encryptedData, 'pin', '5757')).data.id).toBe('fresh');
+    expect(svc().vaultInfo?.pin).toBe('pin-device');
+  }, 15_000);
+
+  it('a PIN check of a locked wallet changes nothing that is stored', async () => {
+    const { svc, stored } = run(await sealed('1111', wallet('old')));
+    await act(async () => { await svc().createWalletWithPasskey(wallet('fresh')); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPasskey(); });
+    await act(async () => { await svc().setUserDataPin('4646', check); });
+    await act(async () => { await svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    const before = stored().encryptedData;
+    act(() => svc().lock());
+    await act(async () => { expect(await svc().verifyPin('4646')).not.toBeNull(); });
+    await settle();
+    expect(stored().encryptedData).toBe(before);
+  }, 15_000);
+
   it('offers passkeys on the start screen (no wallet yet), where a new one may be made with one', async () => {
     const { svc } = run(initUserDataHolder(new UserData(), true));
     expect(svc().loggedIn).toBe(false);

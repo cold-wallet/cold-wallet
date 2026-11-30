@@ -92,12 +92,13 @@ export function useBackupImport(props: Props, onImported: () => void) {
         } finally {
             setBusy(false);
         }
+        // the digits go either way: a wrong PIN is typed again; an opened backup carries what restoring it needs
+        setPinState(null);
         if (result.ok) {
             setAskingPin(false);
             if (result.wallet.pinProof && passkeysHere) { setPinOpened(result.wallet); return; }
             return finish();
         }
-        setPinState(null);
         setPinError(result.error === 'browser' ? 'browser' : 'wrong-pin');
     }
 

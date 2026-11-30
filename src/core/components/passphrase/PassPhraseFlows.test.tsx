@@ -243,6 +243,15 @@ describe('Settings: export', () => {
     expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(true);
   });
 
+  it('a PIN still tied to this browser (an earlier version) makes no token yet: it says to unlock with it once', () => {
+    exportView({ setPinCodeSettingsRequested: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText(/once you unlock with it again: lock the wallet, unlock it with the PIN, then export/)).toBeTruthy();
+    expect(screen.queryByText(/has neither yet/)).toBeNull();
+    expect(screen.queryByText('Copy token')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set a PIN' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Set a pass-phrase' })).toBeTruthy();
+  });
+
   it('a wallet with a PIN and a passkey but no pass-phrase: a token with the PIN, and the warning', () => {
     exportView({ vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
     expect(screen.getByText('Copy token')).toBeTruthy();

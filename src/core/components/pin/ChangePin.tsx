@@ -23,7 +23,7 @@ export default function ChangePin({ props }: { props: Props }) {
   async function save(pin: string) {
     await props.setWalletPin(pin, check.current);
     // Settings then says what this means for older backups (a pass-phrase opens those: they stay as they are)
-    if (hasPin && !props.vaultInfo) props.setPinChanged(true);
+    if (hasPin && !props.vaultInfo?.hasPassPhrase) props.setPinChanged(true);
     props.setPinCodeSettingsRequested(false);
   }
 
