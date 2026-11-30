@@ -333,6 +333,11 @@ export default function ColdWallet(
 
     const [pinCodeSettingsRequested, setPinCodeSettingsRequested] = useState(false);
     const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
+    const [passPhraseJustSet, setPassPhraseJustSet] = useState(false);
+    // "Pass-phrase set" is said only on the export it returned to: leaving that export forgets it
+    useEffect(() => {
+        if (importOrExportSettingRequested !== 'export') setPassPhraseJustSet(false);
+    }, [importOrExportSettingRequested]);
     const [passkeySettingsRequested, setPasskeySettingsRequested] = useState(false);
     const [pinChanged, setPinChanged] = useState(false);
 
@@ -438,6 +443,7 @@ export default function ColdWallet(
         setPinCodeSettingsRequested(false);
         setPinChanged(false);
         setPassPhraseSettingsRequested(false);
+        setPassPhraseJustSet(false);
         setPasskeySettingsRequested(false);
 
         setEnabledCcxtIntegrations(getEnabledCcxtIntegrations())
@@ -683,6 +689,7 @@ export default function ColdWallet(
         verifyPin, setWalletPin,
         vaultInfo, setPassPhrase, verifyPassPhrase, walletNotStored,
         passPhraseSettingsRequested, setPassPhraseSettingsRequested,
+        passPhraseJustSet, setPassPhraseJustSet,
         passkeysHere, verifyPasskey, addPasskey, removePasskey,
         passkeySettingsRequested, setPasskeySettingsRequested,
         createWallet, createWalletWithPasskey,

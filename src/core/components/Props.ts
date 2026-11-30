@@ -210,6 +210,9 @@ export default interface Props {
     /** Settings → Pass-phrase is open */
     passPhraseSettingsRequested: boolean,
     setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,
+    /** a pass-phrase was just set from Export: the export screen it returned to says so */
+    passPhraseJustSet: boolean,
+    setPassPhraseJustSet: Dispatch<SetStateAction<boolean>>,
     /** this browser can use passkeys */
     passkeysHere: boolean,
     /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet */

@@ -692,7 +692,8 @@ function ExportView({ props }: { props: Props }) {
         <p className="data-desc">A backup token opens with a pass-phrase, and this wallet has none yet. Set one first: it also unlocks the wallet if {props.vaultInfo.passkeys.length ? 'the passkey is lost' : 'you forget the PIN'}.</p>
         <div className="cfg-foot">
           <button className="btn" onClick={() => props.setImportOrExportSettingRequested(null)}>Cancel</button>
-          <button className="btn btn--p" onClick={() => { props.setImportOrExportSettingRequested(null); props.setPassPhraseSettingsRequested(true); }}>Set a pass-phrase</button>
+          {/* Export stays underneath: once the pass-phrase is saved, the token is shown */}
+          <button className="btn btn--p" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
         </div>
       </div>
     );
@@ -740,6 +741,7 @@ function ExportToken({ props }: { props: Props }) {
         <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
         <div className="cfg-title"><b>Export backup</b></div>
       </div>
+      {props.passPhraseJustSet && <p className="pin-changed" role="status">Pass-phrase set. This backup opens with it.</p>}
       {props.demoPage ? (
         <p className="data-desc">This token is a backup of the demo wallet. It can be restored only in the demo: try Import with it to see how restoring works.</p>
       ) : props.vaultInfo ? (

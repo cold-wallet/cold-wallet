@@ -186,6 +186,19 @@ describe('Settings: pass-phrase', () => {
     await waitFor(() => expect(status()).toMatch(/This browser couldn't save the pass-phrase/));
   });
 
+  it('opened from Export: once saved, straight back to the export, which says it is set', async () => {
+    const props = settings({ importOrExportSettingRequested: 'export', setPassPhraseJustSet: vi.fn() } as Partial<Props>);
+    const words = await toWords();
+    fireEvent.click(screen.getByText('I wrote them down'));
+    const positions = screen.getAllByText(/^Word \d$/).map((el) => Number(el.textContent?.slice(5)) - 1);
+    screen.getAllByRole('textbox').forEach((f, i) => fireEvent.change(f, { target: { value: words[positions[i]] } }));
+    fireEvent.click(screen.getByText('Save pass-phrase'));
+    await waitFor(() => expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(false));
+    expect(props.setPassPhraseJustSet).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('Pass-phrase set')).toBeNull();
+    expect(props.setImportOrExportSettingRequested).not.toHaveBeenCalled(); // the export stays open underneath
+  });
+
   it('notes a browser that can\'t keep a device key', () => {
     settings({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin' } } as Partial<Props>);
     expect(screen.getByText(/can’t keep a device key/)).toBeTruthy();
@@ -224,8 +237,14 @@ describe('Settings: export', () => {
     expect(screen.getByText(/opens with a pass-phrase, and this wallet has none yet/)).toBeTruthy();
     expect(screen.queryByText('Copy token')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
-    expect(props.setImportOrExportSettingRequested).toHaveBeenCalledWith(null);
+    expect(props.setImportOrExportSettingRequested).not.toHaveBeenCalled(); // back here once it is set
     expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
+  });
+
+  it('back from setting the pass-phrase: says it is set, above the token', () => {
+    exportView({ passPhraseJustSet: true, setPassPhraseJustSet: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } } as Partial<Props>);
+    expect(screen.getByText('Pass-phrase set. This backup opens with it.')).toBeTruthy();
+    expect(screen.getByText('Copy token')).toBeTruthy();
   });
 
   it('tells a wallet with a pass-phrase that restoring needs it', () => {

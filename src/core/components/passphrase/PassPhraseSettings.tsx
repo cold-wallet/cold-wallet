@@ -2,7 +2,8 @@
 // can be changed but not removed. Steps: what it is → confirm the wallet (a passkey, the PIN or the
 // current pass-phrase) → the new pass-phrase (six generated
 // words to write down, or one's own) → check it (three of the words, or the own one typed again) →
-// saved, with an offer to export a new backup. Back on any step before saving leaves nothing changed.
+// saved, with an offer to export a new backup (opened from Export, it goes straight back there).
+// Back on any step before saving leaves nothing changed.
 import React, { useEffect, useRef, useState } from 'react';
 import Props from '../Props';
 import type { PinCheck } from '../../services/UserDataService';
@@ -43,6 +44,8 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   // a wallet that had only a PIN could make backups (protected by the PIN); one with a passkey and no
   // pass-phrase couldn't make any
   const [hadPinBackups] = useState(!props.vaultInfo);
+  // opened from Export (a backup needs a pass-phrase): once saved, straight back to it
+  const [fromExport] = useState(props.importOrExportSettingRequested === 'export');
   const title = changing ? 'Change pass-phrase' : 'Set a pass-phrase';
   const close = () => props.setPassPhraseSettingsRequested(false);
   const [step, setStep] = useState<Step>('about');
@@ -112,7 +115,9 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
     setSaveFailed(false);
     try {
       await props.setPassPhrase(phrase, check.current, kind);
-      if (mounted.current) setStep('done');
+      if (!mounted.current) return;
+      if (fromExport && !changing) { props.setPassPhraseJustSet(true); close(); }
+      else setStep('done');
     } catch {
       if (mounted.current) setSaveFailed(true);
     } finally {
