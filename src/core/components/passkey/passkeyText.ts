@@ -15,6 +15,10 @@ export function passkeyErrorText(e: unknown, fallback = 'use the PIN'): string {
         return "This passkey can't unlock the wallet: this browser or password manager doesn't support it yet. Nothing was changed.";
     }
     if (e instanceof NewerFormatError) return NEWER_VERSION_PIN_ERROR;
-    if (e instanceof PasskeyNotSavedError) return 'The wallet changed meanwhile (it was locked, or changed in another tab). Nothing was added. Go back and try again.';
+    if (e instanceof PasskeyNotSavedError) {
+        return e.reason === 'forgotten'
+            ? "This browser's data for Cold Wallet was cleared meanwhile, and the wallet with it. Nothing was added."
+            : 'The wallet changed meanwhile (it was locked, or changed in another tab). Nothing was added. Go back and try again.';
+    }
     return `This browser couldn't use a passkey. Nothing was changed. Try again, or ${fallback}.`;
 }

@@ -763,6 +763,42 @@ describe('UserDataService with a passkey', () => {
     await waitFor(() => expect(fake.forgotten).toHaveLength(1));
   });
 
+  it('a wallet cleared while a passkey is being added: not added, said so, the wallet forgotten', async () => {
+    const { svc, clearSiteData } = await withPasskey();
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    fake.passkeys.clear(); // another device or security key
+    let adding: Promise<void> = Promise.resolve();
+    act(() => { adding = svc().addPasskey(check as unknown as PinCheck); clearSiteData(); });
+    const error = await act(async () => adding.then(() => null, (e) => e));
+    expect(error).toBeInstanceOf(PasskeyNotSavedError);
+    expect((error as PasskeyNotSavedError).reason).toBe('forgotten');
+    expect(svc().loggedIn).toBe(false);
+  });
+
+  it('replacements that couldn\'t be stored, one after another: each replaced wallet\'s passkeys are reported once it is no longer stored', async () => {
+    const ctx = await withPasskey(); // W1, stored
+    const w1 = ctx.svc().passPhraseInfo!.passkeys[0].cred;
+    ctx.options.failWrites = true; // storage full from here on
+    // W2, in this page only, also gets a pass-phrase and a passkey
+    await act(async () => { await ctx.svc().createWallet(wallet('u2'), '1357'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await ctx.svc().verifyPin('1357'); });
+    await act(async () => { await ctx.svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    await act(async () => { check = await ctx.svc().verifyPin('1357'); });
+    fake.passkeys.clear();
+    await act(async () => { await ctx.svc().addPasskey(check as unknown as PinCheck); });
+    const w2 = ctx.svc().passPhraseInfo!.passkeys[0].cred;
+    // W3 replaces W2: W2 was never stored, so its passkey goes; W1 is still the stored one and keeps its own
+    await act(async () => { await ctx.svc().createWallet(wallet('u3'), '2468'); });
+    await waitFor(() => expect(fake.forgotten).toContain(w2));
+    expect(fake.forgotten).not.toContain(w1);
+    // W3 gets stored: now W1's passkey goes too
+    ctx.options.failWrites = false;
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 5 }));
+    await waitFor(() => expect(fake.forgotten).toContain(w1));
+  }, 20_000); // several PIN and pass-phrase key derivations
+
   it('a check that no longer opens the stored wallet (its PIN changed in another tab): not added, the passkey let go', async () => {
     const { svc, stored, saveElsewhere } = await withPasskey();
     let check: PinCheck | null = null;

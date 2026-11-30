@@ -316,7 +316,7 @@ export default function PinCodeOnLogin(
             statusError={!!passkeyFailed && !checking}
             footer={<>
                 {hasPassPhrase && (
-                    <button className="pin-reset" disabled={checking} onClick={() => askPassPhrase('device')}>
+                    <button className="pin-reset" disabled={checking} onClick={() => askPassPhrase(pinUsable ? 'forgot' : 'device')}>
                         Use your pass-phrase
                     </button>
                 )}

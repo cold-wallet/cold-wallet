@@ -121,6 +121,16 @@ describe('lock screen with a passkey', () => {
     expect(p.startOver).not.toHaveBeenCalled();
   });
 
+  it('the pass-phrase from the passkey card while the PIN still works: not the lost-key text', async () => {
+    lock();
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    fireEvent.click(screen.getByText('Forgot the pass-phrase too?'));
+    fireEvent.click(screen.getByRole('button', { name: /Use a passkey/ }));
+    fireEvent.click(await screen.findByText('Use your pass-phrase'));
+    expect(await screen.findByText('Enter your pass-phrase, then choose a new PIN.')).toBeTruthy();
+    expect(screen.queryByText(/no longer has the key/)).toBeNull();
+  });
+
   it('no passkey link where the wallet has none (or this browser can\'t use them)', () => {
     lock({ unlockOptions: { methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: 1, phraseKind: 'own' } });
     expect(screen.queryByText('Unlock with a passkey')).toBeNull();
@@ -214,6 +224,15 @@ describe('Settings: passkeys', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
     await waitFor(() => expect(status()).toMatch(/wallet changed meanwhile.*Nothing was added/));
     expect(status()).not.toMatch(/browser couldn't/);
+  });
+
+  it('says when the wallet itself was cleared while the passkey was being added', async () => {
+    settings({ addPasskey: vi.fn(async () => { throw new PasskeyNotSavedError('forgotten'); }) } as Partial<Props>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+    typePin('2580');
+    fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(status()).toMatch(/data for Cold Wallet was cleared meanwhile/));
+    expect(status()).not.toMatch(/try again/);
   });
 
   it('removes one after asking', async () => {

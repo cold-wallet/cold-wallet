@@ -174,10 +174,11 @@ async function openForSession(encrypted: string, session: Session): Promise<User
     }
 }
 
-/** A passkey was made, but couldn't be added: the wallet locked, or changed in another tab, meanwhile.
- *  The passkey was let go. */
+/** A passkey was made, but couldn't be added, and was let go: the wallet locked, or changed in
+ *  another tab, meanwhile ('changed'), or its stored copy was cleared and it was forgotten here too
+ *  ('forgotten'). */
 export class PasskeyNotSavedError extends Error {
-    constructor() {
+    constructor(readonly reason: 'changed' | 'forgotten' = 'changed') {
         super('the passkey was not saved');
         this.name = 'PasskeyNotSavedError';
     }
@@ -367,21 +368,22 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     // The passkeys of a wallet that another one replaced open nothing any more: the password manager is
     // told (where it listens; it may then remove them), once the new wallet is stored. If storing it
     // failed (storage full), the old wallet is still the stored one, and its passkeys are kept.
-    const replacedPasskeys = useRef<{ sealed: string, creds: string[] } | null>(null);
+    // One entry per replaced wallet: a replacement that wasn't stored may be followed by another one.
+    const replacedPasskeys = useRef<{ sealed: string, creds: string[] }[]>([]);
     useEffect(() => {
-        const replaced = replacedPasskeys.current;
-        if (!replaced) return;
+        if (!replacedPasskeys.current.length) return;
         const stored = storageFactory.storedSealed ? storageFactory.storedSealed(HOLDER_KEY) : null;
-        if (stored === undefined || stored === replaced.sealed) return; // can't tell yet, or still the old one
-        replacedPasskeys.current = null;
-        replaced.creds.forEach(forgetPasskey);
+        if (stored === undefined) return; // can't tell yet
+        const gone = replacedPasskeys.current.filter((r) => r.sealed !== stored); // the one still stored stays
+        replacedPasskeys.current = replacedPasskeys.current.filter((r) => r.sealed === stored);
+        gone.forEach((r) => r.creds.forEach(forgetPasskey));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userDataHolder]);
     /** Another wallet takes the place of the stored one (new, imported, demo, forgotten). */
     const replacingWallet = () => {
         const old = ownHolder.current;
         const creds = passkeysOf(old);
-        if (creds.length) replacedPasskeys.current = {sealed: old.encryptedData, creds};
+        if (creds.length) replacedPasskeys.current = [...replacedPasskeys.current, {sealed: old.encryptedData, creds}];
         seenStored.current = false;
         setNotStored(false);
     };
@@ -624,11 +626,11 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         const made = pending
             ? await secretOfPendingPasskey(pending)
             : await createPasskey({salt: passkeyCandidates(stored)[0]?.salt ?? newPasskeySalt(), exclude: info.passkeys.map((p) => p.cred)});
-        let saved = false;
+        let saved = false, forgotten = false;
         try {
             saved = await enqueue(async (stillCurrent) => {
                 if (epoch.current !== since || !sessionRef.current?.vault) return false;
-                if (!storedStillThere()) { forgetCleared(); return false; }
+                if (!storedStillThere()) { forgotten = true; forgetCleared(); return false; }
                 const sealed = await withPasskey(ownHolder.current.encryptedData, proof, made, deviceLabel(), keyStore());
                 if (!stillCurrent() || epoch.current !== since) return false;
                 writeHolder(new UserDataHolder(true, sealed, false));
@@ -641,7 +643,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         } finally {
             if (!saved) forgetPasskey(made.cred);
         }
-        if (!saved) throw new PasskeyNotSavedError();
+        if (!saved) throw new PasskeyNotSavedError(forgotten ? 'forgotten' : 'changed');
     };
 
     /** Remove a passkey from the open wallet (the PIN and the pass-phrase stay). Rejects when it could
