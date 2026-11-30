@@ -117,6 +117,7 @@ export default function PinCodeOnLogin(
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
     function askPassPhrase(reason: PhraseReason) {
+        setPasskeyFailed(null);
         setPhraseReason(reason);
         setPhraseWrong(null);
         setPhraseFailed(null);
@@ -218,8 +219,8 @@ export default function PinCodeOnLogin(
             let ok = false;
             try {
                 ok = await unlockWithPasskey(check);
-            } catch {
-                failure = 'browser';
+            } catch (e) {
+                failure = e instanceof NewerFormatError ? 'newer' : 'browser';
             }
             if (!mounted.current) return; // unlocked: this screen is gone
             if (!ok && !failure) failure = 'changed';
@@ -247,6 +248,7 @@ export default function PinCodeOnLogin(
     }
 
     function forgot(from: Step) {
+        setPasskeyFailed(null);
         setEntry(null);
         setWrong(false);
         setForgotFrom(from);

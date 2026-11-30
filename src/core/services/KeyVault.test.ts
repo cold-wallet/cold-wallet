@@ -330,6 +330,19 @@ describe('KeyVault passkeys', () => {
     expect(await v3UnlockState(sealed, store)).toMatchObject({ methods: ['passkey', 'passphrase'], deviceKeyMissing: true });
   });
 
+  it('a PIN change with a passkey in place of the PIN keeps the device key: it fails while the key store can\'t be read', async () => {
+    const { sealed, store, pk } = await withAPasskey();
+    const { proof } = await openV3WithPasskey(sealed, pk, store);
+    store.unavailable = true;
+    const error = await withNewPin(sealed, proof, '9999', store).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    store.unavailable = false;
+    const { sealed: changed } = await withNewPin(sealed, proof, '9999', store);
+    expect(types(changed)).toContain('pin-device');
+    expect(types(changed)).not.toContain('pin');
+    expect((await openV3(changed, 'pin', '9999', store)).data).toEqual({ id: 'u1', n: 1 });
+  });
+
   it('a passkey opens the wallet without this browser\'s device key, and a new PIN can then be set', async () => {
     const { sealed, store, pk } = await withAPasskey();
     store.keys.clear();

@@ -4,8 +4,9 @@
 // There is no server: the passkey isn't used to sign in anywhere. What opens the wallet is a secret the
 // passkey gives for a value of ours (the WebAuthn PRF extension): 32 bytes that only that passkey, after
 // Face ID or its PIN, gives for that value, the same each time and on every device it syncs to. The
-// value (a random "salt") is kept beside the wallet; the secret never is. User verification is always
-// required: a security key gives another secret without it.
+// value (a random "salt", one per wallet: each passkey still gives its own secret for it) is kept beside
+// the wallet; the secret never is. User verification is always required: a security key gives another
+// secret without it.
 //
 // Not every browser or password manager gives the secret yet, so a passkey is never the only way in:
 // the PIN and the pass-phrase stay. Whether a passkey gives it is known for sure only once one is made.
@@ -86,6 +87,8 @@ export interface PasskeyEnv {
     /** the passkey's site: this page's host */
     rpId: string;
     userAgent: string;
+    /** touch points: iPadOS Safari says it is a Mac, but has them */
+    touchPoints?: number;
 }
 
 function browserEnv(): PasskeyEnv {
@@ -98,6 +101,7 @@ function browserEnv(): PasskeyEnv {
         secureContext: !!w?.isSecureContext,
         rpId: w?.location?.hostname ?? '',
         userAgent: nav?.userAgent ?? '',
+        touchPoints: nav?.maxTouchPoints ?? 0,
     };
 }
 
@@ -185,31 +189,39 @@ function prfOf(cred: PublicKeyCredential): { enabled?: boolean; first: Uint8Arra
     return { enabled: ext?.enabled, first: first ? new Uint8Array(asBytes(first)) : null };
 }
 
+/** A new salt for a wallet's passkeys. */
+export const newPasskeySalt = () => random(32);
+
+/** The name a passkey is listed under in the password manager: neutral (nothing of the wallet in it),
+ *  with the day it was made, to tell several apart. */
+const passkeyName = (now = Date.now()) =>
+    `Cold Wallet · ${new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+
 /**
- * Make a passkey for wallet `walletId` and get its secret. `exclude`: passkeys the wallet already
+ * Make a passkey for a wallet and get its secret for `salt` (the wallet's passkey salt: the one its
+ * passkeys already use, or a new one, see newPasskeySalt). `exclude`: passkeys the wallet already
  * has, so the same device or password manager doesn't make a second one. Some browsers give the
  * secret only when a passkey is used: it is then asked for at once (a second prompt); where the
  * browser wants another click for that, PasskeyNeedsUseError says which passkey to use. A passkey
  * that can't give the secret is let go (the password manager is told it is unused, where it listens)
  * and PasskeyPrfUnsupportedError thrown. Throws the other passkey errors too.
  */
-export async function createPasskey({ walletId, exclude = [] }: { walletId: string; exclude?: string[] }): Promise<NewPasskey> {
+export async function createPasskey({ salt, exclude = [] }: { salt: Uint8Array; exclude?: string[] }): Promise<NewPasskey> {
     const env = usableEnv();
-    const salt = random(32);
     let made: PublicKeyCredential | null;
     try {
         made = await env.credentials.create({
             publicKey: {
                 rp: { name: 'Cold Wallet' }, // its id is this page's host
                 // a new id each time: a password manager replaces a passkey made for the same id
-                user: { id: random(16), name: `Cold Wallet ${walletId.replace(/[^A-Za-z0-9]/g, '').slice(0, 6)}`, displayName: 'Cold Wallet' },
+                user: { id: random(16), name: passkeyName(), displayName: 'Cold Wallet' },
                 challenge: random(32), // nothing to prove to a server: only the secret matters
                 pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
                 authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
                 excludeCredentials: exclude.map((id) => ({ type: 'public-key', id: fromB64url(id) as Uint8Array<ArrayBuffer> })),
                 attestation: 'none',
                 timeout: TIMEOUT_MS,
-                extensions: { prf: { eval: { first: salt } } },
+                extensions: { prf: { eval: { first: salt as Uint8Array<ArrayBuffer> } } },
             },
         }) as PublicKeyCredential | null;
     } catch (e) {
@@ -246,8 +258,12 @@ export async function secretOfPendingPasskey(pending: PasskeyCandidate): Promise
 export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<PasskeySecret> {
     const env = usableEnv();
     if (!candidates.length) throw new PasskeyUnavailableError();
-    const prf: AuthenticationExtensionsPRFInputs = candidates.length === 1
-        ? { eval: { first: candidates[0].salt as Uint8Array<ArrayBuffer> } }
+    // A wallet's passkeys share one salt: asked for with `eval`, which every browser with PRF reads.
+    // Salts that differ (passkeys added before they were shared) need `evalByCredential`.
+    const first = candidates[0].salt;
+    const oneSalt = candidates.every((c) => c.salt.length === first.length && c.salt.every((b, i) => b === first[i]));
+    const prf: AuthenticationExtensionsPRFInputs = oneSalt
+        ? { eval: { first: first as Uint8Array<ArrayBuffer> } }
         : { evalByCredential: Object.fromEntries(candidates.map((c) => [c.cred, { first: c.salt as Uint8Array<ArrayBuffer> }])) };
     let got: PublicKeyCredential | null;
     try {
@@ -264,9 +280,9 @@ export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<Pas
         throw failure(e, false);
     }
     if (!got) throw new PasskeyCancelledError();
-    const { first } = prfOf(got);
-    if (!first) throw new PasskeyPrfUnsupportedError();
-    return { cred: toB64url(new Uint8Array(got.rawId)), prf: first };
+    const secret = prfOf(got).first;
+    if (!secret) throw new PasskeyPrfUnsupportedError();
+    return { cred: toB64url(new Uint8Array(got.rawId)), prf: secret };
 }
 
 /** Tell the password manager that a passkey is no longer used, where it listens (it may then remove
@@ -283,9 +299,9 @@ export function forgetPasskey(cred: string): void {
 }
 
 /** A short name for where a passkey was added ("iPhone", "Mac", …), shown in its list. */
-export function deviceLabel(userAgent: string = currentEnv().userAgent): string {
+export function deviceLabel(userAgent: string = currentEnv().userAgent, touchPoints: number = currentEnv().touchPoints ?? 0): string {
     if (/iPhone/.test(userAgent)) return 'iPhone';
-    if (/iPad/.test(userAgent)) return 'iPad';
+    if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) return 'iPad';
     if (/Android/.test(userAgent)) return 'Android';
     if (/Macintosh|Mac OS X/.test(userAgent)) return 'Mac';
     if (/Windows/.test(userAgent)) return 'Windows';

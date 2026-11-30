@@ -562,8 +562,10 @@ export async function withNewPin(sealed: string, proof: UnlockProof, pin: string
         const pinKey = typeof pin === 'string' ? await newPinKey(pin) : pin;
         const keys = await keysFor(env.id, raw);
         // a PIN change keeps the device key, and fails rather than lose it while the key store can't be
-        // read; opened with the pass-phrase (the PIN no longer works here), it goes on without one then
-        const keepDeviceKey = proof.method === 'pin' && env.wraps.some((w) => w.type === 'pin-device');
+        // read (also when a passkey stands in for the PIN); opened with the pass-phrase (the PIN no
+        // longer works here), it goes on without one then. A passkey opens a wallet whose device key is
+        // gone too: the store then answers that it has none, and a new key is made.
+        const keepDeviceKey = proof.method !== 'passphrase' && env.wraps.some((w) => w.type === 'pin-device');
         return { sealed: serialize(withWrap(env, 'pin', await pinWrap(env.id, raw, pinKey, store, keepDeviceKey))), keys };
     } finally {
         raw.fill(0);

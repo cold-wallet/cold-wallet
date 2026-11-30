@@ -15,7 +15,8 @@ import {
 } from "./KeyVault";
 import {deviceKeyStore, type DeviceKeyStore} from "./DeviceKeyStore";
 import {
-    createPasskey, deviceLabel, forgetPasskey, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey, type PasskeyCandidate,
+    createPasskey, deviceLabel, forgetPasskey, newPasskeySalt, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey,
+    type PasskeyCandidate,
 } from "./passkey";
 
 /** where the wallet is stored */
@@ -171,6 +172,22 @@ async function openForSession(encrypted: string, session: Session): Promise<User
     } catch {
         throw new WrongPinError();
     }
+}
+
+/** A passkey was made, but couldn't be added: the wallet locked, or changed in another tab, meanwhile.
+ *  The passkey was let go. */
+export class PasskeyNotSavedError extends Error {
+    constructor() {
+        super('the passkey was not saved');
+        this.name = 'PasskeyNotSavedError';
+    }
+}
+
+/** The passkeys of a wallet that is being replaced or forgotten: they open nothing any more, so the
+ *  password manager is told (where it listens; it may then remove them). */
+function forgetPasskeysOf(holder: UserDataHolder) {
+    if (holder.demo || !isV3(holder.encryptedData)) return;
+    v3Info(holder.encryptedData)?.passkeys.forEach((p) => forgetPasskey(p.cred));
 }
 
 /** Why the wallet was locked while open: no activity, the user locked it, it changed in another tab,
@@ -349,11 +366,12 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         return false;
     };
     /** Another wallet takes the place of the stored one (new, imported, demo, forgotten). */
-    const replacingWallet = () => { seenStored.current = false; setNotStored(false); };
+    const replacingWallet = () => { forgetPasskeysOf(ownHolder.current); seenStored.current = false; setNotStored(false); };
     // Bumped each time an open or locked wallet is forgotten, so the screens around it reset too.
     const [forgottenCount, setForgottenCount] = useState(0);
     const forgetCleared = useCallback(() => {
         generation.current++; // saves still queued are dropped
+        forgetPasskeysOf(ownHolder.current);
         closeSession(null);
         seenStored.current = false;
         setNotStored(false);
@@ -584,9 +602,10 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         const proof = check.proof;
         if (!info || !proof) throw new Error('a pass-phrase is needed first');
         const since = epoch.current;
+        // the wallet's passkeys share one salt (see passkeySecret)
         const made = pending
             ? await secretOfPendingPasskey(pending)
-            : await createPasskey({walletId: info.id, exclude: info.passkeys.map((p) => p.cred)});
+            : await createPasskey({salt: passkeyCandidates(stored)[0]?.salt ?? newPasskeySalt(), exclude: info.passkeys.map((p) => p.cred)});
         let saved = false;
         try {
             saved = await enqueue(async (stillCurrent) => {
@@ -597,10 +616,14 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
                 writeHolder(new UserDataHolder(true, sealed, false));
                 return true;
             });
+        } catch (e) {
+            // the check no longer opens what is stored (its PIN changed in another tab meanwhile)
+            if (e instanceof WrongPinError || e instanceof WrongPassPhraseError || e instanceof WrongPasskeyError) throw new PasskeyNotSavedError();
+            throw e;
         } finally {
             if (!saved) forgetPasskey(made.cred);
         }
-        if (!saved) throw new Error('the passkey was not saved');
+        if (!saved) throw new PasskeyNotSavedError();
     };
 
     /** Remove a passkey from the open wallet (the PIN and the pass-phrase stay). Rejects when it could

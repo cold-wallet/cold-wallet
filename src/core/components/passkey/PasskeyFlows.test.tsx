@@ -6,7 +6,9 @@ import PasskeySettings from './PasskeySettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
 import ChangePin from '../pin/ChangePin';
 import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError } from '../../services/passkey';
-import type { UnlockOptions } from '../../services/UserDataService';
+import { PasskeyNotSavedError, type UnlockOptions } from '../../services/UserDataService';
+import { NewerFormatError } from '../../services/PinVault';
+import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import type { V3Info } from '../../services/KeyVault';
 
 function typePin(pin: string) {
@@ -18,7 +20,7 @@ const CHECK = { pinKey: null, proof: { id: 'w', method: 'pin' } };
 const PASSKEY_CHECK = { pinKey: null, proof: { id: 'w', method: 'passkey' } };
 const INFO: V3Info = {
   id: 'w', phraseSetAt: 1, phraseKind: 'own', pin: 'pin-device',
-  passkeys: [{ cred: 'c1', label: 'iPhone', at: Date.UTC(2026, 10, 30) }],
+  passkeys: [{ cred: 'c1', label: 'iPhone', at: Date.UTC(2026, 10, 30, 12) }], // noon: the same day in every time zone
 };
 
 describe('lock screen with a passkey', () => {
@@ -51,6 +53,22 @@ describe('lock screen with a passkey', () => {
     await waitFor(() => expect(status()).toMatch(/No passkey was given. Try again, or use the PIN/));
     typePin('2580');
     await waitFor(() => expect(status()).not.toMatch(/No passkey/));
+  });
+
+  it('a passkey error doesn\'t stay after a look at the pass-phrase', async () => {
+    lock({ checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
+    fireEvent.click(screen.getByText('Unlock with a passkey'));
+    await waitFor(() => expect(status()).toMatch(/No passkey was given/));
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByRole('dialog', { name: 'Enter PIN' });
+    expect(status()).not.toMatch(/No passkey/);
+  });
+
+  it('a newer version that saved the wallet meanwhile is said so', async () => {
+    lock({ unlockWithPasskey: vi.fn(async () => { throw new NewerFormatError(); }) });
+    fireEvent.click(screen.getByText('Unlock with a passkey'));
+    await waitFor(() => expect(status()).toContain(NEWER_VERSION_PIN_ERROR));
   });
 
   it('a passkey of another wallet', async () => {
@@ -156,6 +174,15 @@ describe('Settings: passkeys', () => {
     typePin('2580');
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
     await waitFor(() => expect(status()).toMatch(/already has a passkey for this wallet/));
+  });
+
+  it('says when the wallet changed while the passkey was being added', async () => {
+    settings({ addPasskey: vi.fn(async () => { throw new PasskeyNotSavedError(); }) } as Partial<Props>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+    typePin('2580');
+    fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(status()).toMatch(/wallet changed meanwhile.*Nothing was added/));
+    expect(status()).not.toMatch(/browser couldn't/);
   });
 
   it('removes one after asking', async () => {
