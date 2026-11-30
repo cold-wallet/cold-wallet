@@ -15,6 +15,7 @@ import {
 } from '../../services/passPhrase';
 import PassPhraseDialog, { PhraseInput } from './PassPhraseDialog';
 import { formatPhraseDate } from './passPhraseText';
+import usePasskeyInstead from '../passkey/usePasskeyInstead';
 
 type Step = 'about' | 'pin' | 'words' | 'verify' | 'own' | 'own-repeat' | 'done';
 
@@ -53,9 +54,11 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
   const [pinBusy, setPinBusy] = useState(false);
   const [pinWrong, setPinWrong] = useState(false);
   const [pinFailed, setPinFailed] = useState<'browser' | 'newer' | null>(null);
+  const instead = usePasskeyInstead(props, (c) => { check.current = c; showWords(); }, pinBusy);
   async function checkPin() {
     if (pinBusy || !pin || pin.length < PIN_MIN) return;
     setPinBusy(true);
+    instead.clear();
     let error: 'browser' | 'newer' | null = null;
     try {
       check.current = await props.verifyPin(pin);
@@ -170,12 +173,13 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         title={title}
         step="Step 1 of 3"
         onBack={() => setStep('about')}
-        busy={pinBusy}
-        status={pinBusy ? 'Checking…' : pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.'}
-        statusError={(pinWrong || !!pinFailed) && !pinBusy}
+        busy={pinBusy || instead.busy}
+        status={pinBusy ? 'Checking…' : instead.status ?? (pinWrong ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.')}
+        statusError={(instead.status ? instead.statusError : pinWrong || !!pinFailed) && !pinBusy}
         pin={pin}
-        setPin={(v) => { setPin(v); if (v) { setPinWrong(false); setPinFailed(null); } }}
+        setPin={(v) => { setPin(v); if (v) { setPinWrong(false); setPinFailed(null); instead.clear(); } }}
         onAccept={checkPin}
+        footer={instead.link}
       />
     );
   }

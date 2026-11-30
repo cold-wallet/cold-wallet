@@ -207,6 +207,17 @@ export default interface Props {
     /** Settings → Pass-phrase is open */
     passPhraseSettingsRequested: boolean,
     setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,
+    /** this browser can use passkeys */
+    passkeysHere: boolean,
+    /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet */
+    verifyPasskey: () => Promise<PinCheck | null>,
+    /** make a passkey and add it to the wallet (call it right from a click), after its PIN was checked */
+    addPasskey: (check: PinCheck) => Promise<void>,
+    /** remove a passkey from the wallet */
+    removePasskey: (cred: string) => Promise<void>,
+    /** Settings → Passkeys is open */
+    passkeySettingsRequested: boolean,
+    setPasskeySettingsRequested: Dispatch<SetStateAction<boolean>>,
     /** Create a new empty wallet locked with `pin` (replaces whatever is stored on this device). */
     createWallet: (pin: string) => Promise<void>,
     /** Lock the wallet now (it has a PIN): open dialogs close, the PIN screen shows. */

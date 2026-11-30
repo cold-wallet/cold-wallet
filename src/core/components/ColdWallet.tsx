@@ -66,6 +66,7 @@ export default function ColdWallet(
         unlock, verifyPin, lock,
         unlockOptions, checkPassPhrase, unlockWithPassPhrase,
         passPhraseInfo, setPassPhrase,
+        passkeysHere, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
         walletNotStored, forgottenCount,
         createWallet: createStoredWallet, importWallet, startDemo,
     } = UserDataService({
@@ -330,6 +331,7 @@ export default function ColdWallet(
 
     const [pinCodeSettingsRequested, setPinCodeSettingsRequested] = useState(false);
     const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
+    const [passkeySettingsRequested, setPasskeySettingsRequested] = useState(false);
     const [pinChanged, setPinChanged] = useState(false);
 
     // Cached integration balances belong to the wallet they were fetched for; they are dropped when
@@ -426,6 +428,7 @@ export default function ColdWallet(
         setPinCodeSettingsRequested(false);
         setPinChanged(false);
         setPassPhraseSettingsRequested(false);
+        setPasskeySettingsRequested(false);
 
         setEnabledCcxtIntegrations(getEnabledCcxtIntegrations())
         setLoadingUserDataFromResource(null)
@@ -670,6 +673,8 @@ export default function ColdWallet(
         verifyPin, setWalletPin,
         passPhraseInfo, setPassPhrase, walletNotStored,
         passPhraseSettingsRequested, setPassPhraseSettingsRequested,
+        passkeysHere, verifyPasskey, addPasskey, removePasskey,
+        passkeySettingsRequested, setPasskeySettingsRequested,
         createWallet,
         lockWallet: () => lockWallet('manual'),
         currencyService,
@@ -703,6 +708,9 @@ export default function ColdWallet(
                         unlockWithPassPhrase: (check, pin) => vault.openWith(() => unlockWithPassPhrase(check, pin)),
                         // a demo whose PIN is forgotten: a new demo
                         demo: startInDemoMode,
+                        // the browser shows its own passkey prompt; the doors open once it opened the wallet
+                        checkPasskey,
+                        unlockWithPasskey: (check) => vault.openWith(() => unlockWithPasskey(check)),
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>
