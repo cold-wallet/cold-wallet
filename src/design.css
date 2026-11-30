@@ -921,7 +921,7 @@ body:has(.scrim) { overflow: hidden; }
 /* buttons whose labels don't fit side by side on a narrow screen: one under the other, never broken
    inside a label */
 .cfg-foot--wrap { flex-wrap: wrap; }
-.cfg-foot--wrap .btn { flex: 1 1 auto; padding: 0 16px; white-space: nowrap; }
+.cfg-foot--wrap .btn { flex: 1 1 0; min-width: max-content; padding: 0 16px; white-space: nowrap; } /* equal halves while both fit */
 
 /* MetaMask wallet display */
 .wallet-card {
@@ -1309,13 +1309,13 @@ body:has(.scrim) { overflow: hidden; }
   .phrase-dialog .dialog__actions { margin-top: 8px; }
   .phrase-field { margin: 4px 0 8px; }
 }
-/* A passkey screen on a phone on its side has little on it besides its button: it keeps its mark and
-   some air, where the height allows, instead of a thin strip across the middle. */
-/* any passkey screen on a phone on its side is at least as tall as the vault's emblem behind it (the
-   one with a button but no link under it would show its tips) */
+/* Any passkey screen on a phone on its side is at least as tall as the vault's emblem behind it (the
+   one with a button but no link under it would show its tips). */
 @media (max-height: 520px) and (orientation: landscape) {
   .phrase-dialog:has(.passkey-go) { min-height: 150px; align-content: center; }
 }
+/* A passkey screen on a phone on its side has little on it besides its button: it keeps its mark and
+   some air, where the height allows, instead of a thin strip across the middle. */
 @media (max-height: 520px) and (min-height: 340px) and (orientation: landscape) {
   .phrase-dialog:has(.passkey-go) { padding-block: clamp(18px, 5vh, 30px); padding-block: clamp(18px, 5svh, 30px); }
   .phrase-dialog:has(.passkey-go) .pin-dialog__title { gap: 10px; margin-bottom: 8px; }
@@ -1423,7 +1423,8 @@ body:has(.scrim) { overflow: hidden; }
 
 /* Settings */
 .dlg__head { padding: clamp(12px, calc(var(--h) * 2.5), 20px) clamp(16px, calc(var(--h) * 3), 24px); }
-.dlg__body { padding: clamp(4px, var(--h), 8px) clamp(16px, calc(var(--h) * 3), 24px) clamp(14px, calc(var(--h) * 3), 24px); }
+/* --dlg-pad-end: also the space the Export bar reaches over (see .export-foot) */
+.dlg__body { --dlg-pad-end: clamp(14px, calc(var(--h) * 3), 24px); padding: clamp(4px, var(--h), 8px) clamp(16px, calc(var(--h) * 3), 24px) var(--dlg-pad-end); }
 .sect { margin-top: clamp(12px, calc(var(--h) * 2.75), 22px); }
 .sect__label { margin-bottom: clamp(8px, calc(var(--h) * 1.5), 12px); }
 .intg-grid, .duo { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
@@ -1442,9 +1443,8 @@ body:has(.scrim) { overflow: hidden; }
    share one row (Done goes under it only where both don't fit), without the character count when
    narrow. */
 .export-foot {
-  --pad: clamp(14px, calc(var(--h) * 3), 24px);
-  position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1;
-  padding-bottom: var(--pad); margin-bottom: calc(-1 * var(--pad));
+  position: sticky; bottom: calc(-1 * var(--dlg-pad-end)); z-index: 1;
+  padding-bottom: var(--dlg-pad-end); margin-bottom: calc(-1 * var(--dlg-pad-end));
   background: var(--panel-2); box-shadow: 0 -10px 12px -8px var(--panel-2);
 }
 .data-actbar .ghostbtn, .data-actbar .meta { white-space: nowrap; }
