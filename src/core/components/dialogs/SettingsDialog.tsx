@@ -318,7 +318,7 @@ function DefaultView({ props }: { props: Props }) {
           {/* not in the demo: it touches nothing outside the page */}
           <button className="optbtn" disabled={!hasPin || props.isDemoMode} onClick={() => props.setPasskeySettingsRequested(true)}>
             <span className="optbtn__chip"><PasskeyIcon /></span>
-            <span>Passkey / Face ID<small>{props.isDemoMode ? 'Not in the demo'
+            <span>Passkey (Face ID, fingerprint)<small>{props.isDemoMode ? 'Not in the demo'
               : passkeyCount ? `${passkeyCount} passkey${passkeyCount > 1 ? 's' : ''}`
               : 'Unlock with this device'}</small></span>
           </button>

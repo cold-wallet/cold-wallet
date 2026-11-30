@@ -306,7 +306,7 @@ describe('Settings: the passkey entry', () => {
     render(<SettingsDialog props={props} />);
     return props;
   }
-  const entry = () => screen.getByRole('button', { name: /Passkey \/ Face ID/ }) as HTMLButtonElement;
+  const entry = () => screen.getByRole('button', { name: /Passkey \(Face ID, fingerprint\)/ }) as HTMLButtonElement;
 
   it('opens the passkeys and counts them', () => {
     const props = security({});
