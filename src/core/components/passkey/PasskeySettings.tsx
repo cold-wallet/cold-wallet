@@ -82,7 +82,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
           pending.current = null;
           if (mounted.current) setNeedsUse(false);
         }
-        if (mounted.current) setCreateStatus({ text: passkeyErrorText(e, 'go back and keep using the PIN'), error: true });
+        if (mounted.current) setCreateStatus({ text: passkeyErrorText(e, 'go back and keep using the PIN', true), error: true });
       }
     } finally {
       if (mounted.current) setCreating(false);

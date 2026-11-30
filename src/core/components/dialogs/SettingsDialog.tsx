@@ -749,7 +749,9 @@ function ExportView({ props }: { props: Props }) {
       {props.demoPage ? (
         <p className="data-desc">This token is a backup of the demo wallet. It can be restored only in the demo: try Import with it to see how restoring works.</p>
       ) : props.passPhraseInfo ? (
-        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); your PIN isn’t part of it. Keep the token and the pass-phrase in different places, and share neither.</p>
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); {props.passPhraseInfo.passkeys?.length
+          ? 'your PIN and passkeys aren’t part of it: after restoring you choose a PIN, and can add a passkey again'
+          : 'your PIN isn’t part of it'}. Keep the token and the pass-phrase in different places, and share neither.</p>
       ) : (<>
         <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
         {props.userDataHolder.pinCodeEncrypted && !props.demoPage && (

@@ -49,7 +49,7 @@ const PASSKEY_INTRO = 'Use a passkey of this wallet: Face ID, Touch ID, a finger
 /** What to say when a passkey didn't open the wallet; `fallback`: the other way to try. */
 function passkeyFailureText(failure: PasskeyFailure, fallback: string): string {
     switch (failure) {
-        case 'cancelled': return `No passkey was given. Try again, or ${fallback}.`;
+        case 'cancelled': return `No passkey was given, or this device doesn't have the wallet's passkey (it may have been removed from your password manager). Try again, or ${fallback}.`;
         case 'no-prf': return `This passkey can't unlock the wallet in this browser. ${fallback.charAt(0).toUpperCase() + fallback.slice(1)}.`;
         case 'wrong': return "This passkey doesn't open this wallet.";
         case 'changed': return 'The wallet was changed in another tab. Try again.';
@@ -181,6 +181,7 @@ export default function PinCodeOnLogin(
         setPhraseFailed(error);
         if (check) {
             phraseCheck.current = check;
+            setNewPinAfterPasskey(false);
             setStep('new-pin');
         } else if (!error) {
             setPhraseWrong('wrong');

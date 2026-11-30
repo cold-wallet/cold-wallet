@@ -50,9 +50,30 @@ describe('lock screen with a passkey', () => {
   it('says why a passkey didn\'t open it, and keeps the PIN', async () => {
     lock({ checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
     fireEvent.click(screen.getByText('Unlock with a passkey'));
-    await waitFor(() => expect(status()).toMatch(/No passkey was given. Try again, or use the PIN/));
+    await waitFor(() => expect(status()).toMatch(/No passkey was given, or this device doesn't have the wallet's passkey \(it may have been removed from your password manager\)\. Try again, or use the PIN/));
     typePin('2580');
     await waitFor(() => expect(status()).not.toMatch(/No passkey/));
+  });
+
+  it('a passkey recovery changed meanwhile, then the pass-phrase: the new PIN screen speaks of the pass-phrase', async () => {
+    const p = lock({
+      unlockOptions: { methods: ['passkey', 'passphrase'], deviceKeyMissing: true, phraseSetAt: 1, phraseKind: 'own' },
+      checkPasskey: vi.fn(async () => ({ proof: {}, pinWorksHere: false })),
+      checkPassPhrase: vi.fn(async (phrase: string) => (phrase === 'right words' ? { proof: {} } : null)),
+      unlockWithPassPhrase: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Use passkey/ }));
+    await screen.findByText(/The passkey was right/);
+    typePin('7777');
+    typePin('7777');
+    await waitFor(() => expect(status()).toMatch(/changed in another tab/)); // back on the passkey card
+    fireEvent.click(screen.getByText('Use your pass-phrase'));
+    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'right words' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText(/The pass-phrase was right/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('dialog', { name: 'Enter pass-phrase' })).toBeTruthy();
+    expect(p.unlockWithPassPhrase).toHaveBeenCalledTimes(1);
   });
 
   it('a passkey error doesn\'t stay after a look at the pass-phrase', async () => {
@@ -233,6 +254,15 @@ describe('Settings: passkeys', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
     await waitFor(() => expect(status()).toMatch(/data for Cold Wallet was cleared meanwhile/));
     expect(status()).not.toMatch(/try again/);
+  });
+
+  it('a prompt closed while adding: no word of a passkey missing from this device', async () => {
+    settings({ addPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) } as Partial<Props>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+    typePin('2580');
+    fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(status()).toMatch(/No passkey was given. Try again, or go back/));
+    expect(status()).not.toMatch(/doesn't have/);
   });
 
   it('removes one after asking', async () => {

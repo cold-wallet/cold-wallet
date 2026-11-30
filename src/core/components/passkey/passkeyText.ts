@@ -7,9 +7,14 @@ import { PasskeyNotSavedError } from '../../services/UserDataService';
 export const PASSKEY_WAITING = 'Waiting for your passkey…';
 export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";
 
-/** Why using or making a passkey failed, for the status line; `fallback`: what else to do. */
-export function passkeyErrorText(e: unknown, fallback = 'use the PIN'): string {
-    if (e instanceof PasskeyCancelledError) return `No passkey was given. Try again, or ${fallback}.`;
+/** Why using or making a passkey failed, for the status line; `fallback`: what else to do; `making`:
+ *  a new passkey was being made or used for the first time (not one the wallet already has). */
+export function passkeyErrorText(e: unknown, fallback = 'use the PIN', making = false): string {
+    if (e instanceof PasskeyCancelledError) {
+        return making
+            ? `No passkey was given. Try again, or ${fallback}.`
+            : `No passkey was given, or this device doesn't have the wallet's passkey (it may have been removed from your password manager). Try again, or ${fallback}.`;
+    }
     if (e instanceof PasskeyExistsError) return 'This device or password manager already has a passkey for this wallet.';
     if (e instanceof PasskeyPrfUnsupportedError) {
         return "This passkey can't unlock the wallet: this browser or password manager doesn't support it yet. Nothing was changed.";
