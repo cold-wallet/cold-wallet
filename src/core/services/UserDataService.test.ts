@@ -863,7 +863,7 @@ describe('UserDataService with a passkey', () => {
     expect(fake.lastGet).toBeUndefined();
   }, 15_000); // four PIN and pass-phrase key derivations
 
-  it('a wallet with only a PIN gets a passkey without a pass-phrase: both open it, no backup can be made yet', async () => {
+  it('a wallet with only a PIN gets a passkey without a pass-phrase: both open it, its backup carries the PIN', async () => {
     const { svc, stored } = run(await sealed('2580'));
     await act(async () => { await svc().unlock('2580'); });
     let check: PinCheck | null = null;
@@ -886,8 +886,37 @@ describe('UserDataService with a passkey', () => {
     act(() => svc().lock());
     await act(async () => { ok = await svc().unlock('2580'); });
     expect(ok).toBe(true);
-    // nothing in it works elsewhere: a backup needs a pass-phrase first
-    expect(JSON.parse(atob(portableV3(stored().encryptedData).slice(4))).wraps).toEqual([]);
+    // its backup carries the PIN (no pass-phrase), and is restored with it elsewhere
+    const token = dataImporter.generateExportData(stored());
+    expect(JSON.parse(atob(portableV3(stored().encryptedData).slice(4))).wraps.map((w: { type: string }) => w.type)).toEqual(['pin']);
+    expect(await parseBackupToken(token)).toMatchObject({ ok: false, error: 'pin-required' });
+    expect(await parseBackupToken(token, '1111')).toMatchObject({ ok: false, error: 'wrong-pin' });
+    const parsed = await parseBackupToken(token, '2580');
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.wallet.pinProof).toBeTruthy();
+    const elsewhere = run(await sealed('9999', wallet('old')));
+    await act(async () => { await elsewhere.svc().importWallet(parsed.wallet, '2580'); });
+    expect(elsewhere.svc().userData.lastOnline).toBe(5);
+    expect(v3Wraps(elsewhere.stored())).toEqual(['pin']);
+    act(() => elsewhere.svc().lock());
+    await act(async () => { ok = await elsewhere.svc().unlock('2580'); });
+    expect(ok).toBe(true);
+  });
+
+  it('a PIN backup restored with a passkey too: both open it', async () => {
+    const source = run(await sealed('2580'));
+    await act(async () => { await source.svc().unlock('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await source.svc().verifyPin('2580'); });
+    await act(async () => { await source.svc().addPasskey(check as unknown as PinCheck); });
+    const parsed = await parseBackupToken(dataImporter.generateExportData(source.stored()), '2580');
+    if (!parsed.ok) throw new Error('not opened');
+    const { svc, stored } = run(await sealed('9999', wallet('old')));
+    await act(async () => { await svc().importWalletWithPasskey(parsed.wallet); });
+    expect(v3Wraps(stored())).toEqual(['pin', 'passkey']);
+    act(() => svc().lock());
+    await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['passkey', 'pin']));
   });
 
   it('creates a wallet that opens with a passkey alone; a PIN and a pass-phrase can be added later', async () => {

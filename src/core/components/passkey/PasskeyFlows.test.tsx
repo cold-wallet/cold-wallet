@@ -488,10 +488,16 @@ describe('Settings: the passkey entry', () => {
     expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
   });
 
-  it('a PIN and a passkey but no pass-phrase: a note that no backup can be made yet', () => {
-    security({ vaultInfo: { ...PASSKEY_ONLY, pin: 'pin-device' } });
+  it('a PIN and a passkey but no pass-phrase: no note (Export says what its PIN backup is worth)', () => {
+    security({ vaultInfo: { ...PASSKEY_ONLY, pin: 'pin' } });
     expect(screen.getByRole('button', { name: /Change PIN/ })).toBeTruthy();
-    expect(screen.getByText(/No backup of this wallet can be made yet/)).toBeTruthy();
+    expect(screen.queryByText(/No backup of this wallet/)).toBeNull();
+    expect(screen.queryByText(/Only your passkey/)).toBeNull();
+  });
+
+  it('two passkeys, no PIN, no pass-phrase: a note that no backup can be made yet', () => {
+    security({ vaultInfo: { ...PASSKEY_ONLY, passkeys: [...PASSKEY_ONLY.passkeys, { cred: 'c2', label: 'Key', at: 2 }] } });
+    expect(screen.getByText(/No backup of this wallet can be made yet, and only your passkeys unlock it/)).toBeTruthy();
   });
 
   it('a wallet with a pass-phrase: no such note', () => {

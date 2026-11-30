@@ -1,5 +1,5 @@
 import {
-  createV3, createV3With, DeviceKeyMissingError, LastWayInError, pinStatusHere, isV3, openV3, openV3WithKeys, openV3WithPasskey, openV3WithProof, passkeyCandidates,
+  backupLockOf, createV3, createV3With, DeviceKeyMissingError, LastWayInError, pinStatusHere, isV3, openV3, openV3WithKeys, openV3WithPasskey, openV3WithProof, passkeyCandidates,
   portableV3, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin, withoutPasskey, withPasskey, WrongPassPhraseError, WrongPasskeyError,
 } from './KeyVault';
 import { memoryDeviceKeyStore } from './DeviceKeyStore';
@@ -428,6 +428,24 @@ describe('KeyVault without a pass-phrase', () => {
     expect(types(upgraded!)).toEqual(['pin']);
     store.keys.clear();
     expect((await openV3(upgraded!, 'pin', '2580', store)).data).toEqual({ id: 'u1', n: 1 });
+  });
+
+  it('a backup token: the pass-phrase where there is one (never the PIN), else the PIN without the device layer', async () => {
+    const store = memoryDeviceKeyStore();
+    const pk = passkey();
+    const { sealed: pinAndPasskey } = await createV3With({ id: 'u1' }, { pinKey: await newPinKey('2580'), passkey: { made: pk, label: 'Mac' } }, store);
+    expect(types(portableV3(pinAndPasskey))).toEqual(['pin']);
+    expect(backupLockOf(pinAndPasskey)).toBe('pin');
+    expect((await openV3(portableV3(pinAndPasskey), 'pin', '2580', memoryDeviceKeyStore())).data).toEqual({ id: 'u1' });
+    const { sealed: passkeyOnly } = await createV3With({ id: 'u1' }, { passkey: { made: pk, label: 'Mac' } }, store);
+    expect(types(portableV3(passkeyOnly))).toEqual([]);
+    expect(backupLockOf(passkeyOnly)).toBeNull();
+    // a pass-phrase wallet in a browser that can't keep a device key: its plain PIN wrap stays home
+    const noKeys = { ...memoryDeviceKeyStore(), create: async () => null };
+    const { sealed: phrased } = await createV3({ id: 'u1' }, PHRASE, await newPinKey('2580'), noKeys);
+    expect(types(phrased)).toContain('pin');
+    expect(types(portableV3(phrased))).toEqual(['passphrase']);
+    expect(backupLockOf(phrased)).toBe('passphrase');
   });
 
   it('never leaves a wallet without a way in that works in this browser', async () => {

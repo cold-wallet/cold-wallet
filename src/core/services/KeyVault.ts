@@ -2,14 +2,14 @@
 //
 // A random data key encrypts the wallet. The data key itself is stored only wrapped (encrypted) by
 // other keys, each a way to open the wallet:
-//   passphrase — a key derived from the pass-phrase (Argon2id). Goes into backup tokens; a wallet
-//                without one can't make a backup.
+//   passphrase — a key derived from the pass-phrase (Argon2id). Goes into backup tokens.
 //   pin-device — a key derived from the PIN, inside a second layer made with this browser's device
 //                key (see DeviceKeyStore). Kept in this browser only. Only in a wallet with a
 //                pass-phrase: it is what opens the wallet if that key is lost (site data cleared).
 //   pin        — the same without the device layer: in a wallet without a pass-phrase (as safe as a
 //                wallet that has only a PIN, and nothing to lose with the key), and in browsers that
-//                can't keep a device key.
+//                can't keep a device key. A wallet without a pass-phrase puts it in its backup tokens
+//                (protected by the PIN alone, as a wallet that has only a PIN does).
 //   passkey    — a key derived from the secret a passkey gives (see passkey.ts). Kept in this browser
 //                only; a wallet may have several (a phone, a security key).
 // A wallet always keeps a way in that works in this browser: a PIN or a passkey (see LastWayInError).
@@ -663,10 +663,25 @@ export async function withNewPassPhrase(sealed: string, proof: UnlockProof, phra
     }
 }
 
-/** What goes into a backup token: the wraps that work anywhere (not the ones tied to this browser). */
+/** What goes into a backup token: the wraps that work anywhere (not the ones tied to this browser).
+ *  A wallet without a pass-phrase puts in its PIN (the wrap without the device layer, see pinWrap). */
 export function portableV3(sealed: string): string {
     const env = parse(sealed);
-    return serialize({ ...env, wraps: env.wraps.filter((w) => HANDLERS[w.type]?.portable === true) });
+    const keep = hasPassPhraseWrap(env) ? (w: Wrap) => HANDLERS[w.type]?.portable === true : (w: Wrap) => w.type === 'pin';
+    return serialize({ ...env, wraps: env.wraps.filter(keep) });
+}
+
+/** What a backup token of `sealed` opens with: its pass-phrase, its PIN (a wallet without a
+ *  pass-phrase), or nothing yet (a passkey only): null. */
+export function backupLockOf(sealed: string): 'passphrase' | 'pin' | null {
+    let env: Envelope;
+    try {
+        env = parse(sealed);
+    } catch {
+        return null;
+    }
+    if (hasPassPhraseWrap(env)) return 'passphrase';
+    return env.wraps.some((w) => w.type === 'pin') ? 'pin' : null;
 }
 
 /** A passkey kept in a wallet: which one, the name it was given, when it was added (ms). */

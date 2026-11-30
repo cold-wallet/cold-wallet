@@ -107,6 +107,9 @@ export interface ImportedWallet {
     /** set when the backup has a pass-phrase and was opened with it: a PIN for this device is then
      *  chosen before it is restored */
     phraseProof?: UnlockProof;
+    /** set when the backup has no pass-phrase and was opened with its PIN (format with a data key):
+     *  restored with that PIN, maybe with a passkey too */
+    pinProof?: UnlockProof;
 }
 
 interface Session {
@@ -880,6 +883,17 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
             void keyStore().keepOnly(null);
             return;
         }
+        if (imported.pinProof) {
+            // a backup without a pass-phrase, opened with its PIN: kept as it is (that PIN opens it here)
+            const sealed = imported.holder.encryptedData;
+            const {keys} = await openV3WithProof<UserData>(sealed, imported.pinProof, keyStore());
+            generation.current++;
+            replacingWallet();
+            writeHolder(new UserDataHolder(true, sealed, false));
+            if (epoch.current === since) openSession({pinKey: null, vault: keys, data});
+            void keyStore().keepOnly(keys.id);
+            return;
+        }
         if (imported.phraseProof) {
             // opened with its pass-phrase: locked with the PIN chosen for this device
             if (!pin) throw new Error('PIN required');
@@ -913,13 +927,14 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         if (epoch.current === since) openSession(pinKey ? {pinKey, data} : {pinKey: null, legacyPin: pin, data});
     };
 
-    /** Replace whatever is stored with a backup opened with its pass-phrase, which a new passkey opens
-     *  on this device (in place of a PIN). Call it right from a click. Rejects with the passkey errors
-     *  (nothing is replaced); after PasskeyNeedsUseError, called again with its `pending` passkey. */
+    /** Replace whatever is stored with a backup opened with its pass-phrase (a new passkey opens it on
+     *  this device, in place of a PIN) or with its PIN (the PIN keeps opening it, the passkey too).
+     *  Call it right from a click. Rejects with the passkey errors (nothing is replaced); after
+     *  PasskeyNeedsUseError, called again with its `pending` passkey. */
     const importWalletWithPasskey = async (imported: ImportedWallet, pending?: PasskeyCandidate): Promise<void> => {
         if (demo) throw new Error('no passkeys in the demo');
-        const proof = imported.phraseProof;
-        if (!proof) throw new Error('a backup with a pass-phrase is needed');
+        const proof = imported.phraseProof ?? imported.pinProof;
+        if (!proof) throw new Error('a backup opened with its pass-phrase or PIN is needed');
         const since = epoch.current;
         const made = await makePasskey(null, pending);
         let done = false;

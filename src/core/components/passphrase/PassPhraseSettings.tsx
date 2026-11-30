@@ -41,9 +41,8 @@ function ownHint(own: string, check: OwnPassPhraseCheck | null): { text: string;
 
 export default function PassPhraseSettings({ props }: { props: Props }) {
   const [changing] = useState(!!props.vaultInfo?.hasPassPhrase); // fixed: after saving, the wallet has one either way
-  // a wallet that had only a PIN could make backups (protected by the PIN); one with a passkey and no
-  // pass-phrase couldn't make any
-  const [hadPinBackups] = useState(!props.vaultInfo);
+  // a wallet with a PIN could make backups (protected by the PIN); one with passkeys only couldn't
+  const [hadPinBackups] = useState(!props.vaultInfo || !!props.vaultInfo.pin);
   // opened from Export (a backup needs a pass-phrase): once saved, straight back to it
   const [fromExport] = useState(props.importOrExportSettingRequested === 'export');
   const title = changing ? 'Change pass-phrase' : 'Set a pass-phrase';

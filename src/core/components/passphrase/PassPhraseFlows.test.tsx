@@ -232,13 +232,22 @@ describe('Settings: export', () => {
     expect(screen.getByText(/your PIN and passkeys aren’t part of it/)).toBeTruthy();
   });
 
-  it('a wallet without a pass-phrase (a passkey) makes no token: it is sent to set one first', () => {
-    const props = exportView({ vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: null, passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
-    expect(screen.getByText(/opens with a pass-phrase, and this wallet has none yet/)).toBeTruthy();
+  it('a wallet with passkeys only makes no token: it is sent to set a pass-phrase or a PIN first', () => {
+    const props = exportView({ setPinCodeSettingsRequested: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: null, passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText(/opens with a pass-phrase or a PIN, and this wallet has neither yet/)).toBeTruthy();
     expect(screen.queryByText('Copy token')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
     expect(props.setImportOrExportSettingRequested).not.toHaveBeenCalled(); // back here once it is set
     expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Set a PIN' }));
+    expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(true);
+  });
+
+  it('a wallet with a PIN and a passkey but no pass-phrase: a token with the PIN, and the warning', () => {
+    exportView({ vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText('Copy token')).toBeTruthy();
+    expect(screen.getByText(/asks for the PIN this wallet has now; your passkeys aren’t part of it/)).toBeTruthy();
+    expect(screen.getByText(/protected only by your PIN: if the token gets out, a PIN can be guessed/)).toBeTruthy();
   });
 
   it('back from setting the pass-phrase: says it is set, above the token', () => {

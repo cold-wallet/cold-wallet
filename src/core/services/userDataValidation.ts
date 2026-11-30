@@ -6,7 +6,7 @@ import cypherService from './CypherService';
 import UserData from '../domain/UserData';
 import { DEFAULT_PIN_CODE, openUserDataHolder, type ImportedWallet } from './UserDataService';
 import { isNewerFormat, NewerFormatError, WrongPinError } from './PinVault';
-import { isV3, openV3, portableV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
+import { backupLockOf, isV3, openV3, portableV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
 import { validateAmount } from '../utils/amount';
 
 const holderSchema = z.object({
@@ -75,7 +75,11 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
   if (holder.data.demo && !demo) return { ok: false, error: 'demo' };
   if (!holder.data.demo && demo) return { ok: false, error: 'real-in-demo' };
   if (isNewerFormat(holder.data.encryptedData)) return { ok: false, error: 'newer-version' };
-  if (isV3(holder.data.encryptedData)) return parsePassPhraseBackup(holder.data.encryptedData, phrase, demo);
+  if (isV3(holder.data.encryptedData)) {
+    return backupLockOf(holder.data.encryptedData) === 'pin'
+      ? parsePinV3Backup(holder.data.encryptedData, pin, demo)
+      : parsePassPhraseBackup(holder.data.encryptedData, phrase, demo);
+  }
 
   const pinProtected = holder.data.pinCodeEncrypted;
   if (pinProtected && !pin) return { ok: false, error: 'pin-required' };
@@ -98,6 +102,24 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
   if (!userDataSchema.safeParse(payload).success) return { ok: false, error: failed };
   if (isDemoData(payload) && !demo) return { ok: false, error: 'demo' };
   return { ok: true, wallet: { holder: stored, data: payload as UserData, pinKey } };
+}
+
+/** A backup of a wallet without a pass-phrase (a PIN, maybe passkeys): opened with `pin`; without
+ *  it, 'pin-required'. The restored wallet keeps that PIN. */
+async function parsePinV3Backup(encrypted: string, pin: string | undefined, demo: boolean): Promise<BackupResult> {
+  if (!pin) return { ok: false, error: 'pin-required' };
+  let payload: unknown, proof;
+  try {
+    ({ data: payload, proof } = await openV3<unknown>(encrypted, 'pin', pin));
+  } catch (e) {
+    if (e instanceof NewerFormatError) return { ok: false, error: 'newer-version' };
+    if (e instanceof WrongPinError) return { ok: false, error: 'wrong-pin' };
+    return { ok: false, error: 'browser' };
+  }
+  if (!userDataSchema.safeParse(payload).success) return { ok: false, error: 'damaged' };
+  if (isDemoData(payload) && !demo) return { ok: false, error: 'demo' };
+  const stored = new UserDataHolder(true, portableV3(encrypted), false);
+  return { ok: true, wallet: { holder: stored, data: payload as UserData, pinKey: null, pinProof: proof } };
 }
 
 /** A backup with a pass-phrase: opened with `phrase`; without it, 'phrase-required'. */

@@ -241,8 +241,9 @@ function DefaultView({ props }: { props: Props }) {
   const hasPin = confirmWays(props).pin;
   const passkeyCount = props.vaultInfo?.passkeys.length ?? 0;
   const hasPhrase = !!props.vaultInfo?.hasPassPhrase;
-  // no pass-phrase: no backup can be made, and nothing gets the user back in if the passkey is lost
-  const noPhrase = !props.demoPage && !!props.vaultInfo && !hasPhrase;
+  // passkeys alone (no PIN, no pass-phrase): no backup can be made, and nothing else gets the user
+  // back in if the passkey is lost (with a PIN, Export says what its backup is worth)
+  const passkeysOnly = !props.demoPage && !!props.vaultInfo && !hasPhrase && !hasPin;
 
   return (
     <div className="dlg__body">
@@ -301,11 +302,11 @@ function DefaultView({ props }: { props: Props }) {
 
       <div className="sect">
         <div className="sect__label">Security</div>
-        {noPhrase && (
+        {passkeysOnly && (
           <p className="pin-changed" role="note">
-            {!hasPin && passkeyCount <= 1
+            {passkeyCount <= 1
               ? 'Only your passkey unlocks this wallet: if it is lost, so is the wallet. A pass-phrase is a way back in, and makes backups possible.'
-              : 'No backup of this wallet can be made yet: backups open with a pass-phrase.'}{' '}
+              : 'No backup of this wallet can be made yet, and only your passkeys unlock it. A pass-phrase is a way back in, and makes backups possible.'}{' '}
             <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
           </p>
         )}
@@ -682,18 +683,19 @@ function safariMayClearData(): boolean {
 }
 
 function ExportView({ props }: { props: Props }) {
-  // a backup opens with the pass-phrase: a wallet without one (a passkey, a PIN) can't make one yet
-  if (props.vaultInfo && !props.vaultInfo.hasPassPhrase && !props.demoPage) {
+  // a backup opens with the pass-phrase, or the PIN: a wallet with passkeys only can't make one yet
+  // (the PIN goes into the token only without the device layer, see portableV3)
+  if (props.vaultInfo && !props.demoPage && !props.vaultInfo.hasPassPhrase && props.vaultInfo.pin !== 'pin') {
     return (
       <div className="dlg__body">
         <div className="cfg-head">
           <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
           <div className="cfg-title"><b>Export backup</b></div>
         </div>
-        <p className="data-desc">A backup token opens with a pass-phrase, and this wallet has none yet. Set one first: it also unlocks the wallet if {props.vaultInfo.passkeys.length ? 'the passkey is lost' : 'you forget the PIN'}.</p>
+        <p className="data-desc">A backup token opens with a pass-phrase or a PIN, and this wallet has neither yet. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.</p>
         <div className="cfg-foot">
-          <button className="btn" onClick={() => props.setImportOrExportSettingRequested(null)}>Cancel</button>
-          {/* Export stays underneath: once the pass-phrase is saved, the token is shown */}
+          {/* Export stays underneath: once the pass-phrase or the PIN is saved, the token is shown */}
+          <button className="btn" onClick={() => props.setPinCodeSettingsRequested(true)}>Set a PIN</button>
           <button className="btn btn--p" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
         </div>
       </div>
@@ -745,15 +747,15 @@ function ExportToken({ props }: { props: Props }) {
       {props.passPhraseJustSet && <p className="pin-changed" role="status">Pass-phrase set. This backup opens with it.</p>}
       {props.demoPage ? (
         <p className="data-desc">This token is a backup of the demo wallet. It can be restored only in the demo: try Import with it to see how restoring works.</p>
-      ) : props.vaultInfo ? (
+      ) : props.vaultInfo?.hasPassPhrase ? (
         <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.vaultInfo.phraseSetAt)}); {props.vaultInfo.passkeys?.length
           ? (props.vaultInfo.pin ? 'your PIN and passkeys aren’t part of it' : 'your passkeys aren’t part of it')
           : 'your PIN isn’t part of it'}: after restoring you choose a passkey or a PIN for that device. Keep the token and the pass-phrase in different places, and share neither.</p>
       ) : (<>
-        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now{props.vaultInfo?.passkeys.length ? '; your passkeys aren’t part of it' : ''}. Keep the token and the PIN in different places, and share neither.</p>
         {props.userDataHolder.pinCodeEncrypted && !props.demoPage && (
           <p className="pin-changed export-phrase" role="note">
-            This backup is protected only by your PIN. A pass-phrase protects it far better.{' '}
+            This backup is protected only by your PIN: if the token gets out, a PIN can be guessed. A pass-phrase protects it far better.{' '}
             <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
           </p>
         )}

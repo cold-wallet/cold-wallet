@@ -4,11 +4,12 @@
 // token decrypted and validated (see parseBackupToken); Back on the PIN dialog returns to the token
 // with nothing changed. A backup with a pass-phrase asks for it instead, then for how the restored
 // wallet will unlock on this device (a new passkey, or a PIN); it is restored once the passkey is made
-// or the PIN confirmed.
+// or the PIN confirmed. A backup of a wallet without a pass-phrase opens with its PIN, which keeps
+// opening it here; where passkeys can be made, one is offered too before it is restored.
 import { useState } from "react";
 import Props from "../../Props";
 import { dataImporter } from "./index";
-import { BACKUP_ERROR_TEXT, parseBackupToken, type BackupError } from "../../../services/userDataValidation";
+import { BACKUP_ERROR_TEXT, parseBackupToken, type BackupError, type BackupResult } from "../../../services/userDataValidation";
 import type { ImportedWallet } from "../../../services/UserDataService";
 import type { PassPhraseKind } from "../../../services/KeyVault";
 import type { PasskeyCandidate } from "../../../services/passkey";
@@ -32,6 +33,9 @@ export function useBackupImport(props: Props, onImported: () => void) {
     const [phraseKind, setPhraseKind] = useState<PassPhraseKind | null>(null);
     const [phraseShake, setPhraseShake] = useState(0);
     const [opened, setOpened] = useState<ImportedWallet | null>(null);
+    // a backup without a pass-phrase, opened with its PIN: a passkey is offered before it is restored
+    const [pinOpened, setPinOpened] = useState<ImportedWallet | null>(null);
+    const passkeysHere = props.passkeysHere && !props.demoPage;
 
     function setText(value: string) {
         setTextState(value);
@@ -77,13 +81,42 @@ export function useBackupImport(props: Props, onImported: () => void) {
     async function submitPin() {
         if (busy || !pin || pin.length < PIN_MIN) return;
         setBusy(true);
-        const result = await dataImporter.readImportedData(text, props.importWallet, pin, props.demoPage).finally(() => setBusy(false));
+        let result: BackupResult;
+        try {
+            result = await parseBackupToken(text, pin, undefined, props.demoPage);
+            if (result.ok && !(result.wallet.pinProof && passkeysHere)) await props.importWallet(result.wallet, pin);
+        } catch (e) {
+            // e.g. the browser couldn't derive a key to re-save an older backup: nothing replaced
+            console.warn("backup import failed:", e);
+            result = { ok: false, error: 'browser' };
+        } finally {
+            setBusy(false);
+        }
         if (result.ok) {
             setAskingPin(false);
+            if (result.wallet.pinProof && passkeysHere) { setPinOpened(result.wallet); return; }
             return finish();
         }
         setPinState(null);
         setPinError(result.error === 'browser' ? 'browser' : 'wrong-pin');
+    }
+
+    /** A backup opened with its PIN: restore it with a new passkey too (right from the click). Rejects
+     *  with the passkey errors (nothing was replaced). */
+    async function addPasskeyToPinBackup(pending?: PasskeyCandidate) {
+        if (!pinOpened) return;
+        await (pending ? props.importWalletWithPasskey(pinOpened, pending) : props.importWalletWithPasskey(pinOpened));
+        setPinOpened(null);
+        finish();
+    }
+
+    /** A backup opened with its PIN: restore it as it is (that PIN opens it here). Rejects when the
+     *  browser couldn't (nothing was replaced). */
+    async function keepBackupPin() {
+        if (!pinOpened) return;
+        await props.importWallet(pinOpened);
+        setPinOpened(null);
+        finish();
     }
 
     function cancelPin() {
@@ -138,8 +171,9 @@ export function useBackupImport(props: Props, onImported: () => void) {
         text, setText, error, errorText, tokenLooksValid, canSubmit, submit,
         askingPin, pin, setPin, pinError, submitPin, cancelPin, busy,
         askingPhrase, phraseError, phraseSetAt, phraseKind, phraseShake, opened, submitPhrase, choosePin, choosePasskey, cancelPhrase,
+        pinOpened, addPasskeyToPinBackup, keepBackupPin, cancelPinOpened: () => setPinOpened(null),
         // passkeys can be made here (never in the demo)
-        passkeysHere: props.passkeysHere && !props.demoPage,
+        passkeysHere,
         clearPhraseError: () => setPhraseError(null),
         backToPhrase: () => setOpened(null),
     };
