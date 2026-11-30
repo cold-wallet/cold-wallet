@@ -701,7 +701,7 @@ function ExportView({ props }: { props: Props }) {
         <p className="data-desc">{pinTied
           ? 'A backup token opens with a pass-phrase or a PIN. This wallet’s PIN can go into one once you unlock with it again: lock the wallet, unlock it with the PIN, then export. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.'
           : 'A backup token opens with a pass-phrase or a PIN, and this wallet has neither yet. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.'}</p>
-        <div className="cfg-foot">
+        <div className="cfg-foot cfg-foot--wrap">
           {/* Export stays underneath: once the pass-phrase or the PIN is saved, the token is shown */}
           {!pinTied && <button className="btn" onClick={() => props.setPinCodeSettingsRequested(true)}>Set a PIN</button>}
           <button className="btn btn--p" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
@@ -772,14 +772,6 @@ function ExportToken({ props }: { props: Props }) {
         <p className="data-desc">Safari may clear this site’s data after a week without a visit, unless Cold Wallet is on your Home Screen. Keep a backup up to date.</p>
       )}
       <div className="token-box"><code ref={tokenBox}>{token}</code></div>
-      <div className="data-actbar">
-        <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy}>
-          {copied === 'yes'
-            ? <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12l5 5L20 6" /></svg>Copied</>
-            : <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>Copy token</>}
-        </button>
-        <span className="meta num">{token.length.toLocaleString()} characters</span>
-      </div>
       {copied === 'failed' && (
         <div className="import-err" role="alert">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v5M12 16h.01" /></svg>
@@ -788,8 +780,19 @@ function ExportToken({ props }: { props: Props }) {
             : "This browser didn't allow copying. Select the token above and copy it yourself."}
         </div>
       )}
-      <div className="cfg-foot">
-        <button className="btn btn--p" onClick={() => props.setImportOrExportSettingRequested(null)} style={{ flex: 'none', padding: '0 28px' }}>Done</button>
+      {/* Copy token and Done stay in sight on a short screen: the text and the token scroll under them */}
+      <div className="export-foot">
+        <div className="data-actbar">
+          <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy}>
+            {copied === 'yes'
+              ? <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12l5 5L20 6" /></svg>Copied</>
+              : <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>Copy token</>}
+          </button>
+          <span className="meta num">{token.length.toLocaleString()} characters</span>
+        </div>
+        <div className="cfg-foot">
+          <button className="btn btn--p" onClick={() => props.setImportOrExportSettingRequested(null)} style={{ flex: 'none', padding: '0 28px' }}>Done</button>
+        </div>
       </div>
     </div>
   );

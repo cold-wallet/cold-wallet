@@ -918,6 +918,10 @@ body:has(.scrim) { overflow: hidden; }
 .cfg-note svg { width: 16px; height: 16px; color: var(--accent); flex: none; margin-top: 1px; }
 
 .cfg-foot { display: flex; gap: 10px; margin-top: 26px; }
+/* buttons whose labels don't fit side by side on a narrow screen: one under the other, never broken
+   inside a label */
+.cfg-foot--wrap { flex-wrap: wrap; }
+.cfg-foot--wrap .btn { flex: 1 1 auto; padding: 0 16px; white-space: nowrap; }
 
 /* MetaMask wallet display */
 .wallet-card {
@@ -1197,6 +1201,9 @@ body:has(.scrim) { overflow: hidden; }
   .pin-dialog.is-shake, .pin-dialog.is-shake .pin-dot { animation: none; }
 }
 .pin-changed__link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+/* a link in a note is tapped as a whole and over more than its line (24px and up), without making the
+   line any taller: the padding is taken back by the margin */
+.pin-changed__link { display: inline-block; padding-block: 5px; margin-block: -5px; }
 .demo-note { margin: 12px 0 0; }
 .pin-reset-confirm .dialog__actions { justify-content: center; }
 
@@ -1304,6 +1311,11 @@ body:has(.scrim) { overflow: hidden; }
 }
 /* A passkey screen on a phone on its side has little on it besides its button: it keeps its mark and
    some air, where the height allows, instead of a thin strip across the middle. */
+/* any passkey screen on a phone on its side is at least as tall as the vault's emblem behind it (the
+   one with a button but no link under it would show its tips) */
+@media (max-height: 520px) and (orientation: landscape) {
+  .phrase-dialog:has(.passkey-go) { min-height: 150px; align-content: center; }
+}
 @media (max-height: 520px) and (min-height: 340px) and (orientation: landscape) {
   .phrase-dialog:has(.passkey-go) { padding-block: clamp(18px, 5vh, 30px); padding-block: clamp(18px, 5svh, 30px); }
   .phrase-dialog:has(.passkey-go) .pin-dialog__title { gap: 10px; margin-bottom: 8px; }
@@ -1424,6 +1436,24 @@ body:has(.scrim) { overflow: hidden; }
 .cfg-foot { margin-top: clamp(14px, calc(var(--h) * 3.25), 26px); }
 .data-desc { margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
 .token-box { max-height: clamp(80px, calc(var(--h) * 25), 230px); padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+/* Export: Copy token and Done stay at the bottom of a short screen, the text and the token scrolling
+   under them (on a tall one they simply come last). The bar reaches over the body's bottom padding, so
+   nothing shows through below it; the margin gives that space back where it ends. On a phone they
+   share one row (Done goes under it only where both don't fit), without the character count when
+   narrow. */
+.export-foot {
+  --pad: clamp(14px, calc(var(--h) * 3), 24px);
+  position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1;
+  padding-bottom: var(--pad); margin-bottom: calc(-1 * var(--pad));
+  background: var(--panel-2); box-shadow: 0 -10px 12px -8px var(--panel-2);
+}
+.data-actbar .ghostbtn, .data-actbar .meta { white-space: nowrap; }
+@media (max-height: 520px) and (orientation: landscape), (max-width: 480px) {
+  .export-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 10px; }
+  .export-foot .data-actbar { flex: 1; margin-top: 0; }
+  .export-foot .cfg-foot { margin-top: 0; }
+}
+@media (max-width: 420px) { .export-foot .data-actbar .meta { display: none; } }
 .import-area { min-height: clamp(90px, calc(var(--h) * 19), 150px); }
 
 /* Add asset */

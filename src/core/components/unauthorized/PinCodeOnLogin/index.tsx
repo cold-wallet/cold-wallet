@@ -428,10 +428,12 @@ export default function PinCodeOnLogin(
             title="Unlock with a passkey"
             mark={<VaultEmblem className="pin-dialog__mark" />}
             bare
-            intro={<p>This wallet unlocks with a passkey, and this browser can’t use passkeys. Open Cold Wallet in the browser where you made the passkey, such as Safari or Chrome.</p>}
-            footer={<div className="pin-dialog__links">
-                <button className="pin-reset" onClick={() => forgot('unlock')}>Can’t use the passkey?</button>
-            </div>} />;
+            intro={<p>This wallet unlocks with a passkey, and this browser can’t use passkeys. Open Cold Wallet in the browser where you made the passkey, such as Safari or Chrome.</p>}>
+            {/* where the passkey button of the other passkey screens is (and their look on a phone on its side) */}
+            <div className="dialog__actions passkey-go">
+                <button className="btn" onClick={() => forgot('unlock')}>Can’t use the passkey?</button>
+            </div>
+        </PassPhraseDialog>;
     }
 
     if (step === 'unlock') {
