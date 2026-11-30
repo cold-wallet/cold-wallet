@@ -1302,6 +1302,16 @@ body:has(.scrim) { overflow: hidden; }
   .phrase-dialog .dialog__actions { margin-top: 8px; }
   .phrase-field { margin: 4px 0 8px; }
 }
+/* A passkey screen on a phone on its side has little on it besides its button: it keeps its mark and
+   some air, where the height allows, instead of a thin strip across the middle. */
+@media (max-height: 520px) and (min-height: 340px) and (orientation: landscape) {
+  .phrase-dialog:has(.passkey-go) { padding-block: clamp(18px, 5vh, 30px); padding-block: clamp(18px, 5svh, 30px); }
+  .phrase-dialog:has(.passkey-go) .pin-dialog__title { gap: 10px; margin-bottom: 8px; }
+  .phrase-dialog:has(.passkey-go) .pin-dialog__mark { display: block; width: 40px; }
+  .phrase-dialog:has(.passkey-go) .pin-dialog__chip { display: grid; width: 38px; height: 38px; }
+  .phrase-dialog:has(.passkey-go) .dialog__actions { margin-top: clamp(10px, 3.5vh, 18px); margin-top: clamp(10px, 3.5svh, 18px); }
+  .phrase-dialog:has(.passkey-go) .btn { height: 44px; }
+}
 @media (max-width: 360px) {
   .phrase-words li { padding: 9px 10px; font-size: 14px; }
   .phrase-check { grid-template-columns: 62px 1fr; }
