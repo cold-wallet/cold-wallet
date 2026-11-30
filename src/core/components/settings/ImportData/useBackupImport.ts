@@ -54,7 +54,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
     async function submit() {
         if (!canSubmit) return;
         setBusy(true);
-        const result = await dataImporter.readImportedData(text, props.importWallet).finally(() => setBusy(false));
+        const result = await dataImporter.readImportedData(text, props.importWallet, undefined, props.demoPage).finally(() => setBusy(false));
         if (result.ok) return finish();
         if (result.error === 'pin-required') {
             setError(null);
@@ -75,7 +75,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
     async function submitPin() {
         if (busy || !pin || pin.length < PIN_MIN) return;
         setBusy(true);
-        const result = await dataImporter.readImportedData(text, props.importWallet, pin).finally(() => setBusy(false));
+        const result = await dataImporter.readImportedData(text, props.importWallet, pin, props.demoPage).finally(() => setBusy(false));
         if (result.ok) {
             setAskingPin(false);
             return finish();
@@ -94,7 +94,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
         if (busy) return;
         setBusy(true);
         setPhraseError(null);
-        const result = await parseBackupToken(text, undefined, phrase).finally(() => setBusy(false));
+        const result = await parseBackupToken(text, undefined, phrase, props.demoPage).finally(() => setBusy(false));
         if (result.ok) {
             setOpened(result.wallet);
             return;

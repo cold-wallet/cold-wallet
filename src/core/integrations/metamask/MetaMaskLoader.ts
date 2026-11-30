@@ -178,6 +178,9 @@ export default function MetaMaskLoader(
     storageFactory: StorageFactory,
     userData: UserData,
     tracker: RefreshTracker,
+    /** false in the demo: the MetaMask extension is never asked anything (not even which account is
+     *  connected), and no site permission is given to it */
+    providerAllowed = true,
 ) {
 
     const [metaMaskSettingsEnabled, setMetaMaskSettingsEnabled] = useState(
@@ -210,6 +213,7 @@ export default function MetaMaskLoader(
         }
 
         const getProvider = async () => {
+            if (!providerAllowed) return
             const provider = await detectEthereumProvider({silent: true})
             setHasProvider(Boolean(provider))
 
@@ -244,6 +248,7 @@ export default function MetaMaskLoader(
     }
 
     const handleConnect = async () => {
+        if (!providerAllowed) return
         setIsConnecting(true)
         await window.ethereum
             .request({
@@ -402,7 +407,7 @@ export default function MetaMaskLoader(
 
         let tokenResults;
         try {
-            tokenResults = contracts.length ? await readContracts(wagmiConfig, {contracts, allowFailure: true}) : [];
+            tokenResults = contracts.length ? await readContracts(wagmiConfig(), {contracts, allowFailure: true}) : [];
         } catch (e) {
             console.warn("Error fetching token balance", e)
             if (requests.length === 1) {
@@ -423,7 +428,7 @@ export default function MetaMaskLoader(
         if (needDecimals.length) {
             let decResults: any[] = [];
             try {
-                decResults = await readContracts(wagmiConfig, {
+                decResults = await readContracts(wagmiConfig(), {
                     contracts: needDecimals.map(h => ({
                         address: h.req.token!, abi: erc20Abi, functionName: 'decimals', chainId: h.req.chainId,
                     })),
@@ -440,7 +445,7 @@ export default function MetaMaskLoader(
 
         const nativePromises = (requests.map((req, index) => {
             if (req.token) return null;
-            const client = getPublicClient(wagmiConfig, {chainId: req.chainId});
+            const client = getPublicClient(wagmiConfig(), {chainId: req.chainId});
             if (!client) return Promise.resolve({index, result: null});
             return client.getBalance({address: req.address})
                 .then(result => ({index, result}))

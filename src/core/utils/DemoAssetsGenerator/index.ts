@@ -11,13 +11,15 @@ export function buildDemoUserDataHolder() {
         createDemoUserSettings(),
         createDemoAssets(),
     );
+    userData.demo = true;
     return initUserDataHolder(userData, true);
 }
 
 export function createDemoBinanceAssets() {
     const length = 1 + Math.random() * 5;
-    return Array.from({length}, () => {
-        const currency = getRandomCryptoCurrency();
+    // one balance per coin, as a Binance account has
+    const currencies = Array.from(new Set(Array.from({length}, () => getRandomCryptoCurrency())));
+    return currencies.map((currency) => {
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
@@ -100,18 +102,11 @@ export function createDemoMonobankAssets() {
     })
 }
 
+/** The demo's own holdings ("Cash / Manual"): typed in by hand, so none belongs to an integration
+ *  (those come from the integrations' own samples, and go when one is switched off). */
 export function createDemoAssets() {
     function createDemoAsset() {
-        function generateOneRandomTrue(length: number): boolean[] {
-            const arr = Array.from({length}, () => false);
-            const randomIndex = Math.floor(Math.random() * arr.length);
-            arr[randomIndex] = true;
-            return arr;
-        }
-
         const {currency, type} = getRandomCurrency();
-        const randomArr = generateOneRandomTrue(4);
-        const isCrypto = type === AssetType.crypto;
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
@@ -119,12 +114,6 @@ export function createDemoAssets() {
             "demo amount",
             8,
             type,
-            isCrypto && randomArr[0],
-            isCrypto && randomArr[1],
-            isCrypto && randomArr[2],
-            false,
-            null,
-            isCrypto && randomArr[3]
         )
     }
 
@@ -144,8 +133,13 @@ function getRandomCurrency() {
     };
 }
 
+/** Any one of `list`, each as likely as the others. */
+function pick<T>(list: T[]): T {
+    return list[Math.min(list.length - 1, Math.floor(Math.random() * list.length))];
+}
+
 function getRandomCryptoCurrency(): string {
-    return [
+    return pick([
         "BTC",
         "ETH",
         "SOL",
@@ -157,18 +151,18 @@ function getRandomCryptoCurrency(): string {
         "XRP",
         "XLM",
         "ADA",
-    ][Number((Math.random() * 10).toFixed())];
+    ]);
 }
 
 function getRandomFiatCurrency(): string {
-    return [
+    return pick([
         "UAH",
         "USD",
         "EUR",
         "GBP",
         "TRY",
         "PLN",
-    ][Number((Math.random() * 5).toFixed())];
+    ]);
 }
 
 function getRandomAmount(currency: string, type: AssetType = AssetType.crypto): number {
@@ -176,8 +170,8 @@ function getRandomAmount(currency: string, type: AssetType = AssetType.crypto): 
             : currency === "ETH" || currency === "BNB" ? 10
                 : (type === AssetType.fiat ? 10000 : currency.startsWith("USD") ? 1000 : 100)
     );
-    // Fiat currencies can't have more than 2 decimal places.
-    return type === AssetType.fiat ? Number(amount.toFixed(2)) : amount;
+    // Fiat currencies can't have more than 2 decimal places. Never zero: a holding has an amount.
+    return type === AssetType.fiat ? Math.max(0.01, Number(amount.toFixed(2))) : Math.max(1e-8, amount);
 }
 
 export function createDemoUserSettings() {

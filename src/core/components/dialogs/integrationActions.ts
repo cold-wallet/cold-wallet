@@ -37,11 +37,13 @@ export function setTempEnabled(props: Props, key: string, v: boolean): void {
 
 /** Persist only the enabled flag to userData (keeps the settings window open). */
 export function persistEnabled(props: Props, key: string, v: boolean): void {
-  const nd = { ...props.userData };
+  // new settings too: the wallet's current data (and the open session holding it) stays as it was
+  const nd = { ...props.userData, settings: { ...props.userData.settings } };
   switch (key) {
     case 'binance': nd.settings.binanceIntegrationEnabled = v; break;
     case 'okx': nd.settings.okxIntegrationEnabled = v; break;
     case 'monobank': nd.settings.monobankIntegrationEnabled = v; break;
+    case 'metamask': nd.settings.metaMask = { ...nd.settings.metaMask, enabled: v }; break;
     default: {
       const integrations = { ...(nd.settings.integrations || {}) };
       if (integrations[key]) integrations[key] = { ...integrations[key], enabled: v };

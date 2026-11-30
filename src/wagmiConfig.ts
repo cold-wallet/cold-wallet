@@ -18,7 +18,13 @@ const corsFriendlyRpc: Record<number, string[]> = {
   43114: ['https://avalanche-c-chain-rpc.publicnode.com'],                  // Avalanche C-Chain
 };
 
-export const wagmiConfig = createConfig({
+// Made on first use, by a token search (never in the demo): making it looks for the browser's wallet
+// extensions and keeps wagmi's state in localStorage, which a page that doesn't read the chain (the
+// demo) has no business doing.
+let made: ReturnType<typeof makeConfig> | null = null;
+export const wagmiConfig = () => (made ??= makeConfig());
+
+const makeConfig = () => createConfig({
   chains: metaMaskChains,
   connectors: [injected()],
   transports: Object.fromEntries(

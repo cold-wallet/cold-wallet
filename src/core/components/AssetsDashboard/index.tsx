@@ -1,6 +1,7 @@
 import './index.css';
 
 import React, { useMemo, useRef, useState } from "react";
+import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
 
@@ -175,7 +176,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         </div>
                         <div className="brand__spacer" />
                         {props.isDemoMode && (
-                            <button className="iconbtn" title="Exit demo" onClick={() => window.location.assign('/')}>
+                            <button className="iconbtn" title="Exit demo" onClick={() => page.go('/')}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                                     <path d="M16 17l5-5-5-5" />
@@ -193,7 +194,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 onClick={props.refresh.refreshAll}
                             />
                         )}
-                        {!props.isDemoMode && props.userDataHolder.pinCodeEncrypted && (
+                        {props.userDataHolder.pinCodeEncrypted && (
                             <button className="iconbtn" title="Lock" onClick={props.lockWallet}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <rect x="4" y="10" width="16" height="11" rx="2" />

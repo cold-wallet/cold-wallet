@@ -34,6 +34,8 @@ import {binanceSectionOf} from "../integrations/binance/binanceApiClient";
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {isCacheKey, newCacheKey} from "../utils/cacheKey";
 import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
+import type {DeviceKeyStore} from "../services/DeviceKeyStore";
+import {page} from "../utils/page";
 
 export default function ColdWallet(
     {properties, startInDemoMode = false}: {
@@ -44,6 +46,10 @@ export default function ColdWallet(
             // In-memory during a demo session so injected demo assets never persist; otherwise
             // localStorage, encrypted with the wallet's cache key (createWalletCache).
             integrationUserDataStorageFactory: StorageFactory,
+            // This device's display preferences (hidden amounts); in memory in the demo.
+            preferencesStorageFactory?: StorageFactory,
+            // Where device keys are kept (default: this browser's); in memory in the demo.
+            deviceKeys?: DeviceKeyStore,
         },
         startInDemoMode?: boolean,
     }
@@ -64,6 +70,8 @@ export default function ColdWallet(
         createWallet: createStoredWallet, importWallet, startDemo,
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
+        demo: startInDemoMode,
+        deviceKeys: properties.deviceKeys,
     });
 
     // The wallet's balances and addresses are saved encrypted with its own cache key, kept inside its
@@ -88,7 +96,7 @@ export default function ColdWallet(
         vault.lock(reason, reason === 'manual');
     }
     // An unlocked wallet locks itself after a while without any user activity.
-    useIdleLock(loggedIn && !isDemoMode && userDataHolder.pinCodeEncrypted, () => lockWallet('idle'), AUTO_LOCK_AFTER);
+    useIdleLock(loggedIn && userDataHolder.pinCodeEncrypted, () => lockWallet('idle'), AUTO_LOCK_AFTER);
 
     // `/demo` route: drop straight into demo mode, bypassing the startup login screen.
     // Runs once on mount. Skips only if an active demo session is already logged in — the
@@ -141,9 +149,10 @@ export default function ColdWallet(
     // not before the saved ones are read
     const balancesActive = marketActive && balancesReadable;
     const loadingUserDataAllowed = !isDemoMode && !shouldEnterPinCode && balancesActive;
-    // A demo that is actually open. A device without a wallet also carries the demo flag (its empty
-    // default holder), but nothing demo may be generated for its start screen.
-    const demoSession = isDemoMode && loggedIn;
+    // A demo that is actually open (or locked with a PIN set in it). A device without a wallet also
+    // carries the demo flag (its empty default holder), but nothing demo may be generated for its
+    // start screen.
+    const demoSession = isDemoMode && (loggedIn || shouldEnterPinCode);
     const {
         binancePrices, binancePricesLoaded,
         binanceCurrencies, binanceCurrenciesLoaded,
@@ -277,7 +286,7 @@ export default function ColdWallet(
         metaMaskHasProvider,
         metaMaskIsConnecting,
         metaMaskHandleConnect,
-    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker)
+    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode)
 
     // every holding the dashboard shows: manual + each integration that is switched on
     const allAssets = useMemo(() => collectHoldings({
@@ -313,7 +322,7 @@ export default function ColdWallet(
     // Representation-only privacy toggle: when on, all amounts/USD equivalents render as a
     // fixed mask. Persisted via the same storage abstraction as everything else (swappable
     // for native on mobile). Default off (amounts shown). Never touches userData/calculations.
-    const [hideAmounts, setHideAmounts] = properties.storageFactory.createStorage<boolean>("hideAmounts", () => false);
+    const [hideAmounts, setHideAmounts] = (properties.preferencesStorageFactory ?? properties.storageFactory).createStorage<boolean>("hideAmounts", () => false);
     const toggleHideAmounts = () => setHideAmounts((v) => !v);
 
     const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(null);
@@ -361,10 +370,11 @@ export default function ColdWallet(
     }, [integrationsReload]);
 
     // An imported backup replaces the wallet: the previous one's cached balances go, and the
-    // restored one's are fetched with its own settings.
+    // restored one's are fetched with its own settings. A demo backup restored in the demo keeps the
+    // demo's sample balances: a backup holds none, and the samples are made once per demo.
     async function importReplacing(imported: ImportedWallet, pin?: string) {
         await importWallet(imported, pin);
-        dropIntegrationBalances();
+        if (!startInDemoMode) dropIntegrationBalances();
         setIntegrationsReload((n) => n + 1);
     }
 
@@ -583,6 +593,7 @@ export default function ColdWallet(
         userData, setUserData,
         userDataHolder, importWallet: importReplacing,
         isDemoMode,
+        demoPage: startInDemoMode,
         newAssetAmount, setNewAssetAmount,
         newAssetCurrency, setNewAssetCurrency,
         newAssetName, setNewAssetName,
@@ -690,7 +701,9 @@ export default function ColdWallet(
                         // the dial turns while the pass-phrase is checked; the doors open after the new PIN
                         checkPassPhrase: (phrase) => vault.spin(() => checkPassPhrase(phrase)),
                         unlockWithPassPhrase: (check, pin) => vault.openWith(() => unlockWithPassPhrase(check, pin)),
-                        startOver: () => { stateReset(); setStartingOver(true); },
+                        // a demo whose PIN is forgotten: a new demo
+                        demo: startInDemoMode,
+                        startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>
             )}

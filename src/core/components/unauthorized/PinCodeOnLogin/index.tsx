@@ -51,6 +51,8 @@ export default function PinCodeOnLogin(
             lockReason?: LockReason | null,
             /** show the start screen (create or import a wallet) in place of this one */
             startOver: () => void,
+            /** the demo: a forgotten PIN starts a new demo, nothing is lost */
+            demo?: boolean,
             /** how the wallet can be opened here; unknown yet (or no pass-phrase): the PIN */
             unlockOptions?: UnlockOptions | null,
             /** null on a wrong pass-phrase */
@@ -60,7 +62,7 @@ export default function PinCodeOnLogin(
         }
     }
 ) {
-    const { unlock, lockReason, startOver, unlockOptions, checkPassPhrase, unlockWithPassPhrase } = props;
+    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
     // the PIN turned out unusable here (its device key is gone), whatever was worked out before
@@ -233,7 +235,9 @@ export default function PinCodeOnLogin(
             <div className="dialog pin-dialog pin-reset-confirm" role="alertdialog" aria-labelledby="pin-reset-title">
                 <h3 id="pin-reset-title">{hasPassPhrase ? 'Forgot the pass-phrase too?' : 'Forgot the PIN?'}</h3>
                 <p className="data-desc">
-                    {hasPassPhrase
+                    {demo
+                        ? "This is the demo: nothing in it is kept. A new demo starts, with new sample holdings."
+                        : hasPassPhrase
                         ? "Without its PIN or its pass-phrase, the wallet on this device can't be opened. On the start screen you can "
                             + "create a new wallet or import one from a token. The locked wallet stays until you do, then it's "
                             + "permanently deleted from this device. Only a backup token, with what protects that token, can bring it back."
@@ -244,7 +248,7 @@ export default function PinCodeOnLogin(
                 </p>
                 <div className="dialog__actions">
                     <button className="btn" onClick={() => setStep(forgotFrom)}>Cancel</button>
-                    <button className="btn btn--p" onClick={startOver}>Go to start screen</button>
+                    <button className="btn btn--p" onClick={startOver}>{demo ? 'Start a new demo' : 'Go to start screen'}</button>
                 </div>
             </div>
         </div>

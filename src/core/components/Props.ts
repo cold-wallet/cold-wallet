@@ -51,6 +51,9 @@ export default interface Props {
     /** replace the stored wallet with a validated backup (`pin`: the one it was opened with) */
     importWallet: (imported: ImportedWallet, pin?: string) => Promise<void>,
     isDemoMode: boolean,
+    /** the demo page (/demo): its wallet is a demo one. Unlike isDemoMode, false on the start screen of
+     *  a device without a wallet (whose empty placeholder also carries the demo flag). */
+    demoPage: boolean,
 
     newAssetAmount: string | null,
     setNewAssetAmount: Dispatch<SetStateAction<string | null>>,

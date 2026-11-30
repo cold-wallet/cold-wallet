@@ -3,6 +3,7 @@
 // import-from-token + terms checkbox. Also shown over a locked wallet whose PIN was forgotten
 // (`replacing`): a note says that creating or importing replaces it, with a way back to the PIN.
 import React, { useRef, useState, type ReactNode } from "react";
+import { page } from '../../../utils/page';
 import PinSetup from "../../pin/PinSetup";
 import BackupImportDialog from "../../settings/ImportData/BackupImportDialog";
 import Props from "../../Props";
@@ -47,7 +48,7 @@ export default function NotLoggedIn({ props, replacing }: {
         // Full navigation to /demo so the app remounts with the demo's in-memory storage
         // factories — the demo session reads/writes nothing in localStorage. The demo holder
         // itself is built by the /demo effect in ColdWallet.
-        window.location.assign('/demo');
+        page.go('/demo');
     }
     function startImport() {
         if (accepted) props.setImportOrExportSettingRequested('import');

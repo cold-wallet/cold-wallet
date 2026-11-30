@@ -13,7 +13,7 @@ import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFact
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import ApiResponse from '../../domain/ApiResponse';
 
-vi.mock('../../../wagmiConfig', () => ({ wagmiConfig: {} }));
+vi.mock('../../../wagmiConfig', () => ({ wagmiConfig: () => ({}) }));
 const { chain, prices, browser } = vi.hoisted(() => ({
   chain: { readContracts: vi.fn(), getPublicClient: vi.fn() },
   prices: { fetchUsdPricesById: vi.fn() },
@@ -147,6 +147,27 @@ describe('MetaMask in the demo', () => {
     rerender({ binance: { BTC: { symbol: 'BTC', precision: 8 } as unknown as BinanceCurrencyResponse }, coins: null });
     rerender({ binance: { BTC: { symbol: 'BTC', precision: 8 } as unknown as BinanceCurrencyResponse }, coins: coinList });
     expect(result.current.metaMaskAssets.map((a) => a.id)).toEqual(first);
+  });
+
+  it('never asks the MetaMask extension anything on the demo page', async () => {
+    const request = vi.fn(async () => ['0x000000000000000000000000000000000000beef']);
+    const on = vi.fn();
+    browser.provider = {};
+    (window as unknown as { ethereum: unknown }).ethereum = { request, on, removeListener: () => undefined };
+    try {
+      const { result } = renderHook(() => {
+        const tracker = useRefreshTracker();
+        return MetaMaskLoader(true, false, null, null, null, inMemoryStorageFactory, new UserData('demo'), tracker, false);
+      });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      await act(async () => { await result.current.metaMaskHandleConnect(); });
+      expect(request).not.toHaveBeenCalled();
+      expect(on).not.toHaveBeenCalled();
+      expect(result.current.metaMaskHasProvider).toBe(false);
+    } finally {
+      browser.provider = null;
+      delete (window as unknown as { ethereum?: unknown }).ethereum;
+    }
   });
 });
 

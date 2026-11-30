@@ -21,8 +21,9 @@ export const dataImporter = {
         data: string,
         importWallet: (imported: ImportedWallet, pin?: string) => Promise<void>,
         pin?: string,
+        demo = false,
     ): Promise<BackupResult> {
-        const result = await parseBackupToken(data, pin);
+        const result = await parseBackupToken(data, pin, undefined, demo);
         if (result.ok) {
             try {
                 await importWallet(result.wallet, pin);

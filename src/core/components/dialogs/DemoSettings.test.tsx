@@ -1,0 +1,160 @@
+// In the demo, integrations are samples: they switch on and off, take no keys, and anything real
+// (another exchange, one's own keys, MetaMask) leads to creating a wallet of one's own.
+import React from 'react';
+import { render, fireEvent, screen } from '@testing-library/react';
+import type Props from '../Props';
+import SettingsDialog from './SettingsDialog';
+import PinSetup from '../pin/PinSetup';
+import { page } from '../../utils/page';
+
+function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
+  const base: Record<string, unknown> = {
+    demoPage: true,
+    isDemoMode: true,
+    integrationWindowNameSelected: name,
+    importOrExportSettingRequested: null,
+    pinCodeSettingsRequested: false,
+    passPhraseSettingsRequested: false,
+    userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true },
+    userData: { id: 'd', assets: [], settings: {
+      binanceIntegrationEnabled: true, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
+      monobankIntegrationEnabled: false, metaMask: { enabled: true, accounts: { '0xdemo0123456789': {} } },
+    } },
+    binanceSettingsEnabled: true,
+    monobankSettingsEnabled: false,
+    metaMaskSettingsEnabled: true,
+    enabledCcxtIntegrations: new Set(),
+    refresh: {},
+    metaMaskHandleConnect: vi.fn(async () => undefined),
+    setUserData: vi.fn(),
+    stateReset: vi.fn(),
+    setMonobankSettingsEnabled: vi.fn(),
+    setMetaMaskSettingsEnabled: vi.fn(),
+    ...over,
+  };
+  const props = new Proxy(base, {
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+    set: (t, k: string, v) => { t[k] = v; return true; },
+  }) as unknown as Props;
+  render(<SettingsDialog props={props} />);
+  return props;
+}
+
+describe('Settings in the demo', () => {
+  it('takes no keys: the fields are empty and closed, with the way to connect one\'s own', () => {
+    demoSettings('binance');
+    const key = screen.getAllByPlaceholderText('Not needed in the demo')[0] as HTMLInputElement;
+    expect(key.disabled).toBe(true);
+    expect(key.value).toBe('');
+    expect(screen.queryByRole('button', { name: /Show binance/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect your own' }));
+    expect(screen.getByRole('dialog', { name: 'Not in the demo' }).textContent).toMatch(/your Binance account/);
+  });
+
+  it('saves only whether a sample integration is on, checking no keys', () => {
+    const props = demoSettings('binance', { binanceSettingsEnabled: false });
+    const before = props.userData.settings;
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const saved = (props.setUserData as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(saved.settings.binanceIntegrationEnabled).toBe(false);
+    // the wallet's current data is left as it was
+    expect(before.binanceIntegrationEnabled).toBe(true);
+    expect(saved.settings).not.toBe(before);
+    expect(props.stateReset).toHaveBeenCalled();
+  });
+
+  it('switches a sample integration from the list without connecting anything', () => {
+    const props = demoSettings(null);
+    const switchOf = (name: string) => screen.getAllByRole('button').find((b) => b.classList.contains('switch') && b.closest('.intg')?.textContent?.includes(name)) as HTMLElement;
+    fireEvent.click(switchOf('Monobank')); // off
+    expect(props.setMonobankSettingsEnabled).toHaveBeenCalledWith(true);
+    fireEvent.click(switchOf('MetaMask')); // on
+    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(false);
+    expect(props.metaMaskHandleConnect).not.toHaveBeenCalled();
+  });
+
+  it('adding another exchange leads to creating a wallet', () => {
+    demoSettings(null);
+    fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
+    expect(screen.getByRole('dialog', { name: 'Not in the demo' })).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Search exchanges…')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay in demo' }));
+    expect(screen.queryByRole('dialog', { name: 'Not in the demo' })).toBeNull();
+  });
+
+  it('MetaMask shows its sample wallet, never asks to install the extension', () => {
+    demoSettings('metamask', { metaMaskHasProvider: false });
+    expect(screen.queryByText('MetaMask not detected')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect your own' }));
+    expect(screen.getByRole('dialog', { name: 'Not in the demo' }).textContent).toMatch(/your MetaMask/);
+  });
+
+  it('keeps "Connect your own" usable while the sample is switched off', () => {
+    demoSettings('monobank'); // off in the demo
+    const link = screen.getByRole('button', { name: 'Connect your own' });
+    expect(link.closest('.cfg-fields')).toBeNull();
+    fireEvent.click(link);
+    expect(screen.getByRole('dialog', { name: 'Not in the demo' })).toBeTruthy();
+  });
+
+  it('"Not in the demo" takes the focus, keeps Escape to itself and gives the focus back', () => {
+    demoSettings(null);
+    const opener = screen.getByRole('button', { name: /Add exchange integration/ });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay in demo' }));
+    // whatever listens for Escape under it (the window) doesn't hear it
+    const under = vi.fn();
+    window.addEventListener('keydown', under);
+    try {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    } finally {
+      window.removeEventListener('keydown', under);
+    }
+    expect(under).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Not in the demo' })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('Tab stays on the dialog\'s two buttons, even after a click on its text moved the focus away', () => {
+    demoSettings(null);
+    fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
+    const stay = screen.getByRole('button', { name: 'Stay in demo' });
+    const leave = screen.getByRole('button', { name: 'Leave the demo' });
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(leave);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(stay);
+    (document.activeElement as HTMLElement).blur(); // the focus left the buttons
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(stay);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(leave);
+  });
+});
+
+describe('leaving the demo from "Not in the demo"', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens the start screen (or the wallet the device has) with a full page load', () => {
+    const go = vi.spyOn(page, 'go').mockImplementation(() => undefined);
+    demoSettings(null);
+    fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave the demo' }));
+    expect(go).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('a PIN chosen in the demo', () => {
+  it('says a forgotten one only starts a new demo', () => {
+    render(<PinSetup title="Set a PIN" onBack={() => undefined} onDone={async () => undefined} demo />);
+    expect(screen.getByText(/a new demo starts/)).toBeTruthy();
+    expect(screen.queryByText(/lost forever/)).toBeNull();
+  });
+
+  it('with a pass-phrase set in the demo, points to the pass-phrase first', () => {
+    render(<PinSetup title="Change PIN" onBack={() => undefined} onDone={async () => undefined} demo hasPassPhrase />);
+    expect(screen.queryByText(/a new demo starts/)).toBeNull();
+    expect(screen.getByText(/pass-phrase/i)).toBeTruthy();
+  });
+});

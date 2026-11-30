@@ -5,7 +5,7 @@
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
 //   passPhraseSettingsRequested → PassPhraseSettings (own compact dialogs; set or change, never remove)
 //   else → default view (Integrations · Data · Security)
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import Props from "../Props";
 import { onSaveSetting } from "../settings/IntegrationSettings";
 import { dataImporter } from "../settings/ImportData";
@@ -21,6 +21,11 @@ import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
+import RealWalletNeeded from "./RealWalletNeeded";
+
+/** In the demo: say that connecting `what` (an exchange, MetaMask, one's own keys) needs a wallet of
+ *  one's own (see RealWalletNeeded). */
+const AskRealWallet = createContext<(what: string) => void>(() => undefined);
 
 const GearIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" clipRule="evenodd" style={{ width: 15, height: 15 }}><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14.13 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.07.66-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.14.24.42.32.61.22l2.49-1c.52.39 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.19.1.47.02.61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" /></svg>
@@ -48,6 +53,7 @@ const KEY_HELP: Record<string, { href: string; text: string }> = {
 
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
+  const [realWanted, setRealWanted] = useState<string | null>(null);
 
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected) {
@@ -68,6 +74,7 @@ export default function SettingsDialog({ props }: { props: Props }) {
 
 
   return (
+    <AskRealWallet.Provider value={setRealWanted}>
     <div className="scrim" onClick={close}>
       <div className="dialog dialog--lg" onClick={(e) => e.stopPropagation()}>
         <div className="dlg__head">
@@ -82,6 +89,8 @@ export default function SettingsDialog({ props }: { props: Props }) {
         {body}
       </div>
     </div>
+    {realWanted && <RealWalletNeeded what={realWanted} onStay={() => setRealWanted(null)} />}
+    </AskRealWallet.Provider>
   );
 }
 
@@ -124,8 +133,9 @@ function toggleIntegration(props: Props, key: string, on: boolean): void {
     case 'okx': props.setOkxSettingsEnabled(next); break;
     case 'monobank': props.setMonobankSettingsEnabled(next); break;
     case 'metamask':
-      if (next) props.metaMaskHandleConnect().then(() => props.setMetaMaskSettingsEnabled(true));
-      else props.setMetaMaskSettingsEnabled(false);
+      // the demo's MetaMask is a sample: nothing to connect
+      if (next && !props.demoPage) props.metaMaskHandleConnect().then(() => props.setMetaMaskSettingsEnabled(true));
+      else props.setMetaMaskSettingsEnabled(next);
       break;
     default: {
       const set = new Set(props.enabledCcxtIntegrations);
@@ -184,6 +194,12 @@ function DefaultView({ props }: { props: Props }) {
   // Disabling persists immediately. MetaMask is a wallet connect, not inputs.
   function onListToggle(key: string) {
     const on = integrationEnabled(props, key);
+    // the demo's integrations are samples: they switch on and off, with nothing to check or connect
+    if (props.demoPage) {
+      setTempEnabled(props, key, !on);
+      persistEnabled(props, key, !on);
+      return;
+    }
     if (key === 'metamask') {
       if (on) props.setMetaMaskSettingsEnabled(false);
       else props.metaMaskHandleConnect().then(() => props.setMetaMaskSettingsEnabled(true));
@@ -232,7 +248,7 @@ function DefaultView({ props }: { props: Props }) {
             // a quick toggle makes sense once it has been set up (keys saved, a wallet connected)
             // or while it's on. One never set up shows no toggle, like the others: the row
             // opens its settings to set it up first.
-            const showSwitch = isConfigured(props, r.key) || on;
+            const showSwitch = isConfigured(props, r.key) || on || props.demoPage;
             return (
               <div className={"intg cfg" + (on ? " on" : "")} key={r.key} onClick={() => props.setIntegrationWindowNameSelected(r.key)}>
                 <SourceMark className="intg__chip" icon={sourceIconUrl(r.key)} mark={r.mark} tint={r.tint} />
@@ -309,6 +325,7 @@ const titleCase = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 
 /** "+ Add exchange integration…": opens a search over the exchanges ccxt supports. */
 function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
+  const askReal = useContext(AskRealWallet);
   // The ccxt library is tens of MB; loading it just to list exchange names would block the app.
   // The list loads only when the picker is opened.
   const [open, setOpen] = useState(false);
@@ -321,6 +338,7 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
   const list = useRef<HTMLUListElement>(null);
 
   function show() {
+    if (props.demoPage) { askReal('another exchange'); return; }
     setOpen(true);
     setQ('');
     setActive(0);
@@ -411,6 +429,8 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   const cancel = () => { revertIntegrationTemp(props, name); props.setIntegrationWindowNameSelected(null); };
   const s = props.userData.settings;
   const isMM = name === 'metamask';
+  const demo = props.demoPage;
+  const askReal = useContext(AskRealWallet);
 
   // MetaMask "hide small balances" is a display preference, not a credential — it persists
   // immediately (controlled by userData), bypassing the pending/Save flow Cancel would revert.
@@ -497,7 +517,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
       <div className={"cfg-fields" + (enabled ? "" : " off")}>
         {isMM ? (
           <>
-            {!props.metaMaskHasProvider && (
+            {!props.metaMaskHasProvider && !demo && (
               <div className="notice">
                 <div className="notice__ico">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
@@ -543,10 +563,11 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 <label>{f.label}{f.optional && <span style={{ color: 'var(--ink-3)', fontWeight: 400, marginLeft: 6 }}>optional</span>}</label>
                 <div style={{ position: 'relative' }}>
                   <input
-                    type={f.secret && !shown[f.id] ? 'password' : 'text'}
-                    disabled={!enabled}
-                    defaultValue={f.defaultValue}
-                    placeholder={f.label}
+                    type={f.secret && !shown[f.id] && !demo ? 'password' : 'text'}
+                    // the demo's keys are not needed, and real ones are never typed into it
+                    disabled={!enabled || demo}
+                    defaultValue={demo ? '' : f.defaultValue}
+                    placeholder={demo ? 'Not needed in the demo' : f.label}
                     className={f.invalid ? 'invalid' : ''}
                     style={{ paddingRight: f.secret ? 44 : 12 }}
                     // Keys/tokens: keep the browser's helpers away — no saving/autofill, no
@@ -560,7 +581,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                     // Not for the OKX pass-phrase: the user chose it and it may legitimately hold spaces.
                     onChange={(e) => { f.setValue(f.id === 'pass' ? e.target.value : e.target.value.trim()); f.setInvalid(false); }}
                   />
-                  {f.secret && (
+                  {f.secret && !demo && (
                     <button onClick={() => toggleShown(f.id)} title={shown[f.id] ? 'Hide' : 'Show'} aria-label={(shown[f.id] ? 'Hide ' : 'Show ') + f.label}
                       style={{ position: 'absolute', right: 6, top: 6, width: 30, height: 28, border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 16, height: 16 }}>
@@ -572,7 +593,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 </div>
               </div>
             ))}
-            {KEY_HELP[name] && (
+            {KEY_HELP[name] && !demo && (
               <a className="cfg-help" href={KEY_HELP[name].href} target="_blank" rel="noreferrer">
                 {KEY_HELP[name].text}
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
@@ -585,19 +606,40 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 Could not connect — please check the {title} {name === 'monobank' ? 'token' : 'keys'} and try again.
               </div>
             )}
-            <div className="cfg-note">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-              Use read-only keys. Keys are encrypted and stored locally on this device.
-            </div>
+            {!demo && (
+              <div className="cfg-note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+                Use read-only keys. Keys are encrypted and stored locally on this device.
+              </div>
+            )}
           </>
         )}
       </div>
 
+      {/* outside the fields, which are dimmed and closed while the sample is switched off */}
+      {demo && (isMM
+        ? <DemoNote onConnect={() => askReal('your MetaMask')}>The demo shows a sample wallet and its tokens.</DemoNote>
+        : <DemoNote onConnect={() => askReal(`your ${title} account`)}>The demo shows sample balances: no keys are needed.</DemoNote>)}
+
       <div className="cfg-foot">
         <button className="btn" onClick={cancel}>Cancel</button>
-        <button className="btn btn--p" onClick={() => onSaveSetting(props, () => props.stateReset())}>Save</button>
+        <button className="btn btn--p" onClick={() => {
+          // the demo saves only whether a sample integration is on: there are no keys to check
+          if (demo) { persistEnabled(props, name, enabled); props.stateReset(); return; }
+          onSaveSetting(props, () => props.stateReset());
+        }}>Save</button>
       </div>
     </div>
+  );
+}
+
+/** In the demo, under an integration's settings: what it shows, and the way to connect one's own. */
+function DemoNote({ children, onConnect }: { children: React.ReactNode; onConnect: () => void }) {
+  return (
+    <p className="pin-changed demo-note" role="note">
+      {children}{' '}
+      <button className="pin-changed__link" onClick={onConnect}>Connect your own</button>
+    </p>
   );
 }
 
@@ -694,18 +736,20 @@ function ExportView({ props }: { props: Props }) {
         <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
         <div className="cfg-title"><b>Export backup</b></div>
       </div>
-      {props.passPhraseInfo ? (
+      {props.demoPage ? (
+        <p className="data-desc">This token is a backup of the demo wallet. It can be restored only in the demo: try Import with it to see how restoring works.</p>
+      ) : props.passPhraseInfo ? (
         <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); your PIN isn’t part of it. Keep the token and the pass-phrase in different places, and share neither.</p>
       ) : (<>
         <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
-        {props.userDataHolder.pinCodeEncrypted && (
+        {props.userDataHolder.pinCodeEncrypted && !props.demoPage && (
           <p className="pin-changed export-phrase" role="note">
             This backup is protected only by your PIN. A pass-phrase protects it far better.{' '}
             <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
           </p>
         )}
       </>)}
-      {safariMayClearData() && (
+      {safariMayClearData() && !props.demoPage && (
         <p className="data-desc">Safari may clear this site’s data after a week without a visit, unless Cold Wallet is on your Home Screen. Keep a backup up to date.</p>
       )}
       <div className="token-box"><code ref={tokenBox}>{token}</code></div>
@@ -742,7 +786,9 @@ function ImportView({ props }: { props: Props }) {
         <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
         <div className="cfg-title"><b>Import backup</b></div>
       </div>
-      <p className="data-desc">Paste a backup token exported from Cold Wallet to restore your portfolio. This replaces your current holdings.</p>
+      <p className="data-desc">{props.demoPage
+        ? 'Paste a token exported from the demo to see how restoring works. It replaces the demo’s holdings. A backup of a real wallet is restored outside the demo.'
+        : 'Paste a backup token exported from Cold Wallet to restore your portfolio. This replaces your current holdings.'}</p>
       <BackupImportFields state={state} />
       <div className="cfg-foot">
         <button className="btn" onClick={() => props.setImportOrExportSettingRequested(null)}>Cancel</button>
