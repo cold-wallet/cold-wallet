@@ -77,6 +77,7 @@ export interface PasskeyCandidate {
 interface PublicKeyCredentialStatics {
     getClientCapabilities?: () => Promise<Record<string, boolean>>;
     signalUnknownCredential?: (options: { rpId: string; credentialId: string }) => Promise<void>;
+    isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean>;
 }
 
 /** What the functions below use from the browser (tests give their own). */
@@ -140,6 +141,20 @@ function usableEnv(): PasskeyEnv & { credentials: Pick<CredentialsContainer, 'cr
         throw new PasskeyUnavailableError();
     }
     return env as PasskeyEnv & { credentials: Pick<CredentialsContainer, 'create' | 'get'> };
+}
+
+/** Whether this device confirms a passkey by itself (Face ID, Touch ID, a fingerprint, Windows Hello),
+ *  not only with a phone or a security key: then a passkey may be asked for as the app opens, without
+ *  a click first (elsewhere the browser would open a QR code or ask for a key at once). False when it
+ *  can't be told. */
+export async function platformPasskeyHere(): Promise<boolean> {
+    try {
+        const pkc = usableEnv().publicKeyCredential;
+        const check = pkc?.isUserVerifyingPlatformAuthenticatorAvailable;
+        return check ? (await check.call(pkc)) === true : false;
+    } catch {
+        return false;
+    }
 }
 
 /** A first answer to passkeysSupported, at once (without asking the browser about the PRF extension):

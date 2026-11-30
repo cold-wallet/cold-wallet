@@ -1,6 +1,6 @@
 import {
   createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
-  PasskeyPrfUnsupportedError, PasskeyUnavailableError, newPasskeySalt, secretOfPendingPasskey,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, newPasskeySalt, platformPasskeyHere, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -10,6 +10,22 @@ afterEach(() => fake?.uninstall());
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 describe('passkey', () => {
+  it('tells a device that confirms a passkey by itself (Face ID, Windows Hello) from one that needs a phone or a key', async () => {
+    fake = installFakePasskeys();
+    expect(await platformPasskeyHere()).toBe(false); // can't be told
+    const pkc = fake.env.publicKeyCredential as Record<string, unknown>;
+    pkc.isUserVerifyingPlatformAuthenticatorAvailable = async function (this: unknown) { return this === pkc; };
+    expect(await platformPasskeyHere()).toBe(true); // asked with the browser's own object
+    pkc.isUserVerifyingPlatformAuthenticatorAvailable = async () => false;
+    expect(await platformPasskeyHere()).toBe(false);
+    pkc.isUserVerifyingPlatformAuthenticatorAvailable = async () => { throw new Error('nope'); };
+    expect(await platformPasskeyHere()).toBe(false);
+    fake.uninstall();
+    fake = installFakePasskeys({ userAgent: 'Mozilla/5.0 (iPhone) MetaMaskMobile' });
+    (fake.env.publicKeyCredential as Record<string, unknown>).isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+    expect(await platformPasskeyHere()).toBe(false); // no passkeys in an in-app browser
+  });
+
   it('makes a passkey that asks for the user (Face ID, a PIN) and gives the same secret each time it is used', async () => {
     fake = installFakePasskeys();
     expect(await passkeysSupported()).toBe(true);

@@ -104,10 +104,14 @@ export default function PinCodeOnLogin(
             /** after a right pass-phrase: a new passkey (made right from the click) opens it on this device
              *  in place of a new PIN; false when it no longer fits. None where passkeys can't be made. */
             unlockWithNewPasskey?: (check: PassPhraseCheck, pending?: PasskeyCandidate) => Promise<boolean>,
+            /** resolves true where this device confirms a passkey by itself (Face ID, Touch ID, a
+             *  fingerprint, Windows Hello): the passkey is then asked for as the app opens. None: only
+             *  from the button. */
+            passkeyOnOpen?: () => Promise<boolean>,
         }
     }
 ) {
-    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey } = props;
+    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
     const hasPasskey = methods.includes('passkey') && !!checkPasskey && !!unlockWithPasskey && !!unlockWithPassPhrase;
@@ -170,6 +174,33 @@ export default function PinCodeOnLogin(
         if (!hasPasskey || passkeySeen.current) return;
         passkeySeen.current = true;
         if (step === 'unlock' && !checking && !entry) { setPasskeyFailed(null); setStep('passkey'); }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [hasPasskey]);
+    // Opened (not locked by itself, by Lock or from another tab, where nobody may be there or it would
+    // be unwanted): the passkey is asked for at once, once, on a device that confirms it by itself. A
+    // tab opened in the background asks once it is shown. Cancelled or failed: the button, as always.
+    const passkeyAsked = useRef(false);
+    const now = useRef({ hasPasskey, step, checking });
+    now.current = { hasPasskey, step, checking };
+    useEffect(() => {
+        if (passkeyAsked.current || !passkeyOnOpen || lockReason || demo || !hasPasskey) return;
+        let live = true;
+        const ask = () => {
+            const n = now.current;
+            if (!live || passkeyAsked.current || !n.hasPasskey || n.step !== 'passkey' || n.checking) return;
+            passkeyAsked.current = true;
+            void acceptPasskey();
+        };
+        const shown = () => document.visibilityState === 'visible' && document.hasFocus();
+        const onShow = () => { if (shown()) { stopWaiting(); ask(); } };
+        const stopWaiting = () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow); };
+        passkeyOnOpen().then((yes) => {
+            if (!yes || !live) return;
+            if (shown()) { ask(); return; }
+            document.addEventListener('visibilitychange', onShow);
+            window.addEventListener('focus', onShow);
+        }, () => undefined);
+        return () => { live = false; stopWaiting(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hasPasskey]);
     // A wallet without a PIN whose passkey can't be used here: the pass-phrase, where it has one.

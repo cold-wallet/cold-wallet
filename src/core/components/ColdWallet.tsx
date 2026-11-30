@@ -29,7 +29,7 @@ import uuidGenerator from "../utils/uuidGenerator";
 import PinSetup from "./pin/PinSetup";
 import usePassPhraseJustSet from "./passphrase/usePassPhraseJustSet";
 import type {ImportedWallet} from "../services/UserDataService";
-import type {PasskeyCandidate} from "../services/passkey";
+import {platformPasskeyHere, type PasskeyCandidate} from "../services/passkey";
 import useRefreshTracker from "../refresh/useRefreshTracker";
 import {assetRefreshScope} from "../refresh/scopes";
 import {binanceSectionOf} from "../integrations/binance/binanceApiClient";
@@ -727,6 +727,8 @@ export default function ColdWallet(
                         // the browser shows its own passkey prompt; the doors open once it opened the wallet
                         checkPasskey,
                         unlockWithPasskey: (check) => vault.openWith(() => unlockWithPasskey(check)),
+                        // as the app opens, the passkey is asked for at once where this device confirms it by itself
+                        passkeyOnOpen: passkeysHere ? platformPasskeyHere : undefined,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>
