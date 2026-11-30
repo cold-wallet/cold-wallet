@@ -1,10 +1,11 @@
 // NotLoggedIn — first-run gate, reskinned to the new WelcomeView design.
-// Create wallet (PIN first: nothing is stored until the PIN is chosen and confirmed) / demo mode /
+// Create wallet (how it unlocks first: a passkey where this browser can make one, or a PIN; nothing is
+// stored until the passkey is made, or the PIN chosen and confirmed) / demo mode /
 // import-from-token + terms checkbox. Also shown over a locked wallet whose PIN was forgotten
 // (`replacing`): a note says that creating or importing replaces it, with a way back to the PIN.
 import React, { useRef, useState, type ReactNode } from "react";
 import { page } from '../../../utils/page';
-import PinSetup from "../../pin/PinSetup";
+import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
 import BackupImportDialog from "../../settings/ImportData/BackupImportDialog";
 import Props from "../../Props";
 
@@ -58,12 +59,19 @@ export default function NotLoggedIn({ props, replacing }: {
         return <WelcomeImport props={props} replacing={!!replacing} />;
     }
     if (choosingPin) {
-        return <PinSetup title="Create new wallet"
-                         intro={replacing
-                             ? "First, choose a PIN for the new wallet. The locked wallet is replaced once you confirm it."
-                             : "First, choose a PIN. It locks your wallet on this device."}
-                         onBack={() => setChoosingPin(false)}
-                         onDone={props.createWallet} />;
+        return <DeviceUnlockSetup
+            title="Create new wallet"
+            passkeysHere={props.passkeysHere}
+            passkeyIntro={replacing
+                ? "First, create a passkey for the new wallet: it unlocks it on this device. The locked wallet is replaced once the passkey is made."
+                : "First, create a passkey: it unlocks your wallet on this device, with no PIN to remember."}
+            passkeyNote={<p>A PIN and a pass-phrase can be added later in Settings. A pass-phrase is a way back in if the passkey is lost, and makes backups possible.</p>}
+            pinIntro={replacing
+                ? "First, choose a PIN for the new wallet. The locked wallet is replaced once you confirm it."
+                : "First, choose a PIN. It locks your wallet on this device."}
+            makePasskey={props.createWalletWithPasskey}
+            choosePin={props.createWallet}
+            onBack={() => setChoosingPin(false)} />;
     }
 
     const OPTIONS: Option[] = [
@@ -98,7 +106,7 @@ export default function NotLoggedIn({ props, replacing }: {
                 {replacing && (
                     <div className="welcome__replace" role="note">
                         A locked wallet is on this device. Creating or importing a wallet permanently deletes it from
-                        this device — it can only be restored from its backup token, with the PIN of that token.{' '}
+                        this device — it can only be restored from its backup token, with what protects that token.{' '}
                         <button className="welcome__back" onClick={replacing.onBack}>Back to unlock</button>
                     </div>
                 )}

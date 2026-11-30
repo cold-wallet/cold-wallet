@@ -3,6 +3,7 @@ import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import PinSetup from './PinSetup';
 import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import NotLoggedIn from '../unauthorized/NotLoggedIn';
+import { PasskeyCancelledError } from '../../services/passkey';
 import ChangePin from './ChangePin';
 import type Props from '../Props';
 import { NewerFormatError } from '../../services/PinVault';
@@ -249,6 +250,52 @@ describe('creating a wallet', () => {
     expect(screen.getByText('Try the demo')).toBeTruthy();
     expect(props.createWallet).not.toHaveBeenCalled();
   });
+
+  function welcomeWithPasskeys(createWalletWithPasskey: () => Promise<void> = vi.fn(async () => undefined)) {
+    const props = {
+      termsAndPolicyAgreed: true,
+      importOrExportSettingRequested: null,
+      importWallet: vi.fn(),
+      createWallet: vi.fn(),
+      passkeysHere: true,
+      createWalletWithPasskey,
+    } as unknown as Props;
+    render(<NotLoggedIn props={props} />);
+    return props;
+  }
+
+  it('offers a passkey first where this browser can make one, and makes the wallet from the click', async () => {
+    const props = welcomeWithPasskeys();
+    fireEvent.click(screen.getByText('Create new wallet'));
+    expect(screen.getByRole('dialog', { name: 'Create new wallet' })).toBeTruthy();
+    expect(screen.getByText(/with no PIN to remember/)).toBeTruthy();
+    expect(props.createWalletWithPasskey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(props.createWalletWithPasskey).toHaveBeenCalledWith());
+    expect(props.createWallet).not.toHaveBeenCalled();
+  });
+
+  it('a PIN instead of the passkey; Back returns to the passkey, then to the start screen', () => {
+    const props = welcomeWithPasskeys();
+    fireEvent.click(screen.getByText('Create new wallet'));
+    fireEvent.click(screen.getByText('Use a PIN instead'));
+    typePin('2580');
+    typePin('2580');
+    expect(props.createWallet).toHaveBeenCalledWith('2580');
+    expect(props.createWalletWithPasskey).not.toHaveBeenCalled();
+  });
+
+  it('a passkey not given: says so, and the PIN is still there', async () => {
+    welcomeWithPasskeys(vi.fn(async () => { throw new PasskeyCancelledError(); }));
+    fireEvent.click(screen.getByText('Create new wallet'));
+    fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(status()).toMatch(/No passkey was given. Try again, or use a PIN instead/));
+    fireEvent.click(screen.getByText('Use a PIN instead'));
+    expect(screen.getByText(/Choose a 4–8 digit PIN/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Back'));
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByText('Try the demo')).toBeTruthy();
+  });
 });
 
 describe('start screen before the terms are accepted', () => {
@@ -365,7 +412,7 @@ describe('start screen over a locked wallet', () => {
     const { onBack } = startOver();
     const note = screen.getByRole('note').textContent;
     expect(note).toMatch(/permanently deletes it from\s+this device/);
-    expect(note).toMatch(/only be restored from its backup token, with the PIN of that token/);
+    expect(note).toMatch(/only be restored from its backup token, with what protects that token/);
     fireEvent.click(screen.getByText('Back to unlock'));
     expect(onBack).toHaveBeenCalled();
   });
@@ -387,7 +434,7 @@ describe('Settings: change PIN', () => {
       userData: { id: 'u', assets: [], settings: {} },
       userDataHolder: { pinCodeEncrypted: pinCode !== null },
       verifyPin: vi.fn(async (pin: string) => (pin === pinCode ? { pinKey: null, proof: null } : null)),
-      passPhraseInfo: null,
+      vaultInfo: null,
       setWalletPin: vi.fn(async () => undefined),
       setPinCodeSettingsRequested: vi.fn(),
       setPinChanged: vi.fn(),
@@ -419,5 +466,32 @@ describe('Settings: change PIN', () => {
     fireEvent.click(screen.getByText('Back'));
     expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false);
     expect(props.setWalletPin).not.toHaveBeenCalled();
+  });
+
+  it('a forgotten PIN: the pass-phrase stands in for it', async () => {
+    const proof = { id: 'w', method: 'passphrase' };
+    const props = {
+      userData: { id: 'u', assets: [], settings: {} },
+      userDataHolder: { pinCodeEncrypted: true },
+      verifyPin: vi.fn(async () => null),
+      verifyPassPhrase: vi.fn(async (p: string) => (p === 'right words here' ? { pinKey: null, proof } : null)),
+      vaultInfo: { id: 'w', hasPassPhrase: true, phraseSetAt: 1, phraseKind: 'own', pin: 'pin-device', passkeys: [] },
+      passkeysHere: true,
+      setWalletPin: vi.fn(async () => undefined),
+      setPinCodeSettingsRequested: vi.fn(),
+      setPinChanged: vi.fn(),
+    } as unknown as Props;
+    render(<ChangePin props={props} />);
+    fireEvent.click(screen.getByText('Use your pass-phrase instead'));
+    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'wrong words' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(status()).toMatch(/Wrong pass-phrase/));
+    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'right words here' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText('Step 2 of 3');
+    typePin('4444');
+    typePin('4444');
+    expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof });
+    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith(true)); // backups from before the pass-phrase, if any, ask for the old PIN
   });
 });

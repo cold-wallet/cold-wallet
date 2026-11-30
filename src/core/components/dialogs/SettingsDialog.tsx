@@ -14,13 +14,11 @@ import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
 import { isConfigured, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
 import ChangePin from "../pin/ChangePin";
-import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from "../pin/PinDialog";
-import { PIN_MIN } from "../pin/PinPad";
-import { NewerFormatError } from "../../services/PinVault";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import PasskeySettings from "../passkey/PasskeySettings";
 import { PasskeyIcon } from "../passkey/PasskeyIcon";
-import usePasskeyInstead from "../passkey/usePasskeyInstead";
+import ConfirmWallet from "../passkey/ConfirmWallet";
+import { confirmWays } from "../passkey/walletWays";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
@@ -238,8 +236,15 @@ function DefaultView({ props }: { props: Props }) {
     ...ccxtKeys.map((k) => ({ key: k, name: k.charAt(0).toUpperCase() + k.slice(1), mark: (k[0] || 'C').toUpperCase(), tint: '#9aa7b8' })),
   ];
 
-  const hasPin = props.userDataHolder.pinCodeEncrypted;
-  const passkeyCount = props.passPhraseInfo?.passkeys.length ?? 0;
+  // the wallet is locked with something (a PIN, a passkey); and with what
+  const locked = props.userDataHolder.pinCodeEncrypted;
+  const hasPin = confirmWays(props).pin;
+  const passkeyCount = props.vaultInfo?.passkeys.length ?? 0;
+  const hasPhrase = !!props.vaultInfo?.hasPassPhrase;
+  const phraseDate = formatPhraseDate(props.vaultInfo?.phraseSetAt);
+  // passkeys alone (no PIN, no pass-phrase): no backup can be made, and nothing else gets the user
+  // back in if the passkey is lost (with a PIN, Export says what its backup is worth)
+  const passkeysOnly = !props.demoPage && !!props.vaultInfo && !hasPhrase && !hasPin;
 
   return (
     <div className="dlg__body">
@@ -298,9 +303,19 @@ function DefaultView({ props }: { props: Props }) {
 
       <div className="sect">
         <div className="sect__label">Security</div>
+        {passkeysOnly && (
+          <p className="pin-changed" role="note">
+            {passkeyCount <= 1
+              ? 'Only your passkey unlocks this wallet: if it is lost, so is the wallet. A pass-phrase is a way back in, and makes backups possible.'
+              : 'No backup of this wallet can be made yet, and only your passkeys unlock it. A pass-phrase is a way back in, and makes backups possible.'}{' '}
+            <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
+          </p>
+        )}
         {props.pinChanged && (
           <p className="pin-changed" role="status">
-            PIN changed. Backup tokens exported earlier still open only with the old PIN.{' '}
+            {hasPhrase
+              ? `PIN changed. Backups exported before the pass-phrase was set${phraseDate ? ` (${phraseDate})` : ''}, if you have any, still open only with the PIN the wallet had then. Newer ones open with the pass-phrase.`
+              : 'PIN changed. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made.'}{' '}
             <button className="pin-changed__link" onClick={() => props.setImportOrExportSettingRequested('export')}>Export a new backup</button>
           </p>
         )}
@@ -309,14 +324,14 @@ function DefaultView({ props }: { props: Props }) {
           <span>{hasPin ? 'Change PIN' : 'Set a PIN'}<small>{hasPin ? 'Pick a new 4–8 digit code' : 'Lock the app with a 4–8 digit code'}</small></span>
         </button>
         <div className="duo">
-          <button className="optbtn" disabled={!hasPin} onClick={() => props.setPassPhraseSettingsRequested(true)}>
+          <button className="optbtn" disabled={!locked} onClick={() => props.setPassPhraseSettingsRequested(true)}>
             <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg></span>
-            <span>Pass-phrase<small>{props.passPhraseInfo
-              ? `Set ${formatPhraseDate(props.passPhraseInfo.phraseSetAt)}`
+            <span>Pass-phrase<small>{hasPhrase
+              ? `Set ${formatPhraseDate(props.vaultInfo?.phraseSetAt)}`
               : 'Protects backups; a way back in'}</small></span>
           </button>
           {/* not in the demo: it touches nothing outside the page */}
-          <button className="optbtn" disabled={!hasPin || props.isDemoMode} onClick={() => props.setPasskeySettingsRequested(true)}>
+          <button className="optbtn" disabled={!locked || props.isDemoMode} onClick={() => props.setPasskeySettingsRequested(true)}>
             <span className="optbtn__chip"><PasskeyIcon /></span>
             <span>Passkey (Face ID, fingerprint)<small>{props.isDemoMode ? 'Not in the demo'
               : passkeyCount ? `${passkeyCount} passkey${passkeyCount > 1 ? 's' : ''}`
@@ -650,47 +665,11 @@ function DemoNote({ children, onConnect }: { children: React.ReactNode; onConnec
   );
 }
 
-/** The PIN asked for before an integration's saved keys are shown (once while that integration is open). */
+/** The wallet confirmed (a passkey, the PIN or the pass-phrase) before an integration's saved keys are
+ *  shown (once while that integration is open). */
 function ShowKeysPin({ props, title, onCancel, onAllowed }: { props: Props; title: string; onCancel: () => void; onAllowed: () => void }) {
-  const [pin, setPin] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState(0);
-  const [failed, setFailed] = useState<'wrong' | 'browser' | 'newer' | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const instead = usePasskeyInstead(props, () => onAllowed(), busy);
-  async function check() {
-    if (busy || !pin || pin.length < PIN_MIN) return;
-    setBusy(true);
-    instead.clear();
-    let ok = false, error: 'browser' | 'newer' | null = null;
-    try {
-      ok = !!(await props.verifyPin(pin));
-    } catch (e) {
-      error = e instanceof NewerFormatError ? 'newer' : 'browser'; // the PIN unusable here: the wallet has locked
-    }
-    if (!mounted.current) return;
-    setBusy(false);
-    setPin(null);
-    if (ok) { onAllowed(); return; }
-    setFailed(error ?? 'wrong');
-    if (!error) setWrong((n) => n + 1);
-  }
-  return (
-    <PinDialog
-      title="Show saved keys"
-      intro={`Enter your PIN to show the ${title} keys.`}
-      onBack={onCancel}
-      busy={busy || instead.busy}
-      shake={wrong}
-      status={busy ? 'Checking…' : instead.status ?? (failed === 'wrong' ? 'Wrong PIN. Try again.' : failed === 'newer' ? NEWER_VERSION_PIN_ERROR : failed ? BROWSER_PIN_ERROR : undefined)}
-      statusError={(instead.status ? instead.statusError : !!failed) && !busy}
-      pin={pin}
-      setPin={(v) => { setPin(v); if (v) { setFailed(null); instead.clear(); } }}
-      onAccept={check}
-      footer={instead.link}
-    />
-  );
+  return <ConfirmWallet props={props} title="Show saved keys" purpose={`to show the ${title} keys`}
+                        onBack={onCancel} onChecked={() => onAllowed()} />;
 }
 
 /** Safari on iPhone / iPad outside a Home Screen app: it may delete a site's storage after days
@@ -707,6 +686,33 @@ function safariMayClearData(): boolean {
 }
 
 function ExportView({ props }: { props: Props }) {
+  // a backup opens with the pass-phrase, or the PIN: a wallet with passkeys only can't make one yet
+  // (the PIN goes into the token only without the device layer, see portableV3)
+  if (props.vaultInfo && !props.demoPage && !props.vaultInfo.hasPassPhrase && props.vaultInfo.pin !== 'pin') {
+    // a PIN saved by an earlier version, still tied to this browser: it goes into a backup once it is
+    // typed again (unlocking with it, or confirming with it, see verifyPin)
+    const pinTied = props.vaultInfo.pin === 'pin-device';
+    return (
+      <div className="dlg__body">
+        <div className="cfg-head">
+          <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
+          <div className="cfg-title"><b>Export backup</b></div>
+        </div>
+        <p className="data-desc">{pinTied
+          ? 'A backup token opens with a pass-phrase or a PIN. This wallet’s PIN can go into one once you unlock with it again: lock the wallet, unlock it with the PIN, then export. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.'
+          : 'A backup token opens with a pass-phrase or a PIN, and this wallet has neither yet. A pass-phrase protects the backup far better, and unlocks the wallet if the passkey is lost.'}</p>
+        <div className="cfg-foot cfg-foot--wrap">
+          {/* Export stays underneath: once the pass-phrase or the PIN is saved, the token is shown */}
+          {!pinTied && <button className="btn" onClick={() => props.setPinCodeSettingsRequested(true)}>Set a PIN</button>}
+          <button className="btn btn--p" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
+        </div>
+      </div>
+    );
+  }
+  return <ExportToken props={props} />;
+}
+
+function ExportToken({ props }: { props: Props }) {
   const token = dataImporter.generateExportData(props.userDataHolder);
   // The clipboard API is missing or refused in some places (in-app browsers such as MetaMask's,
   // pages not served over https), so the token is then selected and copied the old way. 'failed':
@@ -746,17 +752,18 @@ function ExportView({ props }: { props: Props }) {
         <Back onClick={() => props.setImportOrExportSettingRequested(null)} />
         <div className="cfg-title"><b>Export backup</b></div>
       </div>
+      {props.passPhraseJustSet && <p className="pin-changed" role="status">Pass-phrase set. This backup opens with it.</p>}
       {props.demoPage ? (
         <p className="data-desc">This token is a backup of the demo wallet. It can be restored only in the demo: try Import with it to see how restoring works.</p>
-      ) : props.passPhraseInfo ? (
-        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.passPhraseInfo.phraseSetAt)}); {props.passPhraseInfo.passkeys?.length
-          ? 'your PIN and passkeys aren’t part of it: after restoring you choose a PIN, and can add a passkey again'
-          : 'your PIN isn’t part of it'}. Keep the token and the pass-phrase in different places, and share neither.</p>
+      ) : props.vaultInfo?.hasPassPhrase ? (
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for your pass-phrase (set {formatPhraseDate(props.vaultInfo.phraseSetAt)}); {props.vaultInfo.passkeys?.length
+          ? (props.vaultInfo.pin ? 'your PIN and passkeys aren’t part of it' : 'your passkeys aren’t part of it')
+          : 'your PIN isn’t part of it'}: after restoring you choose a passkey or a PIN for that device. Keep the token and the pass-phrase in different places, and share neither.</p>
       ) : (<>
-        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now. Keep the token and the PIN in different places, and share neither.</p>
+        <p className="data-desc">This token is an encrypted backup of all your holdings and integration settings. Restoring it asks for the PIN this wallet has now{props.vaultInfo?.passkeys.length ? '; your passkeys aren’t part of it' : ''}. Keep the token and the PIN in different places, and share neither.</p>
         {props.userDataHolder.pinCodeEncrypted && !props.demoPage && (
           <p className="pin-changed export-phrase" role="note">
-            This backup is protected only by your PIN. A pass-phrase protects it far better.{' '}
+            This backup is protected only by your PIN: if the token gets out, a PIN can be guessed. A pass-phrase protects it far better.{' '}
             <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
           </p>
         )}
@@ -765,14 +772,6 @@ function ExportView({ props }: { props: Props }) {
         <p className="data-desc">Safari may clear this site’s data after a week without a visit, unless Cold Wallet is on your Home Screen. Keep a backup up to date.</p>
       )}
       <div className="token-box"><code ref={tokenBox}>{token}</code></div>
-      <div className="data-actbar">
-        <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy}>
-          {copied === 'yes'
-            ? <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12l5 5L20 6" /></svg>Copied</>
-            : <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>Copy token</>}
-        </button>
-        <span className="meta num">{token.length.toLocaleString()} characters</span>
-      </div>
       {copied === 'failed' && (
         <div className="import-err" role="alert">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v5M12 16h.01" /></svg>
@@ -781,8 +780,19 @@ function ExportView({ props }: { props: Props }) {
             : "This browser didn't allow copying. Select the token above and copy it yourself."}
         </div>
       )}
-      <div className="cfg-foot">
-        <button className="btn btn--p" onClick={() => props.setImportOrExportSettingRequested(null)} style={{ flex: 'none', padding: '0 28px' }}>Done</button>
+      {/* Copy token and Done stay in sight on a short screen: the text and the token scroll under them */}
+      <div className="export-foot">
+        <div className="data-actbar">
+          <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy}>
+            {copied === 'yes'
+              ? <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12l5 5L20 6" /></svg>Copied</>
+              : <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>Copy token</>}
+          </button>
+          <span className="meta num">{token.length.toLocaleString()} characters</span>
+        </div>
+        <div className="cfg-foot">
+          <button className="btn btn--p" onClick={() => props.setImportOrExportSettingRequested(null)} style={{ flex: 'none', padding: '0 28px' }}>Done</button>
+        </div>
       </div>
     </div>
   );

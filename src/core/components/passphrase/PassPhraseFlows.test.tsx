@@ -17,7 +17,8 @@ const CHECK = { pinKey: null, proof: null };
 
 function settings(overrides: Partial<Props> = {}) {
   const props = {
-    passPhraseInfo: null,
+    vaultInfo: null,
+    userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false },
     verifyPin: vi.fn(async (pin: string) => (pin === '2580' ? CHECK : null)),
     setPassPhrase: vi.fn(async () => undefined),
     setPassPhraseSettingsRequested: vi.fn(),
@@ -132,8 +133,8 @@ describe('Settings: pass-phrase', () => {
   });
 
   it('says a passkey unlocks day to day too, where the wallet has one', () => {
-    settings({ passPhraseInfo: { id: 'w', phraseSetAt: 1, phraseKind: 'own', pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
-    expect(screen.getByText(/Day to day you still unlock with your PIN or a passkey/)).toBeTruthy();
+    settings({ vaultInfo: { id: 'w', hasPassPhrase: true, phraseSetAt: 1, phraseKind: 'own', pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText(/Day to day you still unlock with a passkey or your PIN/)).toBeTruthy();
   });
 
   it('takes a pass-phrase of one\'s own only when it is strong, and typed twice the same', async () => {
@@ -160,7 +161,7 @@ describe('Settings: pass-phrase', () => {
   }, 20_000);
 
   it('says older backups keep the old pass-phrase after a change', async () => {
-    settings({ passPhraseInfo: { id: 'x', phraseSetAt: Date.UTC(2026, 10, 12), phraseKind: 'generated', pin: 'pin-device' } } as Partial<Props>);
+    settings({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: Date.UTC(2026, 10, 12), phraseKind: 'generated', pin: 'pin-device' } } as Partial<Props>);
     expect(screen.getByText(/Set on/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Change pass-phrase' }));
     typePin('2580');
@@ -185,9 +186,28 @@ describe('Settings: pass-phrase', () => {
     await waitFor(() => expect(status()).toMatch(/This browser couldn't save the pass-phrase/));
   });
 
-  it('notes a browser that can\'t keep a device key', () => {
-    settings({ passPhraseInfo: { id: 'x', phraseSetAt: 1, pin: 'pin' } } as Partial<Props>);
-    expect(screen.getByText(/can’t keep a device key/)).toBeTruthy();
+  it('opened from Export: once saved, straight back to the export, which says it is set', async () => {
+    const props = settings({ importOrExportSettingRequested: 'export', setPassPhraseJustSet: vi.fn() } as Partial<Props>);
+    const words = await toWords();
+    fireEvent.click(screen.getByText('I wrote them down'));
+    const positions = screen.getAllByText(/^Word \d$/).map((el) => Number(el.textContent?.slice(5)) - 1);
+    screen.getAllByRole('textbox').forEach((f, i) => fireEvent.change(f, { target: { value: words[positions[i]] } }));
+    fireEvent.click(screen.getByText('Save pass-phrase'));
+    await waitFor(() => expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(false));
+    expect(props.setPassPhraseJustSet).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('Pass-phrase set')).toBeNull();
+    expect(props.setImportOrExportSettingRequested).not.toHaveBeenCalled(); // the export stays open underneath
+  });
+
+  it('notes a PIN not tied to this browser, without blaming the browser (it may tie it at the next use)', () => {
+    settings({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [{ cred: 'c', label: 'Mac', at: 1 }], phraseSetAt: 1, phraseKind: null, pin: 'pin' } } as Partial<Props>);
+    expect(screen.getByText(/the PIN alone protects the wallet for now: using the PIN once ties it to this browser/)).toBeTruthy();
+    expect(screen.queryByText(/can’t keep a device key/)).toBeNull();
+  });
+
+  it('no such note once the PIN is tied to this browser', () => {
+    settings({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } } as Partial<Props>);
+    expect(screen.queryByText(/the PIN alone protects the wallet/)).toBeNull();
   });
 });
 
@@ -199,7 +219,7 @@ describe('Settings: export', () => {
       setPassPhraseSettingsRequested: vi.fn(),
       stateReset: vi.fn(),
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false },
-      passPhraseInfo: null,
+      vaultInfo: null,
       ...overrides,
     } as unknown as Props;
     render(<SettingsDialog props={props} />);
@@ -214,12 +234,45 @@ describe('Settings: export', () => {
   });
 
   it('tells a wallet with passkeys that they stay out of the backup', () => {
-    exportView({ passPhraseInfo: { id: 'x', phraseSetAt: 1, pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    exportView({ vaultInfo: { id: 'x', hasPassPhrase: true, phraseSetAt: 1, pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
     expect(screen.getByText(/your PIN and passkeys aren’t part of it/)).toBeTruthy();
   });
 
+  it('a wallet with passkeys only makes no token: it is sent to set a pass-phrase or a PIN first', () => {
+    const props = exportView({ setPinCodeSettingsRequested: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: null, passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText(/opens with a pass-phrase or a PIN, and this wallet has neither yet/)).toBeTruthy();
+    expect(screen.queryByText('Copy token')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
+    expect(props.setImportOrExportSettingRequested).not.toHaveBeenCalled(); // back here once it is set
+    expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Set a PIN' }));
+    expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(true);
+  });
+
+  it('a PIN still tied to this browser (an earlier version) makes no token yet: it says to unlock with it once', () => {
+    exportView({ setPinCodeSettingsRequested: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText(/once you unlock with it again: lock the wallet, unlock it with the PIN, then export/)).toBeTruthy();
+    expect(screen.queryByText(/has neither yet/)).toBeNull();
+    expect(screen.queryByText('Copy token')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set a PIN' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Set a pass-phrase' })).toBeTruthy();
+  });
+
+  it('a wallet with a PIN and a passkey but no pass-phrase: a token with the PIN, and the warning', () => {
+    exportView({ vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    expect(screen.getByText('Copy token')).toBeTruthy();
+    expect(screen.getByText(/asks for the PIN this wallet has now; your passkeys aren’t part of it/)).toBeTruthy();
+    expect(screen.getByText(/protected only by your PIN: if the token gets out, a PIN can be guessed/)).toBeTruthy();
+  });
+
+  it('back from setting the pass-phrase: says it is set, above the token', () => {
+    exportView({ passPhraseJustSet: true, setPassPhraseJustSet: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } } as Partial<Props>);
+    expect(screen.getByText('Pass-phrase set. This backup opens with it.')).toBeTruthy();
+    expect(screen.getByText('Copy token')).toBeTruthy();
+  });
+
   it('tells a wallet with a pass-phrase that restoring needs it', () => {
-    exportView({ passPhraseInfo: { id: 'x', phraseSetAt: 1, pin: 'pin-device' } } as Partial<Props>);
+    exportView({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } } as Partial<Props>);
     expect(screen.getByText(/asks for your pass-phrase/)).toBeTruthy();
     expect(screen.queryByText(/protected only by your PIN/)).toBeNull();
   });

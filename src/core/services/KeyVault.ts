@@ -1,13 +1,18 @@
-// services/KeyVault.ts — a wallet with a pass-phrase.
+// services/KeyVault.ts — a wallet with a passkey, a pass-phrase, or both (with or without a PIN).
 //
 // A random data key encrypts the wallet. The data key itself is stored only wrapped (encrypted) by
 // other keys, each a way to open the wallet:
 //   passphrase — a key derived from the pass-phrase (Argon2id). Goes into backup tokens.
 //   pin-device — a key derived from the PIN, inside a second layer made with this browser's device
-//                key (see DeviceKeyStore). Kept in this browser only.
-//   pin        — the same without the device layer, for browsers that can't keep a device key.
+//                key (see DeviceKeyStore). Kept in this browser only. Only in a wallet with a
+//                pass-phrase: it is what opens the wallet if that key is lost (site data cleared).
+//   pin        — the same without the device layer: in a wallet without a pass-phrase (as safe as a
+//                wallet that has only a PIN, and nothing to lose with the key), and in browsers that
+//                can't keep a device key. A wallet without a pass-phrase puts it in its backup tokens
+//                (protected by the PIN alone, as a wallet that has only a PIN does).
 //   passkey    — a key derived from the secret a passkey gives (see passkey.ts). Kept in this browser
 //                only; a wallet may have several (a phone, a security key).
+// A wallet always keeps a way in that works in this browser: a PIN or a passkey (see LastWayInError).
 // Changing the PIN or the pass-phrase replaces one wrap; the data is not encrypted again. Wraps of a
 // type this version doesn't know (added by a later version) are kept as they are and never used.
 //
@@ -53,11 +58,20 @@ export class WrongPasskeyError extends Error {
     }
 }
 
+/** Taking this way in away would leave the wallet without one that works in this browser (a PIN or a
+ *  passkey): nothing was changed. */
+export class LastWayInError extends Error {
+    constructor() {
+        super('the last way in can not be removed');
+        this.name = 'LastWayInError';
+    }
+}
+
 /** What the user gives to open the wallet. */
 export type UnlockMethod = 'pin' | 'passphrase' | 'passkey';
 
 /** The ways to open a wallet, the usual one first. */
-export const UNLOCK_ORDER: readonly UnlockMethod[] = ['pin', 'passkey', 'passphrase'];
+export const UNLOCK_ORDER: readonly UnlockMethod[] = ['passkey', 'pin', 'passphrase'];
 
 /** How a pass-phrase was made: generated words (entered word by word), or one's own (entered as a
  *  line). Kept beside the pass-phrase wrap only as a hint for the screen that asks for it: either
@@ -248,6 +262,16 @@ const HANDLERS: Record<string, WrapHandler> = {
 
 const methodOf = (w: Wrap) => HANDLERS[w.type]?.method;
 
+/** A way in kept in this browser (a PIN or a passkey), not only the pass-phrase. */
+const isLocalWay = (w: Wrap) => methodOf(w) === 'pin' || methodOf(w) === 'passkey';
+
+/** `env` with its wraps filtered; throws LastWayInError when no local way in would be left. */
+function keepingAWayIn(env: Envelope, keep: (w: Wrap) => boolean): Envelope {
+    const wraps = env.wraps.filter(keep);
+    if (!wraps.some(isLocalWay)) throw new LastWayInError();
+    return { ...env, wraps };
+}
+
 /** Whether this browser's device key opens the device layer of a 'pin-device' wrap (no key
  *  derivation): 'missing' when there is no key or another one, 'unavailable' when the key store
  *  can't be read right now. */
@@ -351,9 +375,14 @@ async function deviceKeyFor(id: string, store: DeviceKeyStore, hadDeviceKey: boo
     return store.create(id);
 }
 
-/** The PIN wrap, inside this browser's device key when it can keep one. */
-async function pinWrap(id: string, raw: Uint8Array, pinKey: PinKey, store: DeviceKeyStore, hadDeviceKey = false): Promise<Wrap> {
-    const device = await deviceKeyFor(id, store, hadDeviceKey);
+/** The wallet has a pass-phrase: only then is its PIN bound to this browser's device key (see pinWrap). */
+const hasPassPhraseWrap = (env: Envelope) => env.wraps.some((w) => w.type === 'passphrase');
+
+/** The PIN wrap: inside this browser's device key when `device` (the wallet has a pass-phrase, which
+ *  opens it if that key is lost) and the browser can keep one; otherwise the PIN alone. */
+async function pinWrap(id: string, raw: Uint8Array, pinKey: PinKey, store: DeviceKeyStore,
+                       { device: bind, hadDeviceKey = false }: { device: boolean; hadDeviceKey?: boolean }): Promise<Wrap> {
+    const device = bind ? await deviceKeyFor(id, store, hadDeviceKey) : null;
     if (!device) {
         return { type: 'pin', kdf: pinKey.kdf, salt: pinKey.salt, ...(await gcmEncrypt(pinKey.key, raw, aad(id, 'pin'))) };
     }
@@ -398,10 +427,11 @@ async function rawFromProof(env: Envelope, proof: UnlockProof, store: DeviceKeyS
  * secret or damaged data, DeviceKeyMissingError when the PIN can't be used in this browser any more,
  * NewerFormatError for parameters beyond this version; any other error means this browser couldn't
  * do the work. A wrap made with weaker parameters than today's is made again: `upgraded` is then
- * the data to store (null otherwise, or when this browser couldn't make it).
+ * the data to store (null otherwise, or when this browser couldn't make it). `rebound`: all that
+ * changed is the PIN's device layer (same PIN key, so `proof` still fits what is upgraded).
  */
 export async function openV3<T>(sealed: string, method: TypedMethod, secret: string, store: DeviceKeyStore = deviceKeyStore()):
-    Promise<{ data: T; keys: VaultKeys; proof: UnlockProof; upgraded: string | null }> {
+    Promise<{ data: T; keys: VaultKeys; proof: UnlockProof; upgraded: string | null; rebound: boolean }> {
     let env: Envelope;
     try {
         env = parse(sealed);
@@ -418,18 +448,28 @@ export async function openV3<T>(sealed: string, method: TypedMethod, secret: str
         } catch (e) {
             throw asWrong(e, method);
         }
-        let upgraded: string | null = null;
+        let upgraded: string | null = null, rebound = false;
+        const device = hasPassPhraseWrap(env);
         if (key.kdf && isWeakerThanCurrent(key.kdf)) {
             try {
                 const fresh = method === 'pin'
-                    ? await pinWrap(env.id, raw, await newPinKey(typed), store, wrap.type === 'pin-device')
+                    ? await pinWrap(env.id, raw, await newPinKey(typed), store, { device, hadDeviceKey: wrap.type === 'pin-device' })
                     : await passPhraseWrap(env.id, raw, typed, typeof wrap.at === 'number' ? wrap.at : Date.now(), kindOf(wrap) ?? undefined);
                 upgraded = serialize(withWrap(env, method, fresh));
             } catch {
                 // e.g. not enough memory for the stronger key: keep the current one, try again next time
             }
+        } else if (method === 'pin' && key.kdf && (wrap.type === 'pin-device') !== device) {
+            // a pass-phrase came after the PIN (set with a passkey): the PIN is bound to the device key
+            // now, where this browser can keep one; the other way round, the PIN alone. Same PIN key.
+            try {
+                const fresh = await pinWrap(env.id, raw, { key: key.key, kdf: key.kdf, salt: key.ref }, store, { device });
+                if (fresh.type !== wrap.type) { upgraded = serialize(withWrap(env, 'pin', fresh)); rebound = true; }
+            } catch {
+                // the key store can't be used right now: as it is, try again next time
+            }
         }
-        return { data, keys, proof: { id: env.id, method, secretKey: key }, upgraded };
+        return { data, keys, proof: { id: env.id, method, secretKey: key }, upgraded, rebound };
     } finally {
         raw.fill(0);
     }
@@ -491,28 +531,35 @@ export function passkeyCandidates(sealed: string): PasskeyCandidate[] {
     }
 }
 
+/** The wrap of a passkey (just made, see createPasskey); `label` names it in the list. */
+async function passkeyWrap(id: string, raw: Uint8Array, passkey: NewPasskey, label: string): Promise<Wrap> {
+    const key = await passkeyKey(passkey.prf, id);
+    return {
+        type: 'passkey', cred: passkey.cred, salt: toB64(passkey.salt),
+        ...(await gcmEncrypt(key, raw, aad(id, 'passkey'))), at: Date.now(), label,
+    };
+}
+
 /** Add a passkey (just made, see createPasskey) to `sealed`, opened with `proof`. `label` names it in
- *  the list. A wrap kept for the same passkey is replaced. */
+ *  the list. A wrap kept for the same passkey is replaced. `dropPin`: the PIN wraps go (the PIN can't
+ *  open the wallet in this browser any more, and the passkey takes its place). */
 export async function withPasskey(sealed: string, proof: UnlockProof, passkey: NewPasskey, label: string,
-                                  store: DeviceKeyStore = deviceKeyStore()): Promise<string> {
+                                  store: DeviceKeyStore = deviceKeyStore(), dropPin = false): Promise<string> {
     const env = parse(sealed);
     const raw = await rawFromProof(env, proof, store);
     try {
-        const key = await passkeyKey(passkey.prf, env.id);
-        const wrap: Wrap = {
-            type: 'passkey', cred: passkey.cred, salt: toB64(passkey.salt),
-            ...(await gcmEncrypt(key, raw, aad(env.id, 'passkey'))), at: Date.now(), label,
-        };
-        return serialize({ ...env, wraps: [...env.wraps.filter((w) => !(w.type === 'passkey' && w.cred === passkey.cred)), wrap] });
+        const wrap = await passkeyWrap(env.id, raw, passkey, label);
+        const others = env.wraps.filter((w) => !(w.type === 'passkey' && w.cred === passkey.cred) && !(dropPin && methodOf(w) === 'pin'));
+        return serialize({ ...env, wraps: [...others, wrap] });
     } finally {
         raw.fill(0);
     }
 }
 
-/** `sealed` without the passkey `cred` (no secret needed: it only takes a way in away). */
+/** `sealed` without the passkey `cred` (no secret needed: it only takes a way in away). Throws
+ *  LastWayInError when it is the only way in left in this browser (no PIN, no other passkey). */
 export function withoutPasskey(sealed: string, cred: string): string {
-    const env = parse(sealed);
-    return serialize({ ...env, wraps: env.wraps.filter((w) => !(w.type === 'passkey' && w.cred === cred)) });
+    return serialize(keepingAWayIn(parse(sealed), (w) => !(w.type === 'passkey' && w.cred === cred)));
 }
 
 /** Open `sealed` with the keys of the open wallet (it was saved in another tab). Throws
@@ -535,21 +582,41 @@ export async function sealV3(data: unknown, keys: VaultKeys, stored: string): Pr
     return serialize({ ...env, data: await encryptData(data, keys) });
 }
 
+/** The ways a new wallet of this format opens with: a PIN, a passkey or both, and a pass-phrase or not. */
+export interface NewWalletWays {
+    /** the key the PIN was just checked (or chosen) with */
+    pinKey?: PinKey;
+    /** a passkey just made, and the name it gets in the list */
+    passkey?: { made: NewPasskey; label: string };
+    phrase?: { text: string; kind?: PassPhraseKind };
+}
+
+/** A new wallet of this format: a new data key, wrapped by each of `ways`. Throws LastWayInError
+ *  without a PIN or a passkey (a pass-phrase alone isn't a way in for every day). */
+export async function createV3With(data: unknown, ways: NewWalletWays, store: DeviceKeyStore = deviceKeyStore()):
+    Promise<{ sealed: string; keys: VaultKeys }> {
+    if (!ways.pinKey && !ways.passkey) throw new LastWayInError();
+    const id = toB64(crypto.getRandomValues(new Uint8Array(16)));
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    try {
+        const keys = await keysFor(id, raw);
+        const wraps: Wrap[] = [];
+        if (ways.phrase) wraps.push(await passPhraseWrap(id, raw, ways.phrase.text, Date.now(), ways.phrase.kind));
+        if (ways.pinKey) wraps.push(await pinWrap(id, raw, ways.pinKey, store, { device: !!ways.phrase }));
+        if (ways.passkey) wraps.push(await passkeyWrap(id, raw, ways.passkey.made, ways.passkey.label));
+        return { sealed: serialize({ v: 3, id, data: await encryptData(data, keys), wraps }), keys };
+    } finally {
+        raw.fill(0);
+    }
+}
+
 /**
  * A wallet with a pass-phrase, made from data that so far had only a PIN: a new data key, wrapped by
  * the pass-phrase and by the PIN (`pinKey`, the key the PIN was just checked with).
  */
 export async function createV3(data: unknown, phrase: string, pinKey: PinKey, store: DeviceKeyStore = deviceKeyStore(),
                                kind?: PassPhraseKind): Promise<{ sealed: string; keys: VaultKeys }> {
-    const id = toB64(crypto.getRandomValues(new Uint8Array(16)));
-    const raw = crypto.getRandomValues(new Uint8Array(32));
-    try {
-        const keys = await keysFor(id, raw);
-        const wraps = [await passPhraseWrap(id, raw, phrase, Date.now(), kind), await pinWrap(id, raw, pinKey, store)];
-        return { sealed: serialize({ v: 3, id, data: await encryptData(data, keys), wraps }), keys };
-    } finally {
-        raw.fill(0);
-    }
+    return createV3With(data, { pinKey, phrase: { text: phrase, kind } }, store);
 }
 
 /** Lock `sealed` with a new PIN (`pin`, or a key already derived from it), opened with `proof`.
@@ -566,28 +633,56 @@ export async function withNewPin(sealed: string, proof: UnlockProof, pin: string
         // longer works here), it goes on without one then. A passkey opens a wallet whose device key is
         // gone too: the store then answers that it has none, and a new key is made.
         const keepDeviceKey = proof.method !== 'passphrase' && env.wraps.some((w) => w.type === 'pin-device');
-        return { sealed: serialize(withWrap(env, 'pin', await pinWrap(env.id, raw, pinKey, store, keepDeviceKey))), keys };
+        const wrap = await pinWrap(env.id, raw, pinKey, store, { device: hasPassPhraseWrap(env), hadDeviceKey: keepDeviceKey });
+        return { sealed: serialize(withWrap(env, 'pin', wrap)), keys };
     } finally {
         raw.fill(0);
     }
 }
 
-/** Replace the pass-phrase of `sealed`, opened with `proof`. Backups made before keep the old one. */
+/** Replace the pass-phrase of `sealed`, opened with `proof`. Backups made before keep the old one. A
+ *  first pass-phrase confirmed with the PIN binds the PIN to this browser's device key at once (with
+ *  another way in, that waits for the next unlock with the PIN, see openV3). */
 export async function withNewPassPhrase(sealed: string, proof: UnlockProof, phrase: string, store: DeviceKeyStore = deviceKeyStore(),
                                         kind?: PassPhraseKind): Promise<string> {
     const env = parse(sealed);
     const raw = await rawFromProof(env, proof, store);
     try {
-        return serialize(withWrap(env, 'passphrase', await passPhraseWrap(env.id, raw, phrase, Date.now(), kind)));
+        let next = withWrap(env, 'passphrase', await passPhraseWrap(env.id, raw, phrase, Date.now(), kind));
+        const { key, kdf, ref } = proof.secretKey;
+        if (proof.method === 'pin' && kdf && env.wraps.some((w) => w.type === 'pin' && w.salt === ref)) {
+            try {
+                const bound = await pinWrap(env.id, raw, { key, kdf, salt: ref }, store, { device: true });
+                if (bound.type === 'pin-device') next = withWrap(next, 'pin', bound);
+            } catch {
+                // the key store can't be used right now: the next unlock with the PIN tries again
+            }
+        }
+        return serialize(next);
     } finally {
         raw.fill(0);
     }
 }
 
-/** What goes into a backup token: the wraps that work anywhere (not the ones tied to this browser). */
+/** What goes into a backup token: the wraps that work anywhere (not the ones tied to this browser).
+ *  A wallet without a pass-phrase puts in its PIN (the wrap without the device layer, see pinWrap). */
 export function portableV3(sealed: string): string {
     const env = parse(sealed);
-    return serialize({ ...env, wraps: env.wraps.filter((w) => HANDLERS[w.type]?.portable === true) });
+    const keep = hasPassPhraseWrap(env) ? (w: Wrap) => HANDLERS[w.type]?.portable === true : (w: Wrap) => w.type === 'pin';
+    return serialize({ ...env, wraps: env.wraps.filter(keep) });
+}
+
+/** What a backup token of `sealed` opens with: its pass-phrase, its PIN (a wallet without a
+ *  pass-phrase), or nothing yet (a passkey only): null. */
+export function backupLockOf(sealed: string): 'passphrase' | 'pin' | null {
+    let env: Envelope;
+    try {
+        env = parse(sealed);
+    } catch {
+        return null;
+    }
+    if (hasPassPhraseWrap(env)) return 'passphrase';
+    return env.wraps.some((w) => w.type === 'pin') ? 'pin' : null;
 }
 
 /** A passkey kept in a wallet: which one, the name it was given, when it was added (ms). */
@@ -599,6 +694,8 @@ export interface PasskeyInfo {
 
 export interface V3Info {
     id: string;
+    /** it has a pass-phrase (which also makes backups possible) */
+    hasPassPhrase: boolean;
     /** when the pass-phrase in it was set (ms), null without one */
     phraseSetAt: number | null;
     /** how that pass-phrase was made, when known */
@@ -622,6 +719,7 @@ export function v3Info(sealed: string): V3Info | null {
     const pin = env.wraps.find((w) => w.type === 'pin-device') ? 'pin-device' : env.wraps.find((w) => w.type === 'pin') ? 'pin' : null;
     return {
         id: env.id,
+        hasPassPhrase: env.wraps.some((w) => w.type === 'passphrase'),
         phraseSetAt: phrases.length ? phrases[0].at as number : null,
         phraseKind: phrases.length ? kindOf(phrases[0]) : null,
         pin,

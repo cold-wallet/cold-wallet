@@ -4,6 +4,9 @@ import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PasskeyNotSavedError } from '../../services/UserDataService';
 
+/** What a new passkey is, for the screens that make one. */
+export const NEW_PASSKEY_TEXT = 'Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager). It works only on this site.';
+
 export const PASSKEY_WAITING = 'Waiting for your passkey…';
 export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";
 
@@ -17,7 +20,8 @@ export function passkeyErrorText(e: unknown, fallback = 'use the PIN', making = 
     }
     if (e instanceof PasskeyExistsError) return 'This device or password manager already has a passkey for this wallet.';
     if (e instanceof PasskeyPrfUnsupportedError) {
-        return "This passkey can't unlock the wallet: this browser or password manager doesn't support it yet. Nothing was changed.";
+        const then = making ? ` ${fallback.charAt(0).toUpperCase()}${fallback.slice(1)}.` : '';
+        return `This passkey can't unlock the wallet: this browser or password manager doesn't support it yet. Nothing was changed.${then}`;
     }
     if (e instanceof NewerFormatError) return NEWER_VERSION_PIN_ERROR;
     if (e instanceof PasskeyNotSavedError) {

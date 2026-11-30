@@ -6,6 +6,7 @@ import { dataImporter } from './index';
 import { sealUserDataHolder } from '../../../services/UserDataService';
 import { newPinKey } from '../../../services/PinVault';
 import { createV3 } from '../../../services/KeyVault';
+import { BACKUP_ERROR_TEXT } from '../../../services/userDataValidation';
 import UserDataHolder from '../../../domain/UserDataHolder';
 import UserData, { UserSettings } from '../../../domain/UserData';
 import AssetDTO, { AssetType } from '../../../domain/AssetDTO';
@@ -189,5 +190,98 @@ describe('backup import with a pass-phrase', () => {
     fireEvent.click(screen.getByText('Check backup'));
     await screen.findByText('PIN for this device');
   });
+
+  it('offers a passkey for this device first where passkeys can be made, and restores from the click', async () => {
+    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn(async () => undefined) } as unknown as Props;
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await phraseToken() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(phraseDialog()).not.toBeNull());
+    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'tundra pebble outrun gravity sulfur lantern' } });
+    fireEvent.click(screen.getByText('Check backup'));
+    await screen.findByRole('dialog', { name: 'Unlock on this device' });
+    expect(props.importWalletWithPasskey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(props.importWalletWithPasskey).toHaveBeenCalledTimes(1));
+    const [wallet, pending] = (props.importWalletWithPasskey as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(wallet.data.id).toBe('u1');
+    expect(pending).toBeUndefined();
+    expect(props.importWallet).not.toHaveBeenCalled();
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+
 });
 
+describe('backup import of a wallet without a pass-phrase (its PIN)', () => {
+  async function pinV3Token(pin = '2580') {
+    const { createV3With } = await import('../../../services/KeyVault');
+    const data = new UserData('u1', new UserSettings(), []);
+    const { sealed } = await createV3With(data, { pinKey: await newPinKey(pin), passkey: { made: { cred: 'c1', prf: crypto.getRandomValues(new Uint8Array(32)), salt: new Uint8Array(32) }, label: 'Mac' } });
+    return dataImporter.generateExportData(new UserDataHolder(true, sealed, false));
+  }
+
+  it('asks for its PIN, then offers a passkey for this device too', async () => {
+    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn(async () => undefined) } as unknown as Props;
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await pinV3Token() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(pinDialog()).not.toBeNull());
+    typePin('1111'); confirmPin();
+    await waitFor(() => expect(status()).toMatch(/Wrong PIN/));
+    typePin('2580'); confirmPin();
+    await screen.findByRole('dialog', { name: 'Unlock on this device' });
+    expect(props.importWallet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(props.importWalletWithPasskey).toHaveBeenCalledTimes(1));
+    const [wallet] = (props.importWalletWithPasskey as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(wallet.pinProof).toBeTruthy();
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+
+  it('"Keep using the PIN only" restores it as it is', async () => {
+    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn() } as unknown as Props;
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await pinV3Token() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(pinDialog()).not.toBeNull());
+    typePin('2580'); confirmPin();
+    fireEvent.click(await screen.findByText('Keep using the PIN only'));
+    await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(1));
+    expect(props.importWalletWithPasskey).not.toHaveBeenCalled();
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+
+  it('"Keep using the PIN only" that this browser couldn\'t save says so and can be tried again', async () => {
+    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn() } as unknown as Props;
+    (props.importWallet as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('storage full'));
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await pinV3Token() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(pinDialog()).not.toBeNull());
+    typePin('2580'); confirmPin();
+    fireEvent.click(await screen.findByText('Keep using the PIN only'));
+    await screen.findByText(BACKUP_ERROR_TEXT.browser);
+    expect(onImported).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Unlock on this device' })).not.toBeNull();
+    fireEvent.click(screen.getByText('Keep using the PIN only'));
+    await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+
+  it('where passkeys can\'t be made, restores it with the PIN at once', async () => {
+    const props = makeProps();
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await pinV3Token() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(pinDialog()).not.toBeNull());
+    typePin('2580'); confirmPin();
+    await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog', { name: 'Unlock on this device' })).toBeNull();
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+});

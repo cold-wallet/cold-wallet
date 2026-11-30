@@ -9,7 +9,8 @@ vi.mock('@zxcvbn-ts/core', () => { throw new Error('offline'); });
 
 it("says the strength check couldn't load, never that the pass-phrase is weak", async () => {
   const props = {
-    passPhraseInfo: null,
+    vaultInfo: null,
+    userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false },
     verifyPin: vi.fn(async () => ({ pinKey: null, proof: null })),
     setPassPhrase: vi.fn(),
     setPassPhraseSettingsRequested: vi.fn(),
