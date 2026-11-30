@@ -1051,7 +1051,10 @@ body:has(.scrim) { overflow: hidden; }
 .pin-dialog__warn svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--danger); }
 .pin-dialog__warn--soft { border-color: var(--line-2); background: var(--card); }
 .pin-dialog__warn--soft svg { color: var(--accent); }
-.pin-reset { display: block; margin: 6px auto 0; background: none; border: 0; cursor: pointer; font-family: var(--ui); font-size: 12.5px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+.pin-reset { display: block; margin: 2px auto 0; background: none; border: 0; cursor: pointer; font-family: var(--ui); font-size: 12.5px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+/* the text links under PIN and passkey screens: the same look, a target big enough to tap (24px+) */
+.pin-reset { min-height: 28px; padding: 5px 10px; border-radius: 8px; line-height: 18px; }
+.pin-reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .pin-reset:hover { color: var(--ink); }
 .pin-reset-confirm { text-align: center; }
 .pin-changed { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--accent-dim); background: color-mix(in oklab, var(--accent) 8%, transparent); font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
@@ -1223,7 +1226,7 @@ body:has(.scrim) { overflow: hidden; }
 }
 .phrase-words li::before { content: counter(word); font: 500 11px var(--ui); color: var(--ink-3); min-width: 1ch; }
 .phrase-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.phrase-row .pin-reset { margin: 0; }
+.phrase-row .pin-reset { margin: 0 -10px; } /* the text lines up with the row; the padding is only to tap */
 .phrase-dialog .dialog__actions { margin-top: 16px; }
 .phrase-checks { display: grid; gap: 8px; margin: 8px 0 4px; }
 .phrase-check { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-3); }
