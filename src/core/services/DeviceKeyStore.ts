@@ -116,7 +116,7 @@ export const indexedDbDeviceKeyStore: DeviceKeyStore = {
     },
 };
 
-/** Keeps keys in memory (tests; the real ones are made and used the same way). */
+/** Keeps keys in memory: the demo, and tests (the real ones are made and used the same way). */
 export function memoryDeviceKeyStore(): DeviceKeyStore & { keys: Map<string, CryptoKey>; failCreate?: boolean; unavailable?: boolean } {
     const keys = new Map<string, CryptoKey>();
     const store = {

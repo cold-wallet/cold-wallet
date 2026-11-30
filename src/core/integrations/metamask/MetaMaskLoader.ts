@@ -178,6 +178,9 @@ export default function MetaMaskLoader(
     storageFactory: StorageFactory,
     userData: UserData,
     tracker: RefreshTracker,
+    /** false in the demo: the MetaMask extension is never asked anything (not even which account is
+     *  connected), and no site permission is given to it */
+    providerAllowed = true,
 ) {
 
     const [metaMaskSettingsEnabled, setMetaMaskSettingsEnabled] = useState(
@@ -210,6 +213,7 @@ export default function MetaMaskLoader(
         }
 
         const getProvider = async () => {
+            if (!providerAllowed) return
             const provider = await detectEthereumProvider({silent: true})
             setHasProvider(Boolean(provider))
 
@@ -244,6 +248,7 @@ export default function MetaMaskLoader(
     }
 
     const handleConnect = async () => {
+        if (!providerAllowed) return
         setIsConnecting(true)
         await window.ethereum
             .request({

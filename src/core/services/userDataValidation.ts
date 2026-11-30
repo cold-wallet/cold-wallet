@@ -31,7 +31,7 @@ const userDataSchema = z.object({
   lastOnline: z.number().optional(),
 }).passthrough();
 
-export type BackupError = 'not-a-backup' | 'damaged' | 'demo' | 'newer-version' | 'pin-required' | 'wrong-pin'
+export type BackupError = 'not-a-backup' | 'damaged' | 'demo' | 'real-in-demo' | 'newer-version' | 'pin-required' | 'wrong-pin'
   | 'phrase-required' | 'wrong-phrase' | 'browser';
 export type BackupResult = { ok: true; wallet: ImportedWallet }
   /** for a backup with a pass-phrase: when the pass-phrase it needs was set, and how it was made */
@@ -41,6 +41,7 @@ export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
   'not-a-backup': "This isn't a Cold Wallet backup token. Copy it again from Export.",
   damaged: 'This backup is damaged or incomplete, so nothing was changed.',
   demo: 'This backup was made in demo mode and has no real portfolio to restore.',
+  'real-in-demo': 'This is a backup of a real wallet. The demo restores only backups made in the demo: leave the demo to restore this one.',
   'newer-version': 'This backup was made by a newer version of Cold Wallet. Reload the page to update, then try again.',
   'pin-required': 'This backup is protected with a PIN. Enter it so the backup can be checked before restoring.',
   'wrong-pin': 'Wrong PIN, or the backup is damaged. Nothing was changed.',
@@ -49,13 +50,19 @@ export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
   browser: "This browser couldn't check the backup (it may be short on memory). Nothing was changed. Try again, or use another browser.",
 };
 
+/** A demo's data says so (see UserData.demo). */
+const isDemoData = (payload: unknown) => !!payload && typeof payload === 'object' && (payload as { demo?: unknown }).demo === true;
+
 /**
  * Decode and fully check a backup token before it may replace anything: the holder's shape, then
  * the payload is decrypted (with the default key, or with `pin` for a PIN-protected backup) and the
  * decrypted JSON is validated. A cut or mangled token fails to decrypt / parse here, so it can never
  * overwrite the stored portfolio. A PIN-protected backup without `pin` returns 'pin-required'.
+ *
+ * A backup made in the demo is restored only in the demo (`demo`), and the demo restores nothing
+ * else: a real wallet never takes a demo's data, and a real wallet's data never goes into the demo.
  */
-export async function parseBackupToken(token: string, pin?: string, phrase?: string): Promise<BackupResult> {
+export async function parseBackupToken(token: string, pin?: string, phrase?: string, demo = false): Promise<BackupResult> {
   let parsed: unknown;
   try {
     const text = Buffer.from(token.replace(/\s+/g, ''), 'base64').toString('ascii');
@@ -65,9 +72,10 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
   }
   const holder = holderSchema.safeParse(parsed);
   if (!holder.success) return { ok: false, error: 'not-a-backup' };
-  if (holder.data.demo) return { ok: false, error: 'demo' };
+  if (holder.data.demo && !demo) return { ok: false, error: 'demo' };
+  if (!holder.data.demo && demo) return { ok: false, error: 'real-in-demo' };
   if (isNewerFormat(holder.data.encryptedData)) return { ok: false, error: 'newer-version' };
-  if (isV3(holder.data.encryptedData)) return parsePassPhraseBackup(holder.data.encryptedData, phrase);
+  if (isV3(holder.data.encryptedData)) return parsePassPhraseBackup(holder.data.encryptedData, phrase, demo);
 
   const pinProtected = holder.data.pinCodeEncrypted;
   if (pinProtected && !pin) return { ok: false, error: 'pin-required' };
@@ -88,11 +96,12 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
     return { ok: false, error: !pinProtected || e instanceof WrongPinError ? failed : 'browser' };
   }
   if (!userDataSchema.safeParse(payload).success) return { ok: false, error: failed };
+  if (isDemoData(payload) && !demo) return { ok: false, error: 'demo' };
   return { ok: true, wallet: { holder: stored, data: payload as UserData, pinKey } };
 }
 
 /** A backup with a pass-phrase: opened with `phrase`; without it, 'phrase-required'. */
-async function parsePassPhraseBackup(encrypted: string, phrase?: string): Promise<BackupResult> {
+async function parsePassPhraseBackup(encrypted: string, phrase: string | undefined, demo: boolean): Promise<BackupResult> {
   const info = v3Info(encrypted);
   if (!info || info.phraseSetAt === null) return { ok: false, error: 'damaged' };
   const { phraseSetAt, phraseKind } = info;
@@ -106,6 +115,7 @@ async function parsePassPhraseBackup(encrypted: string, phrase?: string): Promis
     return { ok: false, error: 'browser', phraseSetAt, phraseKind };
   }
   if (!userDataSchema.safeParse(payload).success) return { ok: false, error: 'damaged' };
+  if (isDemoData(payload) && !demo) return { ok: false, error: 'demo' };
   const stored = new UserDataHolder(true, portableV3(encrypted), false);
   return { ok: true, wallet: { holder: stored, data: payload as UserData, pinKey: null, phraseProof: proof } };
 }

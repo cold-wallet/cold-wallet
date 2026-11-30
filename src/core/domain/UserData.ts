@@ -55,4 +55,8 @@ export default class UserData {
     /** The key this device's copy of the wallet's exchange balances and addresses is encrypted with
      *  (random, base64; see walletCache). Added the first time the wallet opens without one. */
     cacheKey?: string;
+
+    /** Set on a demo wallet's data: a backup made in the demo says so inside what is encrypted too,
+     *  so it can't pass for a real wallet's (see parseBackupToken). */
+    demo?: true;
 }

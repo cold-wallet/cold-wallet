@@ -11,6 +11,7 @@ export function buildDemoUserDataHolder() {
         createDemoUserSettings(),
         createDemoAssets(),
     );
+    userData.demo = true;
     return initUserDataHolder(userData, true);
 }
 

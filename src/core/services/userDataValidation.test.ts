@@ -92,6 +92,26 @@ describe('parseBackupToken', () => {
     expect(await parseBackupToken(dataImporter.generateExportData(demo))).toEqual({ ok: false, error: 'demo' });
   });
 
+  it('restores a demo backup only in the demo, and nothing else there', async () => {
+    const demoData = new UserData('d1', new UserSettings(), [asset('100')]);
+    demoData.demo = true;
+    const demoToken = dataImporter.generateExportData(initUserDataHolder(demoData, true));
+    expect((await parseBackupToken(demoToken, undefined, undefined, true)).ok).toBe(true);
+    expect(await parseBackupToken(demoToken)).toEqual({ ok: false, error: 'demo' });
+    const realToken = dataImporter.generateExportData(initUserDataHolder(new UserData('u1', new UserSettings(), [asset('100')])));
+    expect(await parseBackupToken(realToken, undefined, undefined, true)).toEqual({ ok: false, error: 'real-in-demo' });
+  });
+
+  it('knows a demo backup by what is encrypted too, with or without a PIN', async () => {
+    const demoData = new UserData('d1', new UserSettings(), [asset('100')]);
+    demoData.demo = true;
+    // the outer mark taken away
+    const plain = dataImporter.generateExportData(initUserDataHolder(demoData, false));
+    expect(await parseBackupToken(plain)).toEqual({ ok: false, error: 'demo' });
+    const withPin = dataImporter.generateExportData(await sealUserDataHolder(demoData, await newPinKey('2580')));
+    expect(await parseBackupToken(withPin, '2580')).toEqual({ ok: false, error: 'demo' });
+  });
+
   it('rejects an unprotected backup whose holdings are broken', async () => {
     const bad = { id: 'u1', settings: {}, assets: [{ id: 'a', currency: 'EUR', amount: '-5', name: 'x', decimalScale: 2, type: 1 }] };
     const holder = { pinCodeEncrypted: false, encryptedData: cypherService.encrypt(bad, '0123456789') };

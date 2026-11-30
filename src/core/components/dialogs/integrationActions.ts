@@ -42,6 +42,7 @@ export function persistEnabled(props: Props, key: string, v: boolean): void {
     case 'binance': nd.settings.binanceIntegrationEnabled = v; break;
     case 'okx': nd.settings.okxIntegrationEnabled = v; break;
     case 'monobank': nd.settings.monobankIntegrationEnabled = v; break;
+    case 'metamask': nd.settings.metaMask = { ...nd.settings.metaMask, enabled: v }; break;
     default: {
       const integrations = { ...(nd.settings.integrations || {}) };
       if (integrations[key]) integrations[key] = { ...integrations[key], enabled: v };

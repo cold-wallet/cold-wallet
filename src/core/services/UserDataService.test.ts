@@ -545,3 +545,57 @@ describe('UserDataService with a pass-phrase', () => {
   });
 });
 
+
+describe('UserDataService in the demo', () => {
+  // the demo page: its own device keys, in memory; this browser's (deviceKeyStore()) stay untouched
+  function runDemo() {
+    const demoKeys = memoryDeviceKeyStore();
+    const data = wallet('demo-1');
+    data.demo = true;
+    const storage = memoryStorage(initUserDataHolder(data, true));
+    const hook = renderHook(() => UserDataService({ storageFactory: storage.factory, demo: true, deviceKeys: demoKeys }));
+    return { ...storage, demoKeys, svc: () => hook.result.current };
+  }
+  const browserKeys = () => (deviceKeyStore() as ReturnType<typeof memoryDeviceKeyStore>).keys;
+
+  it('a PIN set in the demo keeps it a demo, and locks and unlocks it', async () => {
+    const { svc, stored } = runDemo();
+    await act(async () => { await svc().setUserDataPin('2580'); });
+    expect(stored().pinCodeEncrypted).toBe(true);
+    expect(stored().demo).toBe(true);
+    expect(svc().isDemoMode).toBe(true);
+    act(() => svc().lock());
+    expect(svc().shouldEnterPinCode).toBe(true);
+    await act(async () => { expect(await svc().unlock('2580')).toBe(true); });
+    expect(svc().userData.id).toBe('demo-1');
+  });
+
+  it('a pass-phrase set in the demo keeps its key in the demo, and leaves this browser\'s keys alone', async () => {
+    await deviceKeyStore().create('real-wallet');
+    const { svc, stored, demoKeys } = runDemo();
+    await act(async () => { await svc().setUserDataPin('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await act(async () => { await svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    expect(isV3(stored().encryptedData)).toBe(true);
+    expect(stored().demo).toBe(true);
+    await settle();
+    expect(demoKeys.keys.size).toBe(1);
+    expect([...browserKeys().keys()]).toEqual(['real-wallet']);
+  });
+
+  it('a backup restored in the demo stays a demo, and leaves this browser\'s keys alone', async () => {
+    await deviceKeyStore().create('real-wallet');
+    const { svc, stored } = runDemo();
+    const other = wallet('demo-2');
+    other.demo = true;
+    const parsed = await parseBackupToken(dataImporter.generateExportData(initUserDataHolder(other, true)), undefined, undefined, true);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    await act(async () => { await svc().importWallet(parsed.wallet); });
+    await settle();
+    expect(stored().demo).toBe(true);
+    expect(svc().userData.id).toBe('demo-2');
+    expect([...browserKeys().keys()]).toEqual(['real-wallet']);
+  });
+});

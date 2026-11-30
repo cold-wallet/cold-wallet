@@ -12,7 +12,7 @@ import {
     createV3, DeviceKeyMissingError, isV3, openV3, openV3WithKeys, pinStatusHere, sealV3, v3Info, v3UnlockState, withNewPassPhrase, withNewPin,
     WrongPassPhraseError, type PassPhraseKind, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
 } from "./KeyVault";
-import {deviceKeyStore} from "./DeviceKeyStore";
+import {deviceKeyStore, type DeviceKeyStore} from "./DeviceKeyStore";
 
 /** where the wallet is stored */
 const HOLDER_KEY = "userDataHolder";
@@ -165,7 +165,16 @@ async function openForSession(encrypted: string, session: Session): Promise<User
  *  an older copy of the app in another tab saved it, or this browser's key for it disappeared. */
 export type LockReason = 'idle' | 'manual' | 'elsewhere' | 'outdated' | 'device';
 
-export default function UserDataService({storageFactory}: { storageFactory: UserDataStorageFactory }) {
+export default function UserDataService({storageFactory, demo = false, deviceKeys}: {
+    storageFactory: UserDataStorageFactory,
+    /** the demo page: every wallet written here is a demo one (a PIN or a pass-phrase set in the demo,
+     *  a demo backup restored there), so it is never taken for a real one */
+    demo?: boolean,
+    /** where this browser's device keys are kept; the demo keeps its own in memory */
+    deviceKeys?: DeviceKeyStore,
+}) {
+    // read when used: tests swap the default store
+    const keyStore = useCallback(() => deviceKeys ?? deviceKeyStore(), [deviceKeys]);
 
     const [userDataHolder, setStoredHolder]
         = storageFactory.createStorage(
@@ -173,10 +182,11 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     );
     // The holder this tab last wrote or adopted. A different one in storage was written by another tab.
     const ownHolder = useRef(userDataHolder);
-    const writeHolder = useCallback((holder: UserDataHolder) => {
+    const writeHolder = useCallback((written: UserDataHolder) => {
+        const holder = demo && !written.demo ? new UserDataHolder(written.pinCodeEncrypted, written.encryptedData, true) : written;
         ownHolder.current = holder;
         setStoredHolder(holder);
-    }, [setStoredHolder]);
+    }, [setStoredHolder, demo]);
 
     // While a PIN-locked wallet is unlocked: its key and decrypted data, in memory only. The ref is
     // the latest value, also for callbacks created in an earlier render (e.g. a save that completes
@@ -254,7 +264,8 @@ export default function UserDataService({storageFactory}: { storageFactory: User
 
     const loggedIn = !!userData.id && userData.id !== unauthorizedId;
     const isDemoMode = userDataHolder.demo;
-    const shouldEnterPinCode = !isDemoMode && userDataHolder.pinCodeEncrypted && !session;
+    // (a demo with a PIN set in it locks too: it shows how the PIN works)
+    const shouldEnterPinCode = userDataHolder.pinCodeEncrypted && !session;
 
     // How the locked wallet can be opened here. First from what is stored (at once, so the lock screen
     // never shows a previous lock's answer), then, for a wallet with a pass-phrase, after looking for
@@ -275,12 +286,12 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         const holder = userDataHolder;
         if (!isV3(holder.encryptedData)) return;
         let live = true;
-        v3UnlockState(holder.encryptedData).then(
+        v3UnlockState(holder.encryptedData, keyStore()).then(
             (options) => { if (live) setCheckedUnlockOptions({holder, options}); },
             () => undefined, // can't be told: what is stored stands; the PIN's check then says what went wrong
         );
         return () => { live = false; };
-    }, [shouldEnterPinCode, userDataHolder]);
+    }, [shouldEnterPinCode, userDataHolder, keyStore]);
     const unlockOptions = shouldEnterPinCode && checkedUnlockOptions?.holder === userDataHolder
         ? checkedUnlockOptions.options : storedUnlockOptions;
 
@@ -313,9 +324,9 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         seenStored.current = false;
         setNotStored(false);
         writeHolder(initUserDataHolder(new UserData(), true)); // the start screen; such a holder is never stored
-        void deviceKeyStore().keepOnly(null);
+        void keyStore().keepOnly(null);
         setForgottenCount((n) => n + 1);
-    }, [closeSession, writeHolder]);
+    }, [closeSession, writeHolder, keyStore]);
     /** The stored wallet was cleared while this was under way: it is forgotten (true), not written back. */
     const goneMeanwhile = () => {
         if (storedStillThere()) return false;
@@ -331,7 +342,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         if (!current) return;
         const stored = holder.encryptedData;
         if (!current.vault || !isV3(stored)) return;
-        const status = await pinStatusHere(stored);
+        const status = await pinStatusHere(stored, keyStore());
         if (status === 'missing' && sessionRef.current?.vault === current.vault) closeSession('device');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [forgetCleared, closeSession]);
@@ -403,7 +414,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
     const unlockV3 = async (holder: UserDataHolder, pin: string): Promise<boolean> => {
         let opened;
         try {
-            opened = await openV3<UserData>(holder.encryptedData, 'pin', pin);
+            opened = await openV3<UserData>(holder.encryptedData, 'pin', pin, keyStore());
         } catch (e) {
             if (e instanceof WrongPinError) return false;
             throw e;
@@ -423,7 +434,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         const holder = ownHolder.current;
         try {
             if (isV3(holder.encryptedData)) {
-                const {proof} = await openV3(holder.encryptedData, 'pin', pin);
+                const {proof} = await openV3(holder.encryptedData, 'pin', pin, keyStore());
                 return {pinKey: null, proof};
             }
             const {pinKey} = await openUserDataHolder(holder, pin);
@@ -443,7 +454,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         const holder = ownHolder.current;
         if (!isV3(holder.encryptedData)) return null;
         try {
-            const {proof} = await openV3(holder.encryptedData, 'passphrase', phrase);
+            const {proof} = await openV3(holder.encryptedData, 'passphrase', phrase, keyStore());
             return {proof};
         } catch (e) {
             if (e instanceof WrongPassPhraseError) return null;
@@ -460,7 +471,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (!isV3(holder.encryptedData)) return false;
             let made;
             try {
-                made = await withNewPin(holder.encryptedData, check.proof, pinKey);
+                made = await withNewPin(holder.encryptedData, check.proof, pinKey, keyStore());
             } catch (e) {
                 if (e instanceof WrongPassPhraseError) return false;
                 throw e;
@@ -471,7 +482,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             if (goneMeanwhile()) return false;
             writeHolder(new UserDataHolder(true, made.sealed, false));
             openSession({pinKey: null, vault: made.keys, data});
-            void deviceKeyStore().keepOnly(made.keys.id);
+            void keyStore().keepOnly(made.keys.id);
             return true;
         }
     };
@@ -512,7 +523,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             const saved = await enqueue(async (stillCurrent) => {
                 if (epoch.current !== since || !sessionRef.current?.vault) return false;
                 if (!storedStillThere()) { forgetCleared(); return false; }
-                const {sealed} = await withNewPin(ownHolder.current.encryptedData, proof, pinKey);
+                const {sealed} = await withNewPin(ownHolder.current.encryptedData, proof, pinKey, keyStore());
                 if (!stillCurrent() || epoch.current !== since) return false;
                 writeHolder(new UserDataHolder(true, sealed, false));
                 return true;
@@ -550,7 +561,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             const saved = await enqueue(async (stillCurrent) => {
                 if (epoch.current !== since || !sessionRef.current?.vault) return false;
                 if (!storedStillThere()) { forgetCleared(); return false; }
-                const sealed = await withNewPassPhrase(ownHolder.current.encryptedData, proof, phrase, deviceKeyStore(), kind);
+                const sealed = await withNewPassPhrase(ownHolder.current.encryptedData, proof, phrase, keyStore(), kind);
                 if (!stillCurrent() || epoch.current !== since) return false;
                 writeHolder(new UserDataHolder(true, sealed, false));
                 return true;
@@ -566,11 +577,11 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             const current = sessionRef.current;
             if (epoch.current !== since || !current || current.vault) return false;
             if (!storedStillThere()) { forgetCleared(); return false; }
-            const {sealed, keys} = await createV3(withoutStoredPin(current.data), phrase, pinKey, deviceKeyStore(), kind);
+            const {sealed, keys} = await createV3(withoutStoredPin(current.data), phrase, pinKey, keyStore(), kind);
             if (!stillCurrent() || epoch.current !== since) return false;
             writeHolder(new UserDataHolder(true, sealed, false));
             openSession({pinKey: null, vault: keys, data: sessionRef.current?.data ?? current.data});
-            void deviceKeyStore().keepOnly(keys.id);
+            void keyStore().keepOnly(keys.id);
             return true;
         });
         if (!saved) throw new Error('the pass-phrase was not saved');
@@ -584,7 +595,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         replacingWallet();
         writeHolder(holder);
         openSession({pinKey, data});
-        void deviceKeyStore().keepOnly(null);
+        void keyStore().keepOnly(null);
     };
 
     /** Replace whatever is stored with a validated backup. A backup in an older PIN format, or
@@ -597,18 +608,18 @@ export default function UserDataService({storageFactory}: { storageFactory: User
             replacingWallet();
             writeHolder(new UserDataHolder(false, imported.holder.encryptedData, false));
             closeSession(null);
-            void deviceKeyStore().keepOnly(null);
+            void keyStore().keepOnly(null);
             return;
         }
         if (imported.phraseProof) {
             // opened with its pass-phrase: locked with the PIN chosen for this device
             if (!pin) throw new Error('PIN required');
-            const made = await withNewPin(imported.holder.encryptedData, imported.phraseProof, await newPinKey(pin));
+            const made = await withNewPin(imported.holder.encryptedData, imported.phraseProof, await newPinKey(pin), keyStore());
             generation.current++;
             replacingWallet();
             writeHolder(new UserDataHolder(true, made.sealed, false));
             if (epoch.current === since) openSession({pinKey: null, vault: made.keys, data});
-            void deviceKeyStore().keepOnly(made.keys.id);
+            void keyStore().keepOnly(made.keys.id);
             return;
         }
         let {pinKey, holder} = imported;
@@ -628,7 +639,7 @@ export default function UserDataService({storageFactory}: { storageFactory: User
         generation.current++;
         replacingWallet();
         writeHolder(holder);
-        void deviceKeyStore().keepOnly(null);
+        void keyStore().keepOnly(null);
         // locked while this ran: the restored wallet stays locked too
         if (epoch.current === since) openSession(pinKey ? {pinKey, data} : {pinKey: null, legacyPin: pin, data});
     };

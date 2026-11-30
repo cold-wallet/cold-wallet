@@ -1,27 +1,41 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import './App.css';
 import ColdWallet from "./core/components/ColdWallet";
 import storageFactory from './impl/Storage';
 import userDataStorageFactory from './impl/UserDataStorage';
 import inMemoryStorageFactory from './web/storage/InMemoryStorageFactory';
 import inMemoryUserDataStorageFactory from './web/storage/InMemoryUserDataStorageFactory';
+import { memoryDeviceKeyStore } from './core/services/DeviceKeyStore';
 
 // Remove a value left in sessionStorage by older versions.
 try { window.sessionStorage?.removeItem('pinCode'); } catch { /* storage unavailable */ }
 
+// The demo's device keys (a pass-phrase set in the demo): in memory, gone with the page.
+const demoDeviceKeys = memoryDeviceKeyStore();
+
 function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
 
-    // In a demo session, user-scoped stores are ephemeral: the wallet and the injected demo
-    // integration assets live only in memory, so nothing demo touches (reads or writes)
-    // localStorage. Outside the demo the wallet's balances and addresses are kept in localStorage
-    // encrypted with the wallet's cache key (see walletCache). Market data (prices/currencies/rates,
-    // hideAmounts) stays on localStorage in every mode — it's real, shared data and caching it
-    // carries no downside.
+    // A demo keeps nothing and changes nothing outside the page: its wallet, its balances, its
+    // preferences (hidden amounts) and its device keys live in memory, so leaving or reloading the
+    // demo starts a new one, and the real wallet on this device is never read or touched. Only
+    // market data (prices, currencies, rates) is shared: it is public, the same for everyone, and a
+    // warm cache makes the real wallet open faster.
     const properties = {
         storageFactory,
         userDataStorageFactory: startInDemoMode ? inMemoryUserDataStorageFactory : userDataStorageFactory,
         integrationUserDataStorageFactory: startInDemoMode ? inMemoryStorageFactory : storageFactory,
+        preferencesStorageFactory: startInDemoMode ? inMemoryStorageFactory : storageFactory,
+        deviceKeys: startInDemoMode ? demoDeviceKeys : undefined,
     };
+
+    // Back to a demo that was left: the browser may show the page as it was left (its back-forward
+    // cache). Leaving the demo ends it, so it starts again, new.
+    useEffect(() => {
+        if (!startInDemoMode) return;
+        const onShow = (e: PageTransitionEvent) => { if (e.persisted) window.location.reload(); };
+        window.addEventListener('pageshow', onShow);
+        return () => window.removeEventListener('pageshow', onShow);
+    }, [startInDemoMode]);
 
     return (
         <ColdWallet
