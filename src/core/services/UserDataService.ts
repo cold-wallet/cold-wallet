@@ -767,7 +767,20 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
             openSession({...current, data: next});
             enqueue(async (stillCurrent) => {
                 if (!storedStillThere()) { forgetCleared(); return false; } // never written back
-                const sealed = await sealForSession(next, current, ownHolder.current.encryptedData);
+                // sealed with the session as it is now: a step queued before this one (a new PIN, the
+                // format with a data key) may have given it other keys, and the old ones would put the
+                // wallet back as it was. Locked meanwhile: the session it was made in, only over what
+                // that session still opens.
+                const session = sessionRef.current ?? current;
+                const stored = ownHolder.current.encryptedData;
+                if (session !== sessionRef.current) {
+                    try {
+                        await openForSession(stored, session);
+                    } catch {
+                        return false;
+                    }
+                }
+                const sealed = await sealForSession(next, session, stored);
                 if (!stillCurrent()) return false;
                 writeHolder(sealed);
                 return true;

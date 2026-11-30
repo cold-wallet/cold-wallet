@@ -268,6 +268,23 @@ describe('lock screen with a passkey', () => {
     expect(screen.getByText('Forgot PIN?')).toBeTruthy();
   });
 
+  it('a PIN whose device key is gone (found on opening), with nothing else here: said at once, not "unlocks with a passkey"', () => {
+    lock({ unlockOptions: { methods: [], deviceKeyMissing: true, hasPin: true, phraseSetAt: null, phraseKind: null } });
+    expect(screen.queryByText(/this browser can’t use passkeys/)).toBeNull();
+    expect(screen.getByText(/no longer has the key that lets your PIN open this wallet, and nothing else opens it here/)).toBeTruthy();
+    expect(screen.getByText('Forgot PIN?')).toBeTruthy();
+  });
+
+  it('a PIN whose device key is gone, with a pass-phrase: the pass-phrase, never the passkey-only screen', async () => {
+    const seen: string[] = [];
+    const observer = new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => seen.push(n.textContent ?? ''))));
+    observer.observe(document.body, { subtree: true, childList: true });
+    lock({ unlockOptions: { methods: ['passphrase'], deviceKeyMissing: true, hasPin: true, phraseSetAt: 1, phraseKind: 'own' } });
+    await screen.findByText(/Enter your pass-phrase, then choose/);
+    observer.disconnect();
+    expect(seen.some((t) => t.includes('this browser can’t use passkeys'))).toBe(false);
+  });
+
   it('Back on the pass-phrase returns to the screen it came from', async () => {
     lock({ checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
     fireEvent.click(screen.getByText('Use the PIN instead'));

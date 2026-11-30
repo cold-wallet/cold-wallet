@@ -422,7 +422,7 @@ export default function PinCodeOnLogin(
         </PassPhraseDialog>;
     }
 
-    if (step === 'unlock' && !methods.includes('pin')) {
+    if (step === 'unlock' && !methods.includes('pin') && !walletHasPin) {
         // no PIN, and its passkey can't be used in this browser (nor a pass-phrase, or it would be asked for)
         return <PassPhraseDialog
             title="Unlock with a passkey"
@@ -436,7 +436,9 @@ export default function PinCodeOnLogin(
 
     if (step === 'unlock') {
         const others = methods.filter((m) => m !== 'pin' && (m !== 'passphrase' || hasPassPhrase) && (m !== 'passkey' || hasPasskey));
-        const intro = lockReason !== 'device' ? LOCK_INTRO[lockReason ?? 'manual']
+        // a PIN whose device key is gone, and nothing else that opens it here: said at once
+        const intro = deviceKeyMissing && !hasPasskey && !hasPassPhrase ? DEVICE_KEY_GONE
+            : lockReason !== 'device' ? LOCK_INTRO[lockReason ?? 'manual']
             : hasPasskey ? (hasPassPhrase ? DEVICE_INTRO_PASSKEY : DEVICE_INTRO_PASSKEY_ONLY)
             : hasPassPhrase ? LOCK_INTRO.device : DEVICE_KEY_GONE;
         return <PinDialog title="Enter PIN"

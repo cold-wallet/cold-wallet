@@ -199,9 +199,15 @@ describe('Settings: pass-phrase', () => {
     expect(props.setImportOrExportSettingRequested).not.toHaveBeenCalled(); // the export stays open underneath
   });
 
-  it('notes a browser that can\'t keep a device key', () => {
-    settings({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin' } } as Partial<Props>);
-    expect(screen.getByText(/can’t keep a device key/)).toBeTruthy();
+  it('notes a PIN not tied to this browser, without blaming the browser (it may tie it at the next use)', () => {
+    settings({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [{ cred: 'c', label: 'Mac', at: 1 }], phraseSetAt: 1, phraseKind: null, pin: 'pin' } } as Partial<Props>);
+    expect(screen.getByText(/the PIN alone protects the wallet for now: using the PIN once ties it to this browser/)).toBeTruthy();
+    expect(screen.queryByText(/can’t keep a device key/)).toBeNull();
+  });
+
+  it('no such note once the PIN is tied to this browser', () => {
+    settings({ vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } } as Partial<Props>);
+    expect(screen.queryByText(/the PIN alone protects the wallet/)).toBeNull();
   });
 });
 

@@ -296,6 +296,48 @@ describe('UserDataService with a pass-phrase', () => {
     expect((await v3Data(stored(), 'passphrase', PHRASE)).id).toBe('u1');
   });
 
+  it('a change saved while it moves to the pass-phrase format is saved in that format, not over it in the old one', async () => {
+    const { svc, stored } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    let n = 0;
+    await act(async () => {
+      let done = false;
+      const moving = svc().setPassPhrase(PHRASE, check as unknown as PinCheck).finally(() => { done = true; });
+      // changes made all along: some are queued behind the move, made while the session had the PIN's key
+      while (!done && n < 200) { svc().setUserData({ ...svc().userData, lastOnline: ++n }); await new Promise((r) => setTimeout(r, 0)); }
+      await moving;
+    });
+    await settle();
+    expect(n).toBeGreaterThan(1);
+    expect(isV3(stored().encryptedData)).toBe(true);
+    expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(n);
+    // and saving goes on working
+    act(() => svc().setUserData({ ...svc().userData, lastOnline: 8 }));
+    await waitFor(async () => expect((await v3Data(stored(), 'pin', '2580')).lastOnline).toBe(8));
+  });
+
+  it('a PIN check of a wallet whose PIN wrap has weaker parameters stores nothing, and the check still changes the PIN', async () => {
+    const today = { alg: 'argon2id' as const, m: 64, t: 1, p: 1 };
+    try {
+      setKdfParamsForTests({ ...today, m: 32 });
+      const { svc, stored, writes } = await withPhrase();
+      setKdfParamsForTests(today);
+      const before = stored().encryptedData, writesBefore = writes();
+      let check: PinCheck | null = null;
+      await act(async () => { check = await svc().verifyPin('2580'); });
+      await settle();
+      // its upgrade would come with a new salt, which the check no longer fits: it waits for an unlock
+      expect(writes()).toBe(writesBefore);
+      expect(stored().encryptedData).toBe(before);
+      await act(async () => { await svc().setUserDataPin('7777', check); });
+      expect((await v3Data(stored(), 'pin', '7777')).id).toBe('u1');
+    } finally {
+      setKdfParamsForTests(today);
+    }
+  });
+
   it('a wallet without a pass-phrase has no device key and no pass-phrase info', async () => {
     const { svc } = run(await sealed('2580'));
     await act(async () => { await svc().unlock('2580'); });
@@ -973,6 +1015,47 @@ describe('UserDataService with a passkey', () => {
     expect((await openV3<UserData>(stored().encryptedData, 'pin', '5757')).data.id).toBe('fresh');
     expect(svc().vaultInfo?.pin).toBe('pin-device');
   }, 15_000);
+
+  it('a PIN check whose rebinding finds the wallet saved meanwhile leaves it to the next one; the check still fits', async () => {
+    const { svc, stored } = run(await sealed('1111', wallet('old')));
+    await act(async () => { await svc().createWalletWithPasskey(wallet('fresh')); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPasskey(); });
+    await act(async () => { await svc().setUserDataPin('4646', check); });
+    await act(async () => { await svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
+    let pinCheck: PinCheck | null = null;
+    await act(async () => {
+      const checking = svc().verifyPin('4646');
+      // saved while the PIN is checked: queued before the rebinding
+      svc().setUserData({ ...svc().userData, lastOnline: 5 });
+      pinCheck = await checking;
+    });
+    await settle();
+    expect(svc().vaultInfo?.pin).toBe('pin'); // not bound over the newer save
+    expect((await openV3<UserData>(stored().encryptedData, 'passphrase', PHRASE)).data.lastOnline).toBe(5);
+    await act(async () => { await svc().setUserDataPin('5757', pinCheck); });
+    expect((await openV3<UserData>(stored().encryptedData, 'pin', '5757')).data.lastOnline).toBe(5);
+  }, 15_000);
+
+  it('a change saved while Add a passkey moves a PIN-only wallet to the new format keeps the passkey', async () => {
+    const { svc, stored } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    let n = 0;
+    await act(async () => {
+      let done = false;
+      const adding = svc().addPasskey(check as unknown as PinCheck).finally(() => { done = true; });
+      // changes made all along: some are queued behind the move, made with the PIN's key
+      while (!done && n < 200) { svc().setUserData({ ...svc().userData, lastOnline: ++n }); await new Promise((r) => setTimeout(r, 0)); }
+      await adding;
+    });
+    await settle();
+    expect(v3Wraps(stored())).toEqual(['pin', 'passkey']);
+    expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(n);
+    act(() => svc().setUserData({ ...svc().userData, lastOnline: 999 }));
+    await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(999));
+  });
 
   it('a PIN check of a locked wallet changes nothing that is stored', async () => {
     const { svc, stored } = run(await sealed('1111', wallet('old')));
