@@ -101,18 +101,11 @@ export function createDemoMonobankAssets() {
     })
 }
 
+/** The demo's own holdings ("Cash / Manual"): typed in by hand, so none belongs to an integration
+ *  (those come from the integrations' own samples, and go when one is switched off). */
 export function createDemoAssets() {
     function createDemoAsset() {
-        function generateOneRandomTrue(length: number): boolean[] {
-            const arr = Array.from({length}, () => false);
-            const randomIndex = Math.floor(Math.random() * arr.length);
-            arr[randomIndex] = true;
-            return arr;
-        }
-
         const {currency, type} = getRandomCurrency();
-        const randomArr = generateOneRandomTrue(4);
-        const isCrypto = type === AssetType.crypto;
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
@@ -120,12 +113,6 @@ export function createDemoAssets() {
             "demo amount",
             8,
             type,
-            isCrypto && randomArr[0],
-            isCrypto && randomArr[1],
-            isCrypto && randomArr[2],
-            false,
-            null,
-            isCrypto && randomArr[3]
         )
     }
 
