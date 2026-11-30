@@ -66,8 +66,11 @@ export default function useNewPasskey(
             onDone?.();
         } catch (e) {
             if (e instanceof PasskeyNeedsUseError) {
+                // gone meanwhile: nothing will use it, and the unmount has already let go of what it knew
+                if (!mounted.current) { forgetPasskey(e.pending.cred); return; }
                 pending.current = e.pending;
-                if (mounted.current) { setNeedsUse(true); setStatus({ text: PASSKEY_ONE_MORE_STEP, error: false }); }
+                setNeedsUse(true);
+                setStatus({ text: PASSKEY_ONE_MORE_STEP, error: false });
                 return;
             }
             // the passkey made a moment ago is kept only for another try at using it (a cancelled

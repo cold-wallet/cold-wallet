@@ -117,10 +117,9 @@ export default function ConfirmWallet({ props, title, step, purpose, onBack, onC
         return (
             <PassPhraseDialog
                 title={title}
-                step={step}
                 mark={<PasskeyMark />}
                 onBack={onBack}
-                intro={<p>This wallet is confirmed with its passkey, and this browser can’t use passkeys now. Try again in the browser where you made the passkey, such as Safari or Chrome.</p>}
+                intro={<p>This wallet is confirmed with its passkey, and this browser says it can’t use passkeys right now. Reload the page and try again.</p>}
             >
                 <div className="dialog__actions">
                     <button className="btn" onClick={onBack}>Close</button>

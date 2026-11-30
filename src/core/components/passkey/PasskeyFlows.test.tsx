@@ -580,7 +580,8 @@ describe('Change PIN with a passkey', () => {
 
   it('a wallet with only a passkey, where this browser can\'t use passkeys now: says so, no keypad (it has no PIN)', () => {
     const props = changePin({ vaultInfo: PASSKEY_ONLY, passkeysHere: false });
-    expect(screen.getByText(/This wallet is confirmed with its passkey, and this browser can’t use passkeys now/)).toBeTruthy();
+    expect(screen.getByText(/This wallet is confirmed with its passkey, and this browser says it can’t use passkeys right now\. Reload the page and try again\./)).toBeTruthy();
+    expect(screen.queryByText(/Step 1 of 3/)).toBeNull(); // a dead end: no step
     expect(screen.queryByText('Enter your current PIN.')).toBeNull();
     expect(screen.queryByRole('button', { name: /Use passkey/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
