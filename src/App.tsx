@@ -5,6 +5,7 @@ import storageFactory from './impl/Storage';
 import userDataStorageFactory from './impl/UserDataStorage';
 import inMemoryStorageFactory from './web/storage/InMemoryStorageFactory';
 import inMemoryUserDataStorageFactory from './web/storage/InMemoryUserDataStorageFactory';
+import ReadOnlyKeysStorageFactory from './web/storage/ReadOnlyKeysStorageFactory';
 import { memoryDeviceKeyStore } from './core/services/DeviceKeyStore';
 
 // Remove a value left in sessionStorage by older versions.
@@ -12,6 +13,15 @@ try { window.sessionStorage?.removeItem('pinCode'); } catch { /* storage unavail
 
 // The demo's device keys (a pass-phrase set in the demo): in memory, gone with the page.
 const demoDeviceKeys = memoryDeviceKeyStore();
+// The demo's market data: shared, except the saved prices of the coins this device's wallet holds,
+// which the demo reads but never replaces with those of its own coins.
+const demoMarketStorageFactory = (() => {
+    try {
+        return ReadOnlyKeysStorageFactory(storageFactory, window.localStorage, ['coinGeckoPrices']);
+    } catch {
+        return inMemoryStorageFactory; // no storage at all: nothing to share
+    }
+})();
 
 function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
 
@@ -21,7 +31,7 @@ function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
     // market data (prices, currencies, rates) is shared: it is public, the same for everyone, and a
     // warm cache makes the real wallet open faster.
     const properties = {
-        storageFactory,
+        storageFactory: startInDemoMode ? demoMarketStorageFactory : storageFactory,
         userDataStorageFactory: startInDemoMode ? inMemoryUserDataStorageFactory : userDataStorageFactory,
         integrationUserDataStorageFactory: startInDemoMode ? inMemoryStorageFactory : storageFactory,
         preferencesStorageFactory: startInDemoMode ? inMemoryStorageFactory : storageFactory,

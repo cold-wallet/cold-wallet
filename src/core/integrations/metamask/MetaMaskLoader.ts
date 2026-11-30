@@ -407,7 +407,7 @@ export default function MetaMaskLoader(
 
         let tokenResults;
         try {
-            tokenResults = contracts.length ? await readContracts(wagmiConfig, {contracts, allowFailure: true}) : [];
+            tokenResults = contracts.length ? await readContracts(wagmiConfig(), {contracts, allowFailure: true}) : [];
         } catch (e) {
             console.warn("Error fetching token balance", e)
             if (requests.length === 1) {
@@ -428,7 +428,7 @@ export default function MetaMaskLoader(
         if (needDecimals.length) {
             let decResults: any[] = [];
             try {
-                decResults = await readContracts(wagmiConfig, {
+                decResults = await readContracts(wagmiConfig(), {
                     contracts: needDecimals.map(h => ({
                         address: h.req.token!, abi: erc20Abi, functionName: 'decimals', chainId: h.req.chainId,
                     })),
@@ -445,7 +445,7 @@ export default function MetaMaskLoader(
 
         const nativePromises = (requests.map((req, index) => {
             if (req.token) return null;
-            const client = getPublicClient(wagmiConfig, {chainId: req.chainId});
+            const client = getPublicClient(wagmiConfig(), {chainId: req.chainId});
             if (!client) return Promise.resolve({index, result: null});
             return client.getBalance({address: req.address})
                 .then(result => ({index, result}))

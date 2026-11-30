@@ -543,7 +543,6 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
             )}
             {props.metaMaskIsConnecting && <progress style={{ width: '100%' }} />}
             {props.metaMaskIsError && <div className="import-err" style={{ marginTop: 10 }}>{props.metaMaskErrorMessage}</div>}
-            {demo && <DemoNote onConnect={() => askReal('your MetaMask')}>The demo shows a sample wallet and its tokens.</DemoNote>}
             <div className="cfg-note">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
               Read-only access. We never request transaction permissions or your seed phrase.
@@ -594,7 +593,6 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 </div>
               </div>
             ))}
-            {demo && <DemoNote onConnect={() => askReal(`your ${title} account`)}>The demo shows sample balances: no keys are needed.</DemoNote>}
             {KEY_HELP[name] && !demo && (
               <a className="cfg-help" href={KEY_HELP[name].href} target="_blank" rel="noreferrer">
                 {KEY_HELP[name].text}
@@ -617,6 +615,11 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
           </>
         )}
       </div>
+
+      {/* outside the fields, which are dimmed and closed while the sample is switched off */}
+      {demo && (isMM
+        ? <DemoNote onConnect={() => askReal('your MetaMask')}>The demo shows a sample wallet and its tokens.</DemoNote>
+        : <DemoNote onConnect={() => askReal(`your ${title} account`)}>The demo shows sample balances: no keys are needed.</DemoNote>)}
 
       <div className="cfg-foot">
         <button className="btn" onClick={cancel}>Cancel</button>

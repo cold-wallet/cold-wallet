@@ -56,9 +56,6 @@ export default function CoinGeckoLoader(
     /** false while the wallet is locked: the coin list isn't read, and the background price sweep
      *  waits, so the PIN keypad has the page to itself */
     active = true,
-    /** false in the demo: the saved prices of the coins this device's wallet holds are read, not
-     *  replaced by those of the demo's coins */
-    keepHeldPrices = true,
 ) {
     // The directory is big (16k coins, megabytes): kept where reading it doesn't block the page, and
     // read only once the wallet is open. `…Ready`: that read is done.
@@ -236,7 +233,7 @@ export default function CoinGeckoLoader(
                     const merged = {...pricesRef.current, ...(response.result)};
                     pricesRef.current = merged;
                     setCoinGeckoPrices(merged)             // full map, in memory only
-                    if (keepHeldPrices) setPersistedPrices(pickNeeded(merged)) // small held subset, persisted
+                    setPersistedPrices(pickNeeded(merged)) // small held subset, persisted
                     setCoinGeckoPricesLoaded(true)
                     if (advanceSweep) {
                         setSweepIndex(nextIndex)

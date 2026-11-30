@@ -4,6 +4,7 @@ import React from 'react';
 import { render, fireEvent, screen } from '@testing-library/react';
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
+import PinSetup from '../pin/PinSetup';
 
 function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
@@ -50,9 +51,14 @@ describe('Settings in the demo', () => {
   });
 
   it('saves only whether a sample integration is on, checking no keys', () => {
-    const props = demoSettings('binance');
+    const props = demoSettings('binance', { binanceSettingsEnabled: false });
+    const before = props.userData.settings;
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(props.setUserData).toHaveBeenCalled();
+    const saved = (props.setUserData as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(saved.settings.binanceIntegrationEnabled).toBe(false);
+    // the wallet's current data is left as it was
+    expect(before.binanceIntegrationEnabled).toBe(true);
+    expect(saved.settings).not.toBe(before);
     expect(props.stateReset).toHaveBeenCalled();
   });
 
@@ -80,5 +86,30 @@ describe('Settings in the demo', () => {
     expect(screen.queryByText('MetaMask not detected')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Connect your own' }));
     expect(screen.getByRole('dialog', { name: 'Not in the demo' }).textContent).toMatch(/your MetaMask/);
+  });
+
+  it('keeps "Connect your own" usable while the sample is switched off', () => {
+    demoSettings('monobank'); // off in the demo
+    const link = screen.getByRole('button', { name: 'Connect your own' });
+    expect(link.closest('.cfg-fields')).toBeNull();
+    fireEvent.click(link);
+    expect(screen.getByRole('dialog', { name: 'Not in the demo' })).toBeTruthy();
+  });
+
+  it('"Not in the demo" takes the focus and closes on Escape, leaving Settings open', () => {
+    const props = demoSettings(null);
+    fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay in demo' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Not in the demo' })).toBeNull();
+    expect(props.stateReset).not.toHaveBeenCalled();
+  });
+});
+
+describe('a PIN chosen in the demo', () => {
+  it('says a forgotten one only starts a new demo', () => {
+    render(<PinSetup title="Set a PIN" onBack={() => undefined} onDone={async () => undefined} demo />);
+    expect(screen.getByText(/a new demo starts/)).toBeTruthy();
+    expect(screen.queryByText(/lost forever/)).toBeNull();
   });
 });

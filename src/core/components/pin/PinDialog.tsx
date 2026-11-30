@@ -98,6 +98,16 @@ export function ForgetPinWarning() {
   );
 }
 
+/** In place of the warning above in the demo: a forgotten PIN only starts a new demo. */
+export function DemoPinNote() {
+  return (
+    <p className="pin-dialog__warn pin-dialog__warn--soft">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8h.01M11 12h1v5h1" /></svg>
+      In the demo the PIN shows how locking works. If you forget it, a new demo starts.
+    </p>
+  );
+}
+
 /** In place of the warning above for a wallet with a pass-phrase. */
 export function PassPhraseBackupNote() {
   return (

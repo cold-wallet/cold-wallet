@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import StorageRepositoryFactory from '../../web/storage/StorageRepositoryFactory';
@@ -7,6 +7,8 @@ import InMemoryStorage from '../../web/storage/InMemoryStorage';
 import { initUserDataHolder } from '../services/UserDataService';
 import UserData from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
+import { dataImporter } from './settings/ImportData';
+import { buildDemoUserDataHolder } from '../utils/DemoAssetsGenerator';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import type StorageFactory from '../domain/StorageFactory';
 
@@ -80,6 +82,40 @@ describe('the demo flag of a device without a wallet', () => {
     }} />);
     await waitFor(() => expect(binanceDemo).toHaveBeenLastCalledWith(true));
     await waitFor(() => expect(storage.getItem('okxUserData')).not.toBeNull());
+    expect(storage.getItem('monobankUserData')).not.toBeNull();
+  });
+});
+
+describe('the demo page keeps to itself', () => {
+  it('hidden amounts go to the demo\'s own store, not the shared one', async () => {
+    const market = integrationStore();
+    const prefs = integrationStore();
+    const { factory } = integrationStore();
+    render(<ColdWallet startInDemoMode properties={{
+      storageFactory: market.factory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: factory,
+      preferencesStorageFactory: prefs.factory,
+    }} />);
+    await waitFor(() => expect(prefs.storage.getItem('hideAmounts')).toBe('false'));
+    expect(market.storage.getItem('hideAmounts')).toBeNull();
+  });
+
+  it('restoring a demo backup in the demo keeps its sample balances', async () => {
+    const { storage, factory } = integrationStore();
+    render(<ColdWallet startInDemoMode properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: factory,
+    }} />);
+    await waitFor(() => expect(storage.getItem('okxUserData')).not.toBeNull());
+    fireEvent.click(await screen.findByTitle('Settings'));
+    fireEvent.click(screen.getByRole('button', { name: /^Import/ }));
+    fireEvent.change(screen.getByPlaceholderText(/Paste your backup token/), { target: { value: dataImporter.generateExportData(buildDemoUserDataHolder()) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(storage.getItem('okxUserData')).not.toBeNull();
     expect(storage.getItem('monobankUserData')).not.toBeNull();
   });
 });

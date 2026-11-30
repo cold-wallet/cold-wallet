@@ -142,7 +142,7 @@ export default function ColdWallet(
         coinGeckoPricePending,
         refreshCoinGeckoPrices,
         coinGeckoCatalogue,
-    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive, !startInDemoMode)
+    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
     // not before the saved ones are read
@@ -369,10 +369,11 @@ export default function ColdWallet(
     }, [integrationsReload]);
 
     // An imported backup replaces the wallet: the previous one's cached balances go, and the
-    // restored one's are fetched with its own settings.
+    // restored one's are fetched with its own settings. A demo backup restored in the demo keeps the
+    // demo's sample balances: a backup holds none, and the samples are made once per demo.
     async function importReplacing(imported: ImportedWallet, pin?: string) {
         await importWallet(imported, pin);
-        dropIntegrationBalances();
+        if (!startInDemoMode) dropIntegrationBalances();
         setIntegrationsReload((n) => n + 1);
     }
 

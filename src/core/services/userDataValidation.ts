@@ -41,7 +41,7 @@ export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
   'not-a-backup': "This isn't a Cold Wallet backup token. Copy it again from Export.",
   damaged: 'This backup is damaged or incomplete, so nothing was changed.',
   demo: 'This backup was made in demo mode and has no real portfolio to restore.',
-  'real-in-demo': 'This is a backup of a real wallet. The demo restores only backups made in the demo: leave the demo to restore this one.',
+  'real-in-demo': "This backup wasn't made in the demo, and the demo restores only those. A real wallet's backup is restored outside the demo.",
   'newer-version': 'This backup was made by a newer version of Cold Wallet. Reload the page to update, then try again.',
   'pin-required': 'This backup is protected with a PIN. Enter it so the backup can be checked before restoring.',
   'wrong-pin': 'Wrong PIN, or the backup is damaged. Nothing was changed.',
