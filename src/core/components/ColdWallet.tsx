@@ -35,6 +35,7 @@ import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {isCacheKey, newCacheKey} from "../utils/cacheKey";
 import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
+import {page} from "../utils/page";
 
 export default function ColdWallet(
     {properties, startInDemoMode = false}: {
@@ -701,7 +702,8 @@ export default function ColdWallet(
                         checkPassPhrase: (phrase) => vault.spin(() => checkPassPhrase(phrase)),
                         unlockWithPassPhrase: (check, pin) => vault.openWith(() => unlockWithPassPhrase(check, pin)),
                         // a demo whose PIN is forgotten: a new demo
-                        startOver: () => { if (startInDemoMode) { window.location.assign('/demo'); return; } stateReset(); setStartingOver(true); },
+                        demo: startInDemoMode,
+                        startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>
             )}

@@ -4,39 +4,47 @@
 // demo goes with it. (The demo never looks at whether this device has a wallet: leaving opens the
 // start screen, or the wallet that is there.)
 import React, { useEffect, useRef } from 'react';
+import { page } from '../../utils/page';
 
 export default function RealWalletNeeded({ what, onStay }: { what: string; onStay: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
   const close = useRef(onStay);
   close.current = onStay;
   // once, on opening: the page re-renders often (prices), and focus must not jump back meanwhile
   useEffect(() => {
+    // where the keyboard was (the button that opened this), to go back there on closing
+    const opener = document.activeElement as HTMLElement | null;
     stay.current?.focus();
-    // Escape closes this one, not the Settings window under it
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      close.current();
+      if (e.key === 'Escape') {
+        // Escape closes this one, not the Settings window under it
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close.current();
+      } else if (e.key === 'Tab') {
+        // Tab stays on the two buttons, wherever the focus was (a click on the text moves it away)
+        const buttons = Array.from(box.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+        if (!buttons.length) return;
+        const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next = i < 0 ? (e.shiftKey ? buttons.length - 1 : 0)
+          : e.shiftKey ? (i === 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        buttons[next].focus();
+      }
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (opener && opener.isConnected) opener.focus();
+    };
   }, []);
-
-  // Tab stays on the two buttons
-  function keepFocus(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== 'Tab') return;
-    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = e.shiftKey ? (i <= 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length;
-    e.preventDefault();
-    buttons[next]?.focus();
-  }
 
   return (
     <div className="scrim" onClick={onStay}>
       <div className="dialog confirm" style={{ width: 380 }} role="dialog" aria-modal="true" aria-labelledby="real-wallet-title"
-           aria-describedby="real-wallet-text" onClick={(e) => e.stopPropagation()} onKeyDown={keepFocus}>
+           aria-describedby="real-wallet-text" ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="confirm__ico confirm__ico--info">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M3 10h18M16 15h2" /></svg>
         </div>
@@ -47,7 +55,7 @@ export default function RealWalletNeeded({ what, onStay }: { what: string; onSta
         </p>
         <div className="dialog__actions">
           <button className="btn" ref={stay} onClick={onStay}>Stay in demo</button>
-          <button className="btn btn--p" onClick={() => window.location.assign('/')}>Leave the demo</button>
+          <button className="btn btn--p" onClick={() => page.go('/')}>Leave the demo</button>
         </div>
       </div>
     </div>

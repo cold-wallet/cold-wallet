@@ -9,6 +9,7 @@ import UserData from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
 import { dataImporter } from './settings/ImportData';
 import { buildDemoUserDataHolder } from '../utils/DemoAssetsGenerator';
+import { page } from '../utils/page';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import type StorageFactory from '../domain/StorageFactory';
 
@@ -117,5 +118,29 @@ describe('the demo page keeps to itself', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(storage.getItem('okxUserData')).not.toBeNull();
     expect(storage.getItem('monobankUserData')).not.toBeNull();
+  });
+});
+
+describe('a demo whose PIN is forgotten', () => {
+  it('starts a new demo, saying nothing is lost', async () => {
+    const go = vi.spyOn(page, 'go').mockImplementation(() => undefined);
+    const { factory } = integrationStore();
+    render(<ColdWallet startInDemoMode properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: factory,
+    }} />);
+    // a PIN set in the demo, then the demo locked
+    fireEvent.click(await screen.findByTitle('Settings'));
+    fireEvent.click(screen.getByRole('button', { name: /Set a PIN/ }));
+    for (let round = 0; round < 2; round++) {
+      for (const d of '2580') fireEvent.click(await screen.findByRole('button', { name: d }));
+      fireEvent.click(screen.getByTitle('Confirm'));
+    }
+    fireEvent.click(await screen.findByTitle('Lock'));
+    fireEvent.click(await screen.findByText('Forgot PIN?'));
+    await screen.findByText(/nothing in it is kept/);
+    fireEvent.click(screen.getByText('Start a new demo'));
+    expect(go).toHaveBeenCalledWith('/demo');
   });
 });

@@ -7,23 +7,26 @@ import inMemoryStorageFactory from './web/storage/InMemoryStorageFactory';
 import inMemoryUserDataStorageFactory from './web/storage/InMemoryUserDataStorageFactory';
 import ReadOnlyKeysStorageFactory from './web/storage/ReadOnlyKeysStorageFactory';
 import { memoryDeviceKeyStore } from './core/services/DeviceKeyStore';
-
-// Remove a value left in sessionStorage by older versions.
-try { window.sessionStorage?.removeItem('pinCode'); } catch { /* storage unavailable */ }
+import { page } from './core/utils/page';
 
 // The demo's device keys (a pass-phrase set in the demo): in memory, gone with the page.
 const demoDeviceKeys = memoryDeviceKeyStore();
 // The demo's market data: shared, except the saved prices of the coins this device's wallet holds,
-// which the demo reads but never replaces with those of its own coins.
-const demoMarketStorageFactory = (() => {
-    try {
-        return ReadOnlyKeysStorageFactory(storageFactory, window.localStorage, ['coinGeckoPrices']);
-    } catch {
-        return inMemoryStorageFactory; // no storage at all: nothing to share
-    }
-})();
+// which the demo reads but never replaces with those of its own coins. (localStorage is there: the
+// real stores above already use it as they load.)
+const demoMarketStorageFactory = ReadOnlyKeysStorageFactory(storageFactory, window.localStorage, ['coinGeckoPrices']);
+
+let oldPinRemoved = false;
+/** Remove a value left in sessionStorage by older versions; not by the demo, which changes nothing
+ *  outside its page. */
+function removeOldPin() {
+    if (oldPinRemoved) return;
+    oldPinRemoved = true;
+    try { window.sessionStorage?.removeItem('pinCode'); } catch { /* storage unavailable */ }
+}
 
 function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
+    if (!startInDemoMode) removeOldPin();
 
     // A demo keeps nothing and changes nothing outside the page: its wallet, its balances, its
     // preferences (hidden amounts) and its device keys live in memory, so leaving or reloading the
@@ -42,7 +45,7 @@ function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
     // cache). Leaving the demo ends it, so it starts again, new.
     useEffect(() => {
         if (!startInDemoMode) return;
-        const onShow = (e: PageTransitionEvent) => { if (e.persisted) window.location.reload(); };
+        const onShow = (e: PageTransitionEvent) => { if (e.persisted) page.reload(); };
         window.addEventListener('pageshow', onShow);
         return () => window.removeEventListener('pageshow', onShow);
     }, [startInDemoMode]);

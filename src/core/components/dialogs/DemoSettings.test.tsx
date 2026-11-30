@@ -96,13 +96,39 @@ describe('Settings in the demo', () => {
     expect(screen.getByRole('dialog', { name: 'Not in the demo' })).toBeTruthy();
   });
 
-  it('"Not in the demo" takes the focus and closes on Escape, leaving Settings open', () => {
-    const props = demoSettings(null);
-    fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
+  it('"Not in the demo" takes the focus, keeps Escape to itself and gives the focus back', () => {
+    demoSettings(null);
+    const opener = screen.getByRole('button', { name: /Add exchange integration/ });
+    opener.focus();
+    fireEvent.click(opener);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay in demo' }));
-    fireEvent.keyDown(window, { key: 'Escape' });
+    // whatever listens for Escape under it (the window) doesn't hear it
+    const under = vi.fn();
+    window.addEventListener('keydown', under);
+    try {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    } finally {
+      window.removeEventListener('keydown', under);
+    }
+    expect(under).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: 'Not in the demo' })).toBeNull();
-    expect(props.stateReset).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('Tab stays on the dialog\'s two buttons, even after a click on its text moved the focus away', () => {
+    demoSettings(null);
+    fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
+    const stay = screen.getByRole('button', { name: 'Stay in demo' });
+    const leave = screen.getByRole('button', { name: 'Leave the demo' });
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(leave);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(stay);
+    (document.activeElement as HTMLElement).blur(); // the focus left the buttons
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(stay);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(leave);
   });
 });
 

@@ -27,7 +27,8 @@ export default function ReadOnlyKeysStorageFactory(base: StorageFactory, storage
             if (kept.has(key)) return useState<T>(() => peek(storage, key, initializer));
             return base.createStorage(key, initializer);
         },
+        // the big coin directory: public, shared like the rest
         createLargeStorageNullable: base.createLargeStorageNullable?.bind(base),
-        createWalletCache: base.createWalletCache?.bind(base),
+        // no wallet cache: a wallet's own values never go to the shared store from here
     };
 }
