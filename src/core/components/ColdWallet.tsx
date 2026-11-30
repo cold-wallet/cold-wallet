@@ -28,6 +28,7 @@ import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
 import uuidGenerator from "../utils/uuidGenerator";
 import PinSetup from "./pin/PinSetup";
 import type {ImportedWallet} from "../services/UserDataService";
+import type {PasskeyCandidate} from "../services/passkey";
 import useRefreshTracker from "../refresh/useRefreshTracker";
 import {assetRefreshScope} from "../refresh/scopes";
 import {binanceSectionOf} from "../integrations/binance/binanceApiClient";
@@ -64,11 +65,12 @@ export default function ColdWallet(
         loggedIn,
         lockReason,
         unlock, verifyPin, lock,
-        unlockOptions, checkPassPhrase, unlockWithPassPhrase,
-        passPhraseInfo, setPassPhrase,
+        unlockOptions, checkPassPhrase, unlockWithPassPhrase, unlockWithNewPasskey, verifyPassPhrase,
+        vaultInfo, setPassPhrase,
         passkeysHere, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
         walletNotStored, forgottenCount,
-        createWallet: createStoredWallet, importWallet, startDemo,
+        createWallet: createStoredWallet, createWalletWithPasskey: createStoredWalletWithPasskey,
+        importWallet, importWalletWithPasskey, startDemo,
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
         demo: startInDemoMode,
@@ -345,19 +347,22 @@ export default function ColdWallet(
         clearMetaMaskData();
     }
 
-    // A new wallet is always created locked with a PIN and opens unlocked.
-    async function createWallet(pin: string) {
+    // A new wallet is created locked with a passkey or a PIN and opens unlocked.
+    async function createNewWallet(create: (data: UserData) => Promise<void>) {
         const newUserData = new UserData(uuidGenerator.generateUUID());
         // set before the wallet opens: the render that opens it picks this up
         addAssetAfterCreate.current = newUserData.id;
         try {
-            await createStoredWallet(newUserData, pin);
+            await create(newUserData);
         } catch (e) {
             addAssetAfterCreate.current = null;
             throw e;
         }
         dropIntegrationBalances();
     }
+    const createWallet = (pin: string) => createNewWallet((data) => createStoredWallet(data, pin));
+    // (the passkey is asked for at once: nothing before it may wait, see createWalletWithPasskey)
+    const createWalletWithPasskey = (pending?: PasskeyCandidate) => createNewWallet((data) => createStoredWalletWithPasskey(data, pending));
 
     // Exchange balances are fetched with the settings of the wallet that is open. After an unlock or
     // an import those settings change, so the next render (which has them) fetches once more.
@@ -377,6 +382,11 @@ export default function ColdWallet(
     async function importReplacing(imported: ImportedWallet, pin?: string) {
         await importWallet(imported, pin);
         if (!startInDemoMode) dropIntegrationBalances();
+        setIntegrationsReload((n) => n + 1);
+    }
+    async function importReplacingWithPasskey(imported: ImportedWallet, pending?: PasskeyCandidate) {
+        await importWalletWithPasskey(imported, pending);
+        dropIntegrationBalances();
         setIntegrationsReload((n) => n + 1);
     }
 
@@ -594,7 +604,7 @@ export default function ColdWallet(
         showCreateNewAssetWindow, setShowCreateNewAssetWindow,
         creatingNewAsset, setCreatingNewAsset,
         userData, setUserData,
-        userDataHolder, importWallet: importReplacing,
+        userDataHolder, importWallet: importReplacing, importWalletWithPasskey: importReplacingWithPasskey,
         isDemoMode,
         demoPage: startInDemoMode,
         newAssetAmount, setNewAssetAmount,
@@ -671,11 +681,11 @@ export default function ColdWallet(
         pinCodeSettingsRequested, setPinCodeSettingsRequested,
         pinChanged, setPinChanged,
         verifyPin, setWalletPin,
-        passPhraseInfo, setPassPhrase, walletNotStored,
+        vaultInfo, setPassPhrase, verifyPassPhrase, walletNotStored,
         passPhraseSettingsRequested, setPassPhraseSettingsRequested,
         passkeysHere, verifyPasskey, addPasskey, removePasskey,
         passkeySettingsRequested, setPasskeySettingsRequested,
-        createWallet,
+        createWallet, createWalletWithPasskey,
         lockWallet: () => lockWallet('manual'),
         currencyService,
         priceService,
@@ -706,6 +716,8 @@ export default function ColdWallet(
                         // the dial turns while the pass-phrase is checked; the doors open after the new PIN
                         checkPassPhrase: (phrase) => vault.spin(() => checkPassPhrase(phrase)),
                         unlockWithPassPhrase: (check, pin) => vault.openWith(() => unlockWithPassPhrase(check, pin)),
+                        // after the pass-phrase: a new passkey in place of a new PIN (asked for at once, from the click)
+                        unlockWithNewPasskey: passkeysHere ? (check, pending) => vault.openWith(() => unlockWithNewPasskey(check, pending)) : undefined,
                         // a demo whose PIN is forgotten: a new demo
                         demo: startInDemoMode,
                         // the browser shows its own passkey prompt; the doors open once it opened the wallet
@@ -717,4 +729,4 @@ export default function ColdWallet(
             )}
         </div>
     );
-};
+}

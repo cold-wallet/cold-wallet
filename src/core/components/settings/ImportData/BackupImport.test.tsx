@@ -189,5 +189,24 @@ describe('backup import with a pass-phrase', () => {
     fireEvent.click(screen.getByText('Check backup'));
     await screen.findByText('PIN for this device');
   });
-});
 
+  it('offers a passkey for this device first where passkeys can be made, and restores from the click', async () => {
+    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn(async () => undefined) } as unknown as Props;
+    const onImported = vi.fn();
+    render(<Harness props={props} onImported={onImported} />);
+    fireEvent.change(textarea(), { target: { value: await phraseToken() } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(phraseDialog()).not.toBeNull());
+    fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'tundra pebble outrun gravity sulfur lantern' } });
+    fireEvent.click(screen.getByText('Check backup'));
+    await screen.findByRole('dialog', { name: 'Unlock on this device' });
+    expect(props.importWalletWithPasskey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(props.importWalletWithPasskey).toHaveBeenCalledTimes(1));
+    const [wallet, pending] = (props.importWalletWithPasskey as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(wallet.data.id).toBe('u1');
+    expect(pending).toBeUndefined();
+    expect(props.importWallet).not.toHaveBeenCalled();
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+  });
+});

@@ -1,102 +1,44 @@
 // components/passkey/PasskeySettings.tsx — Settings → Passkeys: unlock with Face ID, Touch ID, Windows
 // Hello, a fingerprint or a security key instead of typing the PIN. The list of the wallet's passkeys,
-// each removable; adding one: current PIN (or another passkey) → make the passkey → done. The PIN and
-// the pass-phrase keep working. Only a wallet with a pass-phrase can have a passkey: the pass-phrase is
-// the way back in when a passkey is lost.
+// each removable unless it is the only way in left; adding one: confirm the wallet (another passkey,
+// the PIN or the pass-phrase) → make the passkey → done. Whatever else the wallet opens with keeps
+// working. No pass-phrase is needed for it; without one, a note says what it is good for.
 import React, { useEffect, useRef, useState } from 'react';
 import Props from '../Props';
-import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
-import { PIN_MIN } from '../pin/PinPad';
-import { NewerFormatError } from '../../services/PinVault';
 import type { PinCheck } from '../../services/UserDataService';
 import type { PasskeyInfo } from '../../services/KeyVault';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
-import { PasskeyIcon } from './PasskeyIcon';
-import { PASSKEY_WAITING, passkeyErrorText } from './passkeyText';
-import { forgetPasskey, PasskeyCancelledError, PasskeyNeedsUseError, type PasskeyCandidate } from '../../services/passkey';
-import usePasskeyInstead from './usePasskeyInstead';
+import NewPasskeyCard, { NEW_PASSKEY_TEXT, PASSKEY_MARK } from './NewPasskeyCard';
+import useNewPasskey from './useNewPasskey';
+import ConfirmWallet, { confirmWays } from './ConfirmWallet';
 
-type Step = 'about' | 'pin' | 'create' | 'done' | 'remove';
+type Step = 'about' | 'confirm' | 'create' | 'done' | 'remove';
 
 export default function PasskeySettings({ props }: { props: Props }) {
   const close = () => props.setPasskeySettingsRequested(false);
   const [step, setStep] = useState<Step>('about');
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const info = props.passPhraseInfo;
+  const info = props.vaultInfo;
   const passkeys = info?.passkeys ?? [];
+  const ways = confirmWays(props);
+  const hasPhrase = !!info?.hasPassPhrase;
+  // the wallet as it was when adding started: the PIN (and with it the fallback text) may go meanwhile
+  const fallback = ways.pin ? 'go back and keep using the PIN' : 'go back and try again later';
 
-  // current PIN (or a passkey the wallet has)
+  // confirming the wallet, then making the passkey (it must start right from the click)
   const check = useRef<PinCheck | null>(null);
-  const [pin, setPin] = useState<string | null>(null);
-  const [pinBusy, setPinBusy] = useState(false);
-  const [pinWrong, setPinWrong] = useState(0);
-  const [pinFailed, setPinFailed] = useState<'wrong' | 'browser' | 'newer' | null>(null);
-  const checked = (c: PinCheck) => { check.current = c; setCreateStatus(null); setStep('create'); };
-  const instead = usePasskeyInstead(props, checked, pinBusy);
-  async function checkPin() {
-    if (pinBusy || !pin || pin.length < PIN_MIN) return;
-    setPinBusy(true);
-    instead.clear();
-    let c: PinCheck | null = null, error: 'browser' | 'newer' | null = null;
-    try {
-      c = await props.verifyPin(pin);
-    } catch (e) {
-      error = e instanceof NewerFormatError ? 'newer' : 'browser'; // the PIN unusable here: the wallet has locked
-    }
-    if (!mounted.current) return;
-    setPinBusy(false);
-    setPin(null);
-    if (c) { checked(c); return; }
-    setPinFailed(error ?? 'wrong');
-    if (!error) setPinWrong((n) => n + 1);
-  }
-
-  // making the passkey: must start right from the click (the browser makes one only then)
-  const [creating, setCreating] = useState(false);
-  const [createStatus, setCreateStatus] = useState<{ text: string; error: boolean } | null>(null);
-  // made, but this browser gives its secret only when it is used: once more, from another click
-  const pending = useRef<PasskeyCandidate | null>(null);
-  const [needsUse, setNeedsUse] = useState(false);
-  async function create() {
-    if (creating || !check.current) return;
-    setCreating(true);
-    setCreateStatus({ text: PASSKEY_WAITING, error: false });
-    try {
-      await (pending.current ? props.addPasskey(check.current, pending.current) : props.addPasskey(check.current));
-      pending.current = null;
-      if (mounted.current) setStep('done');
-    } catch (e) {
-      if (e instanceof PasskeyNeedsUseError) {
-        pending.current = e.pending;
-        if (mounted.current) {
-          setNeedsUse(true);
-          setCreateStatus({ text: 'One more step: use the new passkey once, so it can unlock the wallet.', error: false });
-        }
-      } else {
-        // the passkey made a moment ago is kept only for another try at using it (a cancelled prompt);
-        // after anything else it was let go, or can't open the wallet: the next try makes a new one
-        if (pending.current && !(e instanceof PasskeyCancelledError)) {
-          forgetPasskey(pending.current.cred);
-          pending.current = null;
-          if (mounted.current) setNeedsUse(false);
-        }
-        if (mounted.current) setCreateStatus({ text: passkeyErrorText(e, 'go back and keep using the PIN', true), error: true });
-      }
-    } finally {
-      if (mounted.current) setCreating(false);
-    }
-  }
+  const passkey = useNewPasskey(
+    (pending) => (!check.current ? Promise.resolve(false) : pending ? props.addPasskey(check.current, pending) : props.addPasskey(check.current)),
+    { fallback, changed: 'The wallet changed meanwhile. Nothing was added. Go back and try again.', onDone: () => setStep('done') },
+  );
   /** Leave adding: a passkey made but not used is let go. */
   function leaveCreate() {
-    if (pending.current) forgetPasskey(pending.current.cred);
-    pending.current = null;
-    setNeedsUse(false);
+    passkey.leave();
     check.current = null;
     setStep('about');
   }
-  useEffect(() => () => { if (pending.current) forgetPasskey(pending.current.cred); }, []);
 
   // removing one
   const [removing, setRemoving] = useState<PasskeyInfo | null>(null);
@@ -116,46 +58,25 @@ export default function PasskeySettings({ props }: { props: Props }) {
     }
   }
 
-  if (step === 'pin') {
-    return (
-      <PinDialog
-        title="Add a passkey"
-        step="Step 1 of 2"
-        onBack={() => setStep('about')}
-        busy={pinBusy || instead.busy}
-        shake={pinWrong}
-        status={pinBusy ? 'Checking…' : instead.status ?? (pinFailed === 'wrong' ? 'Wrong PIN. Try again.' : pinFailed === 'newer' ? NEWER_VERSION_PIN_ERROR
-          : pinFailed ? BROWSER_PIN_ERROR : 'Enter your current PIN.')}
-        statusError={(instead.status ? instead.statusError : !!pinFailed) && !pinBusy}
-        pin={pin}
-        setPin={(v) => { setPin(v); if (v) { setPinFailed(null); instead.clear(); } }}
-        onAccept={checkPin}
-        footer={instead.link}
-      />
-    );
+  if (step === 'confirm') {
+    return <ConfirmWallet props={props} title="Add a passkey" step="Step 1 of 2" onBack={() => setStep('about')}
+                          onChecked={(c) => { check.current = c; passkey.clear(); setStep('create'); }} />;
   }
 
   if (step === 'create') {
     return (
-      <PassPhraseDialog
+      <NewPasskeyCard
         title="Add a passkey"
         step="Step 2 of 2"
-        mark={<span className="pin-dialog__chip"><PasskeyIcon /></span>}
         onBack={leaveCreate}
-        busy={creating}
+        passkey={passkey}
         intro={<>
-          <p>Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager).</p>
-          <p>The passkey works only on this site. Keep your pass-phrase: it opens the wallet if the passkey is lost (also if it is removed from the password manager).</p>
+          <p>{NEW_PASSKEY_TEXT}</p>
+          {hasPhrase
+            ? <p>Keep your pass-phrase: it opens the wallet if the passkey is lost (also if it is removed from the password manager).</p>
+            : <p>A pass-phrase (Settings → Pass-phrase) gets you back in if the passkey is lost, and protects backups.</p>}
         </>}
-        status={createStatus?.text}
-        statusError={!!createStatus?.error && !creating}
-      >
-        <div className="dialog__actions passkey-go">
-          <button className="btn btn--p" disabled={creating} onClick={() => { void create(); }}>
-            <PasskeyIcon />{needsUse ? 'Use the new passkey' : 'Create passkey'}
-          </button>
-        </div>
-      </PassPhraseDialog>
+      />
     );
   }
 
@@ -163,8 +84,8 @@ export default function PasskeySettings({ props }: { props: Props }) {
     return (
       <PassPhraseDialog
         title="Passkey added"
-        mark={<span className="pin-dialog__chip"><PasskeyIcon /></span>}
-        intro={<p>On the lock screen, choose “Unlock with a passkey”. The PIN and the pass-phrase keep working.</p>}
+        mark={PASSKEY_MARK}
+        intro={<p>The lock screen asks for your passkey first.{ways.pin || hasPhrase ? ` ${ways.pin ? 'The PIN' : 'The pass-phrase'}${ways.pin && hasPhrase ? ' and the pass-phrase keep' : ' keeps'} working.` : ''}</p>}
       >
         <div className="dialog__actions">
           <button className="btn btn--p" onClick={close}>Done</button>
@@ -177,7 +98,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
     return (
       <PassPhraseDialog
         title="Remove passkey?"
-        mark={<span className="pin-dialog__chip"><PasskeyIcon /></span>}
+        mark={PASSKEY_MARK}
         onBack={() => { setRemoving(null); setStep('about'); }}
         busy={removeBusy}
         intro={<p>“{removing.label}”, added {formatPhraseDate(removing.at)}, will no longer unlock this wallet. Your password manager may still list it: you can delete it there.</p>}
@@ -192,16 +113,17 @@ export default function PasskeySettings({ props }: { props: Props }) {
     );
   }
 
-  const canAdd = !!info && props.passkeysHere;
+  // the only way in this browser (no PIN, no other passkey) can't be removed
+  const onlyWayIn = !ways.pin && passkeys.length === 1;
   return (
     <PassPhraseDialog
       title="Passkeys"
-      mark={<span className="pin-dialog__chip"><PasskeyIcon /></span>}
+      mark={PASSKEY_MARK}
       onBack={close}
       intro={<>
-        <p>Unlock with Face ID, Touch ID, Windows Hello, a fingerprint or a security key instead of typing the PIN. The PIN and the pass-phrase keep working.</p>
-        {!info && <p className="phrase-note">A passkey needs a pass-phrase first: it is how you get back in if the passkey is lost.</p>}
-        {info && !props.passkeysHere && <p className="phrase-note">This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as Safari or Chrome.</p>}
+        <p>Unlock with Face ID, Touch ID, Windows Hello, a fingerprint or a security key instead of typing a PIN.</p>
+        {!props.passkeysHere && <p className="phrase-note">This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as Safari or Chrome.</p>}
+        {onlyWayIn && <p className="phrase-note">Your passkey is the only way to unlock this wallet here, so it can’t be removed. Set a PIN or add another passkey first.</p>}
       </>}
     >
       {passkeys.length > 0 && (
@@ -209,16 +131,14 @@ export default function PasskeySettings({ props }: { props: Props }) {
           {passkeys.map((p) => (
             <li key={p.cred}>
               <span className="passkey-list__name"><b>{p.label}</b><small>Added {formatPhraseDate(p.at)}</small></span>
-              <button className="ghostbtn" onClick={() => { setRemoving(p); setRemoveFailed(false); setStep('remove'); }}>Remove</button>
+              <button className="ghostbtn" disabled={onlyWayIn} onClick={() => { setRemoving(p); setRemoveFailed(false); setStep('remove'); }}>Remove</button>
             </li>
           ))}
         </ul>
       )}
       <div className="dialog__actions">
         <button className="btn" onClick={close}>Close</button>
-        {info
-          ? <button className="btn btn--p" disabled={!canAdd} onClick={() => { setPin(null); setPinFailed(null); instead.clear(); setStep('pin'); }}>Add a passkey</button>
-          : <button className="btn btn--p" onClick={() => { close(); props.setPassPhraseSettingsRequested(true); }}>Set a pass-phrase</button>}
+        <button className="btn btn--p" disabled={!props.passkeysHere} onClick={() => { check.current = null; setStep('confirm'); }}>Add a passkey</button>
       </div>
     </PassPhraseDialog>
   );

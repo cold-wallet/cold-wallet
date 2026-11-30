@@ -199,8 +199,10 @@ export default interface Props {
     /** set or change the wallet's PIN: the data is locked with it and stays unlocked. A wallet with
      *  a pass-phrase needs the result of checking its current PIN. */
     setWalletPin: (pin: string, check?: PinCheck | null) => Promise<void>,
-    /** the wallet's pass-phrase (null: it has none) */
-    passPhraseInfo: V3Info | null,
+    /** what the wallet opens with (a passkey, a pass-phrase, a PIN); null for a wallet that has only a PIN */
+    vaultInfo: V3Info | null,
+    /** the pass-phrase in place of the PIN (a forgotten PIN): null when it is wrong */
+    verifyPassPhrase: (phrase: string) => Promise<PinCheck | null>,
     /** give the wallet a pass-phrase or a new one, after its current PIN was checked */
     setPassPhrase: (phrase: string, check: PinCheck, kind?: PassPhraseKind) => Promise<void>,
     /** the wallet couldn't be stored in this browser (storage full): it is only in this page */
@@ -221,6 +223,10 @@ export default interface Props {
     setPasskeySettingsRequested: Dispatch<SetStateAction<boolean>>,
     /** Create a new empty wallet locked with `pin` (replaces whatever is stored on this device). */
     createWallet: (pin: string) => Promise<void>,
+    /** Create a new empty wallet that opens with a new passkey (call it right from a click). */
+    createWalletWithPasskey: (pending?: PasskeyCandidate) => Promise<void>,
+    /** Restore a backup opened with its pass-phrase, opened on this device with a new passkey. */
+    importWalletWithPasskey: (imported: ImportedWallet, pending?: PasskeyCandidate) => Promise<void>,
     /** Lock the wallet now (it has a PIN): open dialogs close, the PIN screen shows. */
     lockWallet: () => void,
 

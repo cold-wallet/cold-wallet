@@ -3,7 +3,7 @@
 import React from "react";
 import type { useBackupImport } from "./useBackupImport";
 import PinDialog from "../../pin/PinDialog";
-import PinSetup from "../../pin/PinSetup";
+import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
 import PassPhraseEntry from "../../passphrase/PassPhraseEntry";
 import { BROWSER_PHRASE_ERROR, formatPhraseDate } from "../../passphrase/passPhraseText";
 import { BACKUP_ERROR_TEXT } from "../../../services/userDataValidation";
@@ -55,12 +55,15 @@ export default function BackupImportFields({ state, autoFocus }: { state: Import
                 />
             )}
             {state.askingPhrase && state.opened && (
-                <PinSetup
-                    title="PIN for this device"
-                    intro="The backup opened. Choose the PIN that will unlock this wallet on this device."
+                <DeviceUnlockSetup
+                    title={state.passkeysHere ? "Unlock on this device" : "PIN for this device"}
+                    passkeysHere={state.passkeysHere}
+                    passkeyIntro="The backup opened. Create a passkey to unlock this wallet on this device, or choose a PIN."
+                    pinIntro="The backup opened. Choose the PIN that will unlock this wallet on this device."
                     hasPassPhrase
                     onBack={state.backToPhrase}
-                    onDone={state.choosePin}
+                    makePasskey={state.choosePasskey}
+                    choosePin={state.choosePin}
                 />
             )}
         </>

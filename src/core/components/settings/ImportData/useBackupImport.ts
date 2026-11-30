@@ -2,14 +2,16 @@
 // screen's "Import wallet"): paste a token, press Import; a PIN-protected backup then asks for its
 // PIN in the same keypad dialog as every other PIN screen. The stored data is replaced only after the
 // token decrypted and validated (see parseBackupToken); Back on the PIN dialog returns to the token
-// with nothing changed. A backup with a pass-phrase asks for it instead, then for the PIN that will
-// unlock the restored wallet on this device; it is restored once that PIN is confirmed.
+// with nothing changed. A backup with a pass-phrase asks for it instead, then for how the restored
+// wallet will unlock on this device (a new passkey, or a PIN); it is restored once the passkey is made
+// or the PIN confirmed.
 import { useState } from "react";
 import Props from "../../Props";
 import { dataImporter } from "./index";
 import { BACKUP_ERROR_TEXT, parseBackupToken, type BackupError } from "../../../services/userDataValidation";
 import type { ImportedWallet } from "../../../services/UserDataService";
 import type { PassPhraseKind } from "../../../services/KeyVault";
+import type { PasskeyCandidate } from "../../../services/passkey";
 import { PIN_MIN } from "../../pin/PinPad";
 
 export function useBackupImport(props: Props, onImported: () => void) {
@@ -114,6 +116,16 @@ export function useBackupImport(props: Props, onImported: () => void) {
         finish();
     }
 
+    /** A new passkey for this device (right from the click): restore the backup with it. Rejects with the
+     *  passkey errors (the passkey screen says why; nothing was replaced). */
+    async function choosePasskey(pending?: PasskeyCandidate) {
+        if (!opened) return;
+        await props.importWalletWithPasskey(opened, pending);
+        setAskingPhrase(false);
+        setOpened(null);
+        finish();
+    }
+
     function cancelPhrase() {
         setAskingPhrase(false);
         setOpened(null);
@@ -125,7 +137,9 @@ export function useBackupImport(props: Props, onImported: () => void) {
     return {
         text, setText, error, errorText, tokenLooksValid, canSubmit, submit,
         askingPin, pin, setPin, pinError, submitPin, cancelPin, busy,
-        askingPhrase, phraseError, phraseSetAt, phraseKind, phraseShake, opened, submitPhrase, choosePin, cancelPhrase,
+        askingPhrase, phraseError, phraseSetAt, phraseKind, phraseShake, opened, submitPhrase, choosePin, choosePasskey, cancelPhrase,
+        // passkeys can be made here (never in the demo)
+        passkeysHere: props.passkeysHere && !props.demoPage,
         clearPhraseError: () => setPhraseError(null),
         backToPhrase: () => setOpened(null),
     };
