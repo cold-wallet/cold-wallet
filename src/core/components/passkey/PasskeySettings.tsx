@@ -9,9 +9,12 @@ import type { PinCheck } from '../../services/UserDataService';
 import type { PasskeyInfo } from '../../services/KeyVault';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
-import NewPasskeyCard, { NEW_PASSKEY_TEXT, PASSKEY_MARK } from './NewPasskeyCard';
+import NewPasskeyCard from './NewPasskeyCard';
+import { PasskeyMark } from './PasskeyIcon';
+import { NEW_PASSKEY_TEXT } from './passkeyText';
 import useNewPasskey from './useNewPasskey';
-import ConfirmWallet, { confirmWays } from './ConfirmWallet';
+import ConfirmWallet from './ConfirmWallet';
+import { confirmWays } from './walletWays';
 
 type Step = 'about' | 'confirm' | 'create' | 'done' | 'remove';
 
@@ -84,7 +87,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
     return (
       <PassPhraseDialog
         title="Passkey added"
-        mark={PASSKEY_MARK}
+        mark={<PasskeyMark />}
         intro={<p>The lock screen asks for your passkey first.{ways.pin || hasPhrase ? ` ${ways.pin ? 'The PIN' : 'The pass-phrase'}${ways.pin && hasPhrase ? ' and the pass-phrase keep' : ' keeps'} working.` : ''}</p>}
       >
         <div className="dialog__actions">
@@ -98,7 +101,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
     return (
       <PassPhraseDialog
         title="Remove passkey?"
-        mark={PASSKEY_MARK}
+        mark={<PasskeyMark />}
         onBack={() => { setRemoving(null); setStep('about'); }}
         busy={removeBusy}
         intro={<p>“{removing.label}”, added {formatPhraseDate(removing.at)}, will no longer unlock this wallet. Your password manager may still list it: you can delete it there.</p>}
@@ -118,7 +121,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
   return (
     <PassPhraseDialog
       title="Passkeys"
-      mark={PASSKEY_MARK}
+      mark={<PasskeyMark />}
       onBack={close}
       intro={<>
         <p>Unlock with Face ID, Touch ID, Windows Hello, a fingerprint or a security key instead of typing a PIN.</p>

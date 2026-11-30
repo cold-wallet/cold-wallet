@@ -378,21 +378,56 @@ describe('KeyVault without a pass-phrase', () => {
     const { sealed } = await createV3With({ id: 'u1' }, { passkey: { made: pk, label: 'iPhone' } }, store);
     const { proof } = await openV3WithPasskey(sealed, pk, store);
     const withPin = (await withNewPin(sealed, proof, '1357', store)).sealed;
-    expect(types(withPin)).toEqual(['passkey', 'pin-device']);
+    expect(types(withPin)).toEqual(['passkey', 'pin']); // no pass-phrase: the PIN alone, no device key to lose
+    expect(store.keys.size).toBe(0);
     const withPhrase = await withNewPassPhrase(withPin, proof, PHRASE, store);
-    expect(types(withPhrase)).toEqual(['passphrase', 'passkey', 'pin-device']);
+    expect(types(withPhrase)).toEqual(['passphrase', 'passkey', 'pin']); // confirmed with the passkey: bound later
     expect(v3Info(withPhrase)?.hasPassPhrase).toBe(true);
     expect((await openV3(withPhrase, 'passphrase', PHRASE, store)).data).toEqual({ id: 'u1' });
-    expect((await openV3(withPhrase, 'pin', '1357', store)).data).toEqual({ id: 'u1' });
+    // the next unlock with the PIN binds it to this browser's device key, with the same PIN
+    const { upgraded } = await openV3(withPhrase, 'pin', '1357', store);
+    expect(types(upgraded!)).toEqual(['passphrase', 'passkey', 'pin-device']);
+    expect((await openV3(upgraded!, 'pin', '1357', store)).upgraded).toBeNull();
+  });
+
+  it('a first pass-phrase confirmed with the PIN binds the PIN to the device key at once', async () => {
+    const store = memoryDeviceKeyStore();
+    const { sealed } = await createV3With({ id: 'u1' }, { pinKey: await newPinKey('2580'), passkey: { made: passkey(), label: 'Mac' } }, store);
+    const { proof } = await openV3(sealed, 'pin', '2580', store);
+    const phrased = await withNewPassPhrase(sealed, proof, PHRASE, store);
+    expect(types(phrased)).toEqual(['passphrase', 'passkey', 'pin-device']);
+    expect((await openV3(phrased, 'pin', '2580', store)).data).toEqual({ id: 'u1' });
   });
 
   it('a PIN and a passkey, no pass-phrase', async () => {
     const store = memoryDeviceKeyStore();
     const pk = passkey();
     const { sealed } = await createV3With({ id: 'u1' }, { pinKey: await newPinKey('2580'), passkey: { made: pk, label: 'Mac' } }, store);
-    expect(types(sealed)).toEqual(['pin-device', 'passkey']);
+    expect(types(sealed)).toEqual(['pin', 'passkey']);
     expect((await openV3(sealed, 'pin', '2580', store)).data).toEqual({ id: 'u1' });
     expect((await openV3WithPasskey(sealed, pk, store)).data).toEqual({ id: 'u1' });
+  });
+
+  it('without a pass-phrase, the PIN doesn\'t depend on this browser\'s device key: losing it locks nothing out', async () => {
+    const store = memoryDeviceKeyStore();
+    const pk = passkey();
+    const { sealed } = await createV3With({ id: 'u1' }, { pinKey: await newPinKey('2580'), passkey: { made: pk, label: 'Mac' } }, store);
+    const pinOnly = withoutPasskey(sealed, pk.cred);
+    expect(types(pinOnly)).toEqual(['pin']);
+    store.keys.clear();
+    expect(await pinStatusHere(pinOnly, store)).toBe('no-device-key');
+    expect(await v3UnlockState(pinOnly, store)).toMatchObject({ methods: ['pin'], deviceKeyMissing: false });
+    expect((await openV3(pinOnly, 'pin', '2580', store)).data).toEqual({ id: 'u1' });
+  });
+
+  it('a PIN bound to the device key in a wallet without a pass-phrase (an earlier build) is unbound on unlock', async () => {
+    const store = memoryDeviceKeyStore();
+    const { sealed } = await wallet(store);
+    const noPhrase = reseal(sealed, (e) => { e.wraps = e.wraps.filter((w: { type: string }) => w.type !== 'passphrase'); });
+    const { upgraded } = await openV3(noPhrase, 'pin', '2580', store);
+    expect(types(upgraded!)).toEqual(['pin']);
+    store.keys.clear();
+    expect((await openV3(upgraded!, 'pin', '2580', store)).data).toEqual({ id: 'u1', n: 1 });
   });
 
   it('never leaves a wallet without a way in that works in this browser', async () => {

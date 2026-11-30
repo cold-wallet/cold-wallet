@@ -69,7 +69,12 @@ function passkeyFailureText(failure: PasskeyFailure, fallback: string): string {
     }
 }
 
-type Failure = 'browser' | 'newer' | null;
+/** why the last PIN couldn't open it: this browser failed, the data is from a newer version, or the
+ *  PIN can't open it here any more and nothing else can (its device key is gone) */
+type Failure = 'browser' | 'newer' | 'device' | null;
+
+/** The PIN can't open the wallet here any more, and nothing else opens it in this browser. */
+const DEVICE_KEY_GONE = "This browser no longer has the key that lets your PIN open this wallet, and nothing else opens it here.";
 
 /** The PIN couldn't be checked (e.g. this browser's key store can't be read now), for a wallet that
  *  the pass-phrase can open too. */
@@ -115,6 +120,8 @@ export default function PinCodeOnLogin(
     // the passkey first, where this browser can use one
     const [step, setStep] = useState<Step>(hasPasskey ? 'passkey' : 'unlock');
     const [phraseReason, setPhraseReason] = useState<PhraseReason>('forgot');
+    // where Back on the pass-phrase returns to (the step it was opened from)
+    const [phraseFrom, setPhraseFrom] = useState<Step | null>(null);
     // where Cancel on "Forgot …?" returns to
     const [forgotFrom, setForgotFrom] = useState<Step>('unlock');
     const [entry, setEntry] = useState<string | null>(null);
@@ -134,9 +141,10 @@ export default function PinCodeOnLogin(
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-    function askPassPhrase(reason: PhraseReason) {
+    function askPassPhrase(reason: PhraseReason, from: Step | null = null) {
         setPasskeyFailed(null);
         setPhraseReason(reason);
+        setPhraseFrom(from);
         setPhraseWrong(null);
         setPhraseFailed(null);
         setEntry(null);
@@ -192,6 +200,7 @@ export default function PinCodeOnLogin(
         setEntry(null);
         if (deviceGone) setPinFailedHere(true);
         if (deviceGone && (hasPassPhrase || hasPasskey)) { pinUnusable(); return; }
+        if (deviceGone) error = 'device'; // never "Wrong PIN": the right PIN can't open it here any more
         setWrong(!ok && !error);
         if (!ok && !error) setWrongCount((n) => n + 1);
         setFailed(error);
@@ -318,7 +327,9 @@ export default function PinCodeOnLogin(
                 : phraseFailed === 'newer' ? NEWER_VERSION_PIN_ERROR
                 : phraseFailed ? BROWSER_PHRASE_ERROR : undefined}
             statusError={(!!phraseWrong || !!phraseFailed) && !checking}
-            onBack={hasPasskey ? () => { setPasskeyFailed(null); setStep('passkey'); } : pinUsable ? () => setStep('unlock') : undefined}
+            onBack={phraseFrom === 'unlock' && pinUsable ? () => setStep('unlock')
+                : hasPasskey ? () => { setPasskeyFailed(null); setStep('passkey'); }
+                : pinUsable ? () => setStep('unlock') : undefined}
             submitLabel="Continue"
             kind={unlockOptions?.phraseKind ?? null}
             onEdit={() => { setPhraseWrong(null); setPhraseFailed(null); }}
@@ -343,6 +354,8 @@ export default function PinCodeOnLogin(
             passkeysHere={!!unlockWithNewPasskey}
             makePasskey={chooseNewPasskey}
             choosePin={chooseNewPin}
+            // the wallet's own passkey is still on this device: it opens the wallet
+            exists="This device already has a passkey for this wallet. Go back and unlock with it, or use a PIN instead."
             mark={<VaultEmblem className="pin-dialog__mark" />}
             bare
             hasPassPhrase
@@ -391,7 +404,7 @@ export default function PinCodeOnLogin(
                     </button>
                 )}
                 {hasPassPhrase && (
-                    <button className="pin-reset" disabled={checking} onClick={() => askPassPhrase(pinUsable ? 'forgot' : walletHasPin ? 'device' : 'passkey')}>
+                    <button className="pin-reset" disabled={checking} onClick={() => askPassPhrase(pinUsable ? 'forgot' : walletHasPin ? 'device' : 'passkey', 'passkey')}>
                         {pinUsable ? 'Forgot PIN? Use your pass-phrase' : 'Use your pass-phrase'}
                     </button>
                 )}
@@ -423,7 +436,9 @@ export default function PinCodeOnLogin(
 
     if (step === 'unlock') {
         const others = methods.filter((m) => m !== 'pin' && (m !== 'passphrase' || hasPassPhrase) && (m !== 'passkey' || hasPasskey));
-        const intro = lockReason === 'device' && hasPasskey ? DEVICE_INTRO_PASSKEY : LOCK_INTRO[lockReason ?? 'manual'];
+        const intro = lockReason !== 'device' ? LOCK_INTRO[lockReason ?? 'manual']
+            : hasPasskey ? (hasPassPhrase ? DEVICE_INTRO_PASSKEY : DEVICE_INTRO_PASSKEY_ONLY)
+            : hasPassPhrase ? LOCK_INTRO.device : DEVICE_KEY_GONE;
         return <PinDialog title="Enter PIN"
                           mark={<VaultEmblem className="pin-dialog__mark" />}
                           bare
@@ -433,6 +448,7 @@ export default function PinCodeOnLogin(
                           status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : wrong ? 'Wrong PIN. Try again.'
                               : passkeyFailed ? passkeyFailureText(passkeyFailed, 'use the PIN')
                               : failed === 'newer' ? NEWER_VERSION_PIN_ERROR
+                              : failed === 'device' ? DEVICE_KEY_GONE
                               : failed ? (hasPassPhrase ? BROWSER_PIN_ERROR_OR_PHRASE : BROWSER_PIN_ERROR) : undefined}
                           statusError={(wrong || !!failed || !!passkeyFailed) && !checking}
                           pin={entry}
@@ -445,7 +461,7 @@ export default function PinCodeOnLogin(
                                           onClick={() => {
                                               setWrong(false);
                                               if (m === 'passkey') { setStep('passkey'); void acceptPasskey(); }
-                                              else askPassPhrase('forgot');
+                                              else askPassPhrase('forgot', 'unlock');
                                           }}>
                                       {OTHER_METHOD_LINK[m]}
                                   </button>
@@ -460,7 +476,8 @@ export default function PinCodeOnLogin(
     }
 
     // what still opens the wallet here, as "Without …"
-    const ways = [hasPasskey && 'a passkey', walletHasPin && 'its PIN', hasPassPhrase && 'its pass-phrase'].filter((w): w is string => !!w);
+    // (a PIN this browser can no longer use isn't one of them)
+    const ways = [hasPasskey && 'a passkey', pinUsable && 'its PIN', hasPassPhrase && 'its pass-phrase'].filter((w): w is string => !!w);
     const without = ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0] ?? 'its passkey';
     const offerPasskey = hasPasskey && !demo && forgotFrom !== 'passkey';
     return (

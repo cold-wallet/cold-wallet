@@ -5,10 +5,11 @@
 import React, { useState, type ReactNode } from 'react';
 import PinSetup from '../pin/PinSetup';
 import type { PasskeyCandidate } from '../../services/passkey';
-import NewPasskeyCard, { NEW_PASSKEY_TEXT } from './NewPasskeyCard';
+import NewPasskeyCard from './NewPasskeyCard';
+import { NEW_PASSKEY_TEXT } from './passkeyText';
 import useNewPasskey from './useNewPasskey';
 
-export default function DeviceUnlockSetup({ title, pinIntro, passkeyIntro, passkeyNote, passkeysHere, makePasskey, choosePin, onBack, mark, bare, hasPassPhrase, demo, changed }: {
+export default function DeviceUnlockSetup({ title, pinIntro, passkeyIntro, passkeyNote, passkeysHere, makePasskey, choosePin, onBack, mark, bare, hasPassPhrase, demo, changed, exists }: {
     title: string;
     /** what the PIN screen says (why a PIN is being asked for) */
     pinIntro: string;
@@ -30,9 +31,11 @@ export default function DeviceUnlockSetup({ title, pinIntro, passkeyIntro, passk
     hasPassPhrase?: boolean;
     demo?: boolean;
     changed?: string;
+    /** what to say when this device already has a passkey for the wallet */
+    exists?: string;
 }) {
     const [usePin, setUsePin] = useState(!passkeysHere);
-    const passkey = useNewPasskey(makePasskey, { fallback: 'use a PIN instead', changed });
+    const passkey = useNewPasskey(makePasskey, { fallback: 'use a PIN instead', changed, exists });
 
     if (usePin || !passkeysHere) {
         return <PinSetup

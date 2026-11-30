@@ -3,15 +3,10 @@
 // screens. What it does with the passkey is the caller's (see useNewPasskey).
 import React, { type ReactNode } from 'react';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
-import { PasskeyIcon } from './PasskeyIcon';
+import { PasskeyIcon, PasskeyMark } from './PasskeyIcon';
 import type { NewPasskey } from './useNewPasskey';
 
-export const PASSKEY_MARK = <span className="pin-dialog__chip"><PasskeyIcon /></span>;
-
-/** What a new passkey is, for the screens that make one. */
-export const NEW_PASSKEY_TEXT = 'Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager). It works only on this site.';
-
-export default function NewPasskeyCard({ title, step, intro, passkey, onBack, mark = PASSKEY_MARK, bare, footer, busy }: {
+export default function NewPasskeyCard({ title, step, intro, passkey, onBack, mark = <PasskeyMark />, bare, footer, busy }: {
     title: string;
     step?: string;
     intro: ReactNode;

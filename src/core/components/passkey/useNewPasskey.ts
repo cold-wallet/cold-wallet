@@ -3,7 +3,7 @@
 // when it is used: "Use the new passkey", from another click). Used wherever a passkey is made: a new
 // wallet, a restored backup, the lock screen after the pass-phrase, Settings → Passkeys.
 import { useEffect, useRef, useState } from 'react';
-import { forgetPasskey, PasskeyCancelledError, PasskeyNeedsUseError, type PasskeyCandidate } from '../../services/passkey';
+import { forgetPasskey, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError, type PasskeyCandidate } from '../../services/passkey';
 import { PASSKEY_WAITING, passkeyErrorText } from './passkeyText';
 
 export const PASSKEY_ONE_MORE_STEP = 'One more step: use the new passkey once, so it can unlock the wallet.';
@@ -25,11 +25,12 @@ export interface NewPasskey {
 /**
  * `make` makes the passkey and puts it to use (with the one made a moment ago, `pending`, on the
  * second step); it resolves false when that no longer fits (the wallet changed meanwhile: `changed`
- * is then said). `fallback`: what else the user can do, for the error texts.
+ * is then said). `fallback`: what else the user can do, for the error texts; `exists`: what to say
+ * when this device already has a passkey for the wallet, where that calls for more than the usual.
  */
 export default function useNewPasskey(
     make: (pending?: PasskeyCandidate) => Promise<void | boolean>,
-    { fallback, changed, onDone }: { fallback: string; changed?: string; onDone?: () => void },
+    { fallback, changed, exists, onDone }: { fallback: string; changed?: string; exists?: string; onDone?: () => void },
 ): NewPasskey {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
@@ -73,7 +74,7 @@ export default function useNewPasskey(
             // prompt); after anything else it was let go, or can't open the wallet: the next try makes
             // a new one
             if (!(e instanceof PasskeyCancelledError)) letGo();
-            if (mounted.current) setStatus({ text: passkeyErrorText(e, fallback, true), error: true });
+            if (mounted.current) setStatus({ text: e instanceof PasskeyExistsError && exists ? exists : passkeyErrorText(e, fallback, true), error: true });
         } finally {
             if (mounted.current) setBusy(false);
         }

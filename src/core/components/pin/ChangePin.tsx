@@ -7,7 +7,8 @@ import React, { useRef, useState } from 'react';
 import Props from '../Props';
 import PinSetup from './PinSetup';
 import type { PinCheck } from '../../services/UserDataService';
-import ConfirmWallet, { confirmWays } from '../passkey/ConfirmWallet';
+import ConfirmWallet from '../passkey/ConfirmWallet';
+import { confirmWays } from '../passkey/walletWays';
 
 export default function ChangePin({ props }: { props: Props }) {
   // a wallet without any lock yet (an old one, a restored backup that had none) has nothing to confirm

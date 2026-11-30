@@ -141,7 +141,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
               ? 'A pass-phrase makes backups possible and protects them, and unlocks the wallet if the passkey is lost or this browser’s data is cleared.'
               : 'A pass-phrase protects your backups, and unlocks the wallet if you forget the PIN or this browser’s data is cleared.'}</p>
           <p>Day to day you still unlock {info?.passkeys?.length ? (info.pin ? 'with a passkey or your PIN' : 'with a passkey') : 'with your PIN'}. A pass-phrase can be changed, but not removed.</p>
-          {info?.pin === 'pin' && <p className="phrase-note">This browser can’t keep a device key, so on this device the PIN alone protects the wallet. Backups still need the pass-phrase.</p>}
+          {changing && info?.pin === 'pin' && <p className="phrase-note">This browser can’t keep a device key, so on this device the PIN alone protects the wallet. Backups still need the pass-phrase.</p>}
         </>}
       >
         <div className="dialog__actions">

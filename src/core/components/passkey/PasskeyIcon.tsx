@@ -1,5 +1,8 @@
 import React from 'react';
 
+/** The passkey mark above a dialog's title. */
+export const PasskeyMark = () => <span className="pin-dialog__chip"><PasskeyIcon /></span>;
+
 /** A face in a frame: the passkey mark (Face ID, a fingerprint, a security key all use it). */
 export const PasskeyIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

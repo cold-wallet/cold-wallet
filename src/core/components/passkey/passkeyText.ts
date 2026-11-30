@@ -4,6 +4,9 @@ import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PasskeyNotSavedError } from '../../services/UserDataService';
 
+/** What a new passkey is, for the screens that make one. */
+export const NEW_PASSKEY_TEXT = 'Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager). It works only on this site.';
+
 export const PASSKEY_WAITING = 'Waiting for your passkey…';
 export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";
 

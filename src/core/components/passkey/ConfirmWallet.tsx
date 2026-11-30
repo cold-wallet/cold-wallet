@@ -12,21 +12,10 @@ import { NewerFormatError } from '../../services/PinVault';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import PassPhraseEntry from '../passphrase/PassPhraseEntry';
 import { BROWSER_PHRASE_ERROR } from '../passphrase/passPhraseText';
-import { PasskeyIcon } from './PasskeyIcon';
-import { PASSKEY_MARK } from './NewPasskeyCard';
+import { PasskeyIcon, PasskeyMark } from './PasskeyIcon';
 import { PASSKEY_WAITING, PASSKEY_WRONG, passkeyErrorText } from './passkeyText';
 
-type Way = 'pin' | 'passkey' | 'phrase';
-
-/** The ways the open wallet can be confirmed with in this browser. */
-export function confirmWays(props: Pick<Props, 'vaultInfo' | 'userDataHolder' | 'passkeysHere'>): Record<Way, boolean> {
-    const info = props.vaultInfo;
-    return {
-        passkey: props.passkeysHere && !!info?.passkeys.length,
-        pin: info ? !!info.pin : props.userDataHolder.pinCodeEncrypted,
-        phrase: !!info?.hasPassPhrase,
-    };
-}
+import { confirmWays, type Way } from './walletWays';
 
 const LINK: Record<Way, string> = {
     pin: 'Use the PIN instead',
@@ -34,12 +23,13 @@ const LINK: Record<Way, string> = {
     phrase: 'Use your pass-phrase instead',
 };
 
-export default function ConfirmWallet({ props, title, step, pinIntro, onBack, onChecked }: {
+export default function ConfirmWallet({ props, title, step, purpose, onBack, onChecked }: {
     props: Props;
     title: string;
     step?: string;
-    /** what the PIN screen says above the keypad (otherwise its status line asks for the current PIN) */
-    pinIntro?: string;
+    /** what it is for, said on every way ("to show the Binance keys"); otherwise the PIN screen's status
+     *  line asks for the current PIN */
+    purpose?: string;
     onBack: () => void;
     onChecked: (check: PinCheck) => void;
 }) {
@@ -126,11 +116,11 @@ export default function ConfirmWallet({ props, title, step, pinIntro, onBack, on
             <PassPhraseDialog
                 title={title}
                 step={step}
-                mark={PASSKEY_MARK}
+                mark={<PasskeyMark />}
                 onBack={onBack}
                 busy={busy}
                 shake={shake}
-                intro={<p>Confirm with a passkey of this wallet: Face ID, Touch ID, a fingerprint or a security key.</p>}
+                intro={<p>Confirm with a passkey of this wallet{purpose ? ` ${purpose}` : ''}: Face ID, Touch ID, a fingerprint or a security key.</p>}
                 status={waiting ? PASSKEY_WAITING : busy ? 'Checking…' : failure?.text}
                 statusError={!!failure && !busy}
                 footer={links}
@@ -152,7 +142,7 @@ export default function ConfirmWallet({ props, title, step, pinIntro, onBack, on
                 onBack={onBack}
                 busy={busy}
                 shake={shake}
-                intro="Enter your pass-phrase."
+                intro={`Enter your pass-phrase${purpose ? ` ${purpose}` : ''}.`}
                 status={busy ? 'Checking…' : failure?.text}
                 statusError={!!failure && !busy}
                 kind={props.vaultInfo?.phraseKind ?? null}
@@ -167,11 +157,11 @@ export default function ConfirmWallet({ props, title, step, pinIntro, onBack, on
         <PinDialog
             title={title}
             step={step}
-            intro={pinIntro}
+            intro={purpose ? `Enter your PIN ${purpose}.` : undefined}
             onBack={onBack}
             busy={busy}
             shake={shake}
-            status={waiting ? PASSKEY_WAITING : busy ? 'Checking…' : failure?.text ?? (pinIntro ? undefined : 'Enter your current PIN.')}
+            status={waiting ? PASSKEY_WAITING : busy ? 'Checking…' : failure?.text ?? (purpose ? undefined : 'Enter your current PIN.')}
             statusError={!!failure && !busy}
             pin={pin}
             setPin={(v) => { setPin(v); if (v) setFailure(null); }}

@@ -585,9 +585,9 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         return {proof, newPinNeeded: !!v3Info(stored)?.pin && status === 'missing'};
     };
 
-    /** After `checkPassPhrase` on the lock screen: a new passkey (in place of a new PIN) opens the wallet
-     *  on this device. Call it right from a click. A PIN this browser can no longer use is dropped (the
-     *  passkey takes its place); one that still works stays. False when the pass-phrase no longer opens
+    /** After `checkPassPhrase` on the lock screen: a new passkey opens the wallet on this device, in
+     *  place of the PIN (forgotten, or one this browser can no longer use): the PIN goes, as it would
+     *  for a new PIN. Call it right from a click. False when the pass-phrase no longer opens
      *  what is stored (changed in another tab meanwhile). Rejects with the passkey errors; after
      *  PasskeyNeedsUseError, called again with its `pending` passkey, from another click. */
     const unlockWithNewPasskey = async (check: PassPhraseCheck, pending?: PasskeyCandidate): Promise<boolean> => {
@@ -599,10 +599,9 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
             for (;;) {
                 const holder = ownHolder.current;
                 if (!isV3(holder.encryptedData)) return false;
-                const dropPin = (await pinStatusHere(holder.encryptedData, keyStore()).catch(() => 'unavailable' as const)) === 'missing';
                 let sealed: string, opened;
                 try {
-                    sealed = await withPasskey(holder.encryptedData, check.proof, made, deviceLabel(), keyStore(), dropPin);
+                    sealed = await withPasskey(holder.encryptedData, check.proof, made, deviceLabel(), keyStore(), true);
                     opened = await openV3WithProof<UserData>(sealed, check.proof, keyStore());
                 } catch (e) {
                     if (e instanceof WrongPassPhraseError || e instanceof WrongPasskeyError) return false;

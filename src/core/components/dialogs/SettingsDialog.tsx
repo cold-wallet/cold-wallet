@@ -17,7 +17,8 @@ import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import PasskeySettings from "../passkey/PasskeySettings";
 import { PasskeyIcon } from "../passkey/PasskeyIcon";
-import ConfirmWallet, { confirmWays } from "../passkey/ConfirmWallet";
+import ConfirmWallet from "../passkey/ConfirmWallet";
+import { confirmWays } from "../passkey/walletWays";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
@@ -663,7 +664,7 @@ function DemoNote({ children, onConnect }: { children: React.ReactNode; onConnec
 /** The wallet confirmed (a passkey, the PIN or the pass-phrase) before an integration's saved keys are
  *  shown (once while that integration is open). */
 function ShowKeysPin({ props, title, onCancel, onAllowed }: { props: Props; title: string; onCancel: () => void; onAllowed: () => void }) {
-  return <ConfirmWallet props={props} title="Show saved keys" pinIntro={`Enter your PIN to show the ${title} keys.`}
+  return <ConfirmWallet props={props} title="Show saved keys" purpose={`to show the ${title} keys`}
                         onBack={onCancel} onChecked={() => onAllowed()} />;
 }
 

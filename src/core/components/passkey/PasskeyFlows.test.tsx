@@ -9,6 +9,8 @@ import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError } from 
 import { PasskeyNotSavedError, type UnlockOptions } from '../../services/UserDataService';
 import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
+import { DeviceKeyMissingError } from '../../services/KeyVault';
+import ConfirmWallet from './ConfirmWallet';
 import type { V3Info } from '../../services/KeyVault';
 
 /** A wallet that opens with one passkey only: no PIN, no pass-phrase. */
@@ -253,6 +255,41 @@ describe('lock screen with a passkey', () => {
     typePin('8888');
     await waitFor(() => expect(p.unlockWithPassPhrase).toHaveBeenCalledWith({ proof: {} }, '8888'));
     expect(p.unlockWithNewPasskey!).not.toHaveBeenCalled();
+  });
+
+  it('the right PIN whose device key is gone, with nothing else here: says so, never "Wrong PIN"', async () => {
+    lock({
+      unlockOptions: { methods: ['pin'], deviceKeyMissing: false, hasPin: true, phraseSetAt: null, phraseKind: null },
+      unlock: vi.fn(async () => { throw new DeviceKeyMissingError(); }),
+    });
+    typePin('2580');
+    await waitFor(() => expect(status()).toMatch(/no longer has the key that lets your PIN open this wallet, and nothing else opens it here/));
+    expect(status()).not.toMatch(/Wrong PIN/);
+    expect(screen.getByText('Forgot PIN?')).toBeTruthy();
+  });
+
+  it('Back on the pass-phrase returns to the screen it came from', async () => {
+    lock({ checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
+    fireEvent.click(screen.getByText('Use the PIN instead'));
+    fireEvent.click(await screen.findByText('Forgot PIN? Use your pass-phrase'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('dialog', { name: 'Enter PIN' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Unlock with a passkey'));
+    await screen.findByRole('dialog', { name: 'Unlock with a passkey' });
+    await waitFor(() => expect(status()).toMatch(/No passkey was given/));
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('dialog', { name: 'Unlock with a passkey' })).toBeTruthy();
+  });
+
+  it('a new passkey after the pass-phrase, where this device already has the wallet\'s: says to unlock with it', async () => {
+    lock({
+      unlockWithNewPasskey: vi.fn(async () => { throw new PasskeyExistsError(); }),
+    });
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    enterPhrase();
+    fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+    await waitFor(() => expect(status()).toMatch(/already has a passkey for this wallet. Go back and unlock with it, or use a PIN instead/));
   });
 
   it('a new passkey that no longer fits (changed in another tab): the pass-phrase is asked for again', async () => {
@@ -507,5 +544,21 @@ describe('Change PIN with a passkey', () => {
     typePin('4321');
     await waitFor(() => expect(props.setWalletPin).toHaveBeenCalledWith('4321', PASSKEY_CHECK));
     expect(props.setPinChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('confirming the wallet', () => {
+  it('says what it is for on the passkey, the PIN and the pass-phrase', () => {
+    const props = {
+      userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw3.x', demo: false },
+      vaultInfo: INFO, passkeysHere: true,
+      verifyPin: vi.fn(), verifyPasskey: vi.fn(), verifyPassPhrase: vi.fn(),
+    } as unknown as Props;
+    render(<ConfirmWallet props={props} title="Show saved keys" purpose="to show the Binance keys" onBack={vi.fn()} onChecked={vi.fn()} />);
+    expect(screen.getByText(/Confirm with a passkey of this wallet to show the Binance keys/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Use the PIN instead'));
+    expect(screen.getByText('Enter your PIN to show the Binance keys.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Use your pass-phrase instead'));
+    expect(screen.getByText('Enter your pass-phrase to show the Binance keys.')).toBeTruthy();
   });
 });

@@ -870,7 +870,7 @@ describe('UserDataService with a passkey', () => {
     await act(async () => { check = await svc().verifyPin('2580'); });
     await act(async () => { await svc().addPasskey(check as unknown as PinCheck); });
     expect(isV3(stored().encryptedData)).toBe(true);
-    expect(svc().vaultInfo).toMatchObject({ hasPassPhrase: false, pin: 'pin-device', passkeys: [expect.objectContaining({ label: 'Mac' })] });
+    expect(svc().vaultInfo).toMatchObject({ hasPassPhrase: false, pin: 'pin', passkeys: [expect.objectContaining({ label: 'Mac' })] });
     expect(svc().userData.id).toBe('u1');
     // saves go on in the new format
     act(() => svc().setUserData({ ...svc().userData, lastOnline: 5 }));
@@ -911,7 +911,7 @@ describe('UserDataService with a passkey', () => {
     let check: PinCheck | null = null;
     await act(async () => { check = await svc().verifyPasskey(); });
     await act(async () => { await svc().setUserDataPin('4646', check); });
-    expect(svc().vaultInfo?.pin).toBe('pin-device');
+    expect(svc().vaultInfo?.pin).toBe('pin'); // no pass-phrase: not bound to this browser's device key
     // and a pass-phrase: backups are possible now
     await act(async () => { await svc().setPassPhrase(PHRASE, check as unknown as PinCheck); });
     expect(svc().vaultInfo?.hasPassPhrase).toBe(true);
@@ -919,6 +919,7 @@ describe('UserDataService with a passkey', () => {
     await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['passkey', 'pin', 'passphrase']));
     await act(async () => { ok = await svc().unlock('4646'); });
     expect(ok).toBe(true);
+    await waitFor(() => expect(svc().vaultInfo?.pin).toBe('pin-device')); // bound now: the pass-phrase replaces it if the key is lost
     expect((await openV3<UserData>(stored().encryptedData, 'passphrase', PHRASE)).data.id).toBe('fresh');
     // now the passkey can go: the PIN is left
     await act(async () => { await svc().removePasskey(cred); });
@@ -956,13 +957,68 @@ describe('UserDataService with a passkey', () => {
     await waitFor(() => expect(svc().unlockOptions).toMatchObject({ methods: ['passkey', 'passphrase'], deviceKeyMissing: false }));
   });
 
-  it('after a forgotten PIN and the pass-phrase, a new passkey: the PIN that still works here stays', async () => {
+  it('after a forgotten PIN and the pass-phrase, a new passkey takes the PIN\'s place, as a new PIN would', async () => {
     const { svc, stored } = await withPhrase();
     act(() => svc().lock());
     let check: PassPhraseCheck | null = null;
     await act(async () => { check = await svc().checkPassPhrase(PHRASE); });
     await act(async () => { await svc().unlockWithNewPasskey(check as unknown as PassPhraseCheck); });
-    expect(v3Wraps(stored())).toEqual(['passphrase', 'pin-device', 'passkey']);
+    expect(v3Wraps(stored())).toEqual(['passphrase', 'passkey']);
+  });
+
+  it('a new passkey after the pass-phrase, while another tab replaced the wallet: false, the passkey let go', async () => {
+    const { svc, saveElsewhere } = await withPhrase();
+    act(() => svc().lock());
+    let check: PassPhraseCheck | null = null;
+    await act(async () => { check = await svc().checkPassPhrase(PHRASE); });
+    const other = await sealed('1111', wallet('other'));
+    // replaced while the passkey is being made (its prompt is open)
+    let started: Promise<boolean> = Promise.resolve(true);
+    act(() => { started = svc().unlockWithNewPasskey(check as unknown as PassPhraseCheck); });
+    saveElsewhere(other);
+    let ok = true;
+    await act(async () => { ok = await started; });
+    expect(ok).toBe(false);
+    expect(svc().loggedIn).toBe(false);
+    expect(fake.forgotten).toHaveLength(1);
+  });
+
+  it('a wallet in the oldest format (opened with its PIN only) gets a passkey: the PIN keeps opening it', async () => {
+    const legacy = new UserDataHolder(true, cypherService.encrypt(wallet(), '2580'), false);
+    const { svc, stored } = run(legacy);
+    setKdfParamsForTests({ alg: 'argon2id', m: 1, t: 1, p: 1 }); // making a new key fails: it stays in its format
+    try {
+      await act(async () => { await svc().unlock('2580'); });
+    } finally {
+      setKdfParamsForTests({ alg: 'argon2id', m: 64, t: 1, p: 1 });
+    }
+    expect(stored()).toBe(legacy);
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    expect(check).toMatchObject({ pinKey: null, proof: null });
+    await act(async () => { await svc().addPasskey(check as unknown as PinCheck); });
+    expect(v3Wraps(stored())).toEqual(['pin', 'passkey']);
+    act(() => svc().lock());
+    let ok = false;
+    await act(async () => { ok = await svc().unlock('2580'); });
+    expect(ok).toBe(true);
+    expect(svc().userData.id).toBe('u1');
+  });
+
+  it('a PIN-and-passkey wallet without a pass-phrase loses its passkey, then this browser\'s keys: the PIN still opens it', async () => {
+    const { svc, stored } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    await act(async () => { await svc().addPasskey(check as unknown as PinCheck); });
+    await act(async () => { await svc().removePasskey(svc().vaultInfo!.passkeys[0].cred); });
+    expect(v3Wraps(stored())).toEqual(['pin']);
+    setDeviceKeyStoreForTests(memoryDeviceKeyStore());
+    act(() => svc().lock());
+    await waitFor(() => expect(svc().unlockOptions).toMatchObject({ methods: ['pin'], deviceKeyMissing: false }));
+    let ok = false;
+    await act(async () => { ok = await svc().unlock('2580'); });
+    expect(ok).toBe(true);
   });
 
   it('a pass-phrase stands in for a forgotten PIN while open: it changes the PIN', async () => {

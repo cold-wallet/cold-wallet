@@ -27,6 +27,7 @@ import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
 import uuidGenerator from "../utils/uuidGenerator";
 import PinSetup from "./pin/PinSetup";
+import usePassPhraseJustSet from "./passphrase/usePassPhraseJustSet";
 import type {ImportedWallet} from "../services/UserDataService";
 import type {PasskeyCandidate} from "../services/passkey";
 import useRefreshTracker from "../refresh/useRefreshTracker";
@@ -333,11 +334,7 @@ export default function ColdWallet(
 
     const [pinCodeSettingsRequested, setPinCodeSettingsRequested] = useState(false);
     const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
-    const [passPhraseJustSet, setPassPhraseJustSet] = useState(false);
-    // "Pass-phrase set" is said only on the export it returned to: leaving that export forgets it
-    useEffect(() => {
-        if (importOrExportSettingRequested !== 'export') setPassPhraseJustSet(false);
-    }, [importOrExportSettingRequested]);
+    const [passPhraseJustSet, setPassPhraseJustSet] = usePassPhraseJustSet(importOrExportSettingRequested === 'export');
     const [passkeySettingsRequested, setPasskeySettingsRequested] = useState(false);
     const [pinChanged, setPinChanged] = useState(false);
 
