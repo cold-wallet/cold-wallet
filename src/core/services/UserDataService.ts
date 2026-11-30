@@ -14,7 +14,9 @@ import {
     type PassPhraseKind, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
 } from "./KeyVault";
 import {deviceKeyStore, type DeviceKeyStore} from "./DeviceKeyStore";
-import {createPasskey, deviceLabel, forgetPasskey, passkeysSupported, passkeySecret} from "./passkey";
+import {
+    createPasskey, deviceLabel, forgetPasskey, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey, type PasskeyCandidate,
+} from "./passkey";
 
 /** where the wallet is stored */
 const HOLDER_KEY = "userDataHolder";
@@ -308,14 +310,15 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     }, [shouldEnterPinCode, userDataHolder, keyStore]);
     // Passkeys are offered only where this browser can use them, and never in the demo: it touches
     // nothing outside the page (no passkey asked for, made or looked up).
-    const [passkeysSupportedHere, setPasskeysSupportedHere] = useState(false);
+    // A first answer at once, then the browser's own (it may say it lacks what passkeys need here).
     const inDemo = demo || isDemoMode;
+    const [passkeysSupportedHere, setPasskeysSupportedHere] = useState(() => !inDemo && passkeysMaybeSupported());
     useEffect(() => {
-        if (inDemo || passkeysSupportedHere) return;
+        if (inDemo) return;
         let live = true;
         passkeysSupported().then((yes) => { if (live) setPasskeysSupportedHere(yes); }, () => undefined);
         return () => { live = false; };
-    }, [inDemo, passkeysSupportedHere]);
+    }, [inDemo]);
     const passkeysHere = passkeysSupportedHere && !inDemo;
     const anyUnlockOptions = shouldEnterPinCode && checkedUnlockOptions?.holder === userDataHolder
         ? checkedUnlockOptions.options : storedUnlockOptions;
@@ -570,9 +573,10 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
      * Add a passkey to the open wallet. Call it right from a click (the browser makes a passkey only
      * then). `check`: its current PIN or another way in, checked a moment ago (see verifyPin). Only a
      * wallet with a pass-phrase can have one. Rejects with the passkey errors, or when it could not be
-     * saved (it locked meanwhile, another tab replaced it): the new passkey is then let go.
+     * saved (it locked meanwhile, another tab replaced it): the new passkey is then let go. After
+     * PasskeyNeedsUseError, called again with its `pending` passkey, from another click.
      */
-    const addPasskey = async (check: PinCheck): Promise<void> => {
+    const addPasskey = async (check: PinCheck, pending?: PasskeyCandidate): Promise<void> => {
         if (!loggedIn) throw new Error('the wallet is locked');
         if (demo || ownHolder.current.demo) throw new Error('no passkeys in the demo');
         const stored = ownHolder.current.encryptedData;
@@ -580,7 +584,9 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         const proof = check.proof;
         if (!info || !proof) throw new Error('a pass-phrase is needed first');
         const since = epoch.current;
-        const made = await createPasskey({walletId: info.id, exclude: info.passkeys.map((p) => p.cred)});
+        const made = pending
+            ? await secretOfPendingPasskey(pending)
+            : await createPasskey({walletId: info.id, exclude: info.passkeys.map((p) => p.cred)});
         let saved = false;
         try {
             saved = await enqueue(async (stillCurrent) => {

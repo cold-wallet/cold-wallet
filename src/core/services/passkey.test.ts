@@ -1,6 +1,6 @@
 import {
-  createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyPrfUnsupportedError,
-  PasskeyUnavailableError,
+  createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -30,6 +30,20 @@ describe('passkey', () => {
     const made = await createPasskey({ walletId: 'w' });
     expect(fake.lastGet).toBeTruthy();
     expect(same((await passkeySecret([{ cred: made.cred, salt: made.salt }])).prf, made.prf)).toBe(true);
+  });
+
+  it('where the browser wants another click to use the new passkey: says which, and keeps it', async () => {
+    fake = installFakePasskeys();
+    fake.next = 'prf-on-use-only';
+    fake.queue = ['cancel'];
+    const error = await createPasskey({ walletId: 'w' }).catch((e) => e);
+    expect(error).toBeInstanceOf(PasskeyNeedsUseError);
+    const { pending } = error as PasskeyNeedsUseError;
+    expect(fake.passkeys.has(pending.cred)).toBe(true);
+    expect(fake.forgotten).toEqual([]);
+    const made = await secretOfPendingPasskey(pending);
+    expect(made.cred).toBe(pending.cred);
+    expect(same((await passkeySecret([pending])).prf, made.prf)).toBe(true);
   });
 
   it('a passkey that can\'t give the secret is let go, and said so', async () => {

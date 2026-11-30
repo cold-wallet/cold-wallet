@@ -130,6 +130,14 @@ export default function PinCodeOnLogin(
         else if (hasPassPhrase) askPassPhrase('device');
     }
 
+    // The passkey turned out unusable here (the browser said so after all): the pass-phrase, or the PIN.
+    useEffect(() => {
+        if (step !== 'passkey' || hasPasskey) return;
+        if (hasPassPhrase && !pinUsable) askPassPhrase('device');
+        else setStep('unlock');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [step, hasPasskey]);
+
     // This browser can't use the PIN any more (found when the lock screen opened).
     const deviceKeyMissing = !!unlockOptions?.deviceKeyMissing && !pinUsable;
     useEffect(() => {

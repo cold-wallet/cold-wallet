@@ -3,6 +3,7 @@ import UserData from "../domain/UserData";
 import UserDataHolder from "../domain/UserDataHolder";
 import type {ImportedWallet, PinCheck} from "../services/UserDataService";
 import type {PassPhraseKind, V3Info} from "../services/KeyVault";
+import type {PasskeyCandidate} from "../services/passkey";
 import AssetDTO from "../domain/AssetDTO";
 import MonobankUserData from "../integrations/monobank/MonobankUserData";
 import BinanceCurrencyResponse from "../integrations/binance/BinanceCurrencyResponse";
@@ -212,7 +213,7 @@ export default interface Props {
     /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet */
     verifyPasskey: () => Promise<PinCheck | null>,
     /** make a passkey and add it to the wallet (call it right from a click), after its PIN was checked */
-    addPasskey: (check: PinCheck) => Promise<void>,
+    addPasskey: (check: PinCheck, pending?: PasskeyCandidate) => Promise<void>,
     /** remove a passkey from the wallet */
     removePasskey: (cred: string) => Promise<void>,
     /** Settings → Passkeys is open */

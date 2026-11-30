@@ -38,6 +38,15 @@ export class PasskeyExistsError extends Error {
     }
 }
 
+/** The passkey was made, but this browser gives its secret only when it is used, and wouldn't ask
+ *  for it again without another click: `pending` is used once more from a click (see passkeySecret). */
+export class PasskeyNeedsUseError extends Error {
+    constructor(readonly pending: PasskeyCandidate) {
+        super('use the new passkey once');
+        this.name = 'PasskeyNeedsUseError';
+    }
+}
+
 /** Passkeys can't be used in this browser (or on this page). */
 export class PasskeyUnavailableError extends Error {
     constructor(cause?: unknown) {
@@ -129,6 +138,17 @@ function usableEnv(): PasskeyEnv & { credentials: Pick<CredentialsContainer, 'cr
     return env as PasskeyEnv & { credentials: Pick<CredentialsContainer, 'create' | 'get'> };
 }
 
+/** A first answer to passkeysSupported, at once (without asking the browser about the PRF extension):
+ *  so the lock screen doesn't pick another way while that answer comes. */
+export function passkeysMaybeSupported(): boolean {
+    try {
+        usableEnv();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** Whether passkeys can be offered here: WebAuthn is there and the browser doesn't say it lacks the
  *  PRF extension. True doesn't promise a passkey will give the secret (see createPasskey). */
 export async function passkeysSupported(): Promise<boolean> {
@@ -168,9 +188,10 @@ function prfOf(cred: PublicKeyCredential): { enabled?: boolean; first: Uint8Arra
 /**
  * Make a passkey for wallet `walletId` and get its secret. `exclude`: passkeys the wallet already
  * has, so the same device or password manager doesn't make a second one. Some browsers give the
- * secret only when a passkey is used: it is then asked for at once (a second prompt). A passkey that
- * can't give it is let go (the password manager is told it is unused, where it listens) and
- * PasskeyPrfUnsupportedError thrown. Throws the other passkey errors too.
+ * secret only when a passkey is used: it is then asked for at once (a second prompt); where the
+ * browser wants another click for that, PasskeyNeedsUseError says which passkey to use. A passkey
+ * that can't give the secret is let go (the password manager is told it is unused, where it listens)
+ * and PasskeyPrfUnsupportedError thrown. Throws the other passkey errors too.
  */
 export async function createPasskey({ walletId, exclude = [] }: { walletId: string; exclude?: string[] }): Promise<NewPasskey> {
     const env = usableEnv();
@@ -203,13 +224,19 @@ export async function createPasskey({ walletId, exclude = [] }: { walletId: stri
         throw new PasskeyPrfUnsupportedError();
     }
     try {
-        const secret = await passkeySecret([{ cred, salt }]);
-        if (secret.cred !== cred) throw new PasskeyCancelledError();
-        return { ...secret, salt };
+        return await secretOfPendingPasskey({ cred, salt });
     } catch (e) {
+        if (e instanceof PasskeyCancelledError) throw new PasskeyNeedsUseError({ cred, salt });
         forgetPasskey(cred);
         throw e;
     }
+}
+
+/** The secret of a passkey just made (see PasskeyNeedsUseError). Call it right from a click. */
+export async function secretOfPendingPasskey(pending: PasskeyCandidate): Promise<NewPasskey> {
+    const secret = await passkeySecret([pending]);
+    if (secret.cred !== pending.cred) throw new PasskeyCancelledError();
+    return { ...secret, salt: pending.salt };
 }
 
 /**

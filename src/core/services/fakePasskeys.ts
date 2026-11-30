@@ -3,12 +3,16 @@
 // passkey gives the same result for the same salt, as a real one does.
 import { fromB64url, setPasskeyEnvForTests, toB64url, type PasskeyEnv } from './passkey';
 
+type FakeMode = 'ok' | 'cancel' | 'no-prf' | 'prf-on-use-only';
+
 export interface FakePasskeys {
     env: PasskeyEnv;
     /** the passkeys made, by base64url id */
     passkeys: Map<string, Uint8Array>;
     /** what the next prompt does: give the passkey (default), or fail like the browser would */
-    next: 'ok' | 'cancel' | 'no-prf' | 'prf-on-use-only';
+    next: FakeMode;
+    /** what the prompts after that do, in turn (before `next` is used again) */
+    queue: FakeMode[];
     /** the passkey picked when asked (default: the first allowed one there is) */
     pick?: string;
     /** passkeys the password manager was told are unused */
@@ -37,6 +41,7 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
     const fake: FakePasskeys = {
         passkeys: new Map(),
         next: 'ok',
+        queue: [],
         forgotten: [],
         env: undefined as unknown as PasskeyEnv,
         uninstall: () => setPasskeyEnvForTests(undefined),
@@ -47,7 +52,7 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
     });
     const takeNext = () => {
         const n = fake.next;
-        fake.next = 'ok';
+        fake.next = fake.queue.shift() ?? 'ok';
         return n;
     };
     fake.env = {

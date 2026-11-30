@@ -646,6 +646,17 @@ describe('UserDataService with a passkey', () => {
     expect((await openV3<UserData>(stored().encryptedData, 'passphrase', PHRASE)).data.id).toBe('u1');
   });
 
+  it('knows at once that passkeys may work here (the lock screen doesn\'t pick another way meanwhile), then asks the browser', async () => {
+    const { stored } = await withPasskey();
+    const { svc: first } = run(stored());
+    expect(first().passkeysHere).toBe(true); // the first render
+    fake.uninstall();
+    fake = installFakePasskeys({ prfCapability: false });
+    const { svc: noPrf } = run(stored());
+    await waitFor(() => expect(noPrf().passkeysHere).toBe(false));
+    await waitFor(() => expect(noPrf().unlockOptions?.methods).toEqual(['pin', 'passphrase']));
+  });
+
   it('isn\'t offered where this browser can\'t use passkeys', async () => {
     const { stored } = await withPasskey();
     fake.uninstall();

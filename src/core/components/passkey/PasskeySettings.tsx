@@ -14,6 +14,7 @@ import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
 import { PasskeyIcon } from './PasskeyIcon';
 import { PASSKEY_WAITING, passkeyErrorText } from './passkeyText';
+import { forgetPasskey, PasskeyNeedsUseError, type PasskeyCandidate } from '../../services/passkey';
 import usePasskeyInstead from './usePasskeyInstead';
 
 type Step = 'about' | 'pin' | 'create' | 'done' | 'remove';
@@ -55,19 +56,40 @@ export default function PasskeySettings({ props }: { props: Props }) {
   // making the passkey: must start right from the click (the browser makes one only then)
   const [creating, setCreating] = useState(false);
   const [createStatus, setCreateStatus] = useState<{ text: string; error: boolean } | null>(null);
+  // made, but this browser gives its secret only when it is used: once more, from another click
+  const pending = useRef<PasskeyCandidate | null>(null);
+  const [needsUse, setNeedsUse] = useState(false);
   async function create() {
     if (creating || !check.current) return;
     setCreating(true);
     setCreateStatus({ text: PASSKEY_WAITING, error: false });
     try {
-      await props.addPasskey(check.current);
+      await (pending.current ? props.addPasskey(check.current, pending.current) : props.addPasskey(check.current));
+      pending.current = null;
       if (mounted.current) setStep('done');
     } catch (e) {
-      if (mounted.current) setCreateStatus({ text: passkeyErrorText(e, 'go back and keep using the PIN'), error: true });
+      if (e instanceof PasskeyNeedsUseError) {
+        pending.current = e.pending;
+        if (mounted.current) {
+          setNeedsUse(true);
+          setCreateStatus({ text: 'One more step: use the new passkey once, so it can unlock the wallet.', error: false });
+        }
+      } else if (mounted.current) {
+        setCreateStatus({ text: passkeyErrorText(e, 'go back and keep using the PIN'), error: true });
+      }
     } finally {
       if (mounted.current) setCreating(false);
     }
   }
+  /** Leave adding: a passkey made but not used is let go. */
+  function leaveCreate() {
+    if (pending.current) forgetPasskey(pending.current.cred);
+    pending.current = null;
+    setNeedsUse(false);
+    check.current = null;
+    setStep('about');
+  }
+  useEffect(() => () => { if (pending.current) forgetPasskey(pending.current.cred); }, []);
 
   // removing one
   const [removing, setRemoving] = useState<PasskeyInfo | null>(null);
@@ -112,7 +134,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
         title="Add a passkey"
         step="Step 2 of 2"
         mark={<span className="pin-dialog__chip"><PasskeyIcon /></span>}
-        onBack={() => { check.current = null; setStep('about'); }}
+        onBack={leaveCreate}
         busy={creating}
         intro={<>
           <p>Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager).</p>
@@ -123,7 +145,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
       >
         <div className="dialog__actions passkey-go">
           <button className="btn btn--p" disabled={creating} onClick={() => { void create(); }}>
-            <PasskeyIcon />Create passkey
+            <PasskeyIcon />{needsUse ? 'Use the new passkey' : 'Create passkey'}
           </button>
         </div>
       </PassPhraseDialog>

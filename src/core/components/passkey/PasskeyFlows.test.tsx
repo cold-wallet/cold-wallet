@@ -5,7 +5,7 @@ import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import PasskeySettings from './PasskeySettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
 import ChangePin from '../pin/ChangePin';
-import { PasskeyCancelledError, PasskeyExistsError } from '../../services/passkey';
+import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError } from '../../services/passkey';
 import type { UnlockOptions } from '../../services/UserDataService';
 import type { V3Info } from '../../services/KeyVault';
 
@@ -77,6 +77,18 @@ describe('lock screen with a passkey', () => {
     expect(p.unlockWithPasskey).not.toHaveBeenCalled();
   });
 
+  it('a passkey that turns out unusable here gives way to the pass-phrase', async () => {
+    const p = {
+      unlock: vi.fn(), startOver: vi.fn(),
+      unlockOptions: { methods: ['passkey', 'passphrase'], deviceKeyMissing: true, phraseSetAt: 1, phraseKind: 'own' },
+      checkPassPhrase: vi.fn(), unlockWithPassPhrase: vi.fn(), checkPasskey: vi.fn(), unlockWithPasskey: vi.fn(),
+    };
+    const view = render(<PinCodeOnLogin props={p as never} />);
+    await screen.findByRole('dialog', { name: 'Unlock with a passkey' });
+    view.rerender(<PinCodeOnLogin props={{ ...p, unlockOptions: { ...p.unlockOptions, methods: ['passphrase'] } } as never} />);
+    await screen.findByRole('dialog', { name: 'Enter pass-phrase' });
+  });
+
   it('no passkey link where the wallet has none (or this browser can\'t use them)', () => {
     lock({ unlockOptions: { methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: 1, phraseKind: 'own' } });
     expect(screen.queryByText('Unlock with a passkey')).toBeNull();
@@ -121,6 +133,21 @@ describe('Settings: passkeys', () => {
     fireEvent.click(screen.getByText('Use a passkey instead'));
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
     await waitFor(() => expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK));
+  });
+
+  it('a browser that wants another click to use the new passkey: one more button, then it is added', async () => {
+    const pending = { cred: 'new', salt: new Uint8Array(32) };
+    const addPasskey = vi.fn()
+      .mockRejectedValueOnce(new PasskeyNeedsUseError(pending))
+      .mockResolvedValueOnce(undefined);
+    settings({ addPasskey } as Partial<Props>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+    typePin('2580');
+    fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Use the new passkey/ }));
+    expect(status()).not.toMatch(/No passkey/);
+    await screen.findByText('Passkey added');
+    expect(addPasskey).toHaveBeenLastCalledWith(CHECK, pending);
   });
 
   it('says when this device already has a passkey for the wallet', async () => {
