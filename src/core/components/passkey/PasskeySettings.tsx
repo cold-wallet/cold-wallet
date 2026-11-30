@@ -14,7 +14,7 @@ import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
 import { PasskeyIcon } from './PasskeyIcon';
 import { PASSKEY_WAITING, passkeyErrorText } from './passkeyText';
-import { forgetPasskey, PasskeyNeedsUseError, type PasskeyCandidate } from '../../services/passkey';
+import { forgetPasskey, PasskeyCancelledError, PasskeyNeedsUseError, type PasskeyCandidate } from '../../services/passkey';
 import usePasskeyInstead from './usePasskeyInstead';
 
 type Step = 'about' | 'pin' | 'create' | 'done' | 'remove';
@@ -74,8 +74,15 @@ export default function PasskeySettings({ props }: { props: Props }) {
           setNeedsUse(true);
           setCreateStatus({ text: 'One more step: use the new passkey once, so it can unlock the wallet.', error: false });
         }
-      } else if (mounted.current) {
-        setCreateStatus({ text: passkeyErrorText(e, 'go back and keep using the PIN'), error: true });
+      } else {
+        // the passkey made a moment ago is kept only for another try at using it (a cancelled prompt);
+        // after anything else it was let go, or can't open the wallet: the next try makes a new one
+        if (pending.current && !(e instanceof PasskeyCancelledError)) {
+          forgetPasskey(pending.current.cred);
+          pending.current = null;
+          if (mounted.current) setNeedsUse(false);
+        }
+        if (mounted.current) setCreateStatus({ text: passkeyErrorText(e, 'go back and keep using the PIN'), error: true });
       }
     } finally {
       if (mounted.current) setCreating(false);

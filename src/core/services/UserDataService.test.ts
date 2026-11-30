@@ -24,17 +24,19 @@ function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean 
   // holder, which is never stored) puts it back
   let present = !initial.demo;
   let writes = 0;
+  // what a reload would read back: only writes that landed
+  let storedSealed: string | null = initial.demo ? null : initial.encryptedData;
   function useHolder() {
     const [value, setValue] = useState(initial);
     last = value;
     set = setValue;
     const store = (h: UserDataHolder | ((p: UserDataHolder) => UserDataHolder)) => {
       setValue(h);
-      if (typeof h !== 'function' && !h.demo && !options.failWrites) { present = true; writes++; }
+      if (typeof h !== 'function' && !h.demo && !options.failWrites) { present = true; writes++; storedSealed = h.encryptedData; }
     };
     return [value, store] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
-  const factory: UserDataStorageFactory = { createStorage: useHolder, isStored: () => present };
+  const factory: UserDataStorageFactory = { createStorage: useHolder, isStored: () => present, storedSealed: () => (present ? storedSealed : null) };
   return {
     factory, stored: () => last, saveElsewhere: (h: UserDataHolder) => act(() => set(h)),
     clearSiteData: () => { present = false; }, isPresent: () => present, writes: () => writes,
@@ -44,7 +46,8 @@ function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean 
 function run(holder: UserDataHolder, options: { failWrites?: boolean } = {}) {
   const storage = memoryStorage(holder, options);
   const hook = renderHook(() => UserDataService({ storageFactory: storage.factory }));
-  return { ...storage, hook, svc: () => hook.result.current };
+  // `options.failWrites` can be changed later: writes from then on fail (storage full)
+  return { ...storage, hook, svc: () => hook.result.current, options };
 }
 
 const wallet = (id = 'u1') => new UserData(id, new UserSettings(), []);
@@ -748,6 +751,37 @@ describe('UserDataService with a passkey', () => {
     expect(fake.forgotten).toEqual([]);
     await act(async () => { await svc().createWallet(wallet('u2'), '1357'); });
     expect(fake.forgotten).toEqual([cred]);
+  });
+
+  it('a new wallet that couldn\'t be stored leaves the old one stored, and its passkeys kept', async () => {
+    const ctx = await withPasskey();
+    ctx.options.failWrites = true; // storage full
+    await act(async () => { await ctx.svc().createWallet(wallet('u2'), '1357'); });
+    expect(fake.forgotten).toEqual([]);
+    ctx.options.failWrites = false;
+    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 3 })); // now it is stored
+    await waitFor(() => expect(fake.forgotten).toHaveLength(1));
+  });
+
+  it('a check that no longer opens the stored wallet (its PIN changed in another tab): not added, the passkey let go', async () => {
+    const { svc, stored, saveElsewhere } = await withPasskey();
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPin('2580'); });
+    // another tab changes the PIN: the stored wallet no longer has the PIN wrap this check was made with
+    const { svc: other } = run(stored());
+    await act(async () => { await other().unlock('2580'); });
+    let otherCheck: PinCheck | null = null;
+    await act(async () => { otherCheck = await other().verifyPin('2580'); });
+    await act(async () => { await other().setUserDataPin('8642', otherCheck); });
+    await settle();
+    const changed = (other as unknown as () => ReturnType<typeof UserDataService>)().userDataHolder;
+    await saveElsewhere(changed);
+    await settle();
+    expect(svc().loggedIn).toBe(true); // a PIN change elsewhere keeps this tab open (same data key)
+    fake.passkeys.clear(); // another device or security key: the new passkey is made
+    const before = fake.forgotten.length;
+    await act(async () => { await expect(svc().addPasskey(check as unknown as PinCheck)).rejects.toBeInstanceOf(PasskeyNotSavedError); });
+    expect(fake.forgotten.length).toBe(before + 1);
   });
 
   it('a wallet forgotten because its stored copy was cleared: its passkeys are said to be unused', async () => {

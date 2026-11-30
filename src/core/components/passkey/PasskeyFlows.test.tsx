@@ -107,6 +107,20 @@ describe('lock screen with a passkey', () => {
     await screen.findByRole('dialog', { name: 'Enter pass-phrase' });
   });
 
+  it('"Forgot the pass-phrase too?" offers the passkey before the start screen', async () => {
+    const p = lock();
+    fireEvent.click(screen.getByText('Forgot PIN? Use your pass-phrase'));
+    fireEvent.click(screen.getByText('Forgot the pass-phrase too?'));
+    expect(screen.getByText(/A passkey of this wallet still opens it/)).toBeTruthy();
+    expect(screen.getByText(/Without a passkey, its PIN or its pass-phrase/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Use a passkey/ }));
+    expect(await screen.findByRole('dialog', { name: 'Unlock with a passkey' })).toBeTruthy();
+    expect(screen.getByText(/Use a passkey of this wallet/)).toBeTruthy(); // the PIN still works here: not the device text
+    fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
+    await waitFor(() => expect(p.unlockWithPasskey).toHaveBeenCalled());
+    expect(p.startOver).not.toHaveBeenCalled();
+  });
+
   it('no passkey link where the wallet has none (or this browser can\'t use them)', () => {
     lock({ unlockOptions: { methods: ['pin', 'passphrase'], deviceKeyMissing: false, phraseSetAt: 1, phraseKind: 'own' } });
     expect(screen.queryByText('Unlock with a passkey')).toBeNull();
@@ -166,6 +180,23 @@ describe('Settings: passkeys', () => {
     expect(status()).not.toMatch(/No passkey/);
     await screen.findByText('Passkey added');
     expect(addPasskey).toHaveBeenLastCalledWith(CHECK, pending);
+  });
+
+  it('a passkey that was let go (the wallet changed meanwhile) isn\'t offered again: the next try makes a new one', async () => {
+    const pending = { cred: 'new', salt: new Uint8Array(32) };
+    const addPasskey = vi.fn()
+      .mockRejectedValueOnce(new PasskeyNeedsUseError(pending))
+      .mockRejectedValueOnce(new PasskeyNotSavedError())
+      .mockResolvedValueOnce(undefined);
+    settings({ addPasskey } as Partial<Props>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+    typePin('2580');
+    fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Use the new passkey/ }));
+    await waitFor(() => expect(status()).toMatch(/wallet changed meanwhile/));
+    fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+    await screen.findByText('Passkey added');
+    expect(addPasskey).toHaveBeenLastCalledWith(CHECK);
   });
 
   it('says when this device already has a passkey for the wallet', async () => {

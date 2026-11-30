@@ -1432,3 +1432,7 @@ body:has(.scrim) { overflow: hidden; }
 .passkey-go { justify-content: center; }
 .passkey-go .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .passkey-go .btn svg { width: 18px; height: 18px; flex: none; }
+/* "Forgot …?" with a passkey: "Use a passkey" on a row of its own above Cancel / start screen */
+.pin-reset-confirm .dialog__actions { flex-wrap: wrap; }
+.pin-reset-confirm .passkey-first { flex: 1 0 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pin-reset-confirm .passkey-first svg { width: 18px; height: 18px; flex: none; }

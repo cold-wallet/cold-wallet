@@ -183,11 +183,10 @@ export class PasskeyNotSavedError extends Error {
     }
 }
 
-/** The passkeys of a wallet that is being replaced or forgotten: they open nothing any more, so the
- *  password manager is told (where it listens; it may then remove them). */
-function forgetPasskeysOf(holder: UserDataHolder) {
-    if (holder.demo || !isV3(holder.encryptedData)) return;
-    v3Info(holder.encryptedData)?.passkeys.forEach((p) => forgetPasskey(p.cred));
+/** The passkeys of a stored wallet (none for a demo one). */
+function passkeysOf(holder: UserDataHolder): string[] {
+    if (holder.demo || !isV3(holder.encryptedData)) return [];
+    return v3Info(holder.encryptedData)?.passkeys.map((p) => p.cred) ?? [];
 }
 
 /** Why the wallet was locked while open: no activity, the user locked it, it changed in another tab,
@@ -365,13 +364,32 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         if (!seenStored.current) { setNotStored(true); return true; }
         return false;
     };
+    // The passkeys of a wallet that another one replaced open nothing any more: the password manager is
+    // told (where it listens; it may then remove them), once the new wallet is stored. If storing it
+    // failed (storage full), the old wallet is still the stored one, and its passkeys are kept.
+    const replacedPasskeys = useRef<{ sealed: string, creds: string[] } | null>(null);
+    useEffect(() => {
+        const replaced = replacedPasskeys.current;
+        if (!replaced) return;
+        const stored = storageFactory.storedSealed ? storageFactory.storedSealed(HOLDER_KEY) : null;
+        if (stored === undefined || stored === replaced.sealed) return; // can't tell yet, or still the old one
+        replacedPasskeys.current = null;
+        replaced.creds.forEach(forgetPasskey);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [userDataHolder]);
     /** Another wallet takes the place of the stored one (new, imported, demo, forgotten). */
-    const replacingWallet = () => { forgetPasskeysOf(ownHolder.current); seenStored.current = false; setNotStored(false); };
+    const replacingWallet = () => {
+        const old = ownHolder.current;
+        const creds = passkeysOf(old);
+        if (creds.length) replacedPasskeys.current = {sealed: old.encryptedData, creds};
+        seenStored.current = false;
+        setNotStored(false);
+    };
     // Bumped each time an open or locked wallet is forgotten, so the screens around it reset too.
     const [forgottenCount, setForgottenCount] = useState(0);
     const forgetCleared = useCallback(() => {
         generation.current++; // saves still queued are dropped
-        forgetPasskeysOf(ownHolder.current);
+        passkeysOf(ownHolder.current).forEach(forgetPasskey); // the stored copy is gone already
         closeSession(null);
         seenStored.current = false;
         setNotStored(false);

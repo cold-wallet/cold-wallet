@@ -44,6 +44,7 @@ const OTHER_METHOD_LINK: Record<UnlockMethod, string> = {
 };
 
 const DEVICE_INTRO_PASSKEY = 'This browser no longer has the key that lets your PIN open this wallet. Use a passkey or your pass-phrase.';
+const PASSKEY_INTRO = 'Use a passkey of this wallet: Face ID, Touch ID, a fingerprint or a security key.';
 
 /** What to say when a passkey didn't open the wallet; `fallback`: the other way to try. */
 function passkeyFailureText(failure: PasskeyFailure, fallback: string): string {
@@ -308,7 +309,8 @@ export default function PinCodeOnLogin(
             bare
             shake={wrongCount}
             busy={checking}
-            intro={DEVICE_INTRO_PASSKEY}
+            intro={pinUsable ? PASSKEY_INTRO : DEVICE_INTRO_PASSKEY}
+            onBack={pinUsable ? () => setStep('unlock') : undefined}
             status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…'
                 : passkeyFailed ? passkeyFailureText(passkeyFailed, hasPassPhrase ? 'use your pass-phrase' : 'use the PIN') : undefined}
             statusError={!!passkeyFailed && !checking}
@@ -369,9 +371,16 @@ export default function PinCodeOnLogin(
         <div className="scrim" style={{ zIndex: 80 }}>
             <div className="dialog pin-dialog pin-reset-confirm" role="alertdialog" aria-labelledby="pin-reset-title">
                 <h3 id="pin-reset-title">{hasPassPhrase ? 'Forgot the pass-phrase too?' : 'Forgot the PIN?'}</h3>
+                {hasPasskey && !demo && (
+                    <p className="data-desc">A passkey of this wallet still opens it (Face ID, Touch ID, a fingerprint or a security key).</p>
+                )}
                 <p className="data-desc">
                     {demo
                         ? "This is the demo: nothing in it is kept. A new demo starts, with new sample holdings."
+                        : hasPasskey
+                        ? "Without a passkey, its PIN or its pass-phrase, the wallet on this device can't be opened. On the start screen you can "
+                            + "create a new wallet or import one from a token. The locked wallet stays until you do, then it's "
+                            + "permanently deleted from this device. Only a backup token, with what protects that token, can bring it back."
                         : hasPassPhrase
                         ? "Without its PIN or its pass-phrase, the wallet on this device can't be opened. On the start screen you can "
                             + "create a new wallet or import one from a token. The locked wallet stays until you do, then it's "
@@ -382,8 +391,13 @@ export default function PinCodeOnLogin(
                             + "that token, can bring it back."}
                 </p>
                 <div className="dialog__actions">
+                    {hasPasskey && !demo && (
+                        <button className="btn btn--p passkey-first" onClick={() => { setPasskeyFailed(null); setStep('passkey'); }}>
+                            <PasskeyIcon />Use a passkey
+                        </button>
+                    )}
                     <button className="btn" onClick={() => setStep(forgotFrom)}>Cancel</button>
-                    <button className="btn btn--p" onClick={startOver}>{demo ? 'Start a new demo' : 'Go to start screen'}</button>
+                    <button className={hasPasskey && !demo ? 'btn' : 'btn btn--p'} onClick={startOver}>{demo ? 'Start a new demo' : 'Go to start screen'}</button>
                 </div>
             </div>
         </div>
