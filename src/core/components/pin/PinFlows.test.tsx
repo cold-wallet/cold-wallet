@@ -492,6 +492,6 @@ describe('Settings: change PIN', () => {
     typePin('4444');
     typePin('4444');
     expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof });
-    expect(props.setPinChanged).not.toHaveBeenCalled(); // a pass-phrase opens the backups: nothing to say
+    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith(true)); // backups from before the pass-phrase, if any, ask for the old PIN
   });
 });

@@ -490,6 +490,17 @@ describe('Settings: the passkey entry', () => {
   }
   const entry = () => screen.getByRole('button', { name: /Passkey \(Face ID, fingerprint\)/ }) as HTMLButtonElement;
 
+  it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', () => {
+    security({ pinChanged: true, vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
+    const note = screen.getByRole('status').textContent ?? '';
+    expect(note).toMatch(/PIN changed\. Backups exported before the pass-phrase was set \(12 Nov 2026\), if you have any, still open only with the old PIN\. Newer ones open with the pass-phrase\./);
+  });
+
+  it('after a PIN change, without a pass-phrase: backups made earlier, if any, ask for the old PIN', () => {
+    security({ pinChanged: true, vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
+    expect(screen.getByRole('status').textContent).toMatch(/PIN changed\. Backup tokens exported earlier, if you have any, still open only with the old PIN\./);
+  });
+
   it('opens the passkeys and counts them', () => {
     const props = security({});
     expect(entry().textContent).toMatch(/1 passkey/);
@@ -555,7 +566,7 @@ describe('Change PIN with a passkey', () => {
     typePin('4321');
     await waitFor(() => expect(props.setWalletPin).toHaveBeenCalledWith('4321', PASSKEY_CHECK));
     await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
-    expect(props.setPinChanged).not.toHaveBeenCalled(); // the pass-phrase opens the backups: nothing to say
+    expect(props.setPinChanged).toHaveBeenCalledWith(true); // backups from before the pass-phrase, if any, ask for the old PIN
   });
 
   it('without a pass-phrase, its backups open with the PIN: Settings then says the old PIN opens them', async () => {

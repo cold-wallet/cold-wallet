@@ -241,6 +241,7 @@ function DefaultView({ props }: { props: Props }) {
   const hasPin = confirmWays(props).pin;
   const passkeyCount = props.vaultInfo?.passkeys.length ?? 0;
   const hasPhrase = !!props.vaultInfo?.hasPassPhrase;
+  const phraseDate = formatPhraseDate(props.vaultInfo?.phraseSetAt);
   // passkeys alone (no PIN, no pass-phrase): no backup can be made, and nothing else gets the user
   // back in if the passkey is lost (with a PIN, Export says what its backup is worth)
   const passkeysOnly = !props.demoPage && !!props.vaultInfo && !hasPhrase && !hasPin;
@@ -312,7 +313,9 @@ function DefaultView({ props }: { props: Props }) {
         )}
         {props.pinChanged && (
           <p className="pin-changed" role="status">
-            PIN changed. Backup tokens exported earlier still open only with the old PIN.{' '}
+            {hasPhrase
+              ? `PIN changed. Backups exported before the pass-phrase was set${phraseDate ? ` (${phraseDate})` : ''}, if you have any, still open only with the old PIN. Newer ones open with the pass-phrase.`
+              : 'PIN changed. Backup tokens exported earlier, if you have any, still open only with the old PIN.'}{' '}
             <button className="pin-changed__link" onClick={() => props.setImportOrExportSettingRequested('export')}>Export a new backup</button>
           </p>
         )}

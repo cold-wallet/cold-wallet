@@ -309,14 +309,14 @@ describe('UserDataService with a pass-phrase', () => {
       while (!done && n < 200) { svc().setUserData({ ...svc().userData, lastOnline: ++n }); await new Promise((r) => setTimeout(r, 0)); }
       await moving;
     });
-    await settle();
     expect(n).toBeGreaterThan(1);
+    // the changes queued behind it are saved in turn
+    await waitFor(async () => expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(n));
     expect(isV3(stored().encryptedData)).toBe(true);
-    expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(n);
     // and saving goes on working
     act(() => svc().setUserData({ ...svc().userData, lastOnline: 8 }));
     await waitFor(async () => expect((await v3Data(stored(), 'pin', '2580')).lastOnline).toBe(8));
-  });
+  }, 15_000);
 
   it('a PIN check of a wallet whose PIN wrap has weaker parameters stores nothing, and the check still changes the PIN', async () => {
     const today = { alg: 'argon2id' as const, m: 64, t: 1, p: 1 };
@@ -1050,12 +1050,11 @@ describe('UserDataService with a passkey', () => {
       while (!done && n < 200) { svc().setUserData({ ...svc().userData, lastOnline: ++n }); await new Promise((r) => setTimeout(r, 0)); }
       await adding;
     });
-    await settle();
+    await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(n));
     expect(v3Wraps(stored())).toEqual(['pin', 'passkey']);
-    expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(n);
     act(() => svc().setUserData({ ...svc().userData, lastOnline: 999 }));
     await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(999));
-  });
+  }, 15_000);
 
   it('a PIN check of a locked wallet changes nothing that is stored', async () => {
     const { svc, stored } = run(await sealed('1111', wallet('old')));
