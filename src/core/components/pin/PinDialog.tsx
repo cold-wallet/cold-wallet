@@ -98,7 +98,7 @@ export function ForgetPinWarning() {
   );
 }
 
-/** In place of the warning above in the demo: a forgotten PIN only starts a new demo. */
+/** In place of the warning above in a demo without a pass-phrase: a forgotten PIN only starts a new demo. */
 export function DemoPinNote() {
   return (
     <p className="pin-dialog__warn pin-dialog__warn--soft">

@@ -151,4 +151,10 @@ describe('a PIN chosen in the demo', () => {
     expect(screen.getByText(/a new demo starts/)).toBeTruthy();
     expect(screen.queryByText(/lost forever/)).toBeNull();
   });
+
+  it('with a pass-phrase set in the demo, points to the pass-phrase first', () => {
+    render(<PinSetup title="Change PIN" onBack={() => undefined} onDone={async () => undefined} demo hasPassPhrase />);
+    expect(screen.queryByText(/a new demo starts/)).toBeNull();
+    expect(screen.getByText(/pass-phrase/i)).toBeTruthy();
+  });
 });

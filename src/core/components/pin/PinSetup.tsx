@@ -82,7 +82,8 @@ export default function PinSetup({ title, intro, onBack, onDone, stepOffset = 0,
       onAccept={accept}
       mark={mark}
       bare={bare}
-      footer={demo ? <DemoPinNote /> : hasPassPhrase ? <PassPhraseBackupNote /> : <ForgetPinWarning />}
+      // a pass-phrase opens it first (in the demo too); only then is a forgotten PIN the end of it
+      footer={hasPassPhrase ? <PassPhraseBackupNote /> : demo ? <DemoPinNote /> : <ForgetPinWarning />}
     />
   );
 }
