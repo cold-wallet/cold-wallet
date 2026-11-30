@@ -13,8 +13,10 @@ function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
 
     // In a demo session, user-scoped stores are ephemeral: the wallet and the injected demo
     // integration assets live only in memory, so nothing demo touches (reads or writes)
-    // localStorage. Market data (prices/currencies/rates, hideAmounts) stays on localStorage
-    // in every mode — it's real, shared data and caching it carries no downside.
+    // localStorage. Outside the demo the wallet's balances and addresses are kept in localStorage
+    // encrypted with the wallet's cache key (see walletCache). Market data (prices/currencies/rates,
+    // hideAmounts) stays on localStorage in every mode — it's real, shared data and caching it
+    // carries no downside.
     const properties = {
         storageFactory,
         userDataStorageFactory: startInDemoMode ? inMemoryUserDataStorageFactory : userDataStorageFactory,

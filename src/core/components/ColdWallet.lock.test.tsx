@@ -11,6 +11,9 @@ import { dataImporter } from './settings/ImportData';
 import ccxtConnector from '../integrations/ccxt/ccxtConnector';
 import ApiResponse from '../domain/ApiResponse';
 import { setVaultTimingsForTests, VAULT_TIMINGS } from './vault/useVault';
+import AssetDTO, { AssetType } from '../domain/AssetDTO';
+import InMemoryStorage from '../../web/storage/InMemoryStorage';
+import useWalletCache from '../../web/storage/walletCache';
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');
@@ -367,5 +370,63 @@ describe('copying the backup token', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/didn't allow copying/);
     expect(screen.queryByText('Copied')).toBeNull();
     expect(window.getSelection()?.toString()).toBe(document.querySelector('.token-box code')!.textContent);
+  });
+});
+
+describe("the wallet's balances on this device", () => {
+  const sol = new AssetDTO('kraken_SOL SPOT', 'SOL', '3', 'SOL SPOT', 8, AssetType.crypto, false, false, false, true, 'kraken');
+
+  /** a locked wallet with Kraken switched on, whose balances are kept in `storage` like on the web */
+  async function showLockedWithCache(storage: Storage, cacheKey?: string) {
+    const settings = new UserSettings();
+    settings.integrations = { kraken: { enabled: true, apiKey: 'test-key', apiSecret: 'test-secret', password: null, additionalSetting: null } };
+    const data = Object.assign(new UserData('u1', settings, []), cacheKey ? { cacheKey } : {});
+    const wallet = memoryWallet(await sealUserDataHolder(data, await newPinKey('2580')));
+    const balances = { ...inMemoryStorageFactory, createWalletCache: (key: string | null) => useWalletCache(storage, key) };
+    render(<ColdWallet properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: wallet.factory,
+      integrationUserDataStorageFactory: balances as unknown as typeof inMemoryStorageFactory,
+    }} />);
+    return wallet;
+  }
+
+  it('are saved encrypted, and read again after locking and unlocking', async () => {
+    ccxtLoad.mockReset();
+    ccxtLoad.mockResolvedValue(ApiResponse.success(200, [sol]));
+    const storage = new InMemoryStorage();
+    await showLockedWithCache(storage);
+    await enterPin('2580');
+    await waitFor(() => expect(storage.getItem('ccxtUserData')).toMatch(/^cwc1\./));
+    expect(storage.getItem('ccxtUserData')).not.toMatch(/SOL|kraken/);
+
+    // unreachable now: what shows after unlocking comes from the saved copy
+    ccxtLoad.mockResolvedValue(ApiResponse.fail(0, 'offline'));
+    fireEvent.click(screen.getByTitle('Lock'));
+    await screen.findByText('Enter PIN');
+    await enterPin('2580');
+    expect((await screen.findAllByText(/SOL/)).length).toBeGreaterThan(0);
+  });
+
+  it('saved in plain text by an earlier version are taken over and saved encrypted', async () => {
+    ccxtLoad.mockReset();
+    ccxtLoad.mockResolvedValue(ApiResponse.fail(0, 'offline'));
+    const storage = new InMemoryStorage();
+    storage.setItem('ccxtUserData', JSON.stringify({ kraken: [sol] }));
+    await showLockedWithCache(storage);
+    await enterPin('2580');
+    expect((await screen.findAllByText(/SOL/)).length).toBeGreaterThan(0);
+    await waitFor(() => expect(storage.getItem('ccxtUserData')).toMatch(/^cwc1\./));
+  });
+
+  it('a damaged cache key (an edited backup) is replaced, and balances still load and are saved', async () => {
+    ccxtLoad.mockReset();
+    ccxtLoad.mockResolvedValue(ApiResponse.success(200, [sol]));
+    const storage = new InMemoryStorage();
+    await showLockedWithCache(storage, 'not-a-key');
+    await enterPin('2580');
+    await waitFor(() => expect(ccxtLoad).toHaveBeenCalled());
+    await waitFor(() => expect(storage.getItem('ccxtUserData')).toMatch(/^cwc1\./));
+    expect((await screen.findAllByText(/SOL/)).length).toBeGreaterThan(0);
   });
 });

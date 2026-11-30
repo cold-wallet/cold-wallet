@@ -51,4 +51,8 @@ export default class UserData {
         public lastOnline: number = 0,
     ) {
     }
+
+    /** The key this device's copy of the wallet's exchange balances and addresses is encrypted with
+     *  (random, base64; see walletCache). Added the first time the wallet opens without one. */
+    cacheKey?: string;
 }
