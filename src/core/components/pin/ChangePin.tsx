@@ -22,7 +22,7 @@ export default function ChangePin({ props }: { props: Props }) {
 
   async function save(pin: string) {
     await props.setWalletPin(pin, check.current);
-    // Settings then says what this means for older backups: those made with the old PIN (with a
+    // Settings then says what this means for older backups: those made with an earlier PIN (with a
     // pass-phrase: any from before it was set) still ask for it
     if (hasPin) props.setPinChanged(true);
     props.setPinCodeSettingsRequested(false);

@@ -314,8 +314,8 @@ function DefaultView({ props }: { props: Props }) {
         {props.pinChanged && (
           <p className="pin-changed" role="status">
             {hasPhrase
-              ? `PIN changed. Backups exported before the pass-phrase was set${phraseDate ? ` (${phraseDate})` : ''}, if you have any, still open only with the old PIN. Newer ones open with the pass-phrase.`
-              : 'PIN changed. Backup tokens exported earlier, if you have any, still open only with the old PIN.'}{' '}
+              ? `PIN changed. Backups exported before the pass-phrase was set${phraseDate ? ` (${phraseDate})` : ''}, if you have any, still open only with the PIN the wallet had then. Newer ones open with the pass-phrase.`
+              : 'PIN changed. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made.'}{' '}
             <button className="pin-changed__link" onClick={() => props.setImportOrExportSettingRequested('export')}>Export a new backup</button>
           </p>
         )}

@@ -111,6 +111,24 @@ export default function ConfirmWallet({ props, title, step, purpose, onBack, onC
         </div>
     );
 
+    // Nothing it opens with can be used here: only a wallet with passkeys alone, in a browser that says it
+    // can't use them (it is always locked with something when this is asked for). No keypad: there is no PIN.
+    if (!ways.passkey && !ways.pin && !ways.phrase) {
+        return (
+            <PassPhraseDialog
+                title={title}
+                step={step}
+                mark={<PasskeyMark />}
+                onBack={onBack}
+                intro={<p>This wallet is confirmed with its passkey, and this browser can’t use passkeys now. Try again in the browser where you made the passkey, such as Safari or Chrome.</p>}
+            >
+                <div className="dialog__actions">
+                    <button className="btn" onClick={onBack}>Close</button>
+                </div>
+            </PassPhraseDialog>
+        );
+    }
+
     if (way === 'passkey') {
         return (
             <PassPhraseDialog

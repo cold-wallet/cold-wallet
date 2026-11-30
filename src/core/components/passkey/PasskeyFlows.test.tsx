@@ -493,12 +493,12 @@ describe('Settings: the passkey entry', () => {
   it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', () => {
     security({ pinChanged: true, vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
     const note = screen.getByRole('status').textContent ?? '';
-    expect(note).toMatch(/PIN changed\. Backups exported before the pass-phrase was set \(12 Nov 2026\), if you have any, still open only with the old PIN\. Newer ones open with the pass-phrase\./);
+    expect(note).toMatch(/PIN changed\. Backups exported before the pass-phrase was set \(12 Nov 2026\), if you have any, still open only with the PIN the wallet had then\. Newer ones open with the pass-phrase\./);
   });
 
   it('after a PIN change, without a pass-phrase: backups made earlier, if any, ask for the old PIN', () => {
     security({ pinChanged: true, vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
-    expect(screen.getByRole('status').textContent).toMatch(/PIN changed\. Backup tokens exported earlier, if you have any, still open only with the old PIN\./);
+    expect(screen.getByRole('status').textContent).toMatch(/PIN changed\. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made\./);
   });
 
   it('opens the passkeys and counts them', () => {
@@ -576,6 +576,16 @@ describe('Change PIN with a passkey', () => {
     typePin('4321');
     typePin('4321');
     await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith(true));
+  });
+
+  it('a wallet with only a passkey, where this browser can\'t use passkeys now: says so, no keypad (it has no PIN)', () => {
+    const props = changePin({ vaultInfo: PASSKEY_ONLY, passkeysHere: false });
+    expect(screen.getByText(/This wallet is confirmed with its passkey, and this browser can’t use passkeys now/)).toBeTruthy();
+    expect(screen.queryByText('Enter your current PIN.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Use passkey/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false);
+    expect(props.verifyPin).not.toHaveBeenCalled();
   });
 
   it('a wallet with only a passkey sets its first PIN, confirmed with the passkey', async () => {

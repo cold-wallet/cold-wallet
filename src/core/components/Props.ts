@@ -191,7 +191,7 @@ export default interface Props {
 
     pinCodeSettingsRequested: boolean,
     setPinCodeSettingsRequested: Dispatch<SetStateAction<boolean>>,
-    /** the PIN was just changed: Settings notes that older backups keep the old PIN */
+    /** the PIN was just changed: Settings notes that older backups keep the PIN they were made with */
     pinChanged: boolean,
     setPinChanged: Dispatch<SetStateAction<boolean>>,
     /** check a PIN against the stored wallet without changing anything: null when it is wrong */

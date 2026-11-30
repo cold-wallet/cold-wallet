@@ -17,7 +17,13 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 
 // In-memory storage seeded with `initial`; `stored()` reads what the service last saved, and
 // `saveElsewhere()` replaces it the way another tab would.
-function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean } = {}) {
+interface StorageOptions {
+  failWrites?: boolean;
+  /** called each time the service checks the wallet is still stored (first thing in a queued save) */
+  onStoredCheck?: () => void;
+}
+
+function memoryStorage(initial: UserDataHolder, options: StorageOptions = {}) {
   let last = initial;
   let set: (h: UserDataHolder) => void = () => {};
   // whether the browser still has it stored: `clearSiteData()` takes it away; a save (not of a demo
@@ -36,17 +42,21 @@ function memoryStorage(initial: UserDataHolder, options: { failWrites?: boolean 
     };
     return [value, store] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
-  const factory: UserDataStorageFactory = { createStorage: useHolder, isStored: () => present, storedSealed: () => (present ? storedSealed : null) };
+  const factory: UserDataStorageFactory = {
+    createStorage: useHolder,
+    isStored: () => { options.onStoredCheck?.(); return present; },
+    storedSealed: () => (present ? storedSealed : null),
+  };
   return {
     factory, stored: () => last, saveElsewhere: (h: UserDataHolder) => act(() => set(h)),
     clearSiteData: () => { present = false; }, isPresent: () => present, writes: () => writes,
   };
 }
 
-function run(holder: UserDataHolder, options: { failWrites?: boolean } = {}) {
+function run(holder: UserDataHolder, options: StorageOptions = {}) {
   const storage = memoryStorage(holder, options);
   const hook = renderHook(() => UserDataService({ storageFactory: storage.factory }));
-  // `options.failWrites` can be changed later: writes from then on fail (storage full)
+  // `options` can be changed later: `failWrites` (writes from then on fail: storage full), `onStoredCheck`
   return { ...storage, hook, svc: () => hook.result.current, options };
 }
 
@@ -297,21 +307,24 @@ describe('UserDataService with a pass-phrase', () => {
   });
 
   it('a change saved while it moves to the pass-phrase format is saved in that format, not over it in the old one', async () => {
-    const { svc, stored } = run(await sealed('2580'));
+    const { svc, stored, options } = run(await sealed('2580'));
     await act(async () => { await svc().unlock('2580'); });
     let check: PinCheck | null = null;
     await act(async () => { check = await svc().verifyPin('2580'); });
-    let n = 0;
     await act(async () => {
-      let done = false;
-      const moving = svc().setPassPhrase(PHRASE, check as unknown as PinCheck).finally(() => { done = true; });
-      // changes made all along: some are queued behind the move, made while the session had the PIN's key
-      while (!done && n < 200) { svc().setUserData({ ...svc().userData, lastOnline: ++n }); await new Promise((r) => setTimeout(r, 0)); }
-      await moving;
+      // the move has started in the save queue (its first step checks the wallet is still stored): a
+      // change made now, while the session still has the PIN's key, is queued behind it
+      let changed = false;
+      options.onStoredCheck = () => {
+        if (changed) return;
+        changed = true;
+        svc().setUserData({ ...svc().userData, lastOnline: 7 });
+      };
+      await svc().setPassPhrase(PHRASE, check as unknown as PinCheck);
+      options.onStoredCheck = undefined;
+      expect(changed).toBe(true);
     });
-    expect(n).toBeGreaterThan(1);
-    // the changes queued behind it are saved in turn
-    await waitFor(async () => expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(n));
+    await waitFor(async () => expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(7));
     expect(isV3(stored().encryptedData)).toBe(true);
     // and saving goes on working
     act(() => svc().setUserData({ ...svc().userData, lastOnline: 8 }));
@@ -1038,19 +1051,23 @@ describe('UserDataService with a passkey', () => {
   }, 15_000);
 
   it('a change saved while Add a passkey moves a PIN-only wallet to the new format keeps the passkey', async () => {
-    const { svc, stored } = run(await sealed('2580'));
+    const { svc, stored, options } = run(await sealed('2580'));
     await act(async () => { await svc().unlock('2580'); });
     let check: PinCheck | null = null;
     await act(async () => { check = await svc().verifyPin('2580'); });
-    let n = 0;
     await act(async () => {
-      let done = false;
-      const adding = svc().addPasskey(check as unknown as PinCheck).finally(() => { done = true; });
-      // changes made all along: some are queued behind the move, made with the PIN's key
-      while (!done && n < 200) { svc().setUserData({ ...svc().userData, lastOnline: ++n }); await new Promise((r) => setTimeout(r, 0)); }
-      await adding;
+      // as above: a change made once the move has started in the save queue, with the PIN's key
+      let changed = false;
+      options.onStoredCheck = () => {
+        if (changed) return;
+        changed = true;
+        svc().setUserData({ ...svc().userData, lastOnline: 7 });
+      };
+      await svc().addPasskey(check as unknown as PinCheck);
+      options.onStoredCheck = undefined;
+      expect(changed).toBe(true);
     });
-    await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(n));
+    await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(7));
     expect(v3Wraps(stored())).toEqual(['pin', 'passkey']);
     act(() => svc().setUserData({ ...svc().userData, lastOnline: 999 }));
     await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(999));
