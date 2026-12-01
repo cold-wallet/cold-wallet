@@ -3,11 +3,12 @@
 // i.e. it has ≥2 segments AND fewer than the ring just outside it. The leaf (per-holding) ring is
 // always present; with a single holding it's simply one full ring. The portfolio total lives in
 // the center (it replaces the old innermost "total" ring).
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { maskUSD } from '../../ui/format';
 import RollingNumber from './RollingNumber';
 import { arcPath } from '../../ui/geometry';
 import type { ArcSeg } from '../../ui/portfolio';
+import { drawn, ringLevels } from './donutRings';
 
 interface DonutChartProps {
   typeSegs: ArcSeg[];
@@ -23,47 +24,21 @@ interface DonutChartProps {
   hidden: boolean;
 }
 
-/** how long the focus stays after the pointer leaves a slice: enough to cross the gap between rings */
-export const LEAVE_MS = 120;
-
 /** the sum's length, so the CSS can shrink a long one to fit the hole (see .donut__c-val) */
 const lenStyle = (text: string) => ({ '--len': Math.max(text.length, 6) } as React.CSSProperties);
 
 export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSegs: allLeaf, total, hot, setHot, count, of, hidden }: DonutChartProps) {
-  // The pointer leaving a slice clears the focus, a moment later: crossing the gap between two rings
-  // goes on to the next slice without the centre (and the list beside an expanded donut) flashing
-  // the total in between.
-  // Something else taking the focus meanwhile (the legend beside it) keeps it.
-  const leaving = useRef<ReturnType<typeof setTimeout>>();
-  const hotNow = useRef(hot);
-  hotNow.current = hot;
-  const stay = () => clearTimeout(leaving.current);
-  useEffect(() => stay, []);
-  const enter = (key: string) => { stay(); setHot(key); };
-  const leave = (key: string) => {
-    stay();
-    leaving.current = setTimeout(() => { if (hotNow.current === key) setHot(null); }, LEAVE_MS);
-  };
-
   // segments worth nothing take no room and count for no ring
-  const some = (segs: ArcSeg[]) => segs.filter((s) => s.a1 - s.a0 > 0.01);
-  const typeSegs = some(allType), curSegs = some(allCur), leafSegs = some(allLeaf);
+  const typeSegs = allType.filter(drawn), curSegs = allCur.filter(drawn), leafSegs = allLeaf.filter(drawn);
   const C = 50;
   const sep = 1.0;
   const span = (s: number, e: number) => (e - s >= 359.9 ? s + 359.9 : e);
 
-  // Conditional levels: a ring earns its place only when it groups holdings the ring outside it
-  // keeps separate — ≥2 segments AND fewer than the finer ring. Leaf is always shown.
-  const nLeaf = leafSegs.length;
-  const nCur = curSegs.length;
-  const nType = typeSegs.length;
-  const showCur = nCur >= 2 && nCur < nLeaf;
-  const showType = nType >= 2 && nType < nCur;
-
   // Visible rings, outer → inner.
+  const levels = ringLevels(allType, allCur, allLeaf);
   const visible: ArcSeg[][] = [leafSegs];
-  if (showCur) visible.push(curSegs);
-  if (showType) visible.push(typeSegs);
+  if (levels.includes('cur')) visible.push(curSegs);
+  if (levels.includes('type')) visible.push(typeSegs);
 
   // Spread the [rHole .. rOuter] band evenly over however many rings are visible, leaving the
   // center hole for the total text.
@@ -95,8 +70,8 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
               stroke="var(--card)"
               strokeWidth={sep}
               strokeLinejoin="round"
-              onMouseEnter={() => enter(s.key)}
-              onMouseLeave={() => leave(s.key)}
+              onMouseEnter={() => setHot(s.key)}
+              onMouseLeave={() => setHot(null)}
             />
           )
         )))}

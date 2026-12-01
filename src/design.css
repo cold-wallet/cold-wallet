@@ -773,7 +773,9 @@ body:has(.scrim) { overflow: hidden; }
 }
 /* the dashboard's donut, as big as the chart's half allows (cqw / cqh: % of that area) */
 .fs__chart { position: relative; display: grid; place-items: center; padding: 24px; min-height: 0; container-type: size; }
-.fs-donut { width: 360px; width: min(100cqw, 100cqh, 460px); }
+/* without container units: no wider than its half, nor taller than the view leaves it (.fs's height
+   less its head and padding) */
+.fs-donut { width: min(100%, 360px, calc(92vh - 140px)); width: min(100cqw, 100cqh, 460px); }
 /* over the dashboard's sizes for its donut (also those for a phone on its side) */
 .fs__body .fs__chart .donut { width: 100%; max-width: none; }
 .fs-tm { position: relative; margin: 24px; border-radius: var(--r-md); overflow: hidden; background: var(--bg); }

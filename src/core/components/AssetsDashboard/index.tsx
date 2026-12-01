@@ -12,6 +12,7 @@ import LoadingView from "../dashboard/LoadingView";
 import ChartModal from "../dashboard/ChartModal";
 import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
+import useLingeringHover from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
 import HoldingRow from "../dashboard/HoldingRow";
 import PendingValue from "../dashboard/PendingValue";
@@ -42,7 +43,9 @@ import {
 
 export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
-    const [hot, setHot] = useState<string | null>(null);
+    const [hot, setHotNow] = useState<string | null>(null);
+    // the charts and the legend share the focus: leaving one for the other keeps it (useLingeringHover)
+    const setHot = useLingeringHover(setHotNow);
     const [activeId, setActiveId] = useState<string | null>(null);
     /** the source group whose "+N not counted" is explained under its header */
     const [noteFor, setNoteFor] = useState<string | null>(null);

@@ -1,6 +1,7 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import DonutChart, { LEAVE_MS } from './DonutChart';
+import { fireEvent, render, screen } from '@testing-library/react';
+import DonutChart from './DonutChart';
+import { ringLevels } from './donutRings';
 import type { ArcSeg } from '../../ui/portfolio';
 
 function donut(count: number, of?: number) {
@@ -18,31 +19,37 @@ describe('DonutChart centre', () => {
   });
 });
 
+const seg = (key: string, a0: number, a1: number): ArcSeg =>
+  ({ key, a0, a1, usd: a1 - a0, pct: (a1 - a0) / 3.6, color: '#2a5', label: key });
+
 describe('DonutChart focus', () => {
-  const seg = (key: string, a0: number, a1: number): ArcSeg =>
-    ({ key, a0, a1, usd: a1 - a0, pct: (a1 - a0) / 3.6, color: '#2a5', label: key });
-  const leafSegs = [seg('hold:a', 0, 180), seg('hold:b', 180, 360)];
-  const draw = (hot: string | null, setHot: (k: string | null) => void) =>
-    <DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafSegs} total={360} hot={hot} setHot={setHot} count={2} hidden={false} />;
-
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
-
-  it('clears the focus a moment after the pointer leaves a slice', () => {
+  it('sets the focus on a slice and clears it on leaving (the owner of the focus delays the clear)', () => {
     const setHot = vi.fn();
-    const { container } = render(draw('hold:a', setHot));
-    fireEvent.mouseOut(container.querySelector('path.arc') as Element, { relatedTarget: container.querySelector('svg') });
-    expect(setHot).not.toHaveBeenCalled();
-    act(() => { vi.advanceTimersByTime(LEAVE_MS); });
-    expect(setHot).toHaveBeenCalledWith(null);
+    const { container } = render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[seg('hold:a', 0, 180), seg('hold:b', 180, 360)]}
+                                             total={360} hot={null} setHot={setHot} count={2} hidden={false} />);
+    const arc = container.querySelector('path.arc') as Element;
+    fireEvent.mouseEnter(arc);
+    expect(setHot).toHaveBeenLastCalledWith('hold:a');
+    fireEvent.mouseLeave(arc);
+    expect(setHot).toHaveBeenLastCalledWith(null);
   });
+});
 
-  it('keeps a focus something else took meanwhile (the legend)', () => {
-    const setHot = vi.fn();
-    const { container, rerender } = render(draw('hold:a', setHot));
-    fireEvent.mouseOut(container.querySelector('path.arc') as Element, { relatedTarget: document.body });
-    rerender(draw('hold:b', setHot));
-    act(() => { vi.advanceTimersByTime(LEAVE_MS); });
-    expect(setHot).not.toHaveBeenCalled();
+describe('ringLevels', () => {
+  const leaf = [seg('hold:a', 0, 100), seg('hold:b', 100, 200), seg('hold:c', 200, 360)];
+  it('draws every ring that groups something, inner first', () => {
+    // 4 holdings in 3 currencies of 2 types
+    expect(ringLevels([seg('type:fiat', 0, 200), seg('type:crypto', 200, 360)],
+      [seg('cur:USD', 0, 100), seg('cur:EUR', 100, 200), seg('cur:BTC', 200, 360)],
+      [...leaf, seg('hold:d', 300, 360)].map((s) => (s.key === 'hold:c' ? { ...s, a1: 300 } : s))))
+      .toEqual(['type', 'cur', 'leaf']);
+  });
+  it('leaves out a ring that only repeats the one outside it, or has one segment', () => {
+    // one currency per holding: no currency ring; one type: no type ring
+    expect(ringLevels([seg('type:fiat', 0, 360)], [seg('cur:USD', 0, 100), seg('cur:EUR', 100, 200), seg('cur:GBP', 200, 360)], leaf))
+      .toEqual(['leaf']);
+    // a segment worth nothing counts for no ring
+    expect(ringLevels([], [seg('cur:USD', 0, 360), seg('cur:EUR', 360, 360)], [seg('hold:a', 0, 200), seg('hold:b', 200, 360)]))
+      .toEqual(['leaf']);
   });
 });

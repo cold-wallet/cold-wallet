@@ -8,6 +8,8 @@ import RollingNumber from './RollingNumber';
 import { holdingName, shortenAddresses } from '../../ui/visual';
 import { CoinChip } from './AssetIcon';
 import DonutChart from './DonutChart';
+import { ringLevels } from './donutRings';
+import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
 import type { ArcSeg, ClassSlice, Valued } from '../../ui/portfolio';
 
@@ -31,13 +33,14 @@ type ViewMode = 'donut' | 'tree';
 interface FocusInfo { label: string; sub: string; usd: number; items: Valued[]; _k?: string; }
 
 const VIEWS = [['donut', 'Donut'], ['tree', 'Treemap']] as const;
+const RING_NAMES = { type: 'Type', cur: 'Currency', leaf: 'Holding' } as const;
 
 export default function ChartModal({ valued, total, colorMap, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
   const [focus, setFocus] = useState<FocusInfo | null>(null);
   const [view, setView] = useState<ViewMode>(chart);
 
-  // A slice or tile lists its holdings; the pointer leaving it lists the whole portfolio again, as
-  // the dashboard's chart goes back to the total.
+  // A slice or tile lists its holdings; the pointer leaving it lists the whole portfolio again (a
+  // moment later, see useLingeringHover), as the dashboard's chart goes back to the total.
   const focusSeg = (key: string | null) => {
     const seg = key ? [...leafSegs, ...curSegs, ...typeSegs].find((s) => s.key === key) : undefined;
     if (!seg) { setFocus(null); return; }
@@ -52,6 +55,10 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
     }
   };
 
+  const setHot = useLingeringHover(focusSeg);
+  // the subtitle names the rings the donut draws
+  const rings = ringLevels(typeSegs, curSegs, leafSegs).map((l) => RING_NAMES[l]).join(' → ');
+
   const info: FocusInfo = focus || { label: 'Total portfolio', sub: valued.length + ' holdings', usd: total, items: valued };
   const sortedItems = [...info.items].sort((a, b) => b.usd - a.usd);
 
@@ -61,7 +68,7 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
         <div className="fs__head">
           <div>
             <div className="fs__title">Portfolio breakdown</div>
-            <div className="fs__sub">{view === 'donut' ? 'Type → Currency → Holding — hover any slice for detail' : 'Type → Holding — hover any cell for detail'}</div>
+            <div className="fs__sub">{view === 'donut' ? rings + ' — hover any slice for detail' : 'Type → Holding — hover any cell for detail'}</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setFocus(null)}>
@@ -79,12 +86,12 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
             <div className="fs__chart">
               <div className="fs-donut">
                 <DonutChart typeSegs={typeSegs} curSegs={curSegs} leafSegs={leafSegs} total={total} hidden={hidden}
-                            count={leafSegs.length} of={of} hot={focus?._k ?? null} setHot={focusSeg} />
+                            count={leafSegs.length} of={of} hot={focus?._k ?? null} setHot={setHot} />
               </div>
             </div>
           ) : (
             <div className="fs-tm">
-              <TreemapChart classes={classes} leafSegs={leafSegs} hidden={hidden} hot={focus?._k ?? null} setHot={focusSeg} />
+              <TreemapChart classes={classes} leafSegs={leafSegs} hidden={hidden} hot={focus?._k ?? null} setHot={setHot} />
             </div>
           )}
 
