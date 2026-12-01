@@ -180,7 +180,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
         </ul>
       )}
       {oneHere && <p className="phrase-note passkey-elsewhere" id={elsewhereId}>{ANOTHER_PLACE} Another one is for somewhere else: a security key or another password manager, if your browser offers them.</p>}
-      <div className="dialog__actions">
+      <div className="dialog__actions passkey-actions">
         {/* right after adding or removing one, nothing pushes to make another */}
         <button className={justDone ? 'btn btn--p' : 'btn'} onClick={close}>Close</button>
         <button className={justDone ? 'btn' : 'btn btn--p'} disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setJustRemoved(null); setJustAdded(false); setStep('confirm'); }}>Add a passkey</button>

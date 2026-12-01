@@ -190,6 +190,12 @@ function revertIntegrationTemp(props: Props, name: string): void {
 function DefaultView({ props }: { props: Props }) {
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
+  // phone it is scrolled into view, or the user wouldn't see that the PIN was saved
+  const pinNote = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (props.pinChanged) pinNote.current?.scrollIntoView?.({ block: 'center' });
+  }, [props.pinChanged]);
 
   // Quick toggle from the list. Enabling re-validates the SAVED credentials and persists
   // only on success (window stays open); on failure the toggle snaps back + shows a note.
@@ -312,7 +318,7 @@ function DefaultView({ props }: { props: Props }) {
           </p>
         )}
         {props.pinChanged === 'set' && (
-          <p className="pin-changed" role="status">
+          <p className="pin-changed" role="status" ref={pinNote}>
             {passkeyCount
               ? `PIN set. The lock screen asks for your passkey first; the PIN works too.${hasPhrase ? '' : ' Backups can be made now: they open with this PIN.'}`
               : 'PIN set. The wallet now locks with it.'}
@@ -320,7 +326,7 @@ function DefaultView({ props }: { props: Props }) {
           </p>
         )}
         {props.pinChanged === 'changed' && (
-          <p className="pin-changed" role="status">
+          <p className="pin-changed" role="status" ref={pinNote}>
             {hasPhrase
               ? `PIN changed. Backups exported before the pass-phrase was set${phraseDate ? ` (${phraseDate})` : ''}, if you have any, still open only with the PIN the wallet had then. Newer ones open with the pass-phrase.`
               : 'PIN changed. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made.'}

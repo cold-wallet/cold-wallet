@@ -777,6 +777,18 @@ describe('Settings: the passkey entry', () => {
     expect(screen.queryByRole('button', { name: 'Export a backup' })).toBeNull();
   });
 
+  it('the PIN note is at the bottom: it is scrolled into view (Settings opens at the top)', () => {
+    const seen = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { seen(this.textContent); } as typeof before;
+    try {
+      security({ pinChanged: 'set' });
+      expect(seen).toHaveBeenCalledWith(expect.stringMatching(/^PIN set\./));
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
   it('after a first PIN, with a passkey and no pass-phrase: says what it adds, and offers a backup', () => {
     const props = security({ pinChanged: 'set', vaultInfo: { ...PASSKEY_ONLY, pin: 'pin' }, setImportOrExportSettingRequested: vi.fn() });
     expect(screen.getByRole('status').textContent).toMatch(/^PIN set\. The lock screen asks for your passkey first; the PIN works too\. Backups can be made now: they open with this PIN\. Export a backup$/);

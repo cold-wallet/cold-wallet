@@ -1043,9 +1043,12 @@ describe('UserDataService with a passkey', () => {
     // sight while it is made (the browser would refuse a second in the same password manager)
     const firstSecret = fake.passkeys.get(first)!;
     fake.passkeys.delete(first);
+    fake.attachment = 'cross-platform';
     await act(async () => { await svc().addPasskey(check as unknown as PinCheck); });
+    fake.attachment = 'platform';
     fake.passkeys.set(first, firstSecret);
     const second = svc().vaultInfo!.passkeys[1].cred;
+    expect(svc().vaultInfo!.passkeys.map((p) => p.label)).toEqual(['Mac', 'Security key or phone']); // told apart
     let proof: PinCheck | null = null;
     await act(async () => { proof = await svc().verifyPasskey([first]); });
     expect(proof).not.toBeNull();

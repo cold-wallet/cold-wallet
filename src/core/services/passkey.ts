@@ -66,6 +66,9 @@ export interface PasskeySecret {
 /** A passkey just made: its secret is for `salt`. */
 export interface NewPasskey extends PasskeySecret {
     salt: Uint8Array;
+    /** the browser said it was made somewhere else than this device: a security key, or a phone
+     *  through a QR code (named for that, not for this device; see passkeyLabel) */
+    elsewhere?: boolean;
 }
 
 /** A passkey that may open the wallet, and the salt its secret is asked for. */
@@ -309,14 +312,15 @@ export async function createPasskey({ salt, exclude = [] }: { salt: Uint8Array; 
     if (!made) throw new PasskeyCancelledError();
     const cred = toB64url(new Uint8Array(made.rawId));
     noteWhere(env, cred, made.authenticatorAttachment);
+    const elsewhere = made.authenticatorAttachment === 'cross-platform';
     const prf = prfOf(made);
-    if (prf.first) return { cred, prf: prf.first, salt };
+    if (prf.first) return { cred, prf: prf.first, salt, elsewhere };
     if (prf.enabled !== true) {
         forgetPasskey(cred);
         throw new PasskeyPrfUnsupportedError();
     }
     try {
-        return await secretOfPendingPasskey({ cred, salt });
+        return { ...(await secretOfPendingPasskey({ cred, salt })), elsewhere };
     } catch (e) {
         if (e instanceof PasskeyCancelledError) throw new PasskeyNeedsUseError({ cred, salt });
         forgetPasskey(cred);
@@ -382,6 +386,12 @@ export function forgetPasskey(cred: string): void {
 }
 
 /** A short name for where a passkey was added ("iPhone", "Mac", …), shown in its list. */
+/** The name a new passkey is listed under: this device's, or, for one made on a security key or a
+ *  phone, a name that says so (two passkeys both called "Mac" couldn't be told apart). */
+export function passkeyLabel(made: Pick<NewPasskey, 'elsewhere'>): string {
+    return made.elsewhere ? 'Security key or phone' : deviceLabel();
+}
+
 export function deviceLabel(userAgent: string = currentEnv().userAgent, touchPoints: number = currentEnv().touchPoints ?? 0): string {
     if (/iPhone/.test(userAgent)) return 'iPhone';
     if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) return 'iPad';

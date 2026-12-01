@@ -15,7 +15,7 @@ import {
 } from "./KeyVault";
 import {deviceKeyStore, type DeviceKeyStore} from "./DeviceKeyStore";
 import {
-    createPasskey, deviceLabel, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey,
+    createPasskey, forgetPasskey, passkeyLabel, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey,
     type NewPasskey, type PasskeyCandidate,
 } from "./passkey";
 
@@ -655,7 +655,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
                 if (!isV3(holder.encryptedData)) return false;
                 let sealed: string, opened;
                 try {
-                    sealed = await withPasskey(holder.encryptedData, check.proof, made, deviceLabel(), keyStore(), true);
+                    sealed = await withPasskey(holder.encryptedData, check.proof, made, passkeyLabel(made), keyStore(), true);
                     opened = await openV3WithProof<UserData>(sealed, check.proof, keyStore());
                 } catch (e) {
                     if (e instanceof WrongPassPhraseError || e instanceof WrongPasskeyError) return false;
@@ -749,7 +749,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
                 if (isV3(now) !== v3) return false; // changed in another tab meanwhile
                 if (v3) {
                     if (!current.vault || !check.proof) return false;
-                    const sealed = await withPasskey(now, check.proof, made, deviceLabel(), keyStore());
+                    const sealed = await withPasskey(now, check.proof, made, passkeyLabel(made), keyStore());
                     if (!stillCurrent() || epoch.current !== since) return false;
                     writeHolder(new UserDataHolder(true, sealed, false));
                     return true;
@@ -757,7 +757,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
                 // the key the PIN was checked with wraps the new data key, so the PIN keeps working
                 const pinKey = check.pinKey ?? (current.legacyPin ? await newPinKey(current.legacyPin) : null);
                 if (current.vault || !pinKey) return false;
-                const {sealed, keys} = await createV3With(withoutStoredPin(current.data), {pinKey, passkey: {made, label: deviceLabel()}}, keyStore());
+                const {sealed, keys} = await createV3With(withoutStoredPin(current.data), {pinKey, passkey: {made, label: passkeyLabel(made)}}, keyStore());
                 if (!stillCurrent() || epoch.current !== since) return false;
                 writeHolder(new UserDataHolder(true, sealed, false));
                 openSession({pinKey: null, vault: keys, data: sessionRef.current?.data ?? current.data});
@@ -912,7 +912,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         const made = await makePasskey(null, pending);
         let done = false;
         try {
-            const {sealed, keys} = await createV3With(withoutStoredPin(data), {passkey: {made, label: deviceLabel()}}, keyStore());
+            const {sealed, keys} = await createV3With(withoutStoredPin(data), {passkey: {made, label: passkeyLabel(made)}}, keyStore());
             generation.current++;
             replacingWallet();
             writeHolder(new UserDataHolder(true, sealed, false));
@@ -1006,7 +1006,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         let done = false;
         try {
             const data = withoutCacheKey(sanitizeUserData(withoutStoredPin(imported.data)));
-            const sealed = await withPasskey(imported.holder.encryptedData, proof, made, deviceLabel(), keyStore());
+            const sealed = await withPasskey(imported.holder.encryptedData, proof, made, passkeyLabel(made), keyStore());
             const {keys} = await openV3WithProof<UserData>(sealed, proof, keyStore());
             generation.current++;
             replacingWallet();

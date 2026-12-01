@@ -1,6 +1,6 @@
 import {
   createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
-  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, passkeysKeptHere, secretOfPendingPasskey,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyLabel, passkeyOnThisDevice, passkeysKeptHere, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -36,6 +36,19 @@ describe('passkey', () => {
     forgetPasskey(mine.cred);
     expect(await passkeyOnThisDevice([mine.cred])).toBe(false);
     expect(fake.storage.size).toBe(0);
+  });
+
+  it('one made on a security key or a phone is named for that, not for this device', async () => {
+    fake = installFakePasskeys();
+    const here = await createPasskey({ salt: newPasskeySalt() });
+    expect(here.elsewhere).toBe(false);
+    expect(passkeyLabel(here)).toBe('Mac');
+    fake.attachment = 'cross-platform';
+    const key = await createPasskey({ salt: newPasskeySalt() });
+    expect(key.elsewhere).toBe(true);
+    expect(passkeyLabel(key)).toBe('Security key or phone');
+    fake.attachment = null; // not said: this device's name
+    expect(passkeyLabel(await createPasskey({ salt: newPasskeySalt() }))).toBe('Mac');
   });
 
   it('a passkey that gives no secret here is not noted; a cancelled one asked for by itself is let go quietly', async () => {
