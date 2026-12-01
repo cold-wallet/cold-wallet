@@ -1,8 +1,9 @@
 name: CI
 
 # Every push to a branch of this repository is checked once; pull requests show the checks of their
-# last commit (the ruleset on main requires them). A pushed dev or main deploys to Amplify once its
-# checks pass: Amplify builds no branch by itself.
+# last commit (the ruleset on main requires them). A pull request from a fork gets no run here: a
+# maintainer pushes its branch into this repository to check it. A pushed dev or main deploys to
+# Amplify once its checks pass: Amplify builds no branch by itself.
 on:
   push:
     branches: ['**']
@@ -97,15 +98,33 @@ jobs:
           mask-aws-account-id: true
       - name: Build this commit on Amplify
         if: steps.head.outputs.newest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # once more right before the build, to keep the window for a newer push as short as possible
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --jq .commit.sha)" != "$GITHUB_SHA" ]; then
+            echo "::notice::$BRANCH has a newer commit; its own run deploys it"
+            exit 0
+          fi
           job=$(aws amplify start-job --app-id "$APP_ID" --branch-name "$BRANCH" --job-type RELEASE \
             --commit-id "$GITHUB_SHA" --query jobSummary.jobId --output text)
           echo "Amplify job $job for $BRANCH at $GITHUB_SHA"
           status=""
+          misses=0
           while true; do
             sleep 15
-            read -r now commit < <(aws amplify get-job --app-id "$APP_ID" --branch-name "$BRANCH" --job-id "$job" \
-              --query '[job.summary.status, job.summary.commitId]' --output text)
+            # a single failed request (throttling, network) is asked again; the build goes on meanwhile
+            if ! out=$(aws amplify get-job --app-id "$APP_ID" --branch-name "$BRANCH" --job-id "$job" \
+                --query '[job.summary.status, job.summary.commitId]' --output text); then
+              misses=$((misses + 1))
+              if [ "$misses" -ge 5 ]; then
+                echo "::error::Could not read Amplify job $job five times in a row"
+                exit 1
+              fi
+              continue
+            fi
+            misses=0
+            read -r now commit <<< "$out"
             [ "$now" != "$status" ] && echo "status: $now" && status=$now
             case "$now" in
               SUCCEED) break ;;
