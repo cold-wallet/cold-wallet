@@ -178,7 +178,8 @@ export default function PinCodeOnLogin(
     }, [hasPasskey]);
     // Opened (not locked by itself, by Lock or from another tab, where nobody may be there or it would
     // be unwanted): the passkey is asked for at once, once, where this device keeps it itself. A tab
-    // opened in the background asks once it is shown. Cancelled: the button, quietly; failed: as always.
+    // opened in the background asks once it is shown. Cancelled: the button, quietly, and not by itself
+    // again until used from it; failed: as always.
     // Used up only when asked: an answer dropped (the screen gone, React's dev re-run) leaves it.
     const passkeyAsked = useRef(false);
     const now = useRef({ hasPasskey, step, checking });
@@ -301,6 +302,9 @@ export default function PinCodeOnLogin(
             if (!ok && !failure) failure = 'changed';
         }
         setChecking(false);
+        // asked by itself and cancelled: quietly, and not by itself next time (the passkey may be gone
+        // from this device, and the browser then shows a QR code or asks for a key on each load)
+        if (byItself && failure === 'cancelled') passkeyOnOpen?.cancelled();
         setPasskeyFailed(byItself && failure === 'cancelled' ? null : failure);
         if (failure === 'wrong') setWrongCount((n) => n + 1);
     }

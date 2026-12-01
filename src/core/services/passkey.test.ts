@@ -1,6 +1,6 @@
 import {
   createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
-  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, passkeyOnThisDevice, secretOfPendingPasskey,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -35,6 +35,26 @@ describe('passkey', () => {
     forgetPasskey(mine.cred);
     expect(await passkeyOnThisDevice([mine.cred])).toBe(false);
     expect(fake.storage.size).toBe(0);
+  });
+
+  it('a passkey that gives no secret here is not noted; a cancelled one asked for by itself is let go quietly', async () => {
+    fake = installFakePasskeys();
+    (fake.env.publicKeyCredential as Record<string, unknown>).isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+    const salt = newPasskeySalt();
+    fake.attachment = 'cross-platform';
+    const synced = await createPasskey({ salt }); // made elsewhere, synced here later
+    fake.attachment = 'platform';
+    fake.next = 'no-prf';
+    await expect(passkeySecret([{ cred: synced.cred, salt }])).rejects.toBeInstanceOf(PasskeyPrfUnsupportedError);
+    expect(await passkeyOnThisDevice([synced.cred])).toBe(false);
+    const mine = await createPasskey({ salt });
+    expect(await passkeyOnThisDevice([mine.cred])).toBe(true);
+    notOnThisDevice([mine.cred, 'other']);
+    expect(await passkeyOnThisDevice([mine.cred])).toBe(false);
+    expect(fake.forgotten).toEqual([]); // the password manager keeps it
+    fake.pick = mine.cred;
+    await passkeySecret([{ cred: mine.cred, salt }]); // used here again: noted again
+    expect(await passkeyOnThisDevice([mine.cred])).toBe(true);
   });
 
   it('not without the browser saying it can confirm one itself, nor in an in-app browser', async () => {

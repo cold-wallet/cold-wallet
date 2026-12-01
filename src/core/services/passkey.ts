@@ -184,6 +184,14 @@ function noteWhere(env: PasskeyEnv, cred: string, attachment: unknown) {
     keepPasskeysOnDevice(env, attachment === 'platform' ? [...others, cred] : others);
 }
 
+/** Stop noting `creds` as kept by this device (the password manager isn't told anything): e.g. a
+ *  prompt asked for by itself was cancelled, where the passkey may be gone from this device. Using it
+ *  here again notes it again. */
+export function notOnThisDevice(creds: string[]): void {
+    const env = currentEnv();
+    keepPasskeysOnDevice(env, passkeysOnDevice(env).filter((id) => !creds.includes(id)));
+}
+
 /** Whether one of `creds` is a passkey this device keeps itself (Face ID, Touch ID, a fingerprint,
  *  Windows Hello), as seen when it was made or last used here: then it may be asked for as the app
  *  opens, without a click first. Not for one on a phone or a security key, where the browser would
@@ -340,10 +348,10 @@ export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<Pas
         throw failure(e, false);
     }
     if (!got) throw new PasskeyCancelledError();
-    const cred = toB64url(new Uint8Array(got.rawId));
-    noteWhere(env, cred, got.authenticatorAttachment);
     const secret = prfOf(got).first;
     if (!secret) throw new PasskeyPrfUnsupportedError();
+    const cred = toB64url(new Uint8Array(got.rawId));
+    noteWhere(env, cred, got.authenticatorAttachment); // only one that works here is asked for by itself
     return { cred, prf: secret };
 }
 

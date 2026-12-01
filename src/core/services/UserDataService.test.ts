@@ -706,6 +706,17 @@ describe('UserDataService with a passkey', () => {
       expect(await onOpen(svc)).toBe(false);
     });
 
+    it('cancelled when asked for by itself: not asked for so on the next load until used from the button', async () => {
+      const { svc } = await withPasskey();
+      act(() => svc().lock());
+      expect(await onOpen(svc)).toBe(true);
+      act(() => svc().passkeyOnOpen.cancelled());
+      expect(await onOpen(svc)).toBe(false);
+      expect(fake.forgotten).toEqual([]); // the passkey itself stays
+      expect(await checkPasskey(svc)).not.toBeNull();
+      expect(await onOpen(svc)).toBe(true);
+    });
+
     it('not for a passkey on a phone or a security key', async () => {
       fake.attachment = 'cross-platform';
       const { svc } = await withPasskey();

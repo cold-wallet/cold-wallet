@@ -59,7 +59,7 @@ describe('lock screen with a passkey', () => {
     // worth asking for (or not); asked for once per page load
     const onOpen = (worth: boolean) => {
       let claimed = false;
-      return { worthAsking: vi.fn(async () => worth), claim: vi.fn(() => !claimed && (claimed = true)) };
+      return { worthAsking: vi.fn(async () => worth), claim: vi.fn(() => !claimed && (claimed = true)), cancelled: vi.fn() };
     };
 
     it('shown again on the same page load (back from the start screen): not asked again', async () => {
@@ -90,21 +90,26 @@ describe('lock screen with a passkey', () => {
     });
 
     it('cancelled (or refused without a click): nothing said, the button waits, nothing asked again', async () => {
-      const p = lock({ passkeyOnOpen: onOpen(true), checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
+      const open = onOpen(true);
+      const p = lock({ passkeyOnOpen: open, checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
       await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(screen.getByRole('button', { name: /Use passkey/ }).hasAttribute('disabled')).toBe(false));
       await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
       expect(status()).not.toMatch(/No passkey was given/);
+      expect(open.cancelled).toHaveBeenCalledTimes(1); // not by itself next time (it may be gone from here)
       expect(p.checkPasskey).toHaveBeenCalledTimes(1);
       usePasskey(); // from the button it says so, as always
       await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(status()).toMatch(/No passkey was given/));
+      expect(open.cancelled).toHaveBeenCalledTimes(1);
     });
 
     it('failed for another reason: says so, as from the button', async () => {
-      const p = lock({ passkeyOnOpen: onOpen(true), checkPasskey: vi.fn(async () => { throw new PasskeyPrfUnsupportedError(); }) });
+      const open = onOpen(true);
+      const p = lock({ passkeyOnOpen: open, checkPasskey: vi.fn(async () => { throw new PasskeyPrfUnsupportedError(); }) });
       await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(status()).not.toBe(''));
+      expect(open.cancelled).not.toHaveBeenCalled();
     });
 
     it('not where the device can\'t confirm one by itself (a QR code or a security key would come up)', async () => {

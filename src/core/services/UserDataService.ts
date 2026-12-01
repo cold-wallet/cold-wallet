@@ -15,7 +15,7 @@ import {
 } from "./KeyVault";
 import {deviceKeyStore, type DeviceKeyStore} from "./DeviceKeyStore";
 import {
-    createPasskey, deviceLabel, forgetPasskey, newPasskeySalt, passkeyOnThisDevice, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey,
+    createPasskey, deviceLabel, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey,
     type NewPasskey, type PasskeyCandidate,
 } from "./passkey";
 
@@ -207,6 +207,9 @@ export interface PasskeyOnOpen {
     worthAsking: () => Promise<boolean>;
     /** right before asking: false when it was asked for already (then it isn't) */
     claim: () => boolean;
+    /** the prompt was cancelled (or the passkey is gone from this device, where the browser offers a
+     *  phone or a key instead): not asked for by itself again until it is used here from the button */
+    cancelled: () => void;
 }
 
 export default function UserDataService({storageFactory, demo = false, deviceKeys}: {
@@ -607,6 +610,10 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
             if (passkeyAskedOnOpen.current) return false;
             passkeyAskedOnOpen.current = true;
             return true;
+        },
+        cancelled: () => {
+            const held = ownHolder.current;
+            if (isV3(held.encryptedData)) notOnThisDevice(passkeyCandidates(held.encryptedData).map((c) => c.cred));
         },
     };
 
