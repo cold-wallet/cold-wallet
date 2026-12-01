@@ -56,6 +56,8 @@ export default function PasskeySettings({ props }: { props: Props }) {
   const [removing, setRemoving] = useState<PasskeyInfo | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
+  // the one just removed (its name), said on the list until something else is done here
+  const [justRemoved, setJustRemoved] = useState<string | null>(null);
   const cantUseId = useId(); // the note on why "Add a passkey" can't be used here
   const elsewhereId = useId(); // the note on where another passkey goes
   async function remove() {
@@ -64,7 +66,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
     setRemoveFailed(false);
     try {
       await props.removePasskey(removing.cred);
-      if (mounted.current) { setRemoving(null); setStep('about'); }
+      if (mounted.current) { setJustRemoved(removing.label); setRemoving(null); setStep('about'); }
     } catch {
       if (mounted.current) setRemoveFailed(true);
     } finally {
@@ -136,8 +138,12 @@ export default function PasskeySettings({ props }: { props: Props }) {
       title="Passkeys"
       mark={<PasskeyMark />}
       onBack={close}
+      status={justRemoved !== null ? `“${justRemoved}” removed. You can also delete it from your password manager.` : undefined}
       intro={<>
-        <p>Unlock with Face ID, Touch ID, Windows Hello, a fingerprint or a security key instead of typing a PIN.</p>
+        {/* just removed the last one: not an offer of a new one, what the wallet unlocks with now */}
+        {justRemoved !== null && passkeys.length === 0
+          ? <p>This wallet has no passkeys now: it unlocks with the PIN.</p>
+          : <p>Unlock with Face ID, Touch ID, Windows Hello, a fingerprint or a security key instead of typing a PIN.</p>}
         {!props.passkeysHere && <CautionNote id={cantUseId}>This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as Safari or Chrome.</CautionNote>}
         {onlyWayIn && <p className="phrase-note">Your passkey is the only way to unlock this wallet here, so it can’t be removed. Set a PIN or add another passkey first.</p>}
       </>}
@@ -150,15 +156,16 @@ export default function PasskeySettings({ props }: { props: Props }) {
                 <b>{p.label}</b>
                 <small>Added {formatPhraseDate(p.at)}{keptHere.has(p.cred) && <> · <span className="passkey-list__here">This device</span></>}</small>
               </span>
-              <button className="ghostbtn" disabled={onlyWayIn} onClick={() => { setRemoving(p); setRemoveFailed(false); setStep('remove'); }}>Remove</button>
+              <button className="ghostbtn" disabled={onlyWayIn} onClick={() => { setRemoving(p); setRemoveFailed(false); setJustRemoved(null); setStep('remove'); }}>Remove</button>
             </li>
           ))}
         </ul>
       )}
       {oneHere && <p className="phrase-note passkey-elsewhere" id={elsewhereId}>{ANOTHER_PLACE} Another one is for somewhere else: a security key or another password manager, if your browser offers them.</p>}
       <div className="dialog__actions">
-        <button className="btn" onClick={close}>Close</button>
-        <button className="btn btn--p" disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setStep('confirm'); }}>Add a passkey</button>
+        {/* right after a removal, nothing pushes to make a new one */}
+        <button className={justRemoved !== null ? 'btn btn--p' : 'btn'} onClick={close}>Close</button>
+        <button className={justRemoved !== null ? 'btn' : 'btn btn--p'} disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setJustRemoved(null); setStep('confirm'); }}>Add a passkey</button>
       </div>
     </PassPhraseDialog>
   );
