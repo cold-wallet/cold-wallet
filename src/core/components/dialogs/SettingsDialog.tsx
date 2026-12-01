@@ -55,6 +55,10 @@ const KEY_HELP: Record<string, { href: string; text: string }> = {
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
   const [realWanted, setRealWanted] = useState<string | null>(null);
+  // the PIN note is scrolled into view once per save: not again on coming Back from an integration,
+  // Export or Import (the main view mounts anew each time); changing the PIN again does it again
+  const pinNoteScrolled = useRef(false);
+  useEffect(() => { if (props.pinCodeSettingsRequested) pinNoteScrolled.current = false; }, [props.pinCodeSettingsRequested]);
 
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected) {
@@ -65,7 +69,7 @@ export default function SettingsDialog({ props }: { props: Props }) {
   } else if (props.importOrExportSettingRequested === 'import') {
     body = <ImportView props={props} />;
   } else {
-    body = <DefaultView props={props} />;
+    body = <DefaultView props={props} pinNoteScrolled={pinNoteScrolled} />;
   }
 
   // Change PIN replaces the Settings window with the compact PIN dialog every PIN screen uses;
@@ -187,9 +191,18 @@ function revertIntegrationTemp(props: Props, name: string): void {
   }
 }
 
-function DefaultView({ props }: { props: Props }) {
+function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
+  // phone it is scrolled into view (once, see pinNoteScrolled), or the user wouldn't see that the PIN
+  // was saved
+  const pinNote = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!props.pinChanged || pinNoteScrolled.current) return;
+    pinNote.current?.scrollIntoView?.({ block: 'center' });
+    pinNoteScrolled.current = true;
+  }, [props.pinChanged, pinNoteScrolled]);
 
   // Quick toggle from the list. Enabling re-validates the SAVED credentials and persists
   // only on success (window stays open); on failure the toggle snaps back + shows a note.
@@ -311,12 +324,21 @@ function DefaultView({ props }: { props: Props }) {
             <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
           </p>
         )}
-        {props.pinChanged && (
-          <p className="pin-changed" role="status">
+        {props.pinChanged === 'set' && (
+          <p className="pin-changed" role="status" ref={pinNote}>
+            {passkeyCount
+              ? `PIN set. The lock screen asks for your passkey first; the PIN works too.${hasPhrase ? '' : ' Backups can be made now: they open with this PIN.'}`
+              : 'PIN set. The wallet now locks with it.'}
+            {passkeyCount > 0 && !hasPhrase && <>{' '}<button className="pin-changed__link" onClick={() => props.setImportOrExportSettingRequested('export')}>Export a backup</button></>}
+          </p>
+        )}
+        {props.pinChanged === 'changed' && (
+          <p className="pin-changed" role="status" ref={pinNote}>
             {hasPhrase
               ? `PIN changed. Backups exported before the pass-phrase was set${phraseDate ? ` (${phraseDate})` : ''}, if you have any, still open only with the PIN the wallet had then. Newer ones open with the pass-phrase.`
-              : 'PIN changed. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made.'}{' '}
-            <button className="pin-changed__link" onClick={() => props.setImportOrExportSettingRequested('export')}>Export a new backup</button>
+              : 'PIN changed. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made.'}
+            {/* with a pass-phrase, new backups open with it as before: no new one is needed */}
+            {!hasPhrase && <>{' '}<button className="pin-changed__link" onClick={() => props.setImportOrExportSettingRequested('export')}>Export a new backup</button></>}
           </p>
         )}
         <button className="optbtn" style={{ marginBottom: 10 }} onClick={() => props.setPinCodeSettingsRequested(true)}>

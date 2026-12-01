@@ -540,6 +540,16 @@ async function passkeyWrap(id: string, raw: Uint8Array, passkey: NewPasskey, lab
     };
 }
 
+/** `label`, numbered where another passkey of the wallet has it already ("Mac 2"): two passkeys of the
+ *  same name couldn't be told apart in the list, nor in what removing one says. */
+function distinctLabel(label: string, wraps: Wrap[]): string {
+    const taken = new Set(wraps.filter((w) => w.type === 'passkey').map((w) => (typeof w.label === 'string' && w.label ? w.label : 'Passkey')));
+    if (!taken.has(label)) return label;
+    let n = 2;
+    while (taken.has(`${label} ${n}`)) n++;
+    return `${label} ${n}`;
+}
+
 /** Add a passkey (just made, see createPasskey) to `sealed`, opened with `proof`. `label` names it in
  *  the list. A wrap kept for the same passkey is replaced. `dropPin`: the PIN wraps go (the PIN can't
  *  open the wallet in this browser any more, and the passkey takes its place). */
@@ -548,8 +558,8 @@ export async function withPasskey(sealed: string, proof: UnlockProof, passkey: N
     const env = parse(sealed);
     const raw = await rawFromProof(env, proof, store);
     try {
-        const wrap = await passkeyWrap(env.id, raw, passkey, label);
         const others = env.wraps.filter((w) => !(w.type === 'passkey' && w.cred === passkey.cred) && !(dropPin && methodOf(w) === 'pin'));
+        const wrap = await passkeyWrap(env.id, raw, passkey, distinctLabel(label, others));
         return serialize({ ...env, wraps: [...others, wrap] });
     } finally {
         raw.fill(0);

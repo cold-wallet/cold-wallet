@@ -1,6 +1,6 @@
 import {
   createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
-  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, secretOfPendingPasskey,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyLabel, passkeyOnThisDevice, passkeysKeptHere, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -22,6 +22,7 @@ describe('passkey', () => {
     const phone = await createPasskey({ salt }); // on a phone, through a QR code
     expect(await passkeyOnThisDevice([phone.cred])).toBe(false);
     expect(await passkeyOnThisDevice([phone.cred, mine.cred])).toBe(true);
+    expect(passkeysKeptHere([phone.cred, mine.cred, 'someone-else'])).toEqual([mine.cred]); // which, for the list
     fake.attachment = null; // not said: what was noted stays
     await passkeySecret([{ cred: mine.cred, salt }]);
     expect(await passkeyOnThisDevice([mine.cred])).toBe(true);
@@ -35,6 +36,19 @@ describe('passkey', () => {
     forgetPasskey(mine.cred);
     expect(await passkeyOnThisDevice([mine.cred])).toBe(false);
     expect(fake.storage.size).toBe(0);
+  });
+
+  it('one made on a security key or a phone is named for that, not for this device', async () => {
+    fake = installFakePasskeys();
+    const here = await createPasskey({ salt: newPasskeySalt() });
+    expect(here.elsewhere).toBe(false);
+    expect(passkeyLabel(here)).toBe('Mac');
+    fake.attachment = 'cross-platform';
+    const key = await createPasskey({ salt: newPasskeySalt() });
+    expect(key.elsewhere).toBe(true);
+    expect(passkeyLabel(key)).toBe('Security key or phone');
+    fake.attachment = null; // not said: this device's name
+    expect(passkeyLabel(await createPasskey({ salt: newPasskeySalt() }))).toBe('Mac');
   });
 
   it('a passkey that gives no secret here is not noted; a cancelled one asked for by itself is let go quietly', async () => {
@@ -113,6 +127,16 @@ describe('passkey', () => {
     expect(same((await passkeySecret([pending])).prf, made.prf)).toBe(true);
   });
 
+  it('one on a key or a phone whose secret comes only on use: still named for where it is', async () => {
+    fake = installFakePasskeys();
+    fake.attachment = 'cross-platform';
+    fake.next = 'prf-on-use-only';
+    fake.queue = ['cancel'];
+    const { pending } = (await createPasskey({ salt: newPasskeySalt() }).catch((e) => e)) as PasskeyNeedsUseError;
+    const made = await secretOfPendingPasskey(pending); // the later click: the browser says where again
+    expect(passkeyLabel(made)).toBe('Security key or phone');
+  });
+
   it('a passkey that can\'t give the secret is let go, and said so', async () => {
     fake = installFakePasskeys();
     fake.next = 'no-prf';
@@ -159,6 +183,16 @@ describe('passkey', () => {
     expect(got.cred).toBe(b.cred);
     expect(same(got.prf, b.prf)).toBe(true);
     expect(Object.keys(fake.lastGet!.publicKey!.extensions!.prf!.evalByCredential!)).toEqual([a.cred, b.cred]);
+  });
+
+  it('a browser that fails in a way of its own: unavailable, with what the browser said', async () => {
+    fake = installFakePasskeys();
+    const said = (e: unknown) => (e instanceof PasskeyUnavailableError ? ((e as { cause?: { name?: string } }).cause?.name ?? 'nothing') : e);
+    fake.next = 'broken';
+    expect(await createPasskey({ salt: newPasskeySalt() }).catch(said)).toBe('NotReadableError');
+    const a = await createPasskey({ salt: newPasskeySalt() });
+    fake.next = 'broken';
+    expect(await passkeySecret([a]).catch(said)).toBe('NotReadableError');
   });
 
   it('not offered without WebAuthn, outside https, in MetaMask\'s browser, or where the browser says it lacks PRF', async () => {

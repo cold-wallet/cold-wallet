@@ -146,7 +146,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
         </>}
       >
         <div className="dialog__actions">
-          <button className="btn" onClick={close}>{changing ? 'Close' : 'Cancel'}</button>
+          <button className="btn" onClick={close}>Close</button>
           <button className="btn btn--p" onClick={() => setStep('pin')}>{title}</button>
         </div>
       </PassPhraseDialog>

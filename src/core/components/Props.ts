@@ -23,6 +23,9 @@ import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader
 import type {CatalogueProgress} from "../integrations/coingecko/CoinGeckoLoader";
 import type {RefreshStore} from "../refresh/useRefreshTracker";
 
+/** What was just done to the PIN, said in Settings (see `pinChanged`). */
+export type PinSaved = 'changed' | 'set' | false;
+
 /** Manual refresh of the dashboard's data, and what is loading right now. */
 export interface RefreshControls {
     /** what is loading or failed (the buttons subscribe to it) */
@@ -191,9 +194,10 @@ export default interface Props {
 
     pinCodeSettingsRequested: boolean,
     setPinCodeSettingsRequested: Dispatch<SetStateAction<boolean>>,
-    /** the PIN was just changed: Settings notes that older backups keep the PIN they were made with */
-    pinChanged: boolean,
-    setPinChanged: Dispatch<SetStateAction<boolean>>,
+    /** the PIN was just saved: Settings says so ('changed': older backups keep the PIN they were made
+     *  with; 'set': the first one, what it adds); false otherwise */
+    pinChanged: PinSaved,
+    setPinChanged: Dispatch<SetStateAction<PinSaved>>,
     /** check a PIN against the stored wallet without changing anything: null when it is wrong */
     verifyPin: (pin: string) => Promise<PinCheck | null>,
     /** set or change the wallet's PIN: the data is locked with it and stays unlocked. A wallet with
@@ -215,8 +219,9 @@ export default interface Props {
     setPassPhraseJustSet: Dispatch<SetStateAction<boolean>>,
     /** this browser can use passkeys */
     passkeysHere: boolean,
-    /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet */
-    verifyPasskey: () => Promise<PinCheck | null>,
+    /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet;
+     *  `except`: passkeys not to ask for */
+    verifyPasskey: (except?: string[]) => Promise<PinCheck | null>,
     /** make a passkey and add it to the wallet (call it right from a click), after its PIN was checked */
     addPasskey: (check: PinCheck, pending?: PasskeyCandidate) => Promise<void>,
     /** remove a passkey from the wallet */

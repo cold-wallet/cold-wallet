@@ -221,7 +221,7 @@ describe('backup import of a wallet without a pass-phrase (its PIN)', () => {
     return dataImporter.generateExportData(new UserDataHolder(true, sealed, false));
   }
 
-  it('asks for its PIN, then offers a passkey for this device too', async () => {
+  it('asks for its PIN, then restores it at once: no passkey step (one can be added later in Settings)', async () => {
     const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn(async () => undefined) } as unknown as Props;
     const onImported = vi.fn();
     render(<Harness props={props} onImported={onImported} />);
@@ -231,31 +231,16 @@ describe('backup import of a wallet without a pass-phrase (its PIN)', () => {
     typePin('1111'); confirmPin();
     await waitFor(() => expect(status()).toMatch(/Wrong PIN/));
     typePin('2580'); confirmPin();
-    await screen.findByRole('dialog', { name: 'Unlock on this device' });
-    expect(props.importWallet).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
-    await waitFor(() => expect(props.importWalletWithPasskey).toHaveBeenCalledTimes(1));
-    const [wallet] = (props.importWalletWithPasskey as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(wallet.pinProof).toBeTruthy();
-    await waitFor(() => expect(onImported).toHaveBeenCalled());
-  });
-
-  it('"Keep using the PIN only" restores it as it is', async () => {
-    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn() } as unknown as Props;
-    const onImported = vi.fn();
-    render(<Harness props={props} onImported={onImported} />);
-    fireEvent.change(textarea(), { target: { value: await pinV3Token() } });
-    fireEvent.click(restore());
-    await waitFor(() => expect(pinDialog()).not.toBeNull());
-    typePin('2580'); confirmPin();
-    fireEvent.click(await screen.findByText('Keep using the PIN only'));
     await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(1));
+    const [wallet] = (props.importWallet as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(wallet.pinProof).toBeTruthy(); // kept as it is: that PIN opens it here
+    expect(screen.queryByRole('dialog', { name: 'Unlock on this device' })).toBeNull();
     expect(props.importWalletWithPasskey).not.toHaveBeenCalled();
     await waitFor(() => expect(onImported).toHaveBeenCalled());
   });
 
-  it('"Keep using the PIN only" that this browser couldn\'t save says so and can be tried again', async () => {
-    const props = { ...makeProps(), passkeysHere: true, importWalletWithPasskey: vi.fn() } as unknown as Props;
+  it('a backup this browser couldn\'t save says so on the PIN, and can be tried again', async () => {
+    const props = { ...makeProps(), passkeysHere: true } as unknown as Props;
     (props.importWallet as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('storage full'));
     const onImported = vi.fn();
     render(<Harness props={props} onImported={onImported} />);
@@ -263,11 +248,9 @@ describe('backup import of a wallet without a pass-phrase (its PIN)', () => {
     fireEvent.click(restore());
     await waitFor(() => expect(pinDialog()).not.toBeNull());
     typePin('2580'); confirmPin();
-    fireEvent.click(await screen.findByText('Keep using the PIN only'));
-    await screen.findByText(BACKUP_ERROR_TEXT.browser);
+    await waitFor(() => expect(status()).toBe(BACKUP_ERROR_TEXT.browser));
     expect(onImported).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: 'Unlock on this device' })).not.toBeNull();
-    fireEvent.click(screen.getByText('Keep using the PIN only'));
+    typePin('2580'); confirmPin();
     await waitFor(() => expect(props.importWallet).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onImported).toHaveBeenCalled());
   });

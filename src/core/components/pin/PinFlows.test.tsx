@@ -269,6 +269,9 @@ describe('creating a wallet', () => {
     fireEvent.click(screen.getByText('Create new wallet'));
     expect(screen.getByRole('dialog', { name: 'Create new wallet' })).toBeTruthy();
     expect(screen.getByText(/with no PIN to remember/)).toBeTruthy();
+    // what else there is, in one line: the first screens stay short (Settings says more later)
+    expect(screen.getByText('A PIN and a pass-phrase can be added later in Settings.')).toBeTruthy();
+    expect(screen.queryByText(/makes backups possible/)).toBeNull();
     expect(props.createWalletWithPasskey).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
     await waitFor(() => expect(props.createWalletWithPasskey).toHaveBeenCalledWith());
@@ -456,7 +459,7 @@ describe('Settings: change PIN', () => {
     typePin('4444');
     expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof: null });
     await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
-    expect(props.setPinChanged).toHaveBeenCalledWith(true); // Settings mentions older backups
+    expect(props.setPinChanged).toHaveBeenCalledWith('changed'); // Settings mentions older backups
   });
 
   it('goes back to Settings without saving', async () => {
@@ -492,6 +495,6 @@ describe('Settings: change PIN', () => {
     typePin('4444');
     typePin('4444');
     expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof });
-    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith(true)); // backups from before the pass-phrase, if any, ask for the old PIN
+    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith('changed')); // backups from before the pass-phrase, if any, ask for the old PIN
   });
 });

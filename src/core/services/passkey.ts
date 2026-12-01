@@ -61,6 +61,9 @@ export class PasskeyUnavailableError extends Error {
 export interface PasskeySecret {
     cred: string;
     prf: Uint8Array;
+    /** the browser said the passkey is somewhere else than this device: a security key, or a phone
+     *  through a QR code (a new one is named for that, not for this device; see passkeyLabel) */
+    elsewhere?: boolean;
 }
 
 /** A passkey just made: its secret is for `salt`. */
@@ -192,6 +195,18 @@ export function notOnThisDevice(creds: string[]): void {
     keepPasskeysOnDevice(env, passkeysOnDevice(env).filter((id) => !creds.includes(id)));
 }
 
+/** Which of `creds` this device keeps itself, as seen when each was made or last used here. A hint
+ *  only: one deleted from the password manager since stays listed until a prompt asked for by itself
+ *  is cancelled (see notOnThisDevice), or one is made or used elsewhere. */
+export function passkeysKeptHere(creds: string[]): string[] {
+    try {
+        const here = passkeysOnDevice(currentEnv());
+        return creds.filter((c) => here.includes(c));
+    } catch {
+        return [];
+    }
+}
+
 /** Whether one of `creds` is a passkey this device keeps itself (Face ID, Touch ID, a fingerprint,
  *  Windows Hello), as seen when it was made or last used here: then it may be asked for as the app
  *  opens, without a click first. Not for one on a phone or a security key, where the browser would
@@ -297,14 +312,15 @@ export async function createPasskey({ salt, exclude = [] }: { salt: Uint8Array; 
     if (!made) throw new PasskeyCancelledError();
     const cred = toB64url(new Uint8Array(made.rawId));
     noteWhere(env, cred, made.authenticatorAttachment);
+    const elsewhere = made.authenticatorAttachment === 'cross-platform';
     const prf = prfOf(made);
-    if (prf.first) return { cred, prf: prf.first, salt };
+    if (prf.first) return { cred, prf: prf.first, salt, elsewhere };
     if (prf.enabled !== true) {
         forgetPasskey(cred);
         throw new PasskeyPrfUnsupportedError();
     }
     try {
-        return await secretOfPendingPasskey({ cred, salt });
+        return { ...(await secretOfPendingPasskey({ cred, salt })), elsewhere };
     } catch (e) {
         if (e instanceof PasskeyCancelledError) throw new PasskeyNeedsUseError({ cred, salt });
         forgetPasskey(cred);
@@ -352,7 +368,8 @@ export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<Pas
     if (!secret) throw new PasskeyPrfUnsupportedError();
     const cred = toB64url(new Uint8Array(got.rawId));
     noteWhere(env, cred, got.authenticatorAttachment); // only one that works here is asked for by itself
-    return { cred, prf: secret };
+    // where it is, as when it was made: a new passkey whose secret comes only on use is named from this
+    return { cred, prf: secret, elsewhere: got.authenticatorAttachment === 'cross-platform' };
 }
 
 /** Tell the password manager that a passkey is no longer used, where it listens (it may then remove
@@ -370,6 +387,12 @@ export function forgetPasskey(cred: string): void {
 }
 
 /** A short name for where a passkey was added ("iPhone", "Mac", …), shown in its list. */
+/** The name a new passkey is listed under: this device's, or, for one made on a security key or a
+ *  phone, a name that says so (two passkeys both called "Mac" couldn't be told apart). */
+export function passkeyLabel(made: Pick<NewPasskey, 'elsewhere'>): string {
+    return made.elsewhere ? 'Security key or phone' : deviceLabel();
+}
+
 export function deviceLabel(userAgent: string = currentEnv().userAgent, touchPoints: number = currentEnv().touchPoints ?? 0): string {
     if (/iPhone/.test(userAgent)) return 'iPhone';
     if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) return 'iPad';

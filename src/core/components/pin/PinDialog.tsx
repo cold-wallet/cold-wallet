@@ -98,6 +98,16 @@ export function ForgetPinWarning() {
   );
 }
 
+/** Something that can't be done here, and what to do instead (e.g. this browser can't use passkeys). */
+export function CautionNote({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p className="pin-dialog__warn pin-dialog__warn--caution" id={id}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+      <span>{children}</span>
+    </p>
+  );
+}
+
 /** In place of the warning above in a demo without a pass-phrase: a forgotten PIN only starts a new demo. */
 export function DemoPinNote() {
   return (

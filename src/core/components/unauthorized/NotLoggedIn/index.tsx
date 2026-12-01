@@ -65,7 +65,8 @@ export default function NotLoggedIn({ props, replacing }: {
             passkeyIntro={replacing
                 ? "First, create a passkey for the new wallet: it unlocks it on this device. The locked wallet is replaced once the passkey is made."
                 : "First, create a passkey: it unlocks your wallet on this device, with no PIN to remember."}
-            passkeyNote={<p>A PIN and a pass-phrase can be added later in Settings. A pass-phrase is a way back in if the passkey is lost, and makes backups possible.</p>}
+            // what else there is, in a line: Settings says more once the wallet is open (the first screens stay short)
+            passkeyNote={<p>A PIN and a pass-phrase can be added later in Settings.</p>}
             pinIntro={replacing
                 ? "First, choose a PIN for the new wallet. The locked wallet is replaced once you confirm it."
                 : "First, choose a PIN. It locks your wallet on this device."}

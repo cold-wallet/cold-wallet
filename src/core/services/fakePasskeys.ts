@@ -3,7 +3,7 @@
 // passkey gives the same result for the same salt, as a real one does.
 import { fromB64url, setPasskeyEnvForTests, toB64url, type PasskeyEnv } from './passkey';
 
-type FakeMode = 'ok' | 'cancel' | 'no-prf' | 'prf-on-use-only';
+type FakeMode = 'ok' | 'cancel' | 'no-prf' | 'prf-on-use-only' | 'broken';
 
 export interface FakePasskeys {
     env: PasskeyEnv;
@@ -82,6 +82,7 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
                 const pk = o!.publicKey!;
                 const mode = takeNext();
                 if (mode === 'cancel') throw domError('NotAllowedError');
+                if (mode === 'broken') throw domError('NotReadableError'); // e.g. Chrome on Android
                 if ((pk.excludeCredentials ?? []).some((c) => fake.passkeys.has(toB64url(bytes(c.id))))) throw domError('InvalidStateError');
                 const id = crypto.getRandomValues(new Uint8Array(16));
                 const secret = crypto.getRandomValues(new Uint8Array(32));
@@ -96,6 +97,7 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
                 const pk = o!.publicKey!;
                 const mode = takeNext();
                 if (mode === 'cancel') throw domError('NotAllowedError');
+                if (mode === 'broken') throw domError('NotReadableError');
                 const allowed = (pk.allowCredentials ?? []).map((c) => toB64url(bytes(c.id)));
                 const id = fake.pick && allowed.includes(fake.pick) ? fake.pick : allowed.find((a) => fake.passkeys.has(a));
                 if (!id || !fake.passkeys.has(id)) throw domError('NotAllowedError');

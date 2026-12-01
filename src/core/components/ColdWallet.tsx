@@ -16,7 +16,7 @@ import AssetDTO, {AssetType} from "../domain/AssetDTO";
 import OnStartupLoader from "./OnStartupLoader";
 import { anyHoldingExists, collectHoldings } from "./holdings";
 import { isPriced } from "../ui/portfolio";
-import Props from "./Props";
+import Props, { type PinSaved } from "./Props";
 import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyService} from "../services/CurrencyService";
 import {compareStringsIgnoreCase} from "../utils/compareStrings";
@@ -336,7 +336,7 @@ export default function ColdWallet(
     const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
     const [passPhraseJustSet, setPassPhraseJustSet] = usePassPhraseJustSet(importOrExportSettingRequested === 'export');
     const [passkeySettingsRequested, setPasskeySettingsRequested] = useState(false);
-    const [pinChanged, setPinChanged] = useState(false);
+    const [pinChanged, setPinChanged] = useState<PinSaved>(false);
 
     // Cached integration balances belong to the wallet they were fetched for; they are dropped when
     // another wallet takes its place, so none of them show up in the new one.
