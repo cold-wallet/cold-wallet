@@ -1083,17 +1083,15 @@ body:has(.scrim) { overflow: hidden; }
 .vault__door { position: absolute; top: 0; bottom: 0; width: 50%; will-change: transform; }
 .vault__door--l { left: 0; }
 .vault__door--r { right: 0; }
-.vault__panel { position: absolute; inset: 0; overflow: hidden; background-color: var(--bg); }
-.vault__door--l .vault__panel {
-  background-image: radial-gradient(circle at 100% 50%, color-mix(in oklab, var(--accent) 13%, transparent) 0, transparent 340px),
-    linear-gradient(90deg, transparent 0, rgba(255,255,255,0.018) 100%);
-  box-shadow: inset -1px 0 0 var(--line-2);
+/* The doors carry the page's own background, each door its half of it (the picture is two doors
+   wide): shut, they look like the first frame index.html paints and like the dashboard behind them,
+   so nothing changes as the app loads or as they part. */
+.vault__panel {
+  position: absolute; inset: 0; overflow: hidden;
+  background-color: var(--bg); background-image: var(--bg-grad); background-size: 200% 100%;
 }
-.vault__door--r .vault__panel {
-  background-image: radial-gradient(circle at 0% 50%, color-mix(in oklab, var(--accent) 13%, transparent) 0, transparent 340px),
-    linear-gradient(270deg, transparent 0, rgba(255,255,255,0.018) 100%);
-  box-shadow: inset 1px 0 0 var(--line-2);
-}
+.vault__door--l .vault__panel { background-position: 0 0; box-shadow: inset -1px 0 0 var(--line-2); }
+.vault__door--r .vault__panel { background-position: 100% 0; box-shadow: inset 1px 0 0 var(--line-2); }
 /* Each door's inner edge casts a shadow into the gap between them, the same on both sides. It is
    only there while the gap is wider than the shadow (narrower on phones): doors near each other
    would cast it onto each other, the right one over the left. */
