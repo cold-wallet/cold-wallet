@@ -5,6 +5,7 @@ import type {ImportedWallet, PinCheck} from "../services/UserDataService";
 import type {PassPhraseKind, V3Info} from "../services/KeyVault";
 import type {PasskeyCandidate} from "../services/passkey";
 import AssetDTO from "../domain/AssetDTO";
+import {MonobankUserInfo} from "../integrations/monobank/monobankApiClient";
 import MonobankUserData from "../integrations/monobank/MonobankUserData";
 import BinanceCurrencyResponse from "../integrations/binance/BinanceCurrencyResponse";
 import {AccountInfo} from "../integrations/binance/binanceApiClient";
@@ -108,6 +109,8 @@ export default interface Props {
     setMonobankApiTokenInputInvalid: Dispatch<SetStateAction<boolean>>,
     monobankUserData: MonobankUserData | null,
     setMonobankUserData: Dispatch<SetStateAction<MonobankUserData | null>>,
+    /** a Monobank answer got by Settings, taken as the loader takes its own (unread accounts too) */
+    acceptMonobankUserInfo: (info: MonobankUserInfo) => void,
     monobankUserDataLoading: boolean,
     setMonobankUserDataLoading: Dispatch<SetStateAction<boolean>>,
 

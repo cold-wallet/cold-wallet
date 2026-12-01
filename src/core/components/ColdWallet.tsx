@@ -199,6 +199,7 @@ export default function ColdWallet(
         monobankRatesFresh,
         monobankUserData,
         setMonobankUserData,
+        acceptMonobankUserInfo,
         loadMonobankUserData,
         refreshMonobank, refreshMonobankRates,
     } = MonobankLoader(
@@ -635,7 +636,7 @@ export default function ColdWallet(
         monobankSettingsEnabled, setMonobankSettingsEnabled,
         monobankApiTokenInput, setMonobankApiTokenInput,
         monobankApiTokenInputInvalid, setMonobankApiTokenInputInvalid,
-        monobankUserData, setMonobankUserData,
+        monobankUserData, setMonobankUserData, acceptMonobankUserInfo,
         monobankUserDataLoading, setMonobankUserDataLoading,
 
         binanceCurrencies, binanceCurrenciesLoaded,

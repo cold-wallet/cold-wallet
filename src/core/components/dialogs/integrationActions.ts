@@ -69,7 +69,7 @@ export async function validateSavedCredentials(props: Props, key: string): Promi
     }
     if (key === 'monobank') {
       const resp = await monobankApiClient.getUserInfo(s.monobankIntegrationToken || '');
-      if (resp && resp.success && resp.result) { props.setMonobankUserData(resp.result.data); return true; }
+      if (resp && resp.success && resp.result) { props.acceptMonobankUserInfo(resp.result); return true; }
       return false;
     }
     const cfg = s.integrations && s.integrations[key];

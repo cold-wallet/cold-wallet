@@ -269,6 +269,38 @@ describe('a Monobank account that came but could not be read', () => {
     }
   });
 
+  it('when the request then fails, is asked again a minute apart at most, backing off from that failure', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_a', '100')], [{ id: 'monobank_b', name: 'Card 4441' }]));
+    api.getUserInfo.mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      render();
+      await act(async () => { await Promise.resolve(); });
+      // the first failure at 60 s, then 60 s, 60 s, 5 min, as any failed request
+      expect(await callsOver(api.getUserInfo, 12 * 60_000)).toEqual([60, 120, 180, 480]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits out the minute after a manual refresh, and the button counts it down', async () => {
+    api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_a', '100')]));
+    const { result } = render();
+    await act(async () => { await Promise.resolve(); });
+    api.getUserInfo.mockResolvedValue(answer([card('monobank_a', '100')], [{ id: 'monobank_b', name: 'Card 4441' }]));
+    now += 61_000;
+    await act(async () => { await result.current.refreshMonobank(); });
+    expect(sourceView(result.current.tracker.current(), 'monobank', now).blockedUntil).toBe(now + 60_000);
+
+    // and on the next one, with the unread account in the request
+    now += 61_000;
+    await act(async () => { await result.current.refreshMonobank(); });
+    expect(api.getUserInfo).toHaveBeenCalledTimes(3);
+    now += 20_000;
+    expect(sourceView(result.current.tracker.current(), 'monobank', now).blockedUntil).toBe(now + 40_000);
+  });
+
   it('is no longer retried once the token is rejected', async () => {
     api.getUserInfo.mockResolvedValueOnce(answer([], [{ id: 'monobank_b', name: 'Card 4441' }]));
     const { result } = render();
@@ -306,5 +338,21 @@ describe('keepLastKnown', () => {
     expect(kept.accounts.map((a) => [a.id, a.amount])).toEqual([['monobank_a', '9'], ['monobank_b', '2']]);
     expect(kept.jars.map((a) => a.id)).toEqual(['monobank_jar_j']);
     expect(keepLastKnown(now, unread, null)).toBe(now);
+  });
+});
+
+describe('a Monobank answer got by Settings (checking a token)', () => {
+  it('is taken as the loader takes its own: last amounts kept, unread accounts retried quietly', async () => {
+    api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_a', '100'), card('monobank_b', '50')]));
+    const { result } = render();
+    await act(async () => { await Promise.resolve(); });
+
+    now += 61_000;
+    act(() => { result.current.acceptMonobankUserInfo({ data: { ...accounts, accounts: [card('monobank_a', '120')] }, unread: [{ id: 'monobank_b', name: 'Card 4441' }] }); });
+    expect(result.current.monobankUserData?.accounts.map((a) => [a.id, a.amount]))
+      .toEqual([['monobank_a', '120'], ['monobank_b', '50']]);
+    const view = sourceView(result.current.tracker.current(), 'monobank', now);
+    expect([view.spinning, view.tone]).toEqual([true, 'idle']);
+    expect(view.title).toContain('Card 4441 is being updated · retrying in 60 s');
   });
 });

@@ -145,7 +145,7 @@ const monobankApiClient = {
             }
         } catch (error: any) {
             return ApiResponse.fail(
-                error.response?.status,
+                error.response?.status ?? 0, // 0: no answer at all (network)
                 error.response?.data?.errorDescription,
             )
         }
@@ -175,7 +175,7 @@ const monobankApiClient = {
                 return ApiResponse.fail(0, MONOBANK_UNREADABLE)
             }
             return ApiResponse.fail(
-                error.response?.status as number,
+                error.response?.status ?? 0, // 0: no answer at all (network)
                 error.response?.data?.errorDescription,
             )
         }
