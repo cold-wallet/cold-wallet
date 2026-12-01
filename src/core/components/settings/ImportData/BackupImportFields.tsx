@@ -1,12 +1,9 @@
 // BackupImportFields — the token textarea and the error line, plus the PIN dialog that opens over the
 // import screen when the backup is PIN-protected. Used by Settings → Import and the welcome screen.
-import React, { useState } from "react";
+import React from "react";
 import type { useBackupImport } from "./useBackupImport";
 import PinDialog from "../../pin/PinDialog";
 import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
-import NewPasskeyCard from "../../passkey/NewPasskeyCard";
-import useNewPasskey from "../../passkey/useNewPasskey";
-import { NEW_PASSKEY_TEXT } from "../../passkey/passkeyText";
 import PassPhraseEntry from "../../passphrase/PassPhraseEntry";
 import { BROWSER_PHRASE_ERROR, formatPhraseDate } from "../../passphrase/passPhraseText";
 import { BACKUP_ERROR_TEXT } from "../../../services/userDataValidation";
@@ -57,7 +54,6 @@ export default function BackupImportFields({ state, autoFocus }: { state: Import
                     onSubmit={state.submitPhrase}
                 />
             )}
-            {state.pinOpened && <PinBackupPasskey state={state} />}
             {state.askingPhrase && state.opened && (
                 <DeviceUnlockSetup
                     title={state.passkeysHere ? "Unlock on this device" : "PIN for this device"}
@@ -73,40 +69,3 @@ export default function BackupImportFields({ state, autoFocus }: { state: Import
         </>
     );
 }
-
-/** A backup without a pass-phrase, opened with its PIN: a passkey for this device too, or the PIN
- *  alone. The backup is restored once either is chosen. */
-function PinBackupPasskey({ state }: { state: ImportState }) {
-    const passkey = useNewPasskey(state.addPasskeyToPinBackup, { fallback: 'keep using the PIN' });
-    const [keeping, setKeeping] = useState(false);
-    const [keepFailed, setKeepFailed] = useState(false);
-    async function keep() {
-        if (keeping) return;
-        setKeeping(true);
-        setKeepFailed(false);
-        passkey.leave();
-        try {
-            await state.keepBackupPin();
-        } catch {
-            setKeepFailed(true);
-            setKeeping(false);
-        }
-    }
-    return (
-        <NewPasskeyCard
-            title="Unlock on this device"
-            onBack={() => { passkey.leave(); state.cancelPinOpened(); }}
-            busy={keeping}
-            passkey={keepFailed ? { ...passkey, status: BACKUP_ERROR_TEXT.browser, statusError: true } : passkey}
-            intro={<>
-                <p>The backup opened. Its PIN unlocks the wallet on this device. Add a passkey to unlock it with Face ID or a fingerprint too.</p>
-                <p>{NEW_PASSKEY_TEXT}</p>
-            </>}
-            footer={
-                <button className="pin-reset" disabled={passkey.busy || keeping} onClick={() => { void keep(); }}>
-                    Keep using the PIN only
-                </button>
-            } />
-    );
-}
-
