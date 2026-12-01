@@ -1,6 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import ChartModal from './ChartModal';
+import { LEAVE_MS } from './DonutChart';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import { assetSlices, chartData, classSlices, totalUsd, type Valued } from '../../ui/portfolio';
 
@@ -69,25 +70,35 @@ describe('ChartModal donut', () => {
     expect(listTitle(container)).toBe('USD Cash');
   });
 
-  it('lists what the hovered slice holds, and the whole portfolio once the pointer leaves the donut', () => {
-    const { container } = open(valued, 'donut');
-    const [, bank, , , usd, , , fiat] = arcs(container);
-    fireEvent.mouseEnter(bank);
-    expect(listTitle(container)).toBe('USD Bank');
-    expect(container.querySelectorAll('.fs-d-row')).toHaveLength(1);
-    // between two slices the list stays on the last one
-    fireEvent.mouseOut(bank, { relatedTarget: usd });
-    fireEvent.mouseEnter(usd);
-    expect(listTitle(container)).toBe('USD');
-    expect(container.querySelectorAll('.fs-d-row')).toHaveLength(2);
-    fireEvent.mouseOut(usd, { relatedTarget: fiat });
-    fireEvent.mouseEnter(fiat);
-    expect(listTitle(container)).toBe('Fiat');
-    expect(container.querySelectorAll('.fs-d-row')).toHaveLength(3);
-    // the centre says what the pointer is on
-    expect(container.querySelector('.fs__chart .donut__c-label')?.textContent).toBe('Type');
-    fireEvent.mouseOut(fiat, { relatedTarget: document.body });
-    expect(listTitle(container)).toBe('Total portfolio');
-    expect(container.querySelector('.fs__chart .donut__c-label')?.textContent).toBe('Total');
+  it('lists what the hovered slice holds, and the whole portfolio once the pointer leaves the slice', () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = open(valued, 'donut');
+      const svg = container.querySelector('.fs__chart svg') as Element;
+      const [, bank, , , usd, , , fiat] = arcs(container);
+      fireEvent.mouseEnter(bank);
+      expect(listTitle(container)).toBe('USD Bank');
+      expect(container.querySelectorAll('.fs-d-row')).toHaveLength(1);
+      // across the gap between two rings the list goes on to the next slice, not the total in between
+      fireEvent.mouseOut(bank, { relatedTarget: svg });
+      act(() => { vi.advanceTimersByTime(LEAVE_MS / 2); });
+      expect(listTitle(container)).toBe('USD Bank');
+      fireEvent.mouseOut(svg, { relatedTarget: usd });
+      act(() => { vi.advanceTimersByTime(LEAVE_MS); });
+      expect(listTitle(container)).toBe('USD');
+      expect(container.querySelectorAll('.fs-d-row')).toHaveLength(2);
+      fireEvent.mouseOut(usd, { relatedTarget: fiat });
+      expect(listTitle(container)).toBe('Fiat');
+      expect(container.querySelectorAll('.fs-d-row')).toHaveLength(3);
+      // the centre says what the pointer is on
+      expect(container.querySelector('.fs__chart .donut__c-label')?.textContent).toBe('Type');
+      // leaving the slice, even for the hole or the corners of the chart, goes back to the total
+      fireEvent.mouseOut(fiat, { relatedTarget: svg });
+      act(() => { vi.advanceTimersByTime(LEAVE_MS); });
+      expect(listTitle(container)).toBe('Total portfolio');
+      expect(container.querySelector('.fs__chart .donut__c-label')?.textContent).toBe('Total');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

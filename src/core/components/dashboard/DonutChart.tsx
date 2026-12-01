@@ -3,7 +3,7 @@
 // i.e. it has ≥2 segments AND fewer than the ring just outside it. The leaf (per-holding) ring is
 // always present; with a single holding it's simply one full ring. The portfolio total lives in
 // the center (it replaces the old innermost "total" ring).
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { maskUSD } from '../../ui/format';
 import RollingNumber from './RollingNumber';
 import { arcPath } from '../../ui/geometry';
@@ -23,10 +23,28 @@ interface DonutChartProps {
   hidden: boolean;
 }
 
+/** how long the focus stays after the pointer leaves a slice: enough to cross the gap between rings */
+export const LEAVE_MS = 120;
+
 /** the sum's length, so the CSS can shrink a long one to fit the hole (see .donut__c-val) */
 const lenStyle = (text: string) => ({ '--len': Math.max(text.length, 6) } as React.CSSProperties);
 
 export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSegs: allLeaf, total, hot, setHot, count, of, hidden }: DonutChartProps) {
+  // The pointer leaving a slice clears the focus, a moment later: crossing the gap between two rings
+  // goes on to the next slice without the centre (and the list beside an expanded donut) flashing
+  // the total in between.
+  // Something else taking the focus meanwhile (the legend beside it) keeps it.
+  const leaving = useRef<ReturnType<typeof setTimeout>>();
+  const hotNow = useRef(hot);
+  hotNow.current = hot;
+  const stay = () => clearTimeout(leaving.current);
+  useEffect(() => stay, []);
+  const enter = (key: string) => { stay(); setHot(key); };
+  const leave = (key: string) => {
+    stay();
+    leaving.current = setTimeout(() => { if (hotNow.current === key) setHot(null); }, LEAVE_MS);
+  };
+
   // segments worth nothing take no room and count for no ring
   const some = (segs: ArcSeg[]) => segs.filter((s) => s.a1 - s.a0 > 0.01);
   const typeSegs = some(allType), curSegs = some(allCur), leafSegs = some(allLeaf);
@@ -77,8 +95,8 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
               stroke="var(--card)"
               strokeWidth={sep}
               strokeLinejoin="round"
-              onMouseEnter={() => setHot(s.key)}
-              onMouseLeave={() => setHot(null)}
+              onMouseEnter={() => enter(s.key)}
+              onMouseLeave={() => leave(s.key)}
             />
           )
         )))}

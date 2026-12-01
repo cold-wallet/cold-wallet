@@ -36,11 +36,11 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
   const [focus, setFocus] = useState<FocusInfo | null>(null);
   const [view, setView] = useState<ViewMode>(chart);
 
-  // A slice or tile lists its holdings. The charts call this with null between two slices or tiles:
-  // that keeps the focus (the list doesn't flash the whole portfolio); leaving the chart clears it.
+  // A slice or tile lists its holdings; the pointer leaving it lists the whole portfolio again, as
+  // the dashboard's chart goes back to the total.
   const focusSeg = (key: string | null) => {
     const seg = key ? [...leafSegs, ...curSegs, ...typeSegs].find((s) => s.key === key) : undefined;
-    if (!seg) return;
+    if (!seg) { setFocus(null); return; }
     if (seg.key.startsWith('hold:')) {
       const h = valued.find((v) => v.id === seg.id);
       if (h) setFocus({ label: holdingName(h.asset.name, h.code), sub: h.source.label, usd: h.usd, items: [h], _k: seg.key });
@@ -77,13 +77,13 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
         <div className="fs__body">
           {view === 'donut' ? (
             <div className="fs__chart">
-              <div className="fs-donut" onMouseLeave={() => setFocus(null)}>
+              <div className="fs-donut">
                 <DonutChart typeSegs={typeSegs} curSegs={curSegs} leafSegs={leafSegs} total={total} hidden={hidden}
                             count={leafSegs.length} of={of} hot={focus?._k ?? null} setHot={focusSeg} />
               </div>
             </div>
           ) : (
-            <div className="fs-tm" onMouseLeave={() => setFocus(null)}>
+            <div className="fs-tm">
               <TreemapChart classes={classes} leafSegs={leafSegs} hidden={hidden} hot={focus?._k ?? null} setHot={focusSeg} />
             </div>
           )}
