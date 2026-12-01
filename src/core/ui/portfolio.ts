@@ -2,7 +2,7 @@
 // the real AssetDTO[] + PriceService (USD via priceService.transform). No mechanics here.
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
-import { assetColor, assetSource, assetSym, isManual, type SourceMeta } from './visual';
+import { assetColor, assetSource, assetSym, holdingName, isManual, type SourceMeta } from './visual';
 import { applyAssetPalette, classPalette, type PaletteKey } from './palette';
 
 const PALETTE: PaletteKey = 'emerald';
@@ -189,6 +189,7 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
       a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: curColor[h.code] || '#888',
       label: h.code, key: 'hold:' + h.id, id: h.id, code: h.code, kind: h.kind, srcLabel: h.source.label,
       amount: h.asset.amount, scale: h.scale, unitUsd: h.unitUsd, name: h.asset.normalizedName,
+      fullName: holdingName(h.asset.name, h.code),
     };
   });
 

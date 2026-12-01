@@ -747,7 +747,7 @@ body:has(.scrim) { overflow: hidden; }
 .treemap.has-hover .tm-cell { opacity: .38; }
 .treemap.has-hover .tm-cell.hot { opacity: 1; }
 .tm-cell__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-.tm-cell__in b { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.tm-cell__in b { font-size: 12.5px; font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tm-cell__in span { font-size: 11px; font-family: var(--mono); opacity: .92; white-space: nowrap; }
 .tm-cell__in .tm-cell__amt { opacity: 1; }
 /* the hidden tile TreemapChart measures its labels on */

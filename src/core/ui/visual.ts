@@ -70,3 +70,24 @@ export function glyphWidth(label: string): number {
 export function shortenAddresses(text: string): string {
   return text.replace(/0x[0-9a-fA-F]{12,}/g, (m) => m.slice(0, 8) + '…' + m.slice(-6));
 }
+
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** Where `word` stands in `text` as a word of its own (not inside a longer one), ignoring case;
+ *  -1 when it doesn't. "USD" is a word of "Cash USD" and of "USD-M", not of "USDT". */
+export function wordIndexOf(text: string, word: string): number {
+  if (!word) return -1;
+  const t = text.toLowerCase(), w = word.toLowerCase();
+  for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) {
+    const before = text[i - 1], after = text[i + w.length];
+    if (!(before && WORD_CHAR.test(before)) && !(after && WORD_CHAR.test(after))) return i;
+  }
+  return -1;
+}
+
+/** A holding's name with its currency in it once: as it is when the currency is already a word of
+ *  it ("USDT Ethereum 0x…", "Cash USD"), otherwise after the currency ("USD amount"). Long
+ *  addresses in it are shortened, as in the list. */
+export function holdingName(name: string, code: string): string {
+  return shortenAddresses(wordIndexOf(name, code) >= 0 ? name : `${code} ${name}`);
+}

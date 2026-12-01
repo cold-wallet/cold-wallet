@@ -34,12 +34,16 @@ describe('ChartModal treemap', () => {
     const bank = container.querySelector('.fs-tm [title*="Bank"]') as HTMLElement;
     fireEvent.mouseEnter(bank);
     expect(screen.queryByText('Total portfolio')).toBeNull();
-    expect(screen.getByText('USD Bank')).toBeTruthy();
+    // the panel is titled with the holding, and lists only it
+    expect(container.querySelector('.fs-d-name')?.textContent).toBe('USD Bank');
+    expect(container.querySelectorAll('.fs-d-row')).toHaveLength(1);
     expect(screen.queryByText('USD Cash')).toBeNull();
-    // moving on from a tile keeps it listed; leaving the treemap clears it
-    fireEvent.mouseLeave(bank);
-    expect(screen.getByText('USD Bank')).toBeTruthy();
-    fireEvent.mouseLeave(container.querySelector('.fs-tm') as HTMLElement);
-    expect(screen.getByText('Total portfolio')).toBeTruthy();
+    // the pointer moving on to the next tile lists that one, never the whole portfolio in between
+    const cash = container.querySelector('.fs-tm [title*="Cash"]') as HTMLElement;
+    fireEvent.mouseOut(bank, { relatedTarget: cash });
+    expect(container.querySelector('.fs-d-name')?.textContent).toBe('USD Cash');
+    // leaving the treemap lists the whole portfolio again
+    fireEvent.mouseOut(cash, { relatedTarget: document.body });
+    expect(container.querySelector('.fs-d-name')?.textContent).toBe('Total portfolio');
   });
 });

@@ -1,29 +1,60 @@
-import { tileText, type TileMetrics } from './treemapFit';
+import { clip, tileText, type TileMetrics } from './treemapFit';
 
 // 1.5px border + 4px padding each side: 11px of the tile is not room
 const m: TileMetrics = { border: 1.5, pad: 4, gap: 2, labelH: 16, numH: 14 };
-// 7px a character, whatever the font
-const width = (text: string) => text.length * 7;
-const texts = { label: 'UAH', share: '2.7%', amount: '311,405.91' };
+// 7px a character, whatever the font ("…" too)
+const width = (text: string) => Array.from(text).length * 7;
+const uah = { name: 'UAH fop', code: 'UAH', share: '2.7%', amount: '311,405.91' };
+
+describe('clip', () => {
+  it('keeps a text that fits whole', () => {
+    expect(clip('UAH fop', 8, 49, width)).toBe('UAH fop');
+  });
+  it('cuts a text to its longest start that fits with "…", without a trailing space', () => {
+    // 70px: 9 characters and "…"
+    expect(clip('USDT Ethereum 0x4520f2…b67a8e', 8, 70, width)).toBe('USDT Ethe…');
+    expect(clip('USDT Ethereum', 5, 42, width)).toBe('USDT…');
+  });
+  it('gives nothing when fewer than `min` characters would stay', () => {
+    expect(clip('USDT Ethereum', 8, 62, width)).toBeNull();
+  });
+});
 
 describe('tileText', () => {
-  it('shows the amount when it fits whole', () => {
+  it('shows the name and the amount when both fit whole', () => {
     // 10 characters = 70px of 81 room; 3 lines = 48px of 69 room
-    expect(tileText(81, 80, texts, m, width)).toBe('amount');
+    expect(tileText(81, 80, uah, m, width)).toEqual({ label: 'UAH fop', amount: true });
   });
-  it('leaves the amount out when it would be cut, and keeps the ticker and share', () => {
+  it('leaves the amount out when it would be cut, and keeps the name and share', () => {
     // 69px of room: the amount needs 70
-    expect(tileText(80, 80, texts, m, width)).toBe('label');
+    expect(tileText(80, 80, uah, m, width)).toEqual({ label: 'UAH fop', amount: false });
   });
   it('leaves the amount out when its line would not fit in height', () => {
     // two lines take 32px, three 48: 40px of room
-    expect(tileText(200, 51, texts, m, width)).toBe('label');
+    expect(tileText(200, 51, uah, m, width)).toEqual({ label: 'UAH fop', amount: false });
   });
-  it('says nothing when the ticker and share do not fit', () => {
-    expect(tileText(30, 80, texts, m, width)).toBe('none');
-    expect(tileText(200, 40, texts, m, width)).toBe('none');
+  it('cuts a long name, keeping at least 8 characters', () => {
+    const usdt = { name: 'USDT Ethereum 0x4520f2…b67a8e', code: 'USDT', share: '23.3%', amount: '60,692.16' };
+    // 81px of room: 10 characters and "…" would be 77px
+    expect(tileText(92, 80, usdt, m, width)).toEqual({ label: 'USDT Ether…', amount: true });
   });
-  it('shows no amount when there is none to show', () => {
-    expect(tileText(400, 400, { label: 'UAH', share: '2.7%' }, m, width)).toBe('label');
+  it('says the ticker when fewer than 8 characters of the name would fit', () => {
+    // 52px of room: "USD amou…" needs 63, "USD" fits
+    expect(tileText(63, 80, { name: 'USD amount', code: 'USD', share: '2.9%' }, m, width))
+      .toEqual({ label: 'USD', amount: false });
+  });
+  it('never cuts the name before the end of its currency', () => {
+    // the currency ends at the 12th character: a 9-character start would cut it off
+    const name = 'Savings in GBP account';
+    expect(tileText(81, 80, { name, code: 'GBP', share: '1%' }, m, width)).toEqual({ label: 'GBP', amount: false });
+    expect(tileText(116, 80, { name, code: 'GBP', share: '1%' }, m, width)).toEqual({ label: 'Savings in GBP…', amount: false });
+  });
+  it('cuts a long ticker the same way instead of saying nothing', () => {
+    const meme = { name: 'HARRYPOTTEROBAMASONIC10INU', code: 'HARRYPOTTEROBAMASONIC10INU', share: '20.0%' };
+    expect(tileText(92, 80, meme, m, width)).toEqual({ label: 'HARRYPOTTE…', amount: false });
+  });
+  it('says nothing when even the share or two lines do not fit', () => {
+    expect(tileText(30, 80, uah, m, width)).toBeNull();
+    expect(tileText(200, 40, uah, m, width)).toBeNull();
   });
 });

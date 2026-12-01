@@ -4,12 +4,12 @@ import TreemapChart from './TreemapChart';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 
 const classes: ClassSlice[] = [{ key: 'fiat', label: 'Fiat', usd: 10_000, pct: 100, color: '#2a5' }];
-const seg = (id: string, label: string, usd: number, amount: string): ArcSeg => ({
+const seg = (id: string, label: string, usd: number, amount: string, fullName: string): ArcSeg => ({
   a0: 0, a1: 0, usd, pct: usd / 100, color: '#2a5', label, key: 'hold:' + id, id, kind: 'fiat',
-  srcLabel: 'Manual', amount, scale: 2, unitUsd: usd / Number(amount),
+  srcLabel: 'Manual', amount, scale: 2, unitUsd: usd / Number(amount), fullName,
 });
 // one big tile and one too narrow for its amount
-const leafSegs = [seg('a', 'USD', 9_700, '9700'), seg('b', 'UAH', 300, '12500.55')];
+const leafSegs = [seg('a', 'USD', 9_700, '9700', 'USD cash'), seg('b', 'UAH', 300, '12500.55', 'UAH deposit')];
 
 const draw = (hidden = false) =>
   render(<TreemapChart classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden={hidden} />);
@@ -25,10 +25,10 @@ describe('TreemapChart', () => {
     });
     it('names the amount in the tooltip, unless amounts are hidden', () => {
       const { container, unmount } = draw();
-      expect(container.querySelector('[title^="12,500.55 UAH · Manual"]')).toBeTruthy();
+      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
       unmount();
       const hidden = draw(true);
-      expect(hidden.container.querySelector('[title^="UAH · Manual"]')).toBeTruthy();
+      expect(hidden.container.querySelector('[title^="UAH deposit · Manual"]')).toBeTruthy();
       expect(hidden.container.textContent).not.toContain('12,500');
     });
   });
@@ -83,8 +83,9 @@ describe('TreemapChart', () => {
       expect(measureText.mock.calls.length).toBe(before);
     });
 
-    it('shows the amount where it fits whole, and only the ticker and share where it does not', () => {
+    it('shows the name and the amount where they fit whole, and nothing where even the ticker does not', () => {
       draw();
+      expect(screen.getByText('USD cash')).toBeTruthy();
       // USD fills 97% of 600 px; UAH is 18 px wide: no room even for its ticker
       expect(screen.getByText('9,700')).toBeTruthy();
       expect(screen.queryByText('12,500.55')).toBeNull();
@@ -92,11 +93,11 @@ describe('TreemapChart', () => {
     it('gives no tooltip to a tile that shows its amount, and keeps it on the others', () => {
       const { container } = draw();
       expect(screen.getByText('9,700').closest('.tm-cell')?.getAttribute('title')).toBeNull();
-      expect(container.querySelector('[title^="12,500.55 UAH · Manual"]')).toBeTruthy();
+      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
     });
     it('shows no amount while amounts are hidden', () => {
       draw(true);
-      expect(screen.getByText('USD')).toBeTruthy();
+      expect(screen.getByText('USD cash')).toBeTruthy();
       expect(screen.queryByText('9,700')).toBeNull();
     });
   });

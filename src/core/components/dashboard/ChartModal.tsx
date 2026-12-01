@@ -6,7 +6,7 @@ import { arcPath, shade } from '../../ui/geometry';
 import { maskUSD, amountDisplay } from '../../ui/format';
 import AmountText from './AmountText';
 import RollingNumber from './RollingNumber';
-import { shortenAddresses } from '../../ui/visual';
+import { holdingName, shortenAddresses } from '../../ui/visual';
 import { CoinChip } from './AssetIcon';
 import TreemapChart from './TreemapChart';
 import type { ArcSeg, ClassSlice, Valued } from '../../ui/portfolio';
@@ -86,7 +86,7 @@ export default function ChartModal({ valued, total, colorMap, classColor, classe
   const focusHolding = (key: string | null) => {
     const seg = key ? leafSegs.find((l) => l.key === key) : undefined;
     const h = seg && valued.find((v) => v.id === seg.id);
-    if (seg && h) setFocus({ label: seg.label, sub: h.source.label, usd: h.usd, items: [h], _k: seg.key });
+    if (seg && h) setFocus({ label: holdingName(h.asset.name, h.code), sub: h.source.label, usd: h.usd, items: [h], _k: seg.key });
   };
 
   const info: FocusInfo = focus || { label: 'Total portfolio', sub: valued.length + ' holdings', usd: total, items: valued };

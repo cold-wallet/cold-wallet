@@ -2,8 +2,10 @@
 // dashboard and in the expanded view.
 //
 // Laid out in the treemap's own pixels, so its tiles are as square as its box allows on any screen.
-// A tile says its ticker and share when they fit inside it, and the holding's amount as well when
-// that fits too, whole: nothing is cut short or abbreviated (see treemapFit). The sizes come from a
+// A tile says the holding's name and share when they fit inside it, and its amount as well when that
+// fits too, whole: an amount is never cut short or abbreviated. The name may be cut short, keeping at
+// least its first characters and its currency; failing that the tile says its ticker (see
+// treemapFit). The sizes come from a
 // hidden tile, so the fit follows the CSS. Until the box is measured (the first frame, test DOMs) it
 // is laid out as 1000×500 and only big tiles are labelled, without amounts.
 // The fiat and crypto blocks are set apart by a line, without labels: their shares are on the cards
@@ -13,7 +15,7 @@ import { squarify, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 import textWidth from './textWidth';
-import { tileText, type TileMetrics, type TileText } from './treemapFit';
+import { tileText, type TileFit, type TileMetrics } from './treemapFit';
 
 interface TreemapChartProps {
   classes: ClassSlice[];
@@ -27,6 +29,8 @@ interface TreemapChartProps {
 interface GroupCell extends SquarifyCell { key: string; }
 interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' | 'pct'> {
   srcLabel?: string; amount?: string; scale?: number; unitUsd?: number;
+  /** the holding's name, its currency in it once (holdingName) */
+  fullName?: string;
 }
 
 /** the layout before the box is measured */
@@ -107,15 +111,18 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
 
     const tiles = cells.map((c) => {
       const share = c.pct.toFixed(1) + '%';
+      const name = c.fullName || c.label;
       const amount = c.amount && typeof c.scale === 'number'
         ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
-      const text: TileText = !size || !probe
-        ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? 'label' : 'none')
-        : tileText(c.w, c.h, { label: c.label, share, amount: hidden ? undefined : amount }, probe.m, width);
-      // a tile that shows its amount needs no tooltip: it would only repeat it
-      const title = text === 'amount' ? undefined : (hidden || !amount ? c.label : amount + ' ' + c.label)
+      const fit: TileFit | null = !size || !probe
+        ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
+        : tileText(c.w, c.h, { name, code: c.label, share, amount: hidden ? undefined : amount }, probe.m, width);
+      // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
+      // would only repeat it
+      const told = fit && fit.label === name && (fit.amount || hidden);
+      const title = told ? undefined : (hidden || !amount ? '' : amount + ' ' + c.label + ' · ') + name
         + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
-      return { c, share, amount, text, title };
+      return { c, share, amount, fit, title };
     });
     return { groups, tiles };
   }, [classes, leafSegs, size, probe, hidden, W, H]);
@@ -126,7 +133,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
       <div ref={probeCell} className="tm-cell tm-probe" aria-hidden="true">
         <div className="tm-cell__in"><b>M</b><span>0</span></div>
       </div>
-      {tiles.map(({ c, share, amount, text, title }) => (
+      {tiles.map(({ c, share, amount, fit, title }) => (
         <div
           key={c.key}
           className={'tm-cell' + (hot === c.key ? ' hot' : '')}
@@ -135,10 +142,10 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
           onMouseLeave={() => setHot(null)}
           title={title}
         >
-          {text !== 'none' && (
+          {fit && (
             <div className="tm-cell__in">
-              <b>{c.label}</b>
-              {text === 'amount' && <span className="tm-cell__amt">{amount}</span>}
+              <b>{fit.label}</b>
+              {fit.amount && <span className="tm-cell__amt">{amount}</span>}
               <span>{share}</span>
             </div>
           )}
