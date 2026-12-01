@@ -77,31 +77,17 @@ jobs:
       BRANCH: ${{ github.ref_name }}
       APP_ID: ${{ secrets.AMPLIFY_APP_ID }}
     steps:
-      - name: Still the newest commit of the branch?
-        id: head
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          head=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --jq .commit.sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then
-            echo "::notice::$BRANCH has a newer commit; its own run deploys it"
-            echo "newest=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "newest=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        if: steps.head.outputs.newest == 'true'
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: cold-wallet-deploy-${{ github.run_id }}
           mask-aws-account-id: true
       - name: Build this commit on Amplify
-        if: steps.head.outputs.newest == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # once more right before the build, to keep the window for a newer push as short as possible
+          # right before the build, to keep the window for a newer push as short as possible
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --jq .commit.sha)" != "$GITHUB_SHA" ]; then
             echo "::notice::$BRANCH has a newer commit; its own run deploys it"
             exit 0
