@@ -1,16 +1,18 @@
 name: CI
 
+# Every push to a branch of this repository is checked once; pull requests show the checks of their
+# last commit (the ruleset on main requires them). A pushed dev or main deploys to Amplify once its
+# checks pass: Amplify builds no branch by itself.
 on:
-  pull_request:
   push:
-    branches: [main, dev]
+    branches: ['**']
   workflow_dispatch:
 
-# On a PR, a newer push stops the run still going. On main and dev a started run always finishes;
-# a run still waiting its turn is replaced by a newer push's run.
+# On other branches a newer push stops the run still going. On main and dev a started run (with its
+# deploy) always finishes; a run still waiting its turn is replaced by a newer push's run.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
 
 permissions:
   contents: read
@@ -55,3 +57,63 @@ jobs:
       - run: npm ci
       # types are checked by the Typecheck job
       - run: npm run build:bundle
+
+  deploy:
+    name: Deploy
+    needs: [typecheck, test, build]
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # each environment may be used only by its branch (dev: dev, production: main), and its AWS role
+    # trusts only that environment of this repository; it can only start and read Amplify builds of
+    # that branch. Its secrets (role, app) are masked in this public repository's logs.
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'dev' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: eu-central-1
+      BRANCH: ${{ github.ref_name }}
+      APP_ID: ${{ secrets.AMPLIFY_APP_ID }}
+    steps:
+      - name: Still the newest commit of the branch?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --jq .commit.sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::$BRANCH has a newer commit; its own run deploys it"
+            echo "newest=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "newest=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        if: steps.head.outputs.newest == 'true'
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: cold-wallet-deploy-${{ github.run_id }}
+          mask-aws-account-id: true
+      - name: Build this commit on Amplify
+        if: steps.head.outputs.newest == 'true'
+        run: |
+          job=$(aws amplify start-job --app-id "$APP_ID" --branch-name "$BRANCH" --job-type RELEASE \
+            --commit-id "$GITHUB_SHA" --query jobSummary.jobId --output text)
+          echo "Amplify job $job for $BRANCH at $GITHUB_SHA"
+          status=""
+          while true; do
+            sleep 15
+            read -r now commit < <(aws amplify get-job --app-id "$APP_ID" --branch-name "$BRANCH" --job-id "$job" \
+              --query '[job.summary.status, job.summary.commitId]' --output text)
+            [ "$now" != "$status" ] && echo "status: $now" && status=$now
+            case "$now" in
+              SUCCEED) break ;;
+              FAILED|CANCELLED) echo "::error::Amplify job $job ended $now"; exit 1 ;;
+            esac
+          done
+          # Amplify builds the branch's latest commit: make sure that was the one checked here
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error::Amplify built $commit, not the checked $GITHUB_SHA"
+            exit 1
+          fi
