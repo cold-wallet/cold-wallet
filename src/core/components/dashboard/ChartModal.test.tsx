@@ -13,15 +13,14 @@ const holding = (id: string, code: string, amount: string, usd: number, source: 
   source: { key: source.toLowerCase(), label: source, mark: '', tint: '', icon: null } as unknown as Valued['source'],
 });
 
-const open = (valued: Valued[], chart: 'donut' | 'tree') => {
+const modal = (valued: Valued[], chart: 'donut' | 'tree') => {
   const total = totalUsd(valued);
   const classes = classSlices(valued, total);
   const data = chartData(valued, assetSlices(valued, total), classes, total);
-  return render(
-    <ChartModal valued={valued} total={total} colorMap={{}} classes={classes} typeSegs={data.typeSegs}
-                curSegs={data.curSegs} leafSegs={data.leafSegs} chart={chart} hidden={false} onClose={vi.fn()} />,
-  );
+  return <ChartModal valued={valued} total={total} colorMap={{}} classes={classes} typeSegs={data.typeSegs}
+                     curSegs={data.curSegs} leafSegs={data.leafSegs} chart={chart} hidden={false} onClose={vi.fn()} />;
 };
+const open = (valued: Valued[], chart: 'donut' | 'tree') => render(modal(valued, chart));
 const listTitle = (container: HTMLElement) => container.querySelector('.fs-d-name')?.textContent;
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -106,5 +105,29 @@ describe('ChartModal donut', () => {
     act(() => { vi.advanceTimersByTime(LEAVE_MS); });
     expect(listTitle(container)).toBe('Total portfolio');
     expect(container.querySelector('.fs__chart .donut__c-label')?.textContent).toBe('Total');
+  });
+
+  it('follows a price update while a slice is hovered, as the centre does', () => {
+    const { container, rerender } = open(valued, 'donut');
+    fireEvent.mouseEnter(arcs(container)[4]); // USD: 1,000 of 2,200
+    const share = () => container.querySelectorAll('.fs-d-val .num')[1]?.textContent;
+    expect(share()).toBe('45.45%');
+    // the cash grows to 1,900: USD is 2,200 of 3,400
+    rerender(modal(valued.map((h) => (h.id === 'a' ? { ...h, usd: 1900 } : h)), 'donut'));
+    expect(listTitle(container)).toBe('USD');
+    expect(share()).toBe('64.71%');
+    expect(container.querySelector('.fs__chart .donut__c-sub')?.textContent).toBe('USD · 64.71%');
+    expect(container.querySelectorAll('.fs-d-pct')[0]?.textContent).toBe('55.88%'); // the cash's row
+  });
+
+  it('lists the whole portfolio once the hovered slice goes away, and not that slice again when it comes back', () => {
+    const { container, rerender } = open(valued, 'donut');
+    fireEvent.mouseEnter(arcs(container)[2]); // EUR Bank
+    expect(listTitle(container)).toBe('EUR Bank');
+    rerender(modal(valued.filter((h) => h.id !== 'e'), 'donut'));
+    expect(listTitle(container)).toBe('Total portfolio');
+    expect(container.querySelectorAll('.fs-d-row')).toHaveLength(3);
+    rerender(modal(valued, 'donut'));
+    expect(listTitle(container)).toBe('Total portfolio');
   });
 });

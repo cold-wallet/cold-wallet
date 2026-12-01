@@ -1,7 +1,7 @@
 // components/dashboard/ChartModal.tsx — full-screen portfolio breakdown (Expand): the dashboard's donut
 // (Holding → Currency → Type) or its treemap (Type → Holding), bigger, with a live list of what the
 // pointer is on.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { maskUSD, amountDisplay } from '../../ui/format';
 import AmountText from './AmountText';
 import RollingNumber from './RollingNumber';
@@ -36,26 +36,33 @@ const VIEWS = [['donut', 'Donut'], ['tree', 'Treemap']] as const;
 const RING_NAMES = { type: 'Type', cur: 'Currency', leaf: 'Holding' } as const;
 
 export default function ChartModal({ valued, total, colorMap, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
-  const [focus, setFocus] = useState<FocusInfo | null>(null);
+  const [hotKey, setHotKey] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>(chart);
 
   // A slice or tile lists its holdings; the pointer leaving it lists the whole portfolio again (a
-  // moment later, see useLingeringHover), as the dashboard's chart goes back to the total.
-  const focusSeg = (key: string | null) => {
+  // moment later, see useLingeringHover), as the dashboard's chart goes back to the total. Only the
+  // key is kept: what it lists is read from the current data, so the list follows a price update as
+  // the donut's centre does, and a slice that went away lists the whole portfolio.
+  const focusOf = (key: string | null): FocusInfo | null => {
     const seg = key ? [...leafSegs, ...curSegs, ...typeSegs].find((s) => s.key === key) : undefined;
-    if (!seg) { setFocus(null); return; }
+    if (!seg) return null;
     if (seg.key.startsWith('hold:')) {
       const h = valued.find((v) => v.id === seg.id);
-      if (h) setFocus({ label: holdingName(h.asset.name, h.code), sub: h.source.label, usd: h.usd, items: [h], _k: seg.key });
-    } else if (seg.key.startsWith('cur:')) {
-      setFocus({ label: seg.label, sub: 'Currency', usd: seg.usd, items: valued.filter((v) => v.code === seg.label), _k: seg.key });
-    } else {
-      const kind = seg.key.slice('type:'.length);
-      setFocus({ label: seg.label, sub: 'Type', usd: seg.usd, items: valued.filter((v) => v.kind === kind), _k: seg.key });
+      return h ? { label: holdingName(h.asset.name, h.code), sub: h.source.label, usd: h.usd, items: [h], _k: seg.key } : null;
     }
+    if (seg.key.startsWith('cur:')) {
+      return { label: seg.label, sub: 'Currency', usd: seg.usd, items: valued.filter((v) => v.code === seg.label), _k: seg.key };
+    }
+    const kind = seg.key.slice('type:'.length);
+    return { label: seg.label, sub: 'Type', usd: seg.usd, items: valued.filter((v) => v.kind === kind), _k: seg.key };
   };
+  const focus = focusOf(hotKey);
+  // a slice that went away under the pointer sends it no leave: forget its key, so it doesn't come back
+  // with the slice (a price that is loading again) while the pointer is elsewhere
+  const gone = hotKey !== null && !focus;
+  useEffect(() => { if (gone) setHotKey(null); }, [gone]);
 
-  const setHot = useLingeringHover(focusSeg);
+  const setHot = useLingeringHover(setHotKey);
   // the subtitle names the rings the donut draws
   const rings = ringLevels(typeSegs, curSegs, leafSegs).map((l) => RING_NAMES[l]).join(' → ');
 
@@ -71,9 +78,9 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
             <div className="fs__sub">{view === 'donut' ? rings + ' — hover any slice for detail' : 'Type → Holding — hover any cell for detail'}</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setFocus(null)}>
+            <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>
               {VIEWS.map(([k, lbl]) => (
-                <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setFocus(null); }}>{lbl}</button>
+                <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
             <button className="iconbtn" title="Close" onClick={onClose}>
