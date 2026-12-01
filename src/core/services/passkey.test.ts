@@ -1,6 +1,6 @@
 import {
   createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
-  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, secretOfPendingPasskey,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, passkeysKeptHere, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -22,6 +22,7 @@ describe('passkey', () => {
     const phone = await createPasskey({ salt }); // on a phone, through a QR code
     expect(await passkeyOnThisDevice([phone.cred])).toBe(false);
     expect(await passkeyOnThisDevice([phone.cred, mine.cred])).toBe(true);
+    expect(passkeysKeptHere([phone.cred, mine.cred, 'someone-else'])).toEqual([mine.cred]); // which, for the list
     fake.attachment = null; // not said: what was noted stays
     await passkeySecret([{ cred: mine.cred, salt }]);
     expect(await passkeyOnThisDevice([mine.cred])).toBe(true);

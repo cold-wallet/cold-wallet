@@ -32,7 +32,9 @@ export function passkeyErrorText(e: unknown, fallback = 'use the PIN', making = 
             ? `No passkey was given. Try again, or ${fallback}.`
             : `No passkey was given, or it isn't on this device. Try again, or ${fallback}.`;
     }
-    if (e instanceof PasskeyExistsError) return 'This device or password manager already has a passkey for this wallet.';
+    if (e instanceof PasskeyExistsError) {
+        return 'A passkey for this wallet is already in that password manager, so nothing was added. To add another, choose a security key or another password manager in the prompt, where it offers one.';
+    }
     if (e instanceof PasskeyPrfUnsupportedError) {
         const then = making ? ` ${fallback.charAt(0).toUpperCase()}${fallback.slice(1)}.` : '';
         return `This passkey can't unlock the wallet: this browser or password manager doesn't support it yet. Nothing was changed.${then}`;

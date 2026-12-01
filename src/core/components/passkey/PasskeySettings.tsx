@@ -8,6 +8,7 @@ import { CautionNote } from '../pin/PinDialog';
 import Props from '../Props';
 import type { PinCheck } from '../../services/UserDataService';
 import type { PasskeyInfo } from '../../services/KeyVault';
+import { passkeysKeptHere } from '../../services/passkey';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
 import NewPasskeyCard from './NewPasskeyCard';
@@ -16,6 +17,9 @@ import { NEW_PASSKEY_TEXT } from './passkeyText';
 import useNewPasskey from './useNewPasskey';
 import ConfirmWallet from './ConfirmWallet';
 import { confirmWays } from './walletWays';
+
+/** Said where this device already keeps one of the wallet's passkeys. */
+const ANOTHER_PLACE = 'This device already has a passkey for this wallet.';
 
 type Step = 'about' | 'confirm' | 'create' | 'done' | 'remove';
 
@@ -28,6 +32,10 @@ export default function PasskeySettings({ props }: { props: Props }) {
   const passkeys = info?.passkeys ?? [];
   const ways = confirmWays(props);
   const hasPhrase = !!info?.hasPassPhrase;
+  // the wallet's passkeys this device keeps itself (as last seen here): another one in the same
+  // password manager would be refused, so another is for somewhere else
+  const keptHere = new Set(passkeysKeptHere(passkeys.map((p) => p.cred)));
+  const oneHere = props.passkeysHere && keptHere.size > 0;
   // the wallet as it was when adding started: the PIN (and with it the fallback text) may go meanwhile
   const fallback = ways.pin ? 'go back and keep using the PIN' : 'go back and try again later';
 
@@ -49,6 +57,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
   const cantUseId = useId(); // the note on why "Add a passkey" can't be used here
+  const elsewhereId = useId(); // the note on where another passkey goes
   async function remove() {
     if (!removing || removeBusy) return;
     setRemoveBusy(true);
@@ -76,7 +85,9 @@ export default function PasskeySettings({ props }: { props: Props }) {
         onBack={leaveCreate}
         passkey={passkey}
         intro={<>
-          <p>{NEW_PASSKEY_TEXT}</p>
+          {oneHere
+            ? <p>{ANOTHER_PLACE} In your browser’s prompt, choose a security key or another password manager.</p>
+            : <p>{NEW_PASSKEY_TEXT}</p>}
           {hasPhrase
             ? <p>Keep your pass-phrase: it opens the wallet if the passkey is lost (also if it is removed from the password manager).</p>
             : <p>A pass-phrase (Settings → Pass-phrase) gets you back in if the passkey is lost, and protects backups.</p>}
@@ -135,15 +146,19 @@ export default function PasskeySettings({ props }: { props: Props }) {
         <ul className="passkey-list" aria-label="Passkeys">
           {passkeys.map((p) => (
             <li key={p.cred}>
-              <span className="passkey-list__name"><b>{p.label}</b><small>Added {formatPhraseDate(p.at)}</small></span>
+              <span className="passkey-list__name">
+                <b>{p.label}</b>
+                <small>Added {formatPhraseDate(p.at)}{keptHere.has(p.cred) && <> · <span className="passkey-list__here">This device</span></>}</small>
+              </span>
               <button className="ghostbtn" disabled={onlyWayIn} onClick={() => { setRemoving(p); setRemoveFailed(false); setStep('remove'); }}>Remove</button>
             </li>
           ))}
         </ul>
       )}
+      {oneHere && <p className="phrase-note passkey-elsewhere" id={elsewhereId}>{ANOTHER_PLACE} Another one is for somewhere else: a security key or another password manager, if your browser offers them.</p>}
       <div className="dialog__actions">
         <button className="btn" onClick={close}>Close</button>
-        <button className="btn btn--p" disabled={!props.passkeysHere} aria-describedby={props.passkeysHere ? undefined : cantUseId} onClick={() => { check.current = null; setStep('confirm'); }}>Add a passkey</button>
+        <button className="btn btn--p" disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setStep('confirm'); }}>Add a passkey</button>
       </div>
     </PassPhraseDialog>
   );

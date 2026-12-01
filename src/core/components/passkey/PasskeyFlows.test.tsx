@@ -11,6 +11,7 @@ import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { DeviceKeyMissingError } from '../../services/KeyVault';
 import ConfirmWallet from './ConfirmWallet';
+import { installFakePasskeys, type FakePasskeys } from '../../services/fakePasskeys';
 import type { V3Info } from '../../services/KeyVault';
 
 /** A wallet that opens with one passkey only: no PIN, no pass-phrase. */
@@ -564,7 +565,44 @@ describe('Settings: passkeys', () => {
   it('says when this device already has a passkey for the wallet', async () => {
     settings({ addPasskey: vi.fn(async () => { throw new PasskeyExistsError(); }) } as Partial<Props>);
     fireEvent.click(await toCreate());
-    await waitFor(() => expect(status()).toMatch(/already has a passkey for this wallet/));
+    await waitFor(() => expect(status()).toMatch(/A passkey for this wallet is already in that password manager, so nothing was added\. To add another, choose a security key or another password manager in the prompt, where it offers one\./));
+  });
+
+  describe('where this device already keeps one of its passkeys', () => {
+    let fake: FakePasskeys;
+    beforeEach(() => {
+      fake = installFakePasskeys();
+      fake.storage.set('passkeysOnDevice', JSON.stringify(['c1'])); // noted when it was made or used here
+    });
+    afterEach(() => fake.uninstall());
+
+    it('says which one, and that another is for somewhere else, before any step', () => {
+      settings();
+      const row = screen.getByText('iPhone').closest('li')!;
+      expect(row.textContent).toMatch(/This device/);
+      const add = screen.getByRole('button', { name: 'Add a passkey' });
+      expect(add).toHaveAccessibleDescription(/This device already has a passkey for this wallet\. Another one is for somewhere else: a security key or another password manager, if your browser offers them\./);
+    });
+
+    it('the step that makes it says where to choose the other place', async () => {
+      settings();
+      fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+      fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
+      await screen.findByRole('button', { name: /Create passkey/ });
+      expect(screen.getByText(/This device already has a passkey for this wallet\. In your browser’s prompt, choose a security key or another password manager\./)).toBeTruthy();
+    });
+
+    it('nothing of it for a passkey kept elsewhere, or where this browser can\'t use passkeys', () => {
+      fake.storage.set('passkeysOnDevice', JSON.stringify(['someone-else']));
+      settings();
+      expect(screen.queryByText(/This device/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add a passkey' })).toBeTruthy();
+      cleanup();
+      fake.storage.set('passkeysOnDevice', JSON.stringify(['c1']));
+      settings({ passkeysHere: false } as Partial<Props>);
+      expect(screen.queryByText(/Another one is for somewhere else/)).toBeNull();
+      expect((screen.getByRole('button', { name: 'Add a passkey' }) as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 
   it('says when the wallet changed while the passkey was being added', async () => {

@@ -192,6 +192,18 @@ export function notOnThisDevice(creds: string[]): void {
     keepPasskeysOnDevice(env, passkeysOnDevice(env).filter((id) => !creds.includes(id)));
 }
 
+/** Which of `creds` this device keeps itself, as seen when each was made or last used here. A hint
+ *  only: one deleted from the password manager since stays listed until a prompt asked for by itself
+ *  is cancelled (see notOnThisDevice), or one is made or used elsewhere. */
+export function passkeysKeptHere(creds: string[]): string[] {
+    try {
+        const here = passkeysOnDevice(currentEnv());
+        return creds.filter((c) => here.includes(c));
+    } catch {
+        return [];
+    }
+}
+
 /** Whether one of `creds` is a passkey this device keeps itself (Face ID, Touch ID, a fingerprint,
  *  Windows Hello), as seen when it was made or last used here: then it may be asked for as the app
  *  opens, without a click first. Not for one on a phone or a security key, where the browser would
