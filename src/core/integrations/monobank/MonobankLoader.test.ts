@@ -234,8 +234,9 @@ describe('a Monobank account that came but could not be read', () => {
     const view = sourceView(result.current.tracker.current(), 'monobank', now);
     expect([view.spinning, view.tone]).toEqual([true, 'idle']);
     expect(view.title).toContain('Card 4441 is being updated · retrying in 60 s');
+    // the header's button stays still: only Monobank's spins
     const header = headerView(result.current.tracker.current(), now);
-    expect([header.spinning, header.tone]).toEqual([true, 'idle']);
+    expect([header.spinning, header.tone]).toEqual([false, 'idle']);
     expect(header.title).toContain('Monobank: Card 4441 is being updated');
 
     // on its way again: the tooltip says so
@@ -246,6 +247,8 @@ describe('a Monobank account that came but could not be read', () => {
     act(() => { retried = result.current.refreshMonobank(); });
     await act(async () => { await Promise.resolve(); });
     expect(sourceView(result.current.tracker.current(), 'monobank', now).title).toContain('Card 4441 is being updated · retrying now');
+    // a request on its way spins the header too, as any load does
+    expect(headerView(result.current.tracker.current(), now).spinning).toBe(true);
     await act(async () => { answered(answer([card('monobank_a', '120')], [{ id: 'monobank_b', name: 'Card 4441' }])); await retried; });
 
     // read again: the button stops

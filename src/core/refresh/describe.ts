@@ -88,9 +88,10 @@ function updatedLine(status: RefreshStatus, keys: string[], now: number): string
  *  outdated, and there is nothing to do about them. */
 export function headerView(status: RefreshStatus, now: number): ButtonView {
     const entries = Object.entries(status);
+    // a quiet retry waiting for its turn spins only its own source's button (the tooltip still says it)
     const spinning = entries.some(([k, s]) => isMarket(k)
         ? s.running > 0 && (s.loud || s.lastSuccessAt === 0)
-        : isActive(s));
+        : isActive(s) && !(s.running === 0 && s.error?.quiet));
     const errors = errorsUnder(status, '').filter(e => !isMarket(e.key) && e.kind !== 'unavailable');
     const lines: string[] = [spinning && !errors.some(loudRetry) ? 'Updating…' : 'Refresh all'];
     lines.push(...errorLines(status, errors, now, (k) => `${sourceLabelOf(k)} · ${scopeLabel(k)}`,
