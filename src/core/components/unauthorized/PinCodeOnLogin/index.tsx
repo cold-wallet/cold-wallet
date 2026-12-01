@@ -17,7 +17,7 @@ import { BROWSER_PHRASE_ERROR } from "../../passphrase/passPhraseText";
 import { NewerFormatError } from "../../../services/PinVault";
 import { DeviceKeyMissingError, type UnlockMethod } from "../../../services/KeyVault";
 import { PasskeyCancelledError, PasskeyPrfUnsupportedError, type PasskeyCandidate } from "../../../services/passkey";
-import type { LockReason, PassPhraseCheck, PasskeyCheck, UnlockOptions } from "../../../services/UserDataService";
+import type { LockReason, PassPhraseCheck, PasskeyCheck, PasskeyOnOpen, UnlockOptions } from "../../../services/UserDataService";
 import { AUTO_LOCK_AFTER } from "../../../utils/useIdleLock";
 import VaultEmblem from "../../vault/VaultEmblem";
 import PassPhraseDialog from "../../passphrase/PassPhraseDialog";
@@ -104,10 +104,10 @@ export default function PinCodeOnLogin(
             /** after a right pass-phrase: a new passkey (made right from the click) opens it on this device
              *  in place of a new PIN; false when it no longer fits. None where passkeys can't be made. */
             unlockWithNewPasskey?: (check: PassPhraseCheck, pending?: PasskeyCandidate) => Promise<boolean>,
-            /** resolves true where this device confirms a passkey by itself (Face ID, Touch ID, a
-             *  fingerprint, Windows Hello): the passkey is then asked for as the app opens. None: only
-             *  from the button. */
-            passkeyOnOpen?: () => Promise<boolean>,
+            /** where the wallet's passkey is kept by this device itself (Face ID, Touch ID, a
+             *  fingerprint, Windows Hello): it is asked for as the app opens, once per page load. None:
+             *  only from the button. */
+            passkeyOnOpen?: PasskeyOnOpen,
         }
     }
 ) {
@@ -177,8 +177,9 @@ export default function PinCodeOnLogin(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hasPasskey]);
     // Opened (not locked by itself, by Lock or from another tab, where nobody may be there or it would
-    // be unwanted): the passkey is asked for at once, once, on a device that confirms it by itself. A
-    // tab opened in the background asks once it is shown. Cancelled or failed: the button, as always.
+    // be unwanted): the passkey is asked for at once, once, where this device keeps it itself. A tab
+    // opened in the background asks once it is shown. Cancelled: the button, quietly; failed: as always.
+    // Used up only when asked: an answer dropped (the screen gone, React's dev re-run) leaves it.
     const passkeyAsked = useRef(false);
     const now = useRef({ hasPasskey, step, checking });
     now.current = { hasPasskey, step, checking };
@@ -188,13 +189,14 @@ export default function PinCodeOnLogin(
         const ask = () => {
             const n = now.current;
             if (!live || passkeyAsked.current || !n.hasPasskey || n.step !== 'passkey' || n.checking) return;
+            if (!passkeyOnOpen.claim()) return; // shown again (back from the start screen): not again
             passkeyAsked.current = true;
-            void acceptPasskey();
+            void acceptPasskey(true);
         };
         const shown = () => document.visibilityState === 'visible' && document.hasFocus();
         const onShow = () => { if (shown()) { stopWaiting(); ask(); } };
         const stopWaiting = () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow); };
-        passkeyOnOpen().then((yes) => {
+        passkeyOnOpen.worthAsking().then((yes) => {
             if (!yes || !live) return;
             if (shown()) { ask(); return; }
             document.addEventListener('visibilitychange', onShow);
@@ -259,8 +261,9 @@ export default function PinCodeOnLogin(
         }
     }
 
-    // Must start right from the click: the browser asks for a passkey only then.
-    async function acceptPasskey() {
+    // Must start right from the click: the browser asks for a passkey only then. `byItself`: asked as the
+    // app opened, where a cancelled prompt (or one the browser refused without a click) says nothing.
+    async function acceptPasskey(byItself = false) {
         if (checking || !checkPasskey || !unlockWithPasskey) return;
         setChecking(true);
         setPasskeyWaiting(true);
@@ -298,7 +301,7 @@ export default function PinCodeOnLogin(
             if (!ok && !failure) failure = 'changed';
         }
         setChecking(false);
-        setPasskeyFailed(failure);
+        setPasskeyFailed(byItself && failure === 'cancelled' ? null : failure);
         if (failure === 'wrong') setWrongCount((n) => n + 1);
     }
 

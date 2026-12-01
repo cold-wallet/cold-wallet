@@ -1,6 +1,6 @@
 import {
   createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
-  PasskeyPrfUnsupportedError, PasskeyUnavailableError, newPasskeySalt, platformPasskeyHere, secretOfPendingPasskey,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, passkeyOnThisDevice, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -10,20 +10,51 @@ afterEach(() => fake?.uninstall());
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 describe('passkey', () => {
-  it('tells a device that confirms a passkey by itself (Face ID, Windows Hello) from one that needs a phone or a key', async () => {
+  it('asks for a passkey as the app opens only where this device keeps it itself (not a phone or a key)', async () => {
     fake = installFakePasskeys();
-    expect(await platformPasskeyHere()).toBe(false); // can't be told
     const pkc = fake.env.publicKeyCredential as Record<string, unknown>;
     pkc.isUserVerifyingPlatformAuthenticatorAvailable = async function (this: unknown) { return this === pkc; };
-    expect(await platformPasskeyHere()).toBe(true); // asked with the browser's own object
+    const salt = newPasskeySalt();
+    const mine = await createPasskey({ salt }); // the browser says: this device
+    expect(await passkeyOnThisDevice([mine.cred])).toBe(true); // asked with the browser's own object
+    expect(await passkeyOnThisDevice(['someone-else'])).toBe(false);
+    fake.attachment = 'cross-platform';
+    const phone = await createPasskey({ salt }); // on a phone, through a QR code
+    expect(await passkeyOnThisDevice([phone.cred])).toBe(false);
+    expect(await passkeyOnThisDevice([phone.cred, mine.cred])).toBe(true);
+    fake.attachment = null; // not said: what was noted stays
+    await passkeySecret([{ cred: mine.cred, salt }]);
+    expect(await passkeyOnThisDevice([mine.cred])).toBe(true);
+    fake.attachment = 'platform'; // a synced one used here: noted from then on
+    fake.pick = phone.cred;
+    await passkeySecret([{ cred: phone.cred, salt }]);
+    expect(await passkeyOnThisDevice([phone.cred])).toBe(true);
+    fake.attachment = 'cross-platform'; // gone from this device, used from a phone: no longer
+    await passkeySecret([{ cred: phone.cred, salt }]);
+    expect(await passkeyOnThisDevice([phone.cred])).toBe(false);
+    forgetPasskey(mine.cred);
+    expect(await passkeyOnThisDevice([mine.cred])).toBe(false);
+    expect(fake.storage.size).toBe(0);
+  });
+
+  it('not without the browser saying it can confirm one itself, nor in an in-app browser', async () => {
+    fake = installFakePasskeys();
+    const { cred } = await createPasskey({ salt: newPasskeySalt() });
+    expect(await passkeyOnThisDevice([cred])).toBe(false); // can't be told
+    const pkc = fake.env.publicKeyCredential as Record<string, unknown>;
     pkc.isUserVerifyingPlatformAuthenticatorAvailable = async () => false;
-    expect(await platformPasskeyHere()).toBe(false);
+    expect(await passkeyOnThisDevice([cred])).toBe(false);
     pkc.isUserVerifyingPlatformAuthenticatorAvailable = async () => { throw new Error('nope'); };
-    expect(await platformPasskeyHere()).toBe(false);
+    expect(await passkeyOnThisDevice([cred])).toBe(false);
+    fake.storage.set('passkeysOnDevice', '{not json');
+    pkc.isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+    expect(await passkeyOnThisDevice([cred])).toBe(false);
+    const noted = JSON.stringify([cred]);
     fake.uninstall();
     fake = installFakePasskeys({ userAgent: 'Mozilla/5.0 (iPhone) MetaMaskMobile' });
+    fake.storage.set('passkeysOnDevice', noted);
     (fake.env.publicKeyCredential as Record<string, unknown>).isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
-    expect(await platformPasskeyHere()).toBe(false); // no passkeys in an in-app browser
+    expect(await passkeyOnThisDevice([cred])).toBe(false); // no passkeys in an in-app browser
   });
 
   it('makes a passkey that asks for the user (Face ID, a PIN) and gives the same secret each time it is used', async () => {

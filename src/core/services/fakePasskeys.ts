@@ -17,6 +17,11 @@ export interface FakePasskeys {
     pick?: string;
     /** passkeys the password manager was told are unused */
     forgotten: string[];
+    /** where the browser says the passkey it made or gave is: this device (default), a phone or a
+     *  security key, or nothing */
+    attachment: 'platform' | 'cross-platform' | null;
+    /** this browser's site data (what the passkey functions note there) */
+    storage: Map<string, string>;
     /** the last request's options */
     lastCreate?: CredentialCreationOptions;
     lastGet?: CredentialRequestOptions;
@@ -43,11 +48,14 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
         next: 'ok',
         queue: [],
         forgotten: [],
+        attachment: 'platform',
+        storage: new Map(),
         env: undefined as unknown as PasskeyEnv,
         uninstall: () => setPasskeyEnvForTests(undefined),
     };
     const credential = (id: Uint8Array, results: AuthenticationExtensionsPRFOutputs | undefined) => ({
         rawId: id.buffer.slice(id.byteOffset, id.byteOffset + id.byteLength),
+        authenticatorAttachment: fake.attachment,
         getClientExtensionResults: () => (results ? { prf: results } : {}),
     });
     const takeNext = () => {
@@ -58,6 +66,11 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
     fake.env = {
         secureContext: options.secureContext ?? true,
         rpId: 'localhost',
+        storage: {
+            getItem: (k: string) => fake.storage.get(k) ?? null,
+            setItem: (k: string, v: string) => { fake.storage.set(k, v); },
+            removeItem: (k: string) => { fake.storage.delete(k); },
+        },
         userAgent: options.userAgent ?? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
         publicKeyCredential: {
             getClientCapabilities: async (): Promise<Record<string, boolean>> => (options.prfCapability === undefined ? {} : { 'extension:prf': options.prfCapability }),
