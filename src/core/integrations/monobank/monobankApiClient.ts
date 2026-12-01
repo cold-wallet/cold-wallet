@@ -18,75 +18,98 @@ const urlMonobankClientInfo = monobankBaseUrl + '/personal/client-info';
 // own money is balance − creditLimit; spending into the credit line makes it negative (valid).
 const ownBalance = (account: MonobankAccountResponse) => account.balance - (account.creditLimit || 0);
 
-/** Each account or jar on its own: one that can't be shown is left out (and logged), the rest still
+/** An account or jar that came in the answer but couldn't be read into a holding. */
+export interface UnreadMonobankItem {
+    /** the id its holding has (see the builders below) */
+    id: string;
+    /** what the user knows it by */
+    name: string;
+}
+
+/** What a client-info request gives: the holdings, and what came but couldn't be read. */
+export interface MonobankUserInfo {
+    data: MonobankUserData;
+    unread: UnreadMonobankItem[];
+}
+
+/** The answer came, but not in a shape that can be read (see MonobankLoader: retried quietly). */
+export const MONOBANK_UNREADABLE = "Monobank's answer could not be read";
+
+const currencyOf = (code: number): FiatCurrency => {
+    const known = fiatCurrencies.getByNumCode(code);
+    if (known) return known;
+    const message = `unknown currency numCode ${code}`;
+    console.error(message);
+    return {code: String(code), numCode: String(code), afterDecimalPoint: 2, name: message} as FiatCurrency;
+};
+
+/** Minor units of a currency; a few in the table (gold, silver and other metals) have none: 2. */
+const scaleOf = (currency: FiatCurrency) => currency.afterDecimalPoint ?? 2;
+
+const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Each account or jar on its own: one that can't be read is reported as unread, and the rest still
  *  load. Otherwise a single odd account would fail the whole answer, and every retry with it. */
-function eachOrSkip<T>(items: T[], what: string, build: (item: T) => AssetDTO): AssetDTO[] {
+function eachOrUnread<T>(items: T[], what: string, describe: (item: T) => UnreadMonobankItem,
+                         build: (item: T) => AssetDTO, unread: UnreadMonobankItem[]): AssetDTO[] {
     return items.flatMap(item => {
         try {
             return [build(item)];
-        } catch (e) {
-            console.error(`Monobank ${what} left out:`, e);
+        } catch {
+            // not the error itself: it carries the card number and the balance
+            console.error(`A Monobank ${what} could not be read`);
+            unread.push(describe(item));
             return [];
         }
     });
 }
 
-function extractAssetsFromMonobankAccounts(accounts: MonobankAccountResponse[] | undefined) {
+const accountId = (account: MonobankAccountResponse) => "monobank_" + account.id;
+const jarId = (jar: MonobankJarResponse) => "monobank_jar_" + jar.id;
+
+function extractAssetsFromMonobankAccounts(accounts: MonobankAccountResponse[], unread: UnreadMonobankItem[]) {
     // keep negative (spent into the credit line); drop effective-zero (all-credit) cards
-    return eachOrSkip((accounts ?? []).filter(account => ownBalance(account) !== 0), 'account', account => {
-        let fiatCurrency = fiatCurrencies.getByNumCode(account.currencyCode);
-        if (!fiatCurrency) {
-            const message = `unknown currency numCode ${account.currencyCode}`;
-            console.error(message)
-            fiatCurrency = {
-                code: String(account.currencyCode),
-                numCode: String(account.currencyCode),
-                afterDecimalPoint: 2,
-                name: message,
-            } as FiatCurrency
-        }
-        const name = `${fiatCurrency.code} ${account.maskedPan
-            ? (account.maskedPan[0] ? (account.maskedPan[0] + " ") : "")
-            : ""}${account.type}`;
-        return new AssetDTO(
-            "monobank_" + account.id,
-            fiatCurrency.code,
-            String(ownBalance(account) / 100),
-            name,
-            fiatCurrency.afterDecimalPoint,
-            fiat,
-            false,
-            true,
-        )
-    })
+    return eachOrUnread(accounts.filter(account => ownBalance(account) !== 0), 'account',
+        account => ({id: accountId(account), name: `Card ${account.maskedPan?.[0] || account.type || account.id}`}),
+        account => {
+            if (!isAmount(account.balance) || !(account.creditLimit == null || isAmount(account.creditLimit))) {
+                throw new Error('balance is not a number');
+            }
+            const fiatCurrency = currencyOf(account.currencyCode);
+            const name = `${fiatCurrency.code} ${account.maskedPan
+                ? (account.maskedPan[0] ? (account.maskedPan[0] + " ") : "")
+                : ""}${account.type}`;
+            return new AssetDTO(
+                accountId(account),
+                fiatCurrency.code,
+                String(ownBalance(account) / 100),
+                name,
+                scaleOf(fiatCurrency),
+                fiat,
+                false,
+                true,
+            )
+        }, unread)
 }
 
-function extractAssetsFromMonobankJars(jars: MonobankJarResponse[] | undefined) {
-    // a client without jars may get no `jars` at all
-    return eachOrSkip((jars ?? []).filter(jar => +jar.balance), 'jar', jar => {
-        let fiatCurrency = fiatCurrencies.getByNumCode(jar.currencyCode);
-        if (!fiatCurrency) {
-            const message = `unknown currency numCode ${jar.currencyCode}`;
-            console.error(message)
-            fiatCurrency = {
-                code: String(jar.currencyCode),
-                numCode: String(jar.currencyCode),
-                afterDecimalPoint: 2,
-                name: message,
-            } as FiatCurrency
-        }
-        const name = `${fiatCurrency.code} ${jar.title}`;
-        return new AssetDTO(
-            "monobank_jar_" + jar.id,
-            fiatCurrency.code,
-            String(jar.balance / 100),
-            name,
-            fiatCurrency.afterDecimalPoint,
-            fiat,
-            false,
-            true,
-        )
-    })
+function extractAssetsFromMonobankJars(jars: MonobankJarResponse[], unread: UnreadMonobankItem[]) {
+    // an empty jar isn't shown; a jar can't be in credit, so a balance below zero is no holding either
+    return eachOrUnread(jars.filter(jar => !(isAmount(jar.balance) && jar.balance <= 0)), 'jar',
+        jar => ({id: jarId(jar), name: `Jar ${jar.title || jar.id}`}),
+        jar => {
+            if (!isAmount(jar.balance)) throw new Error('balance is not a number');
+            const fiatCurrency = currencyOf(jar.currencyCode);
+            return new AssetDTO(
+                jarId(jar),
+                fiatCurrency.code,
+                String(jar.balance / 100),
+                `${fiatCurrency.code} ${jar.title}`,
+                scaleOf(fiatCurrency),
+                fiat,
+                false,
+                true,
+            )
+        }, unread)
 }
 
 const monobankApiClient = {
@@ -127,7 +150,7 @@ const monobankApiClient = {
             )
         }
     },
-    getUserInfo: async (token: string): Promise<ApiResponse<MonobankUserData | any>> => {
+    getUserInfo: async (token: string): Promise<ApiResponse<MonobankUserInfo>> => {
         try {
             const response: AxiosResponse<MonobankUserDataResponse> = await axios.get(urlMonobankClientInfo, {
                 headers: {
@@ -135,30 +158,24 @@ const monobankApiClient = {
                 }
             });
             const userInfo: MonobankUserDataResponse = response.data
-            if (userInfo && userInfo.name && userInfo.accounts) {
-                const accounts = extractAssetsFromMonobankAccounts(userInfo.accounts);
-                const jars = extractAssetsFromMonobankJars(userInfo.jars);
-                const accountInfo: MonobankUserData = {
-                    ...userInfo,
-                    accounts,
-                    jars,
-                }
-                return ApiResponse.success(
-                    response.status,
-                    accountInfo,
-                )
-            } else {
-                console.warn("Fetching monobank user data failed", response);
-                return ApiResponse.fail(
-                    0,
-                    "failed to load user data",
-                )
+            // a client without jars may get no `jars` at all
+            if (userInfo && userInfo.name && Array.isArray(userInfo.accounts)
+                && (userInfo.jars == null || Array.isArray(userInfo.jars))) {
+                const unread: UnreadMonobankItem[] = [];
+                const accounts = extractAssetsFromMonobankAccounts(userInfo.accounts, unread);
+                const jars = extractAssetsFromMonobankJars(userInfo.jars ?? [], unread);
+                return ApiResponse.success(response.status, {data: {...userInfo, accounts, jars}, unread})
             }
+            // not the answer itself: it holds the client's name, cards and IBANs
+            console.warn(MONOBANK_UNREADABLE);
+            return ApiResponse.fail(0, MONOBANK_UNREADABLE)
         } catch (error: any) {
-            // not the request but reading its answer: say so, it is no network trouble
-            if (!axios.isAxiosError(error)) console.error("Monobank's answer could not be read:", error);
+            if (!axios.isAxiosError(error)) {
+                console.error(MONOBANK_UNREADABLE, error instanceof Error ? error.message : '');
+                return ApiResponse.fail(0, MONOBANK_UNREADABLE)
+            }
             return ApiResponse.fail(
-                error.response?.status,
+                error.response?.status as number,
                 error.response?.data?.errorDescription,
             )
         }

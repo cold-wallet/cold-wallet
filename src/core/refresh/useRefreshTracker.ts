@@ -40,7 +40,7 @@ export interface RefreshTracker extends RefreshStore {
      *  earlier ticket are ignored, except for market data. */
     begin: (keys: string[], manual: boolean) => number;
     succeed: (ticket: number, key: string) => void;
-    fail: (ticket: number, key: string, message: string, kind: FailKind) => void;
+    fail: (ticket: number, key: string, message: string, kind: FailKind, quiet?: boolean) => void;
     settle: (ticket: number, key: string) => void;
     /** answer a click from fresh data: the buttons spin briefly, nothing is requested */
     pulse: (keys: string[]) => void;
@@ -81,8 +81,8 @@ export default function useRefreshTracker(): RefreshTracker {
     const succeed = useCallback((t: number, key: string) => {
         if (counts(t, key)) apply(succeedRun(ref.current, key, Date.now()));
     }, [apply]);
-    const fail = useCallback((t: number, key: string, message: string, kind: FailKind) => {
-        if (counts(t, key)) apply(failRun(ref.current, key, Date.now(), message, kind));
+    const fail = useCallback((t: number, key: string, message: string, kind: FailKind, quiet = false) => {
+        if (counts(t, key)) apply(failRun(ref.current, key, Date.now(), message, kind, quiet));
     }, [apply]);
     const settle = useCallback((t: number, key: string) => {
         if (counts(t, key)) apply(settleRun(ref.current, key));
@@ -105,7 +105,8 @@ export default function useRefreshTracker(): RefreshTracker {
 
 export type Settle = {
     ok: (key: string) => void;
-    fail: (key: string, message: string, kind: FailKind) => void;
+    /** quiet: a retry that looks like loading (see ScopeError) */
+    fail: (key: string, message: string, kind: FailKind, quiet?: boolean) => void;
     /** no news for this key (dropped, or answered for a wallet no longer open) */
     skip: (key: string) => void;
     /** The wallet this work was started for is still the open one. Check it before storing a
@@ -158,7 +159,7 @@ export function useScopedRunner(tracker: RefreshTracker, serial: boolean) {
         };
         const settle: Settle = {
             ok: (key) => report(key, () => t.succeed(ticket, key)),
-            fail: (key, message, kind) => report(key, () => t.fail(ticket, key, message, kind)),
+            fail: (key, message, kind, quiet) => report(key, () => t.fail(ticket, key, message, kind, quiet)),
             skip: (key) => report(key, () => t.settle(ticket, key)),
             live: () => t.ticket() === ticket,
         };

@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import useInterval from "../../../core/utils/useInterval";
-import monobankApiClient from "../../../core/integrations/monobank/monobankApiClient";
+import monobankApiClient, {MONOBANK_UNREADABLE, MonobankUserInfo, UnreadMonobankItem} from "../../../core/integrations/monobank/monobankApiClient";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import MonobankPublicDataResponse from "../../../core/integrations/monobank/MonobankPublicDataResponse";
 import FiatCurrency from "../../../core/fiatCurrencies/FiatCurrency";
@@ -8,13 +8,14 @@ import MonobankCurrencyResponse from "../../../core/integrations/monobank/Monoba
 import StorageFactory from "../../domain/StorageFactory";
 import MonobankUserDataStorage from "./MonobankUserDataStorage";
 import MonobankUserData from "./MonobankUserData";
+import AssetDTO from "../../domain/AssetDTO";
 import {createDemoMonobankAssets} from "../../utils/DemoAssetsGenerator";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, errorsUnder, FailKind, isUnder, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {
     MONOBANK, MONOBANK_MIN_GAP_MS, MONOBANK_RATES, MONOBANK_RATES_INTERVAL_MS, MONOBANK_RETRY_DELAYS_MS,
-    monobankLimits, monobankRatesLimits,
+    monobankItemScope, monobankLimits, monobankRatesLimits,
 } from "../../refresh/scopeKeys";
 
 const RATES_SCOPE = MONOBANK_RATES;
@@ -23,6 +24,16 @@ const USER_DATA_INTERVAL_MS = 5 * 60_000;
 /** A rejected token won't pass by itself; anything else (network, rate limit) is retried. */
 export function monobankFailKind(code: number | undefined): FailKind {
     return code === 401 || code === 403 ? 'fatal' : 'retry';
+}
+
+/** An account or jar that came but couldn't be read keeps the holding it had before, if it had one:
+ *  its last known amount stays on the dashboard while it is retried. */
+export function keepLastKnown(data: MonobankUserData, unread: UnreadMonobankItem[],
+                              previous: MonobankUserData | null): MonobankUserData {
+    if (!unread.length || !previous) return data;
+    const ids = new Set(unread.map(u => u.id));
+    const kept = (list: AssetDTO[] | undefined) => (list ?? []).filter(a => ids.has(a.id));
+    return {...data, accounts: [...data.accounts, ...kept(previous.accounts)], jars: [...data.jars, ...kept(previous.jars)]};
 }
 
 const MonobankLoader = (
@@ -97,6 +108,18 @@ const MonobankLoader = (
         setMonobankUserData
     ] = MonobankUserDataStorage(userDataStorageFactory)
 
+    const userDataNow = useRef(monobankUserData);
+    userDataNow.current = monobankUserData;
+
+    /** What couldn't be read is retried quietly: the button spins as while loading, the tooltip
+     *  names it. What reads again (or is gone) stops. */
+    const noteUnread = (unread: UnreadMonobankItem[]) => {
+        const keys = new Set(unread.map(u => monobankItemScope(u.id)));
+        tracker.forget(k => k !== MONOBANK && isUnder(k, MONOBANK) && !keys.has(k));
+        const ticket = tracker.ticket();
+        unread.forEach(u => tracker.fail(ticket, monobankItemScope(u.id), `${u.name} is being updated`, 'retry', true));
+    };
+
     const configured = monobankIntegrationEnabled && !!monobankIntegrationToken;
     const runner = useScopedRunner(tracker, true);
     const live = useRef({configured, allowed: loadingUserDataAllowed, token: monobankIntegrationToken});
@@ -128,16 +151,22 @@ const MonobankLoader = (
                 settle.skip(MONOBANK);
                 return;
             }
-            const response: ApiResponse<MonobankUserData | any> = await monobankApiClient.getUserInfo(now.token as string);
+            const response: ApiResponse<MonobankUserInfo> = await monobankApiClient.getUserInfo(now.token as string);
             if (!settle.live()) {
                 // the wallet was locked or replaced meanwhile: its accounts must not land
                 settle.skip(MONOBANK);
             } else if (response.success && response.result) {
-                setMonobankUserData(response.result);
+                const {data, unread} = response.result;
+                setMonobankUserData(keepLastKnown(data, unread, userDataNow.current));
                 settle.ok(MONOBANK);
+                noteUnread(unread);
             } else {
                 console.warn('Error fetching user data from monobank:', response.error);
-                settle.fail(MONOBANK, response.error || 'Accounts did not load', monobankFailKind(response.code));
+                const kind = monobankFailKind(response.code);
+                // an answer that came but couldn't be read may read next time: retried as while loading
+                settle.fail(MONOBANK, response.error || 'Accounts did not load', kind, response.error === MONOBANK_UNREADABLE);
+                // a rejected token: nothing under it is retried either
+                if (kind !== 'retry') noteUnread([]);
             }
         });
     };
@@ -159,15 +188,16 @@ const MonobankLoader = (
         void loadUserData(false);
     };
     useEffect(loadMonobankUserData, []);
-    // a failed request is left to its retry, which backs off: the timed poll would ask on top of it
+    // a failed request (or an account that couldn't be read) is left to its retry, which backs off:
+    // the timed poll would ask on top of it
     useInterval(() => {
-        if (stateOf(tracker.current(), MONOBANK).error?.kind !== 'retry') loadMonobankUserData();
+        if (!errorsUnder(tracker.current(), MONOBANK).some(e => e.kind === 'retry')) loadMonobankUserData();
     }, USER_DATA_INTERVAL_MS);
     useRetry(tracker, MONOBANK, () => void loadUserData(false), () => MONOBANK_MIN_GAP_MS, true,
         () => MONOBANK_RETRY_DELAYS_MS);
 
     useEffect(() => {
-        if (!configured && !isDemoMode) tracker.forget(k => k === MONOBANK);
+        if (!configured && !isDemoMode) tracker.forget(k => isUnder(k, MONOBANK));
     }, [configured, isDemoMode]);
 
     /** Manual refresh: answered from data under a minute old, otherwise loaded once the minute since

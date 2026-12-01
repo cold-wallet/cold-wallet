@@ -38,12 +38,24 @@ const seconds = (ms: number) => `${Math.max(1, Math.ceil(ms / 1000))} s`;
 
 type KeyedError = ScopeError & { key: string };
 
-function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, label: (key: string) => string): string[] {
+/** A retry the button doesn't colour (see ScopeError.quiet): it reads as loading. */
+const loudRetry = (e: ScopeError) => e.kind === 'retry' && !e.quiet;
+
+/** `source`: the prefix a quiet retry's own words get where several sources share a tooltip */
+function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, label: (key: string) => string,
+                    source: (key: string) => string = () => ''): string[] {
     const lines: string[] = [];
-    errors.filter(e => e.kind === 'retry').slice(0, 3).forEach(e => {
+    const when = (e: KeyedError) => {
         const at = retryAt(stateOf(status, e.key), refreshMinGap(e.key), refreshRetryDelays(e.key));
-        const when = stateOf(status, e.key).running > 0 ? 'retrying now' : `retrying in ${seconds(at - now)}`;
-        lines.push(`${label(e.key)} failed: ${e.message} · ${when}`);
+        // (a part retried with the whole, such as one Monobank account, is on its way with it)
+        const running = Object.entries(status).some(([k, s]) => isUnder(e.key, k) && s.running > 0);
+        return running ? 'retrying now' : `retrying in ${seconds(at - now)}`;
+    };
+    errors.filter(loudRetry).slice(0, 3).forEach(e => {
+        lines.push(`${label(e.key)} failed: ${e.message} · ${when(e)}`);
+    });
+    errors.filter(e => e.kind === 'retry' && e.quiet).slice(0, 3).forEach(e => {
+        lines.push(`${source(e.key)}${e.message} · ${when(e)}`);
     });
     errors.filter(e => e.kind === 'fatal').slice(0, 3).forEach(e => {
         lines.push(`${label(e.key)}: ${e.message} · check this connection in Settings`);
@@ -54,7 +66,7 @@ function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, la
 }
 
 const toneOf = (errors: KeyedError[]): ButtonView['tone'] =>
-    errors.some(e => e.kind === 'fatal') ? 'error' : errors.some(e => e.kind === 'retry') ? 'warn' : 'idle';
+    errors.some(e => e.kind === 'fatal') ? 'error' : errors.some(loudRetry) ? 'warn' : 'idle';
 
 /** Market data (prices, rates): shared by everyone, nothing the user can act on. */
 const isMarket = (key: string) => key.startsWith('prices/');
@@ -80,8 +92,9 @@ export function headerView(status: RefreshStatus, now: number): ButtonView {
         ? s.running > 0 && (s.loud || s.lastSuccessAt === 0)
         : isActive(s));
     const errors = errorsUnder(status, '').filter(e => !isMarket(e.key) && e.kind !== 'unavailable');
-    const lines: string[] = [spinning && !errors.some(e => e.kind === 'retry') ? 'Updating…' : 'Refresh all'];
-    lines.push(...errorLines(status, errors, now, (k) => `${sourceLabelOf(k)} · ${scopeLabel(k)}`));
+    const lines: string[] = [spinning && !errors.some(loudRetry) ? 'Updating…' : 'Refresh all'];
+    lines.push(...errorLines(status, errors, now, (k) => `${sourceLabelOf(k)} · ${scopeLabel(k)}`,
+        (k) => `${sourceLabelOf(k)}: `));
     const newest = Math.max(0, ...entries.map(([, s]) => s.lastSuccessAt));
     if (newest) lines.push(`Updated ${ago(newest, now)}`);
     return {spinning, tone: toneOf(errors), blockedUntil: 0, title: lines.join('\n')};
@@ -100,7 +113,7 @@ export function sourceView(status: RefreshStatus, prefix: string, now: number): 
 
     const lines: string[] = [];
     if (blocked) lines.push(`${name} allows one update per minute · available in ${seconds(blocked - now)}`);
-    else if (spinning && !errors.some(e => e.kind === 'retry')) lines.push(`Updating ${name}…`);
+    else if (spinning && !errors.some(loudRetry)) lines.push(`Updating ${name}…`);
     else lines.push(`Refresh ${name}`);
     lines.push(...errorLines(status, errors, now, scopeLabel));
     const updated = updatedLine(status, keys, now);
@@ -117,7 +130,7 @@ export function assetView(status: RefreshStatus, scope: string, now: number): Bu
     const last = Math.max(0, ...Object.entries(status).filter(([k]) => isUnder(scope, k)).map(([, s]) => s.lastSuccessAt));
     const lines: string[] = [];
     if (blocked) lines.push(`${scopeLabel(scope)} can be updated once a minute · available in ${seconds(blocked - now)}`);
-    else if (spinning && !errors.some(e => e.kind === 'retry')) lines.push('Updating…');
+    else if (spinning && !errors.some(loudRetry)) lines.push('Updating…');
     else lines.push(scope.split('/').length > 2 || scope.startsWith('metamask/') ? 'Refresh balance' : `Refresh ${scopeLabel(scope)}`);
     lines.push(...errorLines(status, errors, now, scopeLabel));
     if (last) lines.push(`Updated ${ago(last, now)}`);

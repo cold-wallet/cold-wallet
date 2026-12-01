@@ -19,6 +19,9 @@ export interface ScopeError {
     message: string;
     at: number;
     kind: FailKind;
+    /** a retry that looks like loading: the button spins but isn't coloured, the tooltip says why
+     *  (data that came but couldn't be read: the bank may send it right next time) */
+    quiet?: boolean;
 }
 
 export interface ScopeState {
@@ -80,12 +83,13 @@ export function succeed(status: RefreshStatus, key: string, now: number): Refres
     }));
 }
 
-export function fail(status: RefreshStatus, key: string, now: number, message: string, kind: FailKind): RefreshStatus {
+export function fail(status: RefreshStatus, key: string, now: number, message: string, kind: FailKind,
+                     quiet = false): RefreshStatus {
     return update(status, key, (s) => ({
         ...s,
         ...done(s),
         failures: s.failures + 1,
-        error: { message, at: now, kind },
+        error: { message, at: now, kind, ...(quiet ? { quiet: true } : {}) },
     }));
 }
 

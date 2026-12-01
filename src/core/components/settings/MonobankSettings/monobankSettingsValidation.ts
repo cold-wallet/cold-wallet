@@ -16,8 +16,8 @@ async function validateMonobankSettings(
             isValidSettings = false;
         } else {
             let response = await monobankApiClient.getUserInfo(monobankApiTokenInput);
-            if (response.success) {
-                setMonobankUserData(response.result)
+            if (response.success && response.result) {
+                setMonobankUserData(response.result.data)
             } else {
                 isValidSettings = false;
             }
