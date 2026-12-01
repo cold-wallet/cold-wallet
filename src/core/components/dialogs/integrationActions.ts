@@ -7,7 +7,6 @@
 // Props, so it doesn't belong in the React-free, components-independent src/core/ui/.
 import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
-import monobankApiClient from '../../integrations/monobank/monobankApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
 
@@ -68,9 +67,8 @@ export async function validateSavedCredentials(props: Props, key: string): Promi
       return false;
     }
     if (key === 'monobank') {
-      const resp = await monobankApiClient.getUserInfo(s.monobankIntegrationToken || '');
-      if (resp && resp.success) { props.setMonobankUserData(resp.result); return true; }
-      return false;
+      const resp = await props.checkMonobankToken(s.monobankIntegrationToken || '');
+      return !!(resp && resp.success && resp.result);
     }
     const cfg = s.integrations && s.integrations[key];
     if (!cfg) return false;

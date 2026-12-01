@@ -24,6 +24,8 @@ export const MONOBANK = 'monobank';
 // minute, a manual refresh included, and so are its public rates (below).
 export const MONOBANK_MIN_GAP_MS = 60_000;
 export const monobankLimits = {freshMs: () => MONOBANK_MIN_GAP_MS, minGapMs: () => MONOBANK_MIN_GAP_MS};
+/** A Monobank account or jar that came but couldn't be read: retried with the rest (one request). */
+export const monobankItemScope = (assetId: string) => `${MONOBANK}/${assetId}`;
 // Monobank updates its public exchange rates once in 5 minutes, and blocks an address that asks too
 // often: they are polled that often, and a click within that time is answered from them.
 export const MONOBANK_RATES = 'prices/monobank';

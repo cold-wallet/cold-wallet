@@ -1,13 +1,10 @@
-import monobankApiClient from "../../../integrations/monobank/monobankApiClient";
 import {UserSettings} from "../../../domain/UserData";
-import {Dispatch, SetStateAction} from "react";
-import MonobankUserData from "../../../integrations/monobank/MonobankUserData";
 import Props from "../../Props";
 
 async function validateMonobankSettings(
     preValid: boolean,
     monobankApiTokenInput: string | null,
-    setMonobankUserData: Dispatch<SetStateAction<MonobankUserData | null>>,
+    checkMonobankToken: Props['checkMonobankToken'],
 ) {
     let isValidSettings = true;
 
@@ -15,12 +12,8 @@ async function validateMonobankSettings(
         if (!monobankApiTokenInput) {
             isValidSettings = false;
         } else {
-            let response = await monobankApiClient.getUserInfo(monobankApiTokenInput);
-            if (response.success) {
-                setMonobankUserData(response.result)
-            } else {
-                isValidSettings = false;
-            }
+            const response = await checkMonobankToken(monobankApiTokenInput);
+            if (!response.success || !response.result) isValidSettings = false;
         }
     }
     return isValidSettings;
@@ -38,7 +31,7 @@ export default function monobankSettingsValidation(props: Props) {
         }
     }
 
-    validateMonobankSettings(preValid, props.monobankApiTokenInput, props.setMonobankUserData,)
+    validateMonobankSettings(preValid, props.monobankApiTokenInput, props.checkMonobankToken)
         .then(isValid => {
             if (isValid) {
                 const userDataNew = {...props.userData};
