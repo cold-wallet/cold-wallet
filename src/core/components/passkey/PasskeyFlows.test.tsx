@@ -768,6 +768,13 @@ describe('Settings: the passkey entry', () => {
     security({ pinChanged: 'changed', vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
     const note = screen.getByRole('status').textContent ?? '';
     expect(note).toMatch(/PIN changed\. Backups exported before the pass-phrase was set \(12 Nov 2026\), if you have any, still open only with the PIN the wallet had then\. Newer ones open with the pass-phrase\./);
+    expect(screen.queryByRole('button', { name: 'Export a new backup' })).toBeNull(); // new ones open with the pass-phrase as before
+  });
+
+  it('after a first PIN in a wallet with no passkey (an old one, the demo): it locks with it now', () => {
+    security({ pinChanged: 'set', vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin', passkeys: [] } });
+    expect(screen.getByRole('status').textContent).toBe('PIN set. The wallet now locks with it.');
+    expect(screen.queryByRole('button', { name: 'Export a backup' })).toBeNull();
   });
 
   it('after a first PIN, with a passkey and no pass-phrase: says what it adds, and offers a backup', () => {
@@ -785,6 +792,7 @@ describe('Settings: the passkey entry', () => {
   it('after a PIN change, without a pass-phrase: backups made earlier, if any, ask for the old PIN', () => {
     security({ pinChanged: 'changed', vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
     expect(screen.getByRole('status').textContent).toMatch(/PIN changed\. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made\./);
+    expect(screen.getByRole('button', { name: 'Export a new backup' })).toBeTruthy();
   });
 
   it('opens the passkeys and counts them', () => {

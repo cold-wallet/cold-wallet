@@ -992,14 +992,15 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         if (epoch.current === since) openSession(pinKey ? {pinKey, data} : {pinKey: null, legacyPin: pin, data});
     };
 
-    /** Replace whatever is stored with a backup opened with its pass-phrase (a new passkey opens it on
-     *  this device, in place of a PIN) or with its PIN (the PIN keeps opening it, the passkey too).
-     *  Call it right from a click. Rejects with the passkey errors (nothing is replaced); after
-     *  PasskeyNeedsUseError, called again with its `pending` passkey. */
+    /** Replace whatever is stored with a backup opened with its pass-phrase: a new passkey opens it on
+     *  this device, in place of a PIN. (A backup opened with its PIN is restored as it is, see
+     *  importWallet: that PIN opens it here, and a passkey can be added later.) Call it right from a
+     *  click. Rejects with the passkey errors (nothing is replaced); after PasskeyNeedsUseError, called
+     *  again with its `pending` passkey. */
     const importWalletWithPasskey = async (imported: ImportedWallet, pending?: PasskeyCandidate): Promise<void> => {
         if (demo) throw new Error('no passkeys in the demo');
-        const proof = imported.phraseProof ?? imported.pinProof;
-        if (!proof) throw new Error('a backup opened with its pass-phrase or PIN is needed');
+        const proof = imported.phraseProof;
+        if (!proof) throw new Error('a backup opened with its pass-phrase is needed');
         const since = epoch.current;
         const made = await makePasskey(null, pending);
         let done = false;

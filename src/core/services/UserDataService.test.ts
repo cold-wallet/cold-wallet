@@ -1017,7 +1017,7 @@ describe('UserDataService with a passkey', () => {
     expect(ok).toBe(true);
   });
 
-  it('a PIN backup restored with a passkey too: both open it', async () => {
+  it('a PIN backup is restored as it is, never with a passkey: nothing asked, nothing replaced', async () => {
     const source = run(await sealed('2580'));
     await act(async () => { await source.svc().unlock('2580'); });
     let check: PinCheck | null = null;
@@ -1026,10 +1026,33 @@ describe('UserDataService with a passkey', () => {
     const parsed = await parseBackupToken(dataImporter.generateExportData(source.stored()), '2580');
     if (!parsed.ok) throw new Error('not opened');
     const { svc, stored } = run(await sealed('9999', wallet('old')));
-    await act(async () => { await svc().importWalletWithPasskey(parsed.wallet); });
-    expect(v3Wraps(stored())).toEqual(['pin', 'passkey']);
-    act(() => svc().lock());
-    await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['passkey', 'pin']));
+    const before = stored().encryptedData;
+    const made = fake.passkeys.size;
+    await act(async () => { await expect(svc().importWalletWithPasskey(parsed.wallet)).rejects.toThrow(); });
+    expect(stored().encryptedData).toBe(before);
+    expect(fake.passkeys.size).toBe(made); // no prompt
+  });
+
+  it('passkeys alone: one that stays is asked for (only those), then another can be removed', async () => {
+    const { svc } = run(await sealed('1111', wallet('old')));
+    await act(async () => { await svc().createWalletWithPasskey(wallet('fresh')); });
+    const first = svc().vaultInfo!.passkeys[0].cred;
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPasskey(); });
+    // the second in another place (a security key): this fake keeps one list, so the first is out of
+    // sight while it is made (the browser would refuse a second in the same password manager)
+    const firstSecret = fake.passkeys.get(first)!;
+    fake.passkeys.delete(first);
+    await act(async () => { await svc().addPasskey(check as unknown as PinCheck); });
+    fake.passkeys.set(first, firstSecret);
+    const second = svc().vaultInfo!.passkeys[1].cred;
+    let proof: PinCheck | null = null;
+    await act(async () => { proof = await svc().verifyPasskey([first]); });
+    expect(proof).not.toBeNull();
+    const asked = fake.lastGet!.publicKey!.allowCredentials!.map((c) => btoa(String.fromCharCode(...new Uint8Array(c.id as ArrayBuffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+    expect(asked).toEqual([second]); // the one going isn't offered
+    await act(async () => { await svc().removePasskey(first); });
+    expect(svc().vaultInfo?.passkeys.map((p) => p.cred)).toEqual([second]);
   });
 
   it('creates a wallet that opens with a passkey alone; a PIN and a pass-phrase can be added later', async () => {

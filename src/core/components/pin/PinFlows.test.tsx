@@ -269,6 +269,9 @@ describe('creating a wallet', () => {
     fireEvent.click(screen.getByText('Create new wallet'));
     expect(screen.getByRole('dialog', { name: 'Create new wallet' })).toBeTruthy();
     expect(screen.getByText(/with no PIN to remember/)).toBeTruthy();
+    // what else there is, in one line: the first screens stay short (Settings says more later)
+    expect(screen.getByText('A PIN and a pass-phrase can be added later in Settings.')).toBeTruthy();
+    expect(screen.queryByText(/makes backups possible/)).toBeNull();
     expect(props.createWalletWithPasskey).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
     await waitFor(() => expect(props.createWalletWithPasskey).toHaveBeenCalledWith());

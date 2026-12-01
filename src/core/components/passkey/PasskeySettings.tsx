@@ -43,7 +43,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
   const check = useRef<PinCheck | null>(null);
   const passkey = useNewPasskey(
     (pending) => (!check.current ? Promise.resolve(false) : pending ? props.addPasskey(check.current, pending) : props.addPasskey(check.current)),
-    { fallback, changed: 'The wallet changed meanwhile. Nothing was added. Go back and try again.', onDone: () => { setJustAdded(true); setStep('about'); } },
+    { fallback, changed: 'The wallet changed meanwhile. Nothing was added. Go back and try again.', onDone: () => { check.current = null; setJustAdded(true); setStep('about'); } },
   );
   /** Leave adding: a passkey made but not used is let go. */
   function leaveCreate() {

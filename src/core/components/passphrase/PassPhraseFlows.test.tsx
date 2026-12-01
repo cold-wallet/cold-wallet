@@ -55,6 +55,13 @@ describe('Settings: pass-phrase', () => {
     expect(screen.queryByText(/Remove/)).toBeNull();
   });
 
+  it('closes with Close, as the PIN and passkey screens do (nothing to cancel before one is set)', () => {
+    const props = settings();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(false);
+  });
+
   it('keeps the words hidden until tapped, and asks to check that no one is watching', async () => {
     settings();
     fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
