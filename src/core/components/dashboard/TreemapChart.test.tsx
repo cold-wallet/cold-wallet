@@ -1,0 +1,104 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import TreemapChart from './TreemapChart';
+import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
+
+const classes: ClassSlice[] = [{ key: 'fiat', label: 'Fiat', usd: 10_000, pct: 100, color: '#2a5' }];
+const seg = (id: string, label: string, usd: number, amount: string, fullName: string): ArcSeg => ({
+  a0: 0, a1: 0, usd, pct: usd / 100, color: '#2a5', label, key: 'hold:' + id, id, kind: 'fiat',
+  srcLabel: 'Manual', amount, scale: 2, unitUsd: usd / Number(amount), fullName,
+});
+// one big tile and one too narrow for its amount
+const leafSegs = [seg('a', 'USD', 9_700, '9700', 'USD cash'), seg('b', 'UAH', 300, '12500.55', 'UAH deposit')];
+
+const draw = (hidden = false) =>
+  render(<TreemapChart classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden={hidden} />);
+
+describe('TreemapChart', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  describe('before its box is measured', () => {
+    it('labels big tiles without amounts', () => {
+      draw();
+      expect(screen.getByText('USD')).toBeTruthy();
+      expect(screen.queryByText('9,700')).toBeNull();
+    });
+    it('names the amount in the tooltip, unless amounts are hidden', () => {
+      const { container, unmount } = draw();
+      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+      unmount();
+      const hidden = draw(true);
+      expect(hidden.container.querySelector('[title^="UAH deposit · Manual"]')).toBeTruthy();
+      expect(hidden.container.textContent).not.toContain('12,500');
+    });
+  });
+
+  it('names neither fiat nor crypto: their shares are on the cards', () => {
+    const { container } = draw();
+    expect(container.querySelector('.tm-group')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Fiat|Crypto/i);
+  });
+
+  describe('measured', () => {
+    let lineHeight: number;
+    let measureText: ReturnType<typeof vi.fn<[string], { width: number }>>;
+    beforeEach(() => {
+      // a 600×300 treemap; every line 15px tall; 7px a character
+      lineHeight = 15;
+      measureText = vi.fn((t: string) => ({ width: t.length * 7 }));
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ height: lineHeight, width: 0 } as DOMRect));
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+        { font: '', measureText } as unknown as CanvasRenderingContext2D);
+    });
+
+    it('measures its texts again once a font has loaded', () => {
+      const fonts = new EventTarget();
+      Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+      try {
+        // at first nothing on the page has a size to read
+        lineHeight = 0;
+        draw();
+        expect(screen.queryByText('9,700')).toBeNull();
+        lineHeight = 15;
+        act(() => { fonts.dispatchEvent(new Event('loadingdone')); });
+        expect(screen.getByText('9,700')).toBeTruthy();
+      } finally {
+        delete (document as { fonts?: unknown }).fonts;
+      }
+    });
+
+    it('measures nothing again on hover', () => {
+      // the hovered tile is the parent's state, as on the dashboard
+      function Hover() {
+        const [hot, setHot] = React.useState<string | null>(null);
+        return <TreemapChart classes={classes} leafSegs={leafSegs} hot={hot} setHot={setHot} hidden={false} />;
+      }
+      const { container } = render(<Hover />);
+      const before = measureText.mock.calls.length;
+      expect(before).toBeGreaterThan(0);
+      fireEvent.mouseEnter(container.querySelector('.tm-cell:not(.tm-probe)') as HTMLElement);
+      expect(container.querySelector('.treemap.has-hover')).toBeTruthy();
+      expect(measureText.mock.calls.length).toBe(before);
+    });
+
+    it('shows the name and the amount where they fit whole, and nothing where even the ticker does not', () => {
+      draw();
+      expect(screen.getByText('USD cash')).toBeTruthy();
+      // USD fills 97% of 600 px; UAH is 18 px wide: no room even for its ticker
+      expect(screen.getByText('9,700')).toBeTruthy();
+      expect(screen.queryByText('12,500.55')).toBeNull();
+    });
+    it('gives no tooltip to a tile that shows its amount, and keeps it on the others', () => {
+      const { container } = draw();
+      expect(screen.getByText('9,700').closest('.tm-cell')?.getAttribute('title')).toBeNull();
+      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+    });
+    it('shows no amount while amounts are hidden', () => {
+      draw(true);
+      expect(screen.getByText('USD cash')).toBeTruthy();
+      expect(screen.queryByText('9,700')).toBeNull();
+    });
+  });
+});

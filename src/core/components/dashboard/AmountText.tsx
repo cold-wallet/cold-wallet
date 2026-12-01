@@ -3,12 +3,10 @@
 // chart-expand list and the delete dialog so all three stay consistent.
 import React from 'react';
 import { NumericFormat } from 'react-number-format';
-import { AMOUNT_MASK, type AmountParts } from '../../ui/format';
+import { AMOUNT_MASK, MAX_PLAIN_INTEGER_DIGITS, type AmountParts } from '../../ui/format';
 import RollingNumber from './RollingNumber';
 
 const NBSP = ' ';
-/** Integer parts longer than this (meme / spam tokens) are shown in scientific notation. */
-const MAX_PLAIN_INTEGER_DIGITS = 15;
 
 // The ticker gets its own span so long tickers (CoinGecko has 38-char ones) can end in "…"
 // without eating the amount itself; the full ticker is in its tooltip.

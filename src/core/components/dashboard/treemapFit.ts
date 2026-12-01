@@ -1,0 +1,71 @@
+// dashboard/treemapFit.ts — what a treemap tile has room to say.
+import { wordIndexOf } from '../../ui/visual';
+
+/** Sizes read from the page (a hidden tile), so the fit follows the CSS. */
+export interface TileMetrics {
+  /** the tile's border, and the padding of the text inside it, on each side */
+  border: number;
+  pad: number;
+  /** the space between two lines */
+  gap: number;
+  /** the height of the name's line and of a number's line (share, amount) */
+  labelH: number;
+  numH: number;
+}
+
+export interface TileTexts {
+  /** the holding's name, its currency in it (holdingName) */
+  name: string;
+  code: string;
+  share: string;
+  amount?: string;
+}
+
+/** What a tile says: its first line (the name, maybe cut short, or else the ticker) and whether the
+ *  amount fits under it. */
+export interface TileFit { label: string; amount: boolean }
+
+/** A name cut short keeps at least this many characters, and always its whole currency. */
+export const MIN_NAME_CHARS = 8;
+
+const ELLIPSIS = '…';
+
+/** `text` whole when it fits `room`, otherwise its longest start that fits with "…" after it, if that
+ *  keeps at least `min` characters; null when even that doesn't fit. */
+export function clip(text: string, min: number, room: number, width: (text: string) => number): string | null {
+  if (width(text) <= room) return text;
+  const chars = Array.from(text);
+  const cut = (n: number) => chars.slice(0, n).join('').trimEnd() + ELLIPSIS;
+  if (min >= chars.length || width(cut(min)) > room) return null;
+  // the widths grow with the length: the longest start that fits
+  let lo = min, hi = chars.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (width(cut(mid)) <= room) lo = mid; else hi = mid - 1;
+  }
+  return cut(lo);
+}
+
+/** A tile `w`×`h` px says its name and share when they fit inside it, and its amount as well when
+ *  that fits too, whole: an amount is never cut short. The name may be cut short, to no fewer than
+ *  MIN_NAME_CHARS characters and never before the end of its currency; failing that the tile says its
+ *  ticker (a long one cut the same way). Null: too small to say anything. `width` measures a text in
+ *  the name's font ('label') or the numbers' font ('num'). */
+export function tileText(w: number, h: number, texts: TileTexts, m: TileMetrics,
+                         width: (text: string, font: 'label' | 'num') => number): TileFit | null {
+  const inset = 2 * (m.border + m.pad);
+  // half a pixel for rounding: a text measured as wide as the room fits
+  const roomW = w - inset + 0.5;
+  const roomH = h - inset + 0.5;
+  const two = m.labelH + m.gap + m.numH;
+  if (two > roomH || width(texts.share, 'num') > roomW) return null;
+  const labelWidth = (t: string) => width(t, 'label');
+  const at = wordIndexOf(texts.name, texts.code);
+  // characters up to the end of the currency, counted as clip counts them
+  const codeEnd = at >= 0 ? Array.from(texts.name.slice(0, at + texts.code.length)).length : -1;
+  const label = (codeEnd >= 0 ? clip(texts.name, Math.max(MIN_NAME_CHARS, codeEnd), roomW, labelWidth) : null)
+    ?? clip(texts.code, Math.min(MIN_NAME_CHARS, Array.from(texts.code).length), roomW, labelWidth);
+  if (!label) return null;
+  const amount = !!texts.amount && two + m.gap + m.numH <= roomH && width(texts.amount, 'num') <= roomW;
+  return { label, amount };
+}
