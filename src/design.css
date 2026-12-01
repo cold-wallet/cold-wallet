@@ -1494,7 +1494,7 @@ body:has(.scrim) { overflow: hidden; }
 .passkey-list__name small { font-size: 12px; color: var(--ink-3); }
 /* which passkey this device keeps: said quietly, in the line under its name */
 .passkey-list__here { color: var(--ink-2); white-space: nowrap; }
-.passkey-elsewhere { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; text-align: left; }
+.passkey-elsewhere { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; text-align: center; }
 .passkey-go { justify-content: center; }
 .passkey-go .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .passkey-go .btn svg { width: 18px; height: 18px; flex: none; }

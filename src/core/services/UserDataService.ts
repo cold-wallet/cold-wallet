@@ -620,11 +620,12 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     /** Ask for one of the wallet's passkeys and check it against the stored wallet, changing nothing:
      *  null when that passkey doesn't open it. Call it right from a click or tap (the browser asks for a
      *  passkey only then). Throws the passkey errors (see passkey.ts) and when this browser couldn't
-     *  check it. On the lock screen, see unlockWithPasskey; while open, it stands in for the PIN. */
-    const checkPasskey = async (): Promise<PasskeyCheck | null> => {
+     *  check it. On the lock screen, see unlockWithPasskey; while open, it stands in for the PIN.
+     *  `except`: passkeys not to ask for (e.g. one about to be removed). */
+    const checkPasskey = async (except: string[] = []): Promise<PasskeyCheck | null> => {
         const asked = ownHolder.current;
         if (demo || asked.demo || !isV3(asked.encryptedData)) return null;
-        const secret = await passkeySecret(passkeyCandidates(asked.encryptedData));
+        const secret = await passkeySecret(passkeyCandidates(asked.encryptedData).filter((c) => !except.includes(c.cred)));
         const stored = ownHolder.current.encryptedData; // it may have been saved in another tab meanwhile
         if (!isV3(stored)) return null;
         let proof: UnlockProof;
@@ -696,9 +697,10 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     };
 
     /** While open: a passkey in place of the PIN (see verifyPin). Null when it doesn't open the wallet.
-     *  Call it right from a click. Throws like checkPasskey. */
-    const verifyPasskey = async (): Promise<PinCheck | null> => {
-        const check = await checkPasskey();
+     *  Call it right from a click. Throws like checkPasskey. `except`: passkeys not to ask for (one
+     *  about to be removed: whichever answers is one that stays). */
+    const verifyPasskey = async (except?: string[]): Promise<PinCheck | null> => {
+        const check = await checkPasskey(except);
         return check ? {pinKey: null, proof: check.proof} : null;
     };
 

@@ -215,8 +215,9 @@ export default interface Props {
     setPassPhraseJustSet: Dispatch<SetStateAction<boolean>>,
     /** this browser can use passkeys */
     passkeysHere: boolean,
-    /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet */
-    verifyPasskey: () => Promise<PinCheck | null>,
+    /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet;
+     *  `except`: passkeys not to ask for */
+    verifyPasskey: (except?: string[]) => Promise<PinCheck | null>,
     /** make a passkey and add it to the wallet (call it right from a click), after its PIN was checked */
     addPasskey: (check: PinCheck, pending?: PasskeyCandidate) => Promise<void>,
     /** remove a passkey from the wallet */

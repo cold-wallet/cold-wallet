@@ -592,7 +592,7 @@ describe('Settings: passkeys', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
       fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
       await screen.findByRole('button', { name: /Create passkey/ });
-      expect(screen.getByText(/This device already has a passkey for this wallet\. In your browser’s prompt, choose a security key or another password manager\./)).toBeTruthy();
+      expect(screen.getByText(/This device already has a passkey for this wallet\. In your browser’s prompt, choose a security key or another password manager, if it offers one\./)).toBeTruthy();
     });
 
     it('nothing of it for a passkey kept elsewhere, or where this browser can\'t use passkeys', () => {
@@ -648,7 +648,7 @@ describe('Settings: passkeys', () => {
     const props = settings({ vaultInfo: { ...INFO, passkeys: [...INFO.passkeys, { cred: 'c2', label: 'YubiKey', at: 1 }] } } as Partial<Props>);
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(status()).toMatch(/“YubiKey” removed\. You can also delete it from your password manager\./));
+    await waitFor(() => expect(status()).toMatch(/“YubiKey” removed\. If your password manager still lists it, you can delete it there\./));
     shown({ vaultInfo: INFO }); // the wallet as saved
     expect(screen.getByRole('button', { name: 'Close' }).className).toMatch(/btn--p/);
     expect(screen.getByRole('button', { name: 'Add a passkey' }).className).not.toMatch(/btn--p/);
@@ -658,7 +658,7 @@ describe('Settings: passkeys', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(status()).toMatch(/“iPhone” removed/));
     shown({ vaultInfo: { ...INFO, passkeys: [] } });
-    expect(screen.getByText('This wallet has no passkeys now: it unlocks with the PIN.')).toBeTruthy();
+    expect(screen.getByText('This wallet has no passkeys now: it unlocks with the PIN or the pass-phrase.')).toBeTruthy();
     expect(screen.queryByText(/instead of typing a PIN/)).toBeNull();
     // something else done here: as usual again
     fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
@@ -666,6 +666,55 @@ describe('Settings: passkeys', () => {
     expect(screen.queryByText(/removed\./)).toBeNull();
     expect(screen.getByRole('button', { name: 'Add a passkey' }).className).toMatch(/btn--p/);
     expect(props.removePasskey).toHaveBeenCalledTimes(2);
+  });
+
+  describe('passkeys alone left after a removal (no PIN, no pass-phrase)', () => {
+    const TWO: V3Info = { ...PASSKEY_ONLY, passkeys: [...PASSKEY_ONLY.passkeys, { cred: 'c2', label: 'YubiKey', at: 2 }] };
+
+    it('one that stays is asked for first (not the one going); then it is removed', async () => {
+      const props = settings({ vaultInfo: TWO } as Partial<Props>);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]); // "iPhone"
+      expect(screen.getByText('Then only “YubiKey” unlocks this wallet, so Remove asks for it first: it must still work.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(props.removePasskey).toHaveBeenCalledWith('c1'));
+      expect(props.verifyPasskey).toHaveBeenCalledWith(['c1']);
+      await waitFor(() => expect(status()).toMatch(/“iPhone” removed/));
+    });
+
+    it('the one that stays doesn\'t answer (cancelled, gone from this device): nothing removed, says so', async () => {
+      const props = settings({ vaultInfo: TWO, verifyPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) } as Partial<Props>);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(status()).toMatch(/No passkey was given, or it isn't on this device\. Try again, or cancel\./));
+      expect(props.removePasskey).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Remove passkey?' })).toBeTruthy();
+    });
+
+    it('a passkey of another wallet: nothing removed', async () => {
+      const props = settings({ vaultInfo: TWO, verifyPasskey: vi.fn(async () => null) } as Partial<Props>);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(status()).toMatch(/This passkey doesn't open this wallet\./));
+      expect(props.removePasskey).not.toHaveBeenCalled();
+    });
+
+    it('not asked where the PIN or the pass-phrase stays; none removed where this browser can\'t ask now', async () => {
+      const props = settings({ vaultInfo: { ...TWO, pin: 'pin' } } as Partial<Props>);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+      expect(screen.queryByText(/Remove asks for/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(props.removePasskey).toHaveBeenCalledWith('c1'));
+      expect(props.verifyPasskey).not.toHaveBeenCalled();
+      cleanup();
+      settings({ vaultInfo: TWO, passkeysHere: false } as Partial<Props>);
+      screen.getAllByRole('button', { name: 'Remove' }).forEach((b) => expect((b as HTMLButtonElement).disabled).toBe(true));
+    });
+
+    it('three: any of the other two', () => {
+      settings({ vaultInfo: { ...TWO, passkeys: [...TWO.passkeys, { cred: 'c3', label: 'Mac', at: 3 }] } } as Partial<Props>);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+      expect(screen.getByText('Then only your other passkeys unlock this wallet, so Remove asks for one of them first: it must still work.')).toBeTruthy();
+    });
   });
 
   it('the only way in (no PIN, one passkey) can\'t be removed', () => {

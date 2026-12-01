@@ -4,7 +4,7 @@ import UserDataService, {
   initUserDataHolder, PasskeyNotSavedError, sealUserDataHolder, type ImportedWallet, type PassPhraseCheck, type PasskeyCheck, type PinCheck,
 } from './UserDataService';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
-import { PasskeyCancelledError } from './passkey';
+import { PasskeyCancelledError, PasskeyUnavailableError } from './passkey';
 import { DeviceKeyMissingError, isV3, openV3, portableV3 } from './KeyVault';
 import { deviceKeyStore, memoryDeviceKeyStore, setDeviceKeyStoreForTests } from './DeviceKeyStore';
 import { parseBackupToken } from './userDataValidation';
@@ -814,6 +814,16 @@ describe('UserDataService with a passkey', () => {
     let ok = false;
     await act(async () => { ok = await svc().unlock('7777'); });
     expect(ok).toBe(true);
+  });
+
+  it('while open, a passkey can be asked for leaving one out (one about to be removed)', async () => {
+    const { svc } = await withPasskey();
+    const cred = svc().vaultInfo!.passkeys[0].cred;
+    await expect(svc().verifyPasskey([cred])).rejects.toBeInstanceOf(PasskeyUnavailableError); // none left to ask for
+    let check: PinCheck | null = null;
+    await act(async () => { check = await svc().verifyPasskey(); });
+    expect(check).not.toBeNull();
+    expect(fake.lastGet!.publicKey!.allowCredentials!.length).toBe(1);
   });
 
   it('removes a passkey: it no longer opens the wallet, and the password manager is told', async () => {
