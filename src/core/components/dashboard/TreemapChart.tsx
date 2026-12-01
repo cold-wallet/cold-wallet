@@ -112,7 +112,8 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
         const share = c.pct.toFixed(1) + '%';
         const amount = amountOf(c);
         const text = say(c, share, amount);
-        const title = (hidden || !amount ? c.label : amount + ' ' + c.label)
+        // a tile that shows its amount needs no tooltip: it would only repeat it
+        const title = text === 'amount' ? undefined : (hidden || !amount ? c.label : amount + ' ' + c.label)
           + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
         return (
           <div

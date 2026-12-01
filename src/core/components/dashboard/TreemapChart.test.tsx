@@ -49,6 +49,11 @@ describe('TreemapChart', () => {
       expect(screen.getByText('9,700')).toBeTruthy();
       expect(screen.queryByText('12,500.55')).toBeNull();
     });
+    it('gives no tooltip to a tile that shows its amount, and keeps it on the others', () => {
+      const { container } = draw();
+      expect(screen.getByText('9,700').closest('.tm-cell')?.getAttribute('title')).toBeNull();
+      expect(container.querySelector('[title^="12,500.55 UAH · Manual"]')).toBeTruthy();
+    });
     it('shows no amount while amounts are hidden', () => {
       draw(true);
       expect(screen.getByText('USD')).toBeTruthy();
