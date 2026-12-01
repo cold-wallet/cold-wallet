@@ -3,10 +3,10 @@ frontend:
   phases:
     preBuild:
       commands:
-        # Node 24 and later need libatomic, which the Amplify build image (Amazon Linux) lacks
-        - command -v dnf >/dev/null && dnf install -y libatomic || yum install -y libatomic
-        - nvm install 26
-        - nvm use 26
+        # Node 22: Node 24 and later need libatomic, which the Amplify build image lacks (and its build
+        # does not run as root to install it)
+        - nvm install 22
+        - nvm use 22
         - node -v
         - npm ci
     build:
