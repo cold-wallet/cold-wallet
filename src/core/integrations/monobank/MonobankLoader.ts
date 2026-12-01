@@ -134,9 +134,12 @@ const MonobankLoader = (
         });
     };
 
-    /** An answer got outside the loader (Settings checking a token): taken as the loader takes its own. */
+    /** An answer got outside the loader (Settings checking a token): taken as the loader takes its own,
+     *  and counted as Monobank's request of this minute, so neither the poll nor a click asks again
+     *  before Monobank allows it. */
     const acceptMonobankUserInfo = ({data, unread}: MonobankUserInfo) => {
         setMonobankUserData(keepLastKnown(data, unread, userDataNow.current));
+        tracker.succeed(tracker.begin([MONOBANK], true), MONOBANK);
         noteUnread(unread, true);
     };
 

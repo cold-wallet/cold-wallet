@@ -329,6 +329,8 @@ describe('a Monobank answer that could not be read', () => {
     const view = sourceView(result.current.tracker.current(), 'monobank', now);
     expect([view.spinning, view.tone]).toEqual([true, 'idle']);
     expect(view.title).toContain("Monobank's answer could not be read · retrying in 60 s");
+    // the header's button stays still: only Monobank's spins
+    expect(headerView(result.current.tracker.current(), now).spinning).toBe(false);
   });
 });
 
@@ -357,5 +359,26 @@ describe('a Monobank answer got by Settings (checking a token)', () => {
     const view = sourceView(result.current.tracker.current(), 'monobank', now);
     expect([view.spinning, view.tone]).toEqual([true, 'idle']);
     expect(view.title).toContain('Card 4441 is being updated · retrying in 60 s');
+  });
+});
+
+describe('a token checked in Settings', () => {
+  it("counts as Monobank's request of this minute: the poll and the button wait it out", async () => {
+    api.getUserInfo.mockResolvedValue(answer([card('monobank_a', '100')]));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      const { result } = render();
+      await act(async () => { await Promise.resolve(); });
+      expect(api.getUserInfo).toHaveBeenCalledTimes(1);
+
+      // Settings checks the token a second before the 5-minute poll
+      now += 299_000;
+      await act(async () => { vi.advanceTimersByTime(299_000); });
+      act(() => { result.current.acceptMonobankUserInfo({ data: { ...accounts, accounts: [card('monobank_a', '110')] }, unread: [] }); });
+      expect(sourceView(result.current.tracker.current(), 'monobank', now).blockedUntil).toBe(now + 60_000);
+      expect(await callsOver(api.getUserInfo, 4 * 60_000)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
