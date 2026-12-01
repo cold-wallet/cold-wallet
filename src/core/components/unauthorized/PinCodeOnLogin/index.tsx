@@ -23,6 +23,7 @@ import VaultEmblem from "../../vault/VaultEmblem";
 import PassPhraseDialog from "../../passphrase/PassPhraseDialog";
 import { PasskeyIcon } from "../../passkey/PasskeyIcon";
 import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
+import { browserErrorName, passkeyBrowserErrorText } from "../../passkey/passkeyText";
 
 type Step = 'unlock' | 'passkey' | 'phrase' | 'new-pin' | 'forgot';
 /** why the pass-phrase is asked for: the PIN was forgotten, this browser can't use it any more, or
@@ -57,15 +58,16 @@ const DEVICE_INTRO_PASSKEY = 'This browser no longer has the key that lets your 
 const DEVICE_INTRO_PASSKEY_ONLY = 'This browser no longer has the key that lets your PIN open this wallet. Use a passkey.';
 const PASSKEY_INTRO = 'Use a passkey of this wallet: Face ID, Touch ID, a fingerprint or a security key.';
 
-/** What to say when a passkey didn't open the wallet; `fallback`: the other way to try. */
-function passkeyFailureText(failure: PasskeyFailure, fallback: string): string {
+/** What to say when a passkey didn't open the wallet; `fallback`: the other way to try; `name`: the
+ *  browser's name for what went wrong, when it failed in a way the wallet doesn't know. */
+function passkeyFailureText(failure: PasskeyFailure, fallback: string, name: string | null): string {
     switch (failure) {
         case 'cancelled': return `No passkey was given, or it isn't on this device. Try again, or ${fallback}.`;
         case 'no-prf': return `This passkey can't unlock the wallet in this browser. ${fallback.charAt(0).toUpperCase() + fallback.slice(1)}.`;
         case 'wrong': return "This passkey doesn't open this wallet.";
         case 'changed': return 'The wallet was changed in another tab. Try again.';
         case 'newer': return NEWER_VERSION_PIN_ERROR;
-        default: return `This browser couldn't use a passkey. Nothing was changed. Try again, or ${fallback}.`;
+        default: return passkeyBrowserErrorText(fallback, name);
     }
 }
 
@@ -142,6 +144,8 @@ export default function PinCodeOnLogin(
     const [newPinAfterPasskey, setNewPinAfterPasskey] = useState(false);
     const [passkeyWaiting, setPasskeyWaiting] = useState(false);
     const [passkeyFailed, setPasskeyFailed] = useState<PasskeyFailure | null>(null);
+    // the browser's name for what went wrong, with a 'browser' failure
+    const [passkeyErrorName, setPasskeyErrorName] = useState<string | null>(null);
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
@@ -271,13 +275,14 @@ export default function PinCodeOnLogin(
         setPasskeyFailed(null);
         setWrong(false);
         setFailed(null);
-        let check: PasskeyCheck | null = null, failure: PasskeyFailure | null = null;
+        let check: PasskeyCheck | null = null, failure: PasskeyFailure | null = null, errorName: string | null = null;
         try {
             check = await checkPasskey();
             if (!check) failure = 'wrong';
         } catch (e) {
             failure = e instanceof PasskeyCancelledError ? 'cancelled' : e instanceof PasskeyPrfUnsupportedError ? 'no-prf'
                 : e instanceof NewerFormatError ? 'newer' : 'browser';
+            errorName = browserErrorName(e);
         }
         if (!mounted.current) return;
         setPasskeyWaiting(false);
@@ -297,6 +302,7 @@ export default function PinCodeOnLogin(
                 ok = await unlockWithPasskey(check);
             } catch (e) {
                 failure = e instanceof NewerFormatError ? 'newer' : 'browser';
+                errorName = browserErrorName(e);
             }
             if (!mounted.current) return; // unlocked: this screen is gone
             if (!ok && !failure) failure = 'changed';
@@ -306,6 +312,7 @@ export default function PinCodeOnLogin(
         // from this device, and the browser then shows a QR code or asks for a key on each load)
         if (byItself && failure === 'cancelled') passkeyOnOpen?.cancelled();
         setPasskeyFailed(byItself && failure === 'cancelled' ? null : failure);
+        setPasskeyErrorName(errorName);
         if (failure === 'wrong') setWrongCount((n) => n + 1);
     }
 
@@ -432,7 +439,7 @@ export default function PinCodeOnLogin(
                 ? (reasonIntro ? `${reasonIntro} ${PASSKEY_INTRO}` : PASSKEY_INTRO)
                 : hasPassPhrase ? DEVICE_INTRO_PASSKEY : DEVICE_INTRO_PASSKEY_ONLY}
             status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…'
-                : passkeyFailed ? passkeyFailureText(passkeyFailed, passkeyFallback) : undefined}
+                : passkeyFailed ? passkeyFailureText(passkeyFailed, passkeyFallback, passkeyErrorName) : undefined}
             statusError={!!passkeyFailed && !checking}
             // one block: on a short landscape screen the dialog's footer is one grid cell
             footer={<div className="pin-dialog__links">
@@ -488,7 +495,7 @@ export default function PinCodeOnLogin(
                           intro={intro}
                           busy={checking}
                           status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : wrong ? 'Wrong PIN. Try again.'
-                              : passkeyFailed ? passkeyFailureText(passkeyFailed, 'use the PIN')
+                              : passkeyFailed ? passkeyFailureText(passkeyFailed, 'use the PIN', passkeyErrorName)
                               : failed === 'newer' ? NEWER_VERSION_PIN_ERROR
                               : failed === 'device' ? DEVICE_KEY_GONE
                               : failed ? (hasPassPhrase ? BROWSER_PIN_ERROR_OR_PHRASE : BROWSER_PIN_ERROR) : undefined}

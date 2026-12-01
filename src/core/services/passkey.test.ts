@@ -161,6 +161,16 @@ describe('passkey', () => {
     expect(Object.keys(fake.lastGet!.publicKey!.extensions!.prf!.evalByCredential!)).toEqual([a.cred, b.cred]);
   });
 
+  it('a browser that fails in a way of its own: unavailable, with what the browser said', async () => {
+    fake = installFakePasskeys();
+    const said = (e: unknown) => (e instanceof PasskeyUnavailableError ? ((e as { cause?: { name?: string } }).cause?.name ?? 'nothing') : e);
+    fake.next = 'broken';
+    expect(await createPasskey({ salt: newPasskeySalt() }).catch(said)).toBe('NotReadableError');
+    const a = await createPasskey({ salt: newPasskeySalt() });
+    fake.next = 'broken';
+    expect(await passkeySecret([a]).catch(said)).toBe('NotReadableError');
+  });
+
   it('not offered without WebAuthn, outside https, in MetaMask\'s browser, or where the browser says it lacks PRF', async () => {
     fake = installFakePasskeys({ secureContext: false });
     expect(await passkeysSupported()).toBe(false);

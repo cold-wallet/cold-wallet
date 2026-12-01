@@ -5,7 +5,7 @@ import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import PasskeySettings from './PasskeySettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
 import ChangePin from '../pin/ChangePin';
-import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError, PasskeyPrfUnsupportedError } from '../../services/passkey';
+import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError, PasskeyPrfUnsupportedError, PasskeyUnavailableError } from '../../services/passkey';
 import { PasskeyNotSavedError, type UnlockOptions } from '../../services/UserDataService';
 import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
@@ -20,6 +20,8 @@ function typePin(pin: string) {
   pin.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));
   fireEvent.keyDown(window, { key: 'Enter' });
 }
+/** what a browser rejects with when it fails in a way of its own (Chrome on Android, for one) */
+const browserError = (name: string) => new PasskeyUnavailableError(Object.assign(new Error('x'), { name }));
 const status = () => screen.getAllByRole('status').map((s) => s.textContent).join(' ');
 const CHECK = { pinKey: null, proof: { id: 'w', method: 'pin' } };
 const PASSKEY_CHECK = { pinKey: null, proof: { id: 'w', method: 'passkey' } };
@@ -188,6 +190,16 @@ describe('lock screen with a passkey', () => {
     expect(status()).not.toMatch(/No passkey/);
     typePin('2580');
     await waitFor(() => expect(p.unlock).toHaveBeenCalledWith('2580'));
+  });
+
+  it('a browser that failed in a way of its own: says so, with the name the browser gave it', async () => {
+    lock({ checkPasskey: vi.fn(async () => { throw browserError('NotReadableError'); }) });
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/This browser couldn't use a passkey\. Nothing was changed\. Try again, or use the PIN\. \(NotReadableError\)/));
+    cleanup();
+    lock({ checkPasskey: vi.fn(async () => { throw new PasskeyUnavailableError(); }) });
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/Try again, or use the PIN\.$/));
   });
 
   it('a passkey recovery changed meanwhile, then the pass-phrase: the new PIN screen speaks of the pass-phrase', async () => {
@@ -536,6 +548,12 @@ describe('Settings: passkeys', () => {
     fireEvent.click(await toCreate());
     await waitFor(() => expect(status()).toMatch(/data for Cold Wallet was cleared meanwhile/));
     expect(status()).not.toMatch(/try again/);
+  });
+
+  it('a browser that failed while adding (e.g. "More options" on Android): says so, with the name it gave', async () => {
+    settings({ addPasskey: vi.fn(async () => { throw browserError('UnknownError'); }) } as Partial<Props>);
+    fireEvent.click(await toCreate());
+    await waitFor(() => expect(status()).toMatch(/This browser couldn't use a passkey\. Nothing was changed\. Try again, or go back and keep using the PIN\. \(UnknownError\)/));
   });
 
   it('a prompt closed while adding: no word of a passkey missing from this device', async () => {
