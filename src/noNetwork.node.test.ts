@@ -1,6 +1,6 @@
 // @vitest-environment node
-// The test setup runs in the node environment too (it has no XMLHttpRequest there, and before
-// Node 22 no WebSocket either: CI runs the Node of .nvmrc).
+// The test setup runs in the node environment too. There is no XMLHttpRequest there, and a global
+// WebSocket only from Node 22.4 on, so that check runs only where Node has one.
 describe('tests in the node environment', () => {
   it('run, and have no network either', async () => {
     await expect(fetch('https://example.com/')).rejects.toThrow('No network in tests');

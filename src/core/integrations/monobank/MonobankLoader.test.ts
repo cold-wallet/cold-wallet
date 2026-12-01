@@ -96,6 +96,21 @@ describe('Monobank refresh: one request a minute', () => {
   });
 });
 
+/** Steps the clock by 2 s ticks for `ms`, and returns when (s since the start) `fn` was called anew. */
+async function callsOver(fn: { mock: { calls: unknown[] } }, ms: number) {
+  const at: number[] = [];
+  let calls = fn.mock.calls.length;
+  for (let t = 0; t < ms; t += 2_000) {
+    now += 2_000;
+    await act(async () => { vi.advanceTimersByTime(2_000); });
+    if (fn.mock.calls.length > calls) {
+      calls = fn.mock.calls.length;
+      at.push((now - 1_000_000) / 1000);
+    }
+  }
+  return at;
+}
+
 describe('Monobank exchange rates', () => {
   it('are asked again every 5 minutes, not every minute: Monobank updates them no more often', async () => {
     api.fetchMonobankRatesAndCurrencies.mockResolvedValue(ApiResponse.success(200, { rates: [], currencies: {} }));
@@ -125,17 +140,8 @@ describe('Monobank exchange rates that fail', () => {
     try {
       render(false);
       await act(async () => { await Promise.resolve(); });
-      const askedAt: number[] = [0];
-      let calls = 1;
-      for (let t = 0; t < 12 * 60_000; t += 2_000) {
-        now += 2_000;
-        await act(async () => { vi.advanceTimersByTime(2_000); });
-        if (api.fetchMonobankRatesAndCurrencies.mock.calls.length > calls) {
-          calls = api.fetchMonobankRatesAndCurrencies.mock.calls.length;
-          askedAt.push((now - 1_000_000) / 1000);
-        }
-      }
-      expect(askedAt).toEqual([0, 60, 120, 420, 720]);
+      expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(1);
+      expect(await callsOver(api.fetchMonobankRatesAndCurrencies, 12 * 60_000)).toEqual([60, 120, 420, 720]);
     } finally {
       vi.useRealTimers();
     }
@@ -158,21 +164,6 @@ describe('a manual refresh of the Monobank exchange rates', () => {
     expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(2);
   });
 });
-
-/** Steps the clock by 2 s ticks for `ms`, and returns when (s since the start) `fn` was called anew. */
-async function callsOver(fn: { mock: { calls: unknown[] } }, ms: number) {
-  const at: number[] = [];
-  let calls = fn.mock.calls.length;
-  for (let t = 0; t < ms; t += 2_000) {
-    now += 2_000;
-    await act(async () => { vi.advanceTimersByTime(2_000); });
-    if (fn.mock.calls.length > calls) {
-      calls = fn.mock.calls.length;
-      at.push((now - 1_000_000) / 1000);
-    }
-  }
-  return at;
-}
 
 describe('Monobank accounts that fail', () => {
   it('are retried twice a minute apart, then every 5 minutes, not on top of the regular poll', async () => {
