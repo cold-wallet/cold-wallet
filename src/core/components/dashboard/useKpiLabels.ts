@@ -10,6 +10,7 @@
 // label's width in its own font, the room inside the card, and whether the cards stand in one row
 // (same top) or one column (same left and width) — read from the page, so it follows the CSS.
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import textWidth from './textWidth';
 
 export type TotalLabel = 'full' | 'short' | 'stack';
 export type CardLabel = 'inline' | 'stack';
@@ -17,20 +18,6 @@ export interface KpiLabels { total: TotalLabel; cards: CardLabel }
 
 /** the space between an amount and its label */
 const GAP = 12;
-
-let canvas: HTMLCanvasElement | null = null;
-
-/** The width of `text` in the font, case and letter spacing of `el`. */
-function textWidth(el: HTMLElement, text: string): number {
-  const cs = getComputedStyle(el);
-  const t = cs.textTransform === 'uppercase' ? text.toUpperCase() : text;
-  canvas ??= document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return el.getBoundingClientRect().width;
-  ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  const spacing = parseFloat(cs.letterSpacing) || 0;
-  return ctx.measureText(t).width + spacing * t.length;
-}
 
 /** What decides a card's label: the room inside it, its amount's width at full size, and the
  *  width of its label (full, and short where it has one). */

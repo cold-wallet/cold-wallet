@@ -1,0 +1,58 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import TreemapChart from './TreemapChart';
+import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
+
+const classes: ClassSlice[] = [{ key: 'fiat', label: 'Fiat', usd: 10_000, pct: 100, color: '#2a5' }];
+const seg = (id: string, label: string, usd: number, amount: string): ArcSeg => ({
+  a0: 0, a1: 0, usd, pct: usd / 100, color: '#2a5', label, key: 'hold:' + id, id, kind: 'fiat',
+  srcLabel: 'Manual', amount, scale: 2, unitUsd: usd / Number(amount),
+});
+// one big tile and one too narrow for its amount
+const leafSegs = [seg('a', 'USD', 9_700, '9700'), seg('b', 'UAH', 300, '12500.55')];
+
+const draw = (hidden = false) =>
+  render(<TreemapChart classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden={hidden} />);
+
+describe('TreemapChart', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  describe('before its box is measured', () => {
+    it('labels big tiles without amounts', () => {
+      draw();
+      expect(screen.getByText('USD')).toBeTruthy();
+      expect(screen.queryByText('9,700')).toBeNull();
+    });
+    it('names the amount in the tooltip, unless amounts are hidden', () => {
+      const { container, unmount } = draw();
+      expect(container.querySelector('[title^="12,500.55 UAH · Manual"]')).toBeTruthy();
+      unmount();
+      const hidden = draw(true);
+      expect(hidden.container.querySelector('[title^="UAH · Manual"]')).toBeTruthy();
+      expect(hidden.container.textContent).not.toContain('12,500');
+    });
+  });
+
+  describe('measured', () => {
+    beforeEach(() => {
+      // a 600×300 treemap; every line 15px tall; 7px a character
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 15, width: 0 } as DOMRect);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+        { font: '', measureText: (t: string) => ({ width: t.length * 7 }) } as unknown as CanvasRenderingContext2D);
+    });
+
+    it('shows the amount where it fits whole, and only the ticker and share where it does not', () => {
+      draw();
+      // USD fills 97% of 600 px; UAH is 18 px wide: no room even for its ticker
+      expect(screen.getByText('9,700')).toBeTruthy();
+      expect(screen.queryByText('12,500.55')).toBeNull();
+    });
+    it('shows no amount while amounts are hidden', () => {
+      draw(true);
+      expect(screen.getByText('USD')).toBeTruthy();
+      expect(screen.queryByText('9,700')).toBeNull();
+    });
+  });
+});

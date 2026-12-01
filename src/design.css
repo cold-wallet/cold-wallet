@@ -747,8 +747,11 @@ body:has(.scrim) { overflow: hidden; }
 .treemap.has-hover .tm-cell { opacity: .38; }
 .treemap.has-hover .tm-cell.hot { opacity: 1; }
 .tm-cell__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-.tm-cell__in b { font-size: 12.5px; font-weight: 600; }
-.tm-cell__in span { font-size: 11px; font-family: var(--mono); opacity: .92; }
+.tm-cell__in b { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.tm-cell__in span { font-size: 11px; font-family: var(--mono); opacity: .92; white-space: nowrap; }
+.tm-cell__in .tm-cell__amt { opacity: 1; }
+/* the hidden tile TreemapChart measures its labels on */
+.tm-probe { left: 0; top: 0; width: 200px; height: 100px; visibility: hidden; pointer-events: none; }
 .tm-group { position: absolute; border: 1px solid var(--bg); pointer-events: none; z-index: 3; }
 .tm-group__label { position: absolute; top: 7px; left: 9px; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
 
@@ -772,8 +775,7 @@ body:has(.scrim) { overflow: hidden; }
 .fs__chart.has-hover .fs-arc { opacity: .34; }
 .fs__chart.has-hover .fs-arc.hot { opacity: 1; }
 .fs-tm { position: relative; margin: 24px; border-radius: var(--r-md); overflow: hidden; background: var(--bg); }
-.fs-tm.has-hover .tm-cell { opacity: .34; }
-.fs-tm.has-hover .tm-cell.hot { opacity: 1; }
+.fs-tm .treemap { min-height: 0; }
 .fs-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
 .fs-center__l { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 .fs-center__v { font-size: 22px; font-weight: 600; margin-top: 4px; }

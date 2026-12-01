@@ -159,6 +159,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     chart={view}
                     colorMap={Object.fromEntries(slices.map((a) => [a.key, a.color]))}
                     classColor={{ fiat: classes[0].color, crypto: classes[1].color }}
+                    classes={classes}
+                    leafSegs={chart.leafSegs}
                     onClose={() => setBreakdownOpen(false)}
                 />
             ) : null}
@@ -417,7 +419,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     ) : (
                     <div className="chartwrap">
                         {view === 'tree'
-                            ? <TreemapChart classes={classes} leafSegs={chart.leafSegs} hot={hot} setHot={setHot} />
+                            ? <TreemapChart classes={classes} leafSegs={chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden} />
                             : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
                         <div className="legend legend--holdings">
                             {[...chart.leafSegs].sort((a, b) => b.usd - a.usd).map((l) => {

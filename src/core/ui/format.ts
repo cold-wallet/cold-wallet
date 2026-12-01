@@ -1,4 +1,5 @@
 // ui/format.ts — lightweight USD formatter for chart/labels.
+import { numericFormatter } from 'react-number-format';
 import noExponents from '../utils/noExponents';
 
 export function fmtUSD(v: number, opts: { cents?: boolean } = {}): string {
@@ -67,4 +68,30 @@ export function amountDisplay(rawAmount: string, scale: number, unitUsd?: number
 /** A share as a whole percent; a sliver that would round to 0 shows as "<1%". */
 export function shareText(share: number): string {
   return share > 0 && share < 1 ? '<1%' : Math.round(share) + '%';
+}
+
+/** Integer parts longer than this (meme / spam tokens) are shown in scientific notation. */
+export const MAX_PLAIN_INTEGER_DIGITS = 15;
+
+/** `value` rounded to `scale` decimals the way NumericFormat rounds a value it is given, so plain
+ *  text matches what AmountText draws. */
+function roundLikeNumericFormat(value: string, scale: number): string {
+  const neg = value.startsWith('-');
+  const [int, frac = ''] = (neg ? value.slice(1) : value).split('.');
+  if (frac.length <= scale) return value;
+  const [carry, decimals] = parseFloat('0.' + frac).toFixed(scale).split('.');
+  const whole = carry !== '0' && int ? (BigInt(int) + BigInt(carry)).toString() : int;
+  return (neg ? '-' : '') + whole + (decimals ? '.' + decimals : '');
+}
+
+/** A native amount as AmountText shows it, as plain text and without the ticker: thousands
+ *  separated and rounded to its decimals, the "<0.01" floor as it is, an integer part too long to
+ *  read in scientific notation. */
+export function amountString(amt: AmountParts): string {
+  if (amt.floor) return amt.value;
+  if (amt.value.split('.')[0].replace(/^-/, '').length > MAX_PLAIN_INTEGER_DIGITS) {
+    return Number(amt.value).toExponential(2).replace('e+', 'e');
+  }
+  return numericFormatter(roundLikeNumericFormat(amt.value, amt.decimalScale),
+    { thousandSeparator: true, decimalScale: amt.decimalScale });
 }
