@@ -134,13 +134,20 @@ const MonobankLoader = (
         });
     };
 
-    /** An answer got outside the loader (Settings checking a token): taken as the loader takes its own,
-     *  and counted as Monobank's request of this minute, so neither the poll nor a click asks again
-     *  before Monobank allows it. */
-    const acceptMonobankUserInfo = ({data, unread}: MonobankUserInfo) => {
-        setMonobankUserData(keepLastKnown(data, unread, userDataNow.current));
-        tracker.succeed(tracker.begin([MONOBANK], true), MONOBANK);
-        noteUnread(unread, true);
+    /** Settings checking a token (switching Monobank on, or a new token): asked here, so its answer is
+     *  taken as the loader takes its own and counts as Monobank's request of this minute (neither the
+     *  poll nor a click asks again before Monobank allows it). An answer for a wallet that was locked
+     *  or replaced meanwhile is not stored. */
+    const checkMonobankToken = async (token: string): Promise<ApiResponse<MonobankUserInfo>> => {
+        const ticket = tracker.ticket();
+        const response = await monobankApiClient.getUserInfo(token);
+        if (response.success && response.result && tracker.ticket() === ticket) {
+            const {data, unread} = response.result;
+            setMonobankUserData(keepLastKnown(data, unread, userDataNow.current));
+            tracker.succeed(tracker.begin([MONOBANK], true), MONOBANK);
+            noteUnread(unread, true);
+        }
+        return response;
     };
 
     const configured = monobankIntegrationEnabled && !!monobankIntegrationToken;
@@ -179,8 +186,9 @@ const MonobankLoader = (
                 return;
             }
             const response: ApiResponse<MonobankUserInfo> = await monobankApiClient.getUserInfo(now.token as string);
-            if (!settle.live()) {
-                // the wallet was locked or replaced meanwhile: its accounts must not land
+            if (!settle.live() || !live.current.configured || live.current.token !== now.token) {
+                // the wallet was locked or replaced meanwhile, or Monobank switched off or given another
+                // token (Settings has the new client's accounts): this answer must not land
                 skipAll();
             } else if (response.success && response.result) {
                 const {data, unread} = response.result;
@@ -247,7 +255,7 @@ const MonobankLoader = (
         monobankRatesFresh,
         monobankUserData,
         setMonobankUserData,
-        acceptMonobankUserInfo,
+        checkMonobankToken,
         loadMonobankUserData,
         refreshMonobank,
         refreshMonobankRates,

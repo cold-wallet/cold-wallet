@@ -2,18 +2,13 @@ import ApiResponse from '../../../domain/ApiResponse';
 import Props from '../../Props';
 import monobankSettingsValidation from './monobankSettingsValidation';
 
-const { api } = vi.hoisted(() => ({ api: { getUserInfo: vi.fn() } }));
-vi.mock('../../../integrations/monobank/monobankApiClient', () => ({ default: api }));
-
 describe('saving a Monobank token in Settings', () => {
-  it('hands the whole answer, unread accounts included, to the loader', async () => {
-    const info = { data: { clientId: 'c', name: 'n', webHookUrl: '', permissions: '', accounts: [], jars: [] }, unread: [{ id: 'monobank_b', name: 'Card 4441' }] };
-    api.getUserInfo.mockResolvedValue(ApiResponse.success(200, info));
+  it('has the loader check the token, so the loader stores the answer as its own', async () => {
     const props = {
       userData: { settings: { monobankIntegrationEnabled: false, monobankIntegrationToken: null } },
       monobankSettingsEnabled: true,
       monobankApiTokenInput: 'token',
-      acceptMonobankUserInfo: vi.fn(),
+      checkMonobankToken: vi.fn().mockResolvedValue(ApiResponse.success(200, { data: {}, unread: [] })),
       setMonobankUserData: vi.fn(),
       setMonobankUserDataLoading: vi.fn(),
       setUserData: vi.fn(),
@@ -24,8 +19,8 @@ describe('saving a Monobank token in Settings', () => {
     } as unknown as Props;
     monobankSettingsValidation(props);
     await vi.waitFor(() => expect(props.setUserData).toHaveBeenCalled());
-    expect(api.getUserInfo).toHaveBeenCalledWith('token');
-    expect(props.acceptMonobankUserInfo).toHaveBeenCalledWith(info);
+    expect(props.checkMonobankToken).toHaveBeenCalledWith('token');
     expect(props.setMonobankUserData).not.toHaveBeenCalled();
+    expect(props.setMonobankApiTokenInputInvalid).not.toHaveBeenCalled();
   });
 });
