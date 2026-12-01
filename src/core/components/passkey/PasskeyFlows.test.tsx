@@ -508,9 +508,11 @@ describe('Settings: passkeys', () => {
     expect(props.verifyPasskey).toHaveBeenCalledTimes(1);
     expect(props.addPasskey).not.toHaveBeenCalled(); // not before the click
     fireEvent.click(create);
-    await screen.findByText('Passkey added');
+    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
     expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK);
-    expect(screen.getByText(/asks for your passkey first. The PIN and the pass-phrase keep working/)).toBeTruthy();
+    expect(status()).toMatch(/The PIN and the pass-phrase keep working\./);
+    expect(screen.getByRole('button', { name: 'Close' }).className).toMatch(/btn--p/); // nothing pushes to add another
+    expect(screen.getByRole('dialog', { name: 'Passkeys' })).toBeTruthy();
   });
 
   it('the PIN stands in for the passkey when confirming', async () => {
@@ -533,7 +535,7 @@ describe('Settings: passkeys', () => {
     await screen.findByRole('button', { name: /Create passkey/ });
     expect(screen.getByText(/A pass-phrase \(Settings → Pass-phrase\) gets you back in/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
-    await screen.findByText('Passkey added');
+    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
     expect(props.addPasskey).toHaveBeenCalledWith(CHECK);
   });
 
@@ -546,7 +548,7 @@ describe('Settings: passkeys', () => {
     fireEvent.click(await toCreate());
     fireEvent.click(await screen.findByRole('button', { name: /Use the new passkey/ }));
     expect(status()).not.toMatch(/No passkey/);
-    await screen.findByText('Passkey added');
+    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
     expect(addPasskey).toHaveBeenLastCalledWith(PASSKEY_CHECK, pending);
   });
 
@@ -561,7 +563,7 @@ describe('Settings: passkeys', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Use the new passkey/ }));
     await waitFor(() => expect(status()).toMatch(/wallet changed meanwhile/));
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
-    await screen.findByText('Passkey added');
+    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
     expect(addPasskey).toHaveBeenLastCalledWith(PASSKEY_CHECK);
   });
 
@@ -729,9 +731,9 @@ describe('Settings: passkeys', () => {
     expect(screen.queryByText('Use the PIN instead')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
-    await screen.findByText('Passkey added');
+    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
     expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK);
-    expect(screen.queryByText(/keep(s)? working/)).toBeNull();
+    expect(status()).not.toMatch(/keeps? working/);
   });
 
   it('a browser that can\'t use passkeys: says so, nothing to add', () => {
@@ -763,13 +765,25 @@ describe('Settings: the passkey entry', () => {
   const entry = () => screen.getByRole('button', { name: /Passkey \(Face ID, fingerprint\)/ }) as HTMLButtonElement;
 
   it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', () => {
-    security({ pinChanged: true, vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
+    security({ pinChanged: 'changed', vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
     const note = screen.getByRole('status').textContent ?? '';
     expect(note).toMatch(/PIN changed\. Backups exported before the pass-phrase was set \(12 Nov 2026\), if you have any, still open only with the PIN the wallet had then\. Newer ones open with the pass-phrase\./);
   });
 
+  it('after a first PIN, with a passkey and no pass-phrase: says what it adds, and offers a backup', () => {
+    const props = security({ pinChanged: 'set', vaultInfo: { ...PASSKEY_ONLY, pin: 'pin' }, setImportOrExportSettingRequested: vi.fn() });
+    expect(screen.getByRole('status').textContent).toMatch(/^PIN set\. The lock screen asks for your passkey first; the PIN works too\. Backups can be made now: they open with this PIN\. Export a backup$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Export a backup' }));
+    expect(props.setImportOrExportSettingRequested).toHaveBeenCalledWith('export');
+  });
+
+  it('after a first PIN with a pass-phrase: no word of backups (they open with the pass-phrase)', () => {
+    security({ pinChanged: 'set' });
+    expect(screen.getByRole('status').textContent).toBe('PIN set. The lock screen asks for your passkey first; the PIN works too.');
+  });
+
   it('after a PIN change, without a pass-phrase: backups made earlier, if any, ask for the old PIN', () => {
-    security({ pinChanged: true, vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
+    security({ pinChanged: 'changed', vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
     expect(screen.getByRole('status').textContent).toMatch(/PIN changed\. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made\./);
   });
 
@@ -838,7 +852,7 @@ describe('Change PIN with a passkey', () => {
     typePin('4321');
     await waitFor(() => expect(props.setWalletPin).toHaveBeenCalledWith('4321', PASSKEY_CHECK));
     await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
-    expect(props.setPinChanged).toHaveBeenCalledWith(true); // backups from before the pass-phrase, if any, ask for the old PIN
+    expect(props.setPinChanged).toHaveBeenCalledWith('changed'); // backups from before the pass-phrase, if any, ask for the old PIN
   });
 
   it('without a pass-phrase, its backups open with the PIN: Settings then says the old PIN opens them', async () => {
@@ -847,7 +861,7 @@ describe('Change PIN with a passkey', () => {
     await screen.findByText(/Step 2 of 3/);
     typePin('4321');
     typePin('4321');
-    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith('changed'));
   });
 
   it('a wallet with only a passkey, where this browser can\'t use passkeys now: says so, no keypad (it has no PIN)', () => {
@@ -871,7 +885,7 @@ describe('Change PIN with a passkey', () => {
     typePin('4321');
     typePin('4321');
     await waitFor(() => expect(props.setWalletPin).toHaveBeenCalledWith('4321', PASSKEY_CHECK));
-    expect(props.setPinChanged).not.toHaveBeenCalled();
+    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith('set')); // Settings says what it adds
   });
 });
 

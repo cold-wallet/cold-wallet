@@ -456,7 +456,7 @@ describe('Settings: change PIN', () => {
     typePin('4444');
     expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof: null });
     await waitFor(() => expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(false));
-    expect(props.setPinChanged).toHaveBeenCalledWith(true); // Settings mentions older backups
+    expect(props.setPinChanged).toHaveBeenCalledWith('changed'); // Settings mentions older backups
   });
 
   it('goes back to Settings without saving', async () => {
@@ -492,6 +492,6 @@ describe('Settings: change PIN', () => {
     typePin('4444');
     typePin('4444');
     expect(props.setWalletPin).toHaveBeenCalledWith('4444', { pinKey: null, proof });
-    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith(true)); // backups from before the pass-phrase, if any, ask for the old PIN
+    await waitFor(() => expect(props.setPinChanged).toHaveBeenCalledWith('changed')); // backups from before the pass-phrase, if any, ask for the old PIN
   });
 });

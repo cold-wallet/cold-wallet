@@ -311,7 +311,15 @@ function DefaultView({ props }: { props: Props }) {
             <button className="pin-changed__link" onClick={() => props.setPassPhraseSettingsRequested(true)}>Set a pass-phrase</button>
           </p>
         )}
-        {props.pinChanged && (
+        {props.pinChanged === 'set' && (
+          <p className="pin-changed" role="status">
+            {passkeyCount
+              ? `PIN set. The lock screen asks for your passkey first; the PIN works too.${hasPhrase ? '' : ' Backups can be made now: they open with this PIN.'}`
+              : 'PIN set. The wallet now locks with it.'}
+            {passkeyCount > 0 && !hasPhrase && <>{' '}<button className="pin-changed__link" onClick={() => props.setImportOrExportSettingRequested('export')}>Export a backup</button></>}
+          </p>
+        )}
+        {props.pinChanged === 'changed' && (
           <p className="pin-changed" role="status">
             {hasPhrase
               ? `PIN changed. Backups exported before the pass-phrase was set${phraseDate ? ` (${phraseDate})` : ''}, if you have any, still open only with the PIN the wallet had then. Newer ones open with the pass-phrase.`
