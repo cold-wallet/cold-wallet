@@ -7,7 +7,6 @@
 // Props, so it doesn't belong in the React-free, components-independent src/core/ui/.
 import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
-import monobankApiClient from '../../integrations/monobank/monobankApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
 
