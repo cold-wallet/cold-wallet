@@ -12,11 +12,13 @@ import {createDemoMonobankAssets} from "../../utils/DemoAssetsGenerator";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
-import {MONOBANK, MONOBANK_MIN_GAP_MS, monobankLimits} from "../../refresh/scopeKeys";
+import {
+    MONOBANK, MONOBANK_MIN_GAP_MS, MONOBANK_RATES, MONOBANK_RATES_INTERVAL_MS, MONOBANK_RETRY_DELAYS_MS,
+    monobankLimits, monobankRatesLimits,
+} from "../../refresh/scopeKeys";
 
-const RATES_SCOPE = 'prices/monobank';
+const RATES_SCOPE = MONOBANK_RATES;
 const USER_DATA_INTERVAL_MS = 5 * 60_000;
-const RATES_INTERVAL_MS = 60_000;
 
 /** A rejected token won't pass by itself; anything else (network, rate limit) is retried. */
 export function monobankFailKind(code: number | undefined): FailKind {
@@ -66,20 +68,26 @@ const MonobankLoader = (
     });
     useEffect(() => { void loadMonobank(); }, []);
     const pollRates = () => {
-        if (dueForPoll(stateOf(tracker.current(), RATES_SCOPE), Date.now(), RATES_INTERVAL_MS)) void loadMonobank();
+        const s = stateOf(tracker.current(), RATES_SCOPE);
+        // a failed request is left to its retry (below), which backs off: polling would ask on top of it
+        if (s.error?.kind === 'retry') return;
+        if (dueForPoll(s, Date.now(), MONOBANK_RATES_INTERVAL_MS)) void loadMonobank();
     };
-    useInterval(pollRates, pollingActive ? RATES_INTERVAL_MS : null);
+    useInterval(pollRates, pollingActive ? MONOBANK_RATES_INTERVAL_MS : null);
     // back from the lock screen: catch up at once if a poll was missed meanwhile
     const pollingWas = useRef(pollingActive);
     useEffect(() => {
         if (pollingActive && !pollingWas.current) pollRates();
         pollingWas.current = pollingActive;
     }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
-    useRetry(tracker, RATES_SCOPE, () => void loadMonobank(), () => MONOBANK_MIN_GAP_MS);
+    // (not while the wallet is locked either: the catch-up above takes over on unlocking)
+    useRetry(tracker, RATES_SCOPE, () => void loadMonobank(), () => MONOBANK_MIN_GAP_MS, pollingActive,
+        () => MONOBANK_RETRY_DELAYS_MS);
 
-    /** Manual refresh of the exchange rates: at most once a minute, like every request. */
+    /** Manual refresh of the exchange rates: answered from rates under 5 minutes old (Monobank has no
+     *  newer ones), and at most once a minute, like every request. */
     const refreshMonobankRates = () => {
-        const plan = planManual(tracker.current(), [RATES_SCOPE], Date.now(), monobankLimits);
+        const plan = planManual(tracker.current(), [RATES_SCOPE], Date.now(), monobankRatesLimits);
         tracker.pulse(plan.fresh);
         return plan.fetch.length ? loadMonobank(true) : Promise.resolve();
     };
@@ -151,8 +159,12 @@ const MonobankLoader = (
         void loadUserData(false);
     };
     useEffect(loadMonobankUserData, []);
-    useInterval(loadMonobankUserData, USER_DATA_INTERVAL_MS);
-    useRetry(tracker, MONOBANK, () => void loadUserData(false), () => MONOBANK_MIN_GAP_MS);
+    // a failed request is left to its retry, which backs off: the timed poll would ask on top of it
+    useInterval(() => {
+        if (stateOf(tracker.current(), MONOBANK).error?.kind !== 'retry') loadMonobankUserData();
+    }, USER_DATA_INTERVAL_MS);
+    useRetry(tracker, MONOBANK, () => void loadUserData(false), () => MONOBANK_MIN_GAP_MS, true,
+        () => MONOBANK_RETRY_DELAYS_MS);
 
     useEffect(() => {
         if (!configured && !isDemoMode) tracker.forget(k => k === MONOBANK);

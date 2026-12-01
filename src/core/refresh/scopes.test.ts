@@ -156,6 +156,14 @@ describe('what the buttons show', () => {
     expect(sourceView(s, 'binance', T + 800).title).toMatch(/Not available: COIN-M futures/);
   });
 
+  it('failed Monobank exchange rates say when they are retried: after two quick retries, in 5 minutes', () => {
+    let s = {};
+    [0, 60_000, 120_000].forEach((at) => {
+      s = fail(begin(s, ['prices/monobank'], T + at, false), 'prices/monobank', T + at + 100, '429', 'retry');
+    });
+    expect(sourceView(s, 'prices', T + 120_100).title).toMatch(/Monobank exchange rates failed: 429 · retrying in 300 s/);
+  });
+
   it('"updated" says when the source last loaded, and which part lags behind', () => {
     let s = succeed(begin({}, ['binance/spot', 'binance/savingsFixed'], T, false), 'binance/savingsFixed', T);
     s = succeed(s, 'binance/spot', T + 4 * 60_000);

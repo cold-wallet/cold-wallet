@@ -159,14 +159,14 @@ export function blockedUntil(s: ScopeState, now: number, minGapMs: number): numb
 }
 
 /** When a failed scope is retried: back-off by failures in a row, never before the rate limit. */
-export function retryAt(s: ScopeState, minGapMs = 0): number {
+export function retryAt(s: ScopeState, minGapMs = 0, delays: number[] = RETRY_DELAYS_MS): number {
     if (s.error?.kind !== 'retry') return 0;
-    const delay = RETRY_DELAYS_MS[Math.min(s.failures, RETRY_DELAYS_MS.length) - 1] ?? RETRY_DELAYS_MS[0];
+    const delay = delays[Math.min(s.failures, delays.length) - 1] ?? delays[0];
     return Math.max(s.error.at + delay, s.lastAttemptAt + minGapMs);
 }
 
-export const retryDue = (s: ScopeState, now: number, minGapMs = 0): boolean =>
-    s.running === 0 && s.error?.kind === 'retry' && now >= retryAt(s, minGapMs);
+export const retryDue = (s: ScopeState, now: number, minGapMs = 0, delays: number[] = RETRY_DELAYS_MS): boolean =>
+    s.running === 0 && s.error?.kind === 'retry' && now >= retryAt(s, minGapMs, delays);
 
 /** A polling tick skips data that loaded within its interval (less 5 s of slack), so a manual
  *  refresh moves the next automatic one back instead of being followed by it at once. */
