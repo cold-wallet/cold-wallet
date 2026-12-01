@@ -55,6 +55,10 @@ const KEY_HELP: Record<string, { href: string; text: string }> = {
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
   const [realWanted, setRealWanted] = useState<string | null>(null);
+  // the PIN note is scrolled into view once per save: not again on coming Back from an integration,
+  // Export or Import (the main view mounts anew each time); changing the PIN again does it again
+  const pinNoteScrolled = useRef(false);
+  useEffect(() => { if (props.pinCodeSettingsRequested) pinNoteScrolled.current = false; }, [props.pinCodeSettingsRequested]);
 
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected) {
@@ -65,7 +69,7 @@ export default function SettingsDialog({ props }: { props: Props }) {
   } else if (props.importOrExportSettingRequested === 'import') {
     body = <ImportView props={props} />;
   } else {
-    body = <DefaultView props={props} />;
+    body = <DefaultView props={props} pinNoteScrolled={pinNoteScrolled} />;
   }
 
   // Change PIN replaces the Settings window with the compact PIN dialog every PIN screen uses;
@@ -187,15 +191,18 @@ function revertIntegrationTemp(props: Props, name: string): void {
   }
 }
 
-function DefaultView({ props }: { props: Props }) {
+function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
-  // phone it is scrolled into view, or the user wouldn't see that the PIN was saved
+  // phone it is scrolled into view (once, see pinNoteScrolled), or the user wouldn't see that the PIN
+  // was saved
   const pinNote = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (props.pinChanged) pinNote.current?.scrollIntoView?.({ block: 'center' });
-  }, [props.pinChanged]);
+    if (!props.pinChanged || pinNoteScrolled.current) return;
+    pinNote.current?.scrollIntoView?.({ block: 'center' });
+    pinNoteScrolled.current = true;
+  }, [props.pinChanged, pinNoteScrolled]);
 
   // Quick toggle from the list. Enabling re-validates the SAVED credentials and persists
   // only on success (window stays open); on failure the toggle snaps back + shows a note.

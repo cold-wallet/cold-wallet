@@ -459,6 +459,19 @@ describe('KeyVault without a pass-phrase', () => {
     expect(backupLockOf(phrased)).toBe('passphrase');
   });
 
+  it('a passkey added under a name the wallet has already is numbered ("Mac 2")', async () => {
+    const store = memoryDeviceKeyStore();
+    const a = passkey(), b = passkey(), c = passkey(), d = passkey();
+    const { sealed } = await createV3With({ id: 'u1' }, { passkey: { made: a, label: 'Mac' } }, store);
+    const { proof } = await openV3WithPasskey(sealed, a, store);
+    const two = await withPasskey(sealed, proof, { ...b, salt: a.salt }, 'Mac', store);
+    const three = await withPasskey(two, proof, { ...c, salt: a.salt }, 'Mac', store);
+    const four = await withPasskey(three, proof, { ...d, salt: a.salt }, 'Security key or phone', store);
+    expect(v3Info(four)?.passkeys.map((p) => p.label)).toEqual(['Mac', 'Mac 2', 'Mac 3', 'Security key or phone']);
+    // the same passkey again (made anew for it): keeps its own name, not numbered against itself
+    expect(v3Info(await withPasskey(four, proof, { ...b, salt: a.salt }, 'Mac 2', store))?.passkeys.map((p) => p.label)).toContain('Mac 2');
+  });
+
   it('never leaves a wallet without a way in that works in this browser', async () => {
     const store = memoryDeviceKeyStore();
     await expect(createV3With({ id: 'u1' }, { phrase: { text: PHRASE } }, store)).rejects.toBeInstanceOf(LastWayInError);

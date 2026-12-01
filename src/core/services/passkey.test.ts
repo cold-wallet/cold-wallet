@@ -127,6 +127,16 @@ describe('passkey', () => {
     expect(same((await passkeySecret([pending])).prf, made.prf)).toBe(true);
   });
 
+  it('one on a key or a phone whose secret comes only on use: still named for where it is', async () => {
+    fake = installFakePasskeys();
+    fake.attachment = 'cross-platform';
+    fake.next = 'prf-on-use-only';
+    fake.queue = ['cancel'];
+    const { pending } = (await createPasskey({ salt: newPasskeySalt() }).catch((e) => e)) as PasskeyNeedsUseError;
+    const made = await secretOfPendingPasskey(pending); // the later click: the browser says where again
+    expect(passkeyLabel(made)).toBe('Security key or phone');
+  });
+
   it('a passkey that can\'t give the secret is let go, and said so', async () => {
     fake = installFakePasskeys();
     fake.next = 'no-prf';

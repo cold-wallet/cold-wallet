@@ -759,9 +759,12 @@ describe('Settings: the passkey entry', () => {
     const props = new Proxy(base, {
       get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
     }) as unknown as Props;
-    render(<SettingsDialog props={props} />);
+    const view = render(<SettingsDialog props={props} />);
+    // the same Settings with some props changed (e.g. another view of it shown, then Back)
+    reshow = (next) => { Object.assign(base, next); view.rerender(<SettingsDialog props={props} />); };
     return props;
   }
+  let reshow: (next: Record<string, unknown>) => void = () => undefined;
   const entry = () => screen.getByRole('button', { name: /Passkey \(Face ID, fingerprint\)/ }) as HTMLButtonElement;
 
   it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', () => {
@@ -784,6 +787,16 @@ describe('Settings: the passkey entry', () => {
     try {
       security({ pinChanged: 'set' });
       expect(seen).toHaveBeenCalledWith(expect.stringMatching(/^PIN set\./));
+      // once: not again on coming Back from Import (the main view mounts anew)
+      reshow({ importOrExportSettingRequested: 'import' });
+      reshow({ importOrExportSettingRequested: null });
+      expect(screen.getByText(/^PIN set\./)).toBeTruthy();
+      expect(seen).toHaveBeenCalledTimes(1);
+      // the PIN changed again: once more
+      reshow({ pinCodeSettingsRequested: true });
+      reshow({ pinCodeSettingsRequested: false, pinChanged: 'changed' });
+      expect(seen).toHaveBeenCalledTimes(2);
+      expect(seen).toHaveBeenLastCalledWith(expect.stringMatching(/^PIN changed\./));
     } finally {
       Element.prototype.scrollIntoView = before;
     }

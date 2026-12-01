@@ -61,14 +61,14 @@ export class PasskeyUnavailableError extends Error {
 export interface PasskeySecret {
     cred: string;
     prf: Uint8Array;
+    /** the browser said the passkey is somewhere else than this device: a security key, or a phone
+     *  through a QR code (a new one is named for that, not for this device; see passkeyLabel) */
+    elsewhere?: boolean;
 }
 
 /** A passkey just made: its secret is for `salt`. */
 export interface NewPasskey extends PasskeySecret {
     salt: Uint8Array;
-    /** the browser said it was made somewhere else than this device: a security key, or a phone
-     *  through a QR code (named for that, not for this device; see passkeyLabel) */
-    elsewhere?: boolean;
 }
 
 /** A passkey that may open the wallet, and the salt its secret is asked for. */
@@ -368,7 +368,8 @@ export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<Pas
     if (!secret) throw new PasskeyPrfUnsupportedError();
     const cred = toB64url(new Uint8Array(got.rawId));
     noteWhere(env, cred, got.authenticatorAttachment); // only one that works here is asked for by itself
-    return { cred, prf: secret };
+    // where it is, as when it was made: a new passkey whose secret comes only on use is named from this
+    return { cred, prf: secret, elsewhere: got.authenticatorAttachment === 'cross-platform' };
 }
 
 /** Tell the password manager that a passkey is no longer used, where it listens (it may then remove
