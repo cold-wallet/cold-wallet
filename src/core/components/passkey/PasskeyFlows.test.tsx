@@ -1,11 +1,11 @@
 import React from 'react';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor, act, cleanup } from '@testing-library/react';
 import type Props from '../Props';
 import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import PasskeySettings from './PasskeySettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
 import ChangePin from '../pin/ChangePin';
-import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError } from '../../services/passkey';
+import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError, PasskeyPrfUnsupportedError } from '../../services/passkey';
 import { PasskeyNotSavedError, type UnlockOptions } from '../../services/UserDataService';
 import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
@@ -51,6 +51,113 @@ describe('lock screen with a passkey', () => {
     fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: phrase } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   };
+
+  describe('asked for as the app opens', () => {
+    let focused: { mockReturnValue: (v: boolean) => unknown; mockRestore: () => void };
+    beforeEach(() => { focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true); });
+    afterEach(() => focused.mockRestore());
+    // worth asking for (or not); asked for once per page load
+    const onOpen = (worth: boolean) => {
+      let claimed = false;
+      return { worthAsking: vi.fn(async () => worth), claim: vi.fn(() => !claimed && (claimed = true)), cancelled: vi.fn() };
+    };
+
+    it('shown again on the same page load (back from the start screen): not asked again', async () => {
+      const open = onOpen(true);
+      const p = lock({ passkeyOnOpen: open });
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+      cleanup();
+      const again = lock({ passkeyOnOpen: open });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(open.worthAsking).toHaveBeenCalledTimes(2);
+      expect(again.checkPasskey).not.toHaveBeenCalled();
+    });
+
+    it('an answer the screen dropped (gone meanwhile, or React re-running it) doesn\'t use it up', async () => {
+      const open = onOpen(true);
+      lock({ passkeyOnOpen: open });
+      cleanup(); // before the answer came
+      await act(async () => { await Promise.resolve(); });
+      expect(open.claim).not.toHaveBeenCalled();
+      const p = lock({ passkeyOnOpen: open });
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+    });
+
+    it('on a device that confirms a passkey by itself: at once, once; the wallet opens with it', async () => {
+      const p = lock({ passkeyOnOpen: onOpen(true) });
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(p.unlockWithPasskey).toHaveBeenCalledWith(OK));
+    });
+
+    it('cancelled (or refused without a click): nothing said, the button waits, nothing asked again', async () => {
+      const open = onOpen(true);
+      const p = lock({ passkeyOnOpen: open, checkPasskey: vi.fn(async () => { throw new PasskeyCancelledError(); }) });
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByRole('button', { name: /Use passkey/ }).hasAttribute('disabled')).toBe(false));
+      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      expect(status()).not.toMatch(/No passkey was given/);
+      expect(open.cancelled).toHaveBeenCalledTimes(1); // not by itself next time (it may be gone from here)
+      expect(p.checkPasskey).toHaveBeenCalledTimes(1);
+      usePasskey(); // from the button it says so, as always
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(status()).toMatch(/No passkey was given/));
+      expect(open.cancelled).toHaveBeenCalledTimes(1);
+    });
+
+    it('failed for another reason: says so, as from the button', async () => {
+      const open = onOpen(true);
+      const p = lock({ passkeyOnOpen: open, checkPasskey: vi.fn(async () => { throw new PasskeyPrfUnsupportedError(); }) });
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(status()).not.toBe(''));
+      expect(open.cancelled).not.toHaveBeenCalled();
+    });
+
+    it('not where the device can\'t confirm one by itself (a QR code or a security key would come up)', async () => {
+      const p = lock({ passkeyOnOpen: onOpen(false) });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(p.checkPasskey).not.toHaveBeenCalled();
+    });
+
+    it('not after it locked by itself, with Lock, or from another tab', async () => {
+      for (const lockReason of ['idle', 'manual', 'elsewhere'] as const) {
+        const p = lock({ lockReason, passkeyOnOpen: onOpen(true) });
+        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        expect(p.checkPasskey).not.toHaveBeenCalled();
+        cleanup();
+      }
+    });
+
+    it('a tab opened in the background: once it is shown', async () => {
+      focused.mockReturnValue(false);
+      const p = lock({ passkeyOnOpen: onOpen(true) });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(p.checkPasskey).not.toHaveBeenCalled();
+      focused.mockReturnValue(true);
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+    });
+
+    it('a tab hidden at first: once it is shown (visibilitychange)', async () => {
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      try {
+        const open = onOpen(true);
+        const p = lock({ passkeyOnOpen: open });
+        await act(async () => { await (open.worthAsking as ReturnType<typeof vi.fn>).mock.results[0]?.value; });
+        expect(p.checkPasskey).not.toHaveBeenCalled();
+        visibility.mockReturnValue('visible');
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+      } finally {
+        visibility.mockRestore();
+      }
+    });
+
+    it('not on the PIN screen (a wallet whose passkey can\'t be used here)', async () => {
+      const p = lock({ unlockOptions: { ...ALL, methods: ['pin', 'passphrase'] }, passkeyOnOpen: onOpen(true) });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(p.checkPasskey).not.toHaveBeenCalled();
+    });
+  });
 
   it('opens on the passkey; the PIN and the pass-phrase are links', async () => {
     const p = lock();

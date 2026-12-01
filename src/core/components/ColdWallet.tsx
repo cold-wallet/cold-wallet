@@ -68,7 +68,7 @@ export default function ColdWallet(
         unlock, verifyPin, lock,
         unlockOptions, checkPassPhrase, unlockWithPassPhrase, unlockWithNewPasskey, verifyPassPhrase,
         vaultInfo, setPassPhrase,
-        passkeysHere, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
+        passkeysHere, passkeyOnOpen, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
         walletNotStored, forgottenCount,
         createWallet: createStoredWallet, createWalletWithPasskey: createStoredWalletWithPasskey,
         importWallet, importWalletWithPasskey, startDemo,
@@ -727,6 +727,8 @@ export default function ColdWallet(
                         // the browser shows its own passkey prompt; the doors open once it opened the wallet
                         checkPasskey,
                         unlockWithPasskey: (check) => vault.openWith(() => unlockWithPasskey(check)),
+                        // as the app opens, the passkey is asked for at once where this device keeps it itself
+                        passkeyOnOpen: passkeysHere ? passkeyOnOpen : undefined,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>

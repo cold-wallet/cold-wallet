@@ -77,6 +77,7 @@ export interface PasskeyCandidate {
 interface PublicKeyCredentialStatics {
     getClientCapabilities?: () => Promise<Record<string, boolean>>;
     signalUnknownCredential?: (options: { rpId: string; credentialId: string }) => Promise<void>;
+    isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean>;
 }
 
 /** What the functions below use from the browser (tests give their own). */
@@ -89,6 +90,8 @@ export interface PasskeyEnv {
     userAgent: string;
     /** touch points: iPadOS Safari says it is a Mac, but has them */
     touchPoints?: number;
+    /** where the passkeys this device keeps itself are noted (localStorage); none: not noted */
+    storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
 
 function browserEnv(): PasskeyEnv {
@@ -102,7 +105,16 @@ function browserEnv(): PasskeyEnv {
         rpId: w?.location?.hostname ?? '',
         userAgent: nav?.userAgent ?? '',
         touchPoints: nav?.maxTouchPoints ?? 0,
+        storage: localStorageOrNone(),
     };
+}
+
+function localStorageOrNone(): Storage | null {
+    try {
+        return typeof window !== 'undefined' ? window.localStorage : null;
+    } catch {
+        return null; // blocked site data
+    }
 }
 
 let currentEnv: () => PasskeyEnv = browserEnv;
@@ -140,6 +152,61 @@ function usableEnv(): PasskeyEnv & { credentials: Pick<CredentialsContainer, 'cr
         throw new PasskeyUnavailableError();
     }
     return env as PasskeyEnv & { credentials: Pick<CredentialsContainer, 'create' | 'get'> };
+}
+
+// The passkeys this device keeps itself (Face ID, Touch ID, a fingerprint, Windows Hello), by id: the
+// browser says so each time one is made or used here ('platform'; a phone or a security key is
+// 'cross-platform'). Only ids, which the stored wallet shows anyway.
+const ON_DEVICE_KEY = 'passkeysOnDevice';
+
+function passkeysOnDevice(env: PasskeyEnv): string[] {
+    try {
+        const ids: unknown = JSON.parse(env.storage?.getItem(ON_DEVICE_KEY) ?? '[]');
+        return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+function keepPasskeysOnDevice(env: PasskeyEnv, ids: string[]) {
+    try {
+        if (ids.length) env.storage?.setItem(ON_DEVICE_KEY, JSON.stringify(ids));
+        else env.storage?.removeItem(ON_DEVICE_KEY);
+    } catch {
+        // site data blocked or full: the passkey is then only asked for from the button
+    }
+}
+
+/** Notes where the passkey `cred` just was, as the browser said (nothing when it didn't). */
+function noteWhere(env: PasskeyEnv, cred: string, attachment: unknown) {
+    if (attachment !== 'platform' && attachment !== 'cross-platform') return;
+    const others = passkeysOnDevice(env).filter((id) => id !== cred);
+    keepPasskeysOnDevice(env, attachment === 'platform' ? [...others, cred] : others);
+}
+
+/** Stop noting `creds` as kept by this device (the password manager isn't told anything): e.g. a
+ *  prompt asked for by itself was cancelled, where the passkey may be gone from this device. Using it
+ *  here again notes it again. */
+export function notOnThisDevice(creds: string[]): void {
+    const env = currentEnv();
+    keepPasskeysOnDevice(env, passkeysOnDevice(env).filter((id) => !creds.includes(id)));
+}
+
+/** Whether one of `creds` is a passkey this device keeps itself (Face ID, Touch ID, a fingerprint,
+ *  Windows Hello), as seen when it was made or last used here: then it may be asked for as the app
+ *  opens, without a click first. Not for one on a phone or a security key, where the browser would
+ *  open a QR code or ask for the key at once. False when it can't be told. */
+export async function passkeyOnThisDevice(creds: string[]): Promise<boolean> {
+    try {
+        const env = usableEnv();
+        const here = passkeysOnDevice(env);
+        if (!creds.some((c) => here.includes(c))) return false;
+        const pkc = env.publicKeyCredential;
+        const check = pkc?.isUserVerifyingPlatformAuthenticatorAvailable;
+        return check ? (await check.call(pkc)) === true : false;
+    } catch {
+        return false;
+    }
 }
 
 /** A first answer to passkeysSupported, at once (without asking the browser about the PRF extension):
@@ -229,6 +296,7 @@ export async function createPasskey({ salt, exclude = [] }: { salt: Uint8Array; 
     }
     if (!made) throw new PasskeyCancelledError();
     const cred = toB64url(new Uint8Array(made.rawId));
+    noteWhere(env, cred, made.authenticatorAttachment);
     const prf = prfOf(made);
     if (prf.first) return { cred, prf: prf.first, salt };
     if (prf.enabled !== true) {
@@ -282,14 +350,17 @@ export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<Pas
     if (!got) throw new PasskeyCancelledError();
     const secret = prfOf(got).first;
     if (!secret) throw new PasskeyPrfUnsupportedError();
-    return { cred: toB64url(new Uint8Array(got.rawId)), prf: secret };
+    const cred = toB64url(new Uint8Array(got.rawId));
+    noteWhere(env, cred, got.authenticatorAttachment); // only one that works here is asked for by itself
+    return { cred, prf: secret };
 }
 
 /** Tell the password manager that a passkey is no longer used, where it listens (it may then remove
- *  it). Never rejects. */
+ *  it), and stop noting it as kept by this device. Never rejects. */
 export function forgetPasskey(cred: string): void {
     try {
         const env = currentEnv();
+        keepPasskeysOnDevice(env, passkeysOnDevice(env).filter((id) => id !== cred));
         const signal = env.publicKeyCredential?.signalUnknownCredential;
         if (!signal || !env.rpId) return;
         void signal.call(env.publicKeyCredential, { rpId: env.rpId, credentialId: cred }).catch(() => undefined);

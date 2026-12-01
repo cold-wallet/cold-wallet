@@ -686,6 +686,54 @@ describe('UserDataService with a passkey', () => {
     return check as PasskeyCheck | null;
   };
 
+  describe('asked for as the app opens', () => {
+    beforeEach(() => {
+      (fake.env.publicKeyCredential as Record<string, unknown>).isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+    });
+    const onOpen = async (svc: () => ReturnType<typeof UserDataService>) => {
+      let yes = false;
+      await act(async () => { yes = await svc().passkeyOnOpen.worthAsking(); });
+      return yes;
+    };
+
+    it('once per page load, where this device keeps the passkey: a lock screen shown again gets no', async () => {
+      const { svc } = await withPasskey();
+      act(() => svc().lock());
+      expect(await onOpen(svc)).toBe(true);
+      expect(await onOpen(svc)).toBe(true); // not used up by asking whether it is worth it
+      expect(svc().passkeyOnOpen.claim()).toBe(true);
+      expect(svc().passkeyOnOpen.claim()).toBe(false); // e.g. back from the start screen
+      expect(await onOpen(svc)).toBe(false);
+    });
+
+    it('cancelled when asked for by itself: not asked for so on the next load until used from the button', async () => {
+      const { svc } = await withPasskey();
+      act(() => svc().lock());
+      expect(await onOpen(svc)).toBe(true);
+      act(() => svc().passkeyOnOpen.cancelled());
+      expect(await onOpen(svc)).toBe(false);
+      expect(fake.forgotten).toEqual([]); // the passkey itself stays
+      expect(await checkPasskey(svc)).not.toBeNull();
+      expect(await onOpen(svc)).toBe(true);
+    });
+
+    it('not for a passkey on a phone or a security key', async () => {
+      fake.attachment = 'cross-platform';
+      const { svc } = await withPasskey();
+      act(() => svc().lock());
+      expect(await onOpen(svc)).toBe(false);
+      fake.attachment = 'platform'; // used here once (from the button): asked for from then on
+      expect(await checkPasskey(svc)).not.toBeNull();
+      expect(await onOpen(svc)).toBe(true);
+    });
+
+    it('not for a wallet without a passkey', async () => {
+      const { svc } = await withPhrase();
+      act(() => svc().lock());
+      expect(await onOpen(svc)).toBe(false);
+    });
+  });
+
   it('adds a passkey after the PIN; the locked wallet then opens with it, the PIN and the pass-phrase staying', async () => {
     const { svc, stored } = await withPasskey();
     expect(svc().vaultInfo?.passkeys).toEqual([{ cred: expect.any(String), label: 'Mac', at: expect.any(Number) }]);
