@@ -117,3 +117,44 @@ describe('Monobank exchange rates', () => {
     }
   });
 });
+
+describe('Monobank exchange rates that fail', () => {
+  it('are retried twice a minute apart, then every 5 minutes: an address that keeps asking gets blocked', async () => {
+    api.fetchMonobankRatesAndCurrencies.mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      render(false);
+      await act(async () => { await Promise.resolve(); });
+      const askedAt: number[] = [0];
+      let calls = 1;
+      for (let t = 0; t < 12 * 60_000; t += 2_000) {
+        now += 2_000;
+        await act(async () => { vi.advanceTimersByTime(2_000); });
+        if (api.fetchMonobankRatesAndCurrencies.mock.calls.length > calls) {
+          calls = api.fetchMonobankRatesAndCurrencies.mock.calls.length;
+          askedAt.push((now - 1_000_000) / 1000);
+        }
+      }
+      expect(askedAt).toEqual([0, 60, 120, 420, 720]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a manual refresh of the Monobank exchange rates', () => {
+  it('is answered from rates under 5 minutes old: Monobank has no newer ones', async () => {
+    api.fetchMonobankRatesAndCurrencies.mockResolvedValue(ApiResponse.success(200, { rates: [], currencies: {} }));
+    const { result } = render(false);
+    await act(async () => { await Promise.resolve(); });
+    expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(1);
+
+    now += 2 * 60_000;
+    await act(async () => { await result.current.refreshMonobankRates(); });
+    expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(1);
+
+    now += 3 * 60_000;
+    await act(async () => { await result.current.refreshMonobankRates(); });
+    expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(2);
+  });
+});

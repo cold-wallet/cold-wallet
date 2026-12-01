@@ -32,13 +32,25 @@ setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });
 import { memoryDeviceKeyStore, setDeviceKeyStoreForTests } from './core/services/DeviceKeyStore';
 beforeEach(() => setDeviceKeyStoreForTests(memoryDeviceKeyStore()));
 
-// No test reaches a real service: the app's API clients (axios) and fetch fail as if offline, and
-// any other request made in jsdom throws. Real requests from every test run add up, and services
-// such as Monobank block an address that sends too many. A test that needs an answer mocks it.
+// No test reaches a real service. The app's API clients (axios) and fetch fail as if offline;
+// XMLHttpRequest and WebSocket throw. (Node's own http/https and the `ws` package are not covered:
+// the app's code opens no connection through them.) Real requests from every test run add
+// up, and services such as Monobank block an address that sends too many. A test that needs an
+// answer mocks it.
 import axios, { AxiosError } from 'axios';
 axios.defaults.adapter = (config) =>
   Promise.reject(new AxiosError('No network in tests', AxiosError.ERR_NETWORK, config));
 globalThis.fetch = (() => Promise.reject(new TypeError('No network in tests'))) as typeof fetch;
-XMLHttpRequest.prototype.send = function () {
-  throw new Error('No network in tests');
-};
+// (a test file in the node environment has no XMLHttpRequest)
+if (typeof XMLHttpRequest !== 'undefined') {
+  XMLHttpRequest.prototype.send = function () {
+    throw new Error('No network in tests');
+  };
+}
+if (typeof WebSocket !== 'undefined') {
+  globalThis.WebSocket = class {
+    constructor() {
+      throw new Error('No network in tests');
+    }
+  } as unknown as typeof WebSocket;
+}

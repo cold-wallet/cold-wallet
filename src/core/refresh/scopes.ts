@@ -7,9 +7,10 @@ import {AccountInfo, BINANCE_SECTION_LABELS, BinanceSection, binanceSectionOf} f
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {
     BINANCE, binanceLimits, binanceScope, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
+    MONOBANK_RATES, MONOBANK_RATES_RETRY_DELAYS_MS,
     OKX, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS,
 } from "./scopeKeys";
-import {isUnder} from "./refreshState";
+import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
 
 /** The scope a holding's own refresh button loads (null: its source has no per-holding refresh). */
 export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo | null,
@@ -29,11 +30,16 @@ export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo 
 
 /** At most one request per this many ms (0: no limit). */
 export function refreshMinGap(key: string): number {
-    if (isUnder(key, MONOBANK) || key === 'prices/monobank') return MONOBANK_MIN_GAP_MS;
+    if (isUnder(key, MONOBANK) || key === MONOBANK_RATES) return MONOBANK_MIN_GAP_MS;
     if (isUnder(key, BINANCE)) return binanceLimits.minGapMs(key);
     // CoinGecko pauses a minute after a failed request (its keyless API rate-limits hard)
     if (key === 'prices/coingecko') return COINGECKO_FAILURE_PAUSE_MS;
     return 0;
+}
+
+/** The back-off between retries of a failed request. */
+export function refreshRetryDelays(key: string): number[] {
+    return key === MONOBANK_RATES ? MONOBANK_RATES_RETRY_DELAYS_MS : RETRY_DELAYS_MS;
 }
 
 const SOURCE_LABELS: Record<string, string> = {

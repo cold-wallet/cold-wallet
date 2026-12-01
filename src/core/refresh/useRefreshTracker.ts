@@ -179,11 +179,13 @@ export function useScopedRunner(tracker: RefreshTracker, serial: boolean) {
 
 /** Retries the failed scopes under `prefix` when their back-off (and rate limit) allows. */
 export function useRetry(tracker: RefreshTracker, prefix: string, retry: (keys: string[]) => void,
-                         minGapMs: (key: string) => number = () => 0, enabled = true) {
+                         minGapMs: (key: string) => number = () => 0, enabled = true,
+                         /** the back-off between retries (default RETRY_DELAYS_MS) */
+                         delays?: (key: string) => number[]) {
     useInterval(() => {
         const now = Date.now();
         const due = Object.entries(tracker.current())
-            .filter(([k, s]) => isUnder(k, prefix) && retryDue(s, now, minGapMs(k)))
+            .filter(([k, s]) => isUnder(k, prefix) && retryDue(s, now, minGapMs(k), delays?.(k)))
             .map(([k]) => k);
         if (due.length) retry(due);
     }, enabled ? 2_000 : null);

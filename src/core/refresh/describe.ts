@@ -12,7 +12,7 @@ import {
     ScopeError,
     stateOf,
 } from "./refreshState";
-import {refreshMinGap, scopeLabel, sourceLabelOf} from "./scopes";
+import {refreshMinGap, refreshRetryDelays, scopeLabel, sourceLabelOf} from "./scopes";
 
 export interface ButtonView {
     /** something it covers is loading, or failed and will be retried */
@@ -41,7 +41,7 @@ type KeyedError = ScopeError & { key: string };
 function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, label: (key: string) => string): string[] {
     const lines: string[] = [];
     errors.filter(e => e.kind === 'retry').slice(0, 3).forEach(e => {
-        const at = retryAt(stateOf(status, e.key), refreshMinGap(e.key));
+        const at = retryAt(stateOf(status, e.key), refreshMinGap(e.key), refreshRetryDelays(e.key));
         const when = stateOf(status, e.key).running > 0 ? 'retrying now' : `retrying in ${seconds(at - now)}`;
         lines.push(`${label(e.key)} failed: ${e.message} · ${when}`);
     });
