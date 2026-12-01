@@ -10,12 +10,13 @@ export const NEW_PASSKEY_TEXT = 'Your device asks for Face ID, Touch ID, a finge
 export const PASSKEY_WAITING = 'Waiting for your passkey…';
 export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";
 
-/** The browser's own name for what went wrong (e.g. NotReadableError), shown after the text below so
- *  that a report of it says which one; none when there is no such name. */
+/** The browser's own name for how its passkey prompt failed (e.g. NotReadableError), shown after the
+ *  text below so that a report of it says which one. Only what the browser's passkey request itself
+ *  rejected with (never a failure after it, such as saving the wallet); none when there is no such name. */
 export function browserErrorName(e: unknown): string | null {
-    const from = e instanceof PasskeyUnavailableError ? (e as { cause?: unknown }).cause : e;
-    const name = (from as { name?: unknown } | null | undefined)?.name;
-    return typeof name === 'string' && name !== 'Error' && /^[A-Za-z]{1,40}$/.test(name) ? name : null;
+    if (!(e instanceof PasskeyUnavailableError)) return null;
+    const name = ((e as { cause?: unknown }).cause as { name?: unknown } | null | undefined)?.name;
+    return typeof name === 'string' && name !== 'Error' && /^[A-Za-z]{1,30}$/.test(name) ? name : null;
 }
 
 /** The browser failed in a way the wallet doesn't know; `name`: the browser's name for it. */

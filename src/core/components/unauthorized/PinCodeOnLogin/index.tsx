@@ -144,7 +144,7 @@ export default function PinCodeOnLogin(
     const [newPinAfterPasskey, setNewPinAfterPasskey] = useState(false);
     const [passkeyWaiting, setPasskeyWaiting] = useState(false);
     const [passkeyFailed, setPasskeyFailed] = useState<PasskeyFailure | null>(null);
-    // the browser's name for what went wrong, with a 'browser' failure
+    // the browser's name for how its passkey prompt failed, with a 'browser' failure
     const [passkeyErrorName, setPasskeyErrorName] = useState<string | null>(null);
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -302,7 +302,6 @@ export default function PinCodeOnLogin(
                 ok = await unlockWithPasskey(check);
             } catch (e) {
                 failure = e instanceof NewerFormatError ? 'newer' : 'browser';
-                errorName = browserErrorName(e);
             }
             if (!mounted.current) return; // unlocked: this screen is gone
             if (!ok && !failure) failure = 'changed';

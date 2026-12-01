@@ -1044,7 +1044,7 @@ body:has(.scrim) { overflow: hidden; }
   40%, 60% { transform: translateX(7px); }
 }
 @keyframes pin-dot-wrong { 0%, 40% { border-color: var(--danger); } }
-.pin-dialog__status { min-height: 1.55em; }
+.pin-dialog__status { min-height: 1.55em; overflow-wrap: anywhere; } /* a long error name wraps on a narrow phone */
 .pin-dialog__status:not(:empty) { animation: pin-status-in .15s ease; }
 @keyframes pin-status-in { from { opacity: 0; } }
 .pin-dialog__status.is-error { color: var(--danger); }

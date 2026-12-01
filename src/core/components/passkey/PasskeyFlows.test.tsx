@@ -202,6 +202,37 @@ describe('lock screen with a passkey', () => {
     await waitFor(() => expect(status()).toMatch(/Try again, or use the PIN\.$/));
   });
 
+  it('a failure after the passkey worked (e.g. this browser\'s storage): no name, it isn\'t the passkey\'s', async () => {
+    lock({ unlockWithPasskey: vi.fn(async () => { throw Object.assign(new Error('x'), { name: 'QuotaExceededError' }); }) });
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/This browser couldn't use a passkey\. Nothing was changed\. Try again, or use the PIN\.$/));
+  });
+
+  it('the name of the last failure only: a try after it that is cancelled doesn\'t keep it', async () => {
+    const checkPasskey = vi.fn()
+      .mockImplementationOnce(async () => { throw browserError('NotReadableError'); })
+      .mockImplementationOnce(async () => { throw new PasskeyCancelledError(); })
+      .mockImplementationOnce(async () => { throw new PasskeyUnavailableError(); });
+    lock({ checkPasskey });
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/\(NotReadableError\)/));
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/No passkey was given/));
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/This browser couldn't use a passkey/));
+    expect(status()).not.toMatch(/NotReadableError/);
+  });
+
+  it('a name that isn\'t a plain short one is left out', async () => {
+    lock({ checkPasskey: vi.fn(async () => { throw browserError('<b>Bad</b>'); }) });
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/Try again, or use the PIN\.$/));
+    cleanup();
+    lock({ checkPasskey: vi.fn(async () => { throw browserError('A'.repeat(31)); }) });
+    usePasskey();
+    await waitFor(() => expect(status()).toMatch(/Try again, or use the PIN\.$/));
+  });
+
   it('a passkey recovery changed meanwhile, then the pass-phrase: the new PIN screen speaks of the pass-phrase', async () => {
     const p = lock({
       unlockOptions: { methods: ['passkey', 'passphrase'], deviceKeyMissing: true, hasPin: true, phraseSetAt: 1, phraseKind: 'own' },
@@ -743,5 +774,16 @@ describe('confirming the wallet', () => {
     expect(screen.getByText('Enter your PIN to show the Binance keys.')).toBeTruthy();
     fireEvent.click(screen.getByText('Use your pass-phrase instead'));
     expect(screen.getByText('Enter your pass-phrase to show the Binance keys.')).toBeTruthy();
+  });
+
+  it('a browser that failed in a way of its own: says so, with the name the browser gave it', async () => {
+    const props = {
+      userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw3.x', demo: false },
+      vaultInfo: INFO, passkeysHere: true,
+      verifyPin: vi.fn(), verifyPasskey: vi.fn(async () => { throw browserError('NotReadableError'); }), verifyPassPhrase: vi.fn(),
+    } as unknown as Props;
+    render(<ConfirmWallet props={props} title="Show saved keys" purpose="to show the Binance keys" onBack={vi.fn()} onChecked={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
+    await waitFor(() => expect(status()).toMatch(/This browser couldn't use a passkey\. Nothing was changed\. Try again, or use the PIN\. \(NotReadableError\)/));
   });
 });
