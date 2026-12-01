@@ -753,7 +753,6 @@ body:has(.scrim) { overflow: hidden; }
 /* the hidden tile TreemapChart measures its labels on */
 .tm-probe { left: 0; top: 0; width: 200px; height: 100px; visibility: hidden; pointer-events: none; }
 .tm-group { position: absolute; border: 1px solid var(--bg); pointer-events: none; z-index: 3; }
-.tm-group__label { position: absolute; top: 7px; left: 9px; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
 
 /* fullscreen breakdown */
 .fs-scrim { padding: 24px; }

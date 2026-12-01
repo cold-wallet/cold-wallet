@@ -6,7 +6,9 @@
 // that fits too, whole: nothing is cut short or abbreviated (see treemapFit). The sizes come from a
 // hidden tile, so the fit follows the CSS. Until the box is measured (the first frame, test DOMs) it
 // is laid out as 1000×500 and only big tiles are labelled, without amounts.
-import React, { useLayoutEffect, useRef, useState } from 'react';
+// The fiat and crypto blocks are set apart by a line, without labels: their shares are on the cards
+// of the dashboard.
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarify, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
@@ -22,7 +24,7 @@ interface TreemapChartProps {
   hidden: boolean;
 }
 
-interface GroupCell extends SquarifyCell { key: string; label: string; pct: number; }
+interface GroupCell extends SquarifyCell { key: string; }
 interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' | 'pct'> {
   srcLabel?: string; amount?: string; scale?: number; unitUsd?: number;
 }
@@ -62,45 +64,61 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
+    const reprobe = () => setProbe(readProbe(probeCell.current));
     const measure = () => {
       const w = el.clientWidth, h = el.clientHeight;
       setSize((s) => (w > 0 && h > 0 ? (s && s.w === w && s.h === h ? s : { w, h }) : null));
+      // a treemap that wasn't laid out yet had nothing to read its sizes from
+      setProbe((p) => p || readProbe(probeCell.current));
     };
-    const reprobe = () => setProbe(readProbe(probeCell.current));
     measure();
     reprobe();
-    let live = true;
-    // a web font that loads later changes the widths
-    document.fonts?.ready.then(() => { if (live) reprobe(); });
+    // a web font that loads later (each script's part of a font loads when first used) changes the widths
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', reprobe);
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(el);
-    return () => { live = false; ro?.disconnect(); };
+    return () => { fonts?.removeEventListener?.('loadingdone', reprobe); ro?.disconnect(); };
   }, []);
 
   const { w: W, h: H } = size || FALLBACK;
   const pc = (v: number, t: number) => (v / t) * 100 + '%';
 
-  // a class or holding worth nothing gets no tile: a zero-size one would still draw its label, on top
-  // of the others in a corner
-  const groups = squarify(
-    classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, label: c.label, value: c.usd, pct: c.pct })),
-    0, 0, W, H,
-  ) as GroupCell[];
+  // Laid out and fitted once per change of the data, the box or the fonts, not on every hover.
+  const { groups, tiles } = useMemo(() => {
+    // a class or holding worth nothing gets no tile: a zero-size one would still draw its label, on
+    // top of the others in a corner
+    const groups = squarify(
+      classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, value: c.usd })), 0, 0, W, H,
+    ) as GroupCell[];
+    const cells: LeafCell[] = [];
+    groups.forEach((g) => {
+      const items = leafSegs.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
+      (squarify(items, g.x, g.y, g.w, g.h) as LeafCell[]).forEach((s) => cells.push(s));
+    });
 
-  const cells: LeafCell[] = [];
-  groups.forEach((g) => {
-    const items = leafSegs.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
-    (squarify(items, g.x, g.y, g.w, g.h) as LeafCell[]).forEach((s) => cells.push(s));
-  });
+    const widths = new Map<string, number>();
+    const width = (text: string, font: 'label' | 'num') => {
+      const k = font + '|' + text;
+      let v = widths.get(k);
+      if (v === undefined && probe) widths.set(k, v = textWidth(font === 'label' ? probe.b : probe.num, text));
+      return v ?? 0;
+    };
 
-  const amountOf = (c: LeafCell) => (c.amount && typeof c.scale === 'number'
-    ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '');
-
-  const say = (c: LeafCell, share: string, amount: string): TileText => {
-    if (!size || !probe) return (c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? 'label' : 'none';
-    return tileText(c.w, c.h, { label: c.label, share, amount: hidden ? undefined : amount }, probe.m,
-      (text, font) => textWidth(font === 'label' ? probe.b : probe.num, text));
-  };
+    const tiles = cells.map((c) => {
+      const share = c.pct.toFixed(1) + '%';
+      const amount = c.amount && typeof c.scale === 'number'
+        ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
+      const text: TileText = !size || !probe
+        ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? 'label' : 'none')
+        : tileText(c.w, c.h, { label: c.label, share, amount: hidden ? undefined : amount }, probe.m, width);
+      // a tile that shows its amount needs no tooltip: it would only repeat it
+      const title = text === 'amount' ? undefined : (hidden || !amount ? c.label : amount + ' ' + c.label)
+        + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
+      return { c, share, amount, text, title };
+    });
+    return { groups, tiles };
+  }, [classes, leafSegs, size, probe, hidden, W, H]);
 
   return (
     <div ref={root} className={'treemap' + (hot ? ' has-hover' : '')}>
@@ -108,40 +126,31 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
       <div ref={probeCell} className="tm-cell tm-probe" aria-hidden="true">
         <div className="tm-cell__in"><b>M</b><span>0</span></div>
       </div>
-      {cells.map((c) => {
-        const share = c.pct.toFixed(1) + '%';
-        const amount = amountOf(c);
-        const text = say(c, share, amount);
-        // a tile that shows its amount needs no tooltip: it would only repeat it
-        const title = text === 'amount' ? undefined : (hidden || !amount ? c.label : amount + ' ' + c.label)
-          + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
-        return (
-          <div
-            key={c.key}
-            className={'tm-cell' + (hot === c.key ? ' hot' : '')}
-            style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color }}
-            onMouseEnter={() => setHot(c.key)}
-            onMouseLeave={() => setHot(null)}
-            title={title}
-          >
-            {text !== 'none' && (
-              <div className="tm-cell__in">
-                <b>{c.label}</b>
-                {text === 'amount' && <span className="tm-cell__amt">{amount}</span>}
-                <span>{share}</span>
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {tiles.map(({ c, share, amount, text, title }) => (
+        <div
+          key={c.key}
+          className={'tm-cell' + (hot === c.key ? ' hot' : '')}
+          style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color }}
+          onMouseEnter={() => setHot(c.key)}
+          onMouseLeave={() => setHot(null)}
+          title={title}
+        >
+          {text !== 'none' && (
+            <div className="tm-cell__in">
+              <b>{c.label}</b>
+              {text === 'amount' && <span className="tm-cell__amt">{amount}</span>}
+              <span>{share}</span>
+            </div>
+          )}
+        </div>
+      ))}
+      {/* the line between fiat and crypto; their shares are on the dashboard's cards, not repeated here */}
       {groups.map((g) => (
         <div
           key={'g' + g.key}
           className="tm-group"
           style={{ left: pc(g.x, W), top: pc(g.y, H), width: pc(g.w, W), height: pc(g.h, H) }}
-        >
-          <span className="tm-group__label">{g.label} · {g.pct.toFixed(1)}%</span>
-        </div>
+        />
       ))}
     </div>
   );

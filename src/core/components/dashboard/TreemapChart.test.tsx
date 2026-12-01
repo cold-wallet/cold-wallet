@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import TreemapChart from './TreemapChart';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 
@@ -33,14 +33,54 @@ describe('TreemapChart', () => {
     });
   });
 
+  it('names neither fiat nor crypto: their shares are on the cards', () => {
+    const { container } = draw();
+    expect(container.querySelector('.tm-group')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Fiat|Crypto/i);
+  });
+
   describe('measured', () => {
+    let lineHeight: number;
+    let measureText: ReturnType<typeof vi.fn<[string], { width: number }>>;
     beforeEach(() => {
       // a 600×300 treemap; every line 15px tall; 7px a character
+      lineHeight = 15;
+      measureText = vi.fn((t: string) => ({ width: t.length * 7 }));
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 15, width: 0 } as DOMRect);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ height: lineHeight, width: 0 } as DOMRect));
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-        { font: '', measureText: (t: string) => ({ width: t.length * 7 }) } as unknown as CanvasRenderingContext2D);
+        { font: '', measureText } as unknown as CanvasRenderingContext2D);
+    });
+
+    it('measures its texts again once a font has loaded', () => {
+      const fonts = new EventTarget();
+      Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+      try {
+        // at first nothing on the page has a size to read
+        lineHeight = 0;
+        draw();
+        expect(screen.queryByText('9,700')).toBeNull();
+        lineHeight = 15;
+        act(() => { fonts.dispatchEvent(new Event('loadingdone')); });
+        expect(screen.getByText('9,700')).toBeTruthy();
+      } finally {
+        delete (document as { fonts?: unknown }).fonts;
+      }
+    });
+
+    it('measures nothing again on hover', () => {
+      // the hovered tile is the parent's state, as on the dashboard
+      function Hover() {
+        const [hot, setHot] = React.useState<string | null>(null);
+        return <TreemapChart classes={classes} leafSegs={leafSegs} hot={hot} setHot={setHot} hidden={false} />;
+      }
+      const { container } = render(<Hover />);
+      const before = measureText.mock.calls.length;
+      expect(before).toBeGreaterThan(0);
+      fireEvent.mouseEnter(container.querySelector('.tm-cell:not(.tm-probe)') as HTMLElement);
+      expect(container.querySelector('.treemap.has-hover')).toBeTruthy();
+      expect(measureText.mock.calls.length).toBe(before);
     });
 
     it('shows the amount where it fits whole, and only the ticker and share where it does not', () => {
