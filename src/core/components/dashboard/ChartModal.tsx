@@ -1,92 +1,55 @@
-// components/dashboard/ChartModal.tsx — full-screen portfolio breakdown (Expand). Sunburst
-// (Total→Type→Currency→Holding) + the dashboard's treemap (Type→Holding) + live detail list, on
-// real Valued data.
-import React, { useMemo, useState } from 'react';
-import { arcPath, shade } from '../../ui/geometry';
+// components/dashboard/ChartModal.tsx — full-screen portfolio breakdown (Expand): the dashboard's donut
+// (Holding → Currency → Type) or its treemap (Type → Holding), bigger, with a live list of what the
+// pointer is on.
+import React, { useState } from 'react';
 import { maskUSD, amountDisplay } from '../../ui/format';
 import AmountText from './AmountText';
 import RollingNumber from './RollingNumber';
 import { holdingName, shortenAddresses } from '../../ui/visual';
 import { CoinChip } from './AssetIcon';
+import DonutChart from './DonutChart';
 import TreemapChart from './TreemapChart';
 import type { ArcSeg, ClassSlice, Valued } from '../../ui/portfolio';
 
-interface ClassColor { fiat: string; crypto: string; }
 interface ChartModalProps {
   valued: Valued[];
   total: number;
   colorMap: Record<string, string>;
-  classColor: ClassColor;
-  /** the dashboard's treemap data: its classes and holdings */
+  /** the dashboard's chart data: its classes and its rings (the treemap's tiles are the holdings) */
   classes: ClassSlice[];
+  typeSegs: ArcSeg[];
+  curSegs: ArcSeg[];
   leafSegs: ArcSeg[];
-  chart: 'donut' | 'tree';
+  /** the holdings drawn plus those without a price yet (DonutChart's centre) */
+  of?: number;
+  chart: ViewMode;
   hidden: boolean;
   onClose: () => void;
 }
 
-type ViewMode = 'sunburst' | 'treemap';
-interface FsLeaf extends Valued { a0: number; a1: number; }
-interface FsSeg { key: string; a0: number; a1: number; usd: number; items: FsLeaf[]; label: string; sub: string; }
-interface RingSeg { a0: number; a1: number; usd: number; label: string; items: FsLeaf[]; code?: string; key?: string; sub?: string; }
+type ViewMode = 'donut' | 'tree';
 interface FocusInfo { label: string; sub: string; usd: number; items: Valued[]; _k?: string; }
 
-const VIEWS = [['sunburst', 'Sunburst'], ['treemap', 'Treemap']] as const;
+const VIEWS = [['donut', 'Donut'], ['tree', 'Treemap']] as const;
 
-export default function ChartModal({ valued, total, colorMap, classColor, classes, leafSegs, chart, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ valued, total, colorMap, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
   const [focus, setFocus] = useState<FocusInfo | null>(null);
-  const [view, setView] = useState<ViewMode>(chart === 'tree' ? 'treemap' : 'sunburst');
+  const [view, setView] = useState<ViewMode>(chart);
 
-  const data = useMemo(() => {
-    const order = [...valued].sort((a, b) =>
-      (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) ||
-      ((a.manual ? 0 : 1) - (b.manual ? 0 : 1)) ||
-      (a.code < b.code ? -1 : a.code > b.code ? 1 : 0) ||
-      (b.usd - a.usd));
-
-    let acc = 0;
-    const leaves: FsLeaf[] = order.map((h) => {
-      const a0 = acc;
-      acc += (total ? h.usd / total : 0) * 360;
-      return { ...h, a0, a1: acc };
-    });
-
-    const group = (keyFn: (h: FsLeaf) => string, labelFn: (h: FsLeaf) => string, sublabelFn?: (h: FsLeaf) => string): FsSeg[] => {
-      const segs: FsSeg[] = [];
-      let cur: FsSeg | null = null;
-      leaves.forEach((h) => {
-        const k = keyFn(h);
-        if (!cur || cur.key !== k) {
-          cur = { key: k, a0: h.a0, a1: h.a1, usd: 0, items: [], label: labelFn(h), sub: sublabelFn ? sublabelFn(h) : '' };
-          segs.push(cur);
-        }
-        const c = cur as FsSeg;
-        c.a1 = h.a1; c.usd += h.usd; c.items.push(h);
-      });
-      return segs;
-    };
-
-    return {
-      type: group((h) => h.kind, (h) => (h.kind === 'crypto' ? 'Crypto' : 'Fiat')),
-      cur: group((h) => h.kind + '|' + (h.manual ? 'm' : 'i') + '|' + h.code, (h) => h.code, (h) => h.source.label),
-      leaves,
-    };
-  }, [valued, total]);
-
-  const C = 100;
-  const gap = 0.6;
-  const RINGS: { key: string; name: string; rI: number; rO: number; segs: RingSeg[]; color: (s: RingSeg) => string }[] = [
-    { key: 'type', name: 'Type', rI: 30, rO: 51, segs: data.type, color: (s) => classColor[s.items[0].kind] },
-    { key: 'cur', name: 'Currency', rI: 53, rO: 74, segs: data.cur, color: (s) => colorMap[s.items[0].code] || s.items[0].color },
-    { key: 'hold', name: 'Holding', rI: 76, rO: 97, segs: data.leaves.map((l) => ({ ...l, label: l.code, items: [l] })), color: (s) => shade(colorMap[s.code!] || s.items[0].color, 0.12) },
-  ];
-
-  // a treemap tile shows its holding in the list; leaving a tile for the next keeps the focus, leaving
-  // the treemap clears it
-  const focusHolding = (key: string | null) => {
-    const seg = key ? leafSegs.find((l) => l.key === key) : undefined;
-    const h = seg && valued.find((v) => v.id === seg.id);
-    if (seg && h) setFocus({ label: holdingName(h.asset.name, h.code), sub: h.source.label, usd: h.usd, items: [h], _k: seg.key });
+  // A slice or tile lists its holdings. The charts call this with null between two slices or tiles:
+  // that keeps the focus (the list doesn't flash the whole portfolio); leaving the chart clears it.
+  const focusSeg = (key: string | null) => {
+    const seg = key ? [...leafSegs, ...curSegs, ...typeSegs].find((s) => s.key === key) : undefined;
+    if (!seg) return;
+    if (seg.key.startsWith('hold:')) {
+      const h = valued.find((v) => v.id === seg.id);
+      if (h) setFocus({ label: holdingName(h.asset.name, h.code), sub: h.source.label, usd: h.usd, items: [h], _k: seg.key });
+    } else if (seg.key.startsWith('cur:')) {
+      setFocus({ label: seg.label, sub: 'Currency', usd: seg.usd, items: valued.filter((v) => v.code === seg.label), _k: seg.key });
+    } else {
+      const kind = seg.key.slice('type:'.length);
+      setFocus({ label: seg.label, sub: 'Type', usd: seg.usd, items: valued.filter((v) => v.kind === kind), _k: seg.key });
+    }
   };
 
   const info: FocusInfo = focus || { label: 'Total portfolio', sub: valued.length + ' holdings', usd: total, items: valued };
@@ -98,7 +61,7 @@ export default function ChartModal({ valued, total, colorMap, classColor, classe
         <div className="fs__head">
           <div>
             <div className="fs__title">Portfolio breakdown</div>
-            <div className="fs__sub">{view === 'sunburst' ? 'Total → Type → Currency → Holding' : 'Type → Holding — hover any cell for detail'}</div>
+            <div className="fs__sub">{view === 'donut' ? 'Type → Currency → Holding — hover any slice for detail' : 'Type → Holding — hover any cell for detail'}</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setFocus(null)}>
@@ -112,30 +75,16 @@ export default function ChartModal({ valued, total, colorMap, classColor, classe
           </div>
         </div>
         <div className="fs__body">
-          {view === 'sunburst' ? (
-            <div className={'fs__chart' + (focus ? ' has-hover' : '')}>
-              <svg viewBox="0 0 200 200" onMouseLeave={() => setFocus(null)}>
-                {RINGS.map((ring) => ring.segs.map((s, i) => (
-                  <path
-                    key={ring.key + i}
-                    className={'fs-arc' + (focus && focus._k === ring.key + i ? ' hot' : '')}
-                    d={arcPath(C, C, ring.rO, ring.rI, s.a0 + gap, s.a1 - gap)}
-                    fill={ring.color(s)}
-                    stroke="rgba(8,12,11,0.55)"
-                    strokeWidth="0.6"
-                    onMouseEnter={() => setFocus({ ...s, _k: ring.key + i, sub: ring.name })}
-                  />
-                )))}
-              </svg>
-              <div className="fs-center">
-                <div className="fs-center__l">{focus ? focus.sub || '' : 'TOTAL'}</div>
-                <div className="fs-center__v num"><RollingNumber text={maskUSD(info.usd, hidden, { cents: false })} subject={focus?._k} /></div>
-                <div className="fs-center__p num">{total ? (info.usd / total * 100).toFixed(1) : 0}%</div>
+          {view === 'donut' ? (
+            <div className="fs__chart">
+              <div className="fs-donut" onMouseLeave={() => setFocus(null)}>
+                <DonutChart typeSegs={typeSegs} curSegs={curSegs} leafSegs={leafSegs} total={total} hidden={hidden}
+                            count={leafSegs.length} of={of} hot={focus?._k ?? null} setHot={focusSeg} />
               </div>
             </div>
           ) : (
             <div className="fs-tm" onMouseLeave={() => setFocus(null)}>
-              <TreemapChart classes={classes} leafSegs={leafSegs} hidden={hidden} hot={focus?._k ?? null} setHot={focusHolding} />
+              <TreemapChart classes={classes} leafSegs={leafSegs} hidden={hidden} hot={focus?._k ?? null} setHot={focusSeg} />
             </div>
           )}
 

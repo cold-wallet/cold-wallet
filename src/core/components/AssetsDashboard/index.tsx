@@ -158,9 +158,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     hidden={hidden}
                     chart={view}
                     colorMap={Object.fromEntries(slices.map((a) => [a.key, a.color]))}
-                    classColor={{ fiat: classes[0].color, crypto: classes[1].color }}
                     classes={classes}
+                    typeSegs={chart.typeSegs}
+                    curSegs={chart.curSegs}
                     leafSegs={chart.leafSegs}
+                    of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
             ) : null}
