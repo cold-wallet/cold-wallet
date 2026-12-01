@@ -158,3 +158,55 @@ describe('a manual refresh of the Monobank exchange rates', () => {
     expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(2);
   });
 });
+
+/** Steps the clock by 2 s ticks for `ms`, and returns when (s since the start) `fn` was called anew. */
+async function callsOver(fn: { mock: { calls: unknown[] } }, ms: number) {
+  const at: number[] = [];
+  let calls = fn.mock.calls.length;
+  for (let t = 0; t < ms; t += 2_000) {
+    now += 2_000;
+    await act(async () => { vi.advanceTimersByTime(2_000); });
+    if (fn.mock.calls.length > calls) {
+      calls = fn.mock.calls.length;
+      at.push((now - 1_000_000) / 1000);
+    }
+  }
+  return at;
+}
+
+describe('Monobank accounts that fail', () => {
+  it('are retried twice a minute apart, then every 5 minutes, not on top of the regular poll', async () => {
+    api.getUserInfo.mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      render();
+      await act(async () => { await Promise.resolve(); });
+      expect(api.getUserInfo).toHaveBeenCalledTimes(1);
+      expect(await callsOver(api.getUserInfo, 12 * 60_000)).toEqual([60, 120, 420, 720]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('failed Monobank exchange rates while the wallet is locked', () => {
+  it('wait until it is opened, then are retried at once', async () => {
+    api.fetchMonobankRatesAndCurrencies.mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      const { rerender } = renderHook(({ active }) => {
+        const tracker = useRefreshTracker();
+        return MonobankLoader(false, true, inMemoryStorageFactory, inMemoryStorageFactory, false, null, tracker, active);
+      }, { initialProps: { active: false } });
+      await act(async () => { await Promise.resolve(); });
+      expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(1); // the load at start still runs
+
+      expect(await callsOver(api.fetchMonobankRatesAndCurrencies, 15 * 60_000)).toEqual([]);
+
+      rerender({ active: true });
+      expect(await callsOver(api.fetchMonobankRatesAndCurrencies, 4_000)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

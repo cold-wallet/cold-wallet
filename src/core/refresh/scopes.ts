@@ -7,7 +7,7 @@ import {AccountInfo, BINANCE_SECTION_LABELS, BinanceSection, binanceSectionOf} f
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {
     BINANCE, binanceLimits, binanceScope, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
-    MONOBANK_RATES, MONOBANK_RATES_RETRY_DELAYS_MS,
+    MONOBANK_RATES, MONOBANK_RETRY_DELAYS_MS,
     OKX, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS,
 } from "./scopeKeys";
 import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
@@ -39,7 +39,7 @@ export function refreshMinGap(key: string): number {
 
 /** The back-off between retries of a failed request. */
 export function refreshRetryDelays(key: string): number[] {
-    return key === MONOBANK_RATES ? MONOBANK_RATES_RETRY_DELAYS_MS : RETRY_DELAYS_MS;
+    return isUnder(key, MONOBANK) || key === MONOBANK_RATES ? MONOBANK_RETRY_DELAYS_MS : RETRY_DELAYS_MS;
 }
 
 const SOURCE_LABELS: Record<string, string> = {

@@ -13,7 +13,7 @@ import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefres
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {
-    MONOBANK, MONOBANK_MIN_GAP_MS, MONOBANK_RATES, MONOBANK_RATES_INTERVAL_MS, MONOBANK_RATES_RETRY_DELAYS_MS,
+    MONOBANK, MONOBANK_MIN_GAP_MS, MONOBANK_RATES, MONOBANK_RATES_INTERVAL_MS, MONOBANK_RETRY_DELAYS_MS,
     monobankLimits, monobankRatesLimits,
 } from "../../refresh/scopeKeys";
 
@@ -80,8 +80,9 @@ const MonobankLoader = (
         if (pollingActive && !pollingWas.current) pollRates();
         pollingWas.current = pollingActive;
     }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
-    useRetry(tracker, RATES_SCOPE, () => void loadMonobank(), () => MONOBANK_MIN_GAP_MS, true,
-        () => MONOBANK_RATES_RETRY_DELAYS_MS);
+    // (not while the wallet is locked either: the catch-up above takes over on unlocking)
+    useRetry(tracker, RATES_SCOPE, () => void loadMonobank(), () => MONOBANK_MIN_GAP_MS, pollingActive,
+        () => MONOBANK_RETRY_DELAYS_MS);
 
     /** Manual refresh of the exchange rates: answered from rates under 5 minutes old (Monobank has no
      *  newer ones), and at most once a minute, like every request. */
@@ -158,8 +159,12 @@ const MonobankLoader = (
         void loadUserData(false);
     };
     useEffect(loadMonobankUserData, []);
-    useInterval(loadMonobankUserData, USER_DATA_INTERVAL_MS);
-    useRetry(tracker, MONOBANK, () => void loadUserData(false), () => MONOBANK_MIN_GAP_MS);
+    // a failed request is left to its retry, which backs off: the timed poll would ask on top of it
+    useInterval(() => {
+        if (stateOf(tracker.current(), MONOBANK).error?.kind !== 'retry') loadMonobankUserData();
+    }, USER_DATA_INTERVAL_MS);
+    useRetry(tracker, MONOBANK, () => void loadUserData(false), () => MONOBANK_MIN_GAP_MS, true,
+        () => MONOBANK_RETRY_DELAYS_MS);
 
     useEffect(() => {
         if (!configured && !isDemoMode) tracker.forget(k => k === MONOBANK);

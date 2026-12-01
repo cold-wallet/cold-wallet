@@ -25,11 +25,12 @@ export const MONOBANK = 'monobank';
 export const MONOBANK_MIN_GAP_MS = 60_000;
 export const monobankLimits = {freshMs: () => MONOBANK_MIN_GAP_MS, minGapMs: () => MONOBANK_MIN_GAP_MS};
 // Monobank updates its public exchange rates once in 5 minutes, and blocks an address that asks too
-// often: they are polled that often, a click within that time is answered from them, and after two
-// quick retries a failed request is retried no more often either.
+// often: they are polled that often, and a click within that time is answered from them.
 export const MONOBANK_RATES = 'prices/monobank';
 export const MONOBANK_RATES_INTERVAL_MS = 5 * 60_000;
-export const MONOBANK_RATES_RETRY_DELAYS_MS = [MONOBANK_MIN_GAP_MS, MONOBANK_MIN_GAP_MS, MONOBANK_RATES_INTERVAL_MS];
+// A failed Monobank request (the rates or the accounts) is retried twice a minute apart, then every 5
+// minutes, as often as each is polled: an address that keeps asking gets blocked.
+export const MONOBANK_RETRY_DELAYS_MS = [MONOBANK_MIN_GAP_MS, MONOBANK_MIN_GAP_MS, 5 * 60_000];
 export const monobankRatesLimits = {freshMs: () => MONOBANK_RATES_INTERVAL_MS, minGapMs: () => MONOBANK_MIN_GAP_MS};
 
 export const METAMASK = 'metamask';
