@@ -592,7 +592,9 @@ describe('Settings: passkeys', () => {
   it('a browser that can\'t use passkeys: says so, nothing to add', () => {
     settings({ passkeysHere: false, vaultInfo: { ...INFO, passkeys: [] } } as Partial<Props>);
     expect(screen.getByText(/This browser can’t use passkeys/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Add a passkey' }) as HTMLButtonElement).disabled).toBe(true);
+    const add = screen.getByRole('button', { name: 'Add a passkey' }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    expect(add).toHaveAccessibleDescription(/This browser can’t use passkeys\. Open Cold Wallet in your device’s browser/); // why, read with the button
   });
 });
 

@@ -1057,6 +1057,10 @@ body:has(.scrim) { overflow: hidden; }
 .pin-dialog__warn svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--danger); }
 .pin-dialog__warn--soft { border-color: var(--line-2); background: var(--card); }
 .pin-dialog__warn--soft svg { color: var(--accent); }
+/* amber: not something that went wrong or will be lost (red), but what can't be done here and what to
+   do instead; the text keeps its usual colour, the triangle and the frame draw the eye */
+.pin-dialog__warn--caution { text-align: left; background: color-mix(in oklab, var(--warn) 9%, transparent); border-color: color-mix(in oklab, var(--warn) 35%, transparent); }
+.pin-dialog__warn--caution svg { color: var(--warn); }
 .pin-reset { display: block; margin: 2px auto 0; background: none; border: 0; cursor: pointer; font-family: var(--ui); font-size: 12.5px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
 /* the text links under PIN and passkey screens: the same look, a target big enough to tap (24px+) */
 .pin-reset { min-height: 28px; padding: 5px 10px; border-radius: 8px; line-height: 18px; }

@@ -3,7 +3,8 @@
 // each removable unless it is the only way in left; adding one: confirm the wallet (another passkey,
 // the PIN or the pass-phrase) → make the passkey → done. Whatever else the wallet opens with keeps
 // working. No pass-phrase is needed for it; without one, a note says what it is good for.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { CautionNote } from '../pin/PinDialog';
 import Props from '../Props';
 import type { PinCheck } from '../../services/UserDataService';
 import type { PasskeyInfo } from '../../services/KeyVault';
@@ -47,6 +48,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
   const [removing, setRemoving] = useState<PasskeyInfo | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
+  const cantUseId = useId(); // the note on why "Add a passkey" can't be used here
   async function remove() {
     if (!removing || removeBusy) return;
     setRemoveBusy(true);
@@ -125,7 +127,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
       onBack={close}
       intro={<>
         <p>Unlock with Face ID, Touch ID, Windows Hello, a fingerprint or a security key instead of typing a PIN.</p>
-        {!props.passkeysHere && <p className="phrase-note">This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as Safari or Chrome.</p>}
+        {!props.passkeysHere && <CautionNote id={cantUseId}>This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as Safari or Chrome.</CautionNote>}
         {onlyWayIn && <p className="phrase-note">Your passkey is the only way to unlock this wallet here, so it can’t be removed. Set a PIN or add another passkey first.</p>}
       </>}
     >
@@ -141,7 +143,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
       )}
       <div className="dialog__actions">
         <button className="btn" onClick={close}>Close</button>
-        <button className="btn btn--p" disabled={!props.passkeysHere} onClick={() => { check.current = null; setStep('confirm'); }}>Add a passkey</button>
+        <button className="btn btn--p" disabled={!props.passkeysHere} aria-describedby={props.passkeysHere ? undefined : cantUseId} onClick={() => { check.current = null; setStep('confirm'); }}>Add a passkey</button>
       </div>
     </PassPhraseDialog>
   );

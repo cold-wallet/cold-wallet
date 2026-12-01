@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type Props from '../Props';
 import type { PinCheck } from '../../services/UserDataService';
-import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
+import PinDialog, { BROWSER_PIN_ERROR, CautionNote, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PIN_MIN } from '../pin/PinPad';
 import { NewerFormatError } from '../../services/PinVault';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
@@ -119,7 +119,7 @@ export default function ConfirmWallet({ props, title, step, purpose, onBack, onC
                 title={title}
                 mark={<PasskeyMark />}
                 onBack={onBack}
-                intro={<p>This wallet is confirmed with its passkey, and this browser says it can’t use passkeys right now. Reload the page and try again.</p>}
+                intro={<CautionNote>This wallet is confirmed with its passkey, and this browser says it can’t use passkeys right now. Reload the page and try again.</CautionNote>}
             >
                 <div className="dialog__actions">
                     <button className="btn" onClick={onBack}>Close</button>

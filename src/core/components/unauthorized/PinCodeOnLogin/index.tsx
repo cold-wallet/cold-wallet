@@ -10,7 +10,7 @@
 // start screen, where a new wallet can be created or one imported from a token. The locked wallet
 // stays until one of those finishes.
 import React, { useEffect, useRef, useState } from "react";
-import PinDialog, { BROWSER_PIN_ERROR, NEWER_VERSION_PIN_ERROR } from "../../pin/PinDialog";
+import PinDialog, { BROWSER_PIN_ERROR, CautionNote, NEWER_VERSION_PIN_ERROR } from "../../pin/PinDialog";
 import PinSetup from "../../pin/PinSetup";
 import PassPhraseEntry from "../../passphrase/PassPhraseEntry";
 import { BROWSER_PHRASE_ERROR } from "../../passphrase/passPhraseText";
@@ -473,7 +473,7 @@ export default function PinCodeOnLogin(
             title="Unlock with a passkey"
             mark={<VaultEmblem className="pin-dialog__mark" />}
             bare
-            intro={<p>This wallet unlocks with a passkey, and this browser can’t use passkeys. Open Cold Wallet in the browser where you made the passkey, such as Safari or Chrome.</p>}>
+            intro={<CautionNote>This wallet unlocks with a passkey, and this browser can’t use passkeys. Open Cold Wallet in the browser where you made the passkey, such as Safari or Chrome.</CautionNote>}>
             {/* where the passkey button of the other passkey screens is (and their look on a phone on its side) */}
             <div className="dialog__actions passkey-go">
                 <button className="btn" onClick={() => forgot('unlock')}>Can’t use the passkey?</button>
