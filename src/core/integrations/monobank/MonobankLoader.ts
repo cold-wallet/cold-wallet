@@ -16,7 +16,9 @@ import {MONOBANK, MONOBANK_MIN_GAP_MS, monobankLimits} from "../../refresh/scope
 
 const RATES_SCOPE = 'prices/monobank';
 const USER_DATA_INTERVAL_MS = 5 * 60_000;
-const RATES_INTERVAL_MS = 60_000;
+// Monobank updates its public rates once in 5 minutes; asking more often brings nothing new, and an
+// address that asks too often gets blocked by them.
+const RATES_INTERVAL_MS = 5 * 60_000;
 
 /** A rejected token won't pass by itself; anything else (network, rate limit) is retried. */
 export function monobankFailKind(code: number | undefined): FailKind {

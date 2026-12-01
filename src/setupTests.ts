@@ -31,3 +31,14 @@ setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });
 // jsdom has no IndexedDB: device keys (see DeviceKeyStore) are kept in memory, fresh for each test.
 import { memoryDeviceKeyStore, setDeviceKeyStoreForTests } from './core/services/DeviceKeyStore';
 beforeEach(() => setDeviceKeyStoreForTests(memoryDeviceKeyStore()));
+
+// No test reaches a real service: the app's API clients (axios) and fetch fail as if offline, and
+// any other request made in jsdom throws. Real requests from every test run add up, and services
+// such as Monobank block an address that sends too many. A test that needs an answer mocks it.
+import axios, { AxiosError } from 'axios';
+axios.defaults.adapter = (config) =>
+  Promise.reject(new AxiosError('No network in tests', AxiosError.ERR_NETWORK, config));
+globalThis.fetch = (() => Promise.reject(new TypeError('No network in tests'))) as typeof fetch;
+XMLHttpRequest.prototype.send = function () {
+  throw new Error('No network in tests');
+};

@@ -95,3 +95,25 @@ describe('Monobank refresh: one request a minute', () => {
     }
   });
 });
+
+describe('Monobank exchange rates', () => {
+  it('are asked again every 5 minutes, not every minute: Monobank updates them no more often', async () => {
+    api.fetchMonobankRatesAndCurrencies.mockResolvedValue(ApiResponse.success(200, { rates: [], currencies: {} }));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      render(false);
+      await act(async () => { await Promise.resolve(); });
+      expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(1);
+
+      now += 60_000;
+      await act(async () => { vi.advanceTimersByTime(60_000); });
+      expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(1);
+
+      now += 4 * 60_000;
+      await act(async () => { vi.advanceTimersByTime(4 * 60_000); });
+      expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
