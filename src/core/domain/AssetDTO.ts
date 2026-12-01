@@ -23,9 +23,10 @@ export default class AssetDTO {
         public ccxtExchangeName: string | null = null,
         public isMetaMaskAsset: boolean = false,
     ) {
-        // decimalScale 0 is valid (JPY, KRW and other currencies without minor units).
+        // decimalScale 0 is valid (JPY, KRW and other currencies without minor units). A bank card spent
+        // into its credit line holds less than nothing: a Monobank amount may be negative, never zero.
         if (!id || !currency || !amount || !name || typeof decimalScale !== 'number' || decimalScale < 0
-            || (+amount) <= 0) {
+            || ((+amount) <= 0 && !(isMonobankAsset && (+amount) < 0))) {
             throw new Error(`invalid asset parameters: ${id}, ${currency}, ${amount}, ${name}, ${decimalScale}`)
         }
         this.id = id;

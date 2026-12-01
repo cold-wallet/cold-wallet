@@ -18,62 +18,75 @@ const urlMonobankClientInfo = monobankBaseUrl + '/personal/client-info';
 // own money is balance − creditLimit; spending into the credit line makes it negative (valid).
 const ownBalance = (account: MonobankAccountResponse) => account.balance - (account.creditLimit || 0);
 
-function extractAssetsFromMonobankAccounts(accounts: MonobankAccountResponse[]) {
-    return accounts.filter(account => ownBalance(account) !== 0) // keep negative; drop effective-zero (all-credit) cards
-        .map(account => {
-            let fiatCurrency = fiatCurrencies.getByNumCode(account.currencyCode);
-            if (!fiatCurrency) {
-                const message = `unknown currency numCode ${account.currencyCode}`;
-                console.error(message)
-                fiatCurrency = {
-                    code: String(account.currencyCode),
-                    numCode: String(account.currencyCode),
-                    afterDecimalPoint: 2,
-                    name: message,
-                } as FiatCurrency
-            }
-            const name = `${fiatCurrency.code} ${account.maskedPan
-                ? (account.maskedPan[0] ? (account.maskedPan[0] + " ") : "")
-                : ""}${account.type}`;
-            return new AssetDTO(
-                "monobank_" + account.id,
-                fiatCurrency.code,
-                String(ownBalance(account) / 100),
-                name,
-                fiatCurrency.afterDecimalPoint,
-                fiat,
-                false,
-                true,
-            )
-        })
+/** Each account or jar on its own: one that can't be shown is left out (and logged), the rest still
+ *  load. Otherwise a single odd account would fail the whole answer, and every retry with it. */
+function eachOrSkip<T>(items: T[], what: string, build: (item: T) => AssetDTO): AssetDTO[] {
+    return items.flatMap(item => {
+        try {
+            return [build(item)];
+        } catch (e) {
+            console.error(`Monobank ${what} left out:`, e);
+            return [];
+        }
+    });
 }
 
-function extractAssetsFromMonobankJars(jars: MonobankJarResponse[]) {
-    return jars.filter(jar => +jar.balance)
-        .map(jar => {
-            let fiatCurrency = fiatCurrencies.getByNumCode(jar.currencyCode);
-            if (!fiatCurrency) {
-                const message = `unknown currency numCode ${jar.currencyCode}`;
-                console.error(message)
-                fiatCurrency = {
-                    code: String(jar.currencyCode),
-                    numCode: String(jar.currencyCode),
-                    afterDecimalPoint: 2,
-                    name: message,
-                } as FiatCurrency
-            }
-            const name = `${fiatCurrency.code} ${jar.title}`;
-            return new AssetDTO(
-                "monobank_jar_" + jar.id,
-                fiatCurrency.code,
-                String(jar.balance / 100),
-                name,
-                fiatCurrency.afterDecimalPoint,
-                fiat,
-                false,
-                true,
-            )
-        })
+function extractAssetsFromMonobankAccounts(accounts: MonobankAccountResponse[] | undefined) {
+    // keep negative (spent into the credit line); drop effective-zero (all-credit) cards
+    return eachOrSkip((accounts ?? []).filter(account => ownBalance(account) !== 0), 'account', account => {
+        let fiatCurrency = fiatCurrencies.getByNumCode(account.currencyCode);
+        if (!fiatCurrency) {
+            const message = `unknown currency numCode ${account.currencyCode}`;
+            console.error(message)
+            fiatCurrency = {
+                code: String(account.currencyCode),
+                numCode: String(account.currencyCode),
+                afterDecimalPoint: 2,
+                name: message,
+            } as FiatCurrency
+        }
+        const name = `${fiatCurrency.code} ${account.maskedPan
+            ? (account.maskedPan[0] ? (account.maskedPan[0] + " ") : "")
+            : ""}${account.type}`;
+        return new AssetDTO(
+            "monobank_" + account.id,
+            fiatCurrency.code,
+            String(ownBalance(account) / 100),
+            name,
+            fiatCurrency.afterDecimalPoint,
+            fiat,
+            false,
+            true,
+        )
+    })
+}
+
+function extractAssetsFromMonobankJars(jars: MonobankJarResponse[] | undefined) {
+    // a client without jars may get no `jars` at all
+    return eachOrSkip((jars ?? []).filter(jar => +jar.balance), 'jar', jar => {
+        let fiatCurrency = fiatCurrencies.getByNumCode(jar.currencyCode);
+        if (!fiatCurrency) {
+            const message = `unknown currency numCode ${jar.currencyCode}`;
+            console.error(message)
+            fiatCurrency = {
+                code: String(jar.currencyCode),
+                numCode: String(jar.currencyCode),
+                afterDecimalPoint: 2,
+                name: message,
+            } as FiatCurrency
+        }
+        const name = `${fiatCurrency.code} ${jar.title}`;
+        return new AssetDTO(
+            "monobank_jar_" + jar.id,
+            fiatCurrency.code,
+            String(jar.balance / 100),
+            name,
+            fiatCurrency.afterDecimalPoint,
+            fiat,
+            false,
+            true,
+        )
+    })
 }
 
 const monobankApiClient = {
@@ -142,6 +155,8 @@ const monobankApiClient = {
                 )
             }
         } catch (error: any) {
+            // not the request but reading its answer: say so, it is no network trouble
+            if (!axios.isAxiosError(error)) console.error("Monobank's answer could not be read:", error);
             return ApiResponse.fail(
                 error.response?.status,
                 error.response?.data?.errorDescription,
