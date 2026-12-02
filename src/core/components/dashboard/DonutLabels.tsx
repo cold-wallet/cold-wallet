@@ -5,7 +5,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg } from '../../ui/portfolio';
-import { labelNumbers, layoutDonut, MIN_LABEL_PCT } from './donutLayout';
+import { labelNumbers, layoutDonut, leastWidth, MIN_LABEL_PCT } from './donutLayout';
 import textWidth from './textWidth';
 
 interface DonutLabelsProps {
@@ -18,12 +18,15 @@ interface DonutLabelsProps {
   children: (size?: number) => ReactNode;
 }
 
+const nameOf = (s: ArcSeg) => String(s.fullName || s.label);
+
 interface Box { w: number; h: number; rowH: number }
 
 export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }: DonutLabelsProps) {
   const root = useRef<HTMLDivElement>(null);
   // a hidden label, for the height and the font the CSS gives them
   const probe = useRef<HTMLDivElement>(null);
+  const names = useRef<HTMLElement>(null);
   const nums = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [fonts, setFonts] = useState(0);
@@ -46,8 +49,8 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
   }, []);
 
   const layout = useMemo(() => {
-    const font = nums.current;
-    if (!box || !font) return null;
+    const font = nums.current, nameFont = names.current;
+    if (!box || !font || !nameFont) return null;
     const widths = new Map<string, number>();
     const width = (t: string) => {
       let v = widths.get(t);
@@ -58,10 +61,11 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
       amount: hidden ? '' : amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label,
       share: s.pct.toFixed(1) + '%',
     }));
+    const numbers = texts.map((t) => width([t.amount, t.share].filter(Boolean).join(' · ')));
     // the widest label's numbers, the labels of slices too thin for one aside
-    const need = Math.max(0, ...texts.filter((_, i) => leafSegs[i].pct >= MIN_LABEL_PCT)
-      .map((t) => width([t.amount, t.share].filter(Boolean).join(' · '))));
-    const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need));
+    const need = Math.max(0, ...numbers.filter((_, i) => leafSegs[i].pct >= MIN_LABEL_PCT));
+    const least = new Map(leafSegs.map((s, i) => [s, Math.ceil(leastWidth(textWidth(nameFont, nameOf(s)), numbers[i])) + 1]));
+    const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need), (s) => least.get(s) ?? 0);
     return {
       ...at,
       labels: at.labels.map((l) => {
@@ -77,7 +81,7 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
 
   return (
     <div ref={root} className={'dlabels' + (hot ? ' has-hover' : '')}>
-      <div ref={probe} className="dlabel dlabel--probe" aria-hidden="true"><b>M</b><span ref={nums} className="num">0</span></div>
+      <div ref={probe} className="dlabel dlabel--probe" aria-hidden="true"><b ref={names}>M</b><span ref={nums} className="num">0</span></div>
       <div className="dlabels__donut" style={layout ? { width: layout.d, height: layout.d, left: layout.cx - layout.d / 2, top: layout.cy - layout.d / 2 } : undefined}>
         {children(layout?.d)}
       </div>
@@ -96,7 +100,7 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
           onMouseEnter={() => setHot(l.seg.key)}
           onMouseLeave={() => setHot(null)}
         >
-          <b title={String(l.seg.fullName || l.seg.label)}>{String(l.seg.fullName || l.seg.label)}</b>
+          <b title={nameOf(l.seg)}>{nameOf(l.seg)}</b>
           <span className="num">{l.numbers}</span>
         </div>
       ))}

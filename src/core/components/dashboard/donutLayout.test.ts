@@ -1,4 +1,4 @@
-import { labelNumbers, layoutDonut, type DonutLabel } from './donutLayout';
+import { labelNumbers, layoutDonut, leastWidth, type DonutLabel } from './donutLayout';
 import type { ArcSeg } from '../../ui/portfolio';
 
 /** the holdings' ring for these shares, in this order */
@@ -96,14 +96,68 @@ describe('layoutDonut', () => {
     expect(keys(left).sort()).toEqual(['hold:1', 'hold:2', 'hold:3', 'hold:4', 'hold:5']);
   });
 
-  it('does not shrink the donut below 420px for long numbers', () => {
-    expect(layoutDonut(ring([50, 50]), 950, 600, 40, 900).d).toBe(420);
+  it('does not let long numbers make the donut smaller, where the labels have room around it', () => {
+    expect(layoutDonut(ring([50, 50]), 950, 600, 40, 900).d).toBe(600 - 2 * 24);
   });
 
-  it('leaves the labels out rather than a small donut in a narrow window', () => {
-    const at = layoutDonut(ring([50, 50]), 700, 600, 40, 200);
+  it('leaves the labels out where there is no room for any', () => {
+    const at = layoutDonut(ring([50, 50]), 300, 300, 40, 200, () => 170);
     expect(at.labels).toEqual([]);
-    expect(at.d).toBe(600 - 2 * 24);
+    expect(at.d).toBe(300 - 2 * 12);
+  });
+
+  describe('in a window about as wide as high', () => {
+    const many = [22, 13, 9, 7, 6, 5, 4, 3, 2, 2, 1, 1, 1];
+    const boxes = [[690, 310], [852, 798], [952, 598], [952, 698], [952, 897], [1052, 897], [1230, 920], [1390, 1100]];
+
+    it('puts the labels around the donut, which takes the height', () => {
+      const at = layoutDonut(ring(many), 952, 698, 38, 200);
+      expect(at.d).toBeGreaterThan((698 - 2 * 28) * 0.95);
+      expect(at.labels).toHaveLength(13);
+    });
+
+    it.each([
+      ['a few', [50, 30, 20]],
+      ['many', many],
+      ['equal ones', Array(60).fill(1)],
+      ['small ones beside the donut', [20, ...Array(14).fill(1), 40, ...Array(14).fill(1), 20]],
+      ['small ones above', [...Array(12).fill(1), 120, ...Array(12).fill(1)]],
+    ])('keeps the labels in the window, off the donut, the lines and each other: %s', (_, shares) => {
+      for (const [w, h] of boxes) {
+        const { labels, d, cx, cy } = layoutDonut(ring(shares), w, h, 38, 200, () => 130);
+        expect(labels.length).toBeGreaterThanOrEqual(Math.min(shares.length, 6));
+        labels.forEach((l) => {
+          expect(Math.min(l.x, l.y, w - l.x - l.w, h - l.y - 38)).toBeGreaterThanOrEqual(-1e-6);
+          expect(l.w).toBeGreaterThanOrEqual(130 - 1e-6);
+          const dx = Math.max(l.x - cx, 0, cx - l.x - l.w), dy = Math.max(l.y - cy, 0, cy - l.y - 38);
+          expect(Math.hypot(dx, dy)).toBeGreaterThan(d / 2 + 10);
+          expect(nearest(l, cx, cy)).toBeGreaterThanOrEqual(d / 2);
+          const others = labels.filter((m) => m !== l);
+          expect(others.filter((m) => cross(l, m))).toEqual([]);
+          expect(others.filter((m) => l.x < m.x + m.w && m.x < l.x + l.w && l.y < m.y + 37.9 && m.y < l.y + 37.9)).toEqual([]);
+          // another's line on the label
+          expect(others.filter((m) => m.line.slice(1).some(([x1, y1], k) => Array.from({ length: 21 }, (__, t) => t / 20).some((t) => {
+            const x = m.line[k][0] + (x1 - m.line[k][0]) * t, y = m.line[k][1] + (y1 - m.line[k][1]) * t;
+            return x > l.x + 0.5 && x < l.x + l.w - 0.5 && y > l.y + 0.5 && y < l.y + 37.5;
+          })))).toEqual([]);
+        });
+      }
+    });
+
+    it('gives a label beside the donut the least width it asks for', () => {
+      // the one slice at the side has no room for 300px there: its label goes farther up or down
+      const wide = layoutDonut(ring([50, 50]), 952, 698, 38, 400, () => 300).labels[0];
+      const short = layoutDonut(ring([50, 50]), 952, 698, 38, 400, () => 100).labels[0];
+      expect(wide.w).toBeGreaterThanOrEqual(300 - 1e-6);
+      expect(Math.abs(wide.y + 19 - 349)).toBeGreaterThan(Math.abs(short.y + 19 - 349));
+    });
+
+    it('leaves a wide window its columns, and an upright one its rows', () => {
+      const wide = layoutDonut(ring(many), 1390, 800, 38, 200);
+      expect(new Set(column(wide.labels, 1).map((l) => l.x)).size).toBe(1);
+      const upright = layoutDonut(ring(many), 952, 997, 38, 200);
+      upright.labels.forEach((l) => expect(l.y + 38 <= upright.cy - upright.d / 2 || l.y >= upright.cy + upright.d / 2).toBe(true));
+    });
   });
 
   describe('in an upright window', () => {
@@ -148,6 +202,14 @@ describe('layoutDonut', () => {
       expect(at.labels).toHaveLength(1);
       expect(at.labels[0].y + 38).toBeLessThan(at.cy - at.d / 2);
     });
+  });
+});
+
+describe('leastWidth', () => {
+  it('is what the label says, a long name or number cut', () => {
+    expect(leastWidth(80, 100)).toBe(100);
+    expect(leastWidth(300, 100)).toBe(130);
+    expect(leastWidth(300, 250)).toBe(170);
   });
 });
 
