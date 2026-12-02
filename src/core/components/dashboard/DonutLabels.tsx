@@ -13,8 +13,8 @@ interface DonutLabelsProps {
   setHot: (key: string | null) => void;
   /** amounts are hidden (the privacy toggle): labels show the shares alone */
   hidden: boolean;
-  /** the donut */
-  children: ReactNode;
+  /** the donut, given its width in px once it is known */
+  children: (size?: number) => ReactNode;
 }
 
 interface Box { w: number; h: number; rowH: number }
@@ -80,7 +80,7 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
     <div ref={root} className={'dlabels' + (hot ? ' has-hover' : '')}>
       <div ref={probe} className="dlabel dlabel--probe" aria-hidden="true"><b>M</b><span ref={nums} className="num">0</span></div>
       <div className="dlabels__donut" style={layout ? { width: layout.d, height: layout.d, left: layout.cx - layout.d / 2, top: layout.cy - layout.d / 2 } : undefined}>
-        {children}
+        {children(layout?.d)}
       </div>
       {layout && layout.labels.length > 0 && (
         <svg className="dlabels__lines" aria-hidden="true">

@@ -101,8 +101,10 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
         <div className="fs__chart">
           {view === 'donut' ? (
             <DonutLabels leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot}>
-              <DonutChart typeSegs={typeSegs} curSegs={curSegs} leafSegs={leafSegs} total={total} hidden={hidden}
-                          count={leafSegs.length} of={of} hot={hot} setHot={setHot} />
+              {(size) => (
+                <DonutChart typeSegs={typeSegs} curSegs={curSegs} leafSegs={leafSegs} total={total} hidden={hidden}
+                            count={leafSegs.length} of={of} hot={hot} setHot={setHot} size={size} />
+              )}
             </DonutLabels>
           ) : (
             <TreemapChart detailed classes={classes} leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot} />

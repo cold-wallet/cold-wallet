@@ -22,22 +22,36 @@ interface DonutChartProps {
    *  none (holdings worth nothing or less, e.g. a margin debt, aren't drawn and aren't counted here) */
   of?: number;
   hidden: boolean;
+  /** the donut's width in px, where it is known (the expanded view): the gaps then keep their own width
+   *  instead of growing with the donut, which would hide the same small slices at any size */
+  size?: number;
 }
+
+/** the gaps of a donut of a known size, px: between slices, and between rings */
+export const SLICE_GAP = 2;
+const RING_GAP = 8;
 
 /** the sum's length, so the CSS can shrink a long one to fit the hole (see .donut__c-val) */
 const lenStyle = (text: string) => ({ '--len': Math.max(text.length, 6) } as React.CSSProperties);
 
-export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, setHot, count, of, hidden }: DonutChartProps) {
+export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, setHot, count, of, hidden, size }: DonutChartProps) {
   const C = 50;
-  const sep = 1.0;
-  const span = (s: number, e: number) => (e - s >= 359.9 ? s + 359.9 : e);
+  const rOuter = 48, rHole = 17;
+  // One px in the drawing's units: the box is as wide as the outer ring's visible edge (see `edge`).
+  const px = size ? (2 * rOuter) / (size + SLICE_GAP) : 0;
+  // The separators are drawn over the slices, half of their width on each side; `gap` is what the rings
+  // leave between them besides.
+  const sep = size ? SLICE_GAP * px : 1;
+  const gap = size ? (RING_GAP - SLICE_GAP) * px : 2;
+  /** a slice; the only one of its ring is the whole ring, without a seam */
+  const slice = (rO: number, rI: number, s: number, e: number) => (e - s < 359.9 ? arcPath(C, C, rO, rI, s, e)
+    : [rO, rI].map((r) => `M${C},${C - r} A${r},${r} 0 1 1 ${C},${C + r} A${r},${r} 0 1 1 ${C},${C - r} Z`).join(' '));
 
   // Visible rings, outer → inner.
   const visible = donutRings(typeSegs, curSegs, leafSegs).map((r) => r.segs).reverse();
 
   // Spread the [rHole .. rOuter] band evenly over however many rings are visible, leaving the
   // center hole for the total text.
-  const rOuter = 48, rHole = 17, gap = 2;
   // The outer ring's visible edge (half of its separator is drawn over it) touches the chart's box.
   const edge = rOuter - sep / 2;
   const thickness = (rOuter - rHole - gap * (visible.length - 1)) / visible.length;
@@ -62,7 +76,8 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
           <path
             key={s.key}
             className={'arc' + (hot === s.key ? ' hot' : '')}
-            d={arcPath(C, C, ring.rO, ring.rI, s.a0, span(s.a0, s.a1))}
+            d={slice(ring.rO, ring.rI, s.a0, s.a1)}
+            fillRule="evenodd"
             fill={s.color}
             stroke="var(--card)"
             strokeWidth={sep}

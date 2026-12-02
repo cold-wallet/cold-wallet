@@ -53,6 +53,25 @@ describe('DonutChart focus', () => {
   });
 });
 
+describe('DonutChart gaps', () => {
+  const draw = (leafSegs: ArcSeg[], size?: number) => {
+    const { container } = render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafSegs} total={360} hot={null} setHot={vi.fn()}
+                                             count={leafSegs.length} hidden={false} size={size} />);
+    const box = Number(container.querySelector('svg')?.getAttribute('viewBox')?.split(' ')[2]);
+    return { arcs: [...container.querySelectorAll('path.arc')], box };
+  };
+  it.each([280, 741, 1281])('are 2px between the slices of a donut %ipx wide', (size) => {
+    const { arcs, box } = draw([seg('hold:a', 0, 180), seg('hold:b', 180, 360)], size);
+    expect(Number(arcs[0].getAttribute('stroke-width')) * (size / box)).toBeCloseTo(2);
+  });
+  it('leave no seam in a ring of one slice', () => {
+    const { arcs } = draw([seg('hold:a', 0, 360)]);
+    // two circles, the hole cut out of the ring: no straight edges
+    expect(arcs[0].getAttribute('d')).not.toContain('L');
+    expect(arcs[0].getAttribute('fill-rule')).toBe('evenodd');
+  });
+});
+
 describe('donutRings', () => {
   const levels = (...segs: Parameters<typeof donutRings>) => donutRings(...segs).map((r) => r.level);
   const leaf = [seg('hold:a', 0, 100), seg('hold:b', 100, 200), seg('hold:c', 200, 360)];
