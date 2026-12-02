@@ -213,6 +213,28 @@ body {
 }
 .iconbtn:hover { color: var(--ink); border-color: var(--accent-dim); background: var(--card-hi); }
 .iconbtn svg { width: 17px; height: 17px; }
+/* the demo's way out, in words: "Exit" where "Exit demo" doesn't fit beside the other buttons */
+.iconbtn.exitdemo {
+  width: auto; padding: 0 11px; display: flex; align-items: center;
+  font: 500 13px/1 var(--ui); color: var(--ink); white-space: nowrap;
+}
+.brand--demo { gap: 8px; }
+/* a demo with a PIN has one more button, Lock: only then is the header closer together */
+@media (max-width: 440px) {
+  .brand--lock { gap: 6px; }
+  .brand--lock .exitdemo__what { display: none; }
+}
+@media (max-width: 389px) {
+  .exitdemo__what { display: none; }
+  .brand--lock { gap: 5px; }
+  .brand--lock .iconbtn { width: 32px; height: 32px; }
+  .brand--lock .iconbtn.exitdemo { width: auto; padding: 0 8px; }
+  .brand--lock .brand__spacer { margin-left: -5px; } /* an empty spacer takes no gap */
+}
+@media (max-width: 350px) {
+  .brand--demo { gap: 5px; }
+  .brand--demo .iconbtn.exitdemo { padding: 0 8px; }
+}
 
 /* The total card and the Fiat / Crypto cards (.kpi): the amount with its label to the right, or above
    it when they don't fit (.kpi--stack, chosen in useKpiLabels), then a bar and its legend. All three

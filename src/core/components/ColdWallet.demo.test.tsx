@@ -144,3 +144,19 @@ describe('a demo whose PIN is forgotten', () => {
     expect(go).toHaveBeenCalledWith('/demo');
   });
 });
+
+describe('the way out of the demo', () => {
+  it('is a button that says so in words, and opens the app\'s start', async () => {
+    const go = vi.spyOn(page, 'go').mockImplementation(() => undefined);
+    const { factory } = integrationStore();
+    render(<ColdWallet startInDemoMode properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: factory,
+    }} />);
+    const exit = await screen.findByRole('button', { name: 'Exit demo' });
+    expect(exit.textContent).toMatch(/^Exit\sdemo$/);
+    fireEvent.click(exit);
+    expect(go).toHaveBeenCalledWith('/');
+  });
+});
