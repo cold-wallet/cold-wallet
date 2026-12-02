@@ -40,9 +40,9 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // One px in the drawing's units: the box is as wide as the outer ring's visible edge (see `edge`).
   const px = size ? (2 * rOuter) / (size + SLICE_GAP) : 0;
   // The separators are drawn over the slices, half of their width on each side; `gap` is what the rings
-  // leave between them besides.
-  const sep = size ? SLICE_GAP * px : 1;
-  const gap = size ? (RING_GAP - SLICE_GAP) * px : 2;
+  // leave between them besides. The dashboard's donut is 240–520px: about 2px between slices, 7 between rings.
+  const sep = size ? SLICE_GAP * px : 0.5;
+  const gap = size ? (RING_GAP - SLICE_GAP) * px : 1.1;
   /** a slice; the only one of its ring is the whole ring, without a seam */
   const slice = (rO: number, rI: number, s: number, e: number) => (e - s < 359.9 ? arcPath(C, C, rO, rI, s, e)
     : [rO, rI].map((r) => `M${C},${C - r} A${r},${r} 0 1 1 ${C},${C + r} A${r},${r} 0 1 1 ${C},${C - r} Z`).join(' '));
