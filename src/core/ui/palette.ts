@@ -4,8 +4,7 @@ export type PaletteKey = 'token' | 'emerald' | string;
 /** A gradient's stops, light to dark, with their places in 0..1. */
 type Stop = [color: string, at: number];
 
-// The light end is well short of white: the smallest slices shouldn't stand out the most, and a
-// treemap tile has a white label. The middle is nearer to that end, so that the steps between
+// The light end is well short of white: the smallest slices shouldn't stand out the most. The middle is nearer to that end, so that the steps between
 // neighbours look about even.
 const GRAD: Record<string, [Stop, Stop, Stop]> = {
   emerald: [['#93d9b9', 0], ['#3fb985', 0.3], ['#0e4a38', 1]],
@@ -28,6 +27,16 @@ export function lerpGrad(stops: Stop[], t: number): string {
   const a = hexToRgb(from);
   const b = hexToRgb(to);
   return rgbToHex(a.map((c, k) => c + (b[k] - c) * f));
+}
+
+/** Whether white text on a #rrggbb color would hardly be read: its contrast is below 3:1. */
+export function isLight(color: string): boolean {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return false;
+  const [r, g, b] = hexToRgb(color).map((c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) < 3;
 }
 
 /** Colors for the two top-level class wedges (Fiat / Crypto). */

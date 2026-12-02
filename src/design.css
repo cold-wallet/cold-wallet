@@ -532,9 +532,13 @@ body {
 /* --chart-h: the height the donut, the treemap and the list beside them share. The donut's rings
    reach the top and the bottom of the list: the card's padding is the room around them. On a big
    screen the chart grows with the screen's height and the list with the card's width, so the donut
-   doesn't get lost in a wide card. */
-.chartwrap { --chart-h: 420px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); gap: 26px; align-items: stretch; }
-@media (min-width: 1600px) { .chartwrap { --chart-h: clamp(420px, 44vh, 520px); } }
+   doesn't get lost in a wide card. On a short screen (a low window, a big phone on its side) it is held
+   to what the card's head and padding leave, so the whole card fits. (--h: 1% of the height.) */
+.chartwrap { --chart-fit: max(240px, calc(var(--h) * 100 - 112px)); --chart-h: min(420px, var(--chart-fit)); display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); gap: 26px; align-items: stretch; }
+@media (min-width: 1600px) { .chartwrap { --chart-h: min(clamp(420px, calc(var(--h) * 44), 520px), var(--chart-fit)); } }
+/* beside the list the row is never lower: a donut held to a narrow column, with a list of a few
+   holdings, would make the card jump when the view is switched */
+@media (min-width: 1181px) { .chartwrap { min-height: var(--chart-h); } }
 .chartwrap > .donut, .chartwrap > .legend { align-self: center; }
 @media (max-width: 1180px) { .chartwrap { grid-template-columns: 1fr; } }
 .donut { position: relative; width: 100%; max-width: var(--chart-h, 420px); margin: 0 auto; aspect-ratio: 1; }
@@ -771,8 +775,8 @@ body:has(.scrim) { overflow: hidden; }
 /* treemap chart */
 .treemap { position: relative; width: 100%; height: 100%; min-height: 312px; border-radius: var(--r-md); overflow: hidden; background: var(--bg); }
 .tm-cell { position: absolute; border: 1.5px solid color-mix(in oklab, var(--bg) 55%, transparent); transition: opacity .15s; cursor: pointer; overflow: hidden; }
-/* as tall as the donut, so the card keeps its height when the view is switched (a phone's donut is as
-   tall as the 312px above) */
+/* as tall as the donut may be, so the card keeps its height when the view is switched (a phone's donut
+   is about as tall as the 312px above) */
 @media (min-width: 561px) { .chartwrap > .treemap { min-height: var(--chart-h); } }
 .treemap.has-hover .tm-cell { opacity: .38; }
 .treemap.has-hover .tm-cell.hot { opacity: 1; }
@@ -780,6 +784,8 @@ body:has(.scrim) { overflow: hidden; }
 .tm-cell__in b { font-size: 12.5px; font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tm-cell__in span { font-size: 11px; font-family: var(--mono); opacity: .92; white-space: nowrap; }
 .tm-cell__in .tm-cell__amt { opacity: 1; }
+/* a light tile, where white would hardly be read (isLight) */
+.tm-cell--light .tm-cell__in { color: var(--accent-ink); text-shadow: none; }
 /* the hidden tile TreemapChart measures its labels on */
 .tm-probe { left: 0; top: 0; width: 200px; height: 100px; visibility: hidden; pointer-events: none; }
 .tm-group { position: absolute; border: 1px solid var(--bg); pointer-events: none; z-index: 3; }
@@ -803,15 +809,24 @@ body:has(.scrim) { overflow: hidden; }
   .fs__detail { border-left: none; border-top: 1px solid var(--line); }
 }
 /* the dashboard's donut, as big as the chart's half allows (cqw / cqh: % of that area); its most is
-   above the dashboard's own (--chart-h), so expanding never makes it smaller */
+   above the dashboard's own (--chart-h), so expanding doesn't make it smaller */
 .fs__chart { position: relative; display: grid; place-items: center; padding: 24px; min-height: 0; container-type: size; }
 /* without container units: no wider than its half, nor taller than the view leaves it (.fs's height
    less its head and padding) */
-.fs-donut { width: min(100%, 360px, calc(92vh - 140px)); width: min(100cqw, 100cqh, 540px); }
+.fs-donut { width: min(100%, 540px, calc(92vh - 140px)); width: min(100cqw, 100cqh, 540px); }
 /* over the dashboard's sizes for its donut (also those for a phone on its side) */
 .fs__body .fs__chart .donut { width: 100%; max-width: none; }
 .fs-tm { position: relative; margin: 24px; border-radius: var(--r-md); overflow: hidden; background: var(--bg); }
 .fs-tm .treemap { min-height: 0; }
+/* a low window: the view takes nearly all of it, with a slimmer head and padding, so that its chart
+   isn't smaller than the dashboard's there either */
+@media (max-height: 620px) and (min-width: 861px) {
+  .fs-scrim { padding: 12px; }
+  .fs { height: calc(var(--h) * 100 - 24px); }
+  .fs__head { padding: 10px 20px; }
+  .fs__chart { padding: 12px; }
+  .fs-tm { margin: 12px; }
+}
 .fs__detail { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
 .fs-d-head { padding: 20px 22px 14px; border-bottom: 1px solid var(--line); }
 /* the one place that shows the whole name: one long word breaks too, the column doesn't widen for it */

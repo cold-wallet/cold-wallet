@@ -77,7 +77,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
           <>
             <div className="donut__c-label">{hotSub}</div>
             <div className="donut__c-val num" style={lenStyle(maskUSD(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={maskUSD(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
-            <div className="donut__c-sub num" style={{ color: hotInfo.color }}>
+            <div className="donut__c-sub num">
               {hotInfo.label} · {hotInfo.pct.toFixed(2)}%
             </div>
           </>

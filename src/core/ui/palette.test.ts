@@ -1,4 +1,4 @@
-import { applyAssetPalette, classPalette } from './palette';
+import { applyAssetPalette, classPalette, isLight } from './palette';
 
 const luma = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -21,6 +21,12 @@ describe('allocation colours', () => {
 
   it('are the darkest for a single currency', () => {
     expect(colors(1)).toEqual(['#0e4a38']);
+  });
+
+  it('are light, for dark text, only at the light end', () => {
+    expect(colors(10).map(isLight)).toEqual([...Array(6).fill(false), ...Array(4).fill(true)]);
+    // not a #rrggbb color: white text, as ever
+    expect(isLight('var(--accent)')).toBe(false);
   });
 
   it('paint fiat with the dark end and crypto with the middle of the scale', () => {

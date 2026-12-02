@@ -34,6 +34,12 @@ describe('DonutChart focus', () => {
     expect(setHot).toHaveBeenLastCalledWith(null);
   });
 
+  it("names the focused slice in the text's own colour, not the slice's, which may be as dark as the card", () => {
+    render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[{ ...seg('hold:a', 0, 180), color: '#0e4a38' }, seg('hold:b', 180, 360)]}
+                       total={360} hot="hold:a" setHot={vi.fn()} count={2} hidden={false} />);
+    expect((screen.getByText(/50\.00%/) as HTMLElement).style.color).toBe('');
+  });
+
   const leaf = [seg('hold:a', 0, 180), seg('hold:b', 180, 359.995), seg('hold:tiny', 359.995, 360)];
   it.each([
     ['a holding too small for a slice (its legend row is hovered)', 'hold:tiny'],
