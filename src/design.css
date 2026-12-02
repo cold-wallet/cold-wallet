@@ -756,32 +756,35 @@ body:has(.scrim) { overflow: hidden; }
 
 /* fullscreen breakdown */
 .fs-scrim { padding: 24px; }
-.fs { width: min(1100px, 96vw); height: min(720px, 92vh); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: 0 40px 100px -20px #000; display: flex; flex-direction: column; overflow: hidden; }
+.fs { width: min(1100px, 100%); height: min(720px, 92vh); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: 0 40px 100px -20px #000; display: flex; flex-direction: column; overflow: hidden; }
 .fs__head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--line); }
 .fs__title { font-size: 17px; font-weight: 600; }
 .fs__sub { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; letter-spacing: .02em; }
-.fs__body { flex: 1; display: grid; grid-template-columns: 1.1fr 0.9fr; min-height: 0; }
+/* minmax(0, …): a long name in the list is cut short instead of widening its column, which would resize
+   the chart under the pointer as the list changes (and push a narrow window's column past the screen) */
+.fs__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); min-height: 0; }
 @media (max-width: 860px) {
-  .fs__body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .fs__body .fs__chart { padding: 18px 16px; overflow: visible; }
-  .fs__body .fs__chart svg { width: auto; height: min(40vh, 300px); max-width: 86vw; max-height: none; aspect-ratio: 1; }
+  .fs-scrim { padding: 12px; }
+  .fs__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  /* the chart's row is as tall as the donut: no size containment, the donut sized by the screen */
+  .fs__body .fs__chart { padding: 18px 16px; overflow: visible; container-type: normal; }
+  .fs__body .fs__chart .fs-donut { width: min(40vh, 300px, 100%); }
   .fs__body .fs-tm { margin: 16px; height: min(46vh, 340px); }
   .fs__detail { border-left: none; border-top: 1px solid var(--line); }
 }
-.fs__chart { position: relative; display: grid; place-items: center; padding: 24px; min-height: 0; }
-.fs__chart svg { width: 100%; height: 100%; max-width: 460px; max-height: 460px; overflow: visible; }
-.fs-arc { cursor: pointer; transition: opacity .15s; }
-.fs__chart.has-hover .fs-arc { opacity: .34; }
-.fs__chart.has-hover .fs-arc.hot { opacity: 1; }
+/* the dashboard's donut, as big as the chart's half allows (cqw / cqh: % of that area) */
+.fs__chart { position: relative; display: grid; place-items: center; padding: 24px; min-height: 0; container-type: size; }
+/* without container units: no wider than its half, nor taller than the view leaves it (.fs's height
+   less its head and padding) */
+.fs-donut { width: min(100%, 360px, calc(92vh - 140px)); width: min(100cqw, 100cqh, 460px); }
+/* over the dashboard's sizes for its donut (also those for a phone on its side) */
+.fs__body .fs__chart .donut { width: 100%; max-width: none; }
 .fs-tm { position: relative; margin: 24px; border-radius: var(--r-md); overflow: hidden; background: var(--bg); }
 .fs-tm .treemap { min-height: 0; }
-.fs-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
-.fs-center__l { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
-.fs-center__v { font-size: 22px; font-weight: 600; margin-top: 4px; }
-.fs-center__p { font-size: 13px; color: var(--accent); margin-top: 3px; }
 .fs__detail { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
 .fs-d-head { padding: 20px 22px 14px; border-bottom: 1px solid var(--line); }
-.fs-d-name { font-size: 16px; font-weight: 600; }
+/* the one place that shows the whole name: one long word breaks too, the column doesn't widen for it */
+.fs-d-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .fs-d-val { font-size: 12px; color: var(--ink-3); margin-top: 5px; }
 .fs-d-val .num { color: var(--ink-2); }
 .fs-d-list { flex: 1; overflow-y: auto; padding: 8px 14px 18px; }

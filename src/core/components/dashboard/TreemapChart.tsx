@@ -127,8 +127,12 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
     return { groups, tiles };
   }, [classes, leafSegs, size, probe, hidden, W, H]);
 
+  // Only a key with a tile dims the others: not one of a tile that went away under the pointer, nor a
+  // currency or type of the donut that was there a moment ago.
+  const hasHot = hot !== null && tiles.some((t) => t.c.key === hot);
+
   return (
-    <div ref={root} className={'treemap' + (hot ? ' has-hover' : '')}>
+    <div ref={root} className={'treemap' + (hasHot ? ' has-hover' : '')}>
       {/* the hidden tile the fit is measured on */}
       <div ref={probeCell} className="tm-cell tm-probe" aria-hidden="true">
         <div className="tm-cell__in"><b>M</b><span>0</span></div>

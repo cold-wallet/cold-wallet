@@ -12,6 +12,7 @@ import LoadingView from "../dashboard/LoadingView";
 import ChartModal from "../dashboard/ChartModal";
 import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
+import useLingeringHover from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
 import HoldingRow from "../dashboard/HoldingRow";
 import PendingValue from "../dashboard/PendingValue";
@@ -42,7 +43,9 @@ import {
 
 export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
-    const [hot, setHot] = useState<string | null>(null);
+    const [hot, setHotNow] = useState<string | null>(null);
+    // the charts and the legend share the focus: leaving one for the other keeps it (useLingeringHover)
+    const setHot = useLingeringHover(setHotNow);
     const [activeId, setActiveId] = useState<string | null>(null);
     /** the source group whose "+N not counted" is explained under its header */
     const [noteFor, setNoteFor] = useState<string | null>(null);
@@ -158,9 +161,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     hidden={hidden}
                     chart={view}
                     colorMap={Object.fromEntries(slices.map((a) => [a.key, a.color]))}
-                    classColor={{ fiat: classes[0].color, crypto: classes[1].color }}
                     classes={classes}
+                    typeSegs={chart.typeSegs}
+                    curSegs={chart.curSegs}
                     leafSegs={chart.leafSegs}
+                    of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
             ) : null}
@@ -405,10 +410,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     </button>
                                 ))}
                             </div>
-                            <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown">
+                            {/* nothing to draw (no holding has a price yet): nothing to expand either */}
+                            {chart.leafSegs.length > 0 && <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
                                 Expand
-                            </button>
+                            </button>}
                         </div>
                     </div>
                     {chart.leafSegs.length === 0 && notCounted > 0 ? (

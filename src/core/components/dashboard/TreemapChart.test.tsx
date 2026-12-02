@@ -39,6 +39,22 @@ describe('TreemapChart', () => {
     expect(container.textContent).not.toMatch(/Fiat|Crypto/i);
   });
 
+  it('dims the other tiles only for a key that has a tile', () => {
+    const at = (hot: string | null, segs = leafSegs) =>
+      <TreemapChart classes={classes} leafSegs={segs} hot={hot} setHot={vi.fn()} hidden={false} />;
+    const { container, rerender } = render(at('hold:b'));
+    const dimmed = () => !!container.querySelector('.treemap.has-hover');
+    expect(dimmed()).toBe(true);
+    // the holding lost its price under the pointer: its tile is gone
+    rerender(at('hold:b', [leafSegs[0]]));
+    expect(dimmed()).toBe(false);
+    // the donut's currency or type, focused just before the switch to the treemap
+    rerender(at('cur:USD'));
+    expect(dimmed()).toBe(false);
+    rerender(at('type:fiat'));
+    expect(dimmed()).toBe(false);
+  });
+
   describe('measured', () => {
     let lineHeight: number;
     let measureText: ReturnType<typeof vi.fn<[string], { width: number }>>;
