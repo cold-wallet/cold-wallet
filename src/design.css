@@ -529,8 +529,8 @@ body {
 
 .chart-pending { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--ink-3); font-size: 13px; }
 .chart-pending .pending { font-size: 26px; }
-/* --chart-h: the height the donut, the treemap and the list beside them share. The donut's rings keep
-   about 30px to the card's edge, as on a phone, instead of sitting small in the middle of it. On a big
+/* --chart-h: the height the donut, the treemap and the list beside them share. The donut's rings
+   reach the top and the bottom of the list: the card's padding is the room around them. On a big
    screen the chart grows with the screen's height and the list with the card's width, so the donut
    doesn't get lost in a wide card. */
 .chartwrap { --chart-h: 420px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); gap: 26px; align-items: stretch; }
@@ -544,7 +544,7 @@ body {
 .donut.has-hover .arc.hot { opacity: 1; }
 .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
 /* The words in the hole grow and shrink with the donut (cqw: % of its width), so they stay inside the
-   hole on a small chart too (a phone on its side). The hole is 34% of the width; the sum also
+   hole on a small chart too (a phone on its side). The hole is 36% of the width; the sum also
    shrinks with its length (--len, set by DonutChart): a mono digit is about 0.6em wide. The px
    lines before are for browsers without container units. */
 .donut { container-type: inline-size; }

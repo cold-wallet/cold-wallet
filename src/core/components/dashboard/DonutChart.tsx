@@ -38,6 +38,8 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // Spread the [rHole .. rOuter] band evenly over however many rings are visible, leaving the
   // center hole for the total text.
   const rOuter = 48, rHole = 17, gap = 2;
+  // The outer ring's visible edge (half of its separator is drawn over it) touches the chart's box.
+  const edge = rOuter - sep / 2;
   const thickness = (rOuter - rHole - gap * (visible.length - 1)) / visible.length;
   const RINGS = visible.map((segs, i) => {
     const rO = rOuter - i * (thickness + gap);
@@ -55,7 +57,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
 
   return (
     <div className={'donut' + (hotInfo ? ' has-hover' : '')}>
-      <svg viewBox="0 0 100 100">
+      <svg viewBox={`${C - edge} ${C - edge} ${2 * edge} ${2 * edge}`}>
         {RINGS.map((ring) => ring.segs.map((s) => (
           <path
             key={s.key}
