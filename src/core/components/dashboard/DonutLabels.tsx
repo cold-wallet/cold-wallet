@@ -30,6 +30,8 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
   const nums = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [fonts, setFonts] = useState(0);
+  // the donut's width so far, and for what: it is kept while only the prices change
+  const was = useRef({ d: 0, of: '' });
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -65,7 +67,10 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
     // the widest label's numbers, the labels of slices too thin for one aside
     const need = Math.max(0, ...numbers.filter((_, i) => leafSegs[i].pct >= MIN_LABEL_PCT));
     const least = new Map(leafSegs.map((s, i) => [s, Math.ceil(leastWidth(textWidth(nameFont, nameOf(s)), numbers[i])) + 1]));
-    const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need), (s) => least.get(s) ?? 0);
+    const of = [box.w, box.h, box.rowH, fonts, ...leafSegs.map((s) => s.key).sort()].join('|');
+    const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need), (s) => least.get(s) ?? 0,
+      was.current.of === of ? was.current.d : undefined);
+    was.current = { d: at.d, of };
     return {
       ...at,
       labels: at.labels.map((l) => {
@@ -73,8 +78,6 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
         return { ...l, numbers: labelNumbers(t.amount, t.share, l.w, width) };
       }),
     };
-    // `fonts`: measured again once a font has loaded
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leafSegs, hidden, box, fonts]);
 
   const lit = (s: ArcSeg) => hot === s.key || hot === 'cur:' + s.code || hot === 'type:' + s.kind;

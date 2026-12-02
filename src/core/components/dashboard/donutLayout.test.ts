@@ -152,6 +152,31 @@ describe('layoutDonut', () => {
       expect(Math.abs(wide.y + 19 - 349)).toBeGreaterThan(Math.abs(short.y + 19 - 349));
     });
 
+    it('keeps the size it has while the prices change the slices a little', () => {
+      const least = (s: ArcSeg) => 120 + (Number(s.key.slice(5)) * 37) % 60;
+      const sizes = (keep: boolean) => {
+        let shares = Array.from({ length: 34 }, (_, i) => 60000 / Math.pow(i + 1, 1.2));
+        let was: number | undefined, seed = 1;
+        const seen = new Set<number>();
+        for (let step = 0; step < 40; step++) {
+          was = layoutDonut(ring(shares), 1400, 1200, 45, 220, least, keep ? was : undefined).d;
+          seen.add(Math.round(was));
+          shares = shares.map((v) => v * (0.998 + 0.004 * ((seed = (seed * 16807) % 2147483647) / 2147483647)));
+        }
+        return seen.size;
+      };
+      expect(sizes(false)).toBeGreaterThan(1);
+      expect(sizes(true)).toBe(1);
+    });
+
+    it('takes another size than it has where that is much better', () => {
+      const segs = ring([40, 20, 15, 10, 8, 7]);
+      const best = layoutDonut(segs, 1000, 800, 40, 200);
+      expect(layoutDonut(segs, 1000, 800, 40, 200, undefined, best.d * 0.82).d).toBeCloseTo(best.d, 6);
+      // one from another window is no size for this one
+      expect(layoutDonut(segs, 1000, 800, 40, 200, undefined, 2000).d).toBeCloseTo(best.d, 6);
+    });
+
     it('leaves a wide window its columns, and an upright one its rows', () => {
       const wide = layoutDonut(ring(many), 1390, 800, 38, 200);
       expect(new Set(column(wide.labels, 1).map((l) => l.x)).size).toBe(1);
