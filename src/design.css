@@ -760,10 +760,11 @@ body:has(.scrim) { overflow: hidden; }
 .fs__head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--line); }
 .fs__title { font-size: 17px; font-weight: 600; }
 .fs__sub { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; letter-spacing: .02em; }
-.fs__body { flex: 1; display: grid; grid-template-columns: 1.1fr 0.9fr; min-height: 0; }
+/* minmax(0, …): a long name in the list is cut short instead of widening its column, which would resize
+   the chart under the pointer as the list changes (and push a narrow window's column past the screen) */
+.fs__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); min-height: 0; }
 @media (max-width: 860px) {
   .fs-scrim { padding: 12px; }
-  /* minmax(0, …): the list's long names are cut short instead of widening the column past the screen */
   .fs__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   /* the chart's row is as tall as the donut: no size containment, the donut sized by the screen */
   .fs__body .fs__chart { padding: 18px 16px; overflow: visible; container-type: normal; }
@@ -782,7 +783,8 @@ body:has(.scrim) { overflow: hidden; }
 .fs-tm .treemap { min-height: 0; }
 .fs__detail { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
 .fs-d-head { padding: 20px 22px 14px; border-bottom: 1px solid var(--line); }
-.fs-d-name { font-size: 16px; font-weight: 600; }
+/* the one place that shows the whole name: one long word breaks too, the column doesn't widen for it */
+.fs-d-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .fs-d-val { font-size: 12px; color: var(--ink-3); margin-top: 5px; }
 .fs-d-val .num { color: var(--ink-2); }
 .fs-d-list { flex: 1; overflow-y: auto; padding: 8px 14px 18px; }
