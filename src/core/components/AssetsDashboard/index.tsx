@@ -173,7 +173,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             {/* ===== Sidebar ===== */}
             <aside className="side">
                 <div className="side__head">
-                    <div className={'brand' + (props.isDemoMode ? ' brand--demo' : '')}>
+                    <div className={'brand' + (props.isDemoMode ? ' brand--demo' + (props.userDataHolder.pinCodeEncrypted ? ' brand--lock' : '') : '')}>
                         <div className="brand__mark brand__mark--logo">
                             <img src="/favicon.svg" alt="" />
                         </div>

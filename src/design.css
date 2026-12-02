@@ -218,17 +218,22 @@ body {
   width: auto; padding: 0 11px; display: flex; align-items: center;
   font: 500 13px/1 var(--ui); color: var(--ink); white-space: nowrap;
 }
-/* room for it, and for the Lock button of a demo with a PIN */
 .brand--demo { gap: 8px; }
+/* a demo with a PIN has one more button, Lock: only then is the header closer together */
 @media (max-width: 440px) {
-  .brand--demo { gap: 6px; }
-  .exitdemo__what { display: none; }
+  .brand--lock { gap: 6px; }
+  .brand--lock .exitdemo__what { display: none; }
 }
 @media (max-width: 389px) {
+  .exitdemo__what { display: none; }
+  .brand--lock { gap: 5px; }
+  .brand--lock .iconbtn { width: 32px; height: 32px; }
+  .brand--lock .iconbtn.exitdemo { width: auto; padding: 0 8px; }
+  .brand--lock .brand__spacer { margin-left: -5px; } /* an empty spacer takes no gap */
+}
+@media (max-width: 350px) {
   .brand--demo { gap: 5px; }
-  .brand--demo .brand__text { min-width: 0; overflow: hidden; }
-  .brand--demo .iconbtn { width: 32px; height: 32px; }
-  .brand--demo .iconbtn.exitdemo { width: auto; padding: 0 8px; }
+  .brand--demo .iconbtn.exitdemo { padding: 0 8px; }
 }
 
 /* The total card and the Fiat / Crypto cards (.kpi): the amount with its label to the right, or above
