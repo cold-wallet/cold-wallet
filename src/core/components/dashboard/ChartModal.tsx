@@ -8,6 +8,7 @@ import RollingNumber from './RollingNumber';
 import DonutChart from './DonutChart';
 import DonutLabels from './DonutLabels';
 import { donutRings } from './donutRings';
+import keepTabInside from '../../utils/keepTabInside';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
@@ -50,14 +51,17 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   const hot = focus?.key ?? null;
 
   // Escape closes the view. It takes the keyboard on opening, so that Enter or Space doesn't press the
-  // button under it again, and gives it back on closing.
+  // button under it again, keeps Tab on its own buttons (the page under it isn't seen), and gives it
+  // back on closing.
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     box.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close.current(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); close.current(); } else keepTabInside(e, box.current);
+    };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
@@ -65,7 +69,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     };
   }, []);
 
-  /** what the pointer is on: a holding's name, source and amount, or how many holdings a group has */
+  /** what the pointer is on: a holding's name, source and amount, or a group's name and how many holdings it has */
   const about = (s: ArcSeg): string[] => {
     if (s.key.startsWith('hold:')) {
       const amount = amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label;
@@ -74,6 +78,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     const ofGroup = s.key.startsWith('cur:') ? (l: ArcSeg) => l.code === s.label : (l: ArcSeg) => 'type:' + l.kind === s.key;
     return [s.label, holdings(leafSegs.filter(ofGroup).length)];
   };
+  const [name, ...rest] = focus ? about(focus) : [];
 
   return (
     <div className="scrim fs-scrim">
@@ -83,7 +88,12 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
             <div className="fs__title" id="fs-title">Portfolio breakdown</div>
             <div className="fs__sub">
               {focus
-                ? <>{about(focus).join(' · ')} · <span className="num">{maskUSD(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></>
+                ? (
+                  <div className="fs__focus">
+                    <span className="fs__name">{name}</span>
+                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{maskUSD(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></span>
+                  </div>
+                )
                 : <><span className="num"><RollingNumber text={maskUSD(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}</>}
             </div>
           </div>

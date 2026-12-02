@@ -33,6 +33,10 @@ describe('tileText', () => {
     // two lines take 32px, three 48: 40px of room
     expect(tileText(200, 51, uah, m, width)).toEqual({ label: 'UAH fop', amount: false });
   });
+  it('takes a text even a part of a pixel too wide as not fitting: the browser would cut it', () => {
+    expect(tileText(80.9, 80, uah, m, width)).toEqual({ label: 'UAH fop', amount: false });
+    expect(tileText(59.9, 80, uah, m, width)?.label).toBe('UAH');
+  });
   it('cuts a long name, keeping at least 8 characters', () => {
     const usdt = { name: 'USDT Ethereum 0x4520f2…b67a8e', code: 'USDT', share: '23.3%', amount: '60,692.16' };
     // 81px of room: 10 characters and "…" would be 77px
@@ -72,6 +76,9 @@ describe('with the worth (the expanded treemap)', () => {
     expect(tileLine(120, 20, t, m, width)).toBe('UAH fop · 2.7%');
     expect(tileLine(35, 20, t, m, width)).toBe('UAH');
     expect(tileLine(30, 20, t, m, width)).toBeNull();
+    // 21px for "UAH" and 11 around it: a part of a pixel less would cut it
+    expect(tileLine(32, 20, t, m, width)).toBe('UAH');
+    expect(tileLine(31.9, 20, t, m, width)).toBeNull();
     expect(tileLine(300, 18, t, m, width)).toBeNull();
   });
   it('leaves hidden amounts out of that line', () => {

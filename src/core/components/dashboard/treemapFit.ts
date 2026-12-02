@@ -56,8 +56,9 @@ export function clip(text: string, min: number, room: number, width: (text: stri
 export function tileText(w: number, h: number, texts: TileTexts, m: TileMetrics,
                          width: (text: string, font: 'label' | 'num') => number): TileFit | null {
   const inset = 2 * (m.border + m.pad);
-  // half a pixel for rounding: a text measured as wide as the room fits
-  const roomW = w - inset + 0.5;
+  // no tolerance: the browser cuts a text that is any wider short
+  const roomW = w - inset;
+  // half a pixel for rounding: nothing is cut in height
   const roomH = h - inset + 0.5;
   const two = m.labelH + m.gap + m.numH;
   if (two > roomH || width(texts.share, 'num') > roomW) return null;
@@ -80,7 +81,7 @@ export const withUsd = (t: TileTexts) => t.usd + ' · ' + t.share;
  *  font: all of it, down to the ticker alone. Null: not even that. */
 export function tileLine(w: number, h: number, t: TileTexts, m: TileMetrics, width: (text: string, font: 'label' | 'num') => number): string | null {
   if (m.labelH > h - 2 * m.border + 0.5) return null;
-  const roomW = w - 2 * (m.border + m.pad) + 0.5;
+  const roomW = w - 2 * (m.border + m.pad);
   return [[t.name, t.amount, t.usd, t.share], [t.name, t.usd, t.share], [t.name, t.share], [t.code, t.usd, t.share], [t.code, t.share], [t.code]]
     .map((parts) => parts.filter(Boolean).join(' · '))
     .find((line) => width(line, 'label') <= roomW) ?? null;

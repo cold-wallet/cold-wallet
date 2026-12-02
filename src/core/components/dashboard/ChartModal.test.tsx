@@ -47,6 +47,25 @@ describe('ChartModal', () => {
     opener.remove();
   });
 
+  it('keeps Tab on its own buttons, both ways', () => {
+    const under = document.body.appendChild(document.createElement('button'));
+    const { getByRole, getByTitle } = open(valued, 'donut');
+    const donut = getByRole('button', { name: 'Donut' }), tree = getByRole('button', { name: 'Treemap' }), close = getByTitle('Close');
+    const tab = (shiftKey = false) => { fireEvent.keyDown(document.activeElement as Element, { key: 'Tab', shiftKey }); return document.activeElement; };
+    expect([tab(), tab(), tab(), tab()]).toEqual([donut, tree, close, donut]);
+    expect(tab(true)).toBe(close);
+    getByRole('dialog').focus();
+    expect(tab(true)).toBe(close);
+    under.remove();
+  });
+
+  it('cuts only the name in the line under the title, not the amount and the worth', () => {
+    const { container } = open(valued, 'tree');
+    fireEvent.mouseEnter(tile(container, 'Bank'));
+    expect(container.querySelector('.fs__name')?.textContent).toBe('USD Bank');
+    expect(container.querySelector('.fs__rest')?.textContent?.replace(/\u00A0/g, ' ')).toBe(' · Bank · 300 USD · $300.00 · 30.00%');
+  });
+
   it('says the total under the title, and how many holdings are not counted yet', () => {
     expect(line(open(valued, 'tree').container)).toBe('$1,000.00 · 2 holdings');
     expect(line(open(valued, 'tree', { of: 3 }).container)).toBe('$1,000.00 · 2 of 3 holdings');

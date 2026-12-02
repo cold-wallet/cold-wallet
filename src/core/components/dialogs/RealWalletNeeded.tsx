@@ -5,6 +5,7 @@
 // start screen, or the wallet that is there.)
 import React, { useEffect, useRef } from 'react';
 import { page } from '../../utils/page';
+import keepTabInside from '../../utils/keepTabInside';
 
 export default function RealWalletNeeded({ what, onStay }: { what: string; onStay: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -22,16 +23,8 @@ export default function RealWalletNeeded({ what, onStay }: { what: string; onSta
         e.preventDefault();
         e.stopImmediatePropagation();
         close.current();
-      } else if (e.key === 'Tab') {
-        // Tab stays on the two buttons, wherever the focus was (a click on the text moves it away)
-        const buttons = Array.from(box.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
-        if (!buttons.length) return;
-        const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        const next = i < 0 ? (e.shiftKey ? buttons.length - 1 : 0)
-          : e.shiftKey ? (i === 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length;
-        e.preventDefault();
+      } else if (keepTabInside(e, box.current)) {
         e.stopImmediatePropagation();
-        buttons[next].focus();
       }
     };
     window.addEventListener('keydown', onKey, true);

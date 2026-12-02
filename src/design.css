@@ -787,9 +787,9 @@ body:has(.scrim) { overflow: hidden; }
 .tm-cell__in .tm-cell__amt { opacity: 1; }
 /* a light tile, where white would hardly be read (isLight) */
 .tm-cell--light .tm-cell__in { color: var(--accent-ink); text-shadow: none; }
-/* the hidden tile TreemapChart measures its labels on */
 /* a low tile of the expanded treemap: one line, as high as the tile */
 .tm-cell__in--line { padding-block: 0; }
+/* the hidden tile TreemapChart measures its labels on */
 .tm-probe { left: 0; top: 0; width: 200px; height: 100px; visibility: hidden; pointer-events: none; }
 .tm-group { position: absolute; border: 1px solid var(--bg); pointer-events: none; z-index: 3; }
 
@@ -797,9 +797,13 @@ body:has(.scrim) { overflow: hidden; }
 .fs-scrim { place-items: stretch; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .fs { background: var(--panel-2); display: flex; flex-direction: column; overflow: hidden; outline: none; padding-bottom: env(safe-area-inset-bottom, 0px); }
 .fs__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
-.fs__what { min-width: 0; }
+.fs__what { flex: 1; min-width: 0; }
 .fs__title { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs__sub { font-size: 12.5px; color: var(--ink-2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a long name is cut short, what the holding is worth stays whole */
+.fs__focus { display: flex; }
+.fs__name, .fs__rest { overflow: hidden; text-overflow: ellipsis; }
+.fs__rest { flex: none; max-width: calc(100% - 5em); }
 .fs__tools { display: flex; align-items: center; gap: 12px; flex: none; }
 .fs__chart { flex: 1; min-height: 0; padding: 16px 24px; }
 /* a low window: the head and the edges leave the chart more of it */

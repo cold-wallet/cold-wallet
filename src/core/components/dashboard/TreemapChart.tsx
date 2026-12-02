@@ -37,6 +37,10 @@ interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' 
   fullName?: string;
 }
 
+/** px added to a measured text: the browser rounds the widths it lays out, and cuts a text that is a
+ *  64th of a pixel wider than its tile */
+const ROUNDING = 1 / 16;
+
 /** the layout before the box is measured */
 const FALLBACK = { w: 1000, h: 500 };
 
@@ -111,7 +115,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
     const width = (text: string, font: 'label' | 'num') => {
       const k = font + '|' + text;
       let v = widths.get(k);
-      if (v === undefined && probe) widths.set(k, v = textWidth(font === 'label' ? probe.b : probe.num, text));
+      if (v === undefined && probe) widths.set(k, v = textWidth(font === 'label' ? probe.b : probe.num, text) + ROUNDING);
       return v ?? 0;
     };
 
