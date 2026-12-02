@@ -14,6 +14,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarify, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
+import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
 import { tileText, type TileFit, type TileMetrics } from './treemapFit';
 
@@ -140,7 +141,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
       {tiles.map(({ c, share, amount, fit, title }) => (
         <div
           key={c.key}
-          className={'tm-cell' + (hot === c.key ? ' hot' : '')}
+          className={'tm-cell' + (isLight(c.color) ? ' tm-cell--light' : '') + (hot === c.key ? ' hot' : '')}
           style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color }}
           onMouseEnter={() => setHot(c.key)}
           onMouseLeave={() => setHot(null)}

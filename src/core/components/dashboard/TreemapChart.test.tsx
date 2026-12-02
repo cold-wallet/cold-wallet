@@ -39,6 +39,13 @@ describe('TreemapChart', () => {
     expect(container.textContent).not.toMatch(/Fiat|Crypto/i);
   });
 
+  it('writes in dark on light tiles only', () => {
+    const { container } = render(<TreemapChart classes={classes} hot={null} setHot={vi.fn()} hidden={false}
+      leafSegs={[{ ...leafSegs[0], color: '#0e4a38' }, { ...leafSegs[1], color: '#93d9b9' }]} />);
+    const light = [...container.querySelectorAll('.tm-cell:not(.tm-probe)')].map((t) => t.classList.contains('tm-cell--light'));
+    expect(light).toEqual([false, true]);
+  });
+
   it('dims the other tiles only for a key that has a tile', () => {
     const at = (hot: string | null, segs = leafSegs) =>
       <TreemapChart classes={classes} leafSegs={segs} hot={hot} setHot={vi.fn()} hidden={false} />;
