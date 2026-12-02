@@ -533,7 +533,7 @@ body {
    reach the top and the bottom of the list: the card's padding is the room around them. On a big
    screen the chart grows with the screen's height and the list with the card's width, so the donut
    doesn't get lost in a wide card. On a short screen (a low window, a big phone on its side) it is held
-   to what the card's head and padding leave, so the whole card fits. (--h: 1% of the height.) */
+   to what the card's head and padding leave, so the head and the chart fit together. (--h: 1% of the height.) */
 .chartwrap { --chart-fit: max(240px, calc(var(--h) * 100 - 112px)); --chart-h: min(420px, var(--chart-fit)); display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); gap: 26px; align-items: stretch; }
 @media (min-width: 1600px) { .chartwrap { --chart-h: min(clamp(420px, calc(var(--h) * 44), 520px), var(--chart-fit)); } }
 /* beside the list the row is never lower: a donut held to a narrow column, with a list of a few
