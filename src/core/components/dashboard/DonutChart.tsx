@@ -7,6 +7,7 @@ import React from 'react';
 import { maskUSD } from '../../ui/format';
 import RollingNumber from './RollingNumber';
 import { arcPath } from '../../ui/geometry';
+import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
 import { donutRings } from './donutRings';
 
@@ -78,7 +79,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
             className={'arc' + (hot === s.key ? ' hot' : '')}
             d={slice(ring.rO, ring.rI, s.a0, s.a1)}
             fillRule="evenodd"
-            fill={s.color}
+            fill={hot === s.key ? litColor(s.color) : s.color}
             stroke="var(--card)"
             strokeWidth={sep}
             strokeLinejoin="round"

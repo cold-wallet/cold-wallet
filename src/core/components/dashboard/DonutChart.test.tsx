@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import DonutChart from './DonutChart';
 import { donutRings } from './donutRings';
+import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
 
 function donut(count: number, of?: number) {
@@ -38,6 +39,16 @@ describe('DonutChart focus', () => {
     render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[{ ...seg('hold:a', 0, 180), color: '#0e4a38' }, seg('hold:b', 180, 360)]}
                        total={360} hot="hold:a" setHot={vi.fn()} count={2} hidden={false} />);
     expect((screen.getByText(/50\.00%/) as HTMLElement).style.color).toBe('');
+  });
+
+  it('lightens a dark slice while it is pointed at, and no other', () => {
+    const dark = [seg('hold:a', 0, 180), seg('hold:b', 180, 360)].map((s) => ({ ...s, color: '#0e4a38' }));
+    const chart = (hot: string | null) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={dark} total={360} hot={hot} setHot={vi.fn()} count={2} hidden={false} />;
+    const { container, rerender } = render(chart('hold:a'));
+    const fills = () => [...container.querySelectorAll('path.arc')].map((a) => a.getAttribute('fill'));
+    expect(fills()).toEqual([litColor('#0e4a38'), '#0e4a38']);
+    rerender(chart(null));
+    expect(fills()).toEqual(['#0e4a38', '#0e4a38']);
   });
 
   const leaf = [seg('hold:a', 0, 180), seg('hold:b', 180, 359.995), seg('hold:tiny', 359.995, 360)];

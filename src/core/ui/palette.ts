@@ -29,14 +29,32 @@ export function lerpGrad(stops: Stop[], t: number): string {
   return rgbToHex(a.map((c, k) => c + (b[k] - c) * f));
 }
 
-/** Whether white text on a #rrggbb color would hardly be read: its contrast is below 3:1. */
-export function isLight(color: string): boolean {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return false;
+const isHex = (color: string) => /^#[0-9a-f]{6}$/i.test(color);
+
+/** The relative luminance (WCAG) of a #rrggbb color. */
+function luminance(color: string): number {
   const [r, g, b] = hexToRgb(color).map((c) => {
     const v = c / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   });
-  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) < 3;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Whether white text on a #rrggbb color would hardly be read: its contrast is below 3:1. */
+export function isLight(color: string): boolean {
+  return isHex(color) && 1.05 / (luminance(color) + 0.05) < 3;
+}
+
+/** about 5:1 on the card, and 3:1 on the light slices once they are dimmed */
+const LIT = 0.25;
+
+/** A slice's color while it is pointed at: a dark one is lightened towards the middle of the scale, as the
+ *  dark end is about as dark as the light one dimmed. One that is light enough stays as it is. */
+export function litColor(color: string): string {
+  if (!isHex(color)) return color;
+  let lit = color;
+  for (let t = 0.02; luminance(lit) < LIT && t <= 1; t += 0.02) lit = lerpGrad([[color, 0], [GRAD.emerald[1][0], 1]], t);
+  return lit;
 }
 
 /** Colors for the two top-level class wedges (Fiat / Crypto). */

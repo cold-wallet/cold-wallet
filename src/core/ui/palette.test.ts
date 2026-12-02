@@ -1,4 +1,4 @@
-import { applyAssetPalette, classPalette, isLight } from './palette';
+import { applyAssetPalette, classPalette, isLight, litColor } from './palette';
 
 const luma = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -27,6 +27,18 @@ describe('allocation colours', () => {
     expect(colors(10).map(isLight)).toEqual([...Array(6).fill(false), ...Array(4).fill(true)]);
     // not a #rrggbb color: white text, as ever
     expect(isLight('var(--accent)')).toBe(false);
+  });
+
+  it('are lightened while pointed at, from the dark end only, so that none is as dark as the others dimmed', () => {
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ten = colors(10);
+    ten.forEach((c) => expect(lum(litColor(c))).toBeGreaterThan(0.24));
+    expect(litColor(ten[0])).not.toBe(ten[0]);
+    expect(ten.slice(6).map(litColor)).toEqual(ten.slice(6));
+    expect(litColor('var(--accent)')).toBe('var(--accent)');
   });
 
   it('paint fiat with the dark end and crypto with the middle of the scale', () => {
