@@ -12,7 +12,8 @@ const ring = (shares: number[]): ArcSeg[] => {
   });
 };
 const keys = (labels: DonutLabel[]) => labels.map((l) => l.seg.key);
-const column = (labels: DonutLabel[], side: 1 | -1) => labels.filter((l) => l.side === side);
+/** the labels right (1) or left (-1) of the donut */
+const column = (labels: DonutLabel[], side: 1 | -1) => labels.filter((l) => !l.right === side > 0);
 
 /** whether two lines cross each other, or one of them the donut */
 const cross = (a: DonutLabel, b: DonutLabel) => {
@@ -33,8 +34,11 @@ describe('layoutDonut', () => {
     // the upper left quarter comes first in the left column
     expect(keys(column(at.labels, -1))).toEqual(['hold:2', 'hold:1']);
     // the labels start past the donut and stay inside the box
-    expect(at.labelX).toBeGreaterThan(at.cx + at.d / 2);
-    expect(at.labelX + at.labelW).toBeLessThanOrEqual(1400);
+    const [right] = column(at.labels, 1), [left] = column(at.labels, -1);
+    expect(right.x).toBeGreaterThan(at.cx + at.d / 2);
+    expect(right.x + right.w).toBeLessThanOrEqual(1400);
+    expect(left.x).toBeGreaterThanOrEqual(0);
+    expect(left.x + left.w).toBeLessThan(at.cx - at.d / 2);
   });
 
   it('keeps labels apart and inside the box, where slices crowd together', () => {
@@ -43,8 +47,8 @@ describe('layoutDonut', () => {
     for (const side of [1, -1] as const) {
       const ys = column(at.labels, side).map((l) => l.y);
       ys.slice(1).forEach((y, i) => expect(y - ys[i]).toBeGreaterThanOrEqual(40 - 1e-6));
-      expect(Math.min(...ys)).toBeGreaterThanOrEqual(20 - 1e-6);
-      expect(Math.max(...ys)).toBeLessThanOrEqual(680 + 1e-6);
+      expect(Math.min(...ys)).toBeGreaterThanOrEqual(-1e-6);
+      expect(Math.max(...ys)).toBeLessThanOrEqual(660 + 1e-6);
     }
   });
 
@@ -61,7 +65,7 @@ describe('layoutDonut', () => {
     ['a big one, then small ones', [70, ...Array(30).fill(1)]],
     ['equal ones', Array(60).fill(1)],
   ])('never crosses the lines, nor leads them over the donut: %s', (_, shares) => {
-    for (const [w, h] of [[950, 300], [1230, 600], [1390, 800], [1870, 980], [980, 1280]]) {
+    for (const [w, h] of [[950, 300], [1230, 600], [1390, 800], [1870, 980], [730, 900], [980, 1280], [1030, 1830]]) {
       const { labels, d, cx, cy } = layoutDonut(ring(shares), w, h, 38, 200);
       expect(labels.length).toBeGreaterThan(5);
       labels.forEach((l, i) => {
@@ -77,12 +81,12 @@ describe('layoutDonut', () => {
     const small = column(at.labels, 1).filter((l) => l.seg.usd === 1);
     const wanted = small.map((l) => l.line[0][1]);
     const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-    expect(Math.abs(mean(small.map((l) => l.y)) - mean(wanted))).toBeLessThan(2);
+    expect(Math.abs(mean(small.map((l) => l.y + 20)) - mean(wanted))).toBeLessThan(2);
   });
 
   it('labels the only holding on the right', () => {
     const [only] = layoutDonut(ring([1]), 1400, 800, 40, 200).labels;
-    expect([only.side, only.y]).toEqual([1, 400]);
+    expect([only.right, only.y]).toEqual([false, 380]);
   });
 
   it('keeps the biggest labels when a low window has no room for all', () => {
@@ -97,9 +101,53 @@ describe('layoutDonut', () => {
   });
 
   it('leaves the labels out rather than a small donut in a narrow window', () => {
-    const at = layoutDonut(ring([50, 50]), 780, 1100, 40, 200);
+    const at = layoutDonut(ring([50, 50]), 700, 600, 40, 200);
     expect(at.labels).toEqual([]);
-    expect(at.d).toBe(780);
+    expect(at.d).toBe(600 - 2 * 24);
+  });
+
+  describe('in an upright window', () => {
+    const many = [22, 13, 9, 7, 6, 5, 4, 3, 2, 2, 1, 1, 1];
+
+    it('puts the labels above and below, and the donut takes the width', () => {
+      const at = layoutDonut(ring([30, 20, 30, 20]), 980, 1280, 38, 200);
+      expect(at.d).toBe(980 - 2 * 28);
+      const above = at.labels.filter((l) => l.y + 38 <= at.cy - at.d / 2);
+      const below = at.labels.filter((l) => l.y >= at.cy + at.d / 2);
+      // the slices of the upper half from the left, over the top, to the right; the lower half's likewise
+      expect(keys(above)).toEqual(['hold:3', 'hold:0']);
+      expect(keys(below)).toEqual(['hold:2', 'hold:1']);
+    });
+
+    it('keeps every label inside the window, apart from the others and from their lines', () => {
+      for (const [w, h] of [[360, 740], [730, 900], [980, 1280], [1030, 1830]]) {
+        const { labels } = layoutDonut(ring(many), w, h, 38, 200);
+        expect(labels.length).toBeGreaterThanOrEqual(8);
+        labels.forEach((l, i) => {
+          expect(Math.min(l.x, l.y, w - l.x - l.w, h - l.y - 38)).toBeGreaterThanOrEqual(-1e-6);
+          labels.forEach((m, j) => {
+            if (i === j) return;
+            expect(l.x < m.x + m.w && m.x < l.x + l.w && l.y < m.y + 37 && m.y < l.y + 37).toBe(false);
+            // the last stretch of a line runs upright, past the labels nearer to the donut
+            const [[x, y0], [, y1]] = m.line.slice(-2);
+            expect(x > l.x && x < l.x + l.w && Math.min(y0, y1) < l.y + 37 && Math.max(y0, y1) > l.y + 1).toBe(false);
+          });
+        });
+      }
+    });
+
+    it('drops the smallest labels rather than make the donut much smaller', () => {
+      const at = layoutDonut(ring([...many, ...Array(60).fill(0.8)]), 980, 1280, 38, 200);
+      expect(at.d).toBeGreaterThanOrEqual((980 - 2 * 28) * 0.88);
+      expect(at.labels.length).toBeLessThan(73);
+      expect(keys(at.labels)).toEqual(expect.arrayContaining(many.map((_, i) => 'hold:' + i)));
+    });
+
+    it('labels the only holding above', () => {
+      const at = layoutDonut(ring([1]), 980, 1280, 38, 200);
+      expect(at.labels).toHaveLength(1);
+      expect(at.labels[0].y + 38).toBeLessThan(at.cy - at.d / 2);
+    });
   });
 });
 
@@ -109,6 +157,8 @@ describe('labelNumbers', () => {
     expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 200, width)).toBe('0.5 BTC · $30,000 · 12.0%');
     expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 174, width)).toBe('$30,000 · 12.0%');
     expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 100, width)).toBe('12.0%');
+    // not even by a part of a pixel: the share would end in an ellipsis
+    expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 174.7, width)).toBe('$30,000 · 12.0%');
   });
   it('says the share alone while amounts are hidden', () => {
     expect(labelNumbers('', '', '12.0%', 200, width)).toBe('12.0%');

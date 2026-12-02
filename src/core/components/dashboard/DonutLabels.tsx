@@ -64,10 +64,9 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
     const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need));
     return {
       ...at,
-      rowH: box.rowH,
       labels: at.labels.map((l) => {
         const t = texts[leafSegs.indexOf(l.seg)];
-        return { ...l, numbers: labelNumbers(t.amount, t.usd, t.share, at.labelW, width) };
+        return { ...l, numbers: labelNumbers(t.amount, t.usd, t.share, l.w, width) };
       }),
     };
     // `fonts`: measured again once a font has loaded
@@ -92,8 +91,8 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
       {layout?.labels.map((l) => (
         <div
           key={l.seg.key}
-          className={'dlabel' + (l.side < 0 ? ' dlabel--left' : '') + (lit(l.seg) ? ' hot' : '')}
-          style={{ top: l.y - layout.rowH / 2, width: layout.labelW, [l.side > 0 ? 'left' : 'right']: layout.labelX }}
+          className={'dlabel' + (l.right ? ' dlabel--left' : '') + (lit(l.seg) ? ' hot' : '')}
+          style={{ left: l.x, top: l.y, width: l.w }}
           onMouseEnter={() => setHot(l.seg.key)}
           onMouseLeave={() => setHot(null)}
         >
