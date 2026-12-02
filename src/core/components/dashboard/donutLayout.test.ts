@@ -1,4 +1,4 @@
-import { labelNumbers, layoutDonut, leastWidth, type DonutLabel } from './donutLayout';
+import { labelNumbers, layoutDonut, leastWidth, type DonutLabel, type DonutLayout } from './donutLayout';
 import type { ArcSeg } from '../../ui/portfolio';
 
 /** the holdings' ring for these shares, in this order */
@@ -152,29 +152,14 @@ describe('layoutDonut', () => {
       expect(Math.abs(wide.y + 19 - 349)).toBeGreaterThan(Math.abs(short.y + 19 - 349));
     });
 
-    it('keeps the size it has while the prices change the slices a little', () => {
-      const least = (s: ArcSeg) => 120 + (Number(s.key.slice(5)) * 37) % 60;
-      const sizes = (keep: boolean) => {
-        let shares = Array.from({ length: 34 }, (_, i) => 60000 / Math.pow(i + 1, 1.2));
-        let was: number | undefined, seed = 1;
-        const seen = new Set<number>();
-        for (let step = 0; step < 40; step++) {
-          was = layoutDonut(ring(shares), 1400, 1200, 45, 220, least, keep ? was : undefined).d;
-          seen.add(Math.round(was));
-          shares = shares.map((v) => v * (0.998 + 0.004 * ((seed = (seed * 16807) % 2147483647) / 2147483647)));
-        }
-        return seen.size;
-      };
-      expect(sizes(false)).toBeGreaterThan(1);
-      expect(sizes(true)).toBe(1);
-    });
-
     it('takes another size than it has where that is much better', () => {
-      const segs = ring([40, 20, 15, 10, 8, 7]);
-      const best = layoutDonut(segs, 1000, 800, 40, 200);
-      expect(layoutDonut(segs, 1000, 800, 40, 200, undefined, best.d * 0.82).d).toBeCloseTo(best.d, 6);
+      // the biggest donut leaves room for one label, a smaller one for two
+      const segs = ring([60, 30, 20, 15, 12, 10, 9, 8]), least = () => 130;
+      const best = layoutDonut(segs, 472, 451, 38, 200, least);
+      expect(best.labels.length).toBeGreaterThan(1);
+      expect(layoutDonut(segs, 472, 451, 38, 200, least, { d: 451 - 2 * 18.04, how: 'corners' }).d).toBeCloseTo(best.d, 6);
       // one from another window is no size for this one
-      expect(layoutDonut(segs, 1000, 800, 40, 200, undefined, 2000).d).toBeCloseTo(best.d, 6);
+      expect(layoutDonut(segs, 472, 451, 38, 200, least, { d: 2000, how: 'corners' }).d).toBeCloseTo(best.d, 6);
     });
 
     it('leaves a wide window its columns, and an upright one its rows', () => {
@@ -227,6 +212,42 @@ describe('layoutDonut', () => {
       expect(at.labels).toHaveLength(1);
       expect(at.labels[0].y + 38).toBeLessThan(at.cy - at.d / 2);
     });
+  });
+});
+
+describe('while the prices change', () => {
+  /** the donut's sizes while every worth changes by up to `by`, 40 times over */
+  const sizes = (shares: number[], w: number, h: number, by: number, keep: boolean) => {
+    const least = (s: ArcSeg) => 120 + (Number(s.key.slice(5)) * 37) % 60;
+    let was: DonutLayout | undefined, seed = 1, now = shares;
+    const seen = new Set<number>();
+    for (let step = 0; step < 40; step++) {
+      const segs = ring(now);
+      // numbers get a digit more or less as well
+      was = layoutDonut(segs, w, h, 38, 200 + 7 * (step % 3), least, keep ? was : undefined);
+      seen.add(Math.round(was.d));
+      now = now.map((v) => v * (1 - by + 2 * by * ((seed = (seed * 16807) % 2147483647) / 2147483647)));
+    }
+    return seen.size;
+  };
+  const falling = (n: number, power: number) => Array.from({ length: n }, (_, i) => 60000 / Math.pow(i + 1, power));
+
+  it.each([
+    ['around it', falling(34, 1.2), 1400, 1200],
+    ['in the columns beside it', falling(13, 1), 1244, 800],
+    // a slice at the side comes to be above and below the middle in turn
+    ['in the rows above and below it', Array(8).fill(1), 900, 1000],
+  ])('keeps the size it has, the labels %s', (_, shares, w, h) => {
+    expect(sizes(shares, w, h, 0.004, false)).toBeGreaterThan(1);
+    expect(sizes(shares, w, h, 0.004, true)).toBe(1);
+  });
+
+  it('keeps the labels where they are until another place is clearly better', () => {
+    const segs = ring(falling(13, 1));
+    for (const [w, h] of [[1100, 800], [1000, 800], [980, 1280]]) {
+      const at = layoutDonut(segs, w, h, 38, 200);
+      expect(layoutDonut(segs, w, h, 38, 200, undefined, at)).toEqual(at);
+    }
   });
 });
 

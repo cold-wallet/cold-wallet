@@ -38,7 +38,13 @@ export interface DonutLayout {
   /** the donut's diameter, and its middle */
   d: number; cx: number; cy: number;
   labels: DonutLabel[];
+  /** where the labels stand (none: there is room for the donut alone) */
+  how?: 'sides' | 'rows' | 'corners';
 }
+
+/** The prices change the slices a little all the time, and the donut shouldn't grow, shrink or have its labels
+ *  moved with them: what it has is kept until something else is better by this share of it. */
+const STAY = 0.06;
 
 /** A labelled slice as its side sees it: `a` is the angle of its middle from the middle of the side (right,
  *  left, above or below), so that every side is laid out the same way. */
@@ -121,14 +127,16 @@ const dropSmallest = (rows: Row[]) => {
   rows.splice(rows.reduce((min, p, i) => (p.seg.usd < rows[min].seg.usd ? i : min), 0), 1);
 };
 
-/** The labels in a column on each side; null when they leave the donut too little room. */
-function beside(segs: ArcSeg[], w: number, h: number, rowH: number, need: number, pad: number): DonutLayout | null {
+/** The labels in a column on each side; null when they leave the donut too little room. `was`: the donut's
+ *  width so far, if its labels stood here (the same in the other two). */
+function beside(segs: ArcSeg[], w: number, h: number, rowH: number, need: number, pad: number, was?: number): DonutLayout | null {
   const cx = w / 2, cy = h / 2;
   const plain = Math.min(w, h - 2 * pad);
   const roomy = Math.min(plain, ROOMY_D);
   const widest = Math.max(MIN_LABEL_W, (w - roomy) / 2 - LEAD);
-  const d = Math.min(plain, w - 2 * (LEAD + Math.min(Math.max(need, NAME_W), widest)));
-  if (d < roomy) return null;
+  const best = Math.min(plain, w - 2 * (LEAD + Math.min(Math.max(need, NAME_W), widest)));
+  if (best < roomy) return null;
+  const d = was && was >= roomy && was <= plain && Math.abs(was - best) <= best * STAY ? was : best;
 
   const R = d / 2;
   const labelW = Math.min(MAX_LABEL_W, (w - d) / 2 - LEAD);
@@ -152,7 +160,7 @@ function beside(segs: ArcSeg[], w: number, h: number, rowH: number, need: number
       dropSmallest(rows);
     }
   };
-  return { d, cx, cy, labels: [...column(1), ...column(-1)] };
+  return { d, cx, cy, labels: [...column(1), ...column(-1)], how: 'sides' };
 }
 
 /** from the donut's edge to the labels above and below it */
@@ -162,16 +170,18 @@ const RISE = 46;
 const FLAG = 8, STAIR = 12, COL_GAP = 18;
 /** The rows may take this share of the donut's width, no more: the smallest labels go first. */
 const ROWS_TAKE = 0.12;
+/** To keep the donut's size, this share of the labels may go as well, the smallest ones (2 where there are few). */
+const STAY_LABELS = 0.25;
 
 /** The labels in rows above and below; null when they leave the donut too little room. */
-function aboveAndBelow(segs: ArcSeg[], w: number, h: number, rowH: number, need: number): DonutLayout | null {
+function aboveAndBelow(segs: ArcSeg[], w: number, h: number, rowH: number, need: number, was?: number): DonutLayout | null {
   // room beside the donut for the lines of the slices there
   const pad = Math.min(28, Math.max(12, w * 0.03));
   const full = Math.min(w - 2 * pad, h - 2 * (RISE + rowH));
   const least = full * (1 - ROWS_TAKE);
   if (least < Math.min(w, h, ROOMY_D) * 0.8) return null;
   // above: from the left, over the top, to the right; below: the same under the donut
-  const halves = ([1, -1] as const).map((up) => seenOn(segs, least)
+  const all = ([1, -1] as const).map((up) => seenOn(segs, least)
     .map((seg) => { const m = mid(seg, 0); return { seg, a: up > 0 ? (m > 180 ? m - 360 : m) : 180 - m }; })
     .filter(({ a }) => (up > 0 ? a >= -90 && a < 90 : a > -90 && a <= 90))
     .map(({ seg, a }): Row => ({ seg, a: degrees(a) }))
@@ -180,14 +190,27 @@ function aboveAndBelow(segs: ArcSeg[], w: number, h: number, rowH: number, need:
   const columns = (rows: number) => Math.max(2, Math.floor((w + COL_GAP) / (wide + FLAG + STAIR * (rows - 1) + COL_GAP)));
   const height = (n: number, rows: number) => (n ? RISE + Math.ceil(n / columns(rows)) * rowH : pad);
   const size = (rows: number) => {
-    const [a, b] = halves.map((half) => height(Math.min(half.length, rows * columns(rows)), rows));
+    const [a, b] = all.map((half) => height(Math.min(half.length, rows * columns(rows)), rows));
     return Math.min(w - 2 * pad, h - a - b);
   };
-  let rows = 1;
-  while (halves.some((half) => half.length > rows * columns(rows)) && size(rows + 1) >= least) rows++;
-  const cols = columns(rows);
-  halves.forEach((half) => { while (half.length > rows * cols) dropSmallest(half); });
-  const d = size(rows), R = d / 2, cx = w / 2;
+  /** as many rows as leave the donut `min` px, and the labels that fit in them */
+  const fit = (min: number) => {
+    let rows = 1;
+    while (all.some((half) => half.length > rows * columns(rows)) && size(rows + 1) >= min) rows++;
+    const cols = columns(rows);
+    const halves = all.map((half) => {
+      const fits = [...half];
+      while (fits.length > rows * cols) dropSmallest(fits);
+      return fits;
+    });
+    return { rows, cols, halves, d: size(rows), count: halves[0].length + halves[1].length };
+  };
+  let best = fit(least);
+  if (was && was !== best.d && was >= best.d * (1 - ROWS_TAKE)) {
+    const same = fit(was - 1e-6);
+    if (same.d >= was - 1e-6 && same.count >= best.count - Math.max(2, best.count * STAY_LABELS)) best = { ...same, d: was };
+  }
+  const { rows, cols, halves, d } = best, R = d / 2, cx = w / 2;
   const [top, bottom] = halves.map((half) => height(half.length, rows));
   const cy = (h - top - d - bottom) / 2 + top + R;
   const colW = Math.min(w / cols, MAX_LABEL_W + COL_GAP);
@@ -223,7 +246,7 @@ function aboveAndBelow(segs: ArcSeg[], w: number, h: number, rowH: number, need:
       dropSmallest(half);
     }
   };
-  return { d, cx, cy, labels: [...side(halves[0], 1), ...side(halves[1], -1)] };
+  return { d, cx, cy, labels: [...side(halves[0], 1), ...side(halves[1], -1)], how: 'rows' };
 }
 
 /** The labels around the donut stand this far from its edge; their lines stay nearer, but for the last bit to
@@ -238,9 +261,8 @@ export const leastWidth = (name: number, numbers: number) =>
  *  against its size: all the labels, and lines that lead their labels a radius away (a few such lines weigh
  *  little, also where there are few labels). */
 const AROUND_TAKE = 0.2, ALL_LABELS = 0.6, FAR_LABELS = 1, FEW = 12;
-/** A size the donut already has is kept until another is better by this much: the prices change the slices a
- *  little all the time, and the donut shouldn't grow and shrink with them. */
-const STAY = 0.06;
+/** The size it has is kept until another weighs less by this: a label more or less, where there are few. */
+const STAY_COST = 0.15;
 
 /** The labels along the circle, most of them in the corners; null when there is no room for any. */
 function around(segs: ArcSeg[], w: number, h: number, rowH: number, least: (s: ArcSeg) => number, pad: number,
@@ -320,11 +342,12 @@ function around(segs: ArcSeg[], w: number, h: number, rowH: number, least: (s: A
     const at = ofSize(plain * (1 - take));
     if (at.labels.length && (!best || at.cost < best.cost)) best = at;
   }
-  if (best && was && was !== best.d && was <= plain && was >= plain * (1 - AROUND_TAKE) - 1e-6) {
+  if (was && was !== best?.d && was <= plain && was >= plain * (1 - AROUND_TAKE) - 1e-6) {
     const same = ofSize(was);
-    if (same.labels.length && same.cost <= best.cost + STAY) best = same;
+    // also where its last label has just gone: it may be back with the next prices
+    if (!best || (same.labels.length && same.cost <= best.cost + STAY_COST)) best = same;
   }
-  return best && { d: best.d, cx, cy, labels: best.labels };
+  return best && { d: best.d, cx, cy, labels: best.labels, how: 'corners' };
 }
 
 /** The labels go around the donut only where that makes it bigger by this much. */
@@ -332,19 +355,22 @@ const WORTH = 1.04;
 
 /** Lays out `segs` (the holdings' ring) in `w`×`h` px. `rowH`: a label's height with the space under it;
  *  `need`: the width of the widest label's numbers; `least`: the least width of a label (leastWidth); `was`:
- *  the donut's width so far, for the same holdings in the same room. */
+ *  the layout so far, of the same holdings in the same room. */
 export function layoutDonut(segs: ArcSeg[], w: number, h: number, rowH: number, need: number,
-                            least: (s: ArcSeg) => number = () => SHORT_NAME_W, was?: number): DonutLayout {
+                            least: (s: ArcSeg) => number = () => SHORT_NAME_W, was?: Pick<DonutLayout, 'd' | 'how'>): DonutLayout {
   // room above and below for the lines of the slices there
   const pad = Math.min(28, Math.max(12, h * 0.04));
-  const sides = beside(segs, w, h, rowH, need, pad);
-  const rows = h > w ? aboveAndBelow(segs, w, h, rowH, need) : null;
-  const straight = sides && rows ? (rows.d > sides.d ? rows : sides) : sides ?? rows;
+  const its = (how: DonutLayout['how']) => (was?.how === how ? was?.d : undefined);
+  // what the labels' place is worth: the one they have, a bit more
+  const worth = (l: DonutLayout) => l.d * (was?.how === l.how ? 1 + STAY : 1);
+  const sides = beside(segs, w, h, rowH, need, pad, its('sides'));
+  const rows = h > w ? aboveAndBelow(segs, w, h, rowH, need, its('rows')) : null;
+  const straight = sides && rows ? (worth(rows) > worth(sides) ? rows : sides) : sides ?? rows;
   // the biggest donut there is
   const most = Math.min(w, h) - 2 * pad;
-  if (h <= w && (!straight || most > straight.d * WORTH)) {
-    const corners = around(segs, w, h, rowH, least, pad, was);
-    if (corners && (!straight || corners.d > straight.d * WORTH)) return corners;
+  if (h <= w && (!straight || most * (1 + STAY) > worth(straight) * WORTH)) {
+    const corners = around(segs, w, h, rowH, least, pad, its('corners'));
+    if (corners && (!straight || worth(corners) > worth(straight) * WORTH)) return corners;
   }
   return straight ?? { d: Math.max(0, Math.min(w, h - 2 * pad)), cx: w / 2, cy: h / 2, labels: [] };
 }

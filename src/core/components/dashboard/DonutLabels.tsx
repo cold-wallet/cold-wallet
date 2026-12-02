@@ -5,7 +5,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg } from '../../ui/portfolio';
-import { labelNumbers, layoutDonut, leastWidth, MIN_LABEL_PCT } from './donutLayout';
+import { labelNumbers, layoutDonut, leastWidth, MIN_LABEL_PCT, type DonutLayout } from './donutLayout';
 import textWidth from './textWidth';
 
 interface DonutLabelsProps {
@@ -30,8 +30,8 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
   const nums = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [fonts, setFonts] = useState(0);
-  // the donut's width so far, and for what: it is kept while only the prices change
-  const was = useRef({ d: 0, of: '' });
+  // the layout so far, and for what: the donut keeps its size while only the prices change
+  const was = useRef<{ at?: DonutLayout; of: string }>({ of: '' });
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -64,13 +64,15 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
       share: s.pct.toFixed(1) + '%',
     }));
     const numbers = texts.map((t) => width([t.amount, t.share].filter(Boolean).join(' · ')));
-    // the widest label's numbers, the labels of slices too thin for one aside
-    const need = Math.max(0, ...numbers.filter((_, i) => leafSegs[i].pct >= MIN_LABEL_PCT));
+    // The widest label's numbers, the labels of slices too thin for one aside. Every share as wide as 10.0%: one
+    // that comes to 10% or falls below it doesn't change the donut's size.
+    const need = Math.max(0, ...texts.filter((_, i) => leafSegs[i].pct >= MIN_LABEL_PCT)
+      .map((t) => width([t.amount, t.share.padStart(5, '0')].filter(Boolean).join(' · '))));
     const least = new Map(leafSegs.map((s, i) => [s, Math.ceil(leastWidth(textWidth(nameFont, nameOf(s)), numbers[i])) + 1]));
-    const of = [box.w, box.h, box.rowH, fonts, ...leafSegs.map((s) => s.key).sort()].join('|');
+    const of = [box.w, box.h, box.rowH, fonts, hidden, ...leafSegs.map((s) => s.key).sort()].join('|');
     const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need), (s) => least.get(s) ?? 0,
-      was.current.of === of ? was.current.d : undefined);
-    was.current = { d: at.d, of };
+      was.current.of === of ? was.current.at : undefined);
+    was.current = { at, of };
     return {
       ...at,
       labels: at.labels.map((l) => {
