@@ -8,7 +8,7 @@ import RollingNumber from './RollingNumber';
 import { holdingName, shortenAddresses } from '../../ui/visual';
 import { CoinChip } from './AssetIcon';
 import DonutChart from './DonutChart';
-import { ringLevels } from './donutRings';
+import { donutRings } from './donutRings';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
 import type { ArcSeg, ClassSlice, Valued } from '../../ui/portfolio';
@@ -39,12 +39,16 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
   const [hotKey, setHotKey] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>(chart);
 
+  const rings = donutRings(typeSegs, curSegs, leafSegs);
+
   // A slice or tile lists its holdings; the pointer leaving it lists the whole portfolio again (a
   // moment later, see useLingeringHover), as the dashboard's chart goes back to the total. Only the
   // key is kept: what it lists is read from the current data, so the list follows a price update as
-  // the donut's centre does, and a slice that went away lists the whole portfolio.
+  // the donut's centre does, and a slice that went away (it or its whole ring is no longer drawn)
+  // lists the whole portfolio. The treemap draws every holding, also one too small for a slice.
   const focusOf = (key: string | null): FocusInfo | null => {
-    const seg = key ? [...leafSegs, ...curSegs, ...typeSegs].find((s) => s.key === key) : undefined;
+    const segs = view === 'donut' ? rings.flatMap((r) => r.segs) : leafSegs;
+    const seg = segs.find((s) => s.key === key);
     if (!seg) return null;
     if (seg.key.startsWith('hold:')) {
       const h = valued.find((v) => v.id === seg.id);
@@ -63,8 +67,6 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
   useEffect(() => { if (gone) setHotKey(null); }, [gone]);
 
   const setHot = useLingeringHover(setHotKey);
-  // the subtitle names the rings the donut draws
-  const rings = ringLevels(typeSegs, curSegs, leafSegs).map((l) => RING_NAMES[l]).join(' → ');
 
   const info: FocusInfo = focus || { label: 'Total portfolio', sub: valued.length + ' holdings', usd: total, items: valued };
   const sortedItems = [...info.items].sort((a, b) => b.usd - a.usd);
@@ -75,7 +77,7 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
         <div className="fs__head">
           <div>
             <div className="fs__title">Portfolio breakdown</div>
-            <div className="fs__sub">{view === 'donut' ? rings + ' — hover any slice for detail' : 'Type → Holding — hover any cell for detail'}</div>
+            <div className="fs__sub">{view === 'donut' ? rings.map((r) => RING_NAMES[r.level]).join(' → ') + ' — hover any slice for detail' : 'Type → Holding — hover any cell for detail'}</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>

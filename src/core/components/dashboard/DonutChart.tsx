@@ -8,7 +8,7 @@ import { maskUSD } from '../../ui/format';
 import RollingNumber from './RollingNumber';
 import { arcPath } from '../../ui/geometry';
 import type { ArcSeg } from '../../ui/portfolio';
-import { drawn, ringLevels } from './donutRings';
+import { donutRings } from './donutRings';
 
 interface DonutChartProps {
   typeSegs: ArcSeg[];
@@ -27,18 +27,13 @@ interface DonutChartProps {
 /** the sum's length, so the CSS can shrink a long one to fit the hole (see .donut__c-val) */
 const lenStyle = (text: string) => ({ '--len': Math.max(text.length, 6) } as React.CSSProperties);
 
-export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSegs: allLeaf, total, hot, setHot, count, of, hidden }: DonutChartProps) {
-  // segments worth nothing take no room and count for no ring
-  const typeSegs = allType.filter(drawn), curSegs = allCur.filter(drawn), leafSegs = allLeaf.filter(drawn);
+export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, setHot, count, of, hidden }: DonutChartProps) {
   const C = 50;
   const sep = 1.0;
   const span = (s: number, e: number) => (e - s >= 359.9 ? s + 359.9 : e);
 
   // Visible rings, outer → inner.
-  const levels = ringLevels(allType, allCur, allLeaf);
-  const visible: ArcSeg[][] = [leafSegs];
-  if (levels.includes('cur')) visible.push(curSegs);
-  if (levels.includes('type')) visible.push(typeSegs);
+  const visible = donutRings(typeSegs, curSegs, leafSegs).map((r) => r.segs).reverse();
 
   // Spread the [rHole .. rOuter] band evenly over however many rings are visible, leaving the
   // center hole for the total text.
@@ -49,8 +44,9 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
     return { segs, rO, rI: rO - thickness };
   });
 
-  const allSegs = [...typeSegs, ...curSegs, ...leafSegs];
-  const hotInfo = hot ? allSegs.find((s) => s.key === hot) : null;
+  // Only a slice that is drawn takes the focus: not one whose ring went away under the pointer, nor a
+  // holding too small for a slice (its legend row is hovered).
+  const hotInfo = hot ? visible.flat().find((s) => s.key === hot) : null;
   const hotSub = hotInfo
     ? (hot!.startsWith('type:') ? 'Type'
       : hot!.startsWith('cur:') ? 'Currency'
@@ -58,22 +54,20 @@ export default function DonutChart({ typeSegs: allType, curSegs: allCur, leafSeg
     : '';
 
   return (
-    <div className={'donut' + (hot ? ' has-hover' : '')}>
+    <div className={'donut' + (hotInfo ? ' has-hover' : '')}>
       <svg viewBox="0 0 100 100">
         {RINGS.map((ring) => ring.segs.map((s) => (
-          (s.a1 - s.a0) > 0.01 && (
-            <path
-              key={s.key}
-              className={'arc' + (hot === s.key ? ' hot' : '')}
-              d={arcPath(C, C, ring.rO, ring.rI, s.a0, span(s.a0, s.a1))}
-              fill={s.color}
-              stroke="var(--card)"
-              strokeWidth={sep}
-              strokeLinejoin="round"
-              onMouseEnter={() => setHot(s.key)}
-              onMouseLeave={() => setHot(null)}
-            />
-          )
+          <path
+            key={s.key}
+            className={'arc' + (hot === s.key ? ' hot' : '')}
+            d={arcPath(C, C, ring.rO, ring.rI, s.a0, span(s.a0, s.a1))}
+            fill={s.color}
+            stroke="var(--card)"
+            strokeWidth={sep}
+            strokeLinejoin="round"
+            onMouseEnter={() => setHot(s.key)}
+            onMouseLeave={() => setHot(null)}
+          />
         )))}
       </svg>
       <div className="donut__center">

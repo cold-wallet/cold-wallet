@@ -54,6 +54,12 @@ describe('ChartModal treemap', () => {
     act(() => { vi.advanceTimersByTime(LEAVE_MS); });
     expect(listTitle(container)).toBe('Total portfolio');
   });
+
+  it('lists a holding too small for a slice of the donut', () => {
+    const { container } = open([holding('a', 'USD', '1000000', 1000000, 'Cash'), holding('b', 'USD', '1', 1, 'Bank')], 'tree');
+    fireEvent.mouseEnter(container.querySelector('.fs-tm [title*="Bank"]') as HTMLElement);
+    expect(listTitle(container)).toBe('USD Bank');
+  });
 });
 
 describe('ChartModal donut', () => {
@@ -127,6 +133,19 @@ describe('ChartModal donut', () => {
     rerender(modal(valued.filter((h) => h.id !== 'e'), 'donut'));
     expect(listTitle(container)).toBe('Total portfolio');
     expect(container.querySelectorAll('.fs-d-row')).toHaveLength(3);
+    rerender(modal(valued, 'donut'));
+    expect(listTitle(container)).toBe('Total portfolio');
+  });
+
+  it('lists the whole portfolio once the ring of the hovered slice is no longer drawn', () => {
+    const { container, rerender } = open(valued, 'donut');
+    fireEvent.mouseEnter(arcs(container)[4]); // USD, two holdings of it
+    expect(listTitle(container)).toBe('USD');
+    // one of them loses its price: every currency is one holding now, so there is no currency ring
+    rerender(modal(valued.filter((h) => h.id !== 'b'), 'donut'));
+    expect(listTitle(container)).toBe('Total portfolio');
+    expect(container.querySelector('.fs__chart .donut__c-label')?.textContent).toBe('Total');
+    // the ring is back, the pointer isn't
     rerender(modal(valued, 'donut'));
     expect(listTitle(container)).toBe('Total portfolio');
   });

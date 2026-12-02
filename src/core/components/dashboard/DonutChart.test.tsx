@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import DonutChart from './DonutChart';
-import { ringLevels } from './donutRings';
+import { donutRings } from './donutRings';
 import type { ArcSeg } from '../../ui/portfolio';
 
 function donut(count: number, of?: number) {
@@ -33,23 +33,36 @@ describe('DonutChart focus', () => {
     fireEvent.mouseLeave(arc);
     expect(setHot).toHaveBeenLastCalledWith(null);
   });
+
+  const leaf = [seg('hold:a', 0, 180), seg('hold:b', 180, 359.995), seg('hold:tiny', 359.995, 360)];
+  it.each([
+    ['a holding too small for a slice (its legend row is hovered)', 'hold:tiny'],
+    ['a currency whose ring is not drawn', 'cur:USD'],
+  ])('stays on the total, nothing dimmed, for %s', (_, hot) => {
+    const { container } = render(<DonutChart typeSegs={[]} curSegs={[seg('cur:USD', 0, 180), seg('cur:EUR', 180, 360)]} leafSegs={leaf}
+                                             total={360} hot={hot} setHot={vi.fn()} count={3} hidden={false} />);
+    expect(container.querySelectorAll('path.arc')).toHaveLength(2);
+    expect(container.querySelector('.donut.has-hover')).toBeNull();
+    expect(container.querySelector('.donut__c-label')?.textContent).toBe('Total');
+  });
 });
 
-describe('ringLevels', () => {
+describe('donutRings', () => {
+  const levels = (...segs: Parameters<typeof donutRings>) => donutRings(...segs).map((r) => r.level);
   const leaf = [seg('hold:a', 0, 100), seg('hold:b', 100, 200), seg('hold:c', 200, 360)];
   it('draws every ring that groups something, inner first', () => {
     // 4 holdings in 3 currencies of 2 types
-    expect(ringLevels([seg('type:fiat', 0, 200), seg('type:crypto', 200, 360)],
+    expect(levels([seg('type:fiat', 0, 200), seg('type:crypto', 200, 360)],
       [seg('cur:USD', 0, 100), seg('cur:EUR', 100, 200), seg('cur:BTC', 200, 360)],
       [...leaf, seg('hold:d', 300, 360)].map((s) => (s.key === 'hold:c' ? { ...s, a1: 300 } : s))))
       .toEqual(['type', 'cur', 'leaf']);
   });
   it('leaves out a ring that only repeats the one outside it, or has one segment', () => {
     // one currency per holding: no currency ring; one type: no type ring
-    expect(ringLevels([seg('type:fiat', 0, 360)], [seg('cur:USD', 0, 100), seg('cur:EUR', 100, 200), seg('cur:GBP', 200, 360)], leaf))
+    expect(levels([seg('type:fiat', 0, 360)], [seg('cur:USD', 0, 100), seg('cur:EUR', 100, 200), seg('cur:GBP', 200, 360)], leaf))
       .toEqual(['leaf']);
     // a segment worth nothing counts for no ring
-    expect(ringLevels([], [seg('cur:USD', 0, 360), seg('cur:EUR', 360, 360)], [seg('hold:a', 0, 200), seg('hold:b', 200, 360)]))
+    expect(levels([], [seg('cur:USD', 0, 360), seg('cur:EUR', 360, 360)], [seg('hold:a', 0, 200), seg('hold:b', 200, 360)]))
       .toEqual(['leaf']);
   });
 });
