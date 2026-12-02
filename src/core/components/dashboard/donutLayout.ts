@@ -14,8 +14,10 @@ const LEAD = 52;
 /** a line leaves its slice straight out to a lane around the donut: the first one, and the widest step to
  *  the next (px). Lines pass over each other's slices in lanes of their own, so they never cross. */
 const FIRST_LANE = 8, LANE_STEP = 3, MIN_LANE_STEP = 1.5;
-/** the labels' column is no narrower than this, and no wider than it needs or than the second */
+/** a column of labels: no narrower than this, as wide as most names need where there is room (the numbers
+ *  are shorter), and no wider than the last */
 const MIN_LABEL_W = 170;
+const NAME_W = 182;
 const MAX_LABEL_W = 320;
 /** The labels never make the donut smaller than this (about the dashboard's): their numbers are shortened
  *  first, and in a narrow window the donut goes without labels. */
@@ -124,7 +126,7 @@ function beside(segs: ArcSeg[], w: number, h: number, rowH: number, need: number
   const plain = Math.min(w, h - 2 * pad);
   const roomy = Math.min(plain, ROOMY_D);
   const widest = Math.max(MIN_LABEL_W, (w - roomy) / 2 - LEAD);
-  const d = Math.min(plain, w - 2 * (LEAD + Math.min(Math.max(need, MIN_LABEL_W), widest)));
+  const d = Math.min(plain, w - 2 * (LEAD + Math.min(Math.max(need, NAME_W), widest)));
   if (d < roomy) return null;
 
   const R = d / 2;
@@ -173,7 +175,8 @@ function aboveAndBelow(segs: ArcSeg[], w: number, h: number, rowH: number, need:
     .filter(({ a }) => (up > 0 ? a >= -90 && a < 90 : a > -90 && a <= 90))
     .map(({ seg, a }): Row => ({ seg, a: degrees(a) }))
     .sort((p, q) => p.a - q.a));
-  const columns = (rows: number) => Math.max(2, Math.floor((w + COL_GAP) / (need + FLAG + STAIR * (rows - 1) + COL_GAP)));
+  const wide = Math.max(need, NAME_W);
+  const columns = (rows: number) => Math.max(2, Math.floor((w + COL_GAP) / (wide + FLAG + STAIR * (rows - 1) + COL_GAP)));
   const height = (n: number, rows: number) => (n ? RISE + Math.ceil(n / columns(rows)) * rowH : pad);
   const size = (rows: number) => {
     const [a, b] = halves.map((half) => height(Math.min(half.length, rows * columns(rows)), rows));
@@ -234,8 +237,8 @@ export function layoutDonut(segs: ArcSeg[], w: number, h: number, rowH: number, 
 }
 
 /** What a label says under the holding's name: as much as fits whole, an amount is never cut short. */
-export function labelNumbers(amount: string, usd: string, share: string, room: number, width: (text: string) => number): string {
-  const tries = [[amount, usd, share], [usd, share]].map((t) => t.filter(Boolean).join(' · '));
+export function labelNumbers(amount: string, share: string, room: number, width: (text: string) => number): string {
+  const tries = amount ? [amount + ' · ' + share, amount] : [];
   // `room` is computed: a hair under the width it was meant for is still that width
   return tries.find((t) => width(t) <= room + 0.01) ?? share;
 }

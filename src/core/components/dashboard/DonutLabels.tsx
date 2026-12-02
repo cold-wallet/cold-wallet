@@ -1,8 +1,9 @@
 // components/dashboard/DonutLabels.tsx — the expanded donut with its holdings' names, amounts and shares
-// around it (see donutLayout). A label and its slice focus each other; a hovered currency or type keeps
+// around it (see donutLayout). The worth is in the middle and in the head, once a label or a slice is
+// pointed at. A label and its slice focus each other; a hovered currency or type keeps
 // the labels of its holdings lit. Until the box is measured (test DOMs) there is the donut alone.
 import React, { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { amountDisplay, amountString, maskUSD } from '../../ui/format';
+import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg } from '../../ui/portfolio';
 import { labelNumbers, layoutDonut, MIN_LABEL_PCT } from './donutLayout';
 import textWidth from './textWidth';
@@ -53,20 +54,19 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
       if (v === undefined) widths.set(t, v = textWidth(font, t));
       return v;
     };
-    const texts = leafSegs.map((s) => (hidden ? { amount: '', usd: '', share: s.pct.toFixed(1) + '%' } : {
-      amount: amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label,
-      usd: maskUSD(s.usd, false, { cents: false }),
+    const texts = leafSegs.map((s) => ({
+      amount: hidden ? '' : amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label,
       share: s.pct.toFixed(1) + '%',
     }));
     // the widest label's numbers, the labels of slices too thin for one aside
     const need = Math.max(0, ...texts.filter((_, i) => leafSegs[i].pct >= MIN_LABEL_PCT)
-      .map((t) => width([t.amount, t.usd, t.share].filter(Boolean).join(' · '))));
+      .map((t) => width([t.amount, t.share].filter(Boolean).join(' · '))));
     const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need));
     return {
       ...at,
       labels: at.labels.map((l) => {
         const t = texts[leafSegs.indexOf(l.seg)];
-        return { ...l, numbers: labelNumbers(t.amount, t.usd, t.share, l.w, width) };
+        return { ...l, numbers: labelNumbers(t.amount, t.share, l.w, width) };
       }),
     };
     // `fonts`: measured again once a font has loaded

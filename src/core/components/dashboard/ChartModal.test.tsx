@@ -177,11 +177,11 @@ describe('ChartModal donut', () => {
     const labels = (container: HTMLElement) => [...container.querySelectorAll('.dlabel:not(.dlabel--probe)')] as HTMLElement[];
     const lit = (container: HTMLElement) => labels(container).filter((l) => l.classList.contains('hot')).map((l) => l.querySelector('b')?.textContent).sort();
 
-    it('names every holding around the donut, with its amount, worth and share', () => {
+    it('names every holding around the donut, with its amount and share, the worth in the middle alone', () => {
       const { container } = open(valued, 'donut');
       expect(labels(container).map((l) => l.textContent?.replace(/\u00A0/g, ' ')).sort()).toEqual([
-        'BTC Binance0.01 BTC · $1,000 · 45.5%', 'EUR Bank200 EUR · $200 · 9.1%',
-        'USD Bank300 USD · $300 · 13.6%', 'USD Cash700 USD · $700 · 31.8%',
+        'BTC Binance0.01 BTC · 45.5%', 'EUR Bank200 EUR · 9.1%',
+        'USD Bank300 USD · 13.6%', 'USD Cash700 USD · 31.8%',
       ]);
     });
     it('says only the shares while amounts are hidden', () => {

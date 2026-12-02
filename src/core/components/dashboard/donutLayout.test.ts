@@ -154,13 +154,13 @@ describe('layoutDonut', () => {
 describe('labelNumbers', () => {
   const width = (t: string) => t.length * 7;
   it('says as much as fits whole, never an amount cut short', () => {
-    expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 200, width)).toBe('0.5 BTC · $30,000 · 12.0%');
-    expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 174, width)).toBe('$30,000 · 12.0%');
-    expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 100, width)).toBe('12.0%');
+    expect(labelNumbers('0.5 BTC', '12.0%', 200, width)).toBe('0.5 BTC · 12.0%');
+    expect(labelNumbers('0.5 BTC', '12.0%', 104, width)).toBe('0.5 BTC');
+    expect(labelNumbers('0.5 BTC', '12.0%', 48, width)).toBe('12.0%');
     // not even by a part of a pixel: the share would end in an ellipsis
-    expect(labelNumbers('0.5 BTC', '$30,000', '12.0%', 174.7, width)).toBe('$30,000 · 12.0%');
+    expect(labelNumbers('0.5 BTC', '12.0%', 104.7, width)).toBe('0.5 BTC');
   });
   it('says the share alone while amounts are hidden', () => {
-    expect(labelNumbers('', '', '12.0%', 200, width)).toBe('12.0%');
+    expect(labelNumbers('', '12.0%', 200, width)).toBe('12.0%');
   });
 });
