@@ -1,8 +1,14 @@
 // ui/palette.ts — allocation color logic. Default 'emerald' single-hue ramp.
 export type PaletteKey = 'token' | 'emerald' | string;
 
-const GRAD: Record<string, string[]> = {
-  emerald: ['#d7f2e3', '#3fb985', '#0e4a38'],
+/** A gradient's stops, light to dark, with their places in 0..1. */
+type Stop = [color: string, at: number];
+
+// The light end is well short of white: the smallest slices shouldn't stand out the most, and a
+// treemap tile has a white label. The middle is nearer to that end, so that the steps between
+// neighbours look about even.
+const GRAD: Record<string, [Stop, Stop, Stop]> = {
+  emerald: [['#93d9b9', 0], ['#3fb985', 0.3], ['#0e4a38', 1]],
 };
 
 function hexToRgb(h: string): number[] {
@@ -13,20 +19,21 @@ function rgbToHex(r: number[]): string {
   return '#' + r.map((c) => Math.round(Math.max(0, Math.min(255, c))).toString(16).padStart(2, '0')).join('');
 }
 /** Sample a multi-stop gradient at t in 0..1. */
-export function lerpGrad(stops: string[], t: number): string {
+export function lerpGrad(stops: Stop[], t: number): string {
   t = Math.max(0, Math.min(1, t));
-  const seg = stops.length - 1;
-  const x = t * seg;
-  const i = Math.min(seg - 1, Math.floor(x));
-  const f = x - i;
-  const a = hexToRgb(stops[i]);
-  const b = hexToRgb(stops[i + 1]);
+  const i = Math.max(0, Math.min(stops.length - 2, stops.findIndex(([, at]) => at >= t) - 1));
+  const [from, start] = stops[i];
+  const [to, end] = stops[i + 1];
+  const f = (t - start) / (end - start);
+  const a = hexToRgb(from);
+  const b = hexToRgb(to);
   return rgbToHex(a.map((c, k) => c + (b[k] - c) * f));
 }
 
 /** Colors for the two top-level class wedges (Fiat / Crypto). */
 export function classPalette(palette: PaletteKey): { fiat: string; crypto: string } {
-  if (GRAD[palette]) return { fiat: lerpGrad(GRAD[palette], 1), crypto: lerpGrad(GRAD[palette], 0.5) };
+  const stops = GRAD[palette];
+  if (stops) return { fiat: stops[2][0], crypto: stops[1][0] };
   return { fiat: 'var(--fiat)', crypto: 'var(--accent)' };
 }
 
