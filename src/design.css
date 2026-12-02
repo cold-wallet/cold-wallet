@@ -143,6 +143,8 @@ body {
    the cards beside it would stretch into mostly empty boxes, so they stay in a row above it. */
 @media (min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
   .app:not(.m-classic) {
+    /* what Allocation's head and padding leave of the screen: the chart and they fit it together */
+    --chart-room: max(180px, calc(var(--h) * 100 - 70px));
     display: grid; grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.6fr);
     column-gap: 16px; align-content: start;
   }
@@ -154,16 +156,20 @@ body {
   .app:not(.m-classic) .brand { grid-row: 1; }
   .app:not(.m-classic) .main__head { grid-row: 2; }
   .app:not(.m-classic) .kpi-total { grid-column: 1; grid-row: 3; }
+  /* beside a taller Allocation the three cards grow alike; one alone (a wallet of one class) doesn't */
+  .app:not(.m-classic):has(.cards) .kpi-total { display: flex; flex-direction: column; }
+  .app:not(.m-classic):has(.cards) .kpi-total > .kpi { flex: 1; }
   .app:not(.m-classic) .cards { grid-column: 1; grid-row: 4; grid-template-columns: 1fr; grid-auto-rows: 1fr; margin-bottom: 0; }
   .app:not(.m-classic) .main > .panel-lg { grid-column: 2; grid-row: 3 / span 2; }
-  .app:not(.m-classic) .donut { max-width: min(360px, calc(100vh - 120px)); max-width: min(360px, calc(100svh - 120px)); }
-  /* The chart fills its panel: the row is as tall as the two cards, and the chart area takes what
-     the panel's title leaves, as wide and as tall as it is (cqw / cqh: % of that area). */
+  .app:not(.m-classic) .donut { max-width: min(360px, var(--chart-room)); }
+  /* The chart fills its panel: the row is as tall as the cards, and the chart area takes what the
+     panel's title leaves, as wide and as tall as it is (cqw / cqh: % of that area). A wallet of one
+     class has the total card alone there: the chart takes the screen's height all the same. */
   @supports (width: 1cqh) {
-    .app:not(.m-classic) .main > .panel-lg { display: flex; flex-direction: column; min-height: 0; padding: 14px 16px; }
-    .app:not(.m-classic) .main > .panel-lg .chartwrap { flex: 1; min-height: 0; container-type: size; place-items: center; }
-    /* no taller than the screen: the column beside it is three cards tall */
-    .app:not(.m-classic) .donut { width: min(100cqw, 100cqh, calc(100vh - 120px)); width: min(100cqw, 100cqh, calc(100svh - 120px)); max-width: none; }
+    .app:not(.m-classic) .main > .panel-lg { display: flex; flex-direction: column; min-height: 0; padding: 10px 16px; }
+    .app:not(.m-classic) .main > .panel-lg .chartwrap { flex: 1; min-height: min(360px, var(--chart-room)); container-type: size; place-items: center; }
+    /* no taller than the screen: the column beside it may be three cards tall */
+    .app:not(.m-classic) .donut { width: min(100cqw, 100cqh, var(--chart-room)); max-width: none; }
     .app:not(.m-classic) .treemap { width: 100%; height: 100%; min-height: 0; }
   }
 }
