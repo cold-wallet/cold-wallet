@@ -1,5 +1,5 @@
 // components/dashboard/donutRings.ts — which rings and slices the donut draws (DonutChart, and the
-// expanded view: its subtitle names the rings, its list follows only a slice that is drawn).
+// expanded view, whose line under the title follows only a slice that is drawn).
 import type { ArcSeg } from '../../ui/portfolio';
 
 export type RingLevel = 'type' | 'cur' | 'leaf';

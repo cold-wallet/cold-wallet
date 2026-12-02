@@ -156,11 +156,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             {props.showConfigsWindow ? <SettingsDialog props={props} /> : null}
             {breakdownOpen ? (
                 <ChartModal
-                    valued={chartValued}
                     total={chartTotal}
                     hidden={hidden}
                     chart={view}
-                    colorMap={Object.fromEntries(slices.map((a) => [a.key, a.color]))}
                     classes={classes}
                     typeSegs={chart.typeSegs}
                     curSegs={chart.curSegs}

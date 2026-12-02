@@ -123,5 +123,13 @@ describe('TreemapChart', () => {
       expect(screen.getByText('USD cash')).toBeTruthy();
       expect(screen.queryByText('9,700')).toBeNull();
     });
+    it('says the worth too in the expanded view, unless amounts are hidden', () => {
+      const { container, rerender } = render(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden={false} />);
+      expect(screen.getByText('$9,700 · 97.0%')).toBeTruthy();
+      expect(container.querySelector('[title^="12,500.55 UAH · $300 · UAH deposit"]')).toBeTruthy();
+      rerender(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden />);
+      expect(container.textContent).not.toContain('$');
+      expect(container.querySelector('[title*="$"]')).toBeNull();
+    });
   });
 });

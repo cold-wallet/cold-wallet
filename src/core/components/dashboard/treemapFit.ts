@@ -19,11 +19,13 @@ export interface TileTexts {
   code: string;
   share: string;
   amount?: string;
+  /** the holding's worth, said before the share where it fits (the expanded treemap) */
+  usd?: string;
 }
 
-/** What a tile says: its first line (the name, maybe cut short, or else the ticker) and whether the
- *  amount fits under it. */
-export interface TileFit { label: string; amount: boolean }
+/** What a tile says: its first line (the name, maybe cut short, or else the ticker), whether the
+ *  amount fits under it, and whether the worth fits before the share. */
+export interface TileFit { label: string; amount: boolean; usd?: boolean }
 
 /** A name cut short keeps at least this many characters, and always its whole currency. */
 export const MIN_NAME_CHARS = 8;
@@ -67,5 +69,19 @@ export function tileText(w: number, h: number, texts: TileTexts, m: TileMetrics,
     ?? clip(texts.code, Math.min(MIN_NAME_CHARS, Array.from(texts.code).length), roomW, labelWidth);
   if (!label) return null;
   const amount = !!texts.amount && two + m.gap + m.numH <= roomH && width(texts.amount, 'num') <= roomW;
-  return { label, amount };
+  if (!texts.usd) return { label, amount };
+  return { label, amount, usd: width(withUsd(texts), 'num') <= roomW };
+}
+
+/** The last line of a tile whose worth fits. */
+export const withUsd = (t: TileTexts) => t.usd + ' · ' + t.share;
+
+/** A tile too low for two lines (or too narrow for its share) says what fits whole on one, in the name's
+ *  font: all of it, down to the ticker alone. Null: not even that. */
+export function tileLine(w: number, h: number, t: TileTexts, m: TileMetrics, width: (text: string, font: 'label' | 'num') => number): string | null {
+  if (m.labelH > h - 2 * m.border + 0.5) return null;
+  const roomW = w - 2 * (m.border + m.pad) + 0.5;
+  return [[t.name, t.amount, t.usd, t.share], [t.name, t.usd, t.share], [t.name, t.share], [t.code, t.usd, t.share], [t.code, t.share], [t.code]]
+    .map((parts) => parts.filter(Boolean).join(' · '))
+    .find((line) => width(line, 'label') <= roomW) ?? null;
 }

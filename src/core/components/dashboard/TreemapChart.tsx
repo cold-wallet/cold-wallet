@@ -8,15 +8,16 @@
 // treemapFit). The sizes come from a
 // hidden tile, so the fit follows the CSS. Until the box is measured (the first frame, test DOMs) it
 // is laid out as 1000×500 and only big tiles are labelled, without amounts.
+// The expanded view's tiles (`detailed`) say the holding's worth too, and the low ones what fits on one line.
 // The fiat and crypto blocks are set apart by a line, without labels: their shares are on the cards
 // of the dashboard.
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarify, type SquarifyCell } from '../../ui/geometry';
-import { amountDisplay, amountString } from '../../ui/format';
+import { amountDisplay, amountString, maskUSD } from '../../ui/format';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
-import { tileText, type TileFit, type TileMetrics } from './treemapFit';
+import { tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
 
 interface TreemapChartProps {
   classes: ClassSlice[];
@@ -25,10 +26,12 @@ interface TreemapChartProps {
   setHot: (key: string | null) => void;
   /** amounts are hidden (the privacy toggle): tiles show no amount */
   hidden: boolean;
+  /** tiles say the holding's worth as well, and low ones are labelled on one line (the expanded view) */
+  detailed?: boolean;
 }
 
 interface GroupCell extends SquarifyCell { key: string; }
-interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' | 'pct'> {
+interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' | 'pct' | 'usd'> {
   srcLabel?: string; amount?: string; scale?: number; unitUsd?: number;
   /** the holding's name, its currency in it once (holdingName) */
   fullName?: string;
@@ -60,7 +63,7 @@ function readProbe(cell: HTMLElement | null): Probe | null {
   };
 }
 
-export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }: TreemapChartProps) {
+export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, detailed = false }: TreemapChartProps) {
   const root = useRef<HTMLDivElement>(null);
   const probeCell = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -70,11 +73,13 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
     const el = root.current;
     if (!el) return;
     const reprobe = () => setProbe(readProbe(probeCell.current));
+    const same = (a: TileMetrics, b: TileMetrics) => (Object.keys(a) as (keyof TileMetrics)[]).every((k) => a[k] === b[k]);
     const measure = () => {
       const w = el.clientWidth, h = el.clientHeight;
       setSize((s) => (w > 0 && h > 0 ? (s && s.w === w && s.h === h ? s : { w, h }) : null));
-      // a treemap that wasn't laid out yet had nothing to read its sizes from
-      setProbe((p) => p || readProbe(probeCell.current));
+      // read again: a treemap that wasn't laid out yet had no sizes, and the expanded view's text grows
+      // with the window
+      setProbe((p) => { const now = readProbe(probeCell.current); return p && now && same(p.m, now.m) ? p : now; });
     };
     measure();
     reprobe();
@@ -115,18 +120,21 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
       const name = c.fullName || c.label;
       const amount = c.amount && typeof c.scale === 'number'
         ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
+      const usd = detailed && !hidden ? maskUSD(c.usd, false, { cents: false }) : undefined;
+      const texts = { name, code: c.label, share, amount: hidden ? undefined : amount, usd };
       const fit: TileFit | null = !size || !probe
         ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
-        : tileText(c.w, c.h, { name, code: c.label, share, amount: hidden ? undefined : amount }, probe.m, width);
+        : tileText(c.w, c.h, texts, probe.m, width);
+      const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
       // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
       // would only repeat it
-      const told = fit && fit.label === name && (fit.amount || hidden);
-      const title = told ? undefined : (hidden || !amount ? '' : amount + ' ' + c.label + ' · ') + name
+      const told = fit && fit.label === name && (fit.amount || hidden) && (!usd || fit.usd);
+      const title = told ? undefined : (hidden || !amount ? '' : amount + ' ' + c.label + ' · ') + (usd ? usd + ' · ' : '') + name
         + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
-      return { c, share, amount, fit, title };
+      return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title };
     });
     return { groups, tiles };
-  }, [classes, leafSegs, size, probe, hidden, W, H]);
+  }, [classes, leafSegs, size, probe, hidden, detailed, W, H]);
 
   // Only a key with a tile dims the others: not one of a tile that went away under the pointer, nor a
   // currency or type of the donut that was there a moment ago.
@@ -138,7 +146,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
       <div ref={probeCell} className="tm-cell tm-probe" aria-hidden="true">
         <div className="tm-cell__in"><b>M</b><span>0</span></div>
       </div>
-      {tiles.map(({ c, share, amount, fit, title }) => (
+      {tiles.map(({ c, share, amount, fit, line, title }) => (
         <div
           key={c.key}
           className={'tm-cell' + (isLight(c.color) ? ' tm-cell--light' : '') + (hot === c.key ? ' hot' : '')}
@@ -154,6 +162,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden }:
               <span>{share}</span>
             </div>
           )}
+          {line && <div className="tm-cell__in tm-cell__in--line"><b>{line}</b></div>}
         </div>
       ))}
       {/* the line between fiat and crypto; their shares are on the dashboard's cards, not repeated here */}

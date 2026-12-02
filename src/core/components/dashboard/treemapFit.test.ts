@@ -1,4 +1,4 @@
-import { clip, tileText, type TileMetrics } from './treemapFit';
+import { clip, tileLine, tileText, type TileMetrics } from './treemapFit';
 
 // 1.5px border + 4px padding each side: 11px of the tile is not room
 const m: TileMetrics = { border: 1.5, pad: 4, gap: 2, labelH: 16, numH: 14 };
@@ -56,5 +56,25 @@ describe('tileText', () => {
   it('says nothing when even the share or two lines do not fit', () => {
     expect(tileText(30, 80, uah, m, width)).toBeNull();
     expect(tileText(200, 40, uah, m, width)).toBeNull();
+  });
+});
+
+describe('with the worth (the expanded treemap)', () => {
+  const t = { ...uah, usd: '$7,412' };
+  it('says the worth before the share where it fits whole', () => {
+    // "$7,412 · 2.7%" is 13 characters = 91px
+    expect(tileText(102, 80, t, m, width)).toEqual({ label: 'UAH fop', amount: true, usd: true });
+    expect(tileText(101, 80, t, m, width)).toEqual({ label: 'UAH fop', amount: true, usd: false });
+  });
+  it('says what fits whole on the one line of a low tile', () => {
+    expect(tileLine(300, 20, t, m, width)).toBe('UAH fop · 311,405.91 · $7,412 · 2.7%');
+    expect(tileLine(200, 20, t, m, width)).toBe('UAH fop · $7,412 · 2.7%');
+    expect(tileLine(120, 20, t, m, width)).toBe('UAH fop · 2.7%');
+    expect(tileLine(35, 20, t, m, width)).toBe('UAH');
+    expect(tileLine(30, 20, t, m, width)).toBeNull();
+    expect(tileLine(300, 18, t, m, width)).toBeNull();
+  });
+  it('leaves hidden amounts out of that line', () => {
+    expect(tileLine(300, 20, { name: 'UAH fop', code: 'UAH', share: '2.7%' }, m, width)).toBe('UAH fop · 2.7%');
   });
 });
