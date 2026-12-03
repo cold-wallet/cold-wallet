@@ -21,8 +21,9 @@ export function useBackupImport(props: Props, onImported: () => void) {
     // the PIN dialog: open once the token turned out to be PIN-protected
     const [askingPin, setAskingPin] = useState(false);
     const [pin, setPinState] = useState<string | null>(null);
-    // why the last PIN didn't open the backup ('browser': this browser couldn't check it)
-    const [pinError, setPinError] = useState<'wrong-pin' | 'browser' | null>(null);
+    // why the last PIN didn't open the backup ('browser': this browser couldn't check it; 'newer-version':
+    // this version can't read it, whatever the PIN)
+    const [pinError, setPinError] = useState<'wrong-pin' | 'browser' | 'newer-version' | null>(null);
     // a token or PIN is being checked
     const [busy, setBusy] = useState(false);
     // a backup with a pass-phrase: its dialog, why the last try failed, when the pass-phrase was set,
@@ -98,7 +99,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
             setAskingPin(false);
             return finish();
         }
-        setPinError(result.error === 'browser' ? 'browser' : 'wrong-pin');
+        setPinError(result.error === 'browser' || result.error === 'newer-version' ? result.error : 'wrong-pin');
     }
 
     function cancelPin() {

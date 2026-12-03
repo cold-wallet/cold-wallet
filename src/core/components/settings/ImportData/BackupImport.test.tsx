@@ -83,6 +83,21 @@ describe('backup import with a PIN', () => {
     expect(pin).toBe('4321');
   });
 
+  it('says a backup is from a newer version, not that its PIN is wrong', async () => {
+    const holder = await sealUserDataHolder(new UserData('u1', new UserSettings(), []), await newPinKey('4321'));
+    const envelope = JSON.parse(atob(holder.encryptedData.slice(4)));
+    envelope.kdf.m = 1024 * 1024; // more than this version takes
+    const props = makeProps();
+    render(<Harness props={props} onImported={vi.fn()} />);
+    fireEvent.change(textarea(), { target: { value: longBackupToken(new UserDataHolder(true, 'cw2.' + btoa(JSON.stringify(envelope)), false)) } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(pinDialog()).not.toBeNull());
+    typePin('4321');
+    confirmPin();
+    await statusBecomes(/newer version/);
+    expect(props.importWallet).not.toHaveBeenCalled();
+  });
+
   it('takes the PIN from the keyboard, not the token field underneath', async () => {
     const props = makeProps();
     render(<Harness props={props} onImported={vi.fn()} />);

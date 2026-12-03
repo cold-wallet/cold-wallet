@@ -1,25 +1,29 @@
 // services/backupData.ts — the wallet's data as a backup token holds it (before it is encrypted): without
 // the fields that can be filled in again, and compressed. Nothing the user stored is left out.
 import { deflateSync, Inflate } from 'fflate';
-import { UserSettings } from '../domain/UserData';
 
 type Fields = Record<string, unknown>;
 const isObject = (v: unknown): v is Fields => !!v && typeof v === 'object' && !Array.isArray(v);
 
+// What a backup leaves out is part of its format: these lists never change, whatever new wallets start
+// with later. (A field not listed is simply kept in the backup.)
 /** What an asset says when it doesn't come from an integration (as AssetDTO makes it). */
 const ASSET_DEFAULTS: Fields = {
     isBinanceAsset: false, isMonobankAsset: false, isOkxAsset: false, isCcxtAsset: false,
     ccxtExchangeName: null, isMetaMaskAsset: false,
 };
-/** The settings of an integration that was never set up. Only plain values: what is inside
- *  `integrations` and `metaMask` is kept as it is. */
-const SETTINGS_DEFAULTS: Fields = Object.fromEntries(
-    Object.entries(new UserSettings()).filter(([, v]) => v === false || v === null));
+/** The settings of an integration that was never set up. */
+const SETTINGS_DEFAULTS: Fields = {
+    monobankIntegrationEnabled: false, monobankIntegrationToken: null,
+    binanceIntegrationEnabled: false, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
+    okxIntegrationEnabled: false, okxIntegrationApiKey: null, okxIntegrationApiSecret: null,
+    okxIntegrationPassPhrase: null, okxIntegrationSubAccountName: null,
+};
 
 const without = (fields: Fields, defaults: Fields): Fields =>
     Object.fromEntries(Object.entries(fields).filter(([k, v]) => !(k in defaults) || v !== defaults[k]));
 
-/** The asset's full name, as AssetDTO works it out. */
+/** The asset's full name, as AssetDTO works it out (part of the format too). */
 function fullName(a: Fields): string | undefined {
     const { name, currency } = a;
     if (typeof name !== 'string' || typeof currency !== 'string') return undefined;

@@ -286,14 +286,14 @@ describe('Settings: export', () => {
     const { rerender } = render(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} />);
     expect((screen.getByText('Copy token').closest('button') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText(/characters/)).toBeNull();
-    await act(async () => { done('cwb1.first'); });
-    expect(screen.getByText('cwb1.first')).toBeTruthy();
+    await act(async () => { done('cwb1_first'); });
+    expect(screen.getByText('cwb1_first')).toBeTruthy();
     expect(screen.getByText('10 characters')).toBeTruthy();
     const late = done;
     rerender(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} />);
-    expect(screen.getByText('cwb1.first')).toBeTruthy(); // until the new one is there
-    await act(async () => { done('cwb1.second'); late('cwb1.first'); });
-    expect(screen.getByText('cwb1.second')).toBeTruthy();
+    expect(screen.getByText('cwb1_first')).toBeTruthy(); // until the new one is there
+    await act(async () => { done('cwb1_second'); late('cwb1_first'); });
+    expect(screen.getByText('cwb1_second')).toBeTruthy();
   });
 
   it('tells a wallet with a pass-phrase that restoring needs it', () => {

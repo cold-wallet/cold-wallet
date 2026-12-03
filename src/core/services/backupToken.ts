@@ -1,6 +1,7 @@
 // services/backupToken.ts — the text of a backup token.
 //
-// Short (made now): "cwb1." + base64 of the bytes below, without "=" at the end.
+// Short (made now): "cwb1_" + the bytes below in letters and digits (see base62): one word, so a double
+// click selects all of it, wherever it is kept.
 //   1 byte   what it opens with (see LOCK), + DEMO for a demo's backup
 //   then, unless it is the demo's without a PIN:
 //     4+1+1    Argon2id's memory, passes and lanes
@@ -20,9 +21,10 @@ import { isV3, openV3WithKeys, packedV3, portableV3, type VaultKeys } from './Ke
 import { fromB64, isSealed, openWithKey, packedV2, toB64, type PinKey } from './PinVault';
 import { fullData, packData, unpackData } from './backupData';
 import cypherService from './CypherService';
+import { fromBase62, toBase62 } from '../utils/base62';
 
-const PREFIX = 'cwb1.';
-const VERSIONED = /^cwb(\d+)\./;
+const PREFIX = 'cwb1_';
+const VERSIONED = /cwb(\d+)_/;
 const LOCK = { none: 0, pin: 1, dataKeyPin: 2, dataKeyPassPhrase: 3 } as const;
 const DEMO = 0x80;
 const KINDS = [undefined, 'generated', 'own'];
@@ -127,7 +129,7 @@ async function encode(holder: UserDataHolder, noPin: string): Promise<string> {
     const token = new Writer();
     token.bytes(body);
     token.bytes(await checksum(body));
-    return PREFIX + toB64(token.done()).replace(/=+$/, '');
+    return PREFIX + toBase62(token.done());
 }
 
 async function decode(bytes: Uint8Array<ArrayBuffer>, noPin: string): Promise<UserDataHolder> {
@@ -215,17 +217,18 @@ export function longBackupToken(stored: UserDataHolder): string {
 }
 
 /**
- * The wallet in a short token (line breaks in it don't matter), its data still encrypted and packed:
- * opening it gives the data, which is then sealed again as usual before it is stored. Null: not a
- * short token. `noPin`: see BackupKeys.
+ * The wallet in a short token, its data still encrypted and packed: opening it gives the data, which is
+ * then sealed again as usual before it is stored. What came along with the token is left out (line
+ * breaks, quotes, the marks of a quoted message, characters that can't be seen); its checksum tells
+ * whether the rest is whole. Null: not a short token. `noPin`: see BackupKeys.
  */
 export async function readShortToken(text: string, noPin: string): Promise<UserDataHolder | 'damaged' | 'newer-version' | null> {
-    const token = text.replace(/\s+/g, '');
-    const version = VERSIONED.exec(token);
+    const kept = text.replace(/[^0-9A-Za-z_]+/g, '');
+    const version = VERSIONED.exec(kept);
     if (!version) return null;
     if (Number(version[1]) > 1) return 'newer-version';
     try {
-        return await decode(fromB64(token.slice(PREFIX.length)), noPin);
+        return await decode(fromBase62(kept.slice(version.index + version[0].length).replace(/_/g, '')), noPin);
     } catch {
         return 'damaged';
     }

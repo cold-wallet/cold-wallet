@@ -335,7 +335,7 @@ describe('copying the backup token', () => {
 
   async function copyToken() {
     // the token is made a moment after the screen opens
-    await waitFor(() => expect(document.querySelector('.token-box code')!.textContent).toMatch(/^cwb1\./));
+    await waitFor(() => expect(document.querySelector('.token-box code')!.textContent).toMatch(/^cwb1_/));
     fireEvent.click(screen.getByText('Copy token'));
   }
 

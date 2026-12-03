@@ -48,7 +48,7 @@ describe('a short backup token', () => {
     const data = json(bigWallet());
     for (const m of await everyKind({ ...data, cacheKey: 'of this device' })) {
       const token = await make(m);
-      expect(token).toMatch(/^cwb1\.[A-Za-z0-9+/]+$/);
+      expect(token).toMatch(/^cwb1_[A-Za-z0-9]+$/);
       expect(token.length / longBackupToken(m.holder).length).toBeLessThan(0.15);
       const pasted = ' ' + token.replace(/(.{50})/g, '$1\n') + '\n';
       const r = await parseBackupToken(pasted, m.pin, m.phrase, !!m.demo);
@@ -74,7 +74,7 @@ describe('a short backup token', () => {
     const [m] = await everyKind(json(bigWallet()));
     const token = await make(m);
     for (const bad of [
-      token.slice(0, -1), token.slice(0, -2), token.slice(0, token.length / 2), 'cwb1.', 'cwb1.AA', 'cwb1.***',
+      token.slice(0, -1), token.slice(0, -2), token.slice(0, token.length / 2), 'cwb1_', 'cwb1_AA', 'cwb1_***',
       token.slice(0, 20) + (token[20] === 'A' ? 'B' : 'A') + token.slice(21), token + 'AAAA', token + token,
     ]) {
       expect(await parseBackupToken(bad)).toEqual({ ok: false, error: 'damaged' });
@@ -83,8 +83,20 @@ describe('a short backup token', () => {
     expect(await parseBackupToken(token.slice(5))).toEqual({ ok: false, error: 'not-a-backup' });
   });
 
+  it('opens with what came along when it was copied', async () => {
+    const [m] = await everyKind(json(bigWallet()));
+    const token = await make(m);
+    for (const pasted of [
+      `"${token}"`, `«${token}»`, '`' + token + '`', `_${token}_`, `${token}.`, `<${token}>`, `Backup token: ${token}`,
+      '> ' + token.replace(/(.{70})/g, '$1\n> '), '\u200B' + token + '\u2060',
+      token.slice(0, 2) + '\u200B' + token.slice(2, 60) + '\u00AD' + token.slice(60),
+    ]) {
+      expect((await parseBackupToken(pasted, '2580')).ok).toBe(true);
+    }
+  });
+
   it('of a later format: says so', async () => {
-    expect(await parseBackupToken('cwb2.abc')).toEqual({ ok: false, error: 'newer-version' });
+    expect(await parseBackupToken('cwb2_abc')).toEqual({ ok: false, error: 'newer-version' });
   });
 
   it("a demo's opens in the demo only, a wallet's outside it only", async () => {
@@ -118,7 +130,14 @@ describe('tokens made before', () => {
     const r = await parseBackupToken(token, pin, phrase, demo);
     if (!r.ok) throw new Error(r.error);
     expect(r.wallet.data.id).toBe('fixture');
-    expect(r.wallet.data.settings.okxIntegrationApiKey).toBe('example');
+    // every field, as it was: what new wallets start with may change, these may not
+    expect(r.wallet.data.settings).toEqual({
+      monobankIntegrationEnabled: false, monobankIntegrationToken: null,
+      binanceIntegrationEnabled: false, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
+      okxIntegrationEnabled: true, okxIntegrationApiKey: 'example', okxIntegrationApiSecret: null,
+      okxIntegrationPassPhrase: null, okxIntegrationSubAccountName: null,
+      integrations: {}, metaMask: { enabled: false, accounts: {}, hideSmallAssets: true },
+    });
     expect(r.wallet.data.assets.map((a) => [a.id, a.currency, a.amount, a.name, a.normalizedName, a.isOkxAsset])).toEqual([
       ['a1', 'BTC', '0.015', 'Ledger', 'BTC Ledger', false],
       ['a2', 'UAH', '2500.5', 'UAH у сейфі', 'UAH у сейфі', false],
