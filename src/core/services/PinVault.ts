@@ -8,6 +8,7 @@
 //
 // Sealed format: "cw2." + base64(JSON { kdf, salt, iv, ct }).
 import { argon2id } from 'hash-wasm';
+import { packData, unpackData } from './backupData';
 // a module worker in dev, a classic one in the build (older WebViews lack module workers)
 import Argon2Worker from './argon2.worker.ts?worker';
 
@@ -42,6 +43,8 @@ interface Envelope {
     salt: string;
     iv: string;
     ct: string;
+    /** as a backup token holds it (see backupData); never stored so */
+    packed?: true;
 }
 
 const PREFIX = 'cw2.';
@@ -105,6 +108,11 @@ export function checkKdf(kdf: unknown): KdfParams {
     if (!wellFormed) throw new WrongPinError();
     if (k.m > 256 * 1024 || k.t > 10 || k.p > 4) throw new NewerFormatError();
     return { alg: 'argon2id', m: k.m, t: k.t, p: k.p };
+}
+
+/** The key was made in a way only a newer version takes: no PIN opens it here (see checkKdf). */
+export function isNewerKdf(kdf: unknown): boolean {
+    try { checkKdf(kdf); return false; } catch (e) { return e instanceof NewerFormatError; }
 }
 
 // Argon2id runs in a Web Worker when the browser has them (the page stays responsive); otherwise,
@@ -227,12 +235,24 @@ export async function newPinKey(pin: string): Promise<PinKey> {
     return { key: await deriveKey(pin, salt, kdf), kdf, salt: toB64(salt) };
 }
 
-export async function seal(data: unknown, pinKey: PinKey): Promise<string> {
+// packed data is bound to its role, so it can't be passed off as the other kind
+const gcm = (iv: Uint8Array<ArrayBuffer>, packed?: boolean): AesGcmParams =>
+    (packed ? { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('cw2|backup') } : { name: 'AES-GCM', iv });
+
+async function sealBytes(plain: Uint8Array, pinKey: PinKey, packed?: true): Promise<string> {
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const plain = new TextEncoder().encode(JSON.stringify(data));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, pinKey.key, plain));
+    const ct = new Uint8Array(await crypto.subtle.encrypt(gcm(iv, packed), pinKey.key, plain as Uint8Array<ArrayBuffer>));
     const envelope: Envelope = { kdf: pinKey.kdf, salt: pinKey.salt, iv: toB64(iv), ct: toB64(ct) };
+    if (packed) envelope.packed = true;
     return PREFIX + toB64(new TextEncoder().encode(JSON.stringify(envelope)));
+}
+
+export const seal = (data: unknown, pinKey: PinKey): Promise<string> =>
+    sealBytes(new TextEncoder().encode(JSON.stringify(data)), pinKey);
+
+/** `sealed`, opened with its own key, as a short backup token holds it: its data packed. */
+export async function packedV2(sealed: string, pinKey: PinKey): Promise<string> {
+    return sealBytes(packData(await openWithKey<unknown>(sealed, pinKey)), pinKey, true);
 }
 
 /** Keys made with weaker parameters than new keys get now: re-save with a new key when the PIN is at
@@ -255,10 +275,15 @@ function readEnvelope(sealed: string): { envelope: Envelope; kdf: KdfParams; sal
     }
 }
 
+/** A newer version made this: told from what is stored, before a PIN is asked for. */
+export function isSealedByNewer(sealed: string): boolean {
+    try { readEnvelope(sealed); return false; } catch (e) { return e instanceof NewerFormatError; }
+}
+
 async function decrypt<T>(envelope: Envelope, key: CryptoKey): Promise<T> {
     try {
-        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(envelope.iv) }, key, fromB64(envelope.ct));
-        return JSON.parse(new TextDecoder().decode(plain)) as T;
+        const plain = await crypto.subtle.decrypt(gcm(fromB64(envelope.iv), envelope.packed), key, fromB64(envelope.ct));
+        return (envelope.packed ? unpackData(new Uint8Array(plain)) : JSON.parse(new TextDecoder().decode(plain))) as T;
     } catch {
         throw new WrongPinError();
     }

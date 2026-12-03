@@ -7,7 +7,7 @@ import { newPinKey } from '../services/PinVault';
 import UserData, { UserSettings } from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
-import { dataImporter } from './settings/ImportData';
+import { longBackupToken } from '../services/backupToken';
 import ccxtConnector from '../integrations/ccxt/ccxtConnector';
 import ApiResponse from '../domain/ApiResponse';
 import { setVaultTimingsForTests, VAULT_TIMINGS } from './vault/useVault';
@@ -285,7 +285,7 @@ describe('exchange balances', () => {
     fireEvent.click(screen.getByTitle('Settings'));
     fireEvent.click(await screen.findByText('Import'));
     fireEvent.change(await screen.findByPlaceholderText(/Paste your backup token/), {
-      target: { value: dataImporter.generateExportData(await sealed('2580')) },
+      target: { value: longBackupToken(await sealed('2580')) },
     });
     fireEvent.click(screen.getByText('Restore'));
     await screen.findByText('Enter backup PIN');
@@ -311,7 +311,7 @@ describe('exchange balances', () => {
     fireEvent.click(screen.getByTitle('Settings'));
     fireEvent.click(await screen.findByText('Import'));
     fireEvent.change(await screen.findByPlaceholderText(/Paste your backup token/), {
-      target: { value: dataImporter.generateExportData(await sealedWithKraken('2580')) },
+      target: { value: longBackupToken(await sealedWithKraken('2580')) },
     });
     fireEvent.click(screen.getByText('Restore'));
     await screen.findByText('Enter backup PIN');
@@ -333,11 +333,17 @@ describe('copying the backup token', () => {
     delete (document as { execCommand?: unknown }).execCommand;
   });
 
+  async function copyToken() {
+    // the token is made a moment after the screen opens
+    await waitFor(() => expect(document.querySelector('.token-box code')!.textContent).toMatch(/^cwb1_/));
+    fireEvent.click(screen.getByText('Copy token'));
+  }
+
   it('says Copied once the browser has copied it', async () => {
     clipboard(() => Promise.resolve());
     await start();
     await openExport();
-    fireEvent.click(screen.getByText('Copy token'));
+    await copyToken();
     await screen.findByText('Copied');
   });
 
@@ -345,7 +351,7 @@ describe('copying the backup token', () => {
     execCommand(true);
     await start();
     await openExport();
-    fireEvent.click(screen.getByText('Copy token'));
+    await copyToken();
     await screen.findByText('Copied');
     expect(document.execCommand).toHaveBeenCalledWith('copy');
   });
@@ -355,7 +361,7 @@ describe('copying the backup token', () => {
     const select = vi.spyOn(Selection.prototype, 'selectAllChildren').mockImplementation(() => {});
     await start();
     await openExport();
-    fireEvent.click(screen.getByText('Copy token'));
+    await copyToken();
     expect((await screen.findByRole('alert')).textContent).toMatch(/Select the token above/);
     expect(document.execCommand).not.toHaveBeenCalled();
     select.mockRestore();
@@ -366,7 +372,7 @@ describe('copying the backup token', () => {
     execCommand(false);
     await start();
     await openExport();
-    fireEvent.click(screen.getByText('Copy token'));
+    await copyToken();
     expect((await screen.findByRole('alert')).textContent).toMatch(/didn't allow copying/);
     expect(screen.queryByText('Copied')).toBeNull();
     expect(window.getSelection()?.toString()).toBe(document.querySelector('.token-box code')!.textContent);

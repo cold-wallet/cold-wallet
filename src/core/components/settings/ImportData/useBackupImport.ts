@@ -28,7 +28,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
     // a backup with a pass-phrase: its dialog, why the last try failed, when the pass-phrase was set,
     // and the backup once it opened (then the PIN for this device is chosen)
     const [askingPhrase, setAskingPhrase] = useState(false);
-    const [phraseError, setPhraseError] = useState<'wrong-phrase' | 'browser' | 'newer-version' | null>(null);
+    const [phraseError, setPhraseError] = useState<'wrong-phrase' | 'browser' | null>(null);
     const [phraseSetAt, setPhraseSetAt] = useState<number | null>(null);
     const [phraseKind, setPhraseKind] = useState<PassPhraseKind | null>(null);
     const [phraseShake, setPhraseShake] = useState(0);
@@ -98,7 +98,8 @@ export function useBackupImport(props: Props, onImported: () => void) {
             setAskingPin(false);
             return finish();
         }
-        setPinError(result.error === 'browser' ? 'browser' : 'wrong-pin');
+        if (result.error === 'wrong-pin' || result.error === 'browser') setPinError(result.error);
+        else { setAskingPin(false); setError(result.error); } // it isn't the PIN: said at the token
     }
 
     function cancelPin() {
@@ -117,7 +118,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
             return;
         }
         if (result.error === 'wrong-phrase') setPhraseShake((n) => n + 1);
-        if (result.error === 'wrong-phrase' || result.error === 'browser' || result.error === 'newer-version') setPhraseError(result.error);
+        if (result.error === 'wrong-phrase' || result.error === 'browser') setPhraseError(result.error);
         else { setAskingPhrase(false); setError(result.error); }
     }
 

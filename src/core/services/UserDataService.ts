@@ -13,6 +13,7 @@ import {
     v3Info, v3UnlockState, withNewPassPhrase, withNewPin, withoutPasskey, withPasskey, WrongPassPhraseError, WrongPasskeyError,
     type PassPhraseKind, type UnlockMethod, type UnlockProof, type V3Info, type VaultKeys,
 } from "./KeyVault";
+import {longBackupToken, shortBackupToken} from "./backupToken";
 import {deviceKeyStore, type DeviceKeyStore} from "./DeviceKeyStore";
 import {
     createPasskey, forgetPasskey, passkeyLabel, newPasskeySalt, notOnThisDevice, passkeyOnThisDevice, passkeysMaybeSupported, passkeysSupported, passkeySecret, secretOfPendingPasskey,
@@ -1019,6 +1020,18 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         }
     };
 
+    /** A backup token of the wallet as it is stored now. Not for a wallet with passkeys only, which a
+     *  token has no way in for (see backupLockOf). */
+    const makeBackup = useCallback(async (): Promise<string> => {
+        const current = sessionRef.current;
+        try {
+            return await shortBackupToken(userDataHolder, {vault: current?.vault, pinKey: current?.pinKey, noPin: DEFAULT_PIN_CODE});
+        } catch (e) {
+            console.warn("could not make a short backup token", e);
+            return longBackupToken(userDataHolder);
+        }
+    }, [userDataHolder]);
+
     /** Switch to a demo wallet (kept in memory only). */
     const startDemo = (holder: UserDataHolder) => {
         generation.current++;
@@ -1039,6 +1052,6 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         vaultInfo, setPassPhrase, verifyPassPhrase,
         passkeysHere, passkeyOnOpen, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
         walletNotStored: notStored, forgottenCount,
-        createWallet, createWalletWithPasskey, importWallet, importWalletWithPasskey, startDemo,
+        createWallet, createWalletWithPasskey, importWallet, importWalletWithPasskey, startDemo, makeBackup,
     }
 }

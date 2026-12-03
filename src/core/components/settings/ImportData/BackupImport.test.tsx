@@ -2,7 +2,7 @@ import React from 'react';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useBackupImport } from './useBackupImport';
 import BackupImportFields from './BackupImportFields';
-import { dataImporter } from './index';
+import { longBackupToken } from '../../../services/backupToken';
 import { sealUserDataHolder } from '../../../services/UserDataService';
 import { newPinKey } from '../../../services/PinVault';
 import { createV3 } from '../../../services/KeyVault';
@@ -34,7 +34,7 @@ function makeProps() {
 
 async function pinToken(pin: string) {
   const data = new UserData('u1', new UserSettings(), [new AssetDTO('a', 'EUR', '100', 'Savings', 2, AssetType.fiat)]);
-  return dataImporter.generateExportData(await sealUserDataHolder(data, await newPinKey(pin)));
+  return longBackupToken(await sealUserDataHolder(data, await newPinKey(pin)));
 }
 
 const textarea = () => screen.getByPlaceholderText(/Paste your backup token/) as HTMLTextAreaElement;
@@ -81,6 +81,33 @@ describe('backup import with a PIN', () => {
     expect(wallet.data.id).toBe('u1');
     expect(wallet.pinKey).toBeTruthy();
     expect(pin).toBe('4321');
+  });
+
+  it('says a backup is from a newer version at once, without asking for its PIN', async () => {
+    const holder = await sealUserDataHolder(new UserData('u1', new UserSettings(), []), await newPinKey('4321'));
+    const envelope = JSON.parse(atob(holder.encryptedData.slice(4)));
+    envelope.kdf.m = 1024 * 1024; // more than this version takes
+    const props = makeProps();
+    render(<Harness props={props} onImported={vi.fn()} />);
+    fireEvent.change(textarea(), { target: { value: longBackupToken(new UserDataHolder(true, 'cw2.' + btoa(JSON.stringify(envelope)), false)) } });
+    fireEvent.click(restore());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/newer version/);
+    expect(pinDialog()).toBeNull();
+    expect(props.importWallet).not.toHaveBeenCalled();
+  });
+
+  it('the right PIN, but damaged data: says so at the token, and asks for no other PIN', async () => {
+    const broken = { id: 'u1', settings: {}, assets: [{ id: 'a' }] } as unknown as UserData;
+    const props = makeProps();
+    render(<Harness props={props} onImported={vi.fn()} />);
+    fireEvent.change(textarea(), { target: { value: longBackupToken(await sealUserDataHolder(broken, await newPinKey('4321'))) } });
+    fireEvent.click(restore());
+    await waitFor(() => expect(pinDialog()).not.toBeNull());
+    typePin('4321');
+    confirmPin();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/damaged or incomplete/);
+    expect(pinDialog()).toBeNull();
+    expect(props.importWallet).not.toHaveBeenCalled();
   });
 
   it('takes the PIN from the keyboard, not the token field underneath', async () => {
@@ -134,7 +161,7 @@ describe('backup import with a pass-phrase', () => {
   async function phraseToken(kind?: 'generated' | 'own', phrase = PHRASE) {
     const data = new UserData('u1', new UserSettings(), [new AssetDTO('a', 'EUR', '100', 'Savings', 2, AssetType.fiat)]);
     const { sealed } = await createV3(data, phrase, await newPinKey('2580'), undefined, kind);
-    return dataImporter.generateExportData(new UserDataHolder(true, sealed, false));
+    return longBackupToken(new UserDataHolder(true, sealed, false));
   }
   const phraseDialog = () => screen.queryByRole('dialog', { name: 'Enter backup pass-phrase' });
   const statuses = () => screen.getAllByRole('status').map((s) => s.textContent).join(' ');
@@ -218,7 +245,7 @@ describe('backup import of a wallet without a pass-phrase (its PIN)', () => {
     const { createV3With } = await import('../../../services/KeyVault');
     const data = new UserData('u1', new UserSettings(), []);
     const { sealed } = await createV3With(data, { pinKey: await newPinKey(pin), passkey: { made: { cred: 'c1', prf: crypto.getRandomValues(new Uint8Array(32)), salt: new Uint8Array(32) }, label: 'Mac' } });
-    return dataImporter.generateExportData(new UserDataHolder(true, sealed, false));
+    return longBackupToken(new UserDataHolder(true, sealed, false));
   }
 
   it('asks for its PIN, then restores it at once: no passkey step (one can be added later in Settings)', async () => {

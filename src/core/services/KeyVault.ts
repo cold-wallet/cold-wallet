@@ -22,9 +22,10 @@
 //
 // Format: "cw3." + base64(JSON { v: 3, id, data: { iv, ct }, wraps: [{ type, ... }] }).
 import {
-    checkKdf, deriveKey, fromB64, isWeakerThanCurrent, newPinKey, toB64, WrongPinError,
+    checkKdf, deriveKey, fromB64, isNewerKdf, isWeakerThanCurrent, newPinKey, toB64, WrongPinError,
     type KdfParams, type PinKey,
 } from './PinVault';
+import { packData, unpackData } from './backupData';
 import { deviceKeyStore, type DeviceKeyStore } from './DeviceKeyStore';
 import { normalizePassPhrase } from './passPhrase';
 import type { NewPasskey, PasskeyCandidate, PasskeySecret } from './passkey';
@@ -93,9 +94,12 @@ interface SecretWrap extends Wrap {
 interface Envelope {
     v: 3;
     id: string;
-    data: { iv: string; ct: string };
+    data: EncryptedData;
     wraps: Wrap[];
 }
+
+/** The wallet, encrypted. `packed`: as a backup token holds it (see backupData); never stored so. */
+interface EncryptedData { iv: string; ct: string; packed?: true }
 
 /** The keys of an open wallet, in memory while it is unlocked. */
 export interface VaultKeys {
@@ -338,9 +342,10 @@ async function keysFor(id: string, raw: Uint8Array): Promise<VaultKeys> {
 }
 
 async function decryptData<T>(env: Envelope, keys: VaultKeys): Promise<T> {
-    const plain = await gcmDecrypt(keys.data, env.data.iv, env.data.ct, aad(env.id, 'data'));
+    const { iv, ct, packed } = env.data;
+    const plain = await gcmDecrypt(keys.data, iv, ct, aad(env.id, packed ? 'backup' : 'data'));
     try {
-        return JSON.parse(dec.decode(plain)) as T;
+        return (packed ? unpackData(plain) : JSON.parse(dec.decode(plain))) as T;
     } catch {
         throw new WrongSecret();
     }
@@ -682,6 +687,15 @@ export function portableV3(sealed: string): string {
     return serialize({ ...env, wraps: env.wraps.filter(keep) });
 }
 
+/** `sealed` as a short backup token holds it: portableV3 with its data packed. */
+export async function packedV3(sealed: string, keys: VaultKeys): Promise<string> {
+    const env = parse(portableV3(sealed));
+    if (env.id !== keys.id) throw new Error('another wallet');
+    const plain = packData(await decryptData<unknown>(env, keys));
+    const data: EncryptedData = { ...(await gcmEncrypt(keys.data, plain, aad(env.id, 'backup'))), packed: true };
+    return serialize({ ...env, data });
+}
+
 /** What a backup token of `sealed` opens with: its pass-phrase, its PIN (a wallet without a
  *  pass-phrase), or nothing yet (a passkey only): null. */
 export function backupLockOf(sealed: string): 'passphrase' | 'pin' | null {
@@ -693,6 +707,16 @@ export function backupLockOf(sealed: string): 'passphrase' | 'pin' | null {
     }
     if (hasPassPhraseWrap(env)) return 'passphrase';
     return env.wraps.some((w) => w.type === 'pin') ? 'pin' : null;
+}
+
+/** A newer version made the keys for `method`: none of them can be used here, whatever is typed. */
+export function isV3FromNewer(sealed: string, method: TypedMethod): boolean {
+    try {
+        const wraps = parse(sealed).wraps.filter((w) => methodOf(w) === method);
+        return wraps.length > 0 && wraps.every((w) => isNewerKdf(w.kdf));
+    } catch {
+        return false;
+    }
 }
 
 /** A passkey kept in a wallet: which one, the name it was given, when it was added (ms). */

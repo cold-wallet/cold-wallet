@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import type Props from '../Props';
 import PassPhraseSettings from './PassPhraseSettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
@@ -227,6 +227,7 @@ describe('Settings: export', () => {
       stateReset: vi.fn(),
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false },
       vaultInfo: null,
+      makeBackup: () => new Promise(() => undefined), // the token itself isn't looked at here
       ...overrides,
     } as unknown as Props;
     render(<SettingsDialog props={props} />);
@@ -276,6 +277,23 @@ describe('Settings: export', () => {
     exportView({ passPhraseJustSet: true, setPassPhraseJustSet: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } } as Partial<Props>);
     expect(screen.getByText('Pass-phrase set. This backup opens with it.')).toBeTruthy();
     expect(screen.getByText('Copy token')).toBeTruthy();
+  });
+
+  it('shows the token once it is made, and a new one when the wallet is saved meanwhile', async () => {
+    const props = { importOrExportSettingRequested: 'export', vaultInfo: null, stateReset: vi.fn(),
+      userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false } } as unknown as Props;
+    let done: (token: string) => void = () => undefined;
+    const { rerender } = render(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} />);
+    expect((screen.getByText('Copy token').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(/characters/)).toBeNull();
+    await act(async () => { done('cwb1_first'); });
+    expect(screen.getByText('cwb1_first')).toBeTruthy();
+    expect(screen.getByText('10 characters')).toBeTruthy();
+    const late = done;
+    rerender(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} />);
+    expect(screen.getByText('cwb1_first')).toBeTruthy(); // until the new one is there
+    await act(async () => { done('cwb1_second'); late('cwb1_first'); });
+    expect(screen.getByText('cwb1_second')).toBeTruthy();
   });
 
   it('tells a wallet with a pass-phrase that restoring needs it', () => {

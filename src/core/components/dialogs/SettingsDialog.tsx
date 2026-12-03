@@ -1,14 +1,13 @@
 // components/dialogs/SettingsDialog.tsx — settings modal (new look, real mechanics).
 // Routes the same Props sub-state the legacy SettingsWindow used:
 //   integrationWindowNameSelected → IntegrationConfig (real *Settings field bindings + validation)
-//   importOrExportSettingRequested → Export / Import (dataImporter)
+//   importOrExportSettingRequested → Export / Import (a backup token)
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
 //   passPhraseSettingsRequested → PassPhraseSettings (own compact dialogs; set or change, never remove)
 //   else → default view (Integrations · Data · Security)
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import Props from "../Props";
 import { onSaveSetting } from "../settings/IntegrationSettings";
-import { dataImporter } from "../settings/ImportData";
 import { useBackupImport } from "../settings/ImportData/useBackupImport";
 import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
@@ -738,7 +737,14 @@ function ExportView({ props }: { props: Props }) {
 }
 
 function ExportToken({ props }: { props: Props }) {
-  const token = dataImporter.generateExportData(props.userDataHolder);
+  // made anew (a moment later) when the wallet is saved meanwhile; the previous one stays until then
+  const [token, setToken] = useState<string | null>(null);
+  const { makeBackup } = props;
+  useEffect(() => {
+    let current = true;
+    void makeBackup().then((made) => { if (current) setToken(made); });
+    return () => { current = false; };
+  }, [makeBackup]);
   // The clipboard API is missing or refused in some places (in-app browsers such as MetaMask's,
   // pages not served over https), so the token is then selected and copied the old way. 'failed':
   // that didn't work either; the token is left selected, where the browser allows it, to copy by hand.
@@ -759,6 +765,7 @@ function ExportToken({ props }: { props: Props }) {
     return done;
   }
   async function copy() {
+    if (token === null) return;
     clearTimeout(resetCopied.current);
     let done: boolean;
     try {
@@ -796,7 +803,7 @@ function ExportToken({ props }: { props: Props }) {
       {safariMayClearData() && !props.demoPage && (
         <p className="data-desc">Safari may clear this site’s data after a week without a visit, unless Cold Wallet is on your Home Screen. Keep a backup up to date.</p>
       )}
-      <div className="token-box"><code ref={tokenBox}>{token}</code></div>
+      <div className="token-box" aria-busy={token === null}><code ref={tokenBox}>{token ?? '\u00A0'}</code></div>
       {copied === 'failed' && (
         <div className="import-err" role="alert">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v5M12 16h.01" /></svg>
@@ -808,12 +815,12 @@ function ExportToken({ props }: { props: Props }) {
       {/* Copy token and Done stay in sight on a short screen: the text and the token scroll under them */}
       <div className="export-foot">
         <div className="data-actbar">
-          <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy}>
+          <button className={"ghostbtn" + (copied === 'yes' ? " copied" : "")} onClick={copy} disabled={token === null}>
             {copied === 'yes'
               ? <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12l5 5L20 6" /></svg>Copied</>
               : <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>Copy token</>}
           </button>
-          <span className="meta num">{token.length.toLocaleString()} characters</span>
+          <span className="meta num">{token !== null && `${token.length.toLocaleString()} characters`}</span>
         </div>
         <div className="cfg-foot">
           <button className="btn btn--p" onClick={() => props.setImportOrExportSettingRequested(null)} style={{ flex: 'none', padding: '0 28px' }}>Done</button>
