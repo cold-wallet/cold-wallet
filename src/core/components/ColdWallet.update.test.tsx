@@ -12,19 +12,24 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 vi.unmock('./ColdWallet');
 
 // records what each render told it: whether an update may reload the page now
-const { useUpdate } = vi.hoisted(() => ({ useUpdate: vi.fn() }));
+const { useUpdate } = vi.hoisted(() => {
+  sessionStorage.setItem('lockedBeforeUpdate', 'idle'); // this page was just reloaded by an update
+  return { useUpdate: vi.fn() };
+});
 vi.mock('../utils/useUpdate', () => ({ default: useUpdate }));
-const mayReload = () => useUpdate.mock.lastCall?.[0].locked as boolean;
+const told = () => useUpdate.mock.lastCall?.[0] as { locked: boolean; lockReason: string | null; nothingToLose: () => boolean };
+const mayReload = () => told().locked;
 
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
   default: { loadUserData: vi.fn(), getExchanges: () => [], getExchangesAsync: async () => [] },
 }));
 
-function open(holder: UserDataHolder, startInDemoMode = false) {
+/** `stored`: what this browser has in place of `holder`, when it isn't the same */
+function open(holder: UserDataHolder, startInDemoMode = false, stored = holder.encryptedData) {
   const useHolder = () => useState(holder) as ReturnType<UserDataStorageFactory['createStorage']>;
   render(<ColdWallet startInDemoMode={startInDemoMode} properties={{
     storageFactory: inMemoryStorageFactory,
-    userDataStorageFactory: { createStorage: useHolder } as UserDataStorageFactory,
+    userDataStorageFactory: { createStorage: useHolder, storedSealed: () => stored } as UserDataStorageFactory,
     integrationUserDataStorageFactory: inMemoryStorageFactory,
   }} />);
 }
@@ -47,6 +52,7 @@ describe('an update may reload the page', () => {
     open(await locked());
     await screen.findByText('Enter PIN');
     expect(mayReload()).toBe(true);
+    expect(told().nothingToLose()).toBe(true);
     for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
     fireEvent.click(screen.getByTitle('Confirm'));
     await screen.findByTitle('Settings');
@@ -59,6 +65,20 @@ describe('an update may reload the page', () => {
     fireEvent.click(screen.getByTitle('Lock'));
     await screen.findByText('Enter PIN');
     expect(mayReload()).toBe(true);
+    expect(told().lockReason).toBe('manual');
+  });
+
+  it('not while the wallet here could not be saved: a reload would lose what is new in it', async () => {
+    open(await locked(), false, (await locked()).encryptedData);
+    await screen.findByText('Enter PIN');
+    expect(told().nothingToLose()).toBe(false);
+  });
+
+  it('not in a locked demo, which only this page has', async () => {
+    const { pinCodeEncrypted, encryptedData } = await locked();
+    open(new UserDataHolder(pinCodeEncrypted, encryptedData, true));
+    await screen.findByText('Enter PIN');
+    expect(useUpdate.mock.calls.some(([p]) => p.locked)).toBe(false);
   });
 
   it('not on the start screen over the locked wallet', async () => {
@@ -75,4 +95,10 @@ describe('an update may reload the page', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(useUpdate.mock.calls.some(([p]) => p.locked)).toBe(false);
   });
+});
+
+it('after it, the lock screen says why the wallet was locked before', async () => {
+  open(await locked());
+  await screen.findByText(/Locked after 5 minutes/);
+  expect(told().lockReason).toBe('idle');
 });

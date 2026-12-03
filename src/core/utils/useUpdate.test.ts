@@ -36,6 +36,25 @@ describe('useUpdate', () => {
     expect(reloadInto).toHaveBeenCalledWith(2, 'idle');
   });
 
+  it.each([
+    ['visibilitychange', () => document], // all that a phone may send
+    ['pageshow', () => window],
+  ])('also when only %s tells that someone is back', async (event, target) => {
+    start();
+    away();
+    await act(async () => { target().dispatchEvent(new Event(event)); });
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask as the page is left', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    start();
+    away();
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(newerBuild).not.toHaveBeenCalled();
+    visibility.mockRestore();
+  });
+
   it('asks the site only every few minutes, and leaves the page when it is the newest', async () => {
     newerBuild.mockResolvedValue(null);
     start();
