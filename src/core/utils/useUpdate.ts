@@ -1,14 +1,16 @@
 // useUpdate — brings a page left open up to date: when someone comes back to it, or when the wallet
 // locked itself with nobody there, it asks the site for a newer version and reloads into it. Only while
-// the wallet is locked, and nobody has begun to open it: once it is being opened, not until it is locked
-// again.
+// the wallet is locked and nobody has done anything there yet: once someone has (a digit of the PIN, the
+// passkey button), not until it is locked again.
 import { useEffect, useRef } from 'react';
 import { newerBuild, reloadInto } from './update';
-import { passkeyAnswers, passkeyPromptOpen } from '../services/passkey';
+import { passkeyPromptOpen, passkeyPrompts } from '../services/passkey';
 import type { LockReason } from '../services/UserDataService';
 
 /** The site is asked at most this often. */
 export const UPDATE_CHECK_EVERY = 5 * 60_000;
+/** It, or one of the new files, couldn't be had: not again sooner than this. */
+export const UPDATE_RETRY_AFTER = 30_000;
 /** A lock this soon after a click or a key was asked for by someone who is there. */
 const JUST_USED = 30_000;
 
@@ -34,7 +36,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose }: {
 }) {
     const now = useRef({ lockReason, nothingToLose });
     now.current = { lockReason, nothingToLose };
-    const checked = useRef(Date.now()); // a page just loaded is the newest
+    // a page just loaded is the newest
+    const checked = useRef({ at: Date.now(), wait: UPDATE_CHECK_EVERY });
     const used = useRef(-Infinity);
     useEffect(() => {
         const onInput = () => { used.current = Date.now(); };
@@ -45,20 +48,25 @@ export default function useUpdate({ locked, lockReason, nothingToLose }: {
     useEffect(() => {
         if (!locked) return;
         let live = true, asking = false, touched = false;
-        // a passkey may be asked for without a click: answered, it opens the wallet
-        const answered = passkeyAnswers();
+        // a passkey may be asked for without a click; what is done with it, the page isn't told
+        const prompts = passkeyPrompts();
         const onInput = (e: Event) => { if (beginsSomething(e)) touched = true; };
-        const ready = () => live && !touched && !passkeyPromptOpen() && passkeyAnswers() === answered
+        const ready = () => live && !touched && !passkeyPromptOpen() && passkeyPrompts() === prompts
             && now.current.nothingToLose();
+        const due = () => {
+            const passed = Date.now() - checked.current.at;
+            return passed >= checked.current.wait || passed < 0; // the clock was set back
+        };
         const check = async () => {
-            if (asking || !ready() || Date.now() - checked.current < UPDATE_CHECK_EVERY) return;
+            if (asking || !ready() || !due()) return;
             asking = true;
             try {
                 const build = await newerBuild();
-                checked.current = Date.now();
+                checked.current = { at: Date.now(), wait: UPDATE_CHECK_EVERY };
                 if (build && ready()) reloadInto(build, now.current.lockReason);
             } catch {
-                // offline (a phone just woken up often is), or it broke off: asked again at the next return
+                // offline (a phone just woken up often is), or it broke off: asked again at a later return
+                checked.current = { at: Date.now(), wait: UPDATE_RETRY_AFTER };
             } finally {
                 asking = false;
             }

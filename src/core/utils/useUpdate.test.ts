@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
-import useUpdate, { UPDATE_CHECK_EVERY } from './useUpdate';
+import useUpdate, { UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER } from './useUpdate';
 
-const { newerBuild, reloadInto, promptOpen, answers } = vi.hoisted(() => ({ newerBuild: vi.fn(), reloadInto: vi.fn(), promptOpen: vi.fn(), answers: vi.fn() }));
+const { newerBuild, reloadInto, promptOpen, prompts } = vi.hoisted(() => ({ newerBuild: vi.fn(), reloadInto: vi.fn(), promptOpen: vi.fn(), prompts: vi.fn() }));
 vi.mock('./update', () => ({ newerBuild, reloadInto }));
-vi.mock('../services/passkey', () => ({ passkeyPromptOpen: promptOpen, passkeyAnswers: answers }));
+vi.mock('../services/passkey', () => ({ passkeyPromptOpen: promptOpen, passkeyPrompts: prompts }));
 
 const start = (locked = true, nothingToLose = () => true) => renderHook(
   (p: { locked: boolean }) => useUpdate({ locked: p.locked, lockReason: 'idle', nothingToLose }), { initialProps: { locked } });
@@ -18,7 +18,7 @@ beforeEach(() => {
   newerBuild.mockReset().mockResolvedValue(2);
   reloadInto.mockReset();
   promptOpen.mockReset().mockReturnValue(false);
-  answers.mockReset().mockReturnValue(0);
+  prompts.mockReset().mockReturnValue(0);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -42,12 +42,22 @@ describe('useUpdate', () => {
     expect(reloadInto).not.toHaveBeenCalled();
   });
 
-  it('offline: asks again at the next return', async () => {
+  it('offline: asks again at a later return, not at each one', async () => {
     newerBuild.mockRejectedValueOnce(new Error('offline'));
     start();
     away();
     await comeBack();
+    await comeBack();
+    expect(newerBuild).toHaveBeenCalledTimes(1);
     expect(reloadInto).not.toHaveBeenCalled();
+    away(UPDATE_RETRY_AFTER);
+    await comeBack();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks also when the clock was set back meanwhile', async () => {
+    start();
+    away(-24 * 60 * 60_000);
     await comeBack();
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
@@ -117,18 +127,15 @@ describe('useUpdate', () => {
     away();
     await comeBack();
     expect(newerBuild).not.toHaveBeenCalled();
-    promptOpen.mockReturnValue(false); // cancelled: the next return
-    await comeBack();
-    expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
-  it('not once a passkey was confirmed, asked for without a click, until the wallet is locked again', async () => {
+  it('not once a passkey was asked for without a click, until the wallet is locked again', async () => {
     let answer: (build: number) => void = () => undefined;
     newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
     const { rerender } = start();
     away();
     await comeBack();
-    answers.mockReturnValue(1); // while the new files load
+    prompts.mockReturnValue(1); // confirmed or cancelled while the new files load
     await act(async () => answer(2));
     away();
     await comeBack();
