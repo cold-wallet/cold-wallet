@@ -344,7 +344,8 @@ export default function MetaMaskLoader(
     //   completedAt — set ONLY when the cursor reached the end of a full pass; gates the cooldown
     //   updatedAt   — timestamp of the last tick; a mid-sweep older than the cooldown is too stale to
     //                 resume (its head data has aged out) so we start over instead
-    const [scanState, setScanState] = storageFactory.createStorage<{ sig: string; index: number; completedAt: number; updatedAt: number }>(
+    //   searched    — a full pass for these accounts was done at some time (also during the next one)
+    const [scanState, setScanState] = storageFactory.createStorage<{ sig: string; index: number; completedAt: number; updatedAt: number; searched?: boolean }>(
         "metamaskScan", () => ({sig: '', index: 0, completedAt: 0, updatedAt: 0})
     );
     const scanPauseUntil = useRef(0); // RPC backoff after a whole-batch failure
@@ -652,11 +653,14 @@ export default function MetaMaskLoader(
             const stamp = Date.now();
             if (complete) {
                 // cursor walked the whole list → cooldown starts now
-                setScanState({sig, index: 0, completedAt: stamp, updatedAt: stamp});
+                setScanState({sig, index: 0, completedAt: stamp, updatedAt: stamp, searched: true});
                 console.log(`metamask scan complete: ${options.length} tokens — idle for ${SCAN_INTERVAL_MS / 60000}m`);
             } else {
                 if (index === 0) console.log(`metamask scan: sweeping ${options.length} tokens`);
-                setScanState({sig, index: nextIndex, completedAt: 0, updatedAt: stamp});
+                setScanState({
+                    sig, index: nextIndex, completedAt: 0, updatedAt: stamp,
+                    searched: sameWallet && (!!st.searched || !!st.completedAt),
+                });
             }
             if (batchSize < BATCH_SIZE) {
                 setBatchSize(b => Math.min(BATCH_SIZE, b * 2));
@@ -721,6 +725,11 @@ export default function MetaMaskLoader(
         total: options.length,
     } : null;
 
+    // Every token of these accounts has been found, so the balances are all of them (without MetaMask
+    // at hand: those of the accounts it had). Before the first pass is done, some are still missing.
+    const metaMaskKnown = !!binanceCurrencies && (!!scanState.searched || !!scanState.completedAt)
+        && (!scanSig || scanState.sig === scanSig);
+
     // Forget the cached balances and scan progress (a new wallet replaced the old one).
     const clearMetaMaskData = () => {
         setMetaMaskUserData({} as MetaMaskAccount);
@@ -735,6 +744,7 @@ export default function MetaMaskLoader(
         refreshMetaMaskKnown,
         metaMaskRefreshable,
         metaMaskScan,
+        metaMaskKnown,
         metaMaskWallet: wallet,
         metaMaskIsError: error,
         metaMaskHandleConnect: handleConnect,

@@ -5,6 +5,7 @@ import storageFactory from './impl/Storage';
 import userDataStorageFactory from './impl/UserDataStorage';
 import inMemoryStorageFactory from './web/storage/InMemoryStorageFactory';
 import inMemoryUserDataStorageFactory from './web/storage/InMemoryUserDataStorageFactory';
+import historyStore from './web/storage/historyStore';
 import ReadOnlyKeysStorageFactory from './web/storage/ReadOnlyKeysStorageFactory';
 import { memoryDeviceKeyStore } from './core/services/DeviceKeyStore';
 import { page } from './core/utils/page';
@@ -35,6 +36,7 @@ function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
         userDataStorageFactory: startInDemoMode ? inMemoryUserDataStorageFactory : userDataStorageFactory,
         integrationUserDataStorageFactory: startInDemoMode ? inMemoryStorageFactory : storageFactory,
         preferencesStorageFactory: startInDemoMode ? inMemoryStorageFactory : storageFactory,
+        historyStore: startInDemoMode ? undefined : historyStore,
         deviceKeys: startInDemoMode ? demoDeviceKeys : undefined,
     };
 

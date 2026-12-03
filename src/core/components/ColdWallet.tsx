@@ -40,6 +40,10 @@ import {isCacheKey, newCacheKey} from "../utils/cacheKey";
 import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
+import type {HistoryStore} from "../domain/HistoryStore";
+import useBalanceHistory from "../history/useBalanceHistory";
+import {justLanded, pricesFresh, takeSnapshot} from "../history/snapshot";
+import {historySources} from "../history/historySources";
 
 // read once, as the page starts
 const lockedBeforeUpdate = lockReasonBeforeUpdate();
@@ -55,6 +59,8 @@ export default function ColdWallet(
             integrationUserDataStorageFactory: StorageFactory,
             // This device's display preferences (hidden amounts, the chart's type); in memory in the demo.
             preferencesStorageFactory?: StorageFactory,
+            // Where the wallet's balance history is kept; none in the demo.
+            historyStore?: HistoryStore,
             // Where device keys are kept (default: this browser's); in memory in the demo.
             deviceKeys?: DeviceKeyStore,
         },
@@ -85,7 +91,8 @@ export default function ColdWallet(
     });
 
     // The wallet's balances and addresses are saved encrypted with its own cache key, kept inside its
-    // encrypted data: readable only while it is open. A wallet that has no key yet gets one now.
+    // encrypted data: readable only while it is open. So is its history, with a key of its own. A wallet
+    // that has no such key yet gets one now.
     const walletStore = properties.integrationUserDataStorageFactory;
     const cacheKeyWanted = loggedIn && !isDemoMode && !shouldEnterPinCode && userDataHolder.pinCodeEncrypted;
     // a damaged key (an edited backup) counts as none: it is replaced
@@ -94,8 +101,14 @@ export default function ColdWallet(
     const balanceStorage = walletCache?.storage ?? walletStore;
     // the saved balances are read (balances loaded before that would be shown, then replaced)
     const balancesReadable = !walletCache || !cacheKeyWanted || walletCache.ready;
+    const historyStore = properties.historyStore;
+    const historyKey = isCacheKey(userData.historyKey) ? userData.historyKey : null;
     useEffect(() => {
-        if (walletCache && cacheKeyWanted && !cacheKey) setUserData({...userData, cacheKey: newCacheKey()});
+        if (!cacheKeyWanted) return;
+        const missing: Partial<UserData> = {};
+        if (walletCache && !cacheKey) missing.cacheKey = newCacheKey();
+        if (historyStore && !historyKey) missing.historyKey = newCacheKey();
+        if (Object.keys(missing).length) setUserData({...userData, ...missing});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cacheKeyWanted, userData]);
 
@@ -291,6 +304,7 @@ export default function ColdWallet(
         refreshMetaMaskKnown,
         metaMaskRefreshable,
         metaMaskScan,
+        metaMaskKnown,
         metaMaskWallet,
         metaMaskIsError,
         metaMaskErrorMessage,
@@ -551,6 +565,38 @@ export default function ColdWallet(
         : a.currency.toUpperCase() !== 'USD' && !monobankRatesFresh);
     /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it */
     const pricePending = (currency: string) => syncing || coinGeckoPricePending(currency);
+
+    // ----- history -----
+    useBalanceHistory({
+        store: historyStore,
+        historyKey: cacheKeyWanted ? historyKey : null,
+        open: loadingUserDataAllowed,
+        manual: userData.assets,
+        take: (now, waited) => {
+            const status = refreshTracker.current();
+            if (justLanded(status, now)) return null;
+            const fresh = (source: string) => pricesFresh(status, `prices/${source}`, now);
+            return takeSnapshot({
+                now, waited, pricePending,
+                assets: allAssets,
+                sources: historySources({
+                    status, settings: userData.settings,
+                    binanceUserData, okxUserData, monobankUserData, ccxtUserData,
+                    metaMask: metaMaskSettingsEnabled
+                        ? {known: metaMaskKnown, searching: !!metaMaskScan} : null,
+                }),
+                fresh: new PriceService(
+                    (fresh('binance') && binancePrices) || {},
+                    (fresh('monobank') && monobankRates) || [],
+                    (fresh('okx') && okxPrices) || {},
+                    (fresh('coingecko') && coinGeckoPrices) || {},
+                ),
+                anyFresh: ['binance', 'okx', 'monobank', 'coingecko'].some(fresh),
+                shown: priceService,
+                rates: monobankCurrencies || {},
+            });
+        },
+    });
 
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
