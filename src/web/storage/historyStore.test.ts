@@ -86,6 +86,46 @@ describe('the history of a wallet', () => {
   });
 });
 
+describe('a key whose history is not on this device (a wallet restored from its backup)', () => {
+  const days = [NOW, NOW + DAY, NOW + 2 * DAY, NOW + 40 * DAY];
+
+  it('reads as no history, and a new one grows from there', async () => {
+    const db = memoryHistoryDb();
+    const store = createHistoryStore(db);
+    const key = newCacheKey();
+    expect(await store.read(key)).toEqual({ points: [], balances: new Map() });
+    expect(await db.wallets()).toEqual([]); // looking leaves nothing behind
+    for (const t of days) await store.add(key, point(t), balances);
+    expect(await times(store, key)).toEqual(days);
+    expect(await times(createHistoryStore(db), key)).toEqual(days); // the page opened again
+  });
+
+  it("leaves another wallet's history here as it was", async () => {
+    const db = memoryHistoryDb();
+    const store = createHistoryStore(db);
+    const [other, restored] = [newCacheKey(), newCacheKey()];
+    await store.add(other, point(NOW - DAY, 7), balances);
+    for (const t of days) await store.add(restored, point(t), balances);
+    expect(await times(store, restored)).toEqual(days);
+    expect((await store.read(other)).points.map((p) => p.amounts.get('a'))).toEqual([7]);
+  });
+
+  it('grows too where what is kept under its name cannot be read at all', async () => {
+    const db = memoryHistoryDb();
+    const store = createHistoryStore(db);
+    const key = newCacheKey();
+    await store.add(key, point(NOW - 40 * DAY), balances);
+    await store.add(key, point(NOW - 15 * MIN), balances);
+    const [[wallet]] = await db.wallets();
+    for (const [month, record] of await db.readAll(wallet)) {
+      await db.replace(wallet, month, { ...record, rev: 'x', data: new Uint8Array(40) }, record.rev);
+    }
+    expect((await store.read(key)).points).toEqual([]);
+    for (const t of days) await store.add(key, point(t), balances);
+    expect(await times(store, key)).toEqual(days);
+  });
+});
+
 describe('tidying up', () => {
   it('thins out the older months, once a day', async () => {
     const db = memoryHistoryDb();
