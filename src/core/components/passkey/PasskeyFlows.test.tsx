@@ -515,7 +515,7 @@ describe('Settings: passkeys', () => {
     expect(props.verifyPasskey).toHaveBeenCalledTimes(1);
     expect(props.addPasskey).not.toHaveBeenCalled(); // not before the click
     fireEvent.click(create);
-    await added('The lock screen asks for it first. The PIN and the pass-phrase keep working.');
+    await added('The lock screen asks for a passkey first. The PIN and the pass-phrase keep working.');
     expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK);
     expect(props.stateReset).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -542,7 +542,7 @@ describe('Settings: passkeys', () => {
     await screen.findByRole('button', { name: /Create passkey/ });
     expect(screen.getByText(/A pass-phrase \(Settings → Pass-phrase\) gets you back in/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
-    await added('The lock screen asks for it first. The PIN keeps working.');
+    await added('The lock screen asks for a passkey first. The PIN keeps working.');
     expect(props.addPasskey).toHaveBeenCalledWith(CHECK);
   });
 
@@ -677,14 +677,14 @@ describe('Settings: passkeys', () => {
     shown({ vaultInfo: INFO }); // the wallet as saved
     expect(screen.getByRole('button', { name: 'Close' }).className).toMatch(/btn--p/);
     expect(screen.getByRole('button', { name: 'Add a passkey' }).className).not.toMatch(/btn--p/);
-    expect(screen.getByText(/instead of typing a PIN/)).toBeTruthy(); // one is left: the list as usual
+    expect(screen.getByText(/^Unlock with .+ instead of this wallet’s PIN\.$/)).toBeTruthy(); // one is left: the list as usual
     // the last one
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(status()).toMatch(/“iPhone” removed/));
     shown({ vaultInfo: { ...INFO, passkeys: [] } });
     expect(screen.getByText('This wallet has no passkeys now: it unlocks with the PIN or the pass-phrase.')).toBeTruthy();
-    expect(screen.queryByText(/instead of typing a PIN/)).toBeNull();
+    expect(screen.queryByText(/^Unlock with /)).toBeNull();
     // something else done here: as usual again
     fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -745,6 +745,7 @@ describe('Settings: passkeys', () => {
   it('the only way in (no PIN, one passkey) can\'t be removed', () => {
     settings({ vaultInfo: PASSKEY_ONLY } as Partial<Props>);
     expect(screen.getByText(/only way to unlock this wallet here/)).toBeTruthy();
+    expect(screen.getByText(/^Unlock with /).textContent).not.toMatch(/PIN/); // it has none
     expect((screen.getByRole('button', { name: 'Remove' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -754,7 +755,7 @@ describe('Settings: passkeys', () => {
     expect(screen.queryByText('Use the PIN instead')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
-    await added('The lock screen asks for it first.');
+    await added('The lock screen asks for a passkey first.');
     expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK);
   });
 
@@ -787,7 +788,7 @@ describe('Settings: the passkey entry', () => {
     return props;
   }
   let reshow: (next: Record<string, unknown>) => void = () => undefined;
-  const entry = () => screen.getByRole('button', { name: /Passkey \(fingerprint, face\)/ }) as HTMLButtonElement;
+  const entry = () => screen.getByRole('button', { name: /^Passkey/ }) as HTMLButtonElement;
 
   it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', () => {
     security({ pinChanged: 'changed', vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere

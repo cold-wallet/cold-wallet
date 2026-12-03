@@ -5,30 +5,49 @@ import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PasskeyNotSavedError } from '../../services/UserDataService';
 
-/** What this kind of device can ask for when a passkey is used: all its ways, since a site isn't told
- *  which of them this one has (an iPhone SE has Touch ID, some Android phones a face that counts). */
-function waysHere(): { short: string; ways: string[] } {
+/** What this kind of device can ask for when a passkey of its own is used: all its ways, since a site
+ *  isn't told which of them this one has (an iPhone SE has Touch ID, some Android phones a face that
+ *  counts). None where even that can't be told (Linux, a Chromebook): a password manager with a PIN of
+ *  its own, a phone or a security key. `short`: the same for a label. */
+function waysHere(): { short: string; ways: string[] } | null {
     switch (deviceLabel()) {
         case 'iPhone':
         case 'iPad': return { short: 'Face ID, Touch ID', ways: ['Face ID', 'Touch ID'] };
         case 'Mac': return { short: 'Touch ID', ways: ['Touch ID', 'your Mac’s password'] };
         case 'Windows': return { short: 'Windows Hello', ways: ['Windows Hello'] };
-        default: return { short: 'fingerprint, face', ways: ['your fingerprint', 'face', 'screen lock'] };
+        case 'Android': return { short: 'fingerprint, face', ways: ['your fingerprint', 'face', 'screen lock'] };
+        default: return null;
     }
 }
+const onApple = () => ['iPhone', 'iPad', 'Mac'].includes(deviceLabel());
+const onMobile = () => ['iPhone', 'iPad', 'Android'].includes(deviceLabel());
 const oneOf = (ways: string[]) => (ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0]);
 
-/** How this device unlocks with a passkey of its own: for a label, and for a sentence. */
-export function deviceUnlock(): { short: string; ways: string } {
-    const { short, ways } = waysHere();
-    return { short, ways: oneOf(ways) };
+/** After the word "passkey" in a label: " (Touch ID)"; nothing where it can't be told. */
+export function passkeyHint(): string {
+    const here = waysHere();
+    return here ? ` (${here.short})` : '';
 }
 
-/** What a passkey of the wallet may be used with here: one on a security key too. */
-export const passkeyWays = () => oneOf([...waysHere().ways, 'a security key']);
+/** What a passkey of the wallet may be used with here: this device, a security key or, on a computer, a
+ *  phone (its QR code). */
+export const passkeyWays = () => oneOf([
+    ...(waysHere()?.ways ?? ['your password manager']),
+    ...(onMobile() ? [] : ['a phone']),
+    'a security key',
+]);
 
 /** What a new passkey is, for the screens that make one. */
-export const newPasskeyText = () => `Your device asks for ${deviceUnlock().ways}, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager). It works only on this site.`;
+export function newPasskeyText(): string {
+    const here = waysHere();
+    const example = `(for example ${onApple() ? 'iCloud Keychain or ' : ''}Google Password Manager)`;
+    return `${here
+        ? `Your device asks for ${oneOf(here.ways)}, and keeps the passkey in its password manager ${example}.`
+        : `Your browser keeps the passkey in a password manager ${example}, on a phone or on a security key.`} It works only on this site.`;
+}
+
+/** Browsers that can use passkeys on this device, as an example. */
+export const passkeyBrowsers = () => (onApple() ? 'Safari or Chrome' : 'Chrome');
 
 export const PASSKEY_WAITING = 'Waiting for your passkey…';
 export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";

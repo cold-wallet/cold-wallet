@@ -14,7 +14,7 @@ import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
 import NewPasskeyCard from './NewPasskeyCard';
 import { PasskeyMark } from './PasskeyIcon';
-import { PASSKEY_WAITING, PASSKEY_WRONG, deviceUnlock, newPasskeyText, passkeyErrorText } from './passkeyText';
+import { PASSKEY_WAITING, PASSKEY_WRONG, newPasskeyText, passkeyBrowsers, passkeyErrorText, passkeyWays } from './passkeyText';
 import useNewPasskey from './useNewPasskey';
 import ConfirmWallet from './ConfirmWallet';
 import { confirmWays } from './walletWays';
@@ -127,7 +127,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
       <PassPhraseDialog
         title="Passkey added"
         mark={<PasskeyMark />}
-        intro={<p>The lock screen asks for it first.{others && ` ${others.charAt(0).toUpperCase() + others.slice(1)} ${ways.pin && hasPhrase ? 'keep' : 'keeps'} working.`}</p>}
+        intro={<p>The lock screen asks for a passkey first.{others && ` ${others.charAt(0).toUpperCase() + others.slice(1)} ${ways.pin && hasPhrase ? 'keep' : 'keeps'} working.`}</p>}
       >
         <div className="dialog__actions passkey-go">
           <button className="btn btn--p" autoFocus onClick={() => props.stateReset()}>Done</button>
@@ -174,8 +174,8 @@ export default function PasskeySettings({ props }: { props: Props }) {
         {/* just removed the last one: not an offer of a new one, what the wallet unlocks with now */}
         {justRemoved !== null && passkeys.length === 0
           ? <p>This wallet has no passkeys now: it unlocks with the PIN{hasPhrase ? ' or the pass-phrase' : ''}.</p>
-          : <p>Unlock with {deviceUnlock().ways} instead of typing a PIN.</p>}
-        {!props.passkeysHere && <CautionNote id={cantUseId}>This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as Safari or Chrome.</CautionNote>}
+          : <p>Unlock with {passkeyWays()}{ways.pin && ' instead of this wallet’s PIN'}.</p>}
+        {!props.passkeysHere && <CautionNote id={cantUseId}>This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as {passkeyBrowsers()}.</CautionNote>}
         {onlyWayIn && <p className="phrase-note">Your passkey is the only way to unlock this wallet here, so it can’t be removed. Set a PIN or add another passkey first.</p>}
       </>}
     >

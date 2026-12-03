@@ -17,7 +17,7 @@ import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import PasskeySettings from "../passkey/PasskeySettings";
 import { PasskeyIcon } from "../passkey/PasskeyIcon";
-import { deviceUnlock } from "../passkey/passkeyText";
+import { passkeyHint } from "../passkey/passkeyText";
 import { PinIcon } from "../pin/PinIcon";
 import { PhraseIcon } from "../passphrase/PhraseIcon";
 import ConfirmWallet from "../passkey/ConfirmWallet";
@@ -352,7 +352,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
           {/* not in the demo: it touches nothing outside the page */}
           <button className="optbtn" disabled={!locked || props.isDemoMode} onClick={() => props.setPasskeySettingsRequested(true)}>
             <span className="optbtn__chip"><PasskeyIcon /></span>
-            <span>Passkey ({deviceUnlock().short})<small>{props.isDemoMode ? 'Not in the demo'
+            <span>Passkey{passkeyHint()}<small>{props.isDemoMode ? 'Not in the demo'
               : passkeyCount ? `${passkeyCount} passkey${passkeyCount > 1 ? 's' : ''}`
               : 'Unlock with this device'}</small></span>
           </button>

@@ -5,6 +5,7 @@ import React, { useEffect, useRef, type ReactNode } from 'react';
 import PinPad from './PinPad';
 import { PinIcon } from './PinIcon';
 import { PhraseIcon } from '../passphrase/PhraseIcon';
+import { PasskeyIcon } from '../passkey/PasskeyIcon';
 import { warmUpKeyDerivation } from '../../services/PinVault';
 
 interface PinDialogProps {
@@ -124,7 +125,7 @@ export function DemoPinNote() {
 export function PasskeyBackupNote() {
   return (
     <p className="pin-dialog__warn pin-dialog__warn--soft">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8h.01M11 12h1v5h1" /></svg>
+      <PasskeyIcon />
       If you forget this PIN, your passkey still unlocks the wallet. A pass-phrase in Settings is a way back in if both are lost.
     </p>
   );

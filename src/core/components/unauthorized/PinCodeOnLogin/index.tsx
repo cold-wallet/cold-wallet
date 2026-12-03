@@ -23,7 +23,7 @@ import VaultEmblem from "../../vault/VaultEmblem";
 import PassPhraseDialog from "../../passphrase/PassPhraseDialog";
 import { PasskeyIcon } from "../../passkey/PasskeyIcon";
 import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
-import { browserErrorName, passkeyBrowserErrorText, passkeyWays } from "../../passkey/passkeyText";
+import { browserErrorName, passkeyBrowserErrorText, passkeyBrowsers, passkeyWays } from "../../passkey/passkeyText";
 
 type Step = 'unlock' | 'passkey' | 'phrase' | 'new-pin' | 'forgot';
 /** why the pass-phrase is asked for: the PIN was forgotten, this browser can't use it any more, or
@@ -472,7 +472,7 @@ export default function PinCodeOnLogin(
             title="Unlock with a passkey"
             mark={<VaultEmblem className="pin-dialog__mark" />}
             bare
-            intro={<CautionNote>This wallet unlocks with a passkey, and this browser can’t use passkeys. Open Cold Wallet in the browser where you made the passkey, such as Safari or Chrome.</CautionNote>}>
+            intro={<CautionNote>This wallet unlocks with a passkey, and this browser can’t use passkeys. Open Cold Wallet in the browser where you made the passkey, such as {passkeyBrowsers()}.</CautionNote>}>
             {/* where the passkey button of the other passkey screens is (and their look on a phone on its side) */}
             <div className="dialog__actions passkey-go">
                 <button className="btn" onClick={() => forgot('unlock')}>Can’t use the passkey?</button>
