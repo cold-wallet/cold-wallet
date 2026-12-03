@@ -1,9 +1,10 @@
 // useUpdate — brings a page left open up to date: when someone comes back to it, or when the wallet
 // locked itself with nobody there, it asks the site for a newer version and reloads into it. Only while
-// nothing can be lost by that (`safe`) and nobody has begun anything there since.
+// the wallet is locked, and nobody has begun to open it: once it is being opened, not until it is locked
+// again.
 import { useEffect, useRef } from 'react';
 import { newerBuild, reloadInto } from './update';
-import { passkeyPromptOpen } from '../services/passkey';
+import { passkeyAnswers, passkeyPromptOpen } from '../services/passkey';
 import type { LockReason } from '../services/UserDataService';
 
 /** The site is asked at most this often. */
@@ -24,9 +25,9 @@ function beginsSomething(e: Event): boolean {
     return e.type === 'input' || (e.target instanceof Element && !!e.target.closest(CONTROLS));
 }
 
-export default function useUpdate({ safe, lockReason, nothingToLose }: {
-    /** the lock screen or the empty start screen is shown */
-    safe: boolean;
+export default function useUpdate({ locked, lockReason, nothingToLose }: {
+    /** the lock screen is shown */
+    locked: boolean;
     lockReason: LockReason | null;
     /** asked right before reloading: what this page holds is stored */
     nothingToLose: () => boolean;
@@ -42,10 +43,13 @@ export default function useUpdate({ safe, lockReason, nothingToLose }: {
     }, []);
 
     useEffect(() => {
-        if (!safe) return;
+        if (!locked) return;
         let live = true, asking = false, touched = false;
+        // a passkey may be asked for without a click: answered, it opens the wallet
+        const answered = passkeyAnswers();
         const onInput = (e: Event) => { if (beginsSomething(e)) touched = true; };
-        const ready = () => live && !touched && !passkeyPromptOpen() && now.current.nothingToLose();
+        const ready = () => live && !touched && !passkeyPromptOpen() && passkeyAnswers() === answered
+            && now.current.nothingToLose();
         const check = async () => {
             if (asking || !ready() || Date.now() - checked.current < UPDATE_CHECK_EVERY) return;
             asking = true;
@@ -72,5 +76,5 @@ export default function useUpdate({ safe, lockReason, nothingToLose }: {
             window.removeEventListener('focus', onShown);
             window.removeEventListener('pageshow', onShown);
         };
-    }, [safe]);
+    }, [locked]);
 }

@@ -97,13 +97,21 @@ export interface PasskeyEnv {
     storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
 
-let prompts = 0;
+let prompts = 0, answers = 0;
 /** The browser is asking for a passkey now: reloading the page would take its prompt away. */
 export const passkeyPromptOpen = () => prompts > 0;
+/** How many of its prompts were answered (not cancelled) since the page was opened. */
+export const passkeyAnswers = () => answers;
 /** `ask` runs at once (a browser may allow a passkey only right from a click). */
 async function prompted<T>(ask: () => Promise<T>): Promise<T> {
     prompts++;
-    try { return await ask(); } finally { prompts--; }
+    try {
+        const answer = await ask();
+        answers++;
+        return answer;
+    } finally {
+        prompts--;
+    }
 }
 
 function browserEnv(): PasskeyEnv {

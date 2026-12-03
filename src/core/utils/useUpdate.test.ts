@@ -1,12 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import useUpdate, { UPDATE_CHECK_EVERY } from './useUpdate';
 
-const { newerBuild, reloadInto, promptOpen } = vi.hoisted(() => ({ newerBuild: vi.fn(), reloadInto: vi.fn(), promptOpen: vi.fn() }));
+const { newerBuild, reloadInto, promptOpen, answers } = vi.hoisted(() => ({ newerBuild: vi.fn(), reloadInto: vi.fn(), promptOpen: vi.fn(), answers: vi.fn() }));
 vi.mock('./update', () => ({ newerBuild, reloadInto }));
-vi.mock('../services/passkey', () => ({ passkeyPromptOpen: promptOpen }));
+vi.mock('../services/passkey', () => ({ passkeyPromptOpen: promptOpen, passkeyAnswers: answers }));
 
-const start = (safe = true, nothingToLose = () => true) => renderHook(
-  (p: { safe: boolean }) => useUpdate({ safe: p.safe, lockReason: 'idle', nothingToLose }), { initialProps: { safe } });
+const start = (locked = true, nothingToLose = () => true) => renderHook(
+  (p: { locked: boolean }) => useUpdate({ locked: p.locked, lockReason: 'idle', nothingToLose }), { initialProps: { locked } });
 const away = (ms = UPDATE_CHECK_EVERY) => vi.setSystemTime(Date.now() + ms);
 const press = (type: string) => act(() => { document.querySelector('button')!.dispatchEvent(new Event(type, { bubbles: true })); });
 const key = (k: string, held: KeyboardEventInit = {}) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...held })); });
@@ -18,6 +18,7 @@ beforeEach(() => {
   newerBuild.mockReset().mockResolvedValue(2);
   reloadInto.mockReset();
   promptOpen.mockReset().mockReturnValue(false);
+  answers.mockReset().mockReturnValue(0);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -57,7 +58,7 @@ describe('useUpdate', () => {
     away();
     await comeBack();
     expect(newerBuild).not.toHaveBeenCalled();
-    await act(async () => rerender({ safe: true }));
+    await act(async () => rerender({ locked: true }));
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
@@ -65,7 +66,7 @@ describe('useUpdate', () => {
     const { rerender } = start(false);
     away();
     press('pointerdown');
-    await act(async () => rerender({ safe: true }));
+    await act(async () => rerender({ locked: true }));
     expect(newerBuild).not.toHaveBeenCalled();
     away();
     await comeBack();
@@ -118,6 +119,23 @@ describe('useUpdate', () => {
     expect(newerBuild).not.toHaveBeenCalled();
     promptOpen.mockReturnValue(false); // cancelled: the next return
     await comeBack();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('not once a passkey was confirmed, asked for without a click, until the wallet is locked again', async () => {
+    let answer: (build: number) => void = () => undefined;
+    newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    const { rerender } = start();
+    away();
+    await comeBack();
+    answers.mockReturnValue(1); // while the new files load
+    await act(async () => answer(2));
+    away();
+    await comeBack();
+    expect(reloadInto).not.toHaveBeenCalled();
+    await act(async () => rerender({ locked: false }));
+    away();
+    await act(async () => rerender({ locked: true }));
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 

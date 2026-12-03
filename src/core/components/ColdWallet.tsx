@@ -407,11 +407,11 @@ export default function ColdWallet(
     const [startingOver, setStartingOver] = useState(false);
 
     // A page left open gets the newer version of the app when someone comes back to it: on the lock
-    // screen or the start screen only, where a reload takes nothing away (a demo lives in the page).
+    // screen only, never in an open wallet (nor in a demo, which lives in the page).
     useUpdate({
-        safe: !startInDemoMode && !demoSession && !startingOver && (shouldEnterPinCode || !loggedIn),
+        locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
         lockReason,
-        nothingToLose: () => !shouldEnterPinCode || storedAsHere(),
+        nothingToLose: storedAsHere,
     });
 
     // Every real wallet must have a PIN: an older wallet created without one, or one restored from
