@@ -17,6 +17,8 @@ import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import PasskeySettings from "../passkey/PasskeySettings";
 import { PasskeyIcon } from "../passkey/PasskeyIcon";
+import { deviceUnlock } from "../passkey/passkeyText";
+import { PhraseIcon } from "../passphrase/PhraseIcon";
 import ConfirmWallet from "../passkey/ConfirmWallet";
 import { confirmWays } from "../passkey/walletWays";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
@@ -347,7 +349,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
         </button>
         <div className="duo">
           <button className="optbtn" disabled={!locked} onClick={() => props.setPassPhraseSettingsRequested(true)}>
-            <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg></span>
+            <span className="optbtn__chip"><PhraseIcon /></span>
             <span>Pass-phrase<small>{hasPhrase
               ? `Set ${formatPhraseDate(props.vaultInfo?.phraseSetAt)}`
               : 'Protects backups; a way back in'}</small></span>
@@ -355,7 +357,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
           {/* not in the demo: it touches nothing outside the page */}
           <button className="optbtn" disabled={!locked || props.isDemoMode} onClick={() => props.setPasskeySettingsRequested(true)}>
             <span className="optbtn__chip"><PasskeyIcon /></span>
-            <span>Passkey (Face ID, fingerprint)<small>{props.isDemoMode ? 'Not in the demo'
+            <span>Passkey ({deviceUnlock().short})<small>{props.isDemoMode ? 'Not in the demo'
               : passkeyCount ? `${passkeyCount} passkey${passkeyCount > 1 ? 's' : ''}`
               : 'Unlock with this device'}</small></span>
           </button>

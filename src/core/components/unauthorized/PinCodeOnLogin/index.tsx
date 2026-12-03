@@ -23,7 +23,7 @@ import VaultEmblem from "../../vault/VaultEmblem";
 import PassPhraseDialog from "../../passphrase/PassPhraseDialog";
 import { PasskeyIcon } from "../../passkey/PasskeyIcon";
 import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
-import { browserErrorName, passkeyBrowserErrorText } from "../../passkey/passkeyText";
+import { browserErrorName, passkeyBrowserErrorText, passkeyWays } from "../../passkey/passkeyText";
 
 type Step = 'unlock' | 'passkey' | 'phrase' | 'new-pin' | 'forgot';
 /** why the pass-phrase is asked for: the PIN was forgotten, this browser can't use it any more, or
@@ -56,7 +56,7 @@ const OTHER_METHOD_LINK: Record<UnlockMethod, string> = {
 
 const DEVICE_INTRO_PASSKEY = 'This browser no longer has the key that lets your PIN open this wallet. Use a passkey or your pass-phrase.';
 const DEVICE_INTRO_PASSKEY_ONLY = 'This browser no longer has the key that lets your PIN open this wallet. Use a passkey.';
-const PASSKEY_INTRO = 'Use a passkey of this wallet: Face ID, Touch ID, a fingerprint or a security key.';
+const passkeyIntro = () => `Use a passkey of this wallet: ${passkeyWays()}.`;
 
 /** What to say when a passkey didn't open the wallet; `fallback`: the other way to try; `name`: the
  *  browser's name for what went wrong, when it failed in a way the wallet doesn't know. */
@@ -435,7 +435,7 @@ export default function PinCodeOnLogin(
             shake={wrongCount}
             busy={checking}
             intro={!walletHasPin || pinUsable
-                ? (reasonIntro ? `${reasonIntro} ${PASSKEY_INTRO}` : PASSKEY_INTRO)
+                ? (reasonIntro ? `${reasonIntro} ${passkeyIntro()}` : passkeyIntro())
                 : hasPassPhrase ? DEVICE_INTRO_PASSKEY : DEVICE_INTRO_PASSKEY_ONLY}
             status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…'
                 : passkeyFailed ? passkeyFailureText(passkeyFailed, passkeyFallback, passkeyErrorName) : undefined}
@@ -533,7 +533,7 @@ export default function PinCodeOnLogin(
             <div className="dialog pin-dialog pin-reset-confirm" role="alertdialog" aria-labelledby="pin-reset-title">
                 <h3 id="pin-reset-title">{hasPassPhrase ? 'Forgot the pass-phrase too?' : forgotFrom === 'passkey' || !walletHasPin ? 'Can’t use the passkey?' : 'Forgot the PIN?'}</h3>
                 {offerPasskey && (
-                    <p className="data-desc">A passkey of this wallet still opens it (Face ID, Touch ID, a fingerprint or a security key).</p>
+                    <p className="data-desc">A passkey of this wallet still opens it ({passkeyWays()}).</p>
                 )}
                 <p className="data-desc">
                     {demo

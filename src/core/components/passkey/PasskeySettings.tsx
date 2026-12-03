@@ -14,7 +14,7 @@ import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
 import NewPasskeyCard from './NewPasskeyCard';
 import { PasskeyMark } from './PasskeyIcon';
-import { NEW_PASSKEY_TEXT, PASSKEY_WAITING, PASSKEY_WRONG, passkeyErrorText } from './passkeyText';
+import { PASSKEY_WAITING, PASSKEY_WRONG, deviceUnlock, newPasskeyText, passkeyErrorText } from './passkeyText';
 import useNewPasskey from './useNewPasskey';
 import ConfirmWallet from './ConfirmWallet';
 import { confirmWays } from './walletWays';
@@ -110,7 +110,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
         intro={<>
           {oneHere
             ? <p>{ANOTHER_PLACE} In your browser’s prompt, choose a security key or another password manager, if it offers one.</p>
-            : <p>{NEW_PASSKEY_TEXT}</p>}
+            : <p>{newPasskeyText()}</p>}
           {hasPhrase
             ? <p>Keep your pass-phrase: it opens the wallet if the passkey is lost (also if it is removed from the password manager).</p>
             : <p>A pass-phrase (Settings → Pass-phrase) gets you back in if the passkey is lost, and protects backups.</p>}
@@ -174,7 +174,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
         {/* just removed the last one: not an offer of a new one, what the wallet unlocks with now */}
         {justRemoved !== null && passkeys.length === 0
           ? <p>This wallet has no passkeys now: it unlocks with the PIN{hasPhrase ? ' or the pass-phrase' : ''}.</p>
-          : <p>Unlock with Face ID, Touch ID, Windows Hello, a fingerprint or a security key instead of typing a PIN.</p>}
+          : <p>Unlock with {deviceUnlock().ways} instead of typing a PIN.</p>}
         {!props.passkeysHere && <CautionNote id={cantUseId}>This browser can’t use passkeys. Open Cold Wallet in your device’s browser, such as Safari or Chrome.</CautionNote>}
         {onlyWayIn && <p className="phrase-note">Your passkey is the only way to unlock this wallet here, so it can’t be removed. Set a PIN or add another passkey first.</p>}
       </>}

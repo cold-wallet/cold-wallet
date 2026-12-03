@@ -3,6 +3,7 @@
 // explanation, a status line, the keypad, and an optional footer (warning, "forgot PIN" link).
 import React, { useEffect, useRef, type ReactNode } from 'react';
 import PinPad from './PinPad';
+import { PhraseIcon } from '../passphrase/PhraseIcon';
 import { warmUpKeyDerivation } from '../../services/PinVault';
 
 interface PinDialogProps {
@@ -132,7 +133,7 @@ export function PasskeyBackupNote() {
 export function PassPhraseBackupNote() {
   return (
     <p className="pin-dialog__warn pin-dialog__warn--soft">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg>
+      <PhraseIcon />
       If you forget this PIN, your pass-phrase unlocks the wallet and lets you choose a new one.
     </p>
   );

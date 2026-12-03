@@ -13,7 +13,7 @@ import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import PassPhraseEntry from '../passphrase/PassPhraseEntry';
 import { BROWSER_PHRASE_ERROR } from '../passphrase/passPhraseText';
 import { PasskeyIcon, PasskeyMark } from './PasskeyIcon';
-import { PASSKEY_WAITING, PASSKEY_WRONG, passkeyErrorText } from './passkeyText';
+import { PASSKEY_WAITING, PASSKEY_WRONG, passkeyErrorText, passkeyWays } from './passkeyText';
 
 import { confirmWays, type Way } from './walletWays';
 
@@ -137,7 +137,7 @@ export default function ConfirmWallet({ props, title, step, purpose, onBack, onC
                 onBack={onBack}
                 busy={busy}
                 shake={shake}
-                intro={<p>Confirm with a passkey of this wallet{purpose ? ` ${purpose}` : ''}: Face ID, Touch ID, a fingerprint or a security key.</p>}
+                intro={<p>Confirm with a passkey of this wallet{purpose ? ` ${purpose}` : ''}: {passkeyWays()}.</p>}
                 status={waiting ? PASSKEY_WAITING : busy ? 'Checking…' : failure?.text}
                 statusError={!!failure && !busy}
                 footer={links}

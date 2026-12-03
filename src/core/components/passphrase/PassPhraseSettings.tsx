@@ -15,6 +15,7 @@ import {
 import PassPhraseDialog, { PhraseInput } from './PassPhraseDialog';
 import { formatPhraseDate } from './passPhraseText';
 import ConfirmWallet from '../passkey/ConfirmWallet';
+import { deviceUnlock } from '../passkey/passkeyText';
 
 type Step = 'about' | 'pin' | 'words' | 'verify' | 'own' | 'own-repeat' | 'done';
 
@@ -317,7 +318,7 @@ export default function PassPhraseSettings({ props }: { props: Props }) {
       {/* a wallet without a passkey yet: often what comes next */}
       {!changing && props.passkeysHere && !props.isDemoMode && !props.vaultInfo?.passkeys.length && (
         <button className="pin-reset" onClick={() => { close(); props.setPasskeySettingsRequested(true); }}>
-          Add a passkey (Face ID, fingerprint) next
+          Add a passkey ({deviceUnlock().short}) next
         </button>
       )}
     </PassPhraseDialog>

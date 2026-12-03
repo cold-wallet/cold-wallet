@@ -6,7 +6,7 @@ import React, { useState, type ReactNode } from 'react';
 import PinSetup from '../pin/PinSetup';
 import type { PasskeyCandidate } from '../../services/passkey';
 import NewPasskeyCard from './NewPasskeyCard';
-import { NEW_PASSKEY_TEXT } from './passkeyText';
+import { newPasskeyText } from './passkeyText';
 import useNewPasskey from './useNewPasskey';
 
 export default function DeviceUnlockSetup({ title, pinIntro, passkeyIntro, passkeyNote, passkeysHere, makePasskey, choosePin, onBack, mark, bare, hasPassPhrase, demo, changed, exists }: {
@@ -57,7 +57,7 @@ export default function DeviceUnlockSetup({ title, pinIntro, passkeyIntro, passk
         passkey={passkey}
         intro={<>
             <p>{passkeyIntro}</p>
-            <p>{NEW_PASSKEY_TEXT}</p>
+            <p>{newPasskeyText()}</p>
             {passkeyNote}
         </>}
         footer={

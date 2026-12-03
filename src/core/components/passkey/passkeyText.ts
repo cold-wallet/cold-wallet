@@ -1,11 +1,34 @@
-// components/passkey/passkeyText.ts — what to say when a passkey didn't work.
-import { PasskeyCancelledError, PasskeyExistsError, PasskeyPrfUnsupportedError, PasskeyUnavailableError } from '../../services/passkey';
+// components/passkey/passkeyText.ts — what a passkey is used with on this device, and what to say when
+// one didn't work.
+import { PasskeyCancelledError, PasskeyExistsError, PasskeyPrfUnsupportedError, PasskeyUnavailableError, deviceLabel } from '../../services/passkey';
 import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PasskeyNotSavedError } from '../../services/UserDataService';
 
+/** What this kind of device can ask for when a passkey is used: all its ways, since a site isn't told
+ *  which of them this one has (an iPhone SE has Touch ID, some Android phones a face that counts). */
+function waysHere(): { short: string; ways: string[] } {
+    switch (deviceLabel()) {
+        case 'iPhone':
+        case 'iPad': return { short: 'Face ID, Touch ID', ways: ['Face ID', 'Touch ID'] };
+        case 'Mac': return { short: 'Touch ID', ways: ['Touch ID', 'your Mac’s password'] };
+        case 'Windows': return { short: 'Windows Hello', ways: ['Windows Hello'] };
+        default: return { short: 'fingerprint, face', ways: ['your fingerprint', 'face', 'screen lock'] };
+    }
+}
+const oneOf = (ways: string[]) => (ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0]);
+
+/** How this device unlocks with a passkey of its own: for a label, and for a sentence. */
+export function deviceUnlock(): { short: string; ways: string } {
+    const { short, ways } = waysHere();
+    return { short, ways: oneOf(ways) };
+}
+
+/** What a passkey of the wallet may be used with here: one on a security key too. */
+export const passkeyWays = () => oneOf([...waysHere().ways, 'a security key']);
+
 /** What a new passkey is, for the screens that make one. */
-export const NEW_PASSKEY_TEXT = 'Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager). It works only on this site.';
+export const newPasskeyText = () => `Your device asks for ${deviceUnlock().ways}, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager). It works only on this site.`;
 
 export const PASSKEY_WAITING = 'Waiting for your passkey…';
 export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";

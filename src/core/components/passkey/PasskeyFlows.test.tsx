@@ -787,7 +787,7 @@ describe('Settings: the passkey entry', () => {
     return props;
   }
   let reshow: (next: Record<string, unknown>) => void = () => undefined;
-  const entry = () => screen.getByRole('button', { name: /Passkey \(Face ID, fingerprint\)/ }) as HTMLButtonElement;
+  const entry = () => screen.getByRole('button', { name: /Passkey \(fingerprint, face\)/ }) as HTMLButtonElement;
 
   it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', () => {
     security({ pinChanged: 'changed', vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
