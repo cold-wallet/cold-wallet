@@ -56,6 +56,11 @@ export default class UserData {
      *  (random, base64; see walletCache). Added the first time the wallet opens without one. */
     cacheKey?: string;
 
+    /** The key this wallet's balance history is encrypted with (random, base64; see historyStore). Unlike
+     *  the cache key it is part of the wallet's backups, so a restored wallet goes on with its history.
+     *  Added the first time the wallet opens without one. */
+    historyKey?: string;
+
     /** Set on a demo wallet's data: a backup made in the demo says so inside what is encrypted too,
      *  so it can't pass for a real wallet's (see parseBackupToken). */
     demo?: true;

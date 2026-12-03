@@ -316,9 +316,16 @@ export default function CoinGeckoLoader(
         return !!coinGeckoCurrencies[ticker] && !answered.current.has(ticker);
     };
 
+    /** CoinGecko may have a price for `symbol`: it lists the coin and hasn't said otherwise on this visit
+     *  (it can have stopped answering) */
+    const coinGeckoMayHavePrice = (symbol: string): boolean => {
+        const ticker = symbol.toUpperCase();
+        return !coinGeckoCurrencies || (!!coinGeckoCurrencies[ticker] && !answered.current.has(ticker));
+    };
+
     return {
         coinGeckoPrices, coinGeckoPricesLoaded,
-        coinGeckoPricePending,
+        coinGeckoPricePending, coinGeckoMayHavePrice,
         coinGeckoCurrencies,
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,

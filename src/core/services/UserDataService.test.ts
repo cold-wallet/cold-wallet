@@ -147,9 +147,10 @@ describe('UserDataService', () => {
     expect((await open<UserData>(stored().encryptedData, '4321')).data.id).toBe('bk');
   });
 
-  it("a restored wallet doesn't keep the cache key of the device the backup was made on", async () => {
+  it("a restored wallet doesn't keep the cache key of the device the backup was made on, but its history goes on", async () => {
     const { svc } = run(initUserDataHolder(new UserData()));
-    const fromBackup = { ...wallet('bk'), cacheKey: 'EhZBwAVuj+t/FcdfpHUXLVPXb8nTka6XkFz2vbHAues=' } as UserData;
+    const historyKey = 'Rk1Yx2l0sZ8bq4n7uQvT3wE5rP6aJ9dCfGhKmNoLpXs=';
+    const fromBackup = { ...wallet('bk'), cacheKey: 'EhZBwAVuj+t/FcdfpHUXLVPXb8nTka6XkFz2vbHAues=', historyKey } as UserData;
     const imported: ImportedWallet = {
       holder: new UserDataHolder(true, cypherService.encrypt(fromBackup, '4321'), false),
       data: fromBackup,
@@ -158,6 +159,7 @@ describe('UserDataService', () => {
     await act(async () => { await svc().importWallet(imported, '4321'); });
     expect(svc().userData.id).toBe('bk');
     expect(svc().userData.cacheKey).toBeUndefined();
+    expect(svc().userData.historyKey).toBe(historyKey);
   });
 
   it('drops a save still in flight when the wallet is replaced', async () => {

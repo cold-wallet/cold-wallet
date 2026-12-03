@@ -1,0 +1,194 @@
+// history/balanceHistory.ts — the wallet's balances over time: what a point of the history holds, how
+// often points are kept as they age, and how they are packed for storage.
+//
+// A point holds the amount of every balance and the dollar price of every currency, not sums: the total
+// in any currency, the share of a currency, a source or one balance, and what came from prices and what
+// from deposits can all be worked out from it later.
+import {deflateSync, inflateSync} from "fflate";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+
+export interface HistoryPoint {
+    /** when (ms; kept to the second) */
+    at: number;
+    /** the amount of each balance held then, by its id */
+    amounts: Map<string, number>;
+    /** USD for 1 unit of each currency held then, and of the currencies a total can be shown in */
+    prices: Map<string, number>;
+    /** The sources whose balances are in this point ('manual', 'binance', 'ccxt:kraken'…, as in
+     *  assetSource). What a source listed here doesn't hold is gone; one that isn't listed was switched
+     *  off, or its balances weren't known then. */
+    sources: string[];
+    /** every source switched on is in it, with every price; one with something missing never takes the
+     *  place of a complete one */
+    complete: boolean;
+}
+
+/** What a balance is, so that one which is gone can still be named and grouped. */
+export interface HistoryBalance {
+    currency: string;
+    name: string;
+    kind: 'fiat' | 'crypto';
+    source: string;
+}
+
+export interface BalanceHistory {
+    /** every balance in the points, as it was last seen */
+    balances: Map<string, HistoryBalance>;
+    /** oldest first */
+    points: HistoryPoint[];
+}
+
+export const emptyHistory = (): BalanceHistory => ({balances: new Map(), points: []});
+
+// ----- how often points are kept -----
+
+/** A point is recorded this often while the wallet is open. */
+export const POINT_EVERY = 15 * MINUTE;
+
+/** Points younger than `until` are kept one per `every`: the last complete one of each such stretch, or
+ *  the last one when none is complete. */
+const TIERS = [
+    {until: 2 * DAY, every: POINT_EVERY},
+    {until: 31 * DAY, every: HOUR},
+    {until: 2 * 365 * DAY, every: DAY},
+    {until: Infinity, every: WEEK},
+];
+
+/** Which stretch of `every` ms `at` is in (days start at midnight UTC, weeks on Monday). */
+const stretch = (at: number, every: number) => Math.floor((every === WEEK ? at - 4 * DAY : at) / every);
+
+/** `points` (oldest first) as they are kept at `now`. A point from the future (the device's clock was
+ *  ahead, or is behind now) counts as new. */
+export function thin(points: HistoryPoint[], now: number): HistoryPoint[] {
+    const slotOf = (p: HistoryPoint) => {
+        const {every} = TIERS.find((t) => now - p.at < t.until) as typeof TIERS[number];
+        return `${every}:${stretch(p.at, every)}`;
+    };
+    const kept: HistoryPoint[] = [];
+    let slot: string | undefined;
+    points.forEach((p) => {
+        const before = slot;
+        slot = slotOf(p);
+        if (slot !== before) kept.push(p);
+        else if (p.complete || !kept[kept.length - 1].complete) kept[kept.length - 1] = p;
+    });
+    return kept;
+}
+
+/** Whether points recorded from `start` to `end`, last thinned at `thinnedAt`, may need it again: some of
+ *  them have reached the next age since. */
+export function thinningDue(start: number, end: number, thinnedAt: number, now: number): boolean {
+    return TIERS.some(({until}) => start + until <= now && end + until > thinnedAt);
+}
+
+/** The history with `point` in it, in place of one from the same 15 minutes; the history as it is when
+ *  that one is complete and `point` isn't. */
+export function withPoint(history: BalanceHistory, point: HistoryPoint, balances: Map<string, HistoryBalance>): BalanceHistory {
+    const slot = stretch(point.at, POINT_EVERY);
+    const same = (p: HistoryPoint) => stretch(p.at, POINT_EVERY) === slot;
+    if (!point.complete && history.points.some((p) => same(p) && p.complete)) return history;
+    const points = history.points.filter((p) => !same(p));
+    points.push(point);
+    points.sort((a, b) => a.at - b.at);
+    return {points, balances: new Map([...history.balances, ...balances])};
+}
+
+// ----- packing -----
+
+/** The packed format's number; a history packed by a newer version isn't touched. */
+const FORMAT = 1;
+export class NewerHistoryError extends Error {
+}
+
+// more digits than any sum on screen shows; a price's are most of what is stored
+const AMOUNT_DIGITS = 12;
+const PRICE_DIGITS = 7;
+const short = (n: number, digits: number) => String(+n.toPrecision(digits));
+
+const SAME = '';
+const NONE = '-';
+
+/** One value per point, as text: an empty one means "as in the point before" (most are). */
+function pack(points: HistoryPoint[], valueOf: (p: HistoryPoint) => string | undefined): string {
+    let before: string | undefined;
+    return points.map((p, i) => {
+        const value = valueOf(p) ?? NONE;
+        const text = i > 0 && value === before ? SAME : value;
+        before = value;
+        return text;
+    }).join(',');
+}
+
+function unpack(column: string, length: number, set: (i: number, value: string) => void) {
+    if (!length) return;
+    const texts = column.split(',');
+    if (texts.length !== length) throw new Error('history: a damaged column');
+    let before = NONE;
+    texts.forEach((text, i) => {
+        if (text !== SAME) before = text;
+        if (before !== NONE) set(i, before);
+    });
+}
+
+interface Packed {
+    v: number;
+    /** seconds: the first point's time, then the time passed since the point before */
+    t: number[];
+    b: [id: string, currency: string, name: string, kind: 0 | 1, source: string][];
+    /** a column of amounts for each balance, in the order of `b` */
+    a: string[];
+    p: [currency: string, prices: string][];
+    /** the sources, joined with a space */
+    s: string;
+    /** 1: the point is complete, 0: something is missing in it */
+    c: string;
+}
+
+const namesIn = (points: HistoryPoint[], of: (p: HistoryPoint) => Map<string, number>) =>
+    [...new Set(points.flatMap((p) => [...of(p).keys()]))];
+
+export function packHistory({balances, points}: BalanceHistory): Uint8Array {
+    const seconds = points.map((p) => Math.floor(p.at / 1000));
+    const ids = namesIn(points, (p) => p.amounts).filter((id) => balances.has(id));
+    const number = (n: number | undefined, digits: number) => n === undefined ? undefined : short(n, digits);
+    const packed: Packed = {
+        v: FORMAT,
+        t: seconds.map((s, i) => i ? s - seconds[i - 1] : s),
+        b: ids.map((id) => {
+            const b = balances.get(id) as HistoryBalance;
+            return [id, b.currency, b.name, b.kind === 'fiat' ? 0 : 1, b.source];
+        }),
+        a: ids.map((id) => pack(points, (p) => number(p.amounts.get(id), AMOUNT_DIGITS))),
+        p: namesIn(points, (p) => p.prices)
+            .map((currency) => [currency, pack(points, (p) => number(p.prices.get(currency), PRICE_DIGITS))]),
+        s: pack(points, (p) => p.sources.join(' ') || undefined),
+        c: pack(points, (p) => p.complete ? '1' : '0'),
+    };
+    return deflateSync(new TextEncoder().encode(JSON.stringify(packed)));
+}
+
+/** Throws when `bytes` aren't what packHistory makes (NewerHistoryError: a newer version made them). */
+export function unpackHistory(bytes: Uint8Array): BalanceHistory {
+    const packed = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(inflateSync(bytes))) as Packed;
+    if (packed.v > FORMAT) throw new NewerHistoryError('history: made by a newer version');
+    let at = 0;
+    const points = packed.t.map((seconds): HistoryPoint => {
+        at += seconds;
+        return {at: at * 1000, amounts: new Map(), prices: new Map(), sources: [], complete: false};
+    });
+    const balances = new Map<string, HistoryBalance>();
+    packed.b.forEach(([id, currency, name, kind, source], i) => {
+        balances.set(id, {currency, name, kind: kind === 0 ? 'fiat' : 'crypto', source});
+        unpack(packed.a[i], points.length, (n, value) => points[n].amounts.set(id, +value));
+    });
+    packed.p.forEach(([currency, prices]) =>
+        unpack(prices, points.length, (n, value) => points[n].prices.set(currency, +value)));
+    unpack(packed.s, points.length, (n, value) => { points[n].sources = value.split(' '); });
+    // (points kept by a build from before there was this one count as incomplete)
+    if (packed.c) unpack(packed.c, points.length, (n, value) => { points[n].complete = value === '1'; });
+    return {balances, points};
+}

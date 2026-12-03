@@ -60,8 +60,8 @@ export default function PrivacyPolicy() {
                 collect, how we may use that information, and under what circumstances we may disclose it to third
                 parties.</p>
             <h2>Data storage</h2>
-            <p>We ensure that personal data is stored encrypted within the local storage and session storage of your
-                web-browser on your device.</p>
+            <p>We ensure that personal data is stored encrypted within the local storage, session storage and
+                IndexedDB of your web-browser on your device.</p>
             <h2>Your rights</h2>
             <p>Your main rights regarding our processing of your personal data include:</p>
             <ol>

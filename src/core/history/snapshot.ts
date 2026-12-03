@@ -1,0 +1,157 @@
+// history/snapshot.ts — what the wallet holds right now as a point of its history, and whether enough
+// is loaded to record it. A total recorded while an exchange or the prices are still loading would show
+// on a chart as a fall that never happened.
+import AssetDTO, {AssetType} from "../domain/AssetDTO";
+import PriceService from "../services/PriceService";
+import {isPriced} from "../ui/portfolio";
+import {assetSource} from "../ui/visual";
+import {isUnder, RefreshStatus, stateOf} from "../refresh/refreshState";
+import {HistoryBalance, HistoryPoint} from "./balanceHistory";
+
+/** The balances of a source that is switched on. */
+export interface SourceState {
+    /** as in assetSource */
+    key: string;
+    /** all its balances are known as they are now: loaded since the wallet was opened, and lately */
+    known: boolean;
+    /** nothing more is on its way: everything loaded, or failed for good */
+    settled: boolean;
+}
+
+/** What loaded this recently is as of now (the slowest are polled every 5 minutes, MetaMask's tokens every
+ *  10). What was saved on an earlier visit isn't: a history can't be put right later. */
+const LATELY_MS = 15 * 60_000;
+export const loadedLately = (status: RefreshStatus, scope: string, now: number): boolean => {
+    const at = stateOf(status, scope).lastSuccessAt;
+    return at > 0 && now - at < LATELY_MS;
+};
+
+/** A source whose balances come with the requests of `scopes`. */
+export function sourceState(key: string, scopes: string[], status: RefreshStatus, now: number): SourceState {
+    const states = scopes.map((scope) => ({...stateOf(status, scope), lately: loadedLately(status, scope, now)}));
+    return {
+        key,
+        // (what the account doesn't offer, it doesn't hold)
+        known: states.every((s) => s.lately || s.error?.kind === 'unavailable'),
+        // …nor is something that came but couldn't be read being asked for again (a Monobank account)
+        settled: states.every((s) => s.lastSuccessAt > 0 || (!!s.error && s.error.kind !== 'retry'))
+            && !Object.entries(status).some(([k, s]) => k !== key && isUnder(k, key) && s.error?.kind === 'retry'
+                && !s.lastSuccessAt),
+    };
+}
+
+/** MetaMask's balances: tokens found on an earlier visit, read again since the wallet was opened. */
+export interface MetaMaskState {
+    /** the lists its tokens are found by are here */
+    ready: boolean;
+    /** every token was looked for at some time */
+    searched: boolean;
+    /** that is going on */
+    searching: boolean;
+    /** the refresh scopes of the tokens found that can be read again */
+    tokens: string[];
+}
+
+export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStatus, now: number): SourceState | null {
+    // never connected here: there is nothing of it to know
+    if (m.ready && !m.searched && !m.searching && !m.tokens.length) return null;
+    const states = m.tokens.map((scope) => ({...stateOf(status, scope), lately: loadedLately(status, scope, now)}));
+    const read = states.map((s) => s.lately || s.error?.kind === 'unavailable');
+    return {
+        key,
+        // (a network that doesn't answer doesn't take the tokens of the others with it: its own stay as
+        // they were, in a point that isn't complete)
+        known: m.ready && m.searched && states.every((s, i) => read[i] || !!s.error) && (!states.length || read.includes(true)),
+        settled: m.ready && (m.searched ? read.every(Boolean) : !m.searching),
+    };
+}
+
+/** Something loaded this very moment: its status says so before its balances or prices are in the state
+ *  the dashboard (and a snapshot) is made from. */
+export const justLanded = (status: RefreshStatus, now: number): boolean =>
+    Object.values(status).some((s) => s.lastSuccessAt > 0 && Math.abs(now - s.lastSuccessAt) < 1_000);
+
+/** The fiat currencies a total can be shown in: their rates are in every point (those Monobank has). */
+const RATES = ('AED ARS AUD BDT BHD BMD BRL CAD CHF CLP CNY CZK DKK EUR GBP GEL HKD HUF IDR ILS INR JPY KRW KWD LKR MMK '
+    + 'MXN MYR NGN NOK NZD PHP PKR PLN RUB SAR SEK SGD THB TRY TWD UAH VND ZAR').split(' ');
+const COIN_RATES = ['BTC', 'ETH'];
+
+/** A MetaMask token worth less than this, or one nobody has a price for, isn't recorded: most are sent by
+ *  someone to be noticed, and there can be hundreds. */
+const DUST_USD = 0.01;
+
+export interface SnapshotInput {
+    now: number;
+    /** every holding of the dashboard */
+    assets: AssetDTO[];
+    /** the integrations switched on */
+    sources: SourceState[];
+    /** the prices that loaded lately: only these are recorded */
+    fresh: PriceService;
+    /** some prices did */
+    anyFresh: boolean;
+    /** the prices the dashboard shows: maybe also some saved on an earlier visit */
+    shown: PriceService;
+    /** a price may still arrive */
+    pricePending: (currency: string) => boolean;
+    /** someone may have a price for it: not everyone has answered, even if that isn't waited for any more */
+    mayHavePrice: (currency: string) => boolean;
+    /** the fiat currencies there is a rate for */
+    rates: { [currency: string]: unknown };
+    /** the wallet has been open long enough: what hasn't loaded by now isn't waited for */
+    waited: boolean;
+}
+
+export interface Snapshot {
+    point: HistoryPoint;
+    balances: Map<string, HistoryBalance>;
+    /** nothing more was on its way; otherwise it's worth looking again for a better point */
+    settled: boolean;
+}
+
+/** Null while too little is known to record it. */
+export function takeSnapshot(s: SnapshotInput): Snapshot | null {
+    // without any prices of today (offline) there is nothing to record
+    if (!s.anyFresh) return null;
+    const priceIn = (prices: PriceService, currency: string) =>
+        isPriced(currency, prices) ? prices.transform(currency, 1, 'USD') : undefined;
+    const isDust = (currency: string, amount: number) => {
+        const price = priceIn(s.fresh, currency) ?? priceIn(s.shown, currency);
+        // (one whose price hasn't come yet isn't: left out, it would look sold)
+        return price === undefined ? !s.mayHavePrice(currency) : !(amount * price >= DUST_USD);
+    };
+    const known = new Set(['manual', ...s.sources.filter((x) => x.known).map((x) => x.key)]);
+    const held = s.assets
+        .map((asset) => ({asset, amount: +asset.amount, source: assetSource(asset).key}))
+        .filter((h) => known.has(h.source) && isFinite(h.amount)
+            && !(h.asset.isMetaMaskAsset && isDust(h.asset.currency, h.amount)));
+
+    let settled = s.sources.every((x) => x.settled);
+    let complete = settled && s.sources.every((x) => x.known);
+    const heldCurrencies = new Set(held.map((h) => h.asset.currency));
+    const prices = new Map<string, number>();
+    new Set([...heldCurrencies, ...COIN_RATES, ...RATES.filter((c) => s.rates[c])]).forEach((currency) => {
+        const price = priceIn(s.fresh, currency);
+        if (price !== undefined) {
+            prices.set(currency, price);
+            return;
+        }
+        // a price of an earlier visit isn't recorded, but says that there is one to wait for
+        // (one only for the rates isn't asked for: it never comes)
+        const coming = isPriced(currency, s.shown) || (heldCurrencies.has(currency) && s.pricePending(currency));
+        if (coming) settled = false;
+        if (coming || (heldCurrencies.has(currency) && s.mayHavePrice(currency))) complete = false;
+    });
+    if (!settled && !s.waited) return null;
+
+    const point: HistoryPoint = {at: s.now, amounts: new Map(), prices, sources: [...known], complete};
+    const balances = new Map<string, HistoryBalance>();
+    held.forEach(({asset, amount, source}) => {
+        // (two balances with one id: an exchange that lists a coin twice)
+        point.amounts.set(asset.id, (point.amounts.get(asset.id) ?? 0) + amount);
+        balances.set(asset.id, {
+            currency: asset.currency, name: asset.name, kind: asset.type === AssetType.fiat ? 'fiat' : 'crypto', source,
+        });
+    });
+    return {point, balances, settled};
+}
