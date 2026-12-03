@@ -3,52 +3,71 @@
 import { page } from './page';
 import type { LockReason } from '../services/UserDataService';
 
-/** The built files a page is made of. Their names change with what is in them, so they tell the version
- *  (none on a dev server: no updates there). */
-function filesOf(doc: Document): string {
-    return [...doc.querySelectorAll('script[type="module"][src], link[rel="stylesheet"][href]')]
+/** What a start page says it is. */
+interface Version {
+    /** grows with every build (see vite.config.ts); 0: not said (a dev server, a page that isn't the app) */
+    build: number;
+    /** the built files it starts with; their names change with what is in them */
+    files: string[];
+}
+
+function versionOf(doc: Document): Version {
+    const build = Number(doc.querySelector('meta[name="build"]')?.getAttribute('content'));
+    const files = [...doc.querySelectorAll('script[type="module"][src], link[rel="stylesheet"][href], link[rel="modulepreload"][href]')]
         .map((e) => e.getAttribute('src') ?? e.getAttribute('href') ?? '')
-        .filter((url) => url.startsWith('/assets/'))
-        .sort().join(' ');
+        .filter((url) => url.startsWith('/assets/'));
+    return { build: Number.isSafeInteger(build) && build > 0 ? build : 0, files: files.sort() };
 }
 
 // read as the page starts: parts loaded later add files of their own
-const here = typeof document === 'undefined' ? '' : filesOf(document);
+const here = typeof document === 'undefined' ? { build: 0, files: [] } : versionOf(document);
 
-const TIMEOUT_MS = 10_000;
+// kept in this tab only, gone when it closes
+const TRIED_KEY = 'updatedTo';
+const LOCK_KEY = 'lockedBeforeUpdate';
+const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device'];
 
-/** The version on the site when it is another one than `current`; null when it is the same or can't be
- *  told (a sign-in page of a public network, say). Rejects when the site can't be reached. */
-export async function newerVersion(current = here): Promise<string | null> {
-    if (!current) return null;
+/** The newest build this tab was reloaded for. Throws where that can't be read. */
+const triedBuild = () => Number(sessionStorage.getItem(TRIED_KEY)) || 0;
+
+const PAGE_TIMEOUT_MS = 10_000;
+const FILES_TIMEOUT_MS = 60_000;
+
+/** `read` gets what the site answers with at `url`. Rejects when it can't be had in time. */
+async function load<T>(url: string, ms: number, read: (reply: Response) => Promise<T>, init?: RequestInit): Promise<T> {
     const abort = new AbortController();
-    const timer = window.setTimeout(() => abort.abort(), TIMEOUT_MS);
+    const timer = window.setTimeout(() => abort.abort(), ms);
     try {
-        const reply = await fetch('/', { cache: 'no-store', signal: abort.signal });
+        const reply = await fetch(url, { ...init, signal: abort.signal });
         if (!reply.ok) throw new Error(`the site answered ${reply.status}`);
-        const there = filesOf(new DOMParser().parseFromString(await reply.text(), 'text/html'));
-        return there && there !== current ? there : null;
+        return await read(reply);
     } finally {
         window.clearTimeout(timer);
     }
 }
 
-// kept in this tab only, gone when it closes
-const SEEN_KEY = 'updatesSeen';
-const LOCK_KEY = 'lockedBeforeUpdate';
-const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device'];
+/** The build on the site when it is newer than `current`, its files loaded already: a reload then finds
+ *  them in the browser's cache, and a connection that breaks off leaves this page as it is, not an empty
+ *  one. Null when there is none, or this tab was reloaded for it before. Rejects when the site, or one
+ *  of the files, can't be reached. */
+export async function newerBuild(current: Version = here): Promise<number | null> {
+    if (!current.build) return null;
+    const html = await load('/', PAGE_TIMEOUT_MS, (reply) => reply.text(), { cache: 'no-store' });
+    const there = versionOf(new DOMParser().parseFromString(html, 'text/html'));
+    // the same files: a build that changed nothing here
+    const isNew = there.build > current.build && there.files.length > 0 && there.files.join() !== current.files.join();
+    if (!isNew || there.build <= triedBuild()) return null;
+    await Promise.all(there.files.map((url) => load(url, FILES_TIMEOUT_MS, (reply) => reply.blob())));
+    return there.build;
+}
 
-/** Reload the page into `version`, unless this tab did so before or can't remember that it does.
+/** Reload the page into `build`, unless this tab did so before or can't remember that it does.
  *  `lockReason`: why the wallet is locked, for the lock screen to say the same after it. */
-export function reloadInto(version: string, lockReason: LockReason | null, current = here): boolean {
+export function reloadInto(build: number, lockReason: LockReason | null): boolean {
     try {
-        const kept: unknown = JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? '[]');
-        const seen = Array.isArray(kept) ? kept : [];
-        if (seen.includes(version)) return false;
-        // this one too: a site that answers with one version, then the other, doesn't bring it back
-        const next = JSON.stringify([...new Set([...seen, current, version])]);
-        sessionStorage.setItem(SEEN_KEY, next);
-        if (sessionStorage.getItem(SEEN_KEY) !== next) return false;
+        if (build <= triedBuild()) return false;
+        sessionStorage.setItem(TRIED_KEY, String(build));
+        if (triedBuild() !== build) return false;
         if (lockReason) sessionStorage.setItem(LOCK_KEY, lockReason);
     } catch {
         return false;

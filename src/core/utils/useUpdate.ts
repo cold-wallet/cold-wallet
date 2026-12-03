@@ -2,7 +2,7 @@
 // locked itself with nobody there, it asks the site for a newer version and reloads into it. Only while
 // nothing can be lost by that (`safe`) and nobody has begun anything there since.
 import { useEffect, useRef } from 'react';
-import { newerVersion, reloadInto } from './update';
+import { newerBuild, reloadInto } from './update';
 import { passkeyPromptOpen } from '../services/passkey';
 import type { LockReason } from '../services/UserDataService';
 
@@ -50,11 +50,11 @@ export default function useUpdate({ safe, lockReason, nothingToLose }: {
             if (asking || !ready() || Date.now() - checked.current < UPDATE_CHECK_EVERY) return;
             asking = true;
             try {
-                const version = await newerVersion();
+                const build = await newerBuild();
                 checked.current = Date.now();
-                if (version && ready()) reloadInto(version, now.current.lockReason);
+                if (build && ready()) reloadInto(build, now.current.lockReason);
             } catch {
-                // offline (a phone just woken up often is): asked again at the next return
+                // offline (a phone just woken up often is), or it broke off: asked again at the next return
             } finally {
                 asking = false;
             }

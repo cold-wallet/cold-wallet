@@ -1,8 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import useUpdate, { UPDATE_CHECK_EVERY } from './useUpdate';
 
-const { newerVersion, reloadInto, promptOpen } = vi.hoisted(() => ({ newerVersion: vi.fn(), reloadInto: vi.fn(), promptOpen: vi.fn() }));
-vi.mock('./update', () => ({ newerVersion, reloadInto }));
+const { newerBuild, reloadInto, promptOpen } = vi.hoisted(() => ({ newerBuild: vi.fn(), reloadInto: vi.fn(), promptOpen: vi.fn() }));
+vi.mock('./update', () => ({ newerBuild, reloadInto }));
 vi.mock('../services/passkey', () => ({ passkeyPromptOpen: promptOpen }));
 
 const start = (safe = true, nothingToLose = () => true) => renderHook(
@@ -15,7 +15,7 @@ const comeBack = () => act(async () => { window.dispatchEvent(new Event('focus')
 beforeEach(() => {
   document.body.innerHTML = '<p>Your portfolio is locked.</p><button><svg></svg>1</button>';
   vi.useFakeTimers({ toFake: ['Date'] });
-  newerVersion.mockReset().mockResolvedValue('b');
+  newerBuild.mockReset().mockResolvedValue(2);
   reloadInto.mockReset();
   promptOpen.mockReset().mockReturnValue(false);
 });
@@ -26,23 +26,23 @@ describe('useUpdate', () => {
     start();
     away();
     await comeBack();
-    expect(reloadInto).toHaveBeenCalledWith('b', 'idle');
+    expect(reloadInto).toHaveBeenCalledWith(2, 'idle');
   });
 
   it('asks the site only every few minutes, and leaves the page when it is the newest', async () => {
-    newerVersion.mockResolvedValue(null);
+    newerBuild.mockResolvedValue(null);
     start();
     await comeBack(); // just loaded
-    expect(newerVersion).not.toHaveBeenCalled();
+    expect(newerBuild).not.toHaveBeenCalled();
     away();
     await comeBack();
     await comeBack();
-    expect(newerVersion).toHaveBeenCalledTimes(1);
+    expect(newerBuild).toHaveBeenCalledTimes(1);
     expect(reloadInto).not.toHaveBeenCalled();
   });
 
   it('offline: asks again at the next return', async () => {
-    newerVersion.mockRejectedValueOnce(new Error('offline'));
+    newerBuild.mockRejectedValueOnce(new Error('offline'));
     start();
     away();
     await comeBack();
@@ -56,7 +56,7 @@ describe('useUpdate', () => {
     key('2');
     away();
     await comeBack();
-    expect(newerVersion).not.toHaveBeenCalled();
+    expect(newerBuild).not.toHaveBeenCalled();
     await act(async () => rerender({ safe: true }));
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
@@ -66,7 +66,7 @@ describe('useUpdate', () => {
     away();
     press('pointerdown');
     await act(async () => rerender({ safe: true }));
-    expect(newerVersion).not.toHaveBeenCalled();
+    expect(newerBuild).not.toHaveBeenCalled();
     away();
     await comeBack();
     expect(reloadInto).toHaveBeenCalledTimes(1);
@@ -77,15 +77,15 @@ describe('useUpdate', () => {
     key('2');
     away();
     await comeBack();
-    expect(newerVersion).not.toHaveBeenCalled();
+    expect(newerBuild).not.toHaveBeenCalled();
 
-    let answer: (v: string) => void = () => undefined;
-    newerVersion.mockReturnValue(new Promise((r) => { answer = r; }));
+    let answer: (build: number) => void = () => undefined;
+    newerBuild.mockReturnValue(new Promise((r) => { answer = r; }));
     start();
     away();
     await comeBack();
     press('pointerdown');
-    await act(async () => answer('b'));
+    await act(async () => answer(2));
     expect(reloadInto).not.toHaveBeenCalled();
   });
 
@@ -94,7 +94,7 @@ describe('useUpdate', () => {
     press(type);
     away();
     await comeBack();
-    expect(newerVersion).not.toHaveBeenCalled();
+    expect(newerBuild).not.toHaveBeenCalled();
   });
 
   it('after Cmd+Tab, Alt+Tab or a click next to everything too: nothing was begun by them', async () => {
@@ -115,7 +115,7 @@ describe('useUpdate', () => {
     start();
     away();
     await comeBack();
-    expect(newerVersion).not.toHaveBeenCalled();
+    expect(newerBuild).not.toHaveBeenCalled();
     promptOpen.mockReturnValue(false); // cancelled: the next return
     await comeBack();
     expect(reloadInto).toHaveBeenCalledTimes(1);
@@ -125,6 +125,6 @@ describe('useUpdate', () => {
     start(true, () => false);
     away();
     await comeBack();
-    expect(newerVersion).not.toHaveBeenCalled();
+    expect(newerBuild).not.toHaveBeenCalled();
   });
 });
