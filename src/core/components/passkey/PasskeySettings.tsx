@@ -14,7 +14,7 @@ import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import { formatPhraseDate } from '../passphrase/passPhraseText';
 import NewPasskeyCard from './NewPasskeyCard';
 import { PasskeyMark } from './PasskeyIcon';
-import { PASSKEY_WAITING, PASSKEY_WRONG, newPasskeyText, passkeyBrowsers, passkeyErrorText, passkeyWays } from './passkeyText';
+import { PASSKEY_WAITING, PASSKEY_WRONG, newPasskeyText, otherPasskeyPlaces, passkeyBrowsers, passkeyErrorText, passkeyWays } from './passkeyText';
 import useNewPasskey from './useNewPasskey';
 import ConfirmWallet from './ConfirmWallet';
 import { confirmWays } from './walletWays';
@@ -109,7 +109,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
         passkey={passkey}
         intro={<>
           {oneHere
-            ? <p>{ANOTHER_PLACE} In your browser’s prompt, choose a security key or another password manager, if it offers one.</p>
+            ? <p>{ANOTHER_PLACE} In your browser’s prompt, choose {otherPasskeyPlaces()}, if it offers one.</p>
             : <p>{newPasskeyText()}</p>}
           {hasPhrase
             ? <p>Keep your pass-phrase: it opens the wallet if the passkey is lost (also if it is removed from the password manager).</p>
@@ -163,6 +163,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
   // the only way in this browser (no PIN, no other passkey) can't be removed; nor one whose removal
   // needs another passkey asked for first, where this browser can't ask for one now
   const onlyWayIn = !ways.pin && passkeys.length === 1;
+  const pushAdd = justRemoved === null && !oneHere;
   const cantRemove = onlyWayIn || (proofNeeded && !props.passkeysHere);
   return (
     <PassPhraseDialog
@@ -192,11 +193,11 @@ export default function PasskeySettings({ props }: { props: Props }) {
           ))}
         </ul>
       )}
-      {oneHere && <p className="phrase-note passkey-elsewhere" id={elsewhereId}>{ANOTHER_PLACE} Another one is for somewhere else: a security key or another password manager, if your browser offers them.</p>}
+      {oneHere && <p className="phrase-note passkey-elsewhere" id={elsewhereId}>{ANOTHER_PLACE} Another one is for somewhere else: {otherPasskeyPlaces()}, if your browser offers them.</p>}
       <div className="dialog__actions passkey-actions">
-        {/* right after removing one, nothing pushes to make another */}
-        <button className={justRemoved !== null ? 'btn btn--p' : 'btn'} onClick={close}>Close</button>
-        <button className={justRemoved !== null ? 'btn' : 'btn btn--p'} disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setJustRemoved(null); setStep('confirm'); }}>Add a passkey</button>
+        {/* right after removing one, or with one on this device already, nothing pushes to make another */}
+        <button className={pushAdd ? 'btn' : 'btn btn--p'} onClick={close}>Close</button>
+        <button className={pushAdd ? 'btn btn--p' : 'btn'} disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setJustRemoved(null); setStep('confirm'); }}>Add a passkey</button>
       </div>
     </PassPhraseDialog>
   );

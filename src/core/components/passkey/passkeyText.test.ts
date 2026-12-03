@@ -1,4 +1,4 @@
-import { newPasskeyText, passkeyBrowsers, passkeyHint, passkeyWays } from './passkeyText';
+import { newPasskeyText, otherPasskeyPlaces, passkeyBrowsers, passkeyHint, passkeyWays } from './passkeyText';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15';
@@ -14,8 +14,8 @@ const ANY = 'Your browser keeps the passkey in a password manager (for example G
 describe('what a passkey is used with, by the kind of device', () => {
   afterEach(() => { vi.restoreAllMocks(); Reflect.deleteProperty(window.navigator, 'maxTouchPoints'); });
   it.each([
-    ['iPhone', IPHONE, 5, ' (Face ID, Touch ID)', 'Face ID, Touch ID or a security key', `Your device asks for Face ID or Touch ID, ${APPLE}`, 'Safari or Chrome'],
-    ['iPad, which says it is a Mac', MAC, 5, ' (Face ID, Touch ID)', 'Face ID, Touch ID or a security key', `Your device asks for Face ID or Touch ID, ${APPLE}`, 'Safari or Chrome'],
+    ['iPhone', IPHONE, 5, ' (Face ID, Touch ID)', 'Face ID, Touch ID, your passcode or a security key', `Your device asks for Face ID, Touch ID or your passcode, ${APPLE}`, 'Safari or Chrome'],
+    ['iPad, which says it is a Mac', MAC, 5, ' (Face ID, Touch ID)', 'Face ID, Touch ID, your passcode or a security key', `Your device asks for Face ID, Touch ID or your passcode, ${APPLE}`, 'Safari or Chrome'],
     ['Mac', MAC, 0, ' (Touch ID)', 'Touch ID, your Mac’s password, a phone or a security key', `Your device asks for Touch ID or your Mac’s password, ${APPLE}`, 'Safari or Chrome'],
     ['Android', ANDROID, 5, ' (fingerprint, face)', 'your fingerprint, face, screen lock or a security key', `Your device asks for your fingerprint, face or screen lock, ${OTHER}`, 'Chrome'],
     ['Windows', WINDOWS, 0, ' (Windows Hello)', 'Windows Hello, a phone or a security key', `Your device asks for Windows Hello, ${OTHER}`, 'Chrome'],
@@ -28,5 +28,7 @@ describe('what a passkey is used with, by the kind of device', () => {
     expect(passkeyWays()).toBe(ways);
     expect(newPasskeyText()).toBe(made);
     expect(passkeyBrowsers()).toBe(browsers);
+    // a phone beside a computer, not beside a phone or a tablet
+    expect(otherPasskeyPlaces()).toBe(touchPoints ? 'a security key or another password manager' : 'a security key, a phone or another password manager');
   });
 });

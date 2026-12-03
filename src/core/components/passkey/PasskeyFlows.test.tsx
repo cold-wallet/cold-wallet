@@ -577,7 +577,7 @@ describe('Settings: passkeys', () => {
   it('says when this device already has a passkey for the wallet', async () => {
     settings({ addPasskey: vi.fn(async () => { throw new PasskeyExistsError(); }) } as Partial<Props>);
     fireEvent.click(await toCreate());
-    await waitFor(() => expect(status()).toMatch(/A passkey for this wallet is already in that password manager, so nothing was added\. To add another, choose a security key or another password manager in the prompt, where it offers one\./));
+    await waitFor(() => expect(status()).toMatch(/A passkey for this wallet is already in that password manager, so nothing was added\. To add another, choose a security key, a phone or another password manager in the prompt, where it offers one\./));
   });
 
   describe('where this device already keeps one of its passkeys', () => {
@@ -593,7 +593,9 @@ describe('Settings: passkeys', () => {
       const row = screen.getByText('iPhone').closest('li')!;
       expect(row.textContent).toMatch(/This device/);
       const add = screen.getByRole('button', { name: 'Add a passkey' });
-      expect(add).toHaveAccessibleDescription(/This device already has a passkey for this wallet\. Another one is for somewhere else: a security key or another password manager, if your browser offers them\./);
+      expect(add).toHaveAccessibleDescription(/This device already has a passkey for this wallet\. Another one is for somewhere else: a security key, a phone or another password manager, if your browser offers them\./);
+      expect(add.className).not.toMatch(/btn--p/); // nor is it pushed
+      expect(screen.getByRole('button', { name: 'Close' }).className).toMatch(/btn--p/);
     });
 
     it('the step that makes it says where to choose the other place', async () => {
@@ -601,7 +603,7 @@ describe('Settings: passkeys', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
       fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
       await screen.findByRole('button', { name: /Create passkey/ });
-      expect(screen.getByText(/This device already has a passkey for this wallet\. In your browser’s prompt, choose a security key or another password manager, if it offers one\./)).toBeTruthy();
+      expect(screen.getByText(/This device already has a passkey for this wallet\. In your browser’s prompt, choose a security key, a phone or another password manager, if it offers one\./)).toBeTruthy();
     });
 
     it('the first one, just added here: not a word of one this device already had', async () => {
@@ -624,7 +626,7 @@ describe('Settings: passkeys', () => {
       fake.storage.set('passkeysOnDevice', JSON.stringify(['someone-else']));
       settings();
       expect(screen.queryByText(/This device/)).toBeNull();
-      expect(screen.getByRole('button', { name: 'Add a passkey' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Add a passkey' }).className).toMatch(/btn--p/);
       cleanup();
       fake.storage.set('passkeysOnDevice', JSON.stringify(['c1']));
       settings({ passkeysHere: false } as Partial<Props>);
