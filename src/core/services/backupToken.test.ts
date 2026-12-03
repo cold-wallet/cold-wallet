@@ -95,6 +95,19 @@ describe('a short backup token', () => {
     }
   });
 
+  it('opens with the text after it, also when it was broken into lines', async () => {
+    const [m] = await everyKind(json(bigWallet()));
+    const token = await make(m);
+    const lines = token.replace(/(.{70})/g, '$1\n> ');
+    for (const after of ['\nSent from my iPhone', '\nНадіслано з iPhone', '\n15:42', ' 406 characters Done', '</code>', '\n\n' + 'and more words '.repeat(500)]) {
+      expect((await parseBackupToken(token + after, '2580')).ok).toBe(true);
+      expect((await parseBackupToken(`On 3 Dec Anna wrote:\n> ${lines}${after}`, '2580')).ok).toBe(true);
+      expect(await parseBackupToken(token.slice(0, -3) + after)).toEqual({ ok: false, error: 'damaged' });
+    }
+    // which of two is meant can't be told
+    expect(await parseBackupToken(`${token}\n${await make(m)}`)).toEqual({ ok: false, error: 'damaged' });
+  });
+
   it('of a later format: says so', async () => {
     expect(await parseBackupToken('cwb2_abc')).toEqual({ ok: false, error: 'newer-version' });
   });

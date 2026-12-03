@@ -216,20 +216,38 @@ export function longBackupToken(stored: UserDataHolder): string {
     return Buffer.from(encodeURIComponent(JSON.stringify(data)), 'ascii').toString('base64');
 }
 
+/** A token kept in lines of 70 characters, with text after it, is looked for this far. */
+const MAX_PIECES = 300;
+
 /**
  * The wallet in a short token, its data still encrypted and packed: opening it gives the data, which is
- * then sealed again as usual before it is stored. What came along with the token is left out (line
- * breaks, quotes, the marks of a quoted message, characters that can't be seen); its checksum tells
- * whether the rest is whole. Null: not a short token. `noPin`: see BackupKeys.
+ * then sealed again as usual before it is stored. What came along with the token is left out: line
+ * breaks, quotes, the marks of a quoted message, characters that can't be seen, and the text before and
+ * after it (a signature, the time of a message). Its checksum tells where it ends, and whether it is
+ * whole. Null: not a short token. `noPin`: see BackupKeys.
  */
 export async function readShortToken(text: string, noPin: string): Promise<UserDataHolder | 'damaged' | 'newer-version' | null> {
-    const kept = text.replace(/[^0-9A-Za-z_]+/g, '');
+    const pieces = text.split(/[^0-9A-Za-z_]+/);
+    const kept = pieces.join('');
     const version = VERSIONED.exec(kept);
     if (!version) return null;
     if (Number(version[1]) > 1) return 'newer-version';
-    try {
-        return await decode(fromBase62(kept.slice(version.index + version[0].length).replace(/_/g, '')), noPin);
-    } catch {
-        return 'damaged';
+    const start = version.index + version[0].length;
+    const ends = [kept.length]; // usually nothing follows it
+    // two tokens: not for us to choose which one
+    if (!VERSIONED.test(kept.slice(start))) {
+        let end = 0;
+        for (const piece of pieces) {
+            end += piece.length;
+            if (end > start && end < kept.length && ends.length <= MAX_PIECES) ends.push(end);
+        }
     }
+    for (const end of ends) {
+        try {
+            return await decode(fromBase62(kept.slice(start, end).replace(/_/g, '')), noPin);
+        } catch {
+            // it doesn't end here
+        }
+    }
+    return 'damaged';
 }
