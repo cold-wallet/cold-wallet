@@ -30,6 +30,7 @@ describe('CoinGecko: is a price still on the way?', () => {
     expect(result.current.coinGeckoPricePending('ODD')).toBe(true);
     await act(async () => fail(ApiResponse.fail(0, 'blocked')));
     expect(result.current.coinGeckoPricePending('ODD')).toBe(false);
+    expect(result.current.coinGeckoMayHavePrice('ODD')).toBe(true); // it didn't say
   });
 
   it('yes for a listed coin until CoinGecko answers, no for a coin it does not list', async () => {
@@ -40,10 +41,12 @@ describe('CoinGecko: is a price still on the way?', () => {
     await waitFor(() => expect(api.fetchPrices).toHaveBeenCalled());
     expect(result.current.coinGeckoPricePending('ODD')).toBe(true);
     expect(result.current.coinGeckoPricePending('NOPE')).toBe(false);
+    expect(['ODD', 'NOPE'].map(result.current.coinGeckoMayHavePrice)).toEqual([true, false]);
     // answered without a price for ODD: none is coming
     await act(async () => answer(ApiResponse.success(200, { btc: { usd: 60000 } })));
     expect(result.current.coinGeckoPricePending('ODD')).toBe(false);
     expect(result.current.coinGeckoPricePending('BTC')).toBe(false); // it has a price
+    expect(result.current.coinGeckoMayHavePrice('ODD')).toBe(false);
   });
 });
 

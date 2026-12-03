@@ -1,11 +1,11 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import { UserSettings } from '../domain/UserData';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { AccountInfo, CORE_SECTIONS, HEAVY_SECTIONS } from '../integrations/binance/binanceApiClient';
+import { CORE_SECTIONS, HEAVY_SECTIONS } from '../integrations/binance/binanceApiClient';
 import { begin, fail, FailKind, RefreshStatus, succeed } from '../refresh/refreshState';
 import PriceService from '../services/PriceService';
 import { historySources } from './historySources';
-import { justLanded, pricesFresh, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
+import { justLanded, loadedLately, MetaMaskState, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const coin = (id: string, currency: string, amount: string, source: 'manual' | 'binance' | 'metamask' = 'manual') =>
@@ -18,7 +18,7 @@ const prices = { BTCUSDT: '60000', ETHUSDT: '3000', BTCEUR: '54000', BTCETH: '20
 const all = new PriceService(prices, rates, {}, {});
 const input = (more: Partial<SnapshotInput> = {}): SnapshotInput => ({
   now: NOW, assets: [coin('a', 'BTC', '0.5')], sources: [], fresh: all, anyFresh: true, shown: all,
-  pricePending: () => false, rates: { USD: 1, UAH: 1, EUR: 1 }, waited: false, ...more,
+  pricePending: () => false, mayHavePrice: () => false, rates: { USD: 1, UAH: 1, EUR: 1 }, waited: false, ...more,
 });
 const binance = (known: boolean, settled: boolean) => ({ key: 'binance', known, settled });
 
@@ -29,7 +29,7 @@ describe('a point of the history', () => {
   it('holds every balance, its price, and the rates a total can be shown in', () => {
     const card = new AssetDTO('mono', 'UAH', '-900', 'black', 2, AssetType.fiat, false, true);
     const s = takeSnapshot(input({ assets: [coin('a', 'BTC', '0.5'), card], sources: [{ key: 'monobank', known: true, settled: true }] }))!;
-    expect(s.complete).toBe(true);
+    expect(s.point.complete).toBe(true);
     expect(s.point.at).toBe(NOW);
     expect([...s.point.amounts]).toEqual([['a', 0.5], ['mono', -900]]);
     expect(s.point.sources).toEqual(['manual', 'monobank']);
@@ -58,7 +58,7 @@ describe('a point of the history', () => {
 
   it('keeps a manual coin nobody prices, without a price', () => {
     const s = takeSnapshot(input({ assets: [coin('a', 'NOPRICE', '5')] }))!;
-    expect(s.complete).toBe(true);
+    expect(s.point.complete).toBe(true);
     expect(s.point.amounts.get('a')).toBe(5);
     expect(s.point.prices.has('NOPRICE')).toBe(false);
   });
@@ -73,7 +73,8 @@ describe('when there is enough to record', () => {
     const assets = [coin('a', 'BTC', '1'), coin('x', 'ETH', '2', 'binance')];
     expect(takeSnapshot(input({ assets, sources: [binance(true, false)] }))).toBeNull();
     const late = takeSnapshot(input({ assets, sources: [binance(true, false)], waited: true }))!;
-    expect(late.complete).toBe(false);
+    expect(late.settled).toBe(false);
+    expect(late.point.complete).toBe(false);
     expect([...late.point.amounts.keys()]).toEqual(['a', 'x']);
   });
 
@@ -81,20 +82,49 @@ describe('when there is enough to record', () => {
     const late = takeSnapshot(input({ assets: [coin('a', 'BTC', '1'), coin('x', 'ETH', '2', 'binance')], sources: [binance(false, false)], waited: true }))!;
     expect([...late.point.amounts.keys()]).toEqual(['a']);
     expect(late.point.sources).toEqual(['manual']);
+    expect(late.point.complete).toBe(false);
+  });
+
+  it('does not wait for a source that failed for good, but has something missing without it', () => {
+    const s = takeSnapshot(input({ sources: [binance(false, true)] }))!;
+    expect(s.settled).toBe(true);
+    expect(s.point.complete).toBe(false);
   });
 
   it('waits for a price of today instead of a saved one, and for one on its way', () => {
     const none = new PriceService({}, rates, {}, {});
     expect(takeSnapshot(input({ fresh: none }))).toBeNull();
     const late = takeSnapshot(input({ fresh: none, waited: true }))!;
-    expect(late.complete).toBe(false);
-    expect(late.point.prices.get('BTC')).toBe(60_000); // as the dashboard shows it
+    expect(late.settled).toBe(false);
+    expect(late.point.complete).toBe(false);
+    // the amount is known, what it was worth then isn't: never a price of another day
+    expect(late.point.amounts.get('a')).toBe(0.5);
+    expect([...late.point.prices.keys()]).not.toContain('BTC');
     expect(takeSnapshot(input({ assets: [coin('a', 'NEW', '1')], pricePending: (c) => c === 'NEW' }))).toBeNull();
+  });
+
+  it('keeps a MetaMask token whose price has not come: left out, it would look sold', () => {
+    const tokens = { assets: [coin('t', 'TKN', '5000', 'metamask')], sources: [{ key: 'metamask', known: true, settled: true }] };
+    expect(takeSnapshot(input({ ...tokens, pricePending: () => true, mayHavePrice: () => true }))).toBeNull();
+    // CoinGecko stopped answering: there is nothing to wait for, and nothing is known of its price
+    const s = takeSnapshot(input({ ...tokens, mayHavePrice: () => true }))!;
+    expect([...s.point.amounts]).toEqual([['t', 5000]]);
+    expect(s.point.complete).toBe(false);
+    // it answered, without a price
+    expect([...takeSnapshot(input(tokens))!.point.amounts]).toEqual([]);
+  });
+
+  it('tells MetaMask dust by a saved price too', () => {
+    const s = takeSnapshot(input({
+      assets: [coin('t', 'BTC', '0.00000001', 'metamask')], sources: [{ key: 'metamask', known: true, settled: true }],
+      fresh: new PriceService({ ETHUSDT: '3000' }, rates, {}, {}), waited: true, mayHavePrice: () => true,
+    }))!;
+    expect([...s.point.amounts]).toEqual([]);
   });
 
   it('does not wait for a rate that only a total could use', () => {
     const s = takeSnapshot(input({ rates: { UAH: 1, GEL: 1 }, pricePending: () => true }))!;
-    expect(s.complete).toBe(true);
+    expect(s.point.complete).toBe(true);
     expect(s.point.prices.has('GEL')).toBe(false);
   });
 });
@@ -103,24 +133,23 @@ const failed = (status: RefreshStatus, scope: string, kind: FailKind) => fail(be
 const loaded = (status: RefreshStatus, scope: string) => succeed(begin(status, [scope], NOW, false), scope, NOW);
 
 describe('what is known of a source', () => {
-  const part = (saved: boolean) => [{ scope: 'okx/spot', saved }];
-  it.each<[string, RefreshStatus, boolean, boolean, boolean]>([
-    ['nothing asked yet, nothing saved', {}, false, false, false],
-    ['nothing asked yet, saved earlier', {}, true, true, false],
-    ['on its way', begin({}, ['okx/spot'], NOW, false), true, true, false],
-    ['loaded', loaded({}, 'okx/spot'), false, true, true],
-    ['loaded, then failed', failed(loaded({}, 'okx/spot'), 'okx/spot', 'retry'), false, true, true],
-    ['failed, tried again', failed({}, 'okx/spot', 'retry'), true, true, false],
-    ['rejected keys, saved earlier', failed({}, 'okx/spot', 'fatal'), true, true, true],
-    ['rejected keys, nothing saved', failed({}, 'okx/spot', 'fatal'), false, false, true],
-    ['not offered for this account', failed({}, 'okx/spot', 'unavailable'), false, true, true],
-  ])('%s', (_, status, saved, known, settled) => {
-    expect(sourceState('okx', part(saved), status)).toEqual({ key: 'okx', known, settled });
+  const MIN = 60_000;
+  it.each<[string, RefreshStatus, number, boolean, boolean]>([
+    ['nothing asked yet (whatever was saved earlier)', {}, 0, false, false],
+    ['on its way', begin({}, ['okx/spot'], NOW, false), 0, false, false],
+    ['loaded', loaded({}, 'okx/spot'), 0, true, true],
+    ['loaded, then failed', failed(loaded({}, 'okx/spot'), 'okx/spot', 'retry'), MIN, true, true],
+    ['loaded, then failing for a quarter of an hour', failed(loaded({}, 'okx/spot'), 'okx/spot', 'retry'), 16 * MIN, false, true],
+    ['failed, tried again', failed({}, 'okx/spot', 'retry'), 0, false, false],
+    ['rejected keys', failed({}, 'okx/spot', 'fatal'), 0, false, true],
+    ['not offered for this account', failed({}, 'okx/spot', 'unavailable'), 0, true, true],
+  ])('%s', (_, status, later, known, settled) => {
+    expect(sourceState('okx', ['okx/spot'], status, NOW + later)).toEqual({ key: 'okx', known, settled });
   });
 
   it('waits for a Monobank account that could not be read', () => {
     const status = failed(loaded({}, 'monobank'), 'monobank/jar', 'retry');
-    expect(sourceState('monobank', [{ scope: 'monobank', saved: true }], status)).toEqual({ key: 'monobank', known: true, settled: false });
+    expect(sourceState('monobank', ['monobank'], status, NOW)).toEqual({ key: 'monobank', known: true, settled: false });
   });
 
   it('knows when something loaded this very moment', () => {
@@ -130,51 +159,71 @@ describe('what is known of a source', () => {
     expect(justLanded(status, NOW + 2_000)).toBe(false);
   });
 
-  it('takes prices for fresh for 15 minutes', () => {
+  it('takes what loaded for as of now for 15 minutes', () => {
     const status = loaded({}, 'prices/binance');
-    expect(pricesFresh(status, 'prices/binance', NOW + 14 * 60_000)).toBe(true);
-    expect(pricesFresh(status, 'prices/binance', NOW + 16 * 60_000)).toBe(false);
-    expect(pricesFresh(status, 'prices/okx', NOW)).toBe(false);
+    expect(loadedLately(status, 'prices/binance', NOW + 14 * MIN)).toBe(true);
+    expect(loadedLately(status, 'prices/binance', NOW + 16 * MIN)).toBe(false);
+    expect(loadedLately(status, 'prices/okx', NOW)).toBe(false);
   });
 });
 
 describe('the sources of a wallet', () => {
   const settings = (more: Partial<UserSettings>) => Object.assign(new UserSettings(), more);
-  const sources = (more: Partial<Parameters<typeof historySources>[0]>) => historySources({
-    status: {}, settings: settings({}), binanceUserData: null, okxUserData: null, monobankUserData: null, ccxtUserData: {}, metaMask: null, ...more,
-  });
+  const sources = (more: Partial<Parameters<typeof historySources>[0]>) =>
+    historySources({ status: {}, settings: settings({}), metaMask: null, now: NOW, ...more });
+  const on = { binanceIntegrationEnabled: true, okxIntegrationEnabled: true, monobankIntegrationEnabled: true };
+  const keys = {
+    binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's', monobankIntegrationToken: 't',
+    okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p',
+  };
+  const metaMask = (more: Partial<MetaMaskState> = {}): MetaMaskState => ({ ready: true, searched: true, searching: false, tokens: ['metamask/eth', 'metamask/pol'], ...more });
 
-  it('are those switched on', () => {
+  it('are those switched on that have their keys', () => {
     expect(sources({})).toEqual([]);
-    const on = settings({
-      binanceIntegrationEnabled: true, okxIntegrationEnabled: true, monobankIntegrationEnabled: true,
-      integrations: { kraken: { enabled: true }, bybit: { enabled: false } } as unknown as UserSettings['integrations'],
+    expect(sources({ settings: settings(on) })).toEqual([]); // they never load: nothing to wait for
+    const all = settings({
+      ...on, ...keys, integrations: { kraken: { enabled: true }, bybit: { enabled: false } } as unknown as UserSettings['integrations'],
     });
-    expect(sources({ settings: on, metaMask: { known: true, searching: true } }).map((s) => s.key))
-      .toEqual(['binance', 'okx', 'monobank', 'ccxt:kraken', 'metamask']);
-  });
-
-  it('are not waited for without their keys', () => {
-    const on = { binanceIntegrationEnabled: true, okxIntegrationEnabled: true, monobankIntegrationEnabled: true };
-    expect(sources({ settings: settings(on) }).map((s) => s.settled)).toEqual([true, true, true]);
-    const keys = {
-      binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's', monobankIntegrationToken: 't',
-      okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p',
-    };
+    expect(sources({ settings: all, metaMask: metaMask() }).map((s) => s.key)).toEqual(['binance', 'okx', 'monobank', 'ccxt:kraken', 'metamask']);
     expect(sources({ settings: settings({ ...on, ...keys }) }).map((s) => s.settled)).toEqual([false, false, false]);
   });
 
   it('know Binance only with every section', () => {
-    const on = settings({ binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
+    const binanceOn = settings({ binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
     const sections = [...CORE_SECTIONS, ...HEAVY_SECTIONS];
     const status = (of: typeof sections) => of.reduce((st, s) => loaded(st, `binance/${s}`), {} as RefreshStatus);
-    expect(sources({ settings: on, status: status(sections.slice(1)), binanceUserData: new AccountInfo() })[0]).toMatchObject({ known: false, settled: false });
-    expect(sources({ settings: on, status: status(sections) })[0]).toMatchObject({ known: true, settled: true });
+    expect(sources({ settings: binanceOn, status: status(sections.slice(1)) })[0]).toMatchObject({ known: false, settled: false });
+    expect(sources({ settings: binanceOn, status: status(sections) })[0]).toMatchObject({ known: true, settled: true });
   });
 
-  it('know MetaMask once all its tokens have been looked for', () => {
-    expect(sources({ metaMask: { known: false, searching: true } })[0]).toMatchObject({ known: false, settled: false });
-    expect(sources({ metaMask: { known: true, searching: true } })[0]).toMatchObject({ known: true, settled: true });
-    expect(sources({ metaMask: { known: false, searching: false } })[0]).toMatchObject({ known: false, settled: true }); // MetaMask isn't here
+  it('know OKX only with its sub-account', () => {
+    const okx = settings({ okxIntegrationEnabled: true, okxIntegrationSubAccountName: 'savings', ...keys });
+    expect(sources({ settings: okx, status: loaded({}, 'okx/spot') })[0]).toMatchObject({ known: false, settled: false });
+    expect(sources({ settings: okx, status: loaded(loaded({}, 'okx/spot'), 'okx/sub') })[0]).toMatchObject({ known: true, settled: true });
+  });
+
+  describe('MetaMask', () => {
+    const of = (m: Partial<MetaMaskState>, status: RefreshStatus = {}, later = 0) => sources({ metaMask: metaMask(m), status, now: NOW + later })[0];
+    const both = loaded(loaded({}, 'metamask/eth'), 'metamask/pol');
+    it('is known once every token was looked for, and those found were read again', () => {
+      expect(of({})).toMatchObject({ known: false, settled: false });
+      expect(of({}, loaded({}, 'metamask/eth'))).toMatchObject({ known: false, settled: false });
+      expect(of({}, both)).toMatchObject({ known: true, settled: true });
+      expect(of({ searching: true }, both)).toMatchObject({ known: true, settled: true }); // another search
+      expect(of({}, both, 16 * 60_000)).toMatchObject({ known: false });
+      expect(of({ tokens: [] })).toMatchObject({ known: true, settled: true }); // it holds nothing
+    });
+    it('is not known before the first search is done', () => {
+      expect(of({ searched: false, searching: true }, both)).toMatchObject({ known: false, settled: false });
+      expect(of({ searched: false }, both)).toMatchObject({ known: false, settled: true });
+      expect(of({ ready: false }, both)).toMatchObject({ known: false, settled: false });
+    });
+    it('keeps the other networks when one does not answer, not when none does', () => {
+      expect(of({}, failed(loaded({}, 'metamask/eth'), 'metamask/pol', 'retry'))).toMatchObject({ known: true, settled: false });
+      expect(of({}, failed(failed({}, 'metamask/eth', 'retry'), 'metamask/pol', 'retry'))).toMatchObject({ known: false, settled: false });
+    });
+    it('is no source where it was never connected', () => {
+      expect(sources({ metaMask: metaMask({ searched: false, tokens: [] }) })).toEqual([]);
+    });
   });
 });

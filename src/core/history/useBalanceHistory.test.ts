@@ -6,13 +6,13 @@ import type { Snapshot } from './snapshot';
 import useBalanceHistory, { WAIT_FOR_ALL } from './useBalanceHistory';
 
 const START = Math.floor(Date.UTC(2026, 11, 3, 12) / POINT_EVERY) * POINT_EVERY;
-const snapshot = (complete = true): Snapshot => ({ point: { at: Date.now(), amounts: new Map(), prices: new Map(), sources: [] }, balances: new Map(), complete });
+const snapshot = (settled = true, sources = ['manual']): Snapshot => ({ point: { at: Date.now(), amounts: new Map(), prices: new Map(), sources, complete: settled }, balances: new Map(), settled });
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 let add: Mock<unknown[], Promise<void>>;
 let take: Mock<[number, boolean], Snapshot | null>;
 const hook = (more: Record<string, unknown> = {}) => {
-  const props = { store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, manual: 'before', take, ...more };
+  const props = { store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, since: 0 as unknown, manual: 'before', take, ...more };
   return { ...renderHook((p: typeof props) => useBalanceHistory(p), { initialProps: props }), props };
 };
 const savedFor = () => add.mock.calls.map(([key]) => key);
@@ -63,6 +63,26 @@ describe('recording the history', () => {
     expect(add).toHaveBeenCalledTimes(2);
     await pass(3 * 60_000);
     expect(add).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes a point that has one more source, while another is still on its way', async () => {
+    take.mockImplementation(() => snapshot(false));
+    hook();
+    await pass(60_000);
+    expect(add).toHaveBeenCalledTimes(1);
+    take.mockImplementation(() => snapshot(false, ['manual', 'okx']));
+    await pass(3 * 60_000);
+    expect(add).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits again when a backup takes the place of the open wallet', async () => {
+    const { rerender, props } = hook();
+    await pass(2 * WAIT_FOR_ALL);
+    take.mockClear();
+    rerender({ ...props, since: 1, manual: 'restored' });
+    await pass(10_000);
+    expect(take.mock.calls.length).toBeGreaterThan(0);
+    expect(take.mock.calls.every(([, waited]) => !waited)).toBe(true);
   });
 
   it('records a balance changed by hand at once', async () => {

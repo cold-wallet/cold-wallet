@@ -233,6 +233,53 @@ describe('a stored balance of a coin the list leaves out', () => {
   });
 });
 
+describe('the tokens already found', () => {
+  const binance = { WETH: { symbol: 'WETH', precision: 8 } as unknown as BinanceCurrencyResponse };
+  const pass = async (ms: number) => { for (let t = 0; t < ms; t += 1_000) await act(async () => { await vi.advanceTimersByTimeAsync(1_000); }); };
+  // a wallet open without MetaMask at hand; `scan`: what is saved of its token search
+  function open(scan: object) {
+    const storage = new InMemoryStorage();
+    storage.setItem('metamaskUserData', JSON.stringify(account(balance('WETH', 137, '0.2', OLD_WETH))));
+    storage.setItem('metamaskScan', JSON.stringify(scan));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.enabled = true;
+    return renderHook(({ allowed }) => MetaMaskLoader(false, allowed, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { allowed: true } });
+  }
+  const asked = () => chain.readContracts.mock.calls.filter(([, { contracts }]) => contracts[0].functionName === 'balanceOf').length;
+  const before = { sig: WALLET, index: 0, completedAt: Date.now() - 24 * 3_600_000, updatedAt: 0 };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    chain.getPublicClient.mockReset().mockReturnValue(null);
+    chain.readContracts.mockReset().mockImplementation(async (_config: unknown, { contracts }: { contracts: { functionName: string }[] }) =>
+      contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 5n * 10n ** 17n })));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('are read again once the wallet opens, then every 10 minutes, not while it is locked', async () => {
+    const { result, rerender } = open(before);
+    expect(result.current.metaMaskState).toMatchObject({ ready: true, searched: true, searching: false, tokens: [expect.stringMatching(/^metamask\//)] });
+    await pass(5_000);
+    expect(asked()).toBe(1);
+    expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.5']);
+    await pass(9 * 60_000);
+    expect(asked()).toBe(1);
+    await pass(2 * 60_000);
+    expect(asked()).toBe(2);
+    rerender({ allowed: false });
+    await pass(20 * 60_000);
+    expect(asked()).toBe(2);
+  });
+
+  it('are left to the search until a whole one was done', async () => {
+    const { result } = open({ sig: WALLET, index: 300, completedAt: 0, updatedAt: 0 });
+    await pass(10_000);
+    expect(asked()).toBe(0);
+    expect(result.current.metaMaskState.searched).toBe(false);
+  });
+});
+
 describe('the token search', () => {
   const binance = { ETH: { symbol: 'ETH', precision: 8 } as unknown as BinanceCurrencyResponse, WETH: { symbol: 'WETH', precision: 8 } as unknown as BinanceCurrencyResponse };
   // the chain answers balanceOf from this table (zero for anything else) and 18 decimals

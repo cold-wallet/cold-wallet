@@ -42,7 +42,7 @@ import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
 import useBalanceHistory from "../history/useBalanceHistory";
-import {justLanded, pricesFresh, takeSnapshot} from "../history/snapshot";
+import {justLanded, loadedLately, takeSnapshot} from "../history/snapshot";
 import {historySources} from "../history/historySources";
 
 // read once, as the page starts
@@ -163,7 +163,7 @@ export default function ColdWallet(
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
         coinGeckoTokens,
         prefetchCoinGeckoPrice,
-        coinGeckoPricePending,
+        coinGeckoPricePending, coinGeckoMayHavePrice,
         refreshCoinGeckoPrices,
         coinGeckoCatalogue,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
@@ -304,7 +304,7 @@ export default function ColdWallet(
         refreshMetaMaskKnown,
         metaMaskRefreshable,
         metaMaskScan,
-        metaMaskKnown,
+        metaMaskState,
         metaMaskWallet,
         metaMaskIsError,
         metaMaskErrorMessage,
@@ -571,19 +571,19 @@ export default function ColdWallet(
         store: historyStore,
         historyKey: cacheKeyWanted ? historyKey : null,
         open: loadingUserDataAllowed,
+        since: integrationsReload,
         manual: userData.assets,
         take: (now, waited) => {
             const status = refreshTracker.current();
             if (justLanded(status, now)) return null;
-            const fresh = (source: string) => pricesFresh(status, `prices/${source}`, now);
+            const fresh = (source: string) => loadedLately(status, `prices/${source}`, now);
             return takeSnapshot({
                 now, waited, pricePending,
+                mayHavePrice: (currency) => syncing || coinGeckoMayHavePrice(currency),
                 assets: allAssets,
                 sources: historySources({
-                    status, settings: userData.settings,
-                    binanceUserData, okxUserData, monobankUserData, ccxtUserData,
-                    metaMask: metaMaskSettingsEnabled
-                        ? {known: metaMaskKnown, searching: !!metaMaskScan} : null,
+                    status, settings: userData.settings, now,
+                    metaMask: metaMaskSettingsEnabled ? metaMaskState : null,
                 }),
                 fresh: new PriceService(
                     (fresh('binance') && binancePrices) || {},

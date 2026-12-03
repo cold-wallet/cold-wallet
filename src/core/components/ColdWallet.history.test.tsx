@@ -140,6 +140,48 @@ it('waits for an exchange that does not answer, then records the rest without it
   expect(points[0].sources).toEqual(['manual']);
 });
 
+it('records a coin nobody has given a price for yet without one, in a point that is not complete', async () => {
+  const odd = new AssetDTO('odd', 'ODD', '7', 'Ledger', 8, AssetType.crypto);
+  const { historyStore, key } = showApp(await sealUserDataHolder(new UserData('u1', new UserSettings(), [btc, odd]), await newPinKey('2580')));
+  await unlock();
+  await run(75); // CoinGecko doesn't answer
+  await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
+  const [point] = await pointsOf(historyStore, await key());
+  expect([point.amounts.get('odd'), point.prices.has('ODD'), point.prices.get('BTC'), point.complete]).toEqual([7, false, 60_000, false]);
+});
+
+it('leaves out an exchange whose keys stopped working, whatever was saved of it', async () => {
+  const { historyStore, key } = await openWallet();
+  await run(15);
+  await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
+  fireEvent.click(screen.getByTitle('Lock'));
+  await screen.findByText('Enter PIN');
+  ccxtLoad.mockResolvedValue(ApiResponse.fail(401, 'Invalid API key'));
+  vi.setSystemTime(Date.now() + 20 * 60_000);
+  await unlock();
+  await run(70);
+  expect(screen.getAllByText(/SOL/).length).toBeGreaterThan(0); // still on screen
+  await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(2));
+  const [before, after] = await pointsOf(historyStore, await key());
+  expect([before.sources, before.complete]).toEqual([['manual', 'ccxt:kraken'], true]);
+  expect([after.sources, after.complete, [...after.amounts.keys()]]).toEqual([['manual'], false, ['mine']]);
+});
+
+it('keeps a complete point when the wallet opens again in those minutes without the exchange', async () => {
+  vi.setSystemTime(Math.ceil(Date.now() / 900_000) * 900_000 + 30_000); // a quarter of an hour begins
+  const { historyStore, key } = await openWallet();
+  await run(15);
+  await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
+  const [first] = await pointsOf(historyStore, await key());
+  fireEvent.click(screen.getByTitle('Lock'));
+  await screen.findByText('Enter PIN');
+  ccxtLoad.mockResolvedValue(ApiResponse.fail(0, 'offline'));
+  await unlock();
+  await run(80);
+  expect(await pointsOf(historyStore, await key())).toEqual([first]);
+  expect(first.sources).toEqual(['manual', 'ccxt:kraken']);
+});
+
 describe('a wallet restored on a device without its history', () => {
   it('opens as usual, keeps its key, and records from then on', async () => {
     const fromBackup = newCacheKey();
@@ -163,7 +205,7 @@ describe('a wallet restored on a device without its history', () => {
   it("doesn't touch the history of the wallet that was here before", async () => {
     const db = memoryHistoryDb();
     const [before, fromBackup] = [newCacheKey(), newCacheKey()];
-    const point = { at: Date.now(), amounts: new Map([['x', 7]]), prices: new Map([['BTC', 1]]), sources: ['manual'] };
+    const point = { at: Date.now(), amounts: new Map([['x', 7]]), prices: new Map([['BTC', 1]]), sources: ['manual'], complete: true };
     const balance = { currency: 'BTC', name: 'x', kind: 'crypto' as const, source: 'manual' };
     await createHistoryStore(db).add(before, point, new Map([['x', balance]]));
     const { historyStore } = await restoreWallet(fromBackup, db);

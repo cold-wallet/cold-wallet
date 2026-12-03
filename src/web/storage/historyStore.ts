@@ -99,7 +99,9 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
             const month = monthOf(point.at);
             for (let tries = 1; ; tries++) {
                 const record = await db.read(keys.wallet, month);
-                const history = withPoint((record && await open(keys, month, record)) ?? emptyHistory(), point, balances);
+                const before = (record && await open(keys, month, record)) ?? emptyHistory();
+                const history = withPoint(before, point, balances);
+                if (history === before) break; // these minutes have a complete point already
                 const next = await seal(keys, month, {...history, points: thin(history.points, point.at)}, point.at);
                 if (await db.replace(keys.wallet, month, next, record?.rev)) break;
                 if (tries === TRIES) throw new Error('history: another tab keeps saving it');

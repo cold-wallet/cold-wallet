@@ -31,6 +31,11 @@ const DB_NAME = 'cold-wallet-history';
 const RECORDS = 'records';
 const WALLETS = 'wallets';
 
+/** The connection is gone, not the data: closed by the browser, sometimes without saying so (Safari, after
+ *  the page was in the background). Everything in the transaction was undone. */
+const isConnectionLost = (e: unknown) =>
+    ['InvalidStateError', 'UnknownError', 'AbortError'].includes((e as DOMException | null)?.name ?? '');
+
 const ofWallet = (wallet: string) => IDBKeyRange.bound([wallet, ''], [wallet, '￿']);
 
 /** This browser's. Every call rejects where there is no IndexedDB (some in-app browsers and private
@@ -61,16 +66,29 @@ export function browserHistoryDb(): HistoryDb {
         return opening;
     }
 
-    /** `work` in one transaction: done once it is complete (a full disk can still undo it at that point) */
-    async function run<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction, done: (value: T) => void) => void): Promise<T> {
-        const db = await open();
-        return new Promise<T>((resolve, reject) => {
-            const tx = db.transaction([RECORDS, WALLETS], mode);
-            let result: T;
-            tx.oncomplete = () => resolve(result);
-            tx.onabort = () => reject(tx.error ?? new Error('IndexedDB: transaction aborted'));
-            work(tx, (value) => { result = value; });
-        });
+    /** `work` in one transaction: done once it is complete (a full disk can still undo it at that point).
+     *  Once more, with a new connection, when this one turns out to be gone. */
+    async function run<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction, done: (value: T) => void) => void,
+                          again = true): Promise<T> {
+        const mine = open();
+        const db = await mine;
+        try {
+            return await new Promise<T>((resolve, reject) => {
+                const tx = db.transaction([RECORDS, WALLETS], mode);
+                let result: T;
+                tx.oncomplete = () => resolve(result);
+                tx.onabort = () => reject(tx.error ?? new DOMException('IndexedDB: transaction aborted', 'AbortError'));
+                work(tx, (value) => { result = value; });
+            });
+        } catch (e) {
+            if (!isConnectionLost(e)) throw e;
+            if (opening === mine) {
+                opening = null;
+                db.close();
+            }
+            if (!again) throw e;
+            return run(mode, work, false);
+        }
     }
 
     /** keys and values of one store, in the order of the keys */

@@ -6,7 +6,7 @@ const NOW = Date.UTC(2026, 11, 3, 12); // a Thursday
 const btc: HistoryBalance = { currency: 'BTC', name: 'Trezor', kind: 'crypto', source: 'manual' };
 
 const point = (at: number, more: Partial<HistoryPoint> = {}): HistoryPoint =>
-  ({ at, amounts: new Map([['a', 1]]), prices: new Map([['BTC', 60_000]]), sources: ['manual'], ...more });
+  ({ at, amounts: new Map([['a', 1]]), prices: new Map([['BTC', 60_000]]), sources: ['manual'], complete: true, ...more });
 /** a point every 15 minutes for `days` days before NOW */
 const every15 = (days: number) => Array.from({ length: days * 96 }, (_, i) => point(NOW - (days * 96 - 1 - i) * POINT_EVERY));
 const ages = (points: HistoryPoint[], from: number, to: number) => points.filter((p) => NOW - p.at >= from && NOW - p.at < to);
@@ -43,6 +43,14 @@ describe('how often points are kept', () => {
     expect(settled(daily).length).toBeGreaterThan(900);
   });
 
+  it('keeps the last complete point, not a later one with something missing', () => {
+    const at = (h: number, complete: boolean) => point(NOW - 40 * DAY + h * HOUR, { complete });
+    // 00:00 the day before to 11:00: one day, then another
+    expect(thin([at(1, false), at(2, true), at(3, true), at(4, false), at(5, false)], NOW).map((p) => p.at)).toEqual([at(3, true).at]);
+    expect(thin([at(1, false), at(2, false)], NOW).map((p) => p.at)).toEqual([at(2, false).at]); // none is complete
+    expect(thin([at(1, true), at(24, false)], NOW)).toHaveLength(2); // each day keeps what it has
+  });
+
   it('leaves points from the future alone (the clock went back)', () => {
     const points = every15(1).map((p) => ({ ...p, at: p.at + 400 * DAY }));
     expect(thin(points, NOW)).toHaveLength(96);
@@ -69,6 +77,15 @@ describe('adding a point', () => {
     expect(h.balances.size).toBe(1);
   });
 
+  it('keeps a complete one when the next has something missing, and takes a complete one for any', () => {
+    const complete = withPoint(emptyHistory(), point(NOW), new Map([['a', btc]]));
+    expect(withPoint(complete, point(NOW + 5 * MIN, { complete: false }), new Map())).toBe(complete);
+    expect(withPoint(complete, point(NOW + 15 * MIN, { complete: false }), new Map()).points).toHaveLength(2);
+    const missing = withPoint(emptyHistory(), point(NOW, { complete: false }), new Map());
+    expect(withPoint(missing, point(NOW + MIN, { complete: false }), new Map()).points.map((p) => p.at)).toEqual([NOW + MIN]);
+    expect(withPoint(missing, point(NOW + MIN), new Map()).points).toEqual([point(NOW + MIN)]);
+  });
+
   it('puts an older one where it belongs', () => {
     let h = withPoint(emptyHistory(), point(NOW), new Map());
     h = withPoint(h, point(NOW - HOUR), new Map());
@@ -87,7 +104,7 @@ describe('packing', () => {
       points: [
         point(NOW - 2 * HOUR, { amounts: new Map([['a', 0.1]]) }),
         point(NOW - HOUR, { amounts: new Map([['a', 0.1], ['b', -1250.55]]), sources: ['manual', 'monobank'], prices: new Map([['BTC', 60_000], ['UAH', 0.0222]]) }),
-        point(NOW - 30 * MIN, { amounts: new Map([['b', -1250.55], ['__proto__', 1e-18]]), sources: ['manual', 'monobank', 'ccxt:kraken'], prices: new Map([['UAH', 0.0222], ['constructor', 1.5e-9]]) }),
+        point(NOW - 30 * MIN, { amounts: new Map([['b', -1250.55], ['__proto__', 1e-18]]), sources: ['manual', 'monobank', 'ccxt:kraken'], complete: false, prices: new Map([['UAH', 0.0222], ['constructor', 1.5e-9]]) }),
         point(NOW, { amounts: new Map([['a', 0.1]]) }),
       ],
     };

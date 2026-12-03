@@ -6,8 +6,8 @@ import { createHistoryStore, WALLETS_KEPT } from './historyStore';
 const MIN = 60_000, DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 3, 12);
 const balances = new Map<string, HistoryBalance>([['a', { currency: 'BTC', name: 'Trezor', kind: 'crypto', source: 'manual' }]]);
-const point = (at: number, amount = 1): HistoryPoint =>
-  ({ at, amounts: new Map([['a', amount]]), prices: new Map([['BTC', 60_000]]), sources: ['manual'] });
+const point = (at: number, amount = 1, complete = true): HistoryPoint =>
+  ({ at, amounts: new Map([['a', amount]]), prices: new Map([['BTC', 60_000]]), sources: ['manual'], complete });
 const times = async (store: ReturnType<typeof createHistoryStore>, key: string) => (await store.read(key)).points.map((p) => p.at);
 
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
@@ -61,6 +61,16 @@ describe('the history of a wallet', () => {
     const key = newCacheKey();
     await Promise.all(tabs.map((tab, i) => tab.add(key, point(NOW + i * 15 * MIN), balances)));
     expect(await times(tabs[0], key)).toEqual([NOW, NOW + 15 * MIN, NOW + 30 * MIN]);
+  });
+
+  it('keeps a complete point when the next one of those minutes has something missing', async () => {
+    const store = createHistoryStore(memoryHistoryDb());
+    const key = newCacheKey();
+    await store.add(key, point(NOW), balances);
+    await store.add(key, point(NOW + 5 * MIN, 2, false), balances);
+    expect((await store.read(key)).points).toEqual([point(NOW)]);
+    await store.add(key, point(NOW + 10 * MIN, 3), balances);
+    expect((await store.read(key)).points).toEqual([point(NOW + 10 * MIN, 3)]);
   });
 
   it('says so when a point could not be kept', async () => {
