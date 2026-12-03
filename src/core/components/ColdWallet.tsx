@@ -71,7 +71,7 @@ export default function ColdWallet(
         passkeysHere, passkeyOnOpen, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
         walletNotStored, forgottenCount,
         createWallet: createStoredWallet, createWalletWithPasskey: createStoredWalletWithPasskey,
-        importWallet, importWalletWithPasskey, startDemo,
+        importWallet, importWalletWithPasskey, startDemo, makeBackup,
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
         demo: startInDemoMode,
@@ -611,7 +611,7 @@ export default function ColdWallet(
         showCreateNewAssetWindow, setShowCreateNewAssetWindow,
         creatingNewAsset, setCreatingNewAsset,
         userData, setUserData,
-        userDataHolder, importWallet: importReplacing, importWalletWithPasskey: importReplacingWithPasskey,
+        userDataHolder, importWallet: importReplacing, importWalletWithPasskey: importReplacingWithPasskey, makeBackup,
         isDemoMode,
         demoPage: startInDemoMode,
         newAssetAmount, setNewAssetAmount,

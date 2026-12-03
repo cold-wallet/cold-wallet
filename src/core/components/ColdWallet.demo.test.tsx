@@ -7,7 +7,7 @@ import InMemoryStorage from '../../web/storage/InMemoryStorage';
 import { initUserDataHolder } from '../services/UserDataService';
 import UserData from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
-import { dataImporter } from './settings/ImportData';
+import { longBackupToken } from '../services/backupToken';
 import { buildDemoUserDataHolder } from '../utils/DemoAssetsGenerator';
 import { page } from '../utils/page';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
@@ -115,7 +115,7 @@ describe('the demo page keeps to itself', () => {
     await waitFor(() => expect(storage.getItem('okxUserData')).not.toBeNull());
     fireEvent.click(await screen.findByTitle('Settings'));
     fireEvent.click(screen.getByRole('button', { name: /^Import/ }));
-    fireEvent.change(screen.getByPlaceholderText(/Paste your backup token/), { target: { value: dataImporter.generateExportData(buildDemoUserDataHolder()) } });
+    fireEvent.change(screen.getByPlaceholderText(/Paste your backup token/), { target: { value: longBackupToken(buildDemoUserDataHolder()) } });
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull());
     await new Promise((r) => setTimeout(r, 50));

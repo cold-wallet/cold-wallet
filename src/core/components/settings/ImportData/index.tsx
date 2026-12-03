@@ -1,17 +1,7 @@
-import UserDataHolder from "../../../domain/UserDataHolder";
 import {BackupResult, parseBackupToken} from "../../../services/userDataValidation";
 import type {ImportedWallet} from "../../../services/UserDataService";
-import {isV3, portableV3} from "../../../services/KeyVault";
 
 export const dataImporter = {
-
-    /** The backup token. For a wallet with a pass-phrase it holds only what opens with the
-     *  pass-phrase: nothing that works only in this browser. */
-    generateExportData(userDataHolder: UserDataHolder) {
-        const data = {...userDataHolder}
-        if (isV3(data.encryptedData)) data.encryptedData = portableV3(data.encryptedData);
-        return Buffer.from(encodeURIComponent(JSON.stringify(data)), 'ascii').toString('base64');
-    },
 
     /**
      * Validate a backup token (decrypting it — with `pin` for a PIN-protected backup — and checking

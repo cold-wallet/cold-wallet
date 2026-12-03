@@ -5,8 +5,9 @@ import UserDataHolder from '../domain/UserDataHolder';
 import cypherService from './CypherService';
 import UserData from '../domain/UserData';
 import { DEFAULT_PIN_CODE, openUserDataHolder, type ImportedWallet } from './UserDataService';
-import { isNewerFormat, NewerFormatError, WrongPinError } from './PinVault';
-import { backupLockOf, isV3, openV3, portableV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
+import { isNewerFormat, NewerFormatError, seal, WrongPinError } from './PinVault';
+import { readShortToken } from './backupToken';
+import { backupLockOf, isV3, openV3, portableV3, sealV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
 import { validateAmount } from '../utils/amount';
 
 const holderSchema = z.object({
@@ -54,7 +55,8 @@ export const BACKUP_ERROR_TEXT: Record<BackupError, string> = {
 const isDemoData = (payload: unknown) => !!payload && typeof payload === 'object' && (payload as { demo?: unknown }).demo === true;
 
 /**
- * Decode and fully check a backup token before it may replace anything: the holder's shape, then
+ * Decode and fully check a backup token (a short one, or one made by an earlier version: see
+ * backupToken) before it may replace anything: the holder's shape, then
  * the payload is decrypted (with the default key, or with `pin` for a PIN-protected backup) and the
  * decrypted JSON is validated. A cut or mangled token fails to decrypt / parse here, so it can never
  * overwrite the stored portfolio. A PIN-protected backup without `pin` returns 'pin-required'.
@@ -63,8 +65,10 @@ const isDemoData = (payload: unknown) => !!payload && typeof payload === 'object
  * else: a real wallet never takes a demo's data, and a real wallet's data never goes into the demo.
  */
 export async function parseBackupToken(token: string, pin?: string, phrase?: string, demo = false): Promise<BackupResult> {
-  let parsed: unknown;
-  try {
+  const short = await readShortToken(token, DEFAULT_PIN_CODE);
+  if (typeof short === 'string') return { ok: false, error: short };
+  let parsed: unknown = short;
+  if (!short) try {
     const text = Buffer.from(token.replace(/\s+/g, ''), 'base64').toString('ascii');
     parsed = JSON.parse(decodeURIComponent(text));
   } catch {
@@ -77,20 +81,22 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
   if (isNewerFormat(holder.data.encryptedData)) return { ok: false, error: 'newer-version' };
   if (isV3(holder.data.encryptedData)) {
     return backupLockOf(holder.data.encryptedData) === 'pin'
-      ? parsePinV3Backup(holder.data.encryptedData, pin, demo)
-      : parsePassPhraseBackup(holder.data.encryptedData, phrase, demo);
+      ? parsePinV3Backup(holder.data.encryptedData, pin, demo, !!short)
+      : parsePassPhraseBackup(holder.data.encryptedData, phrase, demo, !!short);
   }
 
   const pinProtected = holder.data.pinCodeEncrypted;
   if (pinProtected && !pin) return { ok: false, error: 'pin-required' };
   const failed: BackupError = pinProtected ? 'wrong-pin' : 'damaged';
-  const stored = new UserDataHolder(pinProtected, holder.data.encryptedData, false);
+  let stored = new UserDataHolder(pinProtected, holder.data.encryptedData, false);
   let payload: unknown;
   let pinKey = null;
   try {
     // throws on a wrong key or a damaged ciphertext
     if (pinProtected) {
       ({ data: payload, pinKey } = await openUserDataHolder(stored, pin as string));
+      // its data is packed: stored as usual
+      if (short && pinKey) stored = new UserDataHolder(true, await seal(payload, pinKey), false);
     } else {
       payload = cypherService.decrypt<unknown>(holder.data.encryptedData, DEFAULT_PIN_CODE);
     }
@@ -106,11 +112,13 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
 
 /** A backup of a wallet without a pass-phrase (a PIN, maybe passkeys): opened with `pin`; without
  *  it, 'pin-required'. The restored wallet keeps that PIN. */
-async function parsePinV3Backup(encrypted: string, pin: string | undefined, demo: boolean): Promise<BackupResult> {
+async function parsePinV3Backup(encrypted: string, pin: string | undefined, demo: boolean, short: boolean): Promise<BackupResult> {
   if (!pin) return { ok: false, error: 'pin-required' };
   let payload: unknown, proof;
   try {
-    ({ data: payload, proof } = await openV3<unknown>(encrypted, 'pin', pin));
+    let keys;
+    ({ data: payload, keys, proof } = await openV3<unknown>(encrypted, 'pin', pin));
+    if (short) encrypted = await sealV3(payload, keys, encrypted); // its data is packed: stored as usual
   } catch (e) {
     if (e instanceof NewerFormatError) return { ok: false, error: 'newer-version' };
     if (e instanceof WrongPinError) return { ok: false, error: 'wrong-pin' };
@@ -123,14 +131,16 @@ async function parsePinV3Backup(encrypted: string, pin: string | undefined, demo
 }
 
 /** A backup with a pass-phrase: opened with `phrase`; without it, 'phrase-required'. */
-async function parsePassPhraseBackup(encrypted: string, phrase: string | undefined, demo: boolean): Promise<BackupResult> {
+async function parsePassPhraseBackup(encrypted: string, phrase: string | undefined, demo: boolean, short: boolean): Promise<BackupResult> {
   const info = v3Info(encrypted);
   if (!info || info.phraseSetAt === null) return { ok: false, error: 'damaged' };
   const { phraseSetAt, phraseKind } = info;
   if (!phrase) return { ok: false, error: 'phrase-required', phraseSetAt, phraseKind };
   let payload: unknown, proof;
   try {
-    ({ data: payload, proof } = await openV3<unknown>(encrypted, 'passphrase', phrase));
+    let keys;
+    ({ data: payload, keys, proof } = await openV3<unknown>(encrypted, 'passphrase', phrase));
+    if (short) encrypted = await sealV3(payload, keys, encrypted); // its data is packed: stored as usual
   } catch (e) {
     if (e instanceof NewerFormatError) return { ok: false, error: 'newer-version' };
     if (e instanceof WrongPassPhraseError) return { ok: false, error: 'wrong-phrase', phraseSetAt, phraseKind };

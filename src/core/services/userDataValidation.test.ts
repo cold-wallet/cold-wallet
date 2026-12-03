@@ -5,6 +5,7 @@ import { newPinKey } from './PinVault';
 import UserDataHolder from '../domain/UserDataHolder';
 import cypherService from './CypherService';
 import { dataImporter } from '../components/settings/ImportData';
+import { longBackupToken } from './backupToken';
 import { parseBackupToken } from './userDataValidation';
 
 const asset = (amount: string) => new AssetDTO('id-1', 'EUR', amount, 'Savings', 2, AssetType.fiat);
@@ -13,7 +14,7 @@ const toToken = (obj: unknown) => Buffer.from(encodeURIComponent(JSON.stringify(
 describe('parseBackupToken', () => {
   it('accepts a real export (no PIN), tolerating line breaks in the pasted token', async () => {
     const holder = initUserDataHolder(new UserData('u1', new UserSettings(), [asset('100')]));
-    const token = dataImporter.generateExportData(holder);
+    const token = longBackupToken(holder);
     const pasted = token.replace(/(.{40})/g, '$1\n');
     const r = await parseBackupToken(pasted);
     expect(r.ok).toBe(true);
@@ -22,7 +23,7 @@ describe('parseBackupToken', () => {
   it('accepts an export holding a very long ticker (CoinGecko has 38-char ones)', async () => {
     const long = new AssetDTO('id-2', 'HIXOKDKEKJCJDKSICNDNAIAIHSBZNNXNXNDUJE', '5', 'HIXOK', 8, AssetType.crypto);
     const holder = initUserDataHolder(new UserData('u1', new UserSettings(), [long]));
-    expect((await parseBackupToken(dataImporter.generateExportData(holder))).ok).toBe(true);
+    expect((await parseBackupToken(longBackupToken(holder))).ok).toBe(true);
   });
 
   it('says a backup from a newer version is one, without asking for its PIN', async () => {
@@ -43,7 +44,7 @@ describe('parseBackupToken', () => {
     let token: string;
     beforeAll(async () => {
       holder = await sealUserDataHolder(new UserData('u1', new UserSettings(), [asset('100')]), await newPinKey('4321'));
-      token = dataImporter.generateExportData(holder);
+      token = longBackupToken(holder);
     });
 
     it('asks for the PIN first', async () => {
@@ -89,16 +90,16 @@ describe('parseBackupToken', () => {
     expect(await parseBackupToken(toToken({ pinCodeEncrypted: 'yes', encryptedData: 'x'.repeat(40) })))
       .toEqual({ ok: false, error: 'not-a-backup' });
     const demo = initUserDataHolder(new UserData('u1', new UserSettings(), []), true);
-    expect(await parseBackupToken(dataImporter.generateExportData(demo))).toEqual({ ok: false, error: 'demo' });
+    expect(await parseBackupToken(longBackupToken(demo))).toEqual({ ok: false, error: 'demo' });
   });
 
   it('restores a demo backup only in the demo, and nothing else there', async () => {
     const demoData = new UserData('d1', new UserSettings(), [asset('100')]);
     demoData.demo = true;
-    const demoToken = dataImporter.generateExportData(initUserDataHolder(demoData, true));
+    const demoToken = longBackupToken(initUserDataHolder(demoData, true));
     expect((await parseBackupToken(demoToken, undefined, undefined, true)).ok).toBe(true);
     expect(await parseBackupToken(demoToken)).toEqual({ ok: false, error: 'demo' });
-    const realToken = dataImporter.generateExportData(initUserDataHolder(new UserData('u1', new UserSettings(), [asset('100')])));
+    const realToken = longBackupToken(initUserDataHolder(new UserData('u1', new UserSettings(), [asset('100')])));
     expect(await parseBackupToken(realToken, undefined, undefined, true)).toEqual({ ok: false, error: 'real-in-demo' });
   });
 
@@ -106,9 +107,9 @@ describe('parseBackupToken', () => {
     const demoData = new UserData('d1', new UserSettings(), [asset('100')]);
     demoData.demo = true;
     // the outer mark taken away
-    const plain = dataImporter.generateExportData(initUserDataHolder(demoData, false));
+    const plain = longBackupToken(initUserDataHolder(demoData, false));
     expect(await parseBackupToken(plain)).toEqual({ ok: false, error: 'demo' });
-    const withPin = dataImporter.generateExportData(await sealUserDataHolder(demoData, await newPinKey('2580')));
+    const withPin = longBackupToken(await sealUserDataHolder(demoData, await newPinKey('2580')));
     expect(await parseBackupToken(withPin, '2580')).toEqual({ ok: false, error: 'demo' });
   });
 

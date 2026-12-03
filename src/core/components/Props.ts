@@ -239,6 +239,8 @@ export default interface Props {
     createWalletWithPasskey: (pending?: PasskeyCandidate) => Promise<void>,
     /** Restore a backup opened with its pass-phrase, opened on this device with a new passkey. */
     importWalletWithPasskey: (imported: ImportedWallet, pending?: PasskeyCandidate) => Promise<void>,
+    /** A backup token of the wallet as it is stored now. */
+    makeBackup: () => Promise<string>,
     /** Lock the wallet now (it has a PIN): open dialogs close, the PIN screen shows. */
     lockWallet: () => void,
 
