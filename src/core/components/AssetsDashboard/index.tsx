@@ -156,11 +156,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             {props.showConfigsWindow ? <SettingsDialog props={props} /> : null}
             {breakdownOpen ? (
                 <ChartModal
-                    valued={chartValued}
                     total={chartTotal}
                     hidden={hidden}
                     chart={view}
-                    colorMap={Object.fromEntries(slices.map((a) => [a.key, a.color]))}
                     classes={classes}
                     typeSegs={chart.typeSegs}
                     curSegs={chart.curSegs}
@@ -395,7 +393,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     })}
                 </div>}
 
-                <div className="panel-lg">
+                {/* .allocation: the place the panel stays in while it is sticky (a phone on its side) */}
+                <div className="allocation"><div className="panel-lg">
                     <div className="panel-lg__head">
                         <div className="panel-lg__title">Allocation</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -450,7 +449,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         </div>
                     </div>
                     )}
-                </div>
+                </div></div>
 
                 <div className="toprow toprow--single">
                     <div className="panel-lg">

@@ -1,22 +1,20 @@
-// components/dashboard/ChartModal.tsx — full-screen portfolio breakdown (Expand): the dashboard's donut
-// (Holding → Currency → Type) or its treemap (Type → Holding), bigger, with a live list of what the
-// pointer is on.
-import React, { useEffect, useState } from 'react';
-import { maskUSD, amountDisplay } from '../../ui/format';
-import AmountText from './AmountText';
+// components/dashboard/ChartModal.tsx — the portfolio breakdown on the whole window (Expand): the
+// dashboard's donut (Holding → Currency → Type) with its holdings named around it, or its treemap
+// (Type → Holding). The charts say the balances themselves, so there is no list beside them; the line
+// under the title says what the pointer is on.
+import React, { useEffect, useRef, useState } from 'react';
+import { amountDisplay, amountString, maskUSD } from '../../ui/format';
 import RollingNumber from './RollingNumber';
-import { holdingName, shortenAddresses } from '../../ui/visual';
-import { CoinChip } from './AssetIcon';
 import DonutChart from './DonutChart';
+import DonutLabels from './DonutLabels';
 import { donutRings } from './donutRings';
+import keepTabInside from '../../utils/keepTabInside';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
-import type { ArcSeg, ClassSlice, Valued } from '../../ui/portfolio';
+import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 
 interface ChartModalProps {
-  valued: Valued[];
   total: number;
-  colorMap: Record<string, string>;
   /** the dashboard's chart data: its classes and its rings (the treemap's tiles are the holdings) */
   classes: ClassSlice[];
   typeSegs: ArcSeg[];
@@ -30,56 +28,76 @@ interface ChartModalProps {
 }
 
 type ViewMode = 'donut' | 'tree';
-interface FocusInfo { label: string; sub: string; usd: number; items: Valued[]; _k?: string; }
 
 const VIEWS = [['donut', 'Donut'], ['tree', 'Treemap']] as const;
-const RING_NAMES = { type: 'Type', cur: 'Currency', leaf: 'Holding' } as const;
+const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
-export default function ChartModal({ valued, total, colorMap, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>(chart);
 
-  const rings = donutRings(typeSegs, curSegs, leafSegs);
-
-  // A slice or tile lists its holdings; the pointer leaving it lists the whole portfolio again (a
-  // moment later, see useLingeringHover), as the dashboard's chart goes back to the total. Only the
-  // key is kept: what it lists is read from the current data, so the list follows a price update as
-  // the donut's centre does, and a slice that went away (it or its whole ring is no longer drawn)
-  // lists the whole portfolio. The treemap draws every holding, also one too small for a slice.
-  const focusOf = (key: string | null): FocusInfo | null => {
-    const segs = view === 'donut' ? rings.flatMap((r) => r.segs) : leafSegs;
-    const seg = segs.find((s) => s.key === key);
-    if (!seg) return null;
-    if (seg.key.startsWith('hold:')) {
-      const h = valued.find((v) => v.id === seg.id);
-      return h ? { label: holdingName(h.asset.name, h.code), sub: h.source.label, usd: h.usd, items: [h], _k: seg.key } : null;
-    }
-    if (seg.key.startsWith('cur:')) {
-      return { label: seg.label, sub: 'Currency', usd: seg.usd, items: valued.filter((v) => v.code === seg.label), _k: seg.key };
-    }
-    const kind = seg.key.slice('type:'.length);
-    return { label: seg.label, sub: 'Type', usd: seg.usd, items: valued.filter((v) => v.kind === kind), _k: seg.key };
-  };
-  const focus = focusOf(hotKey);
+  // Only the key is kept: what it says is read from the current data, so the line under the title
+  // follows a price update as the donut's centre does, and a slice that went away (it or its whole ring
+  // is no longer drawn) goes back to the total. The treemap draws every holding, also one too small
+  // for a slice.
+  const segs = view === 'donut' ? donutRings(typeSegs, curSegs, leafSegs).flatMap((r) => r.segs) : leafSegs;
+  const focus = hotKey === null ? undefined : segs.find((s) => s.key === hotKey);
   // a slice that went away under the pointer sends it no leave: forget its key, so it doesn't come back
   // with the slice (a price that is loading again) while the pointer is elsewhere
   const gone = hotKey !== null && !focus;
   useEffect(() => { if (gone) setHotKey(null); }, [gone]);
 
   const setHot = useLingeringHover(setHotKey);
+  const hot = focus?.key ?? null;
 
-  const info: FocusInfo = focus || { label: 'Total portfolio', sub: valued.length + ' holdings', usd: total, items: valued };
-  const sortedItems = [...info.items].sort((a, b) => b.usd - a.usd);
+  // Escape closes the view. It takes the keyboard on opening, so that Enter or Space doesn't press the
+  // button under it again, keeps Tab on its own buttons (the page under it isn't seen), and gives it
+  // back on closing.
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); close.current(); } else keepTabInside(e, box.current);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+
+  /** what the pointer is on: a holding's name, source and amount, or a group's name and how many holdings it has */
+  const about = (s: ArcSeg): string[] => {
+    if (s.key.startsWith('hold:')) {
+      const amount = amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label;
+      return [String(s.fullName || s.label), String(s.srcLabel || ''), hidden ? '' : amount].filter(Boolean);
+    }
+    const ofGroup = s.key.startsWith('cur:') ? (l: ArcSeg) => l.code === s.label : (l: ArcSeg) => 'type:' + l.kind === s.key;
+    return [s.label, holdings(leafSegs.filter(ofGroup).length)];
+  };
+  const [name, ...rest] = focus ? about(focus) : [];
 
   return (
-    <div className="scrim fs-scrim" onClick={onClose}>
-      <div className="fs" onClick={(e) => e.stopPropagation()}>
+    <div className="scrim fs-scrim">
+      <div className="fs" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="fs-title">
         <div className="fs__head">
-          <div>
-            <div className="fs__title">Portfolio breakdown</div>
-            <div className="fs__sub">{view === 'donut' ? rings.map((r) => RING_NAMES[r.level]).join(' → ') + ' — hover any slice for detail' : 'Type → Holding — hover any cell for detail'}</div>
+          <div className="fs__what">
+            <div className="fs__title" id="fs-title">Portfolio breakdown</div>
+            <div className="fs__sub">
+              {focus
+                ? (
+                  <div className="fs__focus">
+                    <span className="fs__name">{name}</span>
+                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{maskUSD(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></span>
+                  </div>
+                )
+                : <><span className="num"><RollingNumber text={maskUSD(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}</>}
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="fs__tools">
             <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>
               {VIEWS.map(([k, lbl]) => (
                 <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
@@ -90,47 +108,17 @@ export default function ChartModal({ valued, total, colorMap, classes, typeSegs,
             </button>
           </div>
         </div>
-        <div className="fs__body">
+        <div className="fs__chart">
           {view === 'donut' ? (
-            <div className="fs__chart">
-              <div className="fs-donut">
+            <DonutLabels leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot}>
+              {(size) => (
                 <DonutChart typeSegs={typeSegs} curSegs={curSegs} leafSegs={leafSegs} total={total} hidden={hidden}
-                            count={leafSegs.length} of={of} hot={focus?._k ?? null} setHot={setHot} />
-              </div>
-            </div>
+                            count={leafSegs.length} of={of} hot={hot} setHot={setHot} size={size} />
+              )}
+            </DonutLabels>
           ) : (
-            <div className="fs-tm">
-              <TreemapChart classes={classes} leafSegs={leafSegs} hidden={hidden} hot={focus?._k ?? null} setHot={setHot} />
-            </div>
+            <TreemapChart detailed classes={classes} leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot} />
           )}
-
-          <div className="fs__detail">
-            <div className="fs-d-head">
-              <div className="fs-d-name">{info.label}</div>
-              <div className="fs-d-val"><span className="num"><RollingNumber text={maskUSD(info.usd, hidden)} subject={focus?._k} /></span> · <span className="num">{total ? (info.usd / total * 100).toFixed(2) : 0}%</span> · {info.items.length} holding{info.items.length === 1 ? '' : 's'}</div>
-            </div>
-            <div className="fs-d-list">
-              {sortedItems.map((h) => {
-                const ac = colorMap[h.code] || h.color;
-                const amt = amountDisplay(h.asset.amount, h.scale, h.unitUsd);
-                return (
-                  <div className="fs-d-row" key={h.id}>
-                    <CoinChip className="fs-d-ico" code={h.code} kind={h.kind} color={ac} text={h.sym} />
-                    <div className="fs-d-main">
-                      <div className="fs-d-asset">{shortenAddresses(h.asset.normalizedName)}</div>
-                      <div className="fs-d-meta num">
-                        <AmountText amt={amt} code={h.code} hidden={hidden} /> · {h.source.label}{h.manual ? ' · manual' : ''}
-                      </div>
-                    </div>
-                    <div className="fs-d-usd">
-                      <div className="num"><RollingNumber text={maskUSD(h.usd, hidden)} /></div>
-                      <div className="num fs-d-pct">{total ? (h.usd / total * 100).toFixed(2) : 0}%</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 // components/dashboard/AmountText.tsx — renders a native holding amount (value + nbsp + ticker), honouring
-// the privacy mask and the "<0.01 TICKER" sub-value floor. Shared by the sidebar row, the
-// chart-expand list and the delete dialog so all three stay consistent.
+// the privacy mask and the "<0.01 TICKER" sub-value floor. Shared by the sidebar row and the
+// delete dialog so both stay consistent.
 import React from 'react';
 import { NumericFormat } from 'react-number-format';
 import { AMOUNT_MASK, MAX_PLAIN_INTEGER_DIGITS, type AmountParts } from '../../ui/format';

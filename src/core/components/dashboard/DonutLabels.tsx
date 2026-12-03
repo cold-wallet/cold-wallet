@@ -1,0 +1,114 @@
+// components/dashboard/DonutLabels.tsx — the expanded donut with its holdings' names, amounts and shares
+// around it (see donutLayout). The worth is in the middle and in the head, once a label or a slice is
+// pointed at. A label and its slice focus each other; a hovered currency or type keeps
+// the labels of its holdings lit. Until the box is measured (test DOMs) there is the donut alone.
+import React, { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { amountDisplay, amountString } from '../../ui/format';
+import type { ArcSeg } from '../../ui/portfolio';
+import { labelNumbers, layoutDonut, leastWidth, MIN_LABEL_PCT, type DonutLayout } from './donutLayout';
+import textWidth from './textWidth';
+
+interface DonutLabelsProps {
+  leafSegs: ArcSeg[];
+  hot: string | null;
+  setHot: (key: string | null) => void;
+  /** amounts are hidden (the privacy toggle): labels show the shares alone */
+  hidden: boolean;
+  /** the donut, given its width in px once it is known */
+  children: (size?: number) => ReactNode;
+}
+
+const nameOf = (s: ArcSeg) => String(s.fullName || s.label);
+
+interface Box { w: number; h: number; rowH: number }
+
+export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }: DonutLabelsProps) {
+  const root = useRef<HTMLDivElement>(null);
+  // a hidden label, for the height and the font the CSS gives them
+  const probe = useRef<HTMLDivElement>(null);
+  const names = useRef<HTMLElement>(null);
+  const nums = useRef<HTMLSpanElement>(null);
+  const [box, setBox] = useState<Box | null>(null);
+  const [fonts, setFonts] = useState(0);
+  // the layout so far, and for what: the donut keeps its size while only the prices change
+  const was = useRef<{ at?: DonutLayout; of: string }>({ of: '' });
+
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth, h = el.clientHeight, rowH = probe.current?.offsetHeight || 0;
+      setBox((b) => (!w || !h || !rowH ? null : b && b.w === w && b.h === h && b.rowH === rowH ? b : { w, h, rowH }));
+    };
+    measure();
+    // a web font that loads later changes the widths
+    const loaded = () => { measure(); setFonts((n) => n + 1); };
+    const set = document.fonts;
+    set?.addEventListener?.('loadingdone', loaded);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => { set?.removeEventListener?.('loadingdone', loaded); ro?.disconnect(); };
+  }, []);
+
+  const layout = useMemo(() => {
+    const font = nums.current, nameFont = names.current;
+    if (!box || !font || !nameFont) return null;
+    const widths = new Map<string, number>();
+    const width = (t: string) => {
+      let v = widths.get(t);
+      if (v === undefined) widths.set(t, v = textWidth(font, t));
+      return v;
+    };
+    const texts = leafSegs.map((s) => ({
+      amount: hidden ? '' : amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label,
+      share: s.pct.toFixed(1) + '%',
+    }));
+    const numbers = texts.map((t) => width([t.amount, t.share].filter(Boolean).join(' · ')));
+    // The widest label's numbers, the labels of slices too thin for one aside. Every share as wide as 10.0%: one
+    // that comes to 10% or falls below it doesn't change the donut's size.
+    const need = Math.max(0, ...texts.filter((_, i) => leafSegs[i].pct >= MIN_LABEL_PCT)
+      .map((t) => width([t.amount, t.share.padStart(5, '0')].filter(Boolean).join(' · '))));
+    const least = new Map(leafSegs.map((s, i) => [s, Math.ceil(leastWidth(textWidth(nameFont, nameOf(s)), numbers[i])) + 1]));
+    const of = [box.w, box.h, box.rowH, fonts, hidden, ...leafSegs.map((s) => s.key).sort()].join('|');
+    const at = layoutDonut(leafSegs, box.w, box.h, box.rowH, Math.ceil(need), (s) => least.get(s) ?? 0,
+      was.current.of === of ? was.current.at : undefined);
+    was.current = { at, of };
+    return {
+      ...at,
+      labels: at.labels.map((l) => {
+        const t = texts[leafSegs.indexOf(l.seg)];
+        return { ...l, numbers: labelNumbers(t.amount, t.share, l.w, width) };
+      }),
+    };
+  }, [leafSegs, hidden, box, fonts]);
+
+  const lit = (s: ArcSeg) => hot === s.key || hot === 'cur:' + s.code || hot === 'type:' + s.kind;
+
+  return (
+    <div ref={root} className={'dlabels' + (hot ? ' has-hover' : '')}>
+      <div ref={probe} className="dlabel dlabel--probe" aria-hidden="true"><b ref={names}>M</b><span ref={nums} className="num">0</span></div>
+      <div className="dlabels__donut" style={layout ? { width: layout.d, height: layout.d, left: layout.cx - layout.d / 2, top: layout.cy - layout.d / 2 } : undefined}>
+        {children(layout?.d)}
+      </div>
+      {layout && layout.labels.length > 0 && (
+        <svg className="dlabels__lines" aria-hidden="true">
+          {layout.labels.map((l) => (
+            <polyline key={l.seg.key} className={lit(l.seg) ? 'hot' : undefined} points={l.line.map((p) => p.join(',')).join(' ')} />
+          ))}
+        </svg>
+      )}
+      {layout?.labels.map((l) => (
+        <div
+          key={l.seg.key}
+          className={'dlabel' + (l.right ? ' dlabel--left' : '') + (lit(l.seg) ? ' hot' : '')}
+          style={{ left: l.x, top: l.y, width: l.w }}
+          onMouseEnter={() => setHot(l.seg.key)}
+          onMouseLeave={() => setHot(null)}
+        >
+          <b title={nameOf(l.seg)}>{nameOf(l.seg)}</b>
+          <span className="num">{l.numbers}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

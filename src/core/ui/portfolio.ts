@@ -3,9 +3,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import { assetColor, assetSource, assetSym, holdingName, isManual, type SourceMeta } from './visual';
-import { applyAssetPalette, classPalette, type PaletteKey } from './palette';
-
-const PALETTE: PaletteKey = 'emerald';
+import { CLASS_COLORS, ringColors } from './palette';
 
 export interface Valued {
   asset: AssetDTO;
@@ -119,10 +117,9 @@ export function totalUsd(v: Valued[]): number {
 export function classSlices(v: Valued[], total: number): ClassSlice[] {
   const cy = v.filter((h) => h.kind === 'crypto').reduce((s, h) => s + h.usd, 0);
   const fi = total - cy;
-  const cc = classPalette(PALETTE);
   return [
-    { key: 'fiat', label: 'Fiat', usd: fi, pct: total ? (fi / total) * 100 : 0, color: cc.fiat },
-    { key: 'crypto', label: 'Crypto', usd: cy, pct: total ? (cy / total) * 100 : 0, color: cc.crypto },
+    { key: 'fiat', label: 'Fiat', usd: fi, pct: total ? (fi / total) * 100 : 0, color: CLASS_COLORS.fiat },
+    { key: 'crypto', label: 'Crypto', usd: cy, pct: total ? (cy / total) * 100 : 0, color: CLASS_COLORS.crypto },
   ];
 }
 
@@ -154,7 +151,11 @@ export function barSegments(parts: BarSegment[], max = BAR_SEGMENTS): BarSegment
   }];
 }
 
-/** Per-currency aggregates, fiat-first then by value, colored by palette. */
+/** The holdings in the order of the ring: by currency, the biggest of each first. */
+const ringOrder = (v: Valued[], currencies: { key: string }[]): Valued[] =>
+  currencies.flatMap((c) => v.filter((h) => h.code === c.key).sort((a, b) => b.usd - a.usd));
+
+/** Per-currency aggregates, fiat-first then by value. A currency has the color of its biggest holding. */
 export function assetSlices(v: Valued[], total: number): AssetSlice[] {
   const map: Record<string, AssetSlice> = {};
   v.forEach((h) => {
@@ -164,7 +165,9 @@ export function assetSlices(v: Valued[], total: number): AssetSlice[] {
   const arr = Object.values(map).map((a) => ({ ...a, pct: total ? (a.usd / total) * 100 : 0 }));
   const rank: Record<string, number> = { fiat: 0, crypto: 1 };
   arr.sort((a, b) => (rank[a.kind] - rank[b.kind]) || (b.usd - a.usd));
-  applyAssetPalette(arr, PALETTE);
+  const ring = ringOrder(v, arr);
+  const colors = ringColors(ring.map((h) => h.usd));
+  arr.forEach((a) => { a.color = colors[ring.findIndex((h) => h.code === a.key)]; });
   return arr;
 }
 
@@ -172,21 +175,16 @@ export function assetSlices(v: Valued[], total: number): AssetSlice[] {
 export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice[], total: number): ChartData {
   const classColor = Object.fromEntries(classes.map((c) => [c.key, c.color]));
   const curColor = Object.fromEntries(assets.map((a) => [a.key, a.color]));
-  const curOrder = assets.map((a) => a.key);
-
-  const byCur: Record<string, Valued[]> = {};
-  v.forEach((h) => { (byCur[h.code] ||= []).push(h); });
-
-  const ordered: Valued[] = [];
-  curOrder.forEach((cur) => (byCur[cur] || []).slice().sort((a, b) => b.usd - a.usd).forEach((h) => ordered.push(h)));
+  const ordered = ringOrder(v, assets);
+  const colors = ringColors(ordered.map((h) => h.usd));
 
   let acc = 0;
-  const leafSegs: ArcSeg[] = ordered.map((h) => {
+  const leafSegs: ArcSeg[] = ordered.map((h, i) => {
     const a0 = acc;
     acc += (total ? h.usd / total : 0) * 360;
     const a1 = acc;
     return {
-      a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: curColor[h.code] || '#888',
+      a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: colors[i],
       label: h.code, key: 'hold:' + h.id, id: h.id, code: h.code, kind: h.kind, srcLabel: h.source.label,
       amount: h.asset.amount, scale: h.scale, unitUsd: h.unitUsd, name: h.asset.normalizedName,
       fullName: holdingName(h.asset.name, h.code),

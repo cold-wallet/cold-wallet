@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import DonutChart from './DonutChart';
 import { donutRings } from './donutRings';
+import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
 
 function donut(count: number, of?: number) {
@@ -40,6 +41,16 @@ describe('DonutChart focus', () => {
     expect((screen.getByText(/50\.00%/) as HTMLElement).style.color).toBe('');
   });
 
+  it('lightens a dark slice while it is pointed at, and no other', () => {
+    const dark = [seg('hold:a', 0, 180), seg('hold:b', 180, 360)].map((s) => ({ ...s, color: '#0e4a38' }));
+    const chart = (hot: string | null) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={dark} total={360} hot={hot} setHot={vi.fn()} count={2} hidden={false} />;
+    const { container, rerender } = render(chart('hold:a'));
+    const fills = () => [...container.querySelectorAll('path.arc')].map((a) => a.getAttribute('fill'));
+    expect(fills()).toEqual([litColor('#0e4a38'), '#0e4a38']);
+    rerender(chart(null));
+    expect(fills()).toEqual(['#0e4a38', '#0e4a38']);
+  });
+
   const leaf = [seg('hold:a', 0, 180), seg('hold:b', 180, 359.995), seg('hold:tiny', 359.995, 360)];
   it.each([
     ['a holding too small for a slice (its legend row is hovered)', 'hold:tiny'],
@@ -50,6 +61,25 @@ describe('DonutChart focus', () => {
     expect(container.querySelectorAll('path.arc')).toHaveLength(2);
     expect(container.querySelector('.donut.has-hover')).toBeNull();
     expect(container.querySelector('.donut__c-label')?.textContent).toBe('Total');
+  });
+});
+
+describe('DonutChart gaps', () => {
+  const draw = (leafSegs: ArcSeg[], size?: number) => {
+    const { container } = render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafSegs} total={360} hot={null} setHot={vi.fn()}
+                                             count={leafSegs.length} hidden={false} size={size} />);
+    const box = Number(container.querySelector('svg')?.getAttribute('viewBox')?.split(' ')[2]);
+    return { arcs: [...container.querySelectorAll('path.arc')], box };
+  };
+  it.each([280, 741, 1281])('are 2px between the slices of a donut %ipx wide', (size) => {
+    const { arcs, box } = draw([seg('hold:a', 0, 180), seg('hold:b', 180, 360)], size);
+    expect(Number(arcs[0].getAttribute('stroke-width')) * (size / box)).toBeCloseTo(2);
+  });
+  it('leave no seam in a ring of one slice', () => {
+    const { arcs } = draw([seg('hold:a', 0, 360)]);
+    // two circles, the hole cut out of the ring: no straight edges
+    expect(arcs[0].getAttribute('d')).not.toContain('L');
+    expect(arcs[0].getAttribute('fill-rule')).toBe('evenodd');
   });
 });
 
