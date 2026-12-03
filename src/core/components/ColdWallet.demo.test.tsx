@@ -88,7 +88,7 @@ describe('the demo flag of a device without a wallet', () => {
 });
 
 describe('the demo page keeps to itself', () => {
-  it('hidden amounts go to the demo\'s own store, not the shared one', async () => {
+  it('display preferences go to the demo\'s own store, not the shared one', async () => {
     const market = integrationStore();
     const prefs = integrationStore();
     const { factory } = integrationStore();
@@ -100,6 +100,9 @@ describe('the demo page keeps to itself', () => {
     }} />);
     await waitFor(() => expect(prefs.storage.getItem('hideAmounts')).toBe('false'));
     expect(market.storage.getItem('hideAmounts')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Treemap' }));
+    await waitFor(() => expect(prefs.storage.getItem('chartView')).toBe('"tree"'));
+    expect(market.storage.getItem('chartView')).toBeNull();
   });
 
   it('restoring a demo backup in the demo keeps its sample balances', async () => {
@@ -118,6 +121,42 @@ describe('the demo page keeps to itself', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(storage.getItem('okxUserData')).not.toBeNull();
     expect(storage.getItem('monobankUserData')).not.toBeNull();
+  });
+});
+
+describe('display preferences', () => {
+  const open = (prefs: StorageFactory) => render(<ColdWallet startInDemoMode properties={{
+    storageFactory: inMemoryStorageFactory,
+    userDataStorageFactory: noWallet(),
+    integrationUserDataStorageFactory: integrationStore().factory,
+    preferencesStorageFactory: prefs,
+  }} />);
+  const chart = async () => [await screen.findByRole('button', { name: 'Donut' }), screen.getByRole('button', { name: 'Treemap' })]
+    .filter((b) => b.className === 'on').map((b) => b.textContent);
+
+  it('the chart and the hidden amounts are as they were left when the page opens again', async () => {
+    const prefs = integrationStore();
+    const first = open(prefs.factory);
+    expect(await chart()).toEqual(['Donut']);
+    fireEvent.click(screen.getByRole('button', { name: 'Treemap' }));
+    fireEvent.click(screen.getByTitle('Hide amounts'));
+    first.unmount();
+
+    const second = open(prefs.factory);
+    expect(await chart()).toEqual(['Treemap']);
+    expect(screen.queryByTitle('Show amounts')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Donut' }));
+    second.unmount();
+
+    open(prefs.factory);
+    expect(await chart()).toEqual(['Donut']);
+  });
+
+  it('a saved chart this version doesn\'t know opens the donut', async () => {
+    const prefs = integrationStore();
+    prefs.storage.setItem('chartView', '"bars"');
+    open(prefs.factory);
+    expect(await chart()).toEqual(['Donut']);
   });
 });
 

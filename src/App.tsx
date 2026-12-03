@@ -26,10 +26,10 @@ function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
     useEffect(() => { if (!startInDemoMode) removeOldPin(); }, [startInDemoMode]);
 
     // A demo keeps nothing and changes nothing outside the page: its wallet, its balances, its
-    // preferences (hidden amounts) and its device keys live in memory, so leaving or reloading the
-    // demo starts a new one, and the real wallet on this device is never read or touched. Only
-    // market data (prices, currencies, rates) is shared: it is public, the same for everyone, and a
-    // warm cache makes the real wallet open faster.
+    // preferences (hidden amounts, the chart's type) and its device keys live in memory, so leaving or
+    // reloading the demo starts a new one, and the real wallet on this device is never read or touched.
+    // Only market data (prices, currencies, rates) is shared: it is public, the same for everyone, and
+    // a warm cache makes the real wallet open faster.
     const properties = {
         storageFactory: startInDemoMode ? demoMarketStorageFactory : storageFactory,
         userDataStorageFactory: startInDemoMode ? inMemoryUserDataStorageFactory : userDataStorageFactory,

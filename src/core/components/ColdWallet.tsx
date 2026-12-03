@@ -48,7 +48,7 @@ export default function ColdWallet(
             // In-memory during a demo session so injected demo assets never persist; otherwise
             // localStorage, encrypted with the wallet's cache key (createWalletCache).
             integrationUserDataStorageFactory: StorageFactory,
-            // This device's display preferences (hidden amounts); in memory in the demo.
+            // This device's display preferences (hidden amounts, the chart's type); in memory in the demo.
             preferencesStorageFactory?: StorageFactory,
             // Where device keys are kept (default: this browser's); in memory in the demo.
             deviceKeys?: DeviceKeyStore,
@@ -322,12 +322,15 @@ export default function ColdWallet(
     const addAssetAfterCreate = useRef<string | null>(null);
 
     const [selectedPageNumber, setSelectedPageNumber] = useState(0);
-    const [firstPageChartView, setFirstPageChartView] = useState('pie');
+    // This device's display preferences: kept in the browser, not in the wallet or its backup.
+    const preferences = properties.preferencesStorageFactory ?? properties.storageFactory;
+    // the Allocation chart: 'pie' (the donut) or 'tree' (the treemap)
+    const [firstPageChartView, setFirstPageChartView] = preferences.createStorage<string>("chartView", () => 'pie');
 
     // Representation-only privacy toggle: when on, all amounts/USD equivalents render as a
     // fixed mask. Persisted via the same storage abstraction as everything else (swappable
     // for native on mobile). Default off (amounts shown). Never touches userData/calculations.
-    const [hideAmounts, setHideAmounts] = (properties.preferencesStorageFactory ?? properties.storageFactory).createStorage<boolean>("hideAmounts", () => false);
+    const [hideAmounts, setHideAmounts] = preferences.createStorage<boolean>("hideAmounts", () => false);
     const toggleHideAmounts = () => setHideAmounts((v) => !v);
 
     const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(null);
