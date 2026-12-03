@@ -1,12 +1,18 @@
 import { act, renderHook } from '@testing-library/react';
 import useUpdate, { UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER } from './useUpdate';
 
-const { newerBuild, reloadInto, promptOpen, prompts } = vi.hoisted(() => ({ newerBuild: vi.fn(), reloadInto: vi.fn(), promptOpen: vi.fn(), prompts: vi.fn() }));
+const { newerBuild, reloadInto, takeBack, promptOpen, prompted } = vi.hoisted(() => ({
+  newerBuild: vi.fn(), reloadInto: vi.fn(), takeBack: vi.fn(), promptOpen: vi.fn(), prompted: new Set<() => void>(),
+}));
 vi.mock('./update', () => ({ newerBuild, reloadInto }));
-vi.mock('../services/passkey', () => ({ passkeyPromptOpen: promptOpen, passkeyPrompts: prompts }));
+vi.mock('../services/passkey', () => ({
+  passkeyPromptOpen: promptOpen,
+  onPasskeyPrompt: (f: () => void) => { prompted.add(f); return () => prompted.delete(f); },
+}));
 
 const start = (locked = true, nothingToLose = () => true) => renderHook(
   (p: { locked: boolean }) => useUpdate({ locked: p.locked, lockReason: 'idle', nothingToLose }), { initialProps: { locked } });
+const askPasskey = () => act(() => prompted.forEach((f) => f()));
 const away = (ms = UPDATE_CHECK_EVERY) => vi.setSystemTime(Date.now() + ms);
 const press = (type: string) => act(() => { document.querySelector('button')!.dispatchEvent(new Event(type, { bubbles: true })); });
 const key = (k: string, held: KeyboardEventInit = {}) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...held })); });
@@ -16,9 +22,9 @@ beforeEach(() => {
   document.body.innerHTML = '<p>Your portfolio is locked.</p><button><svg></svg>1</button>';
   vi.useFakeTimers({ toFake: ['Date'] });
   newerBuild.mockReset().mockResolvedValue(2);
-  reloadInto.mockReset();
+  reloadInto.mockReset().mockReturnValue(takeBack);
+  takeBack.mockReset();
   promptOpen.mockReset().mockReturnValue(false);
-  prompts.mockReset().mockReturnValue(0);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -135,7 +141,7 @@ describe('useUpdate', () => {
     const { rerender } = start();
     away();
     await comeBack();
-    prompts.mockReturnValue(1); // confirmed or cancelled while the new files load
+    askPasskey(); // while the new files load
     await act(async () => answer(2));
     away();
     await comeBack();
@@ -144,6 +150,24 @@ describe('useUpdate', () => {
     away();
     await act(async () => rerender({ locked: true }));
     expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a digit of the PIN', () => key('2')],
+    ['a button', () => press('pointerdown')],
+    ['a passkey asked for', askPasskey],
+    ['the wallet opened', null],
+  ])('%s while the site has not answered the reload yet takes it back', async (_, doIt) => {
+    const { rerender } = start();
+    away();
+    await comeBack();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+    key('Meta', { metaKey: true }); // only leaving
+    expect(takeBack).not.toHaveBeenCalled();
+    if (doIt) doIt(); else await act(async () => rerender({ locked: false }));
+    expect(takeBack).toHaveBeenCalledTimes(1);
+    key('5');
+    expect(takeBack).toHaveBeenCalledTimes(1);
   });
 
   it('not when the wallet here is not the stored one', async () => {

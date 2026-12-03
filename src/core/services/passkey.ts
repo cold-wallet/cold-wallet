@@ -97,15 +97,20 @@ export interface PasskeyEnv {
     storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
 
-let prompts = 0, asked = 0;
+let prompts = 0;
+const onPrompt = new Set<() => void>();
 /** The browser is asking for a passkey now: reloading the page would take its prompt away. */
 export const passkeyPromptOpen = () => prompts > 0;
-/** How many times it has asked since the page was opened, whatever came of it. */
-export const passkeyPrompts = () => asked;
+/** `listener` is called right before the browser asks for one, whatever comes of it. Returns what
+ *  stops that. */
+export function onPasskeyPrompt(listener: () => void): () => void {
+    onPrompt.add(listener);
+    return () => { onPrompt.delete(listener); };
+}
 /** `ask` runs at once (a browser may allow a passkey only right from a click). */
 async function prompted<T>(ask: () => Promise<T>): Promise<T> {
     prompts++;
-    asked++;
+    onPrompt.forEach((listener) => listener());
     try { return await ask(); } finally { prompts--; }
 }
 

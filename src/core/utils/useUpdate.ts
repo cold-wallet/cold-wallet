@@ -1,10 +1,10 @@
 // useUpdate — brings a page left open up to date: when someone comes back to it, or when the wallet
 // locked itself with nobody there, it asks the site for a newer version and reloads into it. Only while
 // the wallet is locked and nobody has done anything there yet: once someone has (a digit of the PIN, the
-// passkey button), not until it is locked again.
+// passkey button), not until it is locked again, and a reload the site hasn't answered yet is taken back.
 import { useEffect, useRef } from 'react';
 import { newerBuild, reloadInto } from './update';
-import { passkeyPromptOpen, passkeyPrompts } from '../services/passkey';
+import { onPasskeyPrompt, passkeyPromptOpen } from '../services/passkey';
 import type { LockReason } from '../services/UserDataService';
 
 /** The site is asked at most this often. */
@@ -48,11 +48,14 @@ export default function useUpdate({ locked, lockReason, nothingToLose }: {
     useEffect(() => {
         if (!locked) return;
         let live = true, asking = false, touched = false;
-        // a passkey may be asked for without a click; what is done with it, the page isn't told
-        const prompts = passkeyPrompts();
-        const onInput = (e: Event) => { if (beginsSomething(e)) touched = true; };
-        const ready = () => live && !touched && !passkeyPromptOpen() && passkeyPrompts() === prompts
-            && now.current.nothingToLose();
+        let takeBack: (() => void) | null = null; // while the page is being reloaded
+        const begun = () => {
+            touched = true;
+            takeBack?.();
+            takeBack = null;
+        };
+        const onInput = (e: Event) => { if (beginsSomething(e)) begun(); };
+        const ready = () => live && !touched && !passkeyPromptOpen() && now.current.nothingToLose();
         const due = () => {
             const passed = Date.now() - checked.current.at;
             return passed >= checked.current.wait || passed < 0; // the clock was set back
@@ -63,7 +66,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose }: {
             try {
                 const build = await newerBuild();
                 checked.current = { at: Date.now(), wait: UPDATE_CHECK_EVERY };
-                if (build && ready()) reloadInto(build, now.current.lockReason);
+                if (build && ready()) takeBack = reloadInto(build, now.current.lockReason);
             } catch {
                 // offline (a phone just woken up often is), or it broke off: asked again at a later return
                 checked.current = { at: Date.now(), wait: UPDATE_RETRY_AFTER };
@@ -74,11 +77,15 @@ export default function useUpdate({ locked, lockReason, nothingToLose }: {
         const onShown = () => { if (document.visibilityState === 'visible') void check(); };
         if (Date.now() - used.current > JUST_USED) void check();
         INPUT.forEach((e) => window.addEventListener(e, onInput, { passive: true, capture: true }));
+        // it may be asked for without a click; what is done with it, the page isn't told
+        const noPrompt = onPasskeyPrompt(begun);
         document.addEventListener('visibilitychange', onShown);
         window.addEventListener('focus', onShown);
         window.addEventListener('pageshow', onShown);
         return () => {
             live = false;
+            begun(); // opened, or left for the start screen
+            noPrompt();
             INPUT.forEach((e) => window.removeEventListener(e, onInput, { capture: true }));
             document.removeEventListener('visibilitychange', onShown);
             window.removeEventListener('focus', onShown);

@@ -61,19 +61,31 @@ export async function newerBuild(current: Version = here): Promise<number | null
     return there.build;
 }
 
-/** Reload the page into `build`, unless this tab did so before or can't remember that it does.
- *  `lockReason`: why the wallet is locked, for the lock screen to say the same after it. */
-export function reloadInto(build: number, lockReason: LockReason | null): boolean {
+/** Reload the page into `build`, unless this tab did so before or can't remember that it does (null).
+ *  `lockReason`: why the wallet is locked, for the lock screen to say the same after it.
+ *  The page goes on until the site answers, seconds on a slow connection: what is returned takes the
+ *  reload back, as if it was never tried. */
+export function reloadInto(build: number, lockReason: LockReason | null): (() => void) | null {
+    let before: number;
     try {
-        if (build <= triedBuild()) return false;
+        before = triedBuild();
+        if (build <= before) return null;
         sessionStorage.setItem(TRIED_KEY, String(build));
-        if (triedBuild() !== build) return false;
+        if (triedBuild() !== build) return null;
         if (lockReason) sessionStorage.setItem(LOCK_KEY, lockReason);
     } catch {
-        return false;
+        return null;
     }
     page.reload();
-    return true;
+    return () => {
+        page.stop();
+        try {
+            sessionStorage.setItem(TRIED_KEY, String(before));
+            sessionStorage.removeItem(LOCK_KEY);
+        } catch {
+            // not tried again in this tab, then
+        }
+    };
 }
 
 /** Why the wallet was locked before this page was reloaded by an update; null otherwise. Told once. */

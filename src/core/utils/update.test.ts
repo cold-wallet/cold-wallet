@@ -72,21 +72,35 @@ describe('newerBuild', () => {
 describe('reloadInto', () => {
   it('reloads once for a build, then only for a higher one', () => {
     const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
-    expect(reloadInto(101, null)).toBe(true);
-    expect(reloadInto(101, null)).toBe(false); // the reload brought the old one again
-    expect(reloadInto(100, null)).toBe(false);
+    expect(reloadInto(101, null)).not.toBeNull();
+    expect(reloadInto(101, null)).toBeNull(); // the reload brought the old one again
+    expect(reloadInto(100, null)).toBeNull();
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(reloadInto(102, null)).toBe(true); // the next release
+    expect(reloadInto(102, null)).not.toBeNull(); // the next release
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('never reloads when this tab cannot remember it', () => {
     const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
-    expect(reloadInto(101, 'idle')).toBe(false);
+    expect(reloadInto(101, 'idle')).toBeNull();
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined);
-    expect(reloadInto(101, 'idle')).toBe(false);
+    expect(reloadInto(101, 'idle')).toBeNull();
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('can be taken back while the site has not answered: as if it was never tried', () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    const stop = vi.spyOn(page, 'stop').mockImplementation(() => undefined);
+    reloadInto(101, null);
+    const takeBack = reloadInto(102, 'idle');
+    expect(stop).not.toHaveBeenCalled();
+    takeBack?.();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(lockReasonBeforeUpdate()).toBeNull();
+    expect(reloadInto(101, null)).toBeNull(); // tried before it
+    expect(reloadInto(102, null)).not.toBeNull();
+    expect(reload).toHaveBeenCalledTimes(3);
   });
 
   it('carries why the wallet was locked over the reload, once', () => {
