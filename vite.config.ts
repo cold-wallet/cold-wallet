@@ -1,13 +1,24 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { configDefaults } from 'vitest/config';
 
+/** The number of this build, in the start page: each build has a higher one than those before it (the
+ *  time it was made, in seconds). A page left open compares it with the site's (see core/utils/update). */
+const buildNumber = (): Plugin => ({
+  name: 'build-number',
+  apply: 'build',
+  transformIndexHtml: () => [
+    { tag: 'meta', attrs: { name: 'build', content: String(Math.floor(Date.now() / 1000)) }, injectTo: 'head' },
+  ],
+});
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    buildNumber(),
     nodePolyfills({
       // Whether to polyfill `node:` protocol imports.
       protocolImports: true,

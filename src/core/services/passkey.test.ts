@@ -1,6 +1,6 @@
 import {
   createPasskey, deviceLabel, passkeysSupported, passkeySecret, PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError,
-  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, passkeyLabel, passkeyOnThisDevice, passkeysKeptHere, secretOfPendingPasskey,
+  PasskeyPrfUnsupportedError, PasskeyUnavailableError, forgetPasskey, newPasskeySalt, notOnThisDevice, onPasskeyPrompt, passkeyLabel, passkeyOnThisDevice, passkeyPromptOpen, passkeysKeptHere, secretOfPendingPasskey,
 } from './passkey';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 
@@ -143,6 +143,26 @@ describe('passkey', () => {
     await expect(createPasskey({ salt: newPasskeySalt() })).rejects.toBeInstanceOf(PasskeyPrfUnsupportedError);
     expect(fake.forgotten).toHaveLength(1);
     expect(fake.passkeys.has(fake.forgotten[0])).toBe(true);
+  });
+
+  it('tells when the browser is asking for one, and right before it does', async () => {
+    fake = installFakePasskeys();
+    const salt = newPasskeySalt();
+    const { cred } = await createPasskey({ salt });
+    const told = vi.fn(() => expect(passkeyPromptOpen()).toBe(true));
+    const stop = onPasskeyPrompt(told);
+    const asked = passkeySecret([{ cred, salt }]);
+    expect(passkeyPromptOpen()).toBe(true);
+    expect(told).toHaveBeenCalledTimes(1);
+    await asked;
+    expect(passkeyPromptOpen()).toBe(false);
+    fake.next = 'cancel';
+    await expect(passkeySecret([{ cred, salt }])).rejects.toBeInstanceOf(PasskeyCancelledError);
+    expect(passkeyPromptOpen()).toBe(false);
+    expect(told).toHaveBeenCalledTimes(2);
+    stop();
+    await passkeySecret([{ cred, salt }]);
+    expect(told).toHaveBeenCalledTimes(2);
   });
 
   it('a cancelled prompt, a passkey already there, and no secret on use are told apart', async () => {

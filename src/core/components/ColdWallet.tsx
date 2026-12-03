@@ -10,6 +10,8 @@ import useVault from "./vault/useVault";
 import OkxLoader from "../integrations/okx/OkxLoader";
 import UserDataService from "../services/UserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
+import useUpdate from "../utils/useUpdate";
+import {lockReasonBeforeUpdate} from "../utils/update";
 import UserData from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
 import AssetDTO, {AssetType} from "../domain/AssetDTO";
@@ -38,6 +40,9 @@ import {isCacheKey, newCacheKey} from "../utils/cacheKey";
 import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
+
+// read once, as the page starts
+const lockedBeforeUpdate = lockReasonBeforeUpdate();
 
 export default function ColdWallet(
     {properties, startInDemoMode = false}: {
@@ -71,11 +76,12 @@ export default function ColdWallet(
         passkeysHere, passkeyOnOpen, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
         walletNotStored, forgottenCount,
         createWallet: createStoredWallet, createWalletWithPasskey: createStoredWalletWithPasskey,
-        importWallet, importWalletWithPasskey, startDemo, makeBackup,
+        importWallet, importWalletWithPasskey, startDemo, makeBackup, storedAsHere,
     } = UserDataService({
         storageFactory: properties.userDataStorageFactory,
         demo: startInDemoMode,
         deviceKeys: properties.deviceKeys,
+        lockedBefore: startInDemoMode ? null : lockedBeforeUpdate,
     });
 
     // The wallet's balances and addresses are saved encrypted with its own cache key, kept inside its
@@ -399,6 +405,14 @@ export default function ColdWallet(
     // "Forgot PIN?" → the start screen over the locked wallet: creating or importing a wallet there
     // replaces it; until then it stays, and "Back to unlock" (or a reload) returns to its PIN.
     const [startingOver, setStartingOver] = useState(false);
+
+    // A page left open gets the newer version of the app when someone comes back to it: on the lock
+    // screen only, never in an open wallet (nor in a demo, which lives in the page).
+    useUpdate({
+        locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
+        lockReason,
+        nothingToLose: storedAsHere,
+    });
 
     // Every real wallet must have a PIN: an older wallet created without one, or one restored from
     // a backup that had none, has to set it before the dashboard opens. The demo never needs one.
