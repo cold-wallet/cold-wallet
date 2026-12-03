@@ -3,6 +3,7 @@
 // explanation, a status line, the keypad, and an optional footer (warning, "forgot PIN" link).
 import React, { useEffect, useRef, type ReactNode } from 'react';
 import PinPad from './PinPad';
+import { PinIcon } from './PinIcon';
 import { PhraseIcon } from '../passphrase/PhraseIcon';
 import { warmUpKeyDerivation } from '../../services/PinVault';
 
@@ -21,7 +22,7 @@ interface PinDialogProps {
   footer?: ReactNode;
   /** the PIN is being checked: the keypad is paused */
   busy?: boolean;
-  /** shown above the title in place of the lock icon */
+  /** shown above the title in place of the PIN icon */
   mark?: ReactNode;
   /** rendered as is, without its own dimmed backdrop (the caller places it) */
   bare?: boolean;
@@ -66,7 +67,7 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
         <div className="pin-dialog__title">
           {mark ?? (
             <span className="pin-dialog__chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+              <PinIcon />
             </span>
           )}
           <b>{title}</b>
