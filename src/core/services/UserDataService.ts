@@ -213,13 +213,15 @@ export interface PasskeyOnOpen {
     cancelled: () => void;
 }
 
-export default function UserDataService({storageFactory, demo = false, deviceKeys}: {
+export default function UserDataService({storageFactory, demo = false, deviceKeys, lockedBefore = null}: {
     storageFactory: UserDataStorageFactory,
     /** the demo page: every wallet written here is a demo one (a PIN or a pass-phrase set in the demo,
      *  a demo backup restored there), so it is never taken for a real one */
     demo?: boolean,
     /** where this browser's device keys are kept; the demo keeps its own in memory */
     deviceKeys?: DeviceKeyStore,
+    /** why the wallet was locked before the page was reloaded by an update (see utils/update) */
+    lockedBefore?: LockReason | null,
 }) {
     // read when used: tests swap the default store
     const keyStore = useCallback(() => deviceKeys ?? deviceKeyStore(), [deviceKeys]);
@@ -241,7 +243,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     // after a network request): once locked, nothing but the PIN opens the wallet again.
     const [session, setSessionState] = useState<Session | null>(null);
     const sessionRef = useRef<Session | null>(null);
-    const [lockReason, setLockReason] = useState<LockReason | null>(null);
+    const [lockReason, setLockReason] = useState<LockReason | null>(lockedBefore);
     // Bumped on every lock; work that started before it may not reopen the wallet.
     const epoch = useRef(0);
     const openSession = useCallback((next: Session) => {
@@ -1032,6 +1034,9 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         }
     }, [userDataHolder]);
 
+    /** The wallet this page holds is the stored one: reloading the page loses nothing of it. */
+    const storedAsHere = () => storageFactory.storedSealed?.(HOLDER_KEY) === ownHolder.current.encryptedData;
+
     /** Switch to a demo wallet (kept in memory only). */
     const startDemo = (holder: UserDataHolder) => {
         generation.current++;
@@ -1052,6 +1057,6 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         vaultInfo, setPassPhrase, verifyPassPhrase,
         passkeysHere, passkeyOnOpen, checkPasskey, unlockWithPasskey, verifyPasskey, addPasskey, removePasskey,
         walletNotStored: notStored, forgottenCount,
-        createWallet, createWalletWithPasskey, importWallet, importWalletWithPasskey, startDemo, makeBackup,
+        createWallet, createWalletWithPasskey, importWallet, importWalletWithPasskey, startDemo, makeBackup, storedAsHere,
     }
 }

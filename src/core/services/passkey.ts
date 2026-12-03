@@ -97,6 +97,15 @@ export interface PasskeyEnv {
     storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
 
+let prompts = 0;
+/** The browser is asking for a passkey now: reloading the page would take its prompt away. */
+export const passkeyPromptOpen = () => prompts > 0;
+/** `ask` runs at once (a browser may allow a passkey only right from a click). */
+async function prompted<T>(ask: () => Promise<T>): Promise<T> {
+    prompts++;
+    try { return await ask(); } finally { prompts--; }
+}
+
 function browserEnv(): PasskeyEnv {
     const w = typeof window !== 'undefined' ? window : undefined;
     const nav = typeof navigator !== 'undefined' ? navigator : undefined;
@@ -292,7 +301,7 @@ export async function createPasskey({ salt, exclude = [] }: { salt: Uint8Array; 
     const env = usableEnv();
     let made: PublicKeyCredential | null;
     try {
-        made = await env.credentials.create({
+        made = await prompted(() => env.credentials.create({
             publicKey: {
                 rp: { name: 'Cold Wallet' }, // its id is this page's host
                 // a new id each time: a password manager replaces a passkey made for the same id
@@ -305,7 +314,7 @@ export async function createPasskey({ salt, exclude = [] }: { salt: Uint8Array; 
                 timeout: TIMEOUT_MS,
                 extensions: { prf: { eval: { first: salt as Uint8Array<ArrayBuffer> } } },
             },
-        }) as PublicKeyCredential | null;
+        })) as PublicKeyCredential | null;
     } catch (e) {
         throw failure(e, true);
     }
@@ -351,7 +360,7 @@ export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<Pas
         : { evalByCredential: Object.fromEntries(candidates.map((c) => [c.cred, { first: c.salt as Uint8Array<ArrayBuffer> }])) };
     let got: PublicKeyCredential | null;
     try {
-        got = await env.credentials.get({
+        got = await prompted(() => env.credentials.get({
             publicKey: {
                 challenge: random(32),
                 allowCredentials: candidates.map((c) => ({ type: 'public-key', id: fromB64url(c.cred) as Uint8Array<ArrayBuffer> })),
@@ -359,7 +368,7 @@ export async function passkeySecret(candidates: PasskeyCandidate[]): Promise<Pas
                 timeout: TIMEOUT_MS,
                 extensions: { prf },
             },
-        }) as PublicKeyCredential | null;
+        })) as PublicKeyCredential | null;
     } catch (e) {
         throw failure(e, false);
     }
