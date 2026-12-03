@@ -2,6 +2,7 @@ import UserData, { UserSettings } from '../domain/UserData';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import { initUserDataHolder, sanitizeUserData, sealUserDataHolder } from './UserDataService';
 import { newPinKey } from './PinVault';
+import { createV3With } from './KeyVault';
 import UserDataHolder from '../domain/UserDataHolder';
 import cypherService from './CypherService';
 import { dataImporter } from '../components/settings/ImportData';
@@ -36,7 +37,22 @@ describe('parseBackupToken', () => {
     const envelope = JSON.parse(atob(sealed.slice(4)));
     envelope.kdf = { ...envelope.kdf, m: 1024 * 1024 };
     const token = toToken({ pinCodeEncrypted: true, encryptedData: 'cw2.' + btoa(JSON.stringify(envelope)), demo: false });
+    expect(await parseBackupToken(token)).toEqual({ ok: false, error: 'newer-version' }); // before its PIN is asked for
     expect(await parseBackupToken(token, '4321')).toEqual({ ok: false, error: 'newer-version' });
+  });
+
+  it('tells a newer one before asking for its pass-phrase or PIN in the format with a data key too', async () => {
+    const pinKey = await newPinKey('4321');
+    const data = new UserData('u1', new UserSettings(), []);
+    for (const phrase of [undefined, { text: 'seven quiet rivers carry old maps' }]) {
+      const { sealed } = await createV3With(data, { pinKey, phrase });
+      const token = longBackupToken(new UserDataHolder(true, sealed, false));
+      expect(await parseBackupToken(token)).toMatchObject({ error: phrase ? 'phrase-required' : 'pin-required' });
+      const envelope = JSON.parse(atob(sealed.slice(4)));
+      envelope.wraps.forEach((w: { kdf: { m: number } }) => { w.kdf.m = 1024 * 1024; });
+      const newer = longBackupToken(new UserDataHolder(true, 'cw3.' + btoa(JSON.stringify(envelope)), false));
+      expect(await parseBackupToken(newer)).toEqual({ ok: false, error: 'newer-version' });
+    }
   });
 
   describe('PIN-protected backups are decrypted and checked before anything is replaced', () => {
@@ -77,6 +93,11 @@ describe('parseBackupToken', () => {
       const spy = vi.spyOn(crypto.subtle, 'importKey').mockRejectedValueOnce(new Error('out of memory'));
       expect(await parseBackupToken(token, '4321')).toEqual({ ok: false, error: 'browser' });
       spy.mockRestore();
+    });
+    it('says damaged, not a wrong PIN, when the PIN fits and the data is not a portfolio', async () => {
+      const bogus = await sealUserDataHolder({ hello: 'world' } as unknown as UserData, await newPinKey('4321'));
+      expect(await parseBackupToken(longBackupToken(bogus), '4321')).toEqual({ ok: false, error: 'damaged' });
+      expect(await parseBackupToken(longBackupToken(bogus), '1111')).toEqual({ ok: false, error: 'wrong-pin' });
     });
     it('refuses a PIN-protected payload that decrypts but is not a valid portfolio', async () => {
       const bogus = { pinCodeEncrypted: true, encryptedData: cypherService.encrypt({ hello: 'world' }, '4321') };

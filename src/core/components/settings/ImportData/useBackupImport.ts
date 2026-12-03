@@ -21,15 +21,14 @@ export function useBackupImport(props: Props, onImported: () => void) {
     // the PIN dialog: open once the token turned out to be PIN-protected
     const [askingPin, setAskingPin] = useState(false);
     const [pin, setPinState] = useState<string | null>(null);
-    // why the last PIN didn't open the backup ('browser': this browser couldn't check it; 'newer-version':
-    // this version can't read it, whatever the PIN)
-    const [pinError, setPinError] = useState<'wrong-pin' | 'browser' | 'newer-version' | null>(null);
+    // why the last PIN didn't open the backup ('browser': this browser couldn't check it)
+    const [pinError, setPinError] = useState<'wrong-pin' | 'browser' | null>(null);
     // a token or PIN is being checked
     const [busy, setBusy] = useState(false);
     // a backup with a pass-phrase: its dialog, why the last try failed, when the pass-phrase was set,
     // and the backup once it opened (then the PIN for this device is chosen)
     const [askingPhrase, setAskingPhrase] = useState(false);
-    const [phraseError, setPhraseError] = useState<'wrong-phrase' | 'browser' | 'newer-version' | null>(null);
+    const [phraseError, setPhraseError] = useState<'wrong-phrase' | 'browser' | null>(null);
     const [phraseSetAt, setPhraseSetAt] = useState<number | null>(null);
     const [phraseKind, setPhraseKind] = useState<PassPhraseKind | null>(null);
     const [phraseShake, setPhraseShake] = useState(0);
@@ -99,7 +98,8 @@ export function useBackupImport(props: Props, onImported: () => void) {
             setAskingPin(false);
             return finish();
         }
-        setPinError(result.error === 'browser' || result.error === 'newer-version' ? result.error : 'wrong-pin');
+        if (result.error === 'wrong-pin' || result.error === 'browser') setPinError(result.error);
+        else { setAskingPin(false); setError(result.error); } // it isn't the PIN: said at the token
     }
 
     function cancelPin() {
@@ -118,7 +118,7 @@ export function useBackupImport(props: Props, onImported: () => void) {
             return;
         }
         if (result.error === 'wrong-phrase') setPhraseShake((n) => n + 1);
-        if (result.error === 'wrong-phrase' || result.error === 'browser' || result.error === 'newer-version') setPhraseError(result.error);
+        if (result.error === 'wrong-phrase' || result.error === 'browser') setPhraseError(result.error);
         else { setAskingPhrase(false); setError(result.error); }
     }
 

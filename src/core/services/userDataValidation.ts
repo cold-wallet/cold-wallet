@@ -5,9 +5,9 @@ import UserDataHolder from '../domain/UserDataHolder';
 import cypherService from './CypherService';
 import UserData from '../domain/UserData';
 import { DEFAULT_PIN_CODE, openUserDataHolder, type ImportedWallet } from './UserDataService';
-import { isNewerFormat, NewerFormatError, seal, WrongPinError } from './PinVault';
+import { isNewerFormat, isSealed, isSealedByNewer, NewerFormatError, seal, WrongPinError } from './PinVault';
 import { readShortToken } from './backupToken';
-import { backupLockOf, isV3, openV3, portableV3, sealV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
+import { backupLockOf, isV3, isV3FromNewer, openV3, portableV3, sealV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';
 import { validateAmount } from '../utils/amount';
 
 const holderSchema = z.object({
@@ -59,7 +59,8 @@ const isDemoData = (payload: unknown) => !!payload && typeof payload === 'object
  * backupToken) before it may replace anything: the holder's shape, then
  * the payload is decrypted (with the default key, or with `pin` for a PIN-protected backup) and the
  * decrypted JSON is validated. A cut or mangled token fails to decrypt / parse here, so it can never
- * overwrite the stored portfolio. A PIN-protected backup without `pin` returns 'pin-required'.
+ * overwrite the stored portfolio. A PIN-protected backup without `pin` returns 'pin-required'. What can
+ * be told from the token alone (cut, made by a newer version) is told before that.
  *
  * A backup made in the demo is restored only in the demo (`demo`), and the demo restores nothing
  * else: a real wallet never takes a demo's data, and a real wallet's data never goes into the demo.
@@ -80,10 +81,14 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
   if (!holder.data.demo && demo) return { ok: false, error: 'real-in-demo' };
   if (isNewerFormat(holder.data.encryptedData)) return { ok: false, error: 'newer-version' };
   if (isV3(holder.data.encryptedData)) {
-    return backupLockOf(holder.data.encryptedData) === 'pin'
+    const lock = backupLockOf(holder.data.encryptedData) === 'pin' ? 'pin' : 'passphrase';
+    if (isV3FromNewer(holder.data.encryptedData, lock)) return { ok: false, error: 'newer-version' };
+    return lock === 'pin'
       ? parsePinV3Backup(holder.data.encryptedData, pin, demo, !!short)
       : parsePassPhraseBackup(holder.data.encryptedData, phrase, demo, !!short);
   }
+
+  if (isSealed(holder.data.encryptedData) && isSealedByNewer(holder.data.encryptedData)) return { ok: false, error: 'newer-version' };
 
   const pinProtected = holder.data.pinCodeEncrypted;
   if (pinProtected && !pin) return { ok: false, error: 'pin-required' };
@@ -105,7 +110,8 @@ export async function parseBackupToken(token: string, pin?: string, phrase?: str
     if (e instanceof NewerFormatError) return { ok: false, error: 'newer-version' };
     return { ok: false, error: !pinProtected || e instanceof WrongPinError ? failed : 'browser' };
   }
-  if (!userDataSchema.safeParse(payload).success) return { ok: false, error: failed };
+  // the PIN fitted, so it is the data (in the first format a wrong PIN can end up here too)
+  if (!userDataSchema.safeParse(payload).success) return { ok: false, error: pinKey ? 'damaged' : failed };
   if (isDemoData(payload) && !demo) return { ok: false, error: 'demo' };
   return { ok: true, wallet: { holder: stored, data: payload as UserData, pinKey } };
 }

@@ -83,7 +83,7 @@ describe('backup import with a PIN', () => {
     expect(pin).toBe('4321');
   });
 
-  it('says a backup is from a newer version, not that its PIN is wrong', async () => {
+  it('says a backup is from a newer version at once, without asking for its PIN', async () => {
     const holder = await sealUserDataHolder(new UserData('u1', new UserSettings(), []), await newPinKey('4321'));
     const envelope = JSON.parse(atob(holder.encryptedData.slice(4)));
     envelope.kdf.m = 1024 * 1024; // more than this version takes
@@ -91,10 +91,22 @@ describe('backup import with a PIN', () => {
     render(<Harness props={props} onImported={vi.fn()} />);
     fireEvent.change(textarea(), { target: { value: longBackupToken(new UserDataHolder(true, 'cw2.' + btoa(JSON.stringify(envelope)), false)) } });
     fireEvent.click(restore());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/newer version/);
+    expect(pinDialog()).toBeNull();
+    expect(props.importWallet).not.toHaveBeenCalled();
+  });
+
+  it('the right PIN, but damaged data: says so at the token, and asks for no other PIN', async () => {
+    const broken = { id: 'u1', settings: {}, assets: [{ id: 'a' }] } as unknown as UserData;
+    const props = makeProps();
+    render(<Harness props={props} onImported={vi.fn()} />);
+    fireEvent.change(textarea(), { target: { value: longBackupToken(await sealUserDataHolder(broken, await newPinKey('4321'))) } });
+    fireEvent.click(restore());
     await waitFor(() => expect(pinDialog()).not.toBeNull());
     typePin('4321');
     confirmPin();
-    await statusBecomes(/newer version/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/damaged or incomplete/);
+    expect(pinDialog()).toBeNull();
     expect(props.importWallet).not.toHaveBeenCalled();
   });
 

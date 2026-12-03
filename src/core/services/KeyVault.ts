@@ -22,7 +22,7 @@
 //
 // Format: "cw3." + base64(JSON { v: 3, id, data: { iv, ct }, wraps: [{ type, ... }] }).
 import {
-    checkKdf, deriveKey, fromB64, isWeakerThanCurrent, newPinKey, toB64, WrongPinError,
+    checkKdf, deriveKey, fromB64, isNewerKdf, isWeakerThanCurrent, newPinKey, toB64, WrongPinError,
     type KdfParams, type PinKey,
 } from './PinVault';
 import { packData, unpackData } from './backupData';
@@ -707,6 +707,16 @@ export function backupLockOf(sealed: string): 'passphrase' | 'pin' | null {
     }
     if (hasPassPhraseWrap(env)) return 'passphrase';
     return env.wraps.some((w) => w.type === 'pin') ? 'pin' : null;
+}
+
+/** A newer version made the keys for `method`: none of them can be used here, whatever is typed. */
+export function isV3FromNewer(sealed: string, method: TypedMethod): boolean {
+    try {
+        const wraps = parse(sealed).wraps.filter((w) => methodOf(w) === method);
+        return wraps.length > 0 && wraps.every((w) => isNewerKdf(w.kdf));
+    } catch {
+        return false;
+    }
 }
 
 /** A passkey kept in a wallet: which one, the name it was given, when it was added (ms). */

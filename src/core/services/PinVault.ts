@@ -110,6 +110,11 @@ export function checkKdf(kdf: unknown): KdfParams {
     return { alg: 'argon2id', m: k.m, t: k.t, p: k.p };
 }
 
+/** The key was made in a way only a newer version takes: no PIN opens it here (see checkKdf). */
+export function isNewerKdf(kdf: unknown): boolean {
+    try { checkKdf(kdf); return false; } catch (e) { return e instanceof NewerFormatError; }
+}
+
 // Argon2id runs in a Web Worker when the browser has them (the page stays responsive); otherwise,
 // or if the worker fails to start, on the main thread after letting the browser paint.
 /** A worker that answers nothing for this long is stopped, and the attempt fails (it can be retried). */
@@ -268,6 +273,11 @@ function readEnvelope(sealed: string): { envelope: Envelope; kdf: KdfParams; sal
         if (e instanceof NewerFormatError) throw e;
         throw new WrongPinError();
     }
+}
+
+/** A newer version made this: told from what is stored, before a PIN is asked for. */
+export function isSealedByNewer(sealed: string): boolean {
+    try { readEnvelope(sealed); return false; } catch (e) { return e instanceof NewerFormatError; }
 }
 
 async function decrypt<T>(envelope: Envelope, key: CryptoKey): Promise<T> {
