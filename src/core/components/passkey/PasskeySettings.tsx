@@ -1,8 +1,9 @@
 // components/passkey/PasskeySettings.tsx — Settings → Passkeys: unlock with Face ID, Touch ID, Windows
 // Hello, a fingerprint or a security key instead of typing the PIN. The list of the wallet's passkeys,
 // each removable unless it is the only way in left; adding one: confirm the wallet (another passkey,
-// the PIN or the pass-phrase) → make the passkey → back to the list, which says so. Whatever else the wallet opens with keeps
-// working. No pass-phrase is needed for it; without one, a note says what it is good for.
+// the PIN or the pass-phrase) → make the passkey → "Passkey added", whose Done closes Settings. Whatever
+// else the wallet opens with keeps working. No pass-phrase is needed for it; without one, a note says
+// what it is good for.
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CautionNote } from '../pin/PinDialog';
 import Props from '../Props';
@@ -21,7 +22,7 @@ import { confirmWays } from './walletWays';
 /** Said where this device already keeps one of the wallet's passkeys. */
 const ANOTHER_PLACE = 'This device already has a passkey for this wallet.';
 
-type Step = 'about' | 'confirm' | 'create' | 'remove';
+type Step = 'about' | 'confirm' | 'create' | 'added' | 'remove';
 
 export default function PasskeySettings({ props }: { props: Props }) {
   const close = () => props.setPasskeySettingsRequested(false);
@@ -43,7 +44,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
   const check = useRef<PinCheck | null>(null);
   const passkey = useNewPasskey(
     (pending) => (!check.current ? Promise.resolve(false) : pending ? props.addPasskey(check.current, pending) : props.addPasskey(check.current)),
-    { fallback, changed: 'The wallet changed meanwhile. Nothing was added. Go back and try again.', onDone: () => { check.current = null; setJustAdded(true); setStep('about'); } },
+    { fallback, changed: 'The wallet changed meanwhile. Nothing was added. Go back and try again.', onDone: () => { check.current = null; setStep('added'); } },
   );
   /** Leave adding: a passkey made but not used is let go. */
   function leaveCreate() {
@@ -58,11 +59,8 @@ export default function PasskeySettings({ props }: { props: Props }) {
   // what went wrong removing it (the passkey asked for first, or saving)
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   const [removeWaiting, setRemoveWaiting] = useState(false);
-  // the one just removed (its name), or that one was just added: said on the list until something else
-  // is done here
+  // the one just removed (its name): said on the list until something else is done here
   const [justRemoved, setJustRemoved] = useState<string | null>(null);
-  const [justAdded, setJustAdded] = useState(false);
-  const justDone = justRemoved !== null || justAdded;
   const cantUseId = useId(); // the note on why "Add a passkey" can't be used here
   const elsewhereId = useId(); // the note on where another passkey goes
   // Passkeys alone left after a removal (no PIN, no pass-phrase): one of them is asked for first, so
@@ -121,6 +119,23 @@ export default function PasskeySettings({ props }: { props: Props }) {
     );
   }
 
+  // not back to the list: its note that this device already has a passkey, meant for adding another,
+  // would read as if this one hadn't been needed
+  if (step === 'added') {
+    const others = [ways.pin && 'the PIN', hasPhrase && 'the pass-phrase'].filter(Boolean).join(' and ');
+    return (
+      <PassPhraseDialog
+        title="Passkey added"
+        mark={<PasskeyMark />}
+        intro={<p>The lock screen asks for it first.{others && ` ${others.charAt(0).toUpperCase() + others.slice(1)} ${ways.pin && hasPhrase ? 'keep' : 'keeps'} working.`}</p>}
+      >
+        <div className="dialog__actions passkey-go">
+          <button className="btn btn--p" autoFocus onClick={() => props.stateReset()}>Done</button>
+        </div>
+      </PassPhraseDialog>
+    );
+  }
+
   if (step === 'remove' && removing) {
     return (
       <PassPhraseDialog
@@ -154,9 +169,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
       title="Passkeys"
       mark={<PasskeyMark />}
       onBack={close}
-      status={justRemoved !== null ? `“${justRemoved}” removed. If your password manager still lists it, you can delete it there.`
-        : justAdded ? `Passkey added. The lock screen asks for it first.${ways.pin || hasPhrase ? ` ${ways.pin ? 'The PIN' : 'The pass-phrase'}${ways.pin && hasPhrase ? ' and the pass-phrase keep' : ' keeps'} working.` : ''}`
-        : undefined}
+      status={justRemoved !== null ? `“${justRemoved}” removed. If your password manager still lists it, you can delete it there.` : undefined}
       intro={<>
         {/* just removed the last one: not an offer of a new one, what the wallet unlocks with now */}
         {justRemoved !== null && passkeys.length === 0
@@ -174,16 +187,16 @@ export default function PasskeySettings({ props }: { props: Props }) {
                 <b>{p.label}</b>
                 <small>Added {formatPhraseDate(p.at)}{keptHere.has(p.cred) && <> · <span className="passkey-list__here">This device</span></>}</small>
               </span>
-              <button className="ghostbtn" disabled={cantRemove} onClick={() => { setRemoving(p); setRemoveFailed(null); setJustRemoved(null); setJustAdded(false); setStep('remove'); }}>Remove</button>
+              <button className="ghostbtn" disabled={cantRemove} onClick={() => { setRemoving(p); setRemoveFailed(null); setJustRemoved(null); setStep('remove'); }}>Remove</button>
             </li>
           ))}
         </ul>
       )}
       {oneHere && <p className="phrase-note passkey-elsewhere" id={elsewhereId}>{ANOTHER_PLACE} Another one is for somewhere else: a security key or another password manager, if your browser offers them.</p>}
       <div className="dialog__actions passkey-actions">
-        {/* right after adding or removing one, nothing pushes to make another */}
-        <button className={justDone ? 'btn btn--p' : 'btn'} onClick={close}>Close</button>
-        <button className={justDone ? 'btn' : 'btn btn--p'} disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setJustRemoved(null); setJustAdded(false); setStep('confirm'); }}>Add a passkey</button>
+        {/* right after removing one, nothing pushes to make another */}
+        <button className={justRemoved !== null ? 'btn btn--p' : 'btn'} onClick={close}>Close</button>
+        <button className={justRemoved !== null ? 'btn' : 'btn btn--p'} disabled={!props.passkeysHere} aria-describedby={!props.passkeysHere ? cantUseId : oneHere ? elsewhereId : undefined} onClick={() => { check.current = null; setJustRemoved(null); setStep('confirm'); }}>Add a passkey</button>
       </div>
     </PassPhraseDialog>
   );

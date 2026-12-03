@@ -485,6 +485,7 @@ describe('Settings: passkeys', () => {
       removePasskey: vi.fn(async () => undefined),
       setPasskeySettingsRequested: vi.fn(),
       setPassPhraseSettingsRequested: vi.fn(),
+      stateReset: vi.fn(),
       ...over,
     } as unknown as Props;
     const view = render(<PasskeySettings props={props} />);
@@ -500,6 +501,12 @@ describe('Settings: passkeys', () => {
     return screen.findByRole('button', { name: /Create passkey/ });
   }
 
+  /** "Passkey added", with this said under it */
+  async function added(text?: string) {
+    const dialog = await screen.findByRole('dialog', { name: 'Passkey added' });
+    if (text) expect(dialog.querySelector('.pin-dialog__intro')!.textContent).toBe(text);
+  }
+
   it('lists the passkeys; adding one is confirmed with a passkey first, then made from a click', async () => {
     const props = settings();
     expect(screen.getByText('iPhone')).toBeTruthy();
@@ -508,11 +515,11 @@ describe('Settings: passkeys', () => {
     expect(props.verifyPasskey).toHaveBeenCalledTimes(1);
     expect(props.addPasskey).not.toHaveBeenCalled(); // not before the click
     fireEvent.click(create);
-    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
+    await added('The lock screen asks for it first. The PIN and the pass-phrase keep working.');
     expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK);
-    expect(status()).toMatch(/The PIN and the pass-phrase keep working\./);
-    expect(screen.getByRole('button', { name: 'Close' }).className).toMatch(/btn--p/); // nothing pushes to add another
-    expect(screen.getByRole('dialog', { name: 'Passkeys' })).toBeTruthy();
+    expect(props.stateReset).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(props.stateReset).toHaveBeenCalledTimes(1); // Settings closes
   });
 
   it('the PIN stands in for the passkey when confirming', async () => {
@@ -535,7 +542,7 @@ describe('Settings: passkeys', () => {
     await screen.findByRole('button', { name: /Create passkey/ });
     expect(screen.getByText(/A pass-phrase \(Settings → Pass-phrase\) gets you back in/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Create passkey/ }));
-    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
+    await added('The lock screen asks for it first. The PIN keeps working.');
     expect(props.addPasskey).toHaveBeenCalledWith(CHECK);
   });
 
@@ -548,7 +555,7 @@ describe('Settings: passkeys', () => {
     fireEvent.click(await toCreate());
     fireEvent.click(await screen.findByRole('button', { name: /Use the new passkey/ }));
     expect(status()).not.toMatch(/No passkey/);
-    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
+    await added();
     expect(addPasskey).toHaveBeenLastCalledWith(PASSKEY_CHECK, pending);
   });
 
@@ -563,7 +570,7 @@ describe('Settings: passkeys', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Use the new passkey/ }));
     await waitFor(() => expect(status()).toMatch(/wallet changed meanwhile/));
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
-    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
+    await added();
     expect(addPasskey).toHaveBeenLastCalledWith(PASSKEY_CHECK);
   });
 
@@ -595,6 +602,22 @@ describe('Settings: passkeys', () => {
       fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
       await screen.findByRole('button', { name: /Create passkey/ });
       expect(screen.getByText(/This device already has a passkey for this wallet\. In your browser’s prompt, choose a security key or another password manager, if it offers one\./)).toBeTruthy();
+    });
+
+    it('the first one, just added here: not a word of one this device already had', async () => {
+      fake.storage.delete('passkeysOnDevice');
+      const none = { ...INFO, passkeys: [] };
+      settings({ vaultInfo: none, addPasskey: vi.fn(async () => {
+        fake.storage.set('passkeysOnDevice', JSON.stringify(['c1']));
+        shown({ vaultInfo: INFO }); // the wallet as saved
+      }) } as Partial<Props>);
+      fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+      typePin('2580');
+      fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
+      await added();
+      expect(screen.queryByText(/already has a passkey/)).toBeNull();
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Done']);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }));
     });
 
     it('nothing of it for a passkey kept elsewhere, or where this browser can\'t use passkeys', () => {
@@ -731,9 +754,8 @@ describe('Settings: passkeys', () => {
     expect(screen.queryByText('Use the PIN instead')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Use passkey/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Create passkey/ }));
-    await waitFor(() => expect(status()).toMatch(/^Passkey added\. The lock screen asks for it first\./));
+    await added('The lock screen asks for it first.');
     expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK);
-    expect(status()).not.toMatch(/keeps? working/);
   });
 
   it('a browser that can\'t use passkeys: says so, nothing to add', () => {
