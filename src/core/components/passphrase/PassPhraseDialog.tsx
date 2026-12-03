@@ -4,6 +4,7 @@
 // column (see the CSS), so the field isn't squeezed beside the title with the keyboard open.
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { warmUpKeyDerivation } from '../../services/PinVault';
+import { PhraseIcon } from './PhraseIcon';
 
 interface PassPhraseDialogProps {
   title: string;
@@ -16,7 +17,7 @@ interface PassPhraseDialogProps {
   onBack?: () => void;
   /** something is being checked or saved: Back is paused */
   busy?: boolean;
-  /** shown above the title in place of the key icon */
+  /** shown above the title in place of the pass-phrase icon */
   mark?: ReactNode;
   /** rendered as is, without its own dimmed backdrop (the caller places it) */
   bare?: boolean;
@@ -27,10 +28,6 @@ interface PassPhraseDialogProps {
   footer?: ReactNode;
   children?: ReactNode;
 }
-
-export const KeyIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg>
-);
 
 export default function PassPhraseDialog({ title, intro, status, statusError, step, onBack, busy = false, mark, bare = false, shake = 0, warmUp = false, footer, children }: PassPhraseDialogProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -59,7 +56,7 @@ export default function PassPhraseDialog({ title, intro, status, statusError, st
           </div>
         )}
         <div className="pin-dialog__title">
-          {mark ?? <span className="pin-dialog__chip"><KeyIcon /></span>}
+          {mark ?? <span className="pin-dialog__chip"><PhraseIcon /></span>}
           <b>{title}</b>
         </div>
         {intro && <div className="pin-dialog__intro">{intro}</div>}

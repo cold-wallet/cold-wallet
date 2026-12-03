@@ -3,6 +3,9 @@
 // explanation, a status line, the keypad, and an optional footer (warning, "forgot PIN" link).
 import React, { useEffect, useRef, type ReactNode } from 'react';
 import PinPad from './PinPad';
+import { PinIcon } from './PinIcon';
+import { PhraseIcon } from '../passphrase/PhraseIcon';
+import { PasskeyIcon } from '../passkey/PasskeyIcon';
 import { warmUpKeyDerivation } from '../../services/PinVault';
 
 interface PinDialogProps {
@@ -20,7 +23,7 @@ interface PinDialogProps {
   footer?: ReactNode;
   /** the PIN is being checked: the keypad is paused */
   busy?: boolean;
-  /** shown above the title in place of the lock icon */
+  /** shown above the title in place of the PIN icon */
   mark?: ReactNode;
   /** rendered as is, without its own dimmed backdrop (the caller places it) */
   bare?: boolean;
@@ -65,7 +68,7 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
         <div className="pin-dialog__title">
           {mark ?? (
             <span className="pin-dialog__chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+              <PinIcon />
             </span>
           )}
           <b>{title}</b>
@@ -122,7 +125,7 @@ export function DemoPinNote() {
 export function PasskeyBackupNote() {
   return (
     <p className="pin-dialog__warn pin-dialog__warn--soft">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8h.01M11 12h1v5h1" /></svg>
+      <PasskeyIcon />
       If you forget this PIN, your passkey still unlocks the wallet. A pass-phrase in Settings is a way back in if both are lost.
     </p>
   );
@@ -132,7 +135,7 @@ export function PasskeyBackupNote() {
 export function PassPhraseBackupNote() {
   return (
     <p className="pin-dialog__warn pin-dialog__warn--soft">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></svg>
+      <PhraseIcon />
       If you forget this PIN, your pass-phrase unlocks the wallet and lets you choose a new one.
     </p>
   );

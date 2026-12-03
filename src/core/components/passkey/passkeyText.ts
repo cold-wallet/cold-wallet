@@ -1,11 +1,56 @@
-// components/passkey/passkeyText.ts — what to say when a passkey didn't work.
-import { PasskeyCancelledError, PasskeyExistsError, PasskeyPrfUnsupportedError, PasskeyUnavailableError } from '../../services/passkey';
+// components/passkey/passkeyText.ts — what a passkey is used with on this device, and what to say when
+// one didn't work.
+import { PasskeyCancelledError, PasskeyExistsError, PasskeyPrfUnsupportedError, PasskeyUnavailableError, deviceLabel } from '../../services/passkey';
 import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PasskeyNotSavedError } from '../../services/UserDataService';
 
+/** What this kind of device can ask for when a passkey of its own is used: all its ways, since a site
+ *  isn't told which of them this one has (an iPhone SE has Touch ID, some Android phones a face that
+ *  counts). None where even that can't be told (Linux, a Chromebook): a password manager with a PIN of
+ *  its own, a phone or a security key. `short`: the same for a label. */
+function waysHere(): { short: string; ways: string[] } | null {
+    switch (deviceLabel()) {
+        case 'iPhone':
+        case 'iPad': return { short: 'Face ID, Touch ID', ways: ['Face ID', 'Touch ID', 'your passcode'] };
+        case 'Mac': return { short: 'Touch ID', ways: ['Touch ID', 'your Mac’s password'] };
+        case 'Windows': return { short: 'Windows Hello', ways: ['Windows Hello'] };
+        case 'Android': return { short: 'fingerprint, face', ways: ['your fingerprint', 'face', 'screen lock'] };
+        default: return null;
+    }
+}
+const onApple = () => ['iPhone', 'iPad', 'Mac'].includes(deviceLabel());
+const onMobile = () => ['iPhone', 'iPad', 'Android'].includes(deviceLabel());
+const oneOf = (ways: string[]) => (ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0]);
+
+/** After the word "passkey" in a label: " (Touch ID)"; nothing where it can't be told. */
+export function passkeyHint(): string {
+    const here = waysHere();
+    return here ? ` (${here.short})` : '';
+}
+
+/** What a passkey of the wallet may be used with here: this device, a security key or, on a computer, a
+ *  phone (its QR code). */
+export const passkeyWays = () => oneOf([
+    ...(waysHere()?.ways ?? ['your password manager']),
+    ...(onMobile() ? [] : ['a phone']),
+    'a security key',
+]);
+
+/** Where another passkey of the wallet can go, when this device keeps one already. */
+export const otherPasskeyPlaces = () => oneOf(['a security key', ...(onMobile() ? [] : ['a phone']), 'another password manager']);
+
 /** What a new passkey is, for the screens that make one. */
-export const NEW_PASSKEY_TEXT = 'Your device asks for Face ID, Touch ID, a fingerprint or its screen lock, and keeps the passkey in its password manager (for example iCloud Keychain or Google Password Manager). It works only on this site.';
+export function newPasskeyText(): string {
+    const here = waysHere();
+    const example = `(for example ${onApple() ? 'iCloud Keychain or ' : ''}Google Password Manager)`;
+    return `${here
+        ? `Your device asks for ${oneOf(here.ways)}, and keeps the passkey in its password manager ${example}.`
+        : `Your browser keeps the passkey in a password manager ${example}, on a phone or on a security key.`} It works only on this site.`;
+}
+
+/** Browsers that can use passkeys on this device, as an example. */
+export const passkeyBrowsers = () => (onApple() ? 'Safari or Chrome' : 'Chrome');
 
 export const PASSKEY_WAITING = 'Waiting for your passkey…';
 export const PASSKEY_WRONG = "This passkey doesn't open this wallet.";
@@ -33,7 +78,7 @@ export function passkeyErrorText(e: unknown, fallback = 'use the PIN', making = 
             : `No passkey was given, or it isn't on this device. Try again, or ${fallback}.`;
     }
     if (e instanceof PasskeyExistsError) {
-        return 'A passkey for this wallet is already in that password manager, so nothing was added. To add another, choose a security key or another password manager in the prompt, where it offers one.';
+        return `A passkey for this wallet is already in that password manager, so nothing was added. To add another, choose ${otherPasskeyPlaces()} in the prompt, where it offers one.`;
     }
     if (e instanceof PasskeyPrfUnsupportedError) {
         const then = making ? ` ${fallback.charAt(0).toUpperCase()}${fallback.slice(1)}.` : '';

@@ -386,13 +386,14 @@ export function forgetPasskey(cred: string): void {
     }
 }
 
-/** A short name for where a passkey was added ("iPhone", "Mac", …), shown in its list. */
 /** The name a new passkey is listed under: this device's, or, for one made on a security key or a
  *  phone, a name that says so (two passkeys both called "Mac" couldn't be told apart). */
 export function passkeyLabel(made: Pick<NewPasskey, 'elsewhere'>): string {
     return made.elsewhere ? 'Security key or phone' : deviceLabel();
 }
 
+/** The kind of device this is ("iPhone", "Mac", …): the name a passkey made here is listed under, and what
+ *  the texts about passkeys go by (see passkeyText). */
 export function deviceLabel(userAgent: string = currentEnv().userAgent, touchPoints: number = currentEnv().touchPoints ?? 0): string {
     if (/iPhone/.test(userAgent)) return 'iPhone';
     if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) return 'iPad';

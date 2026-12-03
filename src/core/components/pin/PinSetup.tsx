@@ -25,7 +25,7 @@ interface PinSetupProps {
   hasPasskey?: boolean;
   /** the demo's PIN: forgetting it only starts a new demo */
   demo?: boolean;
-  /** shown above the title in place of the lock icon */
+  /** shown above the title in place of the PIN icon */
   mark?: ReactNode;
   /** rendered without its own backdrop (on the lock screen's doors) */
   bare?: boolean;
