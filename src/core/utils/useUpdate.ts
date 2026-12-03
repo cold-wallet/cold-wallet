@@ -1,6 +1,6 @@
 // useUpdate — brings a page left open up to date: when someone comes back to it, or when the wallet
 // locked itself with nobody there, it asks the site for a newer version and reloads into it. Only while
-// nothing can be lost by that (`safe`) and nobody has touched the page since.
+// nothing can be lost by that (`safe`) and nobody has begun anything there since.
 import { useEffect, useRef } from 'react';
 import { newerVersion, reloadInto } from './update';
 import { passkeyPromptOpen } from '../services/passkey';
@@ -13,6 +13,16 @@ const JUST_USED = 30_000;
 
 // click and input too: a screen reader or autofill may send nothing else
 const INPUT = ['pointerdown', 'keydown', 'touchstart', 'click', 'input'] as const;
+const CONTROLS = 'button, a, input, textarea, select, label, summary, [role="button"], [contenteditable]';
+const MODIFIERS = ['Meta', 'Control', 'Alt', 'AltGraph', 'Shift', 'CapsLock'];
+
+/** Something was begun by this, which a reload would take away. Not by the keys that switch to another
+ *  window or tab (Cmd+Tab: the page gets them as it is left), nor by a click next to everything, as one
+ *  that only brings the window to the front. */
+function beginsSomething(e: Event): boolean {
+    if (e instanceof KeyboardEvent) return !e.metaKey && !e.ctrlKey && !e.altKey && !MODIFIERS.includes(e.key);
+    return e.type === 'input' || (e.target instanceof Element && !!e.target.closest(CONTROLS));
+}
 
 export default function useUpdate({ safe, lockReason, nothingToLose }: {
     /** the lock screen or the empty start screen is shown */
@@ -34,7 +44,7 @@ export default function useUpdate({ safe, lockReason, nothingToLose }: {
     useEffect(() => {
         if (!safe) return;
         let live = true, asking = false, touched = false;
-        const onInput = () => { touched = true; };
+        const onInput = (e: Event) => { if (beginsSomething(e)) touched = true; };
         const ready = () => live && !touched && !passkeyPromptOpen() && now.current.nothingToLose();
         const check = async () => {
             if (asking || !ready() || Date.now() - checked.current < UPDATE_CHECK_EVERY) return;

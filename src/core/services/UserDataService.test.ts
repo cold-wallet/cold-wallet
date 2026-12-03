@@ -1297,6 +1297,27 @@ describe('UserDataService with a passkey', () => {
   });
 });
 
+describe('a page reloaded by an update', () => {
+  it('says why the wallet was locked before it', async () => {
+    const { factory } = memoryStorage(await sealed('2580'));
+    const { result } = renderHook(() => UserDataService({ storageFactory: factory, lockedBefore: 'idle' }));
+    expect(result.current.shouldEnterPinCode).toBe(true);
+    expect(result.current.lockReason).toBe('idle');
+  });
+
+  it('is reloaded only while the wallet it holds is the stored one', async () => {
+    const { svc, options } = run(await sealed('2580'));
+    expect(svc().storedAsHere()).toBe(true);
+    await act(async () => { await svc().unlock('2580'); });
+    options.failWrites = true; // storage full
+    await act(async () => { svc().setUserData({ ...svc().userData, lastOnline: 7 }); });
+    await waitFor(() => expect(svc().storedAsHere()).toBe(false));
+    const cleared = run(await sealed('2580'));
+    cleared.clearSiteData();
+    expect(cleared.svc().storedAsHere()).toBe(false);
+  });
+});
+
 describe('making a backup', () => {
   const full = () => {
     const settings = new UserSettings();
