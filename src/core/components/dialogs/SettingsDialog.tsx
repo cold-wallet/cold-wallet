@@ -348,18 +348,18 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
           <span>{hasPin ? 'Change PIN' : 'Set a PIN'}<small>{hasPin ? 'Pick a new 4–8 digit code' : 'Lock the app with a 4–8 digit code'}</small></span>
         </button>
         <div className="duo">
-          <button className="optbtn" disabled={!locked} onClick={() => props.setPassPhraseSettingsRequested(true)}>
-            <span className="optbtn__chip"><PhraseIcon /></span>
-            <span>Pass-phrase<small>{hasPhrase
-              ? `Set ${formatPhraseDate(props.vaultInfo?.phraseSetAt)}`
-              : 'Protects backups; a way back in'}</small></span>
-          </button>
           {/* not in the demo: it touches nothing outside the page */}
           <button className="optbtn" disabled={!locked || props.isDemoMode} onClick={() => props.setPasskeySettingsRequested(true)}>
             <span className="optbtn__chip"><PasskeyIcon /></span>
             <span>Passkey ({deviceUnlock().short})<small>{props.isDemoMode ? 'Not in the demo'
               : passkeyCount ? `${passkeyCount} passkey${passkeyCount > 1 ? 's' : ''}`
               : 'Unlock with this device'}</small></span>
+          </button>
+          <button className="optbtn" disabled={!locked} onClick={() => props.setPassPhraseSettingsRequested(true)}>
+            <span className="optbtn__chip"><PhraseIcon /></span>
+            <span>Pass-phrase<small>{hasPhrase
+              ? `Set ${formatPhraseDate(props.vaultInfo?.phraseSetAt)}`
+              : 'Protects backups; a way back in'}</small></span>
           </button>
         </div>
       </div>
