@@ -1,0 +1,143 @@
+import { deflateSync } from 'fflate';
+import { emptyHistory, HistoryBalance, HistoryPoint, NewerHistoryError, packHistory, POINT_EVERY, thin, thinningDue, unpackHistory, withPoint } from './balanceHistory';
+
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const NOW = Date.UTC(2026, 11, 3, 12); // a Thursday
+const btc: HistoryBalance = { currency: 'BTC', name: 'Trezor', kind: 'crypto', source: 'manual' };
+
+const point = (at: number, more: Partial<HistoryPoint> = {}): HistoryPoint =>
+  ({ at, amounts: new Map([['a', 1]]), prices: new Map([['BTC', 60_000]]), sources: ['manual'], ...more });
+/** a point every 15 minutes for `days` days before NOW */
+const every15 = (days: number) => Array.from({ length: days * 96 }, (_, i) => point(NOW - (days * 96 - 1 - i) * POINT_EVERY));
+const ages = (points: HistoryPoint[], from: number, to: number) => points.filter((p) => NOW - p.at >= from && NOW - p.at < to);
+
+describe('how often points are kept', () => {
+  it('thins them out with age: 15 minutes, an hour, a day, a week', () => {
+    const kept = thin(every15(3 * 365), NOW);
+    expect(ages(kept, 0, 2 * DAY)).toHaveLength(2 * 96);
+    expect(ages(kept, 2 * DAY, 31 * DAY).length).toBeCloseTo(29 * 24, -1);
+    expect(Math.abs(ages(kept, 31 * DAY, 730 * DAY).length - 699)).toBeLessThanOrEqual(1);
+    expect(Math.abs(ages(kept, 730 * DAY, 1095 * DAY).length - 52)).toBeLessThanOrEqual(2);
+  });
+
+  it('keeps the last point of each day and week, and the newest one always', () => {
+    const kept = thin(every15(900), NOW);
+    const day = ages(kept, 40 * DAY, 41 * DAY)[0];
+    expect(new Date(day.at).toISOString()).toMatch(/T23:45:00/);
+    const week = ages(kept, 800 * DAY, 807 * DAY)[0];
+    expect(new Date(week.at).toISOString()).toMatch(/T23:45:00/);
+    expect(new Date(week.at).getUTCDay()).toBe(0);
+    expect(kept[kept.length - 1].at).toBe(NOW);
+  });
+
+  it('gives the same whether points are thinned every day or once', () => {
+    const all = every15(120);
+    let daily: HistoryPoint[] = [];
+    for (let d = 119; d >= 0; d--) {
+      const until = NOW - d * DAY;
+      daily = thin([...daily, ...all.filter((p) => p.at > until - DAY && p.at <= until)], until);
+    }
+    // (in the day that is turning a month old, another quarter of an hour may be the one left)
+    const settled = (points: HistoryPoint[]) => points.map((p) => p.at).filter((at) => Math.abs(NOW - at - 31 * DAY) > DAY);
+    expect(settled(daily)).toEqual(settled(thin(all, NOW)));
+    expect(settled(daily).length).toBeGreaterThan(900);
+  });
+
+  it('leaves points from the future alone (the clock went back)', () => {
+    const points = every15(1).map((p) => ({ ...p, at: p.at + 400 * DAY }));
+    expect(thin(points, NOW)).toHaveLength(96);
+  });
+
+  it('knows when a month needs it again', () => {
+    const start = Date.UTC(2026, 9, 1), end = Date.UTC(2026, 10, 1); // October
+    expect(thinningDue(start, end, Date.UTC(2026, 10, 2), Date.UTC(2026, 10, 2) + HOUR)).toBe(true);  // its last days
+    expect(thinningDue(start, end, Date.UTC(2026, 11, 2), Date.UTC(2026, 11, 3))).toBe(false); // all of it daily by now
+    expect(thinningDue(start, end, Date.UTC(2026, 11, 2), Date.UTC(2028, 9, 5))).toBe(true);   // two years old
+    expect(thinningDue(start, end, Date.UTC(2029, 0, 1), Date.UTC(2040, 0, 1))).toBe(false);   // weekly for good
+  });
+});
+
+describe('adding a point', () => {
+  it('takes the place of the one from the same 15 minutes', () => {
+    let h = withPoint(emptyHistory(), point(NOW), new Map([['a', btc]]));
+    h = withPoint(h, point(NOW + 5 * MIN, { amounts: new Map([['a', 2]]) }), new Map([['a', { ...btc, name: 'Ledger' }]]));
+    expect(h.points).toHaveLength(1);
+    expect(h.points[0].amounts.get('a')).toBe(2);
+    expect(h.balances.get('a')?.name).toBe('Ledger');
+    h = withPoint(h, point(NOW + 15 * MIN), new Map());
+    expect(h.points).toHaveLength(2);
+    expect(h.balances.size).toBe(1);
+  });
+
+  it('puts an older one where it belongs', () => {
+    let h = withPoint(emptyHistory(), point(NOW), new Map());
+    h = withPoint(h, point(NOW - HOUR), new Map());
+    expect(h.points.map((p) => p.at)).toEqual([NOW - HOUR, NOW]);
+  });
+});
+
+describe('packing', () => {
+  it('gives back what was packed, gone and new balances and unknown prices included', () => {
+    const history = {
+      balances: new Map<string, HistoryBalance>([
+        ['a', btc],
+        ['b', { currency: 'UAH', name: 'картка, "чорна"', kind: 'fiat', source: 'monobank' }],
+        ['__proto__', { currency: 'constructor', name: 'x', kind: 'crypto', source: 'ccxt:kraken' }],
+      ]),
+      points: [
+        point(NOW - 2 * HOUR, { amounts: new Map([['a', 0.1]]) }),
+        point(NOW - HOUR, { amounts: new Map([['a', 0.1], ['b', -1250.55]]), sources: ['manual', 'monobank'], prices: new Map([['BTC', 60_000], ['UAH', 0.0222]]) }),
+        point(NOW - 30 * MIN, { amounts: new Map([['b', -1250.55], ['__proto__', 1e-18]]), sources: ['manual', 'monobank', 'ccxt:kraken'], prices: new Map([['UAH', 0.0222], ['constructor', 1.5e-9]]) }),
+        point(NOW, { amounts: new Map([['a', 0.1]]) }),
+      ],
+    };
+    expect(unpackHistory(packHistory(history))).toEqual(history);
+  });
+
+  it('keeps an empty wallet and no history at all', () => {
+    const empty = { balances: new Map(), points: [point(NOW, { amounts: new Map() })] };
+    expect(unpackHistory(packHistory(empty))).toEqual(empty);
+    expect(unpackHistory(packHistory(emptyHistory()))).toEqual(emptyHistory());
+  });
+
+  it('drops the names of balances no point has any more', () => {
+    const history = { balances: new Map([['a', btc], ['gone', btc]]), points: [point(NOW)] };
+    expect([...unpackHistory(packHistory(history)).balances.keys()]).toEqual(['a']);
+  });
+
+  it('keeps 12 digits of an amount and 7 of a price', () => {
+    const p = point(NOW, { amounts: new Map([['a', 123456789.123456]]), prices: new Map([['BTC', 98765.43219]]) });
+    const back = unpackHistory(packHistory({ balances: new Map([['a', btc]]), points: [p] })).points[0];
+    expect(back.amounts.get('a')).toBe(123456789.123);
+    expect(back.prices.get('BTC')).toBe(98765.43);
+  });
+
+  it('says when a newer version made it, and refuses damaged data', () => {
+    const made = (o: unknown) => deflateSync(new TextEncoder().encode(JSON.stringify(o)));
+    expect(() => unpackHistory(made({ v: 2 }))).toThrow(NewerHistoryError);
+    expect(() => unpackHistory(made({ v: 1, t: [1, 1], b: [], a: [], p: [['BTC', '1']], s: 'manual,' }))).toThrow(/damaged/);
+    expect(() => unpackHistory(new Uint8Array([1, 2, 3]))).toThrow();
+  });
+
+  it('stays small: 50 balances over ten years', () => {
+    // prices and rates that change all the time, amounts that change now and then
+    let seed = 1;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const ids = Array.from({ length: 50 }, (_, i) => `balance-${i}`);
+    const balances = new Map<string, HistoryBalance>(ids.map((id, i) => [id, { ...btc, currency: `C${i % 25}`, name: id }]));
+    const amounts = new Map(ids.map((id) => [id, random() * 1000]));
+    const prices = new Map([...Array.from({ length: 25 }, (_, i) => `C${i}`), ...Array.from({ length: 44 }, (_, i) => `F${i}`)].map((c) => [c, random() * 100]));
+    const at: number[] = [];
+    for (let t = NOW - 3650 * DAY; t < NOW - 730 * DAY; t += 7 * DAY) at.push(t);
+    for (let t = NOW - 730 * DAY; t < NOW - 31 * DAY; t += DAY) at.push(t);
+    for (let t = NOW - 31 * DAY; t < NOW - 2 * DAY; t += HOUR) at.push(t);
+    for (let t = NOW - 2 * DAY; t <= NOW; t += POINT_EVERY) at.push(t);
+    const points = at.map((t) => {
+      prices.forEach((p, c) => { prices.set(c, p * (1 + (random() - 0.5) / 50)); });
+      ids.forEach((id) => { if (random() < 0.02) amounts.set(id, random() * 1000); });
+      return point(t, { amounts: new Map(amounts), prices: new Map(prices) });
+    });
+    const size = packHistory({ balances, points }).length;
+    expect(size).toBeLessThan(1024 * 1024);
+  });
+});

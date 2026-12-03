@@ -1,0 +1,118 @@
+import { HistoryBalance, HistoryPoint } from '../../core/history/balanceHistory';
+import { newCacheKey } from '../../core/utils/cacheKey';
+import { memoryHistoryDb } from './historyDb';
+import { createHistoryStore, WALLETS_KEPT } from './historyStore';
+
+const MIN = 60_000, DAY = 86_400_000;
+const NOW = Date.UTC(2026, 11, 3, 12);
+const balances = new Map<string, HistoryBalance>([['a', { currency: 'BTC', name: 'Trezor', kind: 'crypto', source: 'manual' }]]);
+const point = (at: number, amount = 1): HistoryPoint =>
+  ({ at, amounts: new Map([['a', amount]]), prices: new Map([['BTC', 60_000]]), sources: ['manual'] });
+const times = async (store: ReturnType<typeof createHistoryStore>, key: string) => (await store.read(key)).points.map((p) => p.at);
+
+beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe('the history of a wallet', () => {
+  it('is read back in order, months apart included', async () => {
+    const store = createHistoryStore(memoryHistoryDb());
+    const key = newCacheKey();
+    const at = [NOW - 40 * DAY, NOW - 5 * DAY, NOW - MIN * 30, NOW];
+    for (const t of at) await store.add(key, point(t), balances);
+    const history = await store.read(key);
+    expect(history.points.map((p) => p.at)).toEqual(at);
+    expect(history.balances).toEqual(balances);
+  });
+
+  it('is empty for a key with none, and each key has its own', async () => {
+    const store = createHistoryStore(memoryHistoryDb());
+    const [mine, other] = [newCacheKey(), newCacheKey()];
+    await store.add(mine, point(NOW), balances);
+    expect((await store.read(other)).points).toEqual([]);
+    await store.add(other, point(NOW, 7), balances);
+    expect((await store.read(mine)).points[0].amounts.get('a')).toBe(1);
+  });
+
+  it('holds nothing readable: no names, currencies or keys', async () => {
+    const db = memoryHistoryDb();
+    const key = newCacheKey();
+    await createHistoryStore(db).add(key, point(NOW), balances);
+    const [[wallet]] = await db.wallets();
+    const [[, record]] = await db.readAll(wallet);
+    const stored = wallet + Buffer.from(record.data).toString('latin1');
+    ['Trezor', 'BTC', key, Buffer.from(key, 'base64').toString('hex'), Buffer.from(key, 'base64').toString('latin1')]
+      .forEach((secret) => expect(stored).not.toContain(secret));
+  });
+
+  it('is sealed to its month and its wallet', async () => {
+    const db = memoryHistoryDb();
+    const store = createHistoryStore(db);
+    const key = newCacheKey();
+    await store.add(key, point(NOW), balances);
+    const [[wallet]] = await db.wallets();
+    const record = (await db.read(wallet, '2026-12'))!;
+    await db.replace(wallet, '2026-11', record, undefined);
+    expect(await times(store, key)).toEqual([NOW]); // the copy can't be opened as another month
+  });
+
+  it('keeps the points of two tabs saving at once', async () => {
+    const db = memoryHistoryDb();
+    const tabs = [createHistoryStore(db), createHistoryStore(db), createHistoryStore(db)];
+    const key = newCacheKey();
+    await Promise.all(tabs.map((tab, i) => tab.add(key, point(NOW + i * 15 * MIN), balances)));
+    expect(await times(tabs[0], key)).toEqual([NOW, NOW + 15 * MIN, NOW + 30 * MIN]);
+  });
+
+  it('says so when a point could not be kept', async () => {
+    const db = memoryHistoryDb();
+    const full = createHistoryStore({ ...db, replace: () => Promise.reject(new Error('QuotaExceededError')) });
+    await expect(full.add(newCacheKey(), point(NOW), balances)).rejects.toThrow('Quota');
+    const contested = createHistoryStore({ ...db, replace: async () => false });
+    await expect(contested.add(newCacheKey(), point(NOW), balances)).rejects.toThrow('another tab');
+  });
+
+  it('goes on after a damaged month, without touching the others', async () => {
+    const db = memoryHistoryDb();
+    const store = createHistoryStore(db);
+    const key = newCacheKey();
+    await store.add(key, point(NOW - 40 * DAY), balances);
+    await store.add(key, point(NOW), balances);
+    const [[wallet]] = await db.wallets();
+    const record = (await db.read(wallet, '2026-12'))!;
+    await db.replace(wallet, '2026-12', { ...record, rev: 'x', data: record.data.slice(0, 20) }, record.rev);
+    expect(await times(store, key)).toEqual([NOW - 40 * DAY]);
+    await store.add(key, point(NOW + 15 * MIN), balances);
+    expect(await times(store, key)).toEqual([NOW - 40 * DAY, NOW + 15 * MIN]);
+  });
+});
+
+describe('tidying up', () => {
+  it('thins out the older months, once a day', async () => {
+    const db = memoryHistoryDb();
+    const key = newCacheKey();
+    const store = createHistoryStore(db);
+    const october = Date.UTC(2026, 9, 10);
+    for (let i = 0; i < 12; i++) await store.add(key, point(october + i * 15 * MIN), balances);
+    expect(await times(store, key)).toHaveLength(12);
+    await store.add(key, point(october + 80 * DAY), balances);
+    // one left of that day
+    expect(await times(store, key)).toEqual([october + 11 * 15 * MIN, october + 80 * DAY]);
+    const readAll = vi.spyOn(db, 'readAll');
+    await store.add(key, point(october + 80 * DAY + 15 * MIN), balances);
+    expect(readAll).not.toHaveBeenCalled();
+  });
+
+  it('keeps the histories of the last wallets on the device only', async () => {
+    const db = memoryHistoryDb();
+    const keys = Array.from({ length: WALLETS_KEPT + 2 }, newCacheKey);
+    let t = NOW;
+    vi.spyOn(Date, 'now').mockImplementation(() => (t += MIN));
+    for (const key of keys) await createHistoryStore(db).add(key, point(NOW), balances);
+    const store = createHistoryStore(db);
+    const left = await Promise.all(keys.map(async (k) => (await store.read(k)).points.length));
+    expect(left).toEqual([0, 0, ...Array(WALLETS_KEPT).fill(1)]);
+    // the wallet from before comes back: its history goes on
+    await createHistoryStore(db).add(keys[2], point(NOW + DAY), balances);
+    expect(await times(store, keys[2])).toEqual([NOW, NOW + DAY]);
+  });
+});
