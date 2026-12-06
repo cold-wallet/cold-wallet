@@ -42,8 +42,8 @@ import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
 import useBalanceHistory from "../history/useBalanceHistory";
-import {justLanded, loadedLately, takeSnapshot} from "../history/snapshot";
-import {historySources} from "../history/historySources";
+import {justLanded, LATELY_MS, loadedLately, takeSnapshot} from "../history/snapshot";
+import {historySources, scopeHolds} from "../history/historySources";
 
 // read once, as the page starts
 const lockedBeforeUpdate = lockReasonBeforeUpdate();
@@ -163,7 +163,7 @@ export default function ColdWallet(
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
         coinGeckoTokens,
         prefetchCoinGeckoPrice,
-        coinGeckoPricePending, coinGeckoMayHavePrice,
+        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
         coinGeckoCatalogue,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
@@ -584,12 +584,14 @@ export default function ColdWallet(
                 sources: historySources({
                     status, settings: userData.settings, now,
                     metaMask: metaMaskSettingsEnabled ? metaMaskState : null,
+                    holds: (scope) => scopeHolds(scope, binanceUserData, okxUserData),
                 }),
                 fresh: new PriceService(
                     (fresh('binance') && binancePrices) || {},
                     (fresh('monobank') && monobankRates) || [],
                     (fresh('okx') && okxPrices) || {},
-                    (fresh('coingecko') && coinGeckoPrices) || {},
+                    // (each coin's own: one CoinGecko stopped answering for keeps its price of then)
+                    (fresh('coingecko') && coinGeckoPricesSince(now - LATELY_MS)) || {},
                 ),
                 anyFresh: ['binance', 'okx', 'monobank', 'coingecko'].some(fresh),
                 shown: priceService,

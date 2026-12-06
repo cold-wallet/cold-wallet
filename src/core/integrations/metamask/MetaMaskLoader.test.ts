@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import MetaMaskLoader, { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './MetaMaskLoader';
 import { stateOf } from '../../refresh/refreshState';
+import { headerView } from '../../refresh/describe';
 import { metaMaskScope } from '../../refresh/scopeKeys';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import inMemoryStorageFactory from '../../../web/storage/InMemoryStorageFactory';
@@ -270,6 +271,36 @@ describe('the tokens already found', () => {
     rerender({ allowed: false });
     await pass(20 * 60_000);
     expect(asked()).toBe(2);
+  });
+
+  it('a network that does not answer is retried quietly, unless a click asked for it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    chain.readContracts.mockReset().mockRejectedValue(new Error('the node is down'));
+    for (const tokens of [[balance('WETH', 137, '0.2', OLD_WETH)], [balance('WETH', 137, '0.2', OLD_WETH), balance('USDC', 137, '5', POL_CONTRACT)]]) {
+      const storage = new InMemoryStorage();
+      storage.setItem('metamaskUserData', JSON.stringify(account(...tokens)));
+      storage.setItem('metamaskScan', JSON.stringify(before));
+      const [repo, nullable] = StorageRepositoryFactory(storage);
+      const user = new UserData('u1');
+      user.settings.metaMask.enabled = true;
+      const { result } = renderHook(() => {
+        const tracker = useRefreshTracker();
+        return { tracker, ...MetaMaskLoader(false, true, binance, coinList, leftOut, { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
+      });
+      const header = () => headerView(result.current.tracker.current(), Date.now());
+      await pass(5_000);
+      const scope = metaMaskScope(result.current.metaMaskAssets[0].id);
+      expect(stateOf(result.current.tracker.current(), scope).error).toMatchObject({ kind: 'retry', quiet: true });
+      expect(header().tone).toBe('idle');
+      await pass(120_000); // its retries stay quiet
+      expect(header()).toMatchObject({ tone: 'idle', spinning: false });
+      await act(async () => { await result.current.refreshMetaMaskAsset(result.current.metaMaskAssets[0].id); });
+      expect(header().tone).toBe('warn');
+      const calls = chain.readContracts.mock.calls.length;
+      await pass(90_000); // and so do the retries of a click
+      expect(chain.readContracts.mock.calls.length).toBeGreaterThan(calls);
+      expect(header().tone).toBe('warn');
+    }
   });
 
   it('are left to the search until a whole one was done', async () => {

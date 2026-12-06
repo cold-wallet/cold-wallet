@@ -534,6 +534,14 @@ export default function MetaMaskLoader(
             });
         }
         if (!loadingUserDataAllowed || !metaMaskSettingsEnabled) return Promise.resolve();
+        // A failure is shown (the refresh buttons turn yellow) after a click, and on its retries; one of a
+        // read nobody asked for is quiet, as while loading: the public nodes fail now and then, and
+        // there is nothing to do about it.
+        const before = tracker.current();
+        const loud = (key: string) => {
+            const e = stateOf(before, key).error;
+            return manual || (!!e && e.kind === 'retry' && !e.quiet);
+        };
         return runner(assetIds.map(metaMaskScope), manual, async (keys, settle) => {
             const known = new Map<string, AddressBalanceResult>();
             Object.values(latestData.current).forEach(bySymbol =>
@@ -547,7 +555,14 @@ export default function MetaMaskLoader(
                 else settle.fail(key, 'This token is no longer in the token list', 'unavailable');
             });
             if (!asked.length) return;
-            const results = await fetchAllBalances(asked.map(a => a.request));
+            let results: Array<AddressBalanceResult | null>;
+            try {
+                results = await fetchAllBalances(asked.map(a => a.request));
+            } catch {
+                // the whole batch failed (a network that doesn't answer): each is tried again
+                asked.forEach(a => settle.fail(a.key, 'The network did not answer', 'retry', !loud(a.key)));
+                return;
+            }
             // the wallet was locked or replaced meanwhile: its balances must not land
             if (!settle.live()) {
                 asked.forEach(a => settle.skip(a.key));
@@ -567,8 +582,8 @@ export default function MetaMaskLoader(
                 const verdict = request.coinId ? sameAssetVerdicts.current.get(request.coinId) : null;
                 if (r) settle.ok(key);
                 else if (verdict === 'unpriced') settle.fail(key, 'There is no price to check this token against', 'unavailable');
-                else if (verdict === undefined) settle.fail(key, 'The price check for this token did not go through', 'retry');
-                else settle.fail(key, 'The network did not answer', 'retry');
+                else if (verdict === undefined) settle.fail(key, 'The price check for this token did not go through', 'retry', !loud(key));
+                else settle.fail(key, 'The network did not answer', 'retry', !loud(key));
             });
         });
     };

@@ -1,7 +1,14 @@
 import type { Mock } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { HistoryStore } from '../domain/HistoryStore';
-import { POINT_EVERY } from './balanceHistory';
+import { HistoryPoint, POINT_EVERY } from './balanceHistory';
+import { takeSnapshot } from './snapshot';
+import { historySources } from './historySources';
+import { begin, fail, RefreshStatus, succeed } from '../refresh/refreshState';
+import { CORE_SECTIONS, HEAVY_SECTIONS } from '../integrations/binance/binanceApiClient';
+import AssetDTO, { AssetType } from '../domain/AssetDTO';
+import { UserSettings } from '../domain/UserData';
+import PriceService from '../services/PriceService';
 import type { Snapshot } from './snapshot';
 import useBalanceHistory, { WAIT_FOR_ALL } from './useBalanceHistory';
 
@@ -132,5 +139,41 @@ describe('recording the history', () => {
     finish();
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('with the snapshots the wallet takes', () => {
+  it('puts the exchanges back in a point taken while the connection was coming back', async () => {
+    const scopes = [...CORE_SECTIONS, ...HEAVY_SECTIONS].map((s) => `binance/${s}`);
+    let status: RefreshStatus = {};
+    let pricesFresh = true;
+    const answer = (kind?: 'retry') => scopes.forEach((k) => {
+      const started = begin(status, [k], Date.now(), false);
+      status = kind ? fail(started, k, Date.now(), 'offline', kind) : succeed(started, k, Date.now());
+    });
+    const settings = Object.assign(new UserSettings(), { binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
+    const assets = [new AssetDTO('mine', 'BTC', '1', 'mine', 8, AssetType.crypto), new AssetDTO('bn', 'BTC', '5', 'binance', 8, AssetType.crypto, true)];
+    const ps = new PriceService({ BTCUSDT: '60000' }, [], {}, {});
+    take.mockImplementation((now, waited) => takeSnapshot({
+      now, waited, assets, sources: historySources({ status, settings, metaMask: null, now }), fresh: ps, anyFresh: pricesFresh,
+      shown: ps, pricePending: () => false, mayHavePrice: () => false, rates: {},
+    }));
+    const points = () => add.mock.calls.map(([, p]) => `${(p as HistoryPoint).amounts.size} ${(p as HistoryPoint).complete}`);
+    vi.setSystemTime(START + 30_000);
+    answer();
+    hook();
+    await pass(60_000);
+    expect(points()).toEqual(['2 true']);
+    pricesFresh = false; // 20 minutes offline: the prices are back first, the exchange still fails
+    answer('retry');
+    await pass(20 * 60_000);
+    answer('retry');
+    pricesFresh = true;
+    await pass(10_000);
+    expect(points()).toEqual(['2 true', '1 false']);
+    answer(); // the exchange answers: the point of these minutes is taken again
+    await pass(35_000);
+    expect(points()).toEqual(['2 true', '1 false', '2 true']);
+    expect(Math.floor((add.mock.calls[2][1] as HistoryPoint).at / POINT_EVERY)).toBe(Math.floor((add.mock.calls[1][1] as HistoryPoint).at / POINT_EVERY));
   });
 });

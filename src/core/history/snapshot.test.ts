@@ -4,7 +4,9 @@ import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyR
 import { CORE_SECTIONS, HEAVY_SECTIONS } from '../integrations/binance/binanceApiClient';
 import { begin, fail, FailKind, RefreshStatus, succeed } from '../refresh/refreshState';
 import PriceService from '../services/PriceService';
-import { historySources } from './historySources';
+import { historySources, scopeHolds } from './historySources';
+import { AccountInfo } from '../integrations/binance/binanceApiClient';
+import { OkxAccount } from '../integrations/okx/okxApiClient';
 import { justLanded, loadedLately, MetaMaskState, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
@@ -139,17 +141,31 @@ describe('what is known of a source', () => {
     ['on its way', begin({}, ['okx/spot'], NOW, false), 0, false, false],
     ['loaded', loaded({}, 'okx/spot'), 0, true, true],
     ['loaded, then failed', failed(loaded({}, 'okx/spot'), 'okx/spot', 'retry'), MIN, true, true],
-    ['loaded, then failing for a quarter of an hour', failed(loaded({}, 'okx/spot'), 'okx/spot', 'retry'), 16 * MIN, false, true],
+    // (the connection came back: its answer is waited for again)
+    ['loaded, then failing for a quarter of an hour', failed(loaded({}, 'okx/spot'), 'okx/spot', 'retry'), 16 * MIN, false, false],
     ['failed, tried again', failed({}, 'okx/spot', 'retry'), 0, false, false],
     ['rejected keys', failed({}, 'okx/spot', 'fatal'), 0, false, true],
     ['not offered for this account', failed({}, 'okx/spot', 'unavailable'), 0, true, true],
   ])('%s', (_, status, later, known, settled) => {
-    expect(sourceState('okx', ['okx/spot'], status, NOW + later)).toEqual({ key: 'okx', known, settled });
+    expect(sourceState('okx', ['okx/spot'], status, NOW + later)).toEqual({ key: 'okx', known, settled, partial: false });
+  });
+
+  it('keeps what a part the keys lost access to held, but not as complete', () => {
+    const status = failed(loaded({}, 'binance/spot'), 'binance/futuresUsdM', 'unavailable');
+    const scopes = ['binance/spot', 'binance/futuresUsdM'];
+    expect(sourceState('binance', scopes, status, NOW)).toEqual({ key: 'binance', known: true, settled: true, partial: false });
+    const held = sourceState('binance', scopes, status, NOW, (scope) => scope === 'binance/futuresUsdM');
+    expect(held).toEqual({ key: 'binance', known: true, settled: true, partial: true });
+    const futures = new AssetDTO('fut', 'BTC', '2', 'BTC futures', 8, AssetType.crypto, true);
+    const s = takeSnapshot(input({ assets: [coin('a', 'BTC', '1'), futures], sources: [held] }))!;
+    expect([...s.point.amounts]).toEqual([['a', 1], ['fut', 2]]);
+    expect(s.settled).toBe(true);
+    expect(s.point.complete).toBe(false);
   });
 
   it('waits for a Monobank account that could not be read', () => {
     const status = failed(loaded({}, 'monobank'), 'monobank/jar', 'retry');
-    expect(sourceState('monobank', ['monobank'], status, NOW)).toEqual({ key: 'monobank', known: true, settled: false });
+    expect(sourceState('monobank', ['monobank'], status, NOW)).toMatchObject({ key: 'monobank', known: true, settled: false });
   });
 
   it('knows when something loaded this very moment', () => {
@@ -196,6 +212,16 @@ describe('the sources of a wallet', () => {
     expect(sources({ settings: binanceOn, status: status(sections) })[0]).toMatchObject({ known: true, settled: true });
   });
 
+  it('know which parts hold balances on the dashboard', () => {
+    const fut = coin('f', 'BTC', '2', 'binance');
+    const binanceData = Object.assign(new AccountInfo(), { futuresUsdM: [fut], marginCross: [] });
+    const okxData = new OkxAccount([], [fut]);
+    expect(['binance/futuresUsdM', 'binance/marginCross', 'binance/spot', 'okx/spot', 'okx/sub', 'monobank']
+      .map((k) => scopeHolds(k, binanceData, okxData))).toEqual([true, false, false, false, true, false]);
+    expect(scopeHolds('binance/spot', Object.assign(new AccountInfo(), { account: { balances: [fut] } }), null)).toBe(true);
+    expect(scopeHolds('binance/futuresUsdM', null, null)).toBe(false);
+  });
+
   it('know OKX only with its sub-account', () => {
     const okx = settings({ okxIntegrationEnabled: true, okxIntegrationSubAccountName: 'savings', ...keys });
     expect(sources({ settings: okx, status: loaded({}, 'okx/spot') })[0]).toMatchObject({ known: false, settled: false });
@@ -217,6 +243,11 @@ describe('the sources of a wallet', () => {
       expect(of({ searched: false, searching: true }, both)).toMatchObject({ known: false, settled: false });
       expect(of({ searched: false }, both)).toMatchObject({ known: false, settled: true });
       expect(of({ ready: false }, both)).toMatchObject({ known: false, settled: false });
+    });
+    it('keeps a token that can no longer be checked as it was, in a point that is not complete', () => {
+      const st = failed(loaded({}, 'metamask/eth'), 'metamask/pol', 'unavailable');
+      expect(of({}, st)).toMatchObject({ known: true, settled: true, partial: true });
+      expect(of({}, both)).toMatchObject({ partial: false });
     });
     it('keeps the other networks when one does not answer, not when none does', () => {
       expect(of({}, failed(loaded({}, 'metamask/eth'), 'metamask/pol', 'retry'))).toMatchObject({ known: true, settled: false });

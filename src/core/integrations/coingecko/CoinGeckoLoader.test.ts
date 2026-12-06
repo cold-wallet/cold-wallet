@@ -50,6 +50,23 @@ describe('CoinGecko: is a price still on the way?', () => {
   });
 });
 
+describe('CoinGecko: which prices came lately', () => {
+  it('only those it gave on this visit, by coin: not one saved earlier that it no longer gives', async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('coinGeckoPrices', JSON.stringify({ odd: { usd: 7 }, btc: { usd: 1 } }));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } })); // ODD left out
+    const asked = Date.now();
+    const { result } = renderHook(() => CoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ODD'], useRefreshTracker()));
+    expect(result.current.coinGeckoPricesSince(0)).toEqual({});
+    await waitFor(() => expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 }));
+    expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 7 }); // the dashboard still has it
+    expect(result.current.coinGeckoPricesSince(asked)).toEqual({ btc: { usd: 60000 } });
+    expect(result.current.coinGeckoPricesSince(Date.now() + 1)).toEqual({});
+  });
+});
+
 describe('CoinGecko: requests stay within its rate limit', () => {
   // a device no other test wrote to (the coin directory is saved there)
   const device = (): StorageFactory => {

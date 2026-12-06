@@ -14,27 +14,36 @@ export interface SourceState {
     key: string;
     /** all its balances are known as they are now: loaded since the wallet was opened, and lately */
     known: boolean;
-    /** nothing more is on its way: everything loaded, or failed for good */
+    /** nothing more is on its way: everything loaded lately, or failed for good */
     settled: boolean;
+    /** known, but some of its balances are as they were last read: a part that can't be read any more
+     *  (a section the keys lost access to, a MetaMask token that can't be checked) or a network that
+     *  doesn't answer. They are kept, in a point that isn't complete. */
+    partial?: boolean;
 }
 
 /** What loaded this recently is as of now (the slowest are polled every 5 minutes, MetaMask's tokens every
  *  10). What was saved on an earlier visit isn't: a history can't be put right later. */
-const LATELY_MS = 15 * 60_000;
+export const LATELY_MS = 15 * 60_000;
 export const loadedLately = (status: RefreshStatus, scope: string, now: number): boolean => {
     const at = stateOf(status, scope).lastSuccessAt;
     return at > 0 && now - at < LATELY_MS;
 };
 
-/** A source whose balances come with the requests of `scopes`. */
-export function sourceState(key: string, scopes: string[], status: RefreshStatus, now: number): SourceState {
-    const states = scopes.map((scope) => ({...stateOf(status, scope), lately: loadedLately(status, scope, now)}));
+/** A source whose balances come with the requests of `scopes`. `holds`: balances of that scope are on the
+ *  dashboard (kept from when it was last read). */
+export function sourceState(key: string, scopes: string[], status: RefreshStatus, now: number,
+                            holds: (scope: string) => boolean = () => false): SourceState {
+    const states = scopes.map((scope) => ({...stateOf(status, scope), scope, lately: loadedLately(status, scope, now)}));
     return {
         key,
         // (what the account doesn't offer, it doesn't hold)
         known: states.every((s) => s.lately || s.error?.kind === 'unavailable'),
-        // …nor is something that came but couldn't be read being asked for again (a Monobank account)
-        settled: states.every((s) => s.lastSuccessAt > 0 || (!!s.error && s.error.kind !== 'retry'))
+        // (…unless it held something before: those balances aren't as they are now)
+        partial: states.some((s) => !s.lately && s.error?.kind === 'unavailable' && holds(s.scope)),
+        // An answer of over 15 minutes ago (a connection lost meanwhile) is waited for again. Nor is
+        // something that came but couldn't be read being asked for again (a Monobank account).
+        settled: states.every((s) => s.lately || (!!s.error && s.error.kind !== 'retry'))
             && !Object.entries(status).some(([k, s]) => k !== key && isUnder(k, key) && s.error?.kind === 'retry'
                 && !s.lastSuccessAt),
     };
@@ -56,13 +65,14 @@ export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStat
     // never connected here: there is nothing of it to know
     if (m.ready && !m.searched && !m.searching && !m.tokens.length) return null;
     const states = m.tokens.map((scope) => ({...stateOf(status, scope), lately: loadedLately(status, scope, now)}));
-    const read = states.map((s) => s.lately || s.error?.kind === 'unavailable');
     return {
         key,
-        // (a network that doesn't answer doesn't take the tokens of the others with it: its own stay as
-        // they were, in a point that isn't complete)
-        known: m.ready && m.searched && states.every((s, i) => read[i] || !!s.error) && (!states.length || read.includes(true)),
-        settled: m.ready && (m.searched ? read.every(Boolean) : !m.searching),
+        // (a network that doesn't answer, or a token that can't be checked, doesn't take the tokens of the
+        // others with it: its own stay as they were, in a point that isn't complete)
+        known: m.ready && m.searched && states.every((s) => s.lately || !!s.error)
+            && (!states.length || states.some((s) => s.lately || s.error?.kind === 'unavailable')),
+        partial: states.some((s) => !s.lately),
+        settled: m.ready && (m.searched ? states.every((s) => s.lately || (!!s.error && s.error.kind !== 'retry')) : !m.searching),
     };
 }
 
@@ -127,7 +137,7 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
             && !(h.asset.isMetaMaskAsset && isDust(h.asset.currency, h.amount)));
 
     let settled = s.sources.every((x) => x.settled);
-    let complete = settled && s.sources.every((x) => x.known);
+    let complete = settled && s.sources.every((x) => x.known && !x.partial);
     const heldCurrencies = new Set(held.map((h) => h.asset.currency));
     const prices = new Map<string, number>();
     new Set([...heldCurrencies, ...COIN_RATES, ...RATES.filter((c) => s.rates[c])]).forEach((currency) => {
