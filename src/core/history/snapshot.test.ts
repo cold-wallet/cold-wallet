@@ -7,7 +7,7 @@ import PriceService from '../services/PriceService';
 import { historySources, scopeHolds } from './historySources';
 import { AccountInfo } from '../integrations/binance/binanceApiClient';
 import { OkxAccount } from '../integrations/okx/okxApiClient';
-import { justLanded, loadedLately, MetaMaskState, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
+import { justLanded, loadedLately, metaMaskState, MetaMaskState, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const coin = (id: string, currency: string, amount: string, source: 'manual' | 'binance' | 'metamask' = 'manual') =>
@@ -122,6 +122,19 @@ describe('when there is enough to record', () => {
       fresh: new PriceService({ ETHUSDT: '3000' }, rates, {}, {}), waited: true, mayHavePrice: () => true,
     }))!;
     expect([...s.point.amounts]).toEqual([]);
+  });
+
+  it('keeps a MetaMask token that can not be read again as it was, in a point that is not complete', () => {
+    // MATIC found under an older coin list (no contract saved, none in today's list): never read again
+    const assets = [coin('eth', 'ETH', '1', 'metamask'), coin('matic', 'BTC', '1', 'metamask'), coin('spam', 'BTC', '0.00000001', 'metamask')];
+    const point = (unchecked: string[]) => takeSnapshot(input({
+      assets, sources: [metaMaskState('metamask', { ready: true, searched: true, searching: false, tokens: ['metamask/eth'], unchecked },
+        loaded({}, 'metamask/eth'), NOW)!],
+    }))!.point;
+    expect(point([]).complete).toBe(true);
+    expect([point(['matic']).complete, point(['matic']).amounts.get('matic')]).toEqual([false, 1]);
+    // (dust isn't recorded, so it doesn't matter)
+    expect(point(['spam']).complete).toBe(true);
   });
 
   it('does not wait for a rate that only a total could use', () => {

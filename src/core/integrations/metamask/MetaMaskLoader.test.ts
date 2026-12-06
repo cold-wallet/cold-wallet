@@ -176,7 +176,7 @@ describe('MetaMask in the demo', () => {
 describe('a stored balance of a coin the list leaves out', () => {
   const binance = { WETH: { symbol: 'WETH', precision: 8 } as unknown as BinanceCurrencyResponse };
   // WETH on Polygon, saved by a version that kept no contract
-  function open() {
+  function open(tokens: CoinGeckoTokenIndex | null = leftOut) {
     const storage = new InMemoryStorage();
     storage.setItem('metamaskUserData', JSON.stringify(account(balance('WETH', 137, '0.005'))));
     const [repo, nullable] = StorageRepositoryFactory(storage);
@@ -184,7 +184,7 @@ describe('a stored balance of a coin the list leaves out', () => {
     user.settings.metaMask.enabled = true;
     return renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...MetaMaskLoader(false, true, binance, coinList, leftOut,
+      return { tracker, ...MetaMaskLoader(false, true, binance, coinList, tokens,
         { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
     });
   }
@@ -204,6 +204,12 @@ describe('a stored balance of a coin the list leaves out', () => {
     await act(async () => { await result.current.refreshMetaMaskAsset(asset.id); });
     await waitFor(() => expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.01']));
     expect(chain.readContracts.mock.calls[0][1].contracts[0].address).toBe(POLYGON_WETH);
+  });
+
+  it('is told to the history as one that can not be read again while those coins are not here', () => {
+    const asset = open().result.current.metaMaskAssets[0];
+    expect(open().result.current.metaMaskState).toMatchObject({ tokens: [metaMaskScope(asset.id)], unchecked: [] });
+    expect(open(null).result.current.metaMaskState).toMatchObject({ tokens: [], unchecked: [asset.id] });
   });
 
   it('is not counted as WETH when its price says it is another coin', async () => {

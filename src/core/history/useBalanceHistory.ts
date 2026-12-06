@@ -13,6 +13,9 @@ const SETTLE = 3_000;
 export const WAIT_FOR_ALL = 60_000;
 /** After a point with something missing, or one that couldn't be saved: the next look for a better one. */
 const TRY_AGAIN = 30_000;
+/** After this many failed saves in a row (no storage at all, a full disk) a point is tried once in 15
+ *  minutes, and only the first failure is told in the console. */
+const FAILURES_BEFORE_PAUSE = 3;
 
 interface Recorded {
     slot: number;
@@ -45,6 +48,7 @@ export default function useBalanceHistory({store, historyKey, open, since, manua
     const openedAt = useRef(0);
     const last = useRef<Recorded | null>(null);
     const saving = useRef(false);
+    const failures = useRef(0);
     useEffect(() => {
         openedAt.current = Date.now();
         last.current = null;
@@ -71,9 +75,9 @@ export default function useBalanceHistory({store, historyKey, open, since, manua
         const recorded: Recorded = {slot, settled, sources: sources.length, manual, at: now};
         last.current = recorded;
         saving.current = true;
-        store.add(historyKey, snapshot.point, snapshot.balances).catch((e) => {
-            console.warn('history: could not save a point', e);
-            Object.assign(recorded, {settled: false, failed: true});
+        store.add(historyKey, snapshot.point, snapshot.balances).then(() => { failures.current = 0; }, (e) => {
+            if (++failures.current === 1) console.warn('history: could not save a point', e);
+            Object.assign(recorded, {settled: failures.current >= FAILURES_BEFORE_PAUSE, failed: true});
         }).finally(() => { saving.current = false; });
     }, active ? LOOK_EVERY : null);
 }

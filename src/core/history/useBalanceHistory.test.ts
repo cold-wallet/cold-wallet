@@ -128,6 +128,24 @@ describe('recording the history', () => {
     expect(add).toHaveBeenCalledTimes(3);
   });
 
+  it('where nothing can be kept, tries once in 15 minutes after a few failures, and says so once', async () => {
+    add.mockRejectedValue(new Error('no IndexedDB'));
+    hook();
+    await pass(POINT_EVERY - 10_000);
+    expect(add).toHaveBeenCalledTimes(3);
+    await pass(2 * POINT_EVERY);
+    expect(add).toHaveBeenCalledTimes(5);
+    expect(vi.mocked(console.warn)).toHaveBeenCalledTimes(1);
+    // once it works, a new failure is told again
+    add.mockResolvedValue(undefined);
+    await pass(POINT_EVERY);
+    expect(add).toHaveBeenCalledTimes(6);
+    add.mockRejectedValue(new Error('QuotaExceededError'));
+    await pass(POINT_EVERY);
+    expect(add).toHaveBeenCalledTimes(9); // (again a few times, then a pause)
+    expect(vi.mocked(console.warn)).toHaveBeenCalledTimes(2);
+  });
+
   it('saves one point at a time', async () => {
     let finish = () => { /* not started */ };
     add.mockImplementation(() => new Promise<void>((r) => { finish = r; }));

@@ -766,6 +766,7 @@ export default function MetaMaskLoader(
         searched: searched && (!scanSig || scanState.sig === scanSig),
         searching: !!metaMaskScan,
         tokens: [...refreshableIds].map(metaMaskScope),
+        unchecked: (metaMaskAssets || []).map((a) => a.id).filter((id) => !refreshableIds.has(id)),
     };
 
     // Forget the cached balances and scan progress (a new wallet replaced the old one).

@@ -20,6 +20,9 @@ export interface SourceState {
      *  (a section the keys lost access to, a MetaMask token that can't be checked) or a network that
      *  doesn't answer. They are kept, in a point that isn't complete. */
     partial?: boolean;
+    /** the ids of its balances on the dashboard that can't be read again at all (a MetaMask token found
+     *  under an older coin list): kept as they were, in a point that isn't complete */
+    unchecked?: string[];
 }
 
 /** What loaded this recently is as of now (the slowest are polled every 5 minutes, MetaMask's tokens every
@@ -59,6 +62,8 @@ export interface MetaMaskState {
     searching: boolean;
     /** the refresh scopes of the tokens found that can be read again */
     tokens: string[];
+    /** the ids of the tokens found that can't (see SourceState.unchecked) */
+    unchecked?: string[];
 }
 
 export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStatus, now: number): SourceState | null {
@@ -73,6 +78,7 @@ export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStat
             && (!states.length || states.some((s) => s.lately || s.error?.kind === 'unavailable')),
         partial: states.some((s) => !s.lately),
         settled: m.ready && (m.searched ? states.every((s) => s.lately || (!!s.error && s.error.kind !== 'retry')) : !m.searching),
+        unchecked: m.unchecked ?? [],
     };
 }
 
@@ -137,7 +143,9 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
             && !(h.asset.isMetaMaskAsset && isDust(h.asset.currency, h.amount)));
 
     let settled = s.sources.every((x) => x.settled);
-    let complete = settled && s.sources.every((x) => x.known && !x.partial);
+    // (a balance that can't be read again is as it was then; dust of that kind, left out, doesn't count)
+    const unchecked = new Set(s.sources.flatMap((x) => x.unchecked ?? []));
+    let complete = settled && s.sources.every((x) => x.known && !x.partial) && !held.some((h) => unchecked.has(h.asset.id));
     const heldCurrencies = new Set(held.map((h) => h.asset.currency));
     const prices = new Map<string, number>();
     new Set([...heldCurrencies, ...COIN_RATES, ...RATES.filter((c) => s.rates[c])]).forEach((currency) => {

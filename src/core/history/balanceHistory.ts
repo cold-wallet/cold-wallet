@@ -58,7 +58,8 @@ const TIERS = [
     {until: Infinity, every: WEEK},
 ];
 
-/** Which stretch of `every` ms `at` is in (days start at midnight UTC, weeks on Monday). */
+/** Which stretch of `every` ms `at` is in (days start at midnight UTC, weeks on Monday). The store thins
+ *  each month on its own (see historyStore): a week across two months keeps a point in each. */
 const stretch = (at: number, every: number) => Math.floor((every === WEEK ? at - 4 * DAY : at) / every);
 
 /** `points` (oldest first) as they are kept at `now`. A point from the future (the device's clock was
