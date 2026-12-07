@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import MetaMaskLoader, { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './MetaMaskLoader';
 import { stateOf } from '../../refresh/refreshState';
+import { headerView } from '../../refresh/describe';
 import { metaMaskScope } from '../../refresh/scopeKeys';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import inMemoryStorageFactory from '../../../web/storage/InMemoryStorageFactory';
@@ -175,7 +176,7 @@ describe('MetaMask in the demo', () => {
 describe('a stored balance of a coin the list leaves out', () => {
   const binance = { WETH: { symbol: 'WETH', precision: 8 } as unknown as BinanceCurrencyResponse };
   // WETH on Polygon, saved by a version that kept no contract
-  function open() {
+  function open(tokens: CoinGeckoTokenIndex | null = leftOut) {
     const storage = new InMemoryStorage();
     storage.setItem('metamaskUserData', JSON.stringify(account(balance('WETH', 137, '0.005'))));
     const [repo, nullable] = StorageRepositoryFactory(storage);
@@ -183,7 +184,7 @@ describe('a stored balance of a coin the list leaves out', () => {
     user.settings.metaMask.enabled = true;
     return renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...MetaMaskLoader(false, true, binance, coinList, leftOut,
+      return { tracker, ...MetaMaskLoader(false, true, binance, coinList, tokens,
         { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
     });
   }
@@ -203,6 +204,12 @@ describe('a stored balance of a coin the list leaves out', () => {
     await act(async () => { await result.current.refreshMetaMaskAsset(asset.id); });
     await waitFor(() => expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.01']));
     expect(chain.readContracts.mock.calls[0][1].contracts[0].address).toBe(POLYGON_WETH);
+  });
+
+  it('is told to the history as one that can not be read again while those coins are not here', () => {
+    const asset = open().result.current.metaMaskAssets[0];
+    expect(open().result.current.metaMaskState).toMatchObject({ tokens: [metaMaskScope(asset.id)], unchecked: [] });
+    expect(open(null).result.current.metaMaskState).toMatchObject({ tokens: [], unchecked: [asset.id] });
   });
 
   it('is not counted as WETH when its price says it is another coin', async () => {
@@ -230,6 +237,83 @@ describe('a stored balance of a coin the list leaves out', () => {
     expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.005']);
     expect(stateOf(result.current.tracker.current(), metaMaskScope(id)).error?.kind).toBe('unavailable');
     expect(prices.fetchUsdPricesById).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the tokens already found', () => {
+  const binance = { WETH: { symbol: 'WETH', precision: 8 } as unknown as BinanceCurrencyResponse };
+  const pass = async (ms: number) => { for (let t = 0; t < ms; t += 1_000) await act(async () => { await vi.advanceTimersByTimeAsync(1_000); }); };
+  // a wallet open without MetaMask at hand; `scan`: what is saved of its token search
+  function open(scan: object) {
+    const storage = new InMemoryStorage();
+    storage.setItem('metamaskUserData', JSON.stringify(account(balance('WETH', 137, '0.2', OLD_WETH))));
+    storage.setItem('metamaskScan', JSON.stringify(scan));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.enabled = true;
+    return renderHook(({ allowed }) => MetaMaskLoader(false, allowed, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { allowed: true } });
+  }
+  const asked = () => chain.readContracts.mock.calls.filter(([, { contracts }]) => contracts[0].functionName === 'balanceOf').length;
+  const before = { sig: WALLET, index: 0, completedAt: Date.now() - 24 * 3_600_000, updatedAt: 0 };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    chain.getPublicClient.mockReset().mockReturnValue(null);
+    chain.readContracts.mockReset().mockImplementation(async (_config: unknown, { contracts }: { contracts: { functionName: string }[] }) =>
+      contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 5n * 10n ** 17n })));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('are read again once the wallet opens, then every 10 minutes, not while it is locked', async () => {
+    const { result, rerender } = open(before);
+    expect(result.current.metaMaskState).toMatchObject({ ready: true, searched: true, searching: false, tokens: [expect.stringMatching(/^metamask\//)] });
+    await pass(5_000);
+    expect(asked()).toBe(1);
+    expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.5']);
+    await pass(9 * 60_000);
+    expect(asked()).toBe(1);
+    await pass(2 * 60_000);
+    expect(asked()).toBe(2);
+    rerender({ allowed: false });
+    await pass(20 * 60_000);
+    expect(asked()).toBe(2);
+  });
+
+  it('a network that does not answer is retried quietly, unless a click asked for it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    chain.readContracts.mockReset().mockRejectedValue(new Error('the node is down'));
+    for (const tokens of [[balance('WETH', 137, '0.2', OLD_WETH)], [balance('WETH', 137, '0.2', OLD_WETH), balance('USDC', 137, '5', POL_CONTRACT)]]) {
+      const storage = new InMemoryStorage();
+      storage.setItem('metamaskUserData', JSON.stringify(account(...tokens)));
+      storage.setItem('metamaskScan', JSON.stringify(before));
+      const [repo, nullable] = StorageRepositoryFactory(storage);
+      const user = new UserData('u1');
+      user.settings.metaMask.enabled = true;
+      const { result } = renderHook(() => {
+        const tracker = useRefreshTracker();
+        return { tracker, ...MetaMaskLoader(false, true, binance, coinList, leftOut, { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
+      });
+      const header = () => headerView(result.current.tracker.current(), Date.now());
+      await pass(5_000);
+      const scope = metaMaskScope(result.current.metaMaskAssets[0].id);
+      expect(stateOf(result.current.tracker.current(), scope).error).toMatchObject({ kind: 'retry', quiet: true });
+      expect(header().tone).toBe('idle');
+      await pass(120_000); // its retries stay quiet
+      expect(header()).toMatchObject({ tone: 'idle', spinning: false });
+      await act(async () => { await result.current.refreshMetaMaskAsset(result.current.metaMaskAssets[0].id); });
+      expect(header().tone).toBe('warn');
+      const calls = chain.readContracts.mock.calls.length;
+      await pass(90_000); // and so do the retries of a click
+      expect(chain.readContracts.mock.calls.length).toBeGreaterThan(calls);
+      expect(header().tone).toBe('warn');
+    }
+  });
+
+  it('are left to the search until a whole one was done', async () => {
+    const { result } = open({ sig: WALLET, index: 300, completedAt: 0, updatedAt: 0 });
+    await pass(10_000);
+    expect(asked()).toBe(0);
+    expect(result.current.metaMaskState.searched).toBe(false);
   });
 });
 

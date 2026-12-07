@@ -148,6 +148,9 @@ export default function CoinGeckoLoader(
     // after FAILURES_BEFORE_GIVING_UP failed requests in a row it stops claiming one is on the way.
     // A ref, not state: thousands of coins, and every answer re-renders anyway (new prices).
     const answered = useRef<Set<string>>(new Set());
+    // When each price (by lowercase symbol) came on this visit: CoinGecko leaves a coin without a price out
+    // of its answer, and the price it had stays in the map.
+    const pricedAt = useRef<Map<string, number>>(new Map());
     const [failuresInRow, setFailuresInRow] = useState(0);
 
     const [sweepIndex, setSweepIndex] = useState(0);
@@ -230,6 +233,8 @@ export default function CoinGeckoLoader(
                     if (track) tracker.succeed(ticket, PRICES_SCOPE);
                     setFailuresInRow(0);
                     Object.keys(toLoad).forEach((ticker) => answered.current.add(ticker));
+                    const at = Date.now();
+                    Object.keys(response.result || {}).forEach((symbol) => pricedAt.current.set(symbol, at));
                     const merged = {...pricesRef.current, ...(response.result)};
                     pricesRef.current = merged;
                     setCoinGeckoPrices(merged)             // full map, in memory only
@@ -307,6 +312,17 @@ export default function CoinGeckoLoader(
         void fetchPrices(new Set([symbol.toUpperCase()]))
     };
 
+    /** The prices that came on this visit at `since` or later (not those saved earlier, nor one CoinGecko
+     *  has stopped giving). */
+    const coinGeckoPricesSince = (since: number): CoinGeckoPriceResponse => {
+        const recent = {} as CoinGeckoPriceResponse;
+        Object.entries(coinGeckoPrices).forEach(([symbol, prices]) => {
+            const at = pricedAt.current.get(symbol);
+            if (at !== undefined && at >= since) recent[symbol] = prices;
+        });
+        return recent;
+    };
+
     /** a CoinGecko price for `symbol` may still arrive (see `answered` above) */
     const coinGeckoPricePending = (symbol: string): boolean => {
         const ticker = symbol.toUpperCase();
@@ -316,9 +332,16 @@ export default function CoinGeckoLoader(
         return !!coinGeckoCurrencies[ticker] && !answered.current.has(ticker);
     };
 
+    /** CoinGecko may have a price for `symbol`: it lists the coin and hasn't said otherwise on this visit
+     *  (it can have stopped answering) */
+    const coinGeckoMayHavePrice = (symbol: string): boolean => {
+        const ticker = symbol.toUpperCase();
+        return !coinGeckoCurrencies || (!!coinGeckoCurrencies[ticker] && !answered.current.has(ticker));
+    };
+
     return {
         coinGeckoPrices, coinGeckoPricesLoaded,
-        coinGeckoPricePending,
+        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         coinGeckoCurrencies,
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,

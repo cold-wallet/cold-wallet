@@ -30,6 +30,7 @@ describe('CoinGecko: is a price still on the way?', () => {
     expect(result.current.coinGeckoPricePending('ODD')).toBe(true);
     await act(async () => fail(ApiResponse.fail(0, 'blocked')));
     expect(result.current.coinGeckoPricePending('ODD')).toBe(false);
+    expect(result.current.coinGeckoMayHavePrice('ODD')).toBe(true); // it didn't say
   });
 
   it('yes for a listed coin until CoinGecko answers, no for a coin it does not list', async () => {
@@ -40,10 +41,29 @@ describe('CoinGecko: is a price still on the way?', () => {
     await waitFor(() => expect(api.fetchPrices).toHaveBeenCalled());
     expect(result.current.coinGeckoPricePending('ODD')).toBe(true);
     expect(result.current.coinGeckoPricePending('NOPE')).toBe(false);
+    expect(['ODD', 'NOPE'].map(result.current.coinGeckoMayHavePrice)).toEqual([true, false]);
     // answered without a price for ODD: none is coming
     await act(async () => answer(ApiResponse.success(200, { btc: { usd: 60000 } })));
     expect(result.current.coinGeckoPricePending('ODD')).toBe(false);
     expect(result.current.coinGeckoPricePending('BTC')).toBe(false); // it has a price
+    expect(result.current.coinGeckoMayHavePrice('ODD')).toBe(false);
+  });
+});
+
+describe('CoinGecko: which prices came lately', () => {
+  it('only those it gave on this visit, by coin: not one saved earlier that it no longer gives', async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('coinGeckoPrices', JSON.stringify({ odd: { usd: 7 }, btc: { usd: 1 } }));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } })); // ODD left out
+    const asked = Date.now();
+    const { result } = renderHook(() => CoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ODD'], useRefreshTracker()));
+    expect(result.current.coinGeckoPricesSince(0)).toEqual({});
+    await waitFor(() => expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 }));
+    expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 7 }); // the dashboard still has it
+    expect(result.current.coinGeckoPricesSince(asked)).toEqual({ btc: { usd: 60000 } });
+    expect(result.current.coinGeckoPricesSince(Date.now() + 1)).toEqual({});
   });
 });
 

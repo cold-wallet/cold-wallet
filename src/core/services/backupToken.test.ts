@@ -45,7 +45,7 @@ const make = (m: Made) => shortBackupToken(m.holder, { vault: m.vault, pinKey: m
 
 describe('a short backup token', () => {
   it('gives back everything the wallet holds, whatever opens it', async () => {
-    const data = json(bigWallet());
+    const data = { ...json(bigWallet()), historyKey: 'Rk1Yx2l0sZ8bq4n7uQvT3wE5rP6aJ9dCfGhKmNoLpXs=' };
     for (const m of await everyKind({ ...data, cacheKey: 'of this device' })) {
       const token = await make(m);
       expect(token).toMatch(/^cwb1_[A-Za-z0-9]+$/);

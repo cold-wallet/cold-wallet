@@ -7,7 +7,7 @@ import {wagmiConfig} from '../../../wagmiConfig';
 import erc20top100 from "./../../../resources/erc20top100_2023.json"
 import useInterval from "../../utils/useInterval";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {planManual} from "../../refresh/refreshState";
+import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {METAMASK, metaMaskScope} from "../../refresh/scopeKeys";
 import StorageFactory from "../../domain/StorageFactory";
@@ -18,6 +18,7 @@ import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
 import PLATFORM_CHAINID from "../coingecko/platforms";
 import {CoinGeckoTokenIndex, indexedToken, isNativeCoin, sameAsset} from "../coingecko/tokenIndex";
 import coinGeckoApi from "../coingecko/apiClient";
+import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
 
@@ -146,6 +147,7 @@ const BATCH_SIZE = 300;
 const REQUEST_DELAY_MS = 2000;
 const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (rate limit etc.)
 const SCAN_INTERVAL_MS = 30 * 60_000;  // re-sweep the full list at most this often (no re-scan per mount)
+const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read again this often
 
 // Scan only chains we can and should query: configured in wagmi AND live mainnets.
 // (PLATFORM_CHAINID already limits us to EVM mainnets; this also drops anything wagmi no
@@ -344,7 +346,8 @@ export default function MetaMaskLoader(
     //   completedAt — set ONLY when the cursor reached the end of a full pass; gates the cooldown
     //   updatedAt   — timestamp of the last tick; a mid-sweep older than the cooldown is too stale to
     //                 resume (its head data has aged out) so we start over instead
-    const [scanState, setScanState] = storageFactory.createStorage<{ sig: string; index: number; completedAt: number; updatedAt: number }>(
+    //   searched    — a full pass for these accounts was done at some time (also during the next one)
+    const [scanState, setScanState] = storageFactory.createStorage<{ sig: string; index: number; completedAt: number; updatedAt: number; searched?: boolean }>(
         "metamaskScan", () => ({sig: '', index: 0, completedAt: 0, updatedAt: 0})
     );
     const scanPauseUntil = useRef(0); // RPC backoff after a whole-batch failure
@@ -531,6 +534,14 @@ export default function MetaMaskLoader(
             });
         }
         if (!loadingUserDataAllowed || !metaMaskSettingsEnabled) return Promise.resolve();
+        // A failure is shown (the refresh buttons turn yellow) after a click, and on its retries; one of a
+        // read nobody asked for is quiet, as while loading: the public nodes fail now and then, and
+        // there is nothing to do about it.
+        const before = tracker.current();
+        const loud = (key: string) => {
+            const e = stateOf(before, key).error;
+            return manual || (!!e && e.kind === 'retry' && !e.quiet);
+        };
         return runner(assetIds.map(metaMaskScope), manual, async (keys, settle) => {
             const known = new Map<string, AddressBalanceResult>();
             Object.values(latestData.current).forEach(bySymbol =>
@@ -544,7 +555,14 @@ export default function MetaMaskLoader(
                 else settle.fail(key, 'This token is no longer in the token list', 'unavailable');
             });
             if (!asked.length) return;
-            const results = await fetchAllBalances(asked.map(a => a.request));
+            let results: Array<AddressBalanceResult | null>;
+            try {
+                results = await fetchAllBalances(asked.map(a => a.request));
+            } catch {
+                // the whole batch failed (a network that doesn't answer): each is tried again
+                asked.forEach(a => settle.fail(a.key, 'The network did not answer', 'retry', !loud(a.key)));
+                return;
+            }
             // the wallet was locked or replaced meanwhile: its balances must not land
             if (!settle.live()) {
                 asked.forEach(a => settle.skip(a.key));
@@ -564,8 +582,8 @@ export default function MetaMaskLoader(
                 const verdict = request.coinId ? sameAssetVerdicts.current.get(request.coinId) : null;
                 if (r) settle.ok(key);
                 else if (verdict === 'unpriced') settle.fail(key, 'There is no price to check this token against', 'unavailable');
-                else if (verdict === undefined) settle.fail(key, 'The price check for this token did not go through', 'retry');
-                else settle.fail(key, 'The network did not answer', 'retry');
+                else if (verdict === undefined) settle.fail(key, 'The price check for this token did not go through', 'retry', !loud(key));
+                else settle.fail(key, 'The network did not answer', 'retry', !loud(key));
             });
         });
     };
@@ -652,11 +670,14 @@ export default function MetaMaskLoader(
             const stamp = Date.now();
             if (complete) {
                 // cursor walked the whole list → cooldown starts now
-                setScanState({sig, index: 0, completedAt: stamp, updatedAt: stamp});
+                setScanState({sig, index: 0, completedAt: stamp, updatedAt: stamp, searched: true});
                 console.log(`metamask scan complete: ${options.length} tokens — idle for ${SCAN_INTERVAL_MS / 60000}m`);
             } else {
                 if (index === 0) console.log(`metamask scan: sweeping ${options.length} tokens`);
-                setScanState({sig, index: nextIndex, completedAt: 0, updatedAt: stamp});
+                setScanState({
+                    sig, index: nextIndex, completedAt: 0, updatedAt: stamp,
+                    searched: sameWallet && (!!st.searched || !!st.completedAt),
+                });
             }
             if (batchSize < BATCH_SIZE) {
                 setBatchSize(b => Math.min(BATCH_SIZE, b * 2));
@@ -704,6 +725,22 @@ export default function MetaMaskLoader(
         return loadBalances(plan.fetch.map(assetIdOfScope), true);
     };
 
+    // The tokens already found are read again once the wallet opens, then every now and then: a whole
+    // search takes longer than most visits. Not before one has been done (it reads them as it goes);
+    // what failed is left to its retry.
+    const searched = !!scanState.searched || !!scanState.completedAt;
+    const readKnown = () => {
+        const status = tracker.current();
+        const now = Date.now();
+        const due = [...refreshableIds].filter((id) => {
+            const s = stateOf(status, metaMaskScope(id));
+            return s.error?.kind !== 'retry' && now - s.lastAttemptAt >= KNOWN_INTERVAL_MS && dueForPoll(s, now, KNOWN_INTERVAL_MS);
+        });
+        if (due.length) void loadBalances(due, false);
+    };
+    useInterval(readKnown, !isDemoMode && loadingUserDataAllowed && metaMaskSettingsEnabled && searched && coinGeckoCurrencies
+        ? REQUEST_DELAY_MS : null);
+
     // tokens that went away (or MetaMask switched off) take their refresh state with them
     const assetIds = (metaMaskAssets || []).map(a => a.id).join('\n');
     useEffect(() => {
@@ -721,6 +758,17 @@ export default function MetaMaskLoader(
         total: options.length,
     } : null;
 
+    // For the history: whether the balances are all there are.
+    const metaMaskState: MetaMaskState = {
+        ready: !!binanceCurrencies && !!coinGeckoCurrencies,
+        // every token of these accounts (without MetaMask at hand: of those it had); before the first
+        // pass is done some are still missing
+        searched: searched && (!scanSig || scanState.sig === scanSig),
+        searching: !!metaMaskScan,
+        tokens: [...refreshableIds].map(metaMaskScope),
+        unchecked: (metaMaskAssets || []).map((a) => a.id).filter((id) => !refreshableIds.has(id)),
+    };
+
     // Forget the cached balances and scan progress (a new wallet replaced the old one).
     const clearMetaMaskData = () => {
         setMetaMaskUserData({} as MetaMaskAccount);
@@ -735,6 +783,7 @@ export default function MetaMaskLoader(
         refreshMetaMaskKnown,
         metaMaskRefreshable,
         metaMaskScan,
+        metaMaskState,
         metaMaskWallet: wallet,
         metaMaskIsError: error,
         metaMaskHandleConnect: handleConnect,
