@@ -8,6 +8,8 @@ const NOW = Date.UTC(2026, 11, 3, 12);
 const balances = new Map<string, HistoryBalance>([['a', { currency: 'BTC', name: 'Trezor', kind: 'crypto', source: 'manual' }]]);
 const point = (at: number, amount = 1, complete = true): HistoryPoint =>
   ({ at, amounts: new Map([['a', amount]]), prices: new Map([['BTC', 60_000]]), sources: ['manual'], complete });
+/** one at the device's time: no server answered */
+const unsure = (at: number, amount = 1): HistoryPoint => ({ ...point(at, amount), unsure: true });
 const times = async (store: ReturnType<typeof createHistoryStore>, key: string) => (await store.read(key)).points.map((p) => p.at);
 
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
@@ -81,13 +83,27 @@ describe('the history of a wallet', () => {
     await expect(contested.add(newCacheKey(), point(NOW), balances)).rejects.toThrow('another tab');
   });
 
-  it("thins nothing by a time that isn't sure: the device's clock may be ahead", async () => {
+  it("thins nothing by the device's time: its clock may be ahead", async () => {
     const store = createHistoryStore(memoryHistoryDb());
     const key = newCacheKey();
     const at = Array.from({ length: 8 }, (_, i) => NOW + i * 15 * MIN);
     for (const t of at) await store.add(key, point(t), balances);
-    await store.add(key, point(NOW + 400 * DAY), balances, false); // "a year on", by a clock that is ahead
+    await store.add(key, unsure(NOW + 400 * DAY), balances); // "a year on", by a clock that is ahead
     expect(await times(store, key)).toEqual([...at, NOW + 400 * DAY]);
+    expect((await store.read(key)).points.map((p) => !!p.unsure)).toEqual([...at.map(() => false), true]);
+  });
+
+  it("thins away a point at the device's time that went into an older month, before the real one", async () => {
+    const db = memoryHistoryDb();
+    const store = createHistoryStore(db);
+    const key = newCacheKey();
+    const january = Date.UTC(2026, 0, 10, 12);
+    await store.add(key, point(january), balances);
+    await store.add(key, point(NOW - 2 * DAY), balances); // January thinned: one a day, and nothing due till 2028
+    await store.add(key, unsure(january + 3 * 3_600_000, 2), balances); // a clock 11 months behind
+    expect(await times(store, key)).toEqual([january, january + 3 * 3_600_000, NOW - 2 * DAY]);
+    await createHistoryStore(db).add(key, point(NOW), balances); // the next look through the older months
+    expect(await times(store, key)).toEqual([january, NOW - 2 * DAY, NOW]);
   });
 
   it('goes on after a damaged month, without touching the others', async () => {
@@ -173,5 +189,16 @@ describe('tidying up', () => {
     // the wallet from before comes back: its history goes on
     await createHistoryStore(db).add(keys[2], point(NOW + DAY), balances);
     expect(await times(store, keys[2])).toEqual([NOW, NOW + DAY]);
+  });
+
+  it("drops them by a point at the device's time too (no server may ever answer)", async () => {
+    const db = memoryHistoryDb();
+    const keys = Array.from({ length: WALLETS_KEPT + 1 }, newCacheKey);
+    let t = NOW;
+    vi.spyOn(Date, 'now').mockImplementation(() => (t += MIN));
+    for (const key of keys) await createHistoryStore(db).add(key, unsure(NOW), balances);
+    const store = createHistoryStore(db);
+    const left = await Promise.all(keys.map(async (k) => (await store.read(k)).points.length));
+    expect(left).toEqual([0, ...Array(WALLETS_KEPT).fill(1)]);
   });
 });

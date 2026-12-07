@@ -576,11 +576,13 @@ export default function ColdWallet(
         || (heldCoins.has(currency.toUpperCase()) && coinGeckoPricePending(currency));
 
     // ----- history -----
-    const historyClock = useHistoryClock(properties.serverTime, loadingUserDataAllowed && !!historyStore);
+    const historyKeyOpen = cacheKeyWanted ? historyKey : null;
+    // (asked only while a history is recorded)
+    const historyClock = useHistoryClock(properties.serverTime, loadingUserDataAllowed && !!historyStore && !!historyKeyOpen);
     useBalanceHistory({
         clock: historyClock,
         store: historyStore,
-        historyKey: cacheKeyWanted ? historyKey : null,
+        historyKey: historyKeyOpen,
         open: loadingUserDataAllowed,
         since: integrationsReload,
         manual: userData.assets,

@@ -83,7 +83,8 @@ export default function useBalanceHistory({clock, store, historyKey, open, since
         const recorded: Recorded = {slot, settled, sources: sources.length, manual, at: passed};
         last.current = recorded;
         saving.current = true;
-        store.add(historyKey, snapshot.point, snapshot.balances, sure).then(() => { failures.current = 0; }, (e) => {
+        const point = sure ? snapshot.point : {...snapshot.point, unsure: true};
+        store.add(historyKey, point, snapshot.balances).then(() => { failures.current = 0; }, (e) => {
             if (++failures.current === 1) console.warn('history: could not save a point', e);
             Object.assign(recorded, {settled: failures.current >= FAILURES_BEFORE_PAUSE, failed: true});
         }).finally(() => { saving.current = false; });

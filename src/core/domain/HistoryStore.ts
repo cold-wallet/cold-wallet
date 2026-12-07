@@ -5,9 +5,8 @@ import type {BalanceHistory, HistoryBalance, HistoryPoint} from "../history/bala
  *  replaces another one's. */
 export interface HistoryStore {
     /** Keep a point (in place of one recorded moments ago, see withPoint). Rejects when it can't be kept.
-     *  `sure`: its time is a server's (see historyClock); one that isn't thins nothing, as the device's clock
-     *  may be ahead. */
-    add(historyKey: string, point: HistoryPoint, balances: Map<string, HistoryBalance>, sure?: boolean): Promise<void>;
+     *  One at the device's time (`unsure`) thins nothing, as the device's clock may be ahead. */
+    add(historyKey: string, point: HistoryPoint, balances: Map<string, HistoryBalance>): Promise<void>;
 
     /** Everything recorded with this key, oldest first. */
     read(historyKey: string): Promise<BalanceHistory>;

@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import useHistoryClock, { ASK_EVERY, ServerTime } from './historyClock';
+import useHistoryClock, { ASK_AGAIN_AT_MOST, ASK_EVERY, ServerTime } from './historyClock';
 
 const START = Date.UTC(2026, 11, 7, 12);
 const AHEAD = 3_600_000; // the server's time is an hour ahead of the device's
@@ -40,6 +40,21 @@ describe("the history's clock", () => {
     await pass(15_000); // a phone just woken up is often online a few seconds later
     expect(ask).toHaveBeenCalledTimes(2);
     expect(result.current.time()).toEqual({ at: Date.now() + AHEAD, sure: true });
+  });
+
+  it("asks less and less often while no server answers, and soon again after the clock jumped", async () => {
+    ask.mockImplementation(async () => null);
+    open();
+    const asks = async (ms: number) => { const before = ask.mock.calls.length; await pass(ms); return ask.mock.calls.length - before; };
+    await pass(0);
+    expect(await asks(15_000)).toBe(1); // 15 s
+    expect(await asks(25_000)).toBe(0);
+    expect(await asks(5_000)).toBe(1); // 30 s
+    await pass(6 * 60 * 60_000);
+    expect(await asks(ASK_AGAIN_AT_MOST + 5_000)).toBe(1); // a quarter of an hour at most
+    vi.setSystemTime(Date.now() + 3_600_000);
+    expect(await asks(5_000)).toBe(1); // the jump
+    expect(await asks(15_000)).toBe(1); // 15 s again
   });
 
   it('asks again every hour', async () => {

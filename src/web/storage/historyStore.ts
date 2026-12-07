@@ -75,6 +75,15 @@ const monthEnd = (month: string) => {
 export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryStore {
     /** the day (UTC) the older months were last looked through, for each wallet */
     const tidied = new Map<string, number>();
+    /** the wallets whose save has dropped the others' histories since the page opened */
+    const dropped = new Set<string>();
+
+    /** The histories of the wallets that haven't been here for longest. */
+    async function dropOthers(keys: Keys) {
+        dropped.add(keys.wallet);
+        const others = (await db.wallets()).filter(([wallet]) => wallet !== keys.wallet).sort(([, a], [, b]) => b - a);
+        for (const [wallet] of others.slice(WALLETS_KEPT - 1)) await db.drop(wallet);
+    }
 
     /** The older months, where points came of an age to be kept further apart; and the wallets that
      *  haven't been here for longest. */
@@ -89,12 +98,12 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
                 ? {...record, thinnedAt: now}
                 : await seal(keys, month, {...history, points}, now), record.rev);
         }
-        const others = (await db.wallets()).filter(([wallet]) => wallet !== keys.wallet).sort(([, a], [, b]) => b - a);
-        for (const [wallet] of others.slice(WALLETS_KEPT - 1)) await db.drop(wallet);
+        await dropOthers(keys);
     }
 
     return {
-        async add(historyKey: string, point: HistoryPoint, balances: Map<string, HistoryBalance>, sure = true) {
+        async add(historyKey: string, point: HistoryPoint, balances: Map<string, HistoryBalance>) {
+            const sure = !point.unsure;
             const keys = await keysFrom(historyKey);
             const month = monthOf(point.at);
             for (let tries = 1; ; tries++) {
@@ -102,13 +111,17 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
                 const before = (record && await open(keys, month, record)) ?? emptyHistory();
                 const history = withPoint(before, point, balances);
                 if (history === before) break; // these minutes have a complete point already
-                // (by a time that isn't sure nothing is thinned: it is done later, by one that is)
+                // By the device's time nothing is thinned: the month is thinned again by a server's (its
+                // points then go before this one, see withPoint).
                 const points = sure ? thin(history.points, point.at) : history.points;
-                const next = await seal(keys, month, {...history, points}, sure ? point.at : record?.thinnedAt ?? 0);
+                const next = await seal(keys, month, {...history, points}, sure ? point.at : 0);
                 if (await db.replace(keys.wallet, month, next, record?.rev)) break;
                 if (tries === TRIES) throw new Error('history: another tab keeps saving it');
             }
-            if (!sure) return;
+            if (!sure) {
+                if (!dropped.has(keys.wallet)) await dropOthers(keys).catch((e) => console.warn('history: could not tidy up', e));
+                return;
+            }
             const day = Math.floor(point.at / 86_400_000);
             if (tidied.get(keys.wallet) === day) return;
             tidied.set(keys.wallet, day);

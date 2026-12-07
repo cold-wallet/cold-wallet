@@ -1,4 +1,4 @@
-import serverTime from './serverTime';
+import serverTime, { TIME_FILE } from './serverTime';
 
 const NOW = Date.UTC(2026, 11, 7, 12);
 type Answer = { status?: number; headers?: Record<string, string> } | Error;
@@ -27,6 +27,10 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const headers = (at: number, age?: number) => ({ date: new Date(at).toUTCString(), ...(age === undefined ? {} : { age: String(age) }) });
 
 describe("the site's time", () => {
+  it('is asked of a file the site has (one renamed, and no point would ever be at its time)', () => {
+    expect(Object.keys(import.meta.glob('/public/*'))).toContain(`/public/${TIME_FILE}`);
+  });
+
   it('is its Date, with the time its CDN kept the answer, matched with the middle of the trip', async () => {
     answer = { headers: headers(NOW + 3_600_000, 20) };
     expect(await serverTime()).toEqual({ server: NOW + 3_600_000 + 20_500, local: NOW + 100 });

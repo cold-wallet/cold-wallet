@@ -23,9 +23,11 @@ export interface HistoryClock {
 }
 
 export const ASK_EVERY = 60 * 60_000;
-/** after no server answered (offline, it fails at once and costs nothing; a phone just woken up is often
- *  online a few seconds later) */
+/** After no server answered (offline, it fails at once and costs nothing; a phone just woken up is often
+ *  online a few seconds later). Twice as long after each such ask, up to ASK_AGAIN_AT_MOST: a server that
+ *  answers but not with the time isn't asked four times a minute for good. */
 export const ASK_AGAIN = 15_000;
+export const ASK_AGAIN_AT_MOST = 15 * 60_000;
 const LOOK_EVERY = 5_000;
 /** The device's clock and the time that really passed (performance.now) parted by more than this since the
  *  last look: the clock was changed, or the device slept (performance.now stops then on some). The server is
@@ -45,6 +47,8 @@ export default function useHistoryClock(ask: (() => Promise<ServerTime | null>) 
         /** the clocks at the last look */
         last: null as Reading | null,
         failed: false,
+        /** the asks in a row no server answered */
+        failures: 0,
         /** the opening of the wallet whose ask is on its way (one from before a lock isn't waited for) */
         asking: null as number | null,
         askAt: 0,
@@ -62,7 +66,7 @@ export default function useHistoryClock(ask: (() => Promise<ServerTime | null>) 
         const last = s.last;
         s.last = {date, passed};
         if (last && Math.abs((date - last.date) - (passed - last.passed)) > JUMP) {
-            Object.assign(s, {offset: null, failed: false, askAt: 0});
+            Object.assign(s, {offset: null, failed: false, failures: 0, askAt: 0});
             s.jumps++;
         }
         return date;
@@ -82,7 +86,7 @@ export default function useHistoryClock(ask: (() => Promise<ServerTime | null>) 
         const s = state.current;
         // (a jump while the wallet was closed went unseen)
         const opened = ++s.opened;
-        Object.assign(s, {offset: null, last: null, failed: false, askAt: 0});
+        Object.assign(s, {offset: null, last: null, failed: false, failures: 0, askAt: 0});
         let stopped = false;
         const tick = () => {
             look();
@@ -100,7 +104,8 @@ export default function useHistoryClock(ask: (() => Promise<ServerTime | null>) 
                 }
                 if (time) s.offset = time.server - time.local;
                 s.failed = !time;
-                s.askAt = performance.now() + (time ? ASK_EVERY : ASK_AGAIN);
+                s.failures = time ? 0 : s.failures + 1;
+                s.askAt = performance.now() + (time ? ASK_EVERY : Math.min(ASK_AGAIN * 2 ** (s.failures - 1), ASK_AGAIN_AT_MOST));
             };
             ask().then(answered, () => answered(null)).finally(() => { if (s.asking === opened) s.asking = null; });
         };

@@ -135,22 +135,20 @@ describe("a point's time", () => {
   it("is the site's, not the device's clock", async () => {
     const AHEAD = 3 * 3_600_000; // the device's clock is three hours behind
     const { historyStore, key } = await openWallet('kraken', async () => ({ server: Date.now() + AHEAD, local: Date.now() }));
-    const add = vi.spyOn(historyStore, 'add');
     await run(15);
     await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
     const [point] = await pointsOf(historyStore, await key());
     expect(Math.abs(point.at - (Date.now() + AHEAD))).toBeLessThan(20_000);
-    expect(add.mock.calls[0][3]).toBe(true);
+    expect(point.unsure).toBeUndefined();
   });
 
   it("is the device's clock where the site doesn't answer, and such a point thins nothing", async () => {
     const { historyStore, key } = await openWallet('kraken', async () => null);
-    const add = vi.spyOn(historyStore, 'add');
     await run(15);
     await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
     const [point] = await pointsOf(historyStore, await key());
     expect(Math.abs(point.at - Date.now())).toBeLessThan(20_000);
-    expect(add.mock.calls[0][3]).toBe(false);
+    expect(point.unsure).toBe(true); // kept as such
   });
 });
 

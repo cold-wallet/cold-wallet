@@ -11,13 +11,15 @@ const MAX_TRIP = 20_000;
 const TRIP_SKEW = 1_000;
 /** an answer from before this is broken, not the time */
 const NOT_BEFORE = Date.UTC(2026, 0, 1);
+/** a small file of the site (in public/), asked for its headers alone */
+export const TIME_FILE = 'manifest.json';
 
 export default async function serverTime(): Promise<ServerTime | null> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), MAX_TRIP);
     try {
         const sent = Date.now(), sentPassed = performance.now();
-        const res = await fetch(new URL('manifest.json', document.baseURI).href, {method: 'HEAD', cache: 'no-store', signal: abort.signal});
+        const res = await fetch(new URL(TIME_FILE, document.baseURI).href, {method: 'HEAD', cache: 'no-store', signal: abort.signal});
         const got = Date.now(), trip = performance.now() - sentPassed;
         if (!res.ok || trip > MAX_TRIP || Math.abs((got - sent) - trip) > TRIP_SKEW) return null;
         // both in whole seconds: the middle of the second

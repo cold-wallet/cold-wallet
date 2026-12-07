@@ -64,16 +64,16 @@ describe('recording the history', () => {
     clockSays = 'sure';
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(1);
-    expect((add.mock.calls[0][1] as HistoryPoint).at).toBe(Date.now() + offset);
-    expect(add.mock.calls[0][3]).toBe(true);
+    expect(add.mock.calls[0][1]).toMatchObject({ at: Date.now() + offset });
+    expect(add.mock.calls[0][1]).not.toHaveProperty('unsure');
   });
 
-  it("records by the device's clock when no server answered, and says it isn't sure", async () => {
+  it("records by the device's clock when no server answered, and marks the point", async () => {
     clockSays = 'device';
     hook();
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(1);
-    expect(add.mock.calls[0][3]).toBe(false);
+    expect(add.mock.calls[0][1]).toMatchObject({ unsure: true });
   });
 
   it('goes on every 15 minutes when the device clock is put back', async () => {
