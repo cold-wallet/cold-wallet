@@ -25,7 +25,7 @@ import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTra
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { NumericFormat } from "react-number-format";
 import { fmtUSD, maskUSD, AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
-import { assetSym, shortenAddresses } from "../../ui/visual";
+import { assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -322,6 +322,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     onSelect={(id) => setActiveId((cur) => (cur === id ? null : id))}
                                     onEdit={() => editAsset(h.asset)}
                                     onDelete={() => deleteAsset(h.asset)}
+                                    fullName={currencyFullName(h.code, props.coinGeckoCurrencies)}
                                     refresh={refreshOf(h.asset)}
                                 />
                             ))}

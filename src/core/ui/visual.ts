@@ -2,6 +2,7 @@
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO from '../domain/AssetDTO';
 import { sourceBadgeUrl, sourceIconUrl } from './assetIcons';
+import fiatCurrencies from '../fiatCurrencies';
 
 export interface SourceMeta {
   key: string;
@@ -90,4 +91,24 @@ export function wordIndexOf(text: string, word: string): number {
  *  addresses in it are shortened, as in the list. */
 export function holdingName(name: string, code: string): string {
   return shortenAddresses(wordIndexOf(name, code) >= 0 ? name : `${code} ${name}`);
+}
+
+/** The name a holding's row shows: its name without the currency every source puts in front
+ *  ("UAH fop" → "fop", "USDC Base 0x…" → "Base 0x…"), since the amount beside it carries the
+ *  currency already. A name that says nothing past the currency ("BTC", the default "BTC amount")
+ *  gives way to the coin's full name ("Bitcoin"), or the code when that isn't known. Display only:
+ *  the holding keeps its name for search, backup and the row's tooltip. */
+export function rowName(name: string, code: string, fullName?: string): string {
+  const rest = wordIndexOf(name, code) === 0
+    ? name.slice(code.length).replace(/^[\s\-–—·:|/,.]+/u, '').trim()
+    : name.trim();
+  if (!rest || rest.toLowerCase() === 'amount') return fullName?.trim() || code;
+  return shortenAddresses(rest);
+}
+
+/** A currency's full name, for a row whose holding is named only by its code: "Ukrainian hryvnia"
+ *  for a fiat one, the coin's name in the CoinGecko list ("Bitcoin") for a crypto one. */
+export function currencyFullName(code: string, coins?: { [symbol: string]: { name?: string } } | null): string | undefined {
+  const name = fiatCurrencies.getByStringCode(code)?.name ?? coins?.[code.toUpperCase()]?.name;
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : undefined;
 }

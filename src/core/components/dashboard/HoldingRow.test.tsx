@@ -81,3 +81,50 @@ describe('HoldingRow from the keyboard', () => {
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
 });
+
+const IDLE = {}; // one status object: a store must hand out the same one while nothing changes
+
+describe('HoldingRow name and buttons', () => {
+  function shown(name: string, opts: { manual?: boolean; fullName?: string; refresh?: boolean } = {}) {
+    const manual = opts.manual ?? true;
+    const asset = new AssetDTO('a1', 'UAH', '10', name, 2, AssetType.fiat);
+    const h = {
+      asset, id: 'a1', code: 'UAH', kind: 'fiat', usd: 0.25, priced: true, pending: false,
+      source: manual
+        ? { key: 'manual', label: 'Manual', mark: 'M', tint: '#999', icon: null }
+        : { key: 'monobank', label: 'Monobank', mark: 'm', tint: '#999', icon: null },
+      manual, color: '#999', sym: '₴', scale: 2, unitUsd: 0.025,
+    } as unknown as Valued;
+    const refresh = opts.refresh
+      ? { store: { current: () => IDLE, subscribe: () => () => undefined }, view: () => ({ spinning: false, tone: 'idle' }), onClick: vi.fn() }
+      : undefined;
+    const { container } = render(
+      <HoldingRow h={h} hidden={false} active={false} onSelect={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()}
+        fullName={opts.fullName} refresh={refresh as never} />,
+    );
+    return container;
+  }
+
+  it('shows the name without the currency, which the amount carries, and keeps the full one in the tooltip', () => {
+    const c = shown('UAH fop');
+    expect(c.querySelector('.row__name')?.textContent).toBe('fop');
+    expect(c.querySelector('.row')?.getAttribute('title')).toBe('UAH fop');
+    expect(c.querySelector('.row__usd')?.textContent).toContain('UAH');
+    expect(c.querySelector('.tag')).toBeNull(); // no fiat/crypto label: the icon tells
+  });
+  it("shows the currency's full name for a holding named only by its code", () => {
+    expect(shown('UAH', { fullName: 'Ukrainian hryvnia' }).querySelector('.row__name')?.textContent).toBe('Ukrainian hryvnia');
+  });
+  it('puts the buttons in the name column, not by the amounts', () => {
+    const c = shown('UAH fop');
+    expect(c.querySelector('.row__main .row__actions [title="Edit"]')).toBeTruthy();
+    expect(c.querySelector('.row__end .row__actions')).toBeNull();
+  });
+  it('gives a synced holding no buttons on hover, other than its refresh when it has one', () => {
+    expect(shown('UAH fop', { manual: false }).querySelector('.row__actions')).toBeNull();
+    const c = shown('UAH fop', { manual: false, refresh: true });
+    expect(within(c.querySelector('.row__actions') as HTMLElement).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.title))
+      .toEqual(['Refresh UAH']);
+    expect(c.querySelector('[title^="Synced from"]')).toBeNull(); // no lock that can't be used
+  });
+});

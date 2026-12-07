@@ -1,4 +1,4 @@
-import { assetSym, glyphWidth, holdingName, wordIndexOf } from './visual';
+import { assetSym, currencyFullName, glyphWidth, holdingName, rowName, wordIndexOf } from './visual';
 
 describe('assetSym', () => {
   it('keeps short tickers as they are, punctuation included', () => {
@@ -52,5 +52,38 @@ describe('wordIndexOf', () => {
     expect(wordIndexOf('USDC.e', 'USDC')).toBe(0);
     expect(wordIndexOf('USDT', 'USD')).toBe(-1);
     expect(wordIndexOf('anything', '')).toBe(-1);
+  });
+});
+
+describe('rowName', () => {
+  it('drops the currency every source puts in front, the amount beside it shows it', () => {
+    expect(rowName('UAH fop', 'UAH')).toBe('fop');
+    expect(rowName('UAH 444111******1236 eAid', 'UAH')).toBe('444111******1236 eAid');
+    expect(rowName('BTC Margin Cross', 'BTC')).toBe('Margin Cross');
+    expect(rowName('usdt - savings', 'USDT')).toBe('savings');
+  });
+  it('keeps a name the currency is not in front of, or is only part of a word of', () => {
+    expect(rowName('Cash USD', 'USD')).toBe('Cash USD');
+    expect(rowName('USDT savings', 'USD')).toBe('USDT savings');
+  });
+  it('shortens long addresses, as the list did', () => {
+    expect(rowName('USDC Base 0x4520f2a1b2c3d4e5f6a7b8c9d0e1f2a3b4b67a8e', 'USDC')).toBe('Base 0x4520f2…b67a8e');
+  });
+  it("shows the coin's full name when the name says nothing past the currency, else the code", () => {
+    expect(rowName('BTC', 'BTC', 'Bitcoin')).toBe('Bitcoin');
+    expect(rowName('BTC amount', 'BTC', 'Bitcoin')).toBe('Bitcoin');
+    expect(rowName('ETH', 'ETH')).toBe('ETH');
+    expect(rowName('XYZ ', 'XYZ', '  ')).toBe('XYZ');
+  });
+});
+
+describe('currencyFullName', () => {
+  it('names a fiat currency from the ISO list and a coin from the CoinGecko one', () => {
+    expect(currencyFullName('UAH')).toBe('Ukrainian hryvnia');
+    expect(currencyFullName('btc', { BTC: { name: 'Bitcoin' } })).toBe('Bitcoin');
+  });
+  it('has none for a coin the list does not have (or before it loads)', () => {
+    expect(currencyFullName('XYZ', null)).toBeUndefined();
+    expect(currencyFullName('XYZ', { BTC: { name: 'Bitcoin' } })).toBeUndefined();
   });
 });
