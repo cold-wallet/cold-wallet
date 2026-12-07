@@ -185,7 +185,9 @@ const binanceApiClient = {
                 onSection?.(section, {...accountInfo}, e);
             }
         }
-        // after the balances, for the next refresh; not waited for, so no later load waits for it either
+        // After the balances, for the next refresh. Not waited for, so the loader's queue goes on at once;
+        // its proxy call still takes its turn on the shared throttle chain (runThrottled) like any other,
+        // and a throttled one delays the calls behind it as any throttled call does.
         void askMoney(binanceApiService, money);
         const stats = flushThrottleStats();
         if (stats.retries) console.warn(`binance refresh: ${stats.calls} proxy calls, ${stats.retries} throttle-retries`);
