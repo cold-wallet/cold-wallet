@@ -21,7 +21,7 @@ import { isPriced } from "../ui/portfolio";
 import Props, { type PinSaved } from "./Props";
 import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
-import {CurrencyKind, kindOf} from "../domain/currencyKind";
+import {CurrencyPick, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
@@ -231,8 +231,7 @@ export default function ColdWallet(
         marketActive,
     );
 
-    const [newAssetCurrency, setNewAssetCurrency] = useState<string | null>(null);
-    const [newAssetKind, setNewAssetKind] = useState<CurrencyKind | null>(null);
+    const [newAssetCurrency, setNewAssetCurrency] = useState<CurrencyPick | null>(null);
     const [newAssetAmount, setNewAssetAmount] = useState<string | null>(null);
     const [newAssetName, setNewAssetName] = useState<string | null>(null);
     const [isNewAssetAmountInvalid, setIsNewAssetAmountInvalid] = useState(false);
@@ -438,7 +437,6 @@ export default function ColdWallet(
         setShowCreateNewAssetWindow(false);
         setCreatingNewAsset(false);
         setNewAssetCurrency(null);
-        setNewAssetKind(null);
         setNewAssetAmount(null);
         setNewAssetName(null);
         setIsNewAssetAmountInvalid(false);
@@ -666,7 +664,6 @@ export default function ColdWallet(
         demoPage: startInDemoMode,
         newAssetAmount, setNewAssetAmount,
         newAssetCurrency, setNewAssetCurrency,
-        newAssetKind, setNewAssetKind,
         newAssetName, setNewAssetName,
         isNewAssetAmountInvalid, setIsNewAssetAmountInvalid,
         isNewAssetNameInvalid, setIsNewAssetNameInvalid,

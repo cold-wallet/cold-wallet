@@ -80,15 +80,15 @@ describe('PriceService for a holding of a kind', () => {
     const ps = new PriceService({ ALLUSDT: '3' }, [...fx, rate(8, 980, 0.4)], {}, {});
 
     it('prices a coin whose ticker is a fiat code as the coin', () => {
-        expect(ps.transform('ALL', 2, 'USD', 'crypto')).toBeCloseTo(6);
+        expect(ps.usdOf('ALL', 'crypto', 2)).toBeCloseTo(6);
     });
 
-    it('prices the fiat as the fiat, and goes by the code without a kind', () => {
-        expect(ps.transform('ALL', 100, 'USD', 'fiat')).toBeCloseTo(1);
+    it('prices the fiat as the fiat; a rate, which has no holding, goes by the code', () => {
+        expect(ps.usdOf('ALL', 'fiat', 100)).toBeCloseTo(1);
         expect(ps.transform('ALL', 100, 'USD')).toBeCloseTo(1);
     });
 
     it('prices a fiat holding with a code no fiat has as a coin, as before', () => {
-        expect(new PriceService({ XYZUSDT: '2' }, fx, {}, {}).transform('XYZ', 1, 'USD', 'fiat')).toBeCloseTo(2);
+        expect(new PriceService({ XYZUSDT: '2' }, fx, {}, {}).usdOf('XYZ', 'fiat')).toBeCloseTo(2);
     });
 });

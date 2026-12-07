@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import AmountInput from './AmountInput';
 import Props from '../Props';
 import AssetDTO from '../../domain/AssetDTO';
-import { kindByCode, kindOf, typeOf, type CurrencyKind } from '../../domain/currencyKind';
+import { kindOf, typeOf, type CurrencyKind, type CurrencyPick } from '../../domain/currencyKind';
 import uuidGenerator from '../../utils/uuidGenerator';
 import {
   AMOUNT_ERROR_TEXT, MAX_ASSET_NAME_LENGTH, MAX_SCALE, NAME_ERROR_TEXT, amountScale,
@@ -14,7 +14,7 @@ import {
 import { assetColor } from '../../ui/visual';
 import { CoinChip } from '../dashboard/AssetIcon';
 
-const POPULAR: { code: string; kind: CurrencyKind }[] = [
+const POPULAR: CurrencyPick[] = [
   { code: 'USD', kind: 'fiat' }, { code: 'EUR', kind: 'fiat' }, { code: 'UAH', kind: 'fiat' },
   { code: 'USDT', kind: 'crypto' }, { code: 'BTC', kind: 'crypto' }, { code: 'ETH', kind: 'crypto' },
 ];
@@ -22,10 +22,10 @@ const KIND_LABEL: Record<CurrencyKind, string> = { fiat: 'Fiat', crypto: 'Crypto
 
 export default function EditDialog({ props }: { props: Props }) {
   const editing = props.assetToEdit;
-  const currency = editing ? editing.currency : props.newAssetCurrency;
+  const currency = editing ? editing.currency : props.newAssetCurrency?.code;
   const stage: 'pick' | 'details' = currency ? 'details' : 'pick';
   // what the holding is: its own type, or what was picked (ALL is the lek and a coin)
-  const kind: CurrencyKind = editing ? kindOf(editing) : props.newAssetKind ?? kindByCode(currency ?? '');
+  const kind: CurrencyKind = editing ? kindOf(editing) : props.newAssetCurrency?.kind ?? 'crypto';
   const [q, setQ] = useState('');
   const [amountError, setAmountError] = useState<AmountError | null>(null);
   const [nameError, setNameError] = useState<NameError | null>(null);
@@ -34,7 +34,7 @@ export default function EditDialog({ props }: { props: Props }) {
   // holding that already stores more decimals keeps them (it may predate the mask), so editing
   // only its name never rounds its amount.
   const currencyScale = currency
-    ? amountScale(currency, props.binanceCurrencies?.[currency]?.precision, editing?.decimalScale, kind)
+    ? amountScale(currency, kind, props.binanceCurrencies?.[currency]?.precision, editing?.decimalScale)
     : 8;
   const storedDecimals = editing ? ((normalizeAmount(editing.amount) ?? '').split('.')[1] ?? '').length : 0;
   const scale = Math.min(MAX_SCALE, Math.max(currencyScale, storedDecimals));
@@ -52,17 +52,15 @@ export default function EditDialog({ props }: { props: Props }) {
   function close() {
     props.stateReset();
   }
-  function pick(code: string, picked: CurrencyKind) {
-    props.setNewAssetCurrency(code);
-    props.setNewAssetKind(picked);
+  function pick(picked: CurrencyPick) {
+    props.setNewAssetCurrency({ code: picked.code, kind: picked.kind });
     props.setShowCreateNewAssetWindow(false);
     // warm up a coin's price before the asset is even saved, so its USD value is ready (fiat is
     // priced from the rates)
-    if (picked === 'crypto') props.prefetchPrice(code);
+    if (picked.kind === 'crypto') props.prefetchPrice(picked.code);
   }
   function back() {
     props.setNewAssetCurrency(null);
-    props.setNewAssetKind(null);
     props.setNewAssetName(null);
     props.setNewAssetAmount(null);
     // don't carry the previous currency's errors into the next one
@@ -129,7 +127,7 @@ export default function EditDialog({ props }: { props: Props }) {
                 {results.map((o) => {
                   const c = assetColor(o.code);
                   return (
-                    <div className="asset-li" key={o.kind + ':' + o.code} onClick={() => pick(o.code, o.kind)}>
+                    <div className="asset-li" key={o.kind + ':' + o.code} onClick={() => pick(o)}>
                       <CoinChip className="asset-li__ico" code={o.code} kind={o.kind} color={c} />
                       <div className="asset-li__main">
                         <div className="asset-li__code" title={o.code}>{o.code}</div>
@@ -148,7 +146,7 @@ export default function EditDialog({ props }: { props: Props }) {
                   {POPULAR.map((a) => {
                     const c = assetColor(a.code);
                     return (
-                      <div className="asset-card" key={a.code} onClick={() => pick(a.code, a.kind)}>
+                      <div className="asset-card" key={a.code} onClick={() => pick(a)}>
                         <CoinChip className="asset-card__ico" code={a.code} kind={a.kind} color={c} />
                         <span className="asset-card__code">{a.code}</span>
                         <span className="asset-card__name">{KIND_LABEL[a.kind]}</span>

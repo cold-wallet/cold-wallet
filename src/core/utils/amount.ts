@@ -22,15 +22,15 @@ const clampScale = (n: number) => Math.min(MAX_SCALE, Math.max(0, Math.floor(n))
  * Decimal places for a currency: ISO 4217 minor units for fiat (JPY 0, EUR 2, BHD 3; metals,
  * which have no minor unit in ISO, 8), else the exchange precision, else the stored scale, else 8.
  * `kind`: what the holding is; a coin whose ticker is a fiat's code (ALL) doesn't get the fiat's
- * decimals. Without it the code decides.
+ * decimals, and a fiat whose code isn't a known fiat's gets those of a coin.
  */
 export function amountScale(
   currency: string,
+  kind: 'fiat' | 'crypto',
   cryptoPrecision?: number | null,
   storedScale?: number | null,
-  kind?: 'fiat' | 'crypto',
 ): number {
-  const fc = currency && kind !== 'crypto' ? fiatCurrencies.getByStringCode(currency.toUpperCase()) : null;
+  const fc = currency && kind === 'fiat' ? fiatCurrencies.getByStringCode(currency.toUpperCase()) : null;
   if (fc) return typeof fc.afterDecimalPoint === 'number' ? clampScale(fc.afterDecimalPoint) : 8;
   if (typeof cryptoPrecision === 'number' && isFinite(cryptoPrecision)) return clampScale(cryptoPrecision);
   if (typeof storedScale === 'number' && isFinite(storedScale)) return clampScale(storedScale);

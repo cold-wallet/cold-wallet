@@ -130,9 +130,8 @@ export interface Snapshot {
 export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     // without any prices of today (offline) there is nothing to record
     if (!s.anyFresh) return null;
-    // (kind: what a holding is; a rate has none, its code decides)
-    const priceIn = (prices: PriceService, currency: string, kind?: CurrencyKind) =>
-        isPriced(currency, prices, kind) ? prices.transform(currency, 1, 'USD', kind) : undefined;
+    const priceIn = (prices: PriceService, currency: string, kind: CurrencyKind) =>
+        isPriced(currency, prices, kind) ? prices.usdOf(currency, kind) : undefined;
     const isDust = (asset: AssetDTO, amount: number) => {
         const currency = asset.currency;
         const price = priceIn(s.fresh, currency, kindOf(asset)) ?? priceIn(s.shown, currency, kindOf(asset));
@@ -150,12 +149,14 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     const unchecked = new Set(s.sources.flatMap((x) => x.unchecked ?? []));
     let complete = settled && s.sources.every((x) => x.known && !x.partial) && !held.some((h) => unchecked.has(h.asset.id));
     // every price to record, by its key: the currencies held (each as what it is), then the rates
-    const wanted = new Map<string, {currency: string; kind?: CurrencyKind; isHeld: boolean}>();
+    const wanted = new Map<string, {currency: string; kind: CurrencyKind; isHeld: boolean}>();
     held.forEach(({asset}) => wanted.set(priceKey(asset.currency, kindOf(asset)),
         {currency: asset.currency, kind: kindOf(asset), isHeld: true}));
-    [...COIN_RATES, ...RATES.filter((c) => s.rates[c])].forEach((currency) => {
-        if (!wanted.has(currency)) wanted.set(currency, {currency, isHeld: false});
-    });
+    const rate = (currency: string, kind: CurrencyKind) => {
+        if (!wanted.has(priceKey(currency, kind))) wanted.set(priceKey(currency, kind), {currency, kind, isHeld: false});
+    };
+    COIN_RATES.forEach((currency) => rate(currency, 'crypto'));
+    RATES.filter((c) => s.rates[c]).forEach((currency) => rate(currency, 'fiat'));
     const prices = new Map<string, number>();
     wanted.forEach(({currency, kind, isHeld}, key) => {
         const price = priceIn(s.fresh, currency, kind);

@@ -1,6 +1,7 @@
 import ApiResponse from "../../domain/ApiResponse";
 import fiatCurrencies from "../../fiatCurrencies";
-import AssetDTO, {AssetType} from "../../domain/AssetDTO";
+import AssetDTO from "../../domain/AssetDTO";
+import {exchangeAssetType} from "../../domain/currencyKind";
 import {CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
@@ -54,14 +55,13 @@ const ccxtConnector = {
                     .map(([currency, total]) => {
                         const name = `${currency} SPOT`;
                         const fiatCurrency = fiatCurrencies.getByStringCode(currency);
-                        const isFiat = !!fiatCurrency
                         return new AssetDTO(
                             `${exchange}_${name}`,
                             currency,
                             String(total),
                             name,
                             fiatCurrency?.afterDecimalPoint || 8, // todo: in future, inject correct value by fetching from appropriate service
-                            isFiat ? AssetType.fiat : AssetType.crypto,
+                            exchangeAssetType(currency),
                             false,
                             false,
                             false,

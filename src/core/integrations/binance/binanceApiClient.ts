@@ -3,8 +3,8 @@ import Binance, {Account, Symbol, TradingType, TradingType_LT} from 'binance-api
 import BinanceApiService from "./BinanceApiService";
 import reduceToObject from "../../utils/reduceToObject";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
-import AssetDTO, {crypto, fiat} from "../../domain/AssetDTO";
-import fiatCurrencies from "../../fiatCurrencies";
+import AssetDTO from "../../domain/AssetDTO";
+import {exchangeAssetType} from "../../domain/currencyKind";
 import {flushThrottleStats, runThrottled} from "./proxyThrottle";
 
 // A user-data refresh is split into sections so the slow-changing, throttle-prone ones can be
@@ -137,7 +137,7 @@ const binanceApiClient = {
                                 console.warn("not found precision for " + balance.asset)
                                 return 8
                             })()),
-                            fiatCurrencies.getByStringCode(balance.asset) ? fiat : crypto,
+                            exchangeAssetType(balance.asset),
                             true,
                         ))
                 } as SpotAccount

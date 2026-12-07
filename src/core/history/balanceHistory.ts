@@ -18,7 +18,7 @@ export interface HistoryPoint {
     /** the amount of each balance held then, by its id */
     amounts: Map<string, number>;
     /** USD for 1 unit of each currency held then, and of the currencies a total can be shown in. By
-     *  priceKey: the code, or "ALL:crypto" for a coin whose ticker is a fiat's code. */
+     *  priceKey: what it is and its code ("fiat:EUR", "crypto:BTC"). */
     prices: Map<string, number>;
     /** The sources whose balances are in this point ('manual', 'binance', 'ccxt:kraken'…, as in
      *  assetSource). What a source listed here doesn't hold is gone; one that isn't listed was switched
@@ -29,10 +29,17 @@ export interface HistoryPoint {
     complete: boolean;
 }
 
-/** The key of a currency's price in a point: its code, as for the rates (which have no holding). A coin
- *  whose ticker is a fiat's code (ALL, BOB) has a price of its own, which isn't the fiat's. */
+/** The key of a currency's price in a point: what it is and its code. A coin whose ticker is a fiat's
+ *  code (ALL, BOB) has a price of its own, which isn't the fiat's. */
 export function priceKey(currency: string, kind: CurrencyKind): string {
-    return kind === 'crypto' && isFiatCode(currency) ? currency + ':crypto' : currency;
+    return kind + ':' + currency;
+}
+
+/** A price key of format 1, which was the code alone (or "ALL:crypto", for a while on dev): what the
+ *  code says it was is all there is to go by. */
+function priceKeyOfFormat1(key: string): string {
+    if (key.endsWith(':crypto')) return priceKey(key.slice(0, -':crypto'.length), 'crypto');
+    return priceKey(key, isFiatCode(key) ? 'fiat' : 'crypto');
 }
 
 /** What a balance is, so that one which is gone can still be named and grouped. */
@@ -108,8 +115,9 @@ export function withPoint(history: BalanceHistory, point: HistoryPoint, balances
 
 // ----- packing -----
 
-/** The packed format's number; a history packed by a newer version isn't touched. */
-const FORMAT = 1;
+/** The packed format's number; a history packed by a newer version isn't touched. 2: prices by
+ *  priceKey (format 1 had them by code). */
+const FORMAT = 2;
 export class NewerHistoryError extends Error {
 }
 
@@ -150,7 +158,8 @@ interface Packed {
     b: [id: string, currency: string, name: string, kind: 0 | 1, source: string][];
     /** a column of amounts for each balance, in the order of `b` */
     a: string[];
-    p: [currency: string, prices: string][];
+    /** a column of prices for each priceKey */
+    p: [key: string, prices: string][];
     /** the sources, joined with a space */
     s: string;
     /** 1: the point is complete, 0: something is missing in it */
@@ -173,7 +182,7 @@ export function packHistory({balances, points}: BalanceHistory): Uint8Array {
         }),
         a: ids.map((id) => pack(points, (p) => number(p.amounts.get(id), AMOUNT_DIGITS))),
         p: namesIn(points, (p) => p.prices)
-            .map((currency) => [currency, pack(points, (p) => number(p.prices.get(currency), PRICE_DIGITS))]),
+            .map((key) => [key, pack(points, (p) => number(p.prices.get(key), PRICE_DIGITS))]),
         s: pack(points, (p) => p.sources.join(' ') || undefined),
         c: pack(points, (p) => p.complete ? '1' : '0'),
     };
@@ -194,8 +203,9 @@ export function unpackHistory(bytes: Uint8Array): BalanceHistory {
         balances.set(id, {currency, name, kind: kind === 0 ? 'fiat' : 'crypto', source});
         unpack(packed.a[i], points.length, (n, value) => points[n].amounts.set(id, +value));
     });
-    packed.p.forEach(([currency, prices]) =>
-        unpack(prices, points.length, (n, value) => points[n].prices.set(currency, +value)));
+    const keyOf = packed.v < 2 ? priceKeyOfFormat1 : (key: string) => key;
+    packed.p.forEach(([key, prices]) =>
+        unpack(prices, points.length, (n, value) => points[n].prices.set(keyOf(key), +value)));
     unpack(packed.s, points.length, (n, value) => { points[n].sources = value.split(' '); });
     // (points kept by a build from before there was this one count as incomplete)
     if (packed.c) unpack(packed.c, points.length, (n, value) => { points[n].complete = value === '1'; });

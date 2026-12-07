@@ -1,5 +1,5 @@
 // ui/portfolio.ts — pure selectors deriving the new dashboard's view models from
-// the real AssetDTO[] + PriceService (USD via priceService.transform). No mechanics here.
+// the real AssetDTO[] + PriceService (USD via priceService.usdOf, by each holding's type). No mechanics here.
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, rowName, type SourceMeta } from './visual';
@@ -41,14 +41,14 @@ export interface SidebarGroup {
 export interface SourceBar { key: string; usd: number; pct: number; label: string; mark: string; tint: string; icon: string | null; }
 
 function usdOf(ps: PriceService, a: AssetDTO): number {
-  const v = ps.transform(a.currency, +a.amount, 'USD', kindOf(a));
+  const v = ps.usdOf(a.currency, kindOf(a), +a.amount);
   return isFinite(v) ? v : 0;
 }
 
-/** USD for 1 unit is known (PriceService answers 0, NaN or Infinity when a rate is missing).
- *  `kind`: what the holding is (see PriceService.transform); without it the code decides. */
-export function isPriced(currency: string, ps: PriceService, kind?: CurrencyKind): boolean {
-  const unit = ps.transform(currency, 1, 'USD', kind);
+/** USD for 1 unit of a currency held as `kind` is known (PriceService answers 0, NaN or Infinity when
+ *  a rate is missing). */
+export function isPriced(currency: string, ps: PriceService, kind: CurrencyKind): boolean {
+  const unit = ps.usdOf(currency, kind);
   return isFinite(unit) && unit > 0;
 }
 
@@ -64,7 +64,7 @@ const MAX_CRYPTO_SCALE = 8;
 export function displayScale(asset: AssetDTO, ps: PriceService): number {
   const fallback = asset.decimalScale || (asset.type === AssetType.fiat ? 2 : 8);
   if (asset.type === AssetType.fiat) return fallback;
-  const unit = ps.transform(asset.currency, 1, 'USD', 'crypto'); // USD per 1 unit
+  const unit = ps.usdOf(asset.currency, 'crypto'); // USD per 1 unit
   if (!isFinite(unit) || unit <= 0) return fallback;
   const d = Math.floor(Math.log10(unit / SIGNIFICANCE_USD));
   return Math.min(MAX_CRYPTO_SCALE, fallback, Math.max(MIN_CRYPTO_SCALE, d));
@@ -74,7 +74,7 @@ export function displayScale(asset: AssetDTO, ps: PriceService): number {
  *  whose 0.01-unit step is worth < 1¢ collapses its dust digits, but fiat never does. */
 export function unitUsdOf(asset: AssetDTO, ps: PriceService): number {
   if (asset.type === AssetType.fiat) return 0;
-  const u = ps.transform(asset.currency, 1, 'USD', 'crypto');
+  const u = ps.usdOf(asset.currency, 'crypto');
   return isFinite(u) && u > 0 ? u : 0;
 }
 

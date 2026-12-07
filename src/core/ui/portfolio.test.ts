@@ -122,7 +122,7 @@ describe('sidebarGroups search', () => {
 });
 
 describe('displayScale', () => {
-  const priced = (usd: number) => ({ transform: (_c: string, amount: number) => amount * usd } as unknown as PriceService);
+  const priced = (usd: number) => ({ usdOf: (_c: string, _k: string, amount = 1) => amount * usd } as unknown as PriceService);
   const coin = (scale: number) => new AssetDTO('c', 'C', '1', 'C', scale, AssetType.crypto);
 
   it('shows only decimals worth a cent or more', () => {

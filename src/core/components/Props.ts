@@ -19,7 +19,7 @@ import CoinGeckoCurrencyResponse from "../integrations/coingecko/CoinGeckoCurren
 import {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import PriceService from "../services/PriceService";
-import {CurrencyKind} from "../domain/currencyKind";
+import {CurrencyPick} from "../domain/currencyKind";
 import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
 import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader";
 import type {CatalogueProgress} from "../integrations/coingecko/CoinGeckoLoader";
@@ -63,11 +63,9 @@ export default interface Props {
 
     newAssetAmount: string | null,
     setNewAssetAmount: Dispatch<SetStateAction<string | null>>,
-    newAssetCurrency: string | null,
-    setNewAssetCurrency: Dispatch<SetStateAction<string | null>>,
-    /** what the picked currency is (ALL is the lek and a coin); null: its code decides */
-    newAssetKind: CurrencyKind | null,
-    setNewAssetKind: Dispatch<SetStateAction<CurrencyKind | null>>,
+    /** the currency picked for a new holding, and what it is (ALL is the lek and a coin) */
+    newAssetCurrency: CurrencyPick | null,
+    setNewAssetCurrency: Dispatch<SetStateAction<CurrencyPick | null>>,
     newAssetName: string | null,
     setNewAssetName: Dispatch<SetStateAction<string | null>>,
     isNewAssetAmountInvalid: boolean,

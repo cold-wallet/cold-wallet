@@ -13,7 +13,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
   const a = props.assetToDelete!;
   const color = assetColor(a.currency);
   const kind = kindOf(a);
-  const usd = props.priceService.transform(a.currency, +a.amount, 'USD', kind);
+  const usd = props.priceService.usdOf(a.currency, kind, +a.amount);
   const priced = isPriced(a.currency, props.priceService, kind);
   const amt = amountDisplay(a.amount, displayScale(a, props.priceService), unitUsdOf(a, props.priceService));
   const hidden = props.hideAmounts;
