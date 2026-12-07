@@ -6,6 +6,8 @@ const api = vi.hoisted(() => ({
     spot: [] as string[],
     legal: {} as Record<string, boolean> | Error,
     calls: 0,
+    /** the requests in the order they went */
+    order: [] as string[],
 }));
 vi.mock('./BinanceApiService', async (importOriginal) => {
     const real = await importOriginal<typeof import('./BinanceApiService')>();
@@ -13,10 +15,12 @@ vi.mock('./BinanceApiService', async (importOriginal) => {
         ...real,
         default: class {
             accountInfo() {
+                api.order.push('spot');
                 return Promise.resolve({accountType: 'SPOT', balances: api.spot.map((asset) => ({asset, free: '1', locked: '0'}))});
             }
             legalMoney() {
                 api.calls++;
+                api.order.push('legalMoney');
                 return api.legal instanceof Error ? Promise.reject(api.legal) : Promise.resolve(api.legal);
             }
         },
@@ -27,22 +31,29 @@ vi.mock('./proxyThrottle', async (importOriginal) => ({
     runThrottled: <T,>(fn: () => Promise<T>) => fn(),
 }));
 
-import binanceApiClient, {resetLegalMoneyForTests} from "./binanceApiClient";
+import binanceApiClient, {BinanceMoney, resetLegalMoneyForTests} from "./binanceApiClient";
 import BinanceApiService from "./BinanceApiService";
 
 const HOUR = 3_600_000;
 const list = Object.fromEntries(['ALL', 'EUR', 'TRY', 'BTC'].map((c) => [c, new BinanceCurrencyResponse(c, 8)]));
+/** what this device keeps of Binance's answer (the loader keeps it in its storage) */
+let kept: BinanceMoney | null = null;
+const money = {known: () => kept, save: (m: BinanceMoney) => { kept = m; }};
 async function spotTypes() {
-    const info = await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']));
+    const info = await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']), undefined, money);
     return Object.fromEntries((info.account?.balances ?? []).map((b) => [b.currency, b.type]));
 }
+const BY_BINANCE = {ALL: AssetType.crypto, EUR: AssetType.fiat, TRY: AssetType.fiat, BTC: AssetType.crypto};
+const BY_CODE = {ALL: AssetType.fiat, EUR: AssetType.fiat, TRY: AssetType.fiat, BTC: AssetType.crypto};
 
 let now = Date.UTC(2026, 11, 7, 12);
 beforeEach(() => {
     resetLegalMoneyForTests();
+    kept = null;
     api.spot = ['ALL', 'EUR', 'TRY', 'BTC'];
     api.legal = {ALL: false, EUR: true, TRY: true, BTC: false};
     api.calls = 0;
+    api.order = [];
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
@@ -50,12 +61,32 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 describe("a Binance balance's type", () => {
     it("is what Binance says, not what the code looks like: a coin with a fiat's ticker is a coin", async () => {
-        expect(await spotTypes()).toEqual({ALL: AssetType.crypto, EUR: AssetType.fiat, TRY: AssetType.fiat, BTC: AssetType.crypto});
+        await spotTypes();
+        expect(await spotTypes()).toEqual(BY_BINANCE);
+    });
+
+    it('never holds the balances up: Binance is asked after them, and the first refresh goes by the code', async () => {
+        expect(await spotTypes()).toEqual(BY_CODE);
+        expect(api.order).toEqual(['spot', 'legalMoney']);
+    });
+
+    it('is known at once on a later visit: what Binance said is kept on the device', async () => {
+        await spotTypes();
+        resetLegalMoneyForTests(); // a new visit
+        api.calls = 0;
+        expect(await spotTypes()).toEqual(BY_BINANCE);
+        expect(api.calls).toBe(0);
+    });
+
+    it('keeps only the coins whose code says otherwise', async () => {
+        await spotTypes();
+        expect(kept?.odd).toEqual({ALL: false});
     });
 
     it('goes by the code for a coin Binance says nothing about', async () => {
         api.legal = {BTC: false};
-        expect(await spotTypes()).toEqual({ALL: AssetType.fiat, EUR: AssetType.fiat, TRY: AssetType.fiat, BTC: AssetType.crypto});
+        await spotTypes();
+        expect(await spotTypes()).toEqual(BY_CODE);
     });
 
     it('is asked once a day, not on every refresh', async () => {
@@ -70,20 +101,32 @@ describe("a Binance balance's type", () => {
 
     it("goes by the code while Binance can't be asked, and asks again an hour later", async () => {
         api.legal = new Error('unavailable');
-        expect((await spotTypes()).ALL).toBe(AssetType.fiat);
         await spotTypes();
+        expect((await spotTypes()).ALL).toBe(AssetType.fiat);
         expect(api.calls).toBe(1);
         now += HOUR;
         api.legal = {ALL: false};
-        expect((await spotTypes()).ALL).toBe(AssetType.crypto);
+        await spotTypes();
         expect(api.calls).toBe(2);
+        expect((await spotTypes()).ALL).toBe(AssetType.crypto);
     });
 
-    it('keeps what it knew when a later ask fails', async () => {
+    it('keeps what it knew when a later ask fails, and asks again an hour later, not a day', async () => {
         await spotTypes();
         now += 25 * HOUR;
         api.legal = new Error('unavailable');
         expect((await spotTypes()).ALL).toBe(AssetType.crypto);
+        expect(api.calls).toBe(2);
+        now += HOUR;
+        await spotTypes();
+        expect(api.calls).toBe(3);
+    });
+
+    it('keeps what Binance said for the visit when nothing is kept on the device', async () => {
+        await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']));
+        const info = await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']));
+        expect(Object.fromEntries((info.account?.balances ?? []).map((b) => [b.currency, b.type]))).toEqual(BY_BINANCE);
+        expect(api.calls).toBe(1);
     });
 });
 

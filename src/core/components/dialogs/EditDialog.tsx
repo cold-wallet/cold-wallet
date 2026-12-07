@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import AmountInput from './AmountInput';
 import Props from '../Props';
+import type { CurrencyChoice } from '../../services/CurrencyService';
 import AssetDTO from '../../domain/AssetDTO';
 import { kindOf, typeOf, type CurrencyKind, type CurrencyPick } from '../../domain/currencyKind';
 import uuidGenerator from '../../utils/uuidGenerator';
@@ -19,6 +20,26 @@ const POPULAR: CurrencyPick[] = [
   { code: 'USDT', kind: 'crypto' }, { code: 'BTC', kind: 'crypto' }, { code: 'ETH', kind: 'crypto' },
 ];
 const KIND_LABEL: Record<CurrencyKind, string> = { fiat: 'Fiat', crypto: 'Crypto' };
+
+/** The currencies the search finds, by code or by name: the code itself first, then codes that start
+ *  with the query, then codes that have it, then names (so "eth" finds ETH before the many coins
+ *  named "…ETH"), each in the list's order. */
+function searchCurrencies(options: CurrencyChoice[], query: string, limit = 60): CurrencyChoice[] {
+  const q = query.toLowerCase();
+  const rank = (o: CurrencyChoice): number => {
+    const code = o.code.toLowerCase();
+    if (code === q) return 0;
+    if (code.startsWith(q)) return 1;
+    if (code.includes(q)) return 2;
+    return o.name?.toLowerCase().includes(q) ? 3 : -1;
+  };
+  return options
+    .map((o) => ({ o, r: rank(o) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r)
+    .slice(0, limit)
+    .map((x) => x.o);
+}
 
 export default function EditDialog({ props }: { props: Props }) {
   const editing = props.assetToEdit;
@@ -100,7 +121,7 @@ export default function EditDialog({ props }: { props: Props }) {
     props.stateReset();
   }
 
-  const results = q ? props.currencyOptions().filter((o) => o.code.toLowerCase().includes(q.toLowerCase())).slice(0, 60) : [];
+  const results = q ? searchCurrencies(props.currencyOptions(), q) : [];
 
   const cur = (currency || '') as string;
   const color = assetColor(cur);

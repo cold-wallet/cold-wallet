@@ -39,6 +39,14 @@ describe("a ccxt exchange balance's type", () => {
         expect(await types()).toEqual({ALL: AssetType.fiat, EUR: AssetType.fiat, BTC: AssetType.crypto});
     });
 
+    it("keeps a coin's decimals for a coin with a fiat ticker, and the fiat's for fiat", async () => {
+        fake.balances = {ALL: 0.004, EUR: 5, JPY: 300};
+        fake.currencies = {ALL: {type: 'crypto'}, EUR: {type: 'fiat'}, JPY: {type: 'fiat'}};
+        const r = await ccxtConnector.loadUserData('fakex', 'k', 's', null, null);
+        expect(Object.fromEntries((r.result ?? []).map((a) => [a.currency, a.decimalScale])))
+            .toEqual({ALL: 8, EUR: 2, JPY: 0});
+    });
+
     it('goes by the code when the exchange has no currency list', async () => {
         expect(await types()).toEqual({ALL: AssetType.fiat, EUR: AssetType.fiat, BTC: AssetType.crypto});
     });

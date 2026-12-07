@@ -104,6 +104,24 @@ describe('EditDialog', () => {
     expect(props.prefetchPrice).toHaveBeenCalledWith('ALL');
   });
 
+  it('the search finds a currency by its name too, the code matches first', () => {
+    const props = makeProps({ refresh: {} as Props['refresh'], currencyOptions: () => [
+      { code: 'AETH', kind: 'crypto', name: 'Ankr Staked ETH' },
+      { code: 'BTC', kind: 'crypto', name: 'Bitcoin' },
+      { code: 'ETH', kind: 'crypto', name: 'Ethereum' },
+      { code: 'SETH', kind: 'crypto', name: 'sETH' },
+      { code: 'ALL', kind: 'fiat', name: 'Albanian Lek' },
+    ] });
+    const { container } = render(<EditDialog props={props} />);
+    const found = (query: string) => {
+      fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: query } });
+      return [...container.querySelectorAll('.asset-li__code')].map((e) => e.textContent);
+    };
+    expect(found('bitcoin')).toEqual(['BTC']);
+    expect(found('lek')).toEqual(['ALL']);
+    expect(found('eth')).toEqual(['ETH', 'AETH', 'SETH']);
+  });
+
   it('shows a character counter near the 40-character name limit, counting emoji as one', () => {
     render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'EUR', kind: 'fiat' }, newAssetAmount: '1', newAssetName: '🙂'.repeat(35) })} />);
     expect(screen.getByText(/35\/40/)).toBeTruthy();

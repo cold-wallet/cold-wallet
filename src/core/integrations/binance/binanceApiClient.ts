@@ -85,7 +85,8 @@ const binanceApiClient = {
     },
     /** Loads the account's balances section by section. `onSection` hears about each section as
      *  it finishes, with the account as loaded so far (or the error that section failed with), so
-     *  callers can show balances and progress before the slow sections are done. */
+     *  callers can show balances and progress before the slow sections are done. `money`: where what
+     *  Binance says its coins are is kept between visits (see moneyTypes). */
     async getUserInfoAsync(
         key: string,
         secret: string,
@@ -93,9 +94,10 @@ const binanceApiClient = {
         binanceUserData: AccountInfo | null,
         sections: Set<BinanceSection> = ALL_SECTIONS,
         onSection?: (section: BinanceSection, accountInfo: AccountInfo, error?: unknown) => void,
+        money: MoneyStore = visitMoney,
     ) {
         const binanceApiService = new BinanceApiService(key, secret, binanceCurrencies);
-        binanceApiService.typeOf = await assetTypes(binanceApiService);
+        binanceApiService.typeOf = moneyTypes(money.known());
         // Spread preserves the fields of any section we're NOT refreshing this cycle (staggering).
         const accountInfo = binanceUserData ? {...binanceUserData} : new AccountInfo()
         // lockedStaking is disabled (Binance removed the endpoint) — no proxy call, no section.
@@ -183,6 +185,8 @@ const binanceApiClient = {
                 onSection?.(section, {...accountInfo}, e);
             }
         }
+        // after the balances, so they never wait for it: for the next refresh
+        await askMoney(binanceApiService, money);
         const stats = flushThrottleStats();
         if (stats.retries) console.warn(`binance refresh: ${stats.calls} proxy calls, ${stats.retries} throttle-retries`);
         return accountInfo
@@ -211,43 +215,67 @@ const earnCheckedAt = new Map<string, number>();
 /** an unclear LD name asks for the positions at most this often (a failed try, mostly) */
 const EARN_CHECK_GAP_MS = 5 * 60_000;
 
-/** For tests: forget what was found out about LD names. */
 // ----- what a balance is -----
+
+/** What Binance says of its coins (its coin list's isLegalMoney), as far as it isn't what their codes
+ *  say: so a coin with a fiat's ticker is a coin. Small (most coins are what their codes say), and the
+ *  same for every account. */
+export interface BinanceMoney {
+    /** each coin whose code says otherwise: true, money; false, a coin */
+    odd: { [coin: string]: boolean };
+    /** when Binance said it */
+    at: number;
+}
+/** where what Binance said is kept: the loader keeps it on the device, so a visit knows it at once */
+export interface MoneyStore {
+    known: () => BinanceMoney | null;
+    save: (money: BinanceMoney) => void;
+}
 
 const HOUR = 60 * 60_000;
 /** Binance's coin list changes seldom: asked once a day, an hour after a failed ask */
-const LEGAL_MONEY_KEEP_MS = 24 * HOUR;
-const LEGAL_MONEY_RETRY_MS = HOUR;
-/** what Binance said its coins are (null: never got an answer), and when it was last asked */
-let legalMoney: { coins: { [coin: string]: boolean } | null; askedAt: number } | null = null;
+const MONEY_KEEP_MS = 24 * HOUR;
+const MONEY_RETRY_MS = HOUR;
+/** kept for this visit only, where the caller keeps nothing */
+let visitAnswer: BinanceMoney | null = null;
+const visitMoney: MoneyStore = {known: () => visitAnswer, save: (m) => { visitAnswer = m; }};
+/** when an ask last failed on this visit */
+let moneyFailedAt = 0;
 
-/**
- * The type of a balance in each coin: money or a coin, as Binance says (its coin list's isLegalMoney),
- * so that a coin with a fiat's ticker is a coin. A coin Binance says nothing about, or every coin
- * while Binance can't be asked, goes by its code.
- */
-async function assetTypes(service: BinanceApiService): Promise<(code: string) => AssetType> {
-    const now = Date.now();
-    const keep = legalMoney?.coins ? LEGAL_MONEY_KEEP_MS : LEGAL_MONEY_RETRY_MS;
-    if (!legalMoney || now - legalMoney.askedAt >= keep) {
-        try {
-            legalMoney = {coins: await runThrottled(() => service.legalMoney(), 'legalMoney'), askedAt: now};
-        } catch (e) {
-            console.warn('could not load which Binance coins are money; going by their codes', e);
-            legalMoney = {coins: legalMoney?.coins ?? null, askedAt: now};
-        }
-    }
-    const coins = legalMoney.coins;
+/** The type of a balance in each coin: what Binance said, else (a coin it said nothing about, or before
+ *  it was ever asked) by its code. */
+function moneyTypes(known: BinanceMoney | null): (code: string) => AssetType {
     return (code) => {
-        const money = coins?.[code];
+        const money = known?.odd[code];
         return money === undefined ? exchangeAssetType(code) : money ? AssetType.fiat : AssetType.crypto;
     };
 }
 
-export function resetLegalMoneyForTests() {
-    legalMoney = null;
+/** Asks Binance what its coins are when what is known is a day old (or there is nothing), not within an
+ *  hour of a failed ask. A failure keeps what was known. */
+async function askMoney(service: BinanceApiService, store: MoneyStore): Promise<void> {
+    const now = Date.now();
+    const known = store.known();
+    if (known && now - known.at < MONEY_KEEP_MS) return;
+    if (now - moneyFailedAt < MONEY_RETRY_MS) return;
+    try {
+        const coins = await runThrottled(() => service.legalMoney(), 'legalMoney');
+        const odd = Object.fromEntries(Object.entries(coins)
+            .filter(([coin, money]) => money !== (exchangeAssetType(coin) === AssetType.fiat)));
+        store.save({odd, at: now});
+        moneyFailedAt = 0;
+    } catch (e) {
+        console.warn('could not load which Binance coins are money; going by their codes', e);
+        moneyFailedAt = now;
+    }
 }
 
+export function resetLegalMoneyForTests() {
+    visitAnswer = null;
+    moneyFailedAt = 0;
+}
+
+/** For tests: forget what was found out about LD names. */
 export function resetEarnChecksForTests() {
     earnCoins.clear();
     earnCheckedAt.clear();
