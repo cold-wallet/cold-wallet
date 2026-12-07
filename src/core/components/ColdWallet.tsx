@@ -21,7 +21,7 @@ import { isPriced } from "../ui/portfolio";
 import Props, { type PinSaved } from "./Props";
 import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
-import {CurrencyPick, kindOf} from "../domain/currencyKind";
+import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
@@ -317,11 +317,14 @@ export default function ColdWallet(
         metaMaskSettingsEnabled, metaMaskAssets, ccxtUserData,
     }), [userData, binanceUserData, okxUserData, monobankUserData, metaMaskSettingsEnabled, metaMaskAssets, ccxtUserData]);
 
-    // The coins held, for the CoinGecko price fetch: not fiat (priced from the rates; CoinGecko would
-    // answer for some coin with its ticker), and not a source that is switched off (it keeps its last
+    // The holdings priced as coins, for the CoinGecko price fetch: not fiat (priced from the rates;
+    // CoinGecko would answer for some coin with its ticker), unless its code isn't a known fiat (priced
+    // as a coin, as PriceService.usdOf does), and not a source that is switched off (it keeps its last
     // balances on the device, but needs no prices). Updates only when the set actually changes.
     const heldCoins = useMemo(
-        () => new Set(allAssets.filter((a) => kindOf(a) === 'crypto').map((a) => a.currency.toUpperCase())),
+        () => new Set(allAssets
+            .filter((a) => kindOf(a) === 'crypto' || !isFiatCode(a.currency))
+            .map((a) => a.currency.toUpperCase())),
         [allAssets]);
     useEffect(() => {
         const next = Array.from(heldCoins).sort();

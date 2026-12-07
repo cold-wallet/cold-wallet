@@ -9,6 +9,7 @@ import {CoinGeckoTokenIndex} from "./tokenIndex";
 import {RefreshTracker, useRetry} from "../../refresh/useRefreshTracker";
 import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
+import {isFiatCode} from "../../domain/currencyKind";
 
 const PRICES_SCOPE = 'prices/coingecko';
 // The held coins can change several times while a wallet opens (manual holdings first, then each
@@ -28,6 +29,8 @@ const subCurrencies = ["btc", "eur", "uah", "usd", "xag", "xau", "xdr"]
 // picked in the add-asset dialog is asked for on its own as it's picked.
 const POPULAR_SYMBOLS = ["USDT", "BTC", "ETH"];
 const TICK_MS = 30_000;
+// how long an answer counts as just in: a tick and the time its request takes
+const ANSWERED_LATELY_MS = TICK_MS + 10_000;
 const FAILURE_PAUSE_MS = COINGECKO_FAILURE_PAUSE_MS; // back off after any failure (rate limit etc.)
 const CURRENCIES_TTL_MS = 7 * 24 * 3_600_000;
 // after a failed download, the next try (the saved directory serves meanwhile)
@@ -137,10 +140,10 @@ export default function CoinGeckoLoader(
     // after FAILURES_BEFORE_GIVING_UP failed requests in a row it stops claiming one is on the way.
     // A ref, not state: every answer re-renders anyway (new prices). By ticker, when it answered.
     const answered = useRef<Map<string, number>>(new Map());
-    /** CoinGecko answered for `ticker` within the last tick (with a price or without) */
+    /** CoinGecko answered for `ticker` within the last tick and its request (with a price or without) */
     const answeredLately = (ticker: string) => {
         const at = answered.current.get(ticker);
-        return at !== undefined && Date.now() - at < TICK_MS;
+        return at !== undefined && Date.now() - at < ANSWERED_LATELY_MS;
     };
     // Coins picked in the add-asset dialog whose own request couldn't go or failed: they go with the
     // next request for the held coins.
@@ -230,6 +233,13 @@ export default function CoinGeckoLoader(
                     });
                     Object.keys(response.result || {}).forEach((symbol) => pricedAt.current.set(symbol, at));
                     const merged = {...pricesRef.current, ...(response.result)};
+                    // a fiat code's price an earlier version kept (it asked about fiat holdings as coins, and
+                    // CoinGecko answered for some coin with that ticker) isn't used any more
+                    Object.keys(merged).forEach((symbol) => {
+                        if (isFiatCode(symbol) && !pricedAt.current.has(symbol) && !neededRef.current.has(symbol.toUpperCase())) {
+                            delete merged[symbol];
+                        }
+                    });
                     pricesRef.current = merged;
                     setCoinGeckoPrices(merged)
                     setPersistedPrices(pickNeeded(merged))
@@ -270,14 +280,17 @@ export default function CoinGeckoLoader(
 
     // held/picker symbols: refresh as soon as the set settles after a change (new asset added), …
     // (not while locked: an auto-lock empties the holdings, and that change needs no request; nor when
-    // CoinGecko answered for every one of them within the last tick, as for a coin saved right after
+    // CoinGecko answered for every one of them lately, as for a coin saved right after
     // it was picked in the add-asset dialog)
-    const allAnsweredLately = () => !pickedLater.current.size
-        && Array.from(neededRef.current).every((ticker) => !coinGeckoCurrencies?.[ticker] || answeredLately(ticker));
+    // (not before the coin list is there: nothing has been answered yet)
+    const allAnsweredLately = () => !!coinGeckoCurrencies && !pickedLater.current.size
+        && Array.from(neededRef.current).every((ticker) => !coinGeckoCurrencies[ticker] || answeredLately(ticker));
     useEffect(() => {
         if (!active) return;
         const t = setTimeout(() => {
             if (!allAnsweredLately()) void fetchRef.current(neededRef.current, {track: true, queue: true});
+            // a coin saved right after it was picked: its price came before it was needed, so is saved now
+            else setPersistedPrices(pickNeeded(pricesRef.current));
         }, NEEDED_SETTLE_MS);
         return () => clearTimeout(t);
     }, [neededSet, coinGeckoCurrencies, active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -298,7 +311,7 @@ export default function CoinGeckoLoader(
     };
 
     /** Fetch one symbol's price ahead of time (as soon as it's picked in the add-asset dialog), unless
-     *  CoinGecko answered for it within the last tick (a held or popular coin is kept fresh anyway). If
+     *  CoinGecko answered for it lately (a held or popular coin is kept fresh anyway). If
      *  it can't be asked now (the pause after a failure, the coin list still loading), it goes with the
      *  next request for the held coins. */
     const prefetchCoinGeckoPrice = (symbol: string) => {

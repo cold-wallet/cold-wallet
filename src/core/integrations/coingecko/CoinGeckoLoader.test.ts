@@ -137,19 +137,47 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 2 });
   });
 
-  it('a coin saved right after it was picked costs no second request', async () => {
+  it('a coin saved right after it was picked costs no second request, and its price is saved', async () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))
       .mockResolvedValue(ApiResponse.success(200, { odd: { usd: 2 } }));
-    const storage = device();
+    const kept = new InMemoryStorage();
+    const [repo, nullable] = StorageRepositoryFactory(kept);
+    const storage: StorageFactory = { createStorage: repo, createStorageNullable: nullable };
     const { result, rerender } = renderHook(({ coins }) => CoinGeckoLoader(storage, coins, useRefreshTracker()),
       { initialProps: { coins: ['BTC'] } });
     await flush(800);
     act(() => result.current.prefetchCoinGeckoPrice('ODD'));
     await flush(100);
     expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(kept.getItem('coinGeckoPrices')!).odd).toBeUndefined(); // only looked at
     rerender({ coins: ['BTC', 'ODD'] }); // saved
     await flush(800);
     expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(kept.getItem('coinGeckoPrices')!).odd).toEqual({ usd: 2 });
+  });
+
+  it("doesn't ask for a popular coin picked while the tick's own request is on its way", async () => {
+    api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))
+      .mockReturnValue(new Promise(() => undefined)); // the tick's request: no answer yet
+    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    await flush(30_600); // the answer at 0.5 s, the tick at 30 s
+    expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+    act(() => result.current.prefetchCoinGeckoPrice('BTC'));
+    await flush(100);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a fiat code's price an earlier version kept, but not a coin's with a fiat ticker that is held", async () => {
+    const kept = new InMemoryStorage();
+    kept.setItem('coinGeckoPrices', JSON.stringify({ uah: { usd: 0.5 }, all: { usd: 3 }, btc: { usd: 1 } }));
+    const [repo, nullable] = StorageRepositoryFactory(kept);
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } }));
+    const { result } = renderHook(() => CoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ALL'], useRefreshTracker()));
+    expect(result.current.coinGeckoPrices.uah).toEqual({ usd: 0.5 });
+    await flush(800);
+    expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 });
+    expect(result.current.coinGeckoPrices.uah).toBeUndefined();
+    expect(result.current.coinGeckoPrices.all).toEqual({ usd: 3 });
   });
 
   it('a coin picked during the pause after a failure goes with the next request for the held coins', async () => {
