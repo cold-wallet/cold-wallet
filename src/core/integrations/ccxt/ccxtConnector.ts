@@ -1,6 +1,6 @@
 import ApiResponse from "../../domain/ApiResponse";
 import fiatCurrencies from "../../fiatCurrencies";
-import AssetDTO from "../../domain/AssetDTO";
+import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import {CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 
@@ -22,6 +22,12 @@ function loadCcxt(): Promise<any> {
     return ccxtPromise;
 }
 
+
+/** A balance's type: what the exchange says of the currency (ccxt's `type`, which some fill in from
+ *  the exchange's own data and many leave out), else by its code. */
+function typeOf(said: unknown, currency: string): AssetType {
+    return said === 'fiat' ? AssetType.fiat : said === 'crypto' ? AssetType.crypto : exchangeAssetType(currency);
+}
 
 const ccxtConnector = {
     /** Cached exchange list (empty until ccxt has finished loading); also kicks off the load. */
@@ -61,7 +67,7 @@ const ccxtConnector = {
                             String(total),
                             name,
                             fiatCurrency?.afterDecimalPoint || 8, // todo: in future, inject correct value by fetching from appropriate service
-                            exchangeAssetType(currency),
+                            typeOf(exchangeInstance.currencies?.[currency]?.type, currency),
                             false,
                             false,
                             false,

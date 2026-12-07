@@ -3,7 +3,7 @@ import Binance, {Account, Symbol, TradingType, TradingType_LT} from 'binance-api
 import BinanceApiService from "./BinanceApiService";
 import reduceToObject from "../../utils/reduceToObject";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
-import AssetDTO from "../../domain/AssetDTO";
+import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import {flushThrottleStats, runThrottled} from "./proxyThrottle";
 
@@ -95,6 +95,7 @@ const binanceApiClient = {
         onSection?: (section: BinanceSection, accountInfo: AccountInfo, error?: unknown) => void,
     ) {
         const binanceApiService = new BinanceApiService(key, secret, binanceCurrencies);
+        binanceApiService.typeOf = await assetTypes(binanceApiService);
         // Spread preserves the fields of any section we're NOT refreshing this cycle (staggering).
         const accountInfo = binanceUserData ? {...binanceUserData} : new AccountInfo()
         // lockedStaking is disabled (Binance removed the endpoint) — no proxy call, no section.
@@ -137,7 +138,7 @@ const binanceApiClient = {
                                 console.warn("not found precision for " + balance.asset)
                                 return 8
                             })()),
-                            exchangeAssetType(balance.asset),
+                            binanceApiService.typeOf(balance.asset),
                             true,
                         ))
                 } as SpotAccount
@@ -211,6 +212,42 @@ const earnCheckedAt = new Map<string, number>();
 const EARN_CHECK_GAP_MS = 5 * 60_000;
 
 /** For tests: forget what was found out about LD names. */
+// ----- what a balance is -----
+
+const HOUR = 60 * 60_000;
+/** Binance's coin list changes seldom: asked once a day, an hour after a failed ask */
+const LEGAL_MONEY_KEEP_MS = 24 * HOUR;
+const LEGAL_MONEY_RETRY_MS = HOUR;
+/** what Binance said its coins are (null: never got an answer), and when it was last asked */
+let legalMoney: { coins: { [coin: string]: boolean } | null; askedAt: number } | null = null;
+
+/**
+ * The type of a balance in each coin: money or a coin, as Binance says (its coin list's isLegalMoney),
+ * so that a coin with a fiat's ticker is a coin. A coin Binance says nothing about, or every coin
+ * while Binance can't be asked, goes by its code.
+ */
+async function assetTypes(service: BinanceApiService): Promise<(code: string) => AssetType> {
+    const now = Date.now();
+    const keep = legalMoney?.coins ? LEGAL_MONEY_KEEP_MS : LEGAL_MONEY_RETRY_MS;
+    if (!legalMoney || now - legalMoney.askedAt >= keep) {
+        try {
+            legalMoney = {coins: await runThrottled(() => service.legalMoney(), 'legalMoney'), askedAt: now};
+        } catch (e) {
+            console.warn('could not load which Binance coins are money; going by their codes', e);
+            legalMoney = {coins: legalMoney?.coins ?? null, askedAt: now};
+        }
+    }
+    const coins = legalMoney.coins;
+    return (code) => {
+        const money = coins?.[code];
+        return money === undefined ? exchangeAssetType(code) : money ? AssetType.fiat : AssetType.crypto;
+    };
+}
+
+export function resetLegalMoneyForTests() {
+    legalMoney = null;
+}
+
 export function resetEarnChecksForTests() {
     earnCoins.clear();
     earnCheckedAt.clear();

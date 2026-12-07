@@ -9,7 +9,7 @@ import {
     SimpleEarnFlexibleProductPosition,
     SimpleEarnLockedProductPosition,
 } from "binance-api-node";
-import AssetDTO from "../../domain/AssetDTO";
+import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import OldSpot from "./connector/spot";
@@ -51,6 +51,8 @@ class BinanceApiService {
     client: Binance
     customClient: SpotClient
     binanceCurrencies: { [p: string]: BinanceCurrencyResponse } | null;
+    /** the type of a balance in a coin: what Binance says it is (see binanceApiClient), else by its code */
+    typeOf: (code: string) => AssetType = exchangeAssetType;
 
     constructor(
         apiKey: string,
@@ -65,6 +67,12 @@ class BinanceApiService {
 
     accountInfo(): Promise<Account> {
         return this.client.accountInfo()
+    }
+
+    /** Which of Binance's coins are money (EUR, TRY) and which are coins, by coin. */
+    async legalMoney(): Promise<{ [coin: string]: boolean }> {
+        const coins = await this.client.capitalConfigs();
+        return Object.fromEntries(coins.map((c) => [c.coin, !!c.isLegalMoney]));
     }
 
     async isolatedMarginAssets(): Promise<AssetDTO[]> {
@@ -86,7 +94,7 @@ class BinanceApiService {
                     balance.netAsset,
                     name,
                     (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                    exchangeAssetType(balance.asset),
+                    this.typeOf(balance.asset),
                     true,
                 )
             })
@@ -105,7 +113,7 @@ class BinanceApiService {
                     balance.netAsset,
                     name,
                     (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                    exchangeAssetType(balance.asset),
+                    this.typeOf(balance.asset),
                     true,
                 )
             })
@@ -123,7 +131,7 @@ class BinanceApiService {
                     balance.balance,
                     name,
                     (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                    exchangeAssetType(balance.asset),
+                    this.typeOf(balance.asset),
                     true,
                 )
             })
@@ -142,7 +150,7 @@ class BinanceApiService {
                     balance.balance,
                     name,
                     (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                    exchangeAssetType(balance.asset),
+                    this.typeOf(balance.asset),
                     true,
                 )
             })
@@ -160,7 +168,7 @@ class BinanceApiService {
                     balance.free,
                     name,
                     (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                    exchangeAssetType(balance.asset),
+                    this.typeOf(balance.asset),
                     true,
                 )
             })
@@ -179,7 +187,7 @@ class BinanceApiService {
     //         balance.amount,
     //         name,
     //         (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-    //         exchangeAssetType(balance.asset),
+    //         this.typeOf(balance.asset),
     //         true,
     //     )
     // })
@@ -197,7 +205,7 @@ class BinanceApiService {
                 balance.amount,
                 name,
                 (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                exchangeAssetType(balance.asset),
+                this.typeOf(balance.asset),
                 true,
             )
         })
@@ -215,7 +223,7 @@ class BinanceApiService {
                 balance.amount,
                 name,
                 (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                exchangeAssetType(balance.asset),
+                this.typeOf(balance.asset),
                 true,
             )
         })
@@ -266,7 +274,7 @@ class BinanceApiService {
                     balance.amount,
                     name,
                     (this.binanceCurrencies?.[balance.asset]?.precision) || 8,
-                    exchangeAssetType(balance.asset),
+                    this.typeOf(balance.asset),
                     true,
                 )
             })
@@ -286,7 +294,7 @@ class BinanceApiService {
                     position.totalAmount,
                     name,
                     (this.binanceCurrencies?.[position.asset]?.precision) || 8,
-                    exchangeAssetType(position.asset),
+                    this.typeOf(position.asset),
                     true,
                 )
             })
