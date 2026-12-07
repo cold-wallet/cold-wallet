@@ -139,6 +139,30 @@ describe('RollingNumber', () => {
     expect(container.innerHTML).toBe('$11');
   });
 
+  it('keeps still in an amount cut short by "…", also when an inline span sits between them', () => {
+    const { container, rerender } = render(
+      <div style={{ textOverflow: 'ellipsis' }}><span className="amt-num"><RollingNumber text="$10" /></span></div>,
+    );
+    const box = container.firstChild as HTMLElement;
+    Object.defineProperty(box, 'scrollWidth', { value: 200, configurable: true });
+    Object.defineProperty(box, 'clientWidth', { value: 100, configurable: true });
+    rerender(<div style={{ textOverflow: 'ellipsis' }}><span className="amt-num"><RollingNumber text="$12" /></span></div>);
+    expect(container.querySelector('.roll__strip')).toBeNull();
+    expect(container.textContent).toBe('$12');
+  });
+
+  it('keeps still where it is hidden (the written-out form of a huge amount on a phone)', () => {
+    const proto = HTMLElement.prototype as unknown as { checkVisibility?: () => boolean };
+    proto.checkVisibility = () => false;
+    try {
+      const { container, rerender } = render(<RollingNumber text="$10" />);
+      rerender(<RollingNumber text="$12" />);
+      expect(container.querySelector('.roll__strip')).toBeNull();
+    } finally {
+      delete proto.checkVisibility;
+    }
+  });
+
   it('puts the cents in their own span, rolling or not', () => {
     const { container, rerender } = render(<RollingNumber text="$1,234.56" centsClass="cents" />);
     expect(container.querySelector('.cents')!.textContent).toBe('.56');

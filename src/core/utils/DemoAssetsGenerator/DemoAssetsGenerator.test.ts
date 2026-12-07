@@ -1,4 +1,4 @@
-import { createDemoAssets, createDemoBinanceAssets, createDemoMonobankAssets, createDemoOkxAssets } from './index';
+import { createDemoAssets, createDemoBinanceAssets, createDemoMetamaskAssets, createDemoMonobankAssets, createDemoOkxAssets } from './index';
 import { AssetType } from '../../domain/AssetDTO';
 import { okxAssetPart } from '../../integrations/okx/okxApiClient';
 
@@ -60,5 +60,16 @@ describe('demo amounts and coins', () => {
     expect(createDemoOkxAssets()[0].currency).toBe('BTC');
     vi.spyOn(Math, 'random').mockReturnValue(0.93);
     expect(createDemoOkxAssets()[0].currency).toBe('ADA');
+  });
+});
+
+describe('demo holding names', () => {
+  it('never repeat within a group, so its rows tell one holding from another', () => {
+    for (let i = 0; i < 50; i++) {
+      [createDemoAssets(), createDemoMonobankAssets(), createDemoMetamaskAssets()].forEach((group) => {
+        const shown = group.map((a) => a.name.slice(a.currency.length + 1));
+        expect(new Set(shown).size).toBe(shown.length);
+      });
+    }
   });
 });

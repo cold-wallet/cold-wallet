@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -15,6 +15,7 @@ import DonutChart from "../dashboard/DonutChart";
 import useLingeringHover from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
 import HoldingRow from "../dashboard/HoldingRow";
+import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
 import RollingNumber from "../dashboard/RollingNumber";
 import KpiLegend from "../dashboard/KpiLegend";
@@ -23,9 +24,8 @@ import RefreshButton from "../dashboard/RefreshButton";
 import { assetView, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
-import { NumericFormat } from "react-number-format";
 import { fmtUSD, maskUSD, AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
-import { assetSym, shortenAddresses } from "../../ui/visual";
+import { assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -35,10 +35,12 @@ import {
     classNet,
     classSlices,
     heldClasses,
+    searchNames,
     sidebarGroups,
     sourceBreakdown,
     totalUsd,
     valueAssets,
+    type Valued,
 } from "../../ui/portfolio";
 
 export default function AssetsDashboard({ props }: { props: Props }) {
@@ -75,7 +77,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const classes = useMemo(() => classSlices(chartValued, chartTotal), [chartValued, chartTotal]);
     const slices = useMemo(() => assetSlices(chartValued, chartTotal), [chartValued, chartTotal]);
     const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal), [chartValued, slices, classes, chartTotal]);
-    const groups = useMemo(() => sidebarGroups(valued, q), [valued, q]);
+    const coins = props.coinGeckoCurrencies;
+    // the currency's full name ("Bitcoin"), which a row shows for a holding named only by its code
+    const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
+    const groups = useMemo(() => sidebarGroups(valued, q, (h) => searchNames(h, coins)), [valued, q, coins]);
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
@@ -322,6 +327,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     onSelect={(id) => setActiveId((cur) => (cur === id ? null : id))}
                                     onEdit={() => editAsset(h.asset)}
                                     onDelete={() => deleteAsset(h.asset)}
+                                    fullName={fullNameOf(h)}
                                     refresh={refreshOf(h.asset)}
                                 />
                             ))}
@@ -425,7 +431,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
                         <div className="legend legend--holdings">
                             {[...chart.leafSegs].sort((a, b) => b.usd - a.usd).map((l) => {
-                                const amt = amountDisplay(l.amount as string, l.scale as number);
+                                const amt = amountDisplay(l.amount as string, l.scale as number, l.unitUsd as number | undefined);
                                 return (
                                     <div
                                         key={l.id as string}
@@ -436,9 +442,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         <span className="legend__fill" style={{ width: (l.usd / maxLeaf) * 100 + '%', background: l.color }} />
                                         <CoinChip className="legend__chip" code={l.code as string || ''} kind={l.kind as 'fiat' | 'crypto'} color={l.color} text={Array.from(assetSym(l.code as string || '')).slice(0, 3).join('')} />
                                         <span className="legend__amt num">
-                                            {hidden ? `${AMOUNT_MASK}\u00A0${l.code}` : (
-                                                <><NumericFormat displayType="text" thousandSeparator valueIsNumericString decimalScale={amt.decimalScale} value={amt.value} renderText={(v) => <RollingNumber text={v} />} />{'\u00A0'}{l.code}</>
-                                            )}
+                                            {/* as the list draws it: shortened, scientific or "<0.01" by the same rules */}
+                                            <AmountText amt={amt} code={l.code as string} hidden={hidden} />
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={maskUSD(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>

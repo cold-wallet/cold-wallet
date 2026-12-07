@@ -24,7 +24,7 @@ export function createDemoBinanceAssets() {
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            "demo binance amount",
+            `${currency} Spot`,
             8,
             AssetType.crypto,
             true,
@@ -47,7 +47,7 @@ export function createDemoOkxAssets() {
             `okx_spot_${currency}`,
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            "demo okx amount",
+            `${currency} Spot`, // as its id says (okx_spot_…)
             8,
             AssetType.crypto,
             false,
@@ -62,13 +62,14 @@ export function createDemoOkxAssets() {
 
 export function createDemoMetamaskAssets() {
     const length = 1 + Math.random() * 5;
+    const chain = names(DEMO_CHAINS);
     return Array.from({length}, () => {
         const currency = getRandomCryptoCurrency();
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            "demo metamask amount",
+            `${currency} ${chain()}`,
             8,
             AssetType.crypto,
             false,
@@ -83,13 +84,14 @@ export function createDemoMetamaskAssets() {
 
 export function createDemoMonobankAssets() {
     const length = 1 + Math.random() * 5;
+    const jar = names(DEMO_JARS);
     return Array.from({length}, () => {
         const currency = getRandomFiatCurrency();
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.fiat).toString(),
-            "demo monobank amount",
+            `${currency} ${jar()}`,
             8,
             AssetType.fiat,
             false,
@@ -105,13 +107,14 @@ export function createDemoMonobankAssets() {
 /** The demo's own holdings ("Cash / Manual"): typed in by hand, so none belongs to an integration
  *  (those come from the integrations' own samples, and go when one is switched off). */
 export function createDemoAssets() {
+    const label = names(DEMO_MANUAL);
     function createDemoAsset() {
         const {currency, type} = getRandomCurrency();
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, type).toString(),
-            "demo amount",
+            `${currency} ${label()}`,
             8,
             type,
         )
@@ -119,6 +122,24 @@ export function createDemoAssets() {
 
     const length = 1 + Math.random() * 5;
     return Array.from({length}, createDemoAsset);
+}
+
+// Names as the real sources give them (the currency first, then what tells the holding apart), so
+// the list reads as it will with a real wallet: the row shows the part after the currency.
+const DEMO_CHAINS = ["Ethereum", "Base", "Arbitrum", "Optimism", "Polygon"];
+const DEMO_JARS = ["Black card", "White card", "Savings jar", "Travel jar", "Deposit"];
+const DEMO_MANUAL = ["Cash", "Savings", "Ledger", "Emergency fund", "Cold storage"];
+
+/** The names of `list` in a random order, one per call: no two holdings of a group share one (a
+ *  group has at most as many holdings as a list has names; past that, they repeat). */
+function names(list: string[]): () => string {
+    const order = [...list];
+    for (let i = order.length - 1; i > 0; i--) { // Fisher–Yates: every order as likely
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    let i = 0;
+    return () => order[i++ % order.length];
 }
 
 function getRandomBoolean() {

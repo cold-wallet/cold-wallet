@@ -2,8 +2,9 @@
 // the real AssetDTO[] + PriceService (USD via priceService.transform). No mechanics here.
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
-import { assetColor, assetSource, assetSym, holdingName, isManual, type SourceMeta } from './visual';
+import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, ringColors } from './palette';
+import fiatCurrencies from '../fiatCurrencies';
 
 export interface Valued {
   asset: AssetDTO;
@@ -52,9 +53,11 @@ export function isPriced(currency: string, ps: PriceService): boolean {
 
 // Per-currency display precision. Show only as many decimals as carry weight: the smallest
 // shown unit must be worth at least SIGNIFICANCE_USD (1¢), so a $1 stablecoin gets 2 decimals,
-// pricier coins more, BTC ~7. Fiat keeps its own scale; unknown-price coins fall back too.
+// pricier coins more, BTC ~7, and a coin under 10¢ none (123,456,789 PEPE, not …,789.12). Never
+// more than the currency's own precision (an exchange's, kept as the holding's scale). Fiat keeps
+// its own scale; unknown-price coins fall back to that precision too.
 const SIGNIFICANCE_USD = 0.01;
-const MIN_CRYPTO_SCALE = 2;
+const MIN_CRYPTO_SCALE = 0;
 const MAX_CRYPTO_SCALE = 8;
 
 export function displayScale(asset: AssetDTO, ps: PriceService): number {
@@ -63,7 +66,10 @@ export function displayScale(asset: AssetDTO, ps: PriceService): number {
   const unit = ps.transform(asset.currency, 1, 'USD'); // USD per 1 unit
   if (!isFinite(unit) || unit <= 0) return fallback;
   const d = Math.floor(Math.log10(unit / SIGNIFICANCE_USD));
-  return Math.min(MAX_CRYPTO_SCALE, Math.max(MIN_CRYPTO_SCALE, d));
+  // A coin whose ticker is also a fiat code (ALL, BOB) may have been saved with that fiat's decimals
+  // (amountScale goes by the code), which aren't the coin's: don't cap it by them.
+  const own = fiatCurrencies.getByStringCode(asset.currency.toUpperCase()) ? MAX_CRYPTO_SCALE : fallback;
+  return Math.min(MAX_CRYPTO_SCALE, own, Math.max(MIN_CRYPTO_SCALE, d));
 }
 
 /** USD per 1 unit — 0 for fiat or unknown price. Gates the "<0.01 TICKER" dust floor: a token
@@ -212,11 +218,22 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
   return { leafSegs, curSegs, typeSegs };
 }
 
-/** Sidebar list grouped by source, filtered by the search query. */
-export function sidebarGroups(v: Valued[], query: string): SidebarGroup[] {
+/** What the search finds a holding by, besides its currency, source and name: the name its row
+ *  shows ("fop", "Bitcoin" for one named "BTC") and its currency's full name, so "bitcoin" finds
+ *  "BTC Spot" too. `coins`: the CoinGecko list, for crypto names. */
+export function searchNames(h: Valued, coins?: { [symbol: string]: { name?: string } } | null): string {
+  const full = currencyFullName(h.code, h.kind, coins);
+  return rowName(h.asset.name, h.code, full) + ' ' + (full ?? '');
+}
+
+/** Sidebar list grouped by source, filtered by the search query: a holding is found by its currency,
+ *  its source, its name, and the name its row shows (`nameOf`, e.g. "Bitcoin" for one named "BTC"). */
+export function sidebarGroups(v: Valued[], query: string, nameOf?: (h: Valued) => string): SidebarGroup[] {
+  const q = query.toLowerCase();
   const filtered = v.filter((h) => {
     if (!query) return true;
-    return (h.code + ' ' + h.source.label).toLowerCase().includes(query.toLowerCase());
+    return [h.code, h.source.label, h.asset.name, nameOf?.(h) ?? '']
+      .some((text) => text.toLowerCase().includes(q));
   });
   const by: Record<string, Valued[]> = {};
   filtered.forEach((h) => { (by[h.source.key] ||= []).push(h); });

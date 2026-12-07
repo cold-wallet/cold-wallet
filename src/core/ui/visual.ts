@@ -2,6 +2,7 @@
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO from '../domain/AssetDTO';
 import { sourceBadgeUrl, sourceIconUrl } from './assetIcons';
+import fiatCurrencies from '../fiatCurrencies';
 
 export interface SourceMeta {
   key: string;
@@ -90,4 +91,41 @@ export function wordIndexOf(text: string, word: string): number {
  *  addresses in it are shortened, as in the list. */
 export function holdingName(name: string, code: string): string {
   return shortenAddresses(wordIndexOf(name, code) >= 0 ? name : `${code} ${name}`);
+}
+
+/** Tickers longer than this may be cut short in the row's amount (`.amt-code` holds about 12 of its
+ *  monospace characters, and gives way first on a narrow phone), so the row's name keeps them. */
+const LONG_CODE = 10;
+export const isLongCode = (code: string) => Array.from(code).length > LONG_CODE;
+/** What joins the currency to the rest of a name: spaces, and a separator right after the code
+ *  ("BTC-cold", "BTC: cold") or standing on its own ("USDT - savings"). A mark that starts the
+ *  user's own text (".NET course", "/repairs") stays. */
+const AFTER_CODE = /^(?:[-–—·:|/,](?!\s)|\s*[-–—·:|/,](?:\s+|$))?\s*/u;
+
+/** The name a holding's row shows: its name without the currency every source puts in front
+ *  ("UAH fop" → "fop", "USDC Base 0x…" → "Base 0x…"), since the amount beside it carries the
+ *  currency already. A name that says nothing past the currency ("BTC", the default "BTC amount")
+ *  gives way to the coin's full name ("Bitcoin"), or the code when that isn't known. Display only:
+ *  the holding keeps its name for search, backup and the row's tooltip. */
+export function rowName(name: string, code: string, fullName?: string): string {
+  // A long ticker stays in the name: the amount beside it shows only its start (`.amt-code`).
+  const rest = wordIndexOf(name, code) === 0 && !isLongCode(code)
+    ? name.slice(code.length).replace(AFTER_CODE, '').trim()
+    : name.trim();
+  if (!rest || rest.toLowerCase() === 'amount') return fullName?.trim() || code;
+  return shortenAddresses(rest);
+}
+
+/** A currency's full name, for a row whose holding is named only by its code: "Ukrainian hryvnia"
+ *  for a fiat one, the coin's name in the CoinGecko list ("Bitcoin") for a crypto one. By the
+ *  holding's kind, so a coin whose ticker is also a fiat code (BOB, ALL) isn't named as the fiat. */
+export function currencyFullName(
+  code: string, kind: 'fiat' | 'crypto', coins?: { [symbol: string]: { name?: string } } | null,
+): string | undefined {
+  const own = <T,>(map: { [k: string]: T } | null | undefined, key: string) =>
+    (map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined);
+  const name = kind === 'fiat'
+    ? fiatCurrencies.getByStringCode(code.toUpperCase())?.name
+    : own(coins, code.toUpperCase())?.name;
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : undefined;
 }

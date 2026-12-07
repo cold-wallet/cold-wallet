@@ -35,8 +35,9 @@ const AMOUNT_STEP = 0.01;
 const SUBCENT_USD = 0.01;
 
 /** Native-amount display value + decimals to feed NumericFormat.
- *  Normally the amount rounds (half-up) to `scale` decimals. When that would make a non-zero
- *  amount show as all-zeros (dust, e.g. 0.0011 USDC at 2 decimals):
+ *  Normally the amount rounds (half-up) to `scale` decimals. An amount smaller than one step at
+ *  `scale` would round to zero or up to that step (0.6 of a coin shown in whole units would read
+ *  "1"), so it is dust (e.g. 0.0011 USDC at 2 decimals):
  *   - if the coin is so cheap that 0.01 of it is worth < 1¢ (`unitUsd` known and < $1), the exact
  *     digits carry no value and only widen the row — collapse to the "<0.01" floor (mirrors the
  *     "<$0.01" USD floor; `floor:true` tells the caller to render the literal, not via NumericFormat);
@@ -46,10 +47,10 @@ const SUBCENT_USD = 0.01;
 export function amountDisplay(rawAmount: string, scale: number, unitUsd?: number): AmountParts {
   const value = String(noExponents(rawAmount));
   const n = Number(value);
-  if (!isFinite(n) || n === 0 || Number(n.toFixed(scale)) !== 0) {
+  if (!isFinite(n) || n === 0 || Math.abs(n) >= 10 ** -scale) {
     return { value, decimalScale: scale };
   }
-  // rounds to zero at `scale` → this is dust. Cheap-coin dust collapses to the "<0.01" floor.
+  // smaller than one step at `scale` → this is dust. Cheap-coin dust collapses to the "<0.01" floor.
   if (unitUsd !== undefined && isFinite(unitUsd) && unitUsd > 0
       && AMOUNT_STEP * unitUsd < SUBCENT_USD && Math.abs(n) < AMOUNT_STEP) {
     return { value: '<0.01', decimalScale: 0, floor: true };
@@ -72,6 +73,34 @@ export function shareText(share: number): string {
 
 /** Integer parts longer than this (meme / spam tokens) are shown in scientific notation. */
 export const MAX_PLAIN_INTEGER_DIGITS = 15;
+/** Integer parts this long or longer are shortened to millions, billions or trillions ("123.45M")
+ *  where room is short (a phone, a chart's label): written out there, they'd be cut and read as a
+ *  smaller amount. A wide screen's list writes them out. */
+export const COMPACT_INTEGER_DIGITS = 9;
+
+const integerDigits = (value: string) => value.trim().replace(/^-/, '').split('.')[0].length;
+
+/** An amount too long to read written out, in scientific notation ("1.23e24"); null otherwise. */
+export function sciAmountText(value: string): string | null {
+  return integerDigits(value) > MAX_PLAIN_INTEGER_DIGITS ? Number(value).toExponential(2).replace('e+', 'e') : null;
+}
+
+/** A huge amount shortened: "123.45M", "1.23B", "4.5T" (cut, never rounded up); null for one of
+ *  fewer than COMPACT_INTEGER_DIGITS integer digits or one for scientific notation. */
+export function shortAmountText(value: string): string | null {
+  const neg = value.trim().startsWith('-');
+  const int = value.trim().replace(/^-/, '').split('.')[0];
+  if (int.length > MAX_PLAIN_INTEGER_DIGITS || int.length < COMPACT_INTEGER_DIGITS) return null;
+  const [k, unit] = int.length > 12 ? [12, 'T'] : int.length > 9 ? [9, 'B'] : [6, 'M'];
+  const whole = int.slice(0, int.length - k);
+  const part = int.slice(int.length - k, int.length - k + 2).replace(/0+$/, '');
+  return (neg ? '-' : '') + whole + (part ? '.' + part : '') + unit;
+}
+
+/** Where room is short: scientific notation past trillions, else shortened from millions, else null. */
+export function bigAmountText(value: string): string | null {
+  return sciAmountText(value) ?? shortAmountText(value);
+}
 
 /** `value` rounded to `scale` decimals the way NumericFormat rounds a value it is given, so plain
  *  text matches what AmountText draws. */
@@ -84,14 +113,13 @@ function roundLikeNumericFormat(value: string, scale: number): string {
   return (neg ? '-' : '') + whole + (decimals ? '.' + decimals : '');
 }
 
-/** A native amount as AmountText shows it, as plain text and without the ticker: thousands
- *  separated and rounded to its decimals, the "<0.01" floor as it is, an integer part too long to
- *  read in scientific notation. */
+/** A native amount as AmountText shows it where room is short (a phone; the charts use this), as
+ *  plain text and without the ticker: thousands separated and rounded to its decimals, the "<0.01"
+ *  floor as it is, a huge one shortened ("123.45M"), one too long to read in scientific notation. */
 export function amountString(amt: AmountParts): string {
   if (amt.floor) return amt.value;
-  if (amt.value.split('.')[0].replace(/^-/, '').length > MAX_PLAIN_INTEGER_DIGITS) {
-    return Number(amt.value).toExponential(2).replace('e+', 'e');
-  }
+  const big = bigAmountText(amt.value);
+  if (big) return big;
   return numericFormatter(roundLikeNumericFormat(amt.value, amt.decimalScale),
     { thousandSeparator: true, decimalScale: amt.decimalScale });
 }

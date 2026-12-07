@@ -1,4 +1,4 @@
-import { assetSym, glyphWidth, holdingName, wordIndexOf } from './visual';
+import { assetSym, currencyFullName, glyphWidth, holdingName, isLongCode, rowName, wordIndexOf } from './visual';
 
 describe('assetSym', () => {
   it('keeps short tickers as they are, punctuation included', () => {
@@ -52,5 +52,62 @@ describe('wordIndexOf', () => {
     expect(wordIndexOf('USDC.e', 'USDC')).toBe(0);
     expect(wordIndexOf('USDT', 'USD')).toBe(-1);
     expect(wordIndexOf('anything', '')).toBe(-1);
+  });
+});
+
+describe('rowName', () => {
+  it('drops the currency every source puts in front, the amount beside it shows it', () => {
+    expect(rowName('UAH fop', 'UAH')).toBe('fop');
+    expect(rowName('UAH 444111******1236 eAid', 'UAH')).toBe('444111******1236 eAid');
+    expect(rowName('BTC Margin Cross', 'BTC')).toBe('Margin Cross');
+    expect(rowName('usdt - savings', 'USDT')).toBe('savings');
+    expect(rowName('BTC-cold', 'BTC')).toBe('cold');
+    expect(rowName('BTC: cold', 'BTC')).toBe('cold');
+  });
+  it("keeps a mark that starts the user's own text after the currency", () => {
+    expect(rowName('UAH .NET course', 'UAH')).toBe('.NET course');
+    expect(rowName('UAH /repairs', 'UAH')).toBe('/repairs');
+  });
+  it('keeps a long ticker in the name: the amount shows only its start', () => {
+    expect(rowName('USDCARBITRUM Spot', 'USDCARBITRUM')).toBe('USDCARBITRUM Spot');
+    expect(rowName('USDC.E Spot', 'USDC.E')).toBe('Spot');
+  });
+  it('keeps a name the currency is not in front of, or is only part of a word of', () => {
+    expect(rowName('Cash USD', 'USD')).toBe('Cash USD');
+    expect(rowName('USDT savings', 'USD')).toBe('USDT savings');
+  });
+  it('shortens long addresses, as the list did', () => {
+    expect(rowName('USDC Base 0x4520f2a1b2c3d4e5f6a7b8c9d0e1f2a3b4b67a8e', 'USDC')).toBe('Base 0x4520f2…b67a8e');
+  });
+  it("shows the coin's full name when the name says nothing past the currency, else the code", () => {
+    expect(rowName('BTC', 'BTC', 'Bitcoin')).toBe('Bitcoin');
+    expect(rowName('BTC amount', 'BTC', 'Bitcoin')).toBe('Bitcoin');
+    expect(rowName('ETH', 'ETH')).toBe('ETH');
+    expect(rowName('XYZ ', 'XYZ', '  ')).toBe('XYZ');
+  });
+});
+
+describe('currencyFullName', () => {
+  it('names a fiat currency from the ISO list and a coin from the CoinGecko one', () => {
+    expect(currencyFullName('UAH', 'fiat')).toBe('Ukrainian hryvnia');
+    expect(currencyFullName('btc', 'crypto', { BTC: { name: 'Bitcoin' } })).toBe('Bitcoin');
+  });
+  it("goes by the holding's kind: a coin whose ticker is also a fiat code isn't named as the fiat", () => {
+    expect(currencyFullName('BOB', 'crypto', { BOB: { name: 'Build on Bitcoin' } })).toBe('Build on Bitcoin');
+    expect(currencyFullName('BOB', 'crypto', {})).toBeUndefined();
+  });
+  it('has none for a coin the list does not have (or before it loads), nor for what only an object has', () => {
+    expect(currencyFullName('XYZ', 'crypto', null)).toBeUndefined();
+    expect(currencyFullName('XYZ', 'crypto', { BTC: { name: 'Bitcoin' } })).toBeUndefined();
+    expect(currencyFullName('constructor', 'crypto', {})).toBeUndefined();
+    expect(currencyFullName('constructor', 'fiat')).toBeUndefined();
+  });
+});
+
+describe('isLongCode', () => {
+  it('marks tickers the amount may cut short (more than 10 characters)', () => {
+    expect(isLongCode('USDCARBITRUM')).toBe(true);
+    expect(isLongCode('USDC.E')).toBe(false);
+    expect(isLongCode('ABCDEFGHIJ')).toBe(false);
   });
 });
