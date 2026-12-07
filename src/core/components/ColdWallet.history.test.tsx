@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
+import { POINT_EVERY } from '../history/balanceHistory';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import inMemoryUserDataStorageFactory from '../../web/storage/InMemoryUserDataStorageFactory';
 import { HistoryDb, memoryHistoryDb } from '../../web/storage/historyDb';
@@ -35,6 +36,8 @@ const sol = new AssetDTO('kraken_SOL SPOT', 'SOL', '3', 'SOL SPOT', 8, AssetType
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() { /* nothing to measure */ } unobserve() { /* nothing */ } disconnect() { /* nothing */ } });
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  // at the start of a quarter hour: a test that crossed into the next one would rightly find a point more
+  vi.setSystemTime(Math.floor(Date.now() / POINT_EVERY) * POINT_EVERY + 1_000);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const many = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`C${i}`, { symbol: `C${i}`, precision: 8 }]));
   vi.spyOn(binanceApiClient, 'fetchBinancePrices').mockResolvedValue(ApiResponse.success(200, { BTCUSDT: '60000', SOLUSDT: '150', ETHUSDT: '3000', BTCEUR: '54000' }));
