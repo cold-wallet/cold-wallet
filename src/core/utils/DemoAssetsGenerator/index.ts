@@ -24,7 +24,7 @@ export function createDemoBinanceAssets() {
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            "demo binance amount",
+            `${currency} Spot`,
             8,
             AssetType.crypto,
             true,
@@ -47,7 +47,7 @@ export function createDemoOkxAssets() {
             `okx_spot_${currency}`,
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            "demo okx amount",
+            `${currency} Funding`,
             8,
             AssetType.crypto,
             false,
@@ -68,7 +68,7 @@ export function createDemoMetamaskAssets() {
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            "demo metamask amount",
+            `${currency} ${pick(DEMO_CHAINS)}`,
             8,
             AssetType.crypto,
             false,
@@ -89,7 +89,7 @@ export function createDemoMonobankAssets() {
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.fiat).toString(),
-            "demo monobank amount",
+            `${currency} ${pick(DEMO_JARS)}`,
             8,
             AssetType.fiat,
             false,
@@ -111,7 +111,7 @@ export function createDemoAssets() {
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, type).toString(),
-            "demo amount",
+            `${currency} ${pick(DEMO_MANUAL)}`,
             8,
             type,
         )
@@ -120,6 +120,12 @@ export function createDemoAssets() {
     const length = 1 + Math.random() * 5;
     return Array.from({length}, createDemoAsset);
 }
+
+// Names as the real sources give them (the currency first, then what tells the holding apart), so
+// the list reads as it will with a real wallet: the row shows the part after the currency.
+const DEMO_CHAINS = ["Ethereum", "Base", "Arbitrum", "Optimism", "Polygon"];
+const DEMO_JARS = ["Black card", "White card", "Savings jar", "Travel jar", "Deposit"];
+const DEMO_MANUAL = ["Cash", "Savings", "Ledger", "Emergency fund", "Cold storage"];
 
 function getRandomBoolean() {
     return Math.random() < 0.5;
