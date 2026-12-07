@@ -62,13 +62,14 @@ export function createDemoOkxAssets() {
 
 export function createDemoMetamaskAssets() {
     const length = 1 + Math.random() * 5;
+    const chain = names(DEMO_CHAINS);
     return Array.from({length}, () => {
         const currency = getRandomCryptoCurrency();
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            `${currency} ${pick(DEMO_CHAINS)}`,
+            `${currency} ${chain()}`,
             8,
             AssetType.crypto,
             false,
@@ -83,13 +84,14 @@ export function createDemoMetamaskAssets() {
 
 export function createDemoMonobankAssets() {
     const length = 1 + Math.random() * 5;
+    const jar = names(DEMO_JARS);
     return Array.from({length}, () => {
         const currency = getRandomFiatCurrency();
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.fiat).toString(),
-            `${currency} ${pick(DEMO_JARS)}`,
+            `${currency} ${jar()}`,
             8,
             AssetType.fiat,
             false,
@@ -105,13 +107,14 @@ export function createDemoMonobankAssets() {
 /** The demo's own holdings ("Cash / Manual"): typed in by hand, so none belongs to an integration
  *  (those come from the integrations' own samples, and go when one is switched off). */
 export function createDemoAssets() {
+    const label = names(DEMO_MANUAL);
     function createDemoAsset() {
         const {currency, type} = getRandomCurrency();
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, type).toString(),
-            `${currency} ${pick(DEMO_MANUAL)}`,
+            `${currency} ${label()}`,
             8,
             type,
         )
@@ -126,6 +129,18 @@ export function createDemoAssets() {
 const DEMO_CHAINS = ["Ethereum", "Base", "Arbitrum", "Optimism", "Polygon"];
 const DEMO_JARS = ["Black card", "White card", "Savings jar", "Travel jar", "Deposit"];
 const DEMO_MANUAL = ["Cash", "Savings", "Ledger", "Emergency fund", "Cold storage"];
+
+/** The names of `list` in a random order, one per call: no two holdings of a group share one (a
+ *  group has at most as many holdings as a list has names; past that, they repeat). */
+function names(list: string[]): () => string {
+    const order = [...list];
+    for (let i = order.length - 1; i > 0; i--) { // Fisher–Yates: every order as likely
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    let i = 0;
+    return () => order[i++ % order.length];
+}
 
 function getRandomBoolean() {
     return Math.random() < 0.5;

@@ -52,9 +52,11 @@ export function isPriced(currency: string, ps: PriceService): boolean {
 
 // Per-currency display precision. Show only as many decimals as carry weight: the smallest
 // shown unit must be worth at least SIGNIFICANCE_USD (1¢), so a $1 stablecoin gets 2 decimals,
-// pricier coins more, BTC ~7. Fiat keeps its own scale; unknown-price coins fall back too.
+// pricier coins more, BTC ~7, and a coin under 10¢ none (123,456,789 PEPE, not …,789.12). Never
+// more than the currency's own precision (an exchange's, kept as the holding's scale). Fiat keeps
+// its own scale; unknown-price coins fall back to that precision too.
 const SIGNIFICANCE_USD = 0.01;
-const MIN_CRYPTO_SCALE = 2;
+const MIN_CRYPTO_SCALE = 0;
 const MAX_CRYPTO_SCALE = 8;
 
 export function displayScale(asset: AssetDTO, ps: PriceService): number {
@@ -63,7 +65,7 @@ export function displayScale(asset: AssetDTO, ps: PriceService): number {
   const unit = ps.transform(asset.currency, 1, 'USD'); // USD per 1 unit
   if (!isFinite(unit) || unit <= 0) return fallback;
   const d = Math.floor(Math.log10(unit / SIGNIFICANCE_USD));
-  return Math.min(MAX_CRYPTO_SCALE, Math.max(MIN_CRYPTO_SCALE, d));
+  return Math.min(MAX_CRYPTO_SCALE, fallback, Math.max(MIN_CRYPTO_SCALE, d));
 }
 
 /** USD per 1 unit — 0 for fiat or unknown price. Gates the "<0.01 TICKER" dust floor: a token

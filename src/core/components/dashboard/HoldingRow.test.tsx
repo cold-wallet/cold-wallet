@@ -117,6 +117,12 @@ describe('HoldingRow name and buttons', () => {
     expect(c.querySelector('.row__usd')?.textContent).toContain('UAH');
     expect(c.querySelector('.tag')).toBeNull(); // no fiat/crypto label: the icon tells
   });
+  it('keeps the ticker out of the part that gives way on a short line: the number ends in "…" first', () => {
+    const usd = shown('UAH fop').querySelector('.row__usd') as HTMLElement;
+    expect(usd.querySelector('.amt-num')?.textContent).toBe('10');
+    expect(usd.querySelector('.amt-code')?.textContent).toBe('UAH');
+    expect(usd.querySelector('.amt-num .amt-code')).toBeNull();
+  });
   it("shows the currency's full name for a holding named only by its code", () => {
     expect(shown('UAH', { fullName: 'Ukrainian hryvnia' }).querySelector('.row__name')?.textContent).toBe('Ukrainian hryvnia');
   });

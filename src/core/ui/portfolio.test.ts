@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { barSegments, classNet, classSlices, heldClasses, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
+import { barSegments, classNet, classSlices, displayScale, heldClasses, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -118,5 +118,26 @@ describe('sidebarGroups search', () => {
   it('still finds by currency and by source', () => {
     expect(found('uah')).toHaveLength(2);
     expect(found('manual')).toHaveLength(3);
+  });
+});
+
+describe('displayScale', () => {
+  const priced = (usd: number) => ({ transform: (_c: string, amount: number) => amount * usd } as unknown as PriceService);
+  const coin = (scale: number) => new AssetDTO('c', 'C', '1', 'C', scale, AssetType.crypto);
+
+  it('shows only decimals worth a cent or more', () => {
+    expect(displayScale(coin(8), priced(1))).toBe(2); // a stablecoin
+    expect(displayScale(coin(8), priced(90_000))).toBe(6); // BTC
+    expect(displayScale(coin(8), priced(0.3))).toBe(1);
+  });
+  it('none for a coin under 10 cents: its decimals are worth less than a cent', () => {
+    expect(displayScale(coin(8), priced(0.05))).toBe(0);
+    expect(displayScale(coin(8), priced(0.00001))).toBe(0); // PEPE
+  });
+  it("never more than the currency's own precision", () => {
+    expect(displayScale(coin(4), priced(90_000))).toBe(4);
+  });
+  it('falls back to that precision without a price', () => {
+    expect(displayScale(coin(5), priced(NaN))).toBe(5);
   });
 });
