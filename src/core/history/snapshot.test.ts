@@ -195,6 +195,11 @@ describe('what is known of a source', () => {
     expect(loadedLately(status, 'prices/binance', NOW + 16 * MIN)).toBe(false);
     expect(loadedLately(status, 'prices/okx', NOW)).toBe(false);
   });
+
+  it("doesn't take what loaded \"in the future\": the device's clock was put back since, nobody knows how long ago it was", () => {
+    const status = loaded({}, 'prices/binance');
+    expect(loadedLately(status, 'prices/binance', NOW - 60 * MIN)).toBe(false);
+  });
 });
 
 describe('the sources of a wallet', () => {

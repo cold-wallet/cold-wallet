@@ -35,7 +35,8 @@ const sol = new AssetDTO('kraken_SOL SPOT', 'SOL', '3', 'SOL SPOT', 8, AssetType
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() { /* nothing to measure */ } unobserve() { /* nothing */ } disconnect() { /* nothing */ } });
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  // (performance.now too: the history's waits go by it)
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'Date', 'performance'] });
   // at the start of a quarter hour: a test that crossed into the next one would rightly find a point more
   vi.setSystemTime(Math.floor(Date.now() / POINT_EVERY) * POINT_EVERY + 1_000);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);

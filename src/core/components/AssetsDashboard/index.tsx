@@ -42,7 +42,6 @@ import {
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
-import appClock from "../../utils/appClock";
 
 export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
@@ -492,7 +491,7 @@ function StartPanel({ sourcesOn, store, onAdd, onConnect, onImport }: {
     onConnect: () => void;
     onImport: () => void;
 }) {
-    const loading = headerView(useRefreshStatus(store), appClock.steady()).spinning;
+    const loading = headerView(useRefreshStatus(store), Date.now()).spinning;
     const [title, sub] = !sourcesOn
         ? ['Start your portfolio', 'Add what you hold: by hand, from an exchange or wallet, or from a backup.']
         : loading

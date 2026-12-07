@@ -11,8 +11,6 @@ import OkxLoader from "../integrations/okx/OkxLoader";
 import UserDataService from "../services/UserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate from "../utils/useUpdate";
-import appClock, {ServerTime} from "../utils/appClock";
-import useServerTime from "../utils/useServerTime";
 import {lockReasonBeforeUpdate} from "../utils/update";
 import UserData from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
@@ -42,6 +40,7 @@ import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
+import useHistoryClock, {ServerTime} from "../history/historyClock";
 import useBalanceHistory from "../history/useBalanceHistory";
 import {justLanded, LATELY_MS, loadedLately, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
@@ -64,8 +63,7 @@ export default function ColdWallet(
             historyStore?: HistoryStore,
             // Where device keys are kept (default: this browser's); in memory in the demo.
             deviceKeys?: DeviceKeyStore,
-            // A server's time, to put the app's clock right (see appClock); none in the demo, where the
-            // device's clock is taken as it is.
+            // A server's time, for the history's points (see historyClock); none in the demo.
             serverTime?: () => Promise<ServerTime | null>,
         },
         startInDemoMode?: boolean,
@@ -124,8 +122,6 @@ export default function ColdWallet(
     }
     // An unlocked wallet locks itself after a while without any user activity.
     useIdleLock(loggedIn && userDataHolder.pinCodeEncrypted, () => lockWallet('idle'), AUTO_LOCK_AFTER);
-    // the app's clock (history, refresh timings) is put right by a server's while the wallet is open
-    useServerTime(properties.serverTime, loggedIn && !shouldEnterPinCode);
 
     // `/demo` route: drop straight into demo mode, bypassing the startup login screen.
     // Runs once on mount. Skips only if an active demo session is already logged in — the
@@ -580,8 +576,9 @@ export default function ColdWallet(
         || (heldCoins.has(currency.toUpperCase()) && coinGeckoPricePending(currency));
 
     // ----- history -----
+    const historyClock = useHistoryClock(properties.serverTime, loadingUserDataAllowed && !!historyStore);
     useBalanceHistory({
-        clock: appClock,
+        clock: historyClock,
         store: historyStore,
         historyKey: cacheKeyWanted ? historyKey : null,
         open: loadingUserDataAllowed,

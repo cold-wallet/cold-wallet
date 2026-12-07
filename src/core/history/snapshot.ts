@@ -31,7 +31,8 @@ export interface SourceState {
 export const LATELY_MS = 15 * 60_000;
 export const loadedLately = (status: RefreshStatus, scope: string, now: number): boolean => {
     const at = stateOf(status, scope).lastSuccessAt;
-    return at > 0 && now - at < LATELY_MS;
+    // (one "in the future" is from before the device's clock was put back: it isn't known how long ago)
+    return at > 0 && now >= at && now - at < LATELY_MS;
 };
 
 /** A source whose balances come with the requests of `scopes`. `holds`: balances of that scope are on the

@@ -10,8 +10,6 @@
 // auth/param errors (Binance error codes) are NOT retried. Mirrors the CoinGecko `pauseUntil` /
 // MetaMask `scanPauseUntil` patterns already in the repo.
 
-import appClock from "../../utils/appClock";
-
 const MIN_GAP_MS = 700;       // minimum spacing between two proxy requests
 const MAX_RETRIES = 3;        // attempts beyond the first, for retryable (throttle) failures
 const BASE_BACKOFF_MS = 1500; // first backoff; doubles each retry
@@ -49,16 +47,16 @@ export function isRetryable(e: any): boolean {
 export function runThrottled<T>(fn: () => Promise<T>, label = ''): Promise<T> {
   const run = async (): Promise<T> => {
     for (let attempt = 0; ; attempt++) {
-      const wait = Math.max(0, lastRequestAt + MIN_GAP_MS - appClock.steady(), pauseUntil - appClock.steady());
+      const wait = Math.max(0, lastRequestAt + MIN_GAP_MS - Date.now(), pauseUntil - Date.now());
       if (wait) await sleep(wait);
-      lastRequestAt = appClock.steady();
+      lastRequestAt = Date.now();
       cycleCalls++;
       try {
         return await fn();
       } catch (e) {
         if (!isRetryable(e) || attempt >= MAX_RETRIES) throw e;
         const backoff = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** attempt) * (0.8 + 0.4 * Math.random());
-        pauseUntil = appClock.steady() + backoff;
+        pauseUntil = Date.now() + backoff;
         cycleRetries++;
         console.warn(`binance proxy throttled${label ? ` (${label})` : ''} — backing off ${Math.round(backoff)}ms (attempt ${attempt + 1}/${MAX_RETRIES})`);
       }

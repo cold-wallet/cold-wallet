@@ -9,7 +9,6 @@ import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
-import appClock from "../../utils/appClock";
 
 const USER_DATA_INTERVAL_MS = 60_000;
 const exchangeOfScope = (key: string) => key.slice('ccxt:'.length);
@@ -130,7 +129,7 @@ export default function CcxtLoader(
 
     // polling: every exchange switched on, except those that loaded meanwhile (a manual refresh)
     const loadCcxtUserData = () => {
-        const now = appClock.steady();
+        const now = Date.now();
         const status = tracker.current();
         void loadExchanges(savedEnabledCcxtIntegrations(userData)
             .filter(exchange => dueForPoll(stateOf(status, ccxtScope(exchange)), now, USER_DATA_INTERVAL_MS)), false);
@@ -154,7 +153,7 @@ export default function CcxtLoader(
 
     /** Manual refresh of these exchanges (default: all switched on); fresh ones answer at once. */
     const refreshCcxt = (exchanges: string[] = savedEnabledCcxtIntegrations(userData)): Promise<void> => {
-        const plan = planManual(tracker.current(), exchanges.map(ccxtScope), appClock.steady());
+        const plan = planManual(tracker.current(), exchanges.map(ccxtScope), Date.now());
         tracker.pulse(plan.fresh);
         return loadExchanges(plan.fetch.map(exchangeOfScope), true);
     };

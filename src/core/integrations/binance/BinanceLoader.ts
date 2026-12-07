@@ -11,7 +11,6 @@ import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import {createDemoBinanceAssets} from "../../utils/DemoAssetsGenerator";
-import appClock from "../../utils/appClock";
 
 // Heavy (staking / simple-earn) sections change slowly and 429 the most — refresh them at most
 // this often, while core balances refresh every 60s tick. Cuts heavy-endpoint proxy load ~5x.
@@ -69,7 +68,7 @@ const BinanceLoader = (
     useEffect(() => { void loadBinancePrices(); }, []);
     const pollPrices = () => {
         checkMarkets();
-        if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), appClock.steady(), PRICES_INTERVAL_MS)) void loadBinancePrices();
+        if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), Date.now(), PRICES_INTERVAL_MS)) void loadBinancePrices();
     };
     useInterval(pollPrices, pollingActive ? PRICES_INTERVAL_MS : null);
     // back from the lock screen: catch up at once if a poll was missed meanwhile
@@ -107,12 +106,12 @@ const BinanceLoader = (
     };
     const marketsTriedAt = useRef(0);
     const loadBinanceCurrencies = (manual = false) => {
-        marketsTriedAt.current = appClock.steady();
+        marketsTriedAt.current = Date.now();
         return pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
             const response: ApiResponse<{ [index: string]: BinanceCurrencyResponse } | any> = await binanceApiClient.fetchBinanceCurrencies();
             if (response.success && plausibleMarkets(response.result)) {
                 setBinanceCurrencies(response.result);
-                setBinanceCurrenciesFetchedAt(appClock.steady());
+                setBinanceCurrenciesFetchedAt(Date.now());
                 setBinanceUnlisted([]);
                 setBinanceCurrenciesLoaded(true);
                 settle.ok(PAIRS_SCOPE);
@@ -127,8 +126,8 @@ const BinanceLoader = (
     /** a day-old list (or one saved "in the future") is loaded again; after a failed try, not
      *  before an hour has passed (the retries of that try go on meanwhile) */
     const checkMarkets = () => {
-        if (!binanceCurrencies || !marketsStale(binanceCurrenciesFetchedAt, appClock.steady())) return;
-        if (appClock.steady() - marketsTriedAt.current < MARKETS_MIN_GAP_MS) return;
+        if (!binanceCurrencies || !marketsStale(binanceCurrenciesFetchedAt, Date.now())) return;
+        if (Date.now() - marketsTriedAt.current < MARKETS_MIN_GAP_MS) return;
         if (stateOf(tracker.current(), PAIRS_SCOPE).running) return;
         void loadBinanceCurrencies();
     };
@@ -139,8 +138,8 @@ const BinanceLoader = (
 
     /** Manual refresh of Binance's prices (and its market list, if it never loaded or is a day old). */
     const refreshBinancePrices = () => {
-        const keys = binanceCurrenciesLoaded && !marketsStale(binanceCurrenciesFetchedAt, appClock.steady()) ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
-        const plan = planManual(tracker.current(), keys, appClock.steady());
+        const keys = binanceCurrenciesLoaded && !marketsStale(binanceCurrenciesFetchedAt, Date.now()) ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
+        const plan = planManual(tracker.current(), keys, Date.now());
         tracker.pulse(plan.fresh);
         return Promise.all(plan.fetch.map(k => k === PAIRS_SCOPE ? loadBinanceCurrencies(true) : loadBinancePrices(true)))
             .then(() => undefined);
@@ -157,9 +156,9 @@ const BinanceLoader = (
         // not for a demo's sample balances: they say nothing about this device's wallet
         if (isDemoMode || !pollingActive || !binanceCurrencies || !binanceUserData) return;
         const held = AccountInfo.getAllAssets(binanceUserData).map((a) => a.currency);
-        const demand = marketsDemand(held, binanceCurrencies, binanceUnlisted, binanceCurrenciesFetchedAt, appClock.steady());
+        const demand = marketsDemand(held, binanceCurrencies, binanceUnlisted, binanceCurrenciesFetchedAt, Date.now());
         if (demand === 'load') {
-            if (appClock.steady() - marketsTriedAt.current >= MARKETS_MIN_GAP_MS && !stateOf(tracker.current(), PAIRS_SCOPE).running) {
+            if (Date.now() - marketsTriedAt.current >= MARKETS_MIN_GAP_MS && !stateOf(tracker.current(), PAIRS_SCOPE).running) {
                 void loadBinanceCurrencies();
             }
         } else if (demand) {
@@ -231,7 +230,7 @@ const BinanceLoader = (
     // load, so the initial view is complete). Sections that loaded meanwhile (a manual refresh) wait.
     let loadBinanceUserData = () => {
         if (isDemoMode) return;
-        const now = appClock.steady();
+        const now = Date.now();
         const status = tracker.current();
         const due = ALL.filter(section => {
             const s = stateOf(status, binanceScope(section));
@@ -256,7 +255,7 @@ const BinanceLoader = (
      *  wait, the rest load. */
     const refreshBinance = (sections: BinanceSection[] = ALL): Promise<void> => {
         if (!isDemoMode && !configured) return Promise.resolve();
-        const plan = planManual(tracker.current(), sections.map(binanceScope), appClock.steady(), binanceLimits);
+        const plan = planManual(tracker.current(), sections.map(binanceScope), Date.now(), binanceLimits);
         tracker.pulse(plan.fresh);
         return loadSections(plan.fetch.map(sectionOfScope), true);
     };

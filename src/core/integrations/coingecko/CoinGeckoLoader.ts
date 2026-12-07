@@ -10,7 +10,6 @@ import {RefreshTracker, useRetry} from "../../refresh/useRefreshTracker";
 import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
 import {isFiatCode} from "../../domain/currencyKind";
-import appClock from "../../utils/appClock";
 
 const PRICES_SCOPE = 'prices/coingecko';
 // The held coins can change several times while a wallet opens (manual holdings first, then each
@@ -92,12 +91,12 @@ export default function CoinGeckoLoader(
             && directorySchema === DIRECTORY_SCHEMA;
         // the 16k-coin directory rarely changes — refetch at most weekly (a date "in the future",
         // after the device clock went back, counts as due)
-        const age = appClock.steady() - coinGeckoCurrenciesFetchedAt;
+        const age = Date.now() - coinGeckoCurrenciesFetchedAt;
         if (corrected && directorySize && age >= 0 && age < CURRENCIES_TTL_MS) {
             return
         }
-        if (appClock.steady() - listTriedAt.current < CURRENCIES_RETRY_MS) return;
-        listTriedAt.current = appClock.steady();
+        if (Date.now() - listTriedAt.current < CURRENCIES_RETRY_MS) return;
+        listTriedAt.current = Date.now();
         const ticket = tracker.begin([LIST_SCOPE], false);
         apiClient.fetchCurrencies()
             .then((response: ApiResponse<{ [index: string]: CoinGeckoCurrencyResponse } | any>) => {
@@ -106,7 +105,7 @@ export default function CoinGeckoLoader(
                     setCoinGeckoCurrencies(response.result.currencies);
                     setCoinGeckoTokens(response.result.tokens);
                     setDirectorySchema(DIRECTORY_SCHEMA);
-                    setCoinGeckoCurrenciesFetchedAt(appClock.steady());
+                    setCoinGeckoCurrenciesFetchedAt(Date.now());
                     tracker.succeed(ticket, LIST_SCOPE);
                 } else {
                     setCurrenciesFailed(true);
@@ -144,7 +143,7 @@ export default function CoinGeckoLoader(
     /** CoinGecko answered for `ticker` within the last tick and its request (with a price or without) */
     const answeredLately = (ticker: string) => {
         const at = answered.current.get(ticker);
-        return at !== undefined && appClock.steady() - at < ANSWERED_LATELY_MS;
+        return at !== undefined && Date.now() - at < ANSWERED_LATELY_MS;
     };
     // Coins picked in the add-asset dialog whose own request couldn't go or failed: they go with the
     // next request for the held coins.
@@ -198,7 +197,7 @@ export default function CoinGeckoLoader(
     // A request that isn't tracked and can't go or fails leaves its coins to the next tracked one.
     const fetchPrices = (symbols: Set<string>, {track = false, manual = false, queue = false} = {}): Promise<void> => {
         const later = () => { if (!track) symbols.forEach((ticker) => pickedLater.current.add(ticker)); };
-        if (!coinGeckoCurrencies || appClock.steady() < pauseUntil.current) {
+        if (!coinGeckoCurrencies || Date.now() < pauseUntil.current) {
             later();
             return Promise.resolve()
         }
@@ -227,7 +226,7 @@ export default function CoinGeckoLoader(
                 if (response.success) {
                     if (track) tracker.succeed(ticket, PRICES_SCOPE);
                     setFailuresInRow(0);
-                    const at = appClock.steady();
+                    const at = Date.now();
                     Object.keys(toLoad).forEach((ticker) => {
                         answered.current.set(ticker, at);
                         pickedLater.current.delete(ticker);
@@ -255,7 +254,7 @@ export default function CoinGeckoLoader(
                     if (track) setFailuresInRow((n) => n + 1);
                     later();
                     // most likely a 429 (rate limit) — give the API a breather, every request
-                    pauseUntil.current = appClock.steady() + FAILURE_PAUSE_MS;
+                    pauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
                     console.warn(`Error fetching prices from ${name}, pausing for ${FAILURE_PAUSE_MS / 1000}s:`, response.error);
                 }
             })
@@ -307,7 +306,7 @@ export default function CoinGeckoLoader(
 
     /** Manual refresh of the held coins' prices (answered at once when they loaded seconds ago). */
     const refreshCoinGeckoPrices = (): Promise<void> => {
-        const plan = planManual(tracker.current(), [PRICES_SCOPE], appClock.steady());
+        const plan = planManual(tracker.current(), [PRICES_SCOPE], Date.now());
         tracker.pulse(plan.fresh);
         return plan.fetch.length ? fetchPrices(neededSet, {track: true, manual: true}) : Promise.resolve();
     };

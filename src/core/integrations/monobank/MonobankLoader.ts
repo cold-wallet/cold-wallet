@@ -17,7 +17,6 @@ import {
     MONOBANK, MONOBANK_MIN_GAP_MS, MONOBANK_RATES, MONOBANK_RATES_INTERVAL_MS, MONOBANK_RETRY_DELAYS_MS,
     monobankItemScope, monobankLimits, monobankRatesLimits,
 } from "../../refresh/scopeKeys";
-import appClock from "../../utils/appClock";
 
 const RATES_SCOPE = MONOBANK_RATES;
 const USER_DATA_INTERVAL_MS = 5 * 60_000;
@@ -83,7 +82,7 @@ const MonobankLoader = (
         const s = stateOf(tracker.current(), RATES_SCOPE);
         // a failed request is left to its retry (below), which backs off: polling would ask on top of it
         if (s.error?.kind === 'retry') return;
-        if (dueForPoll(s, appClock.steady(), MONOBANK_RATES_INTERVAL_MS)) void loadMonobank();
+        if (dueForPoll(s, Date.now(), MONOBANK_RATES_INTERVAL_MS)) void loadMonobank();
     };
     useInterval(pollRates, pollingActive ? MONOBANK_RATES_INTERVAL_MS : null);
     // back from the lock screen: catch up at once if a poll was missed meanwhile
@@ -99,7 +98,7 @@ const MonobankLoader = (
     /** Manual refresh of the exchange rates: answered from rates under 5 minutes old (Monobank has no
      *  newer ones), and at most once a minute, like every request. */
     const refreshMonobankRates = () => {
-        const plan = planManual(tracker.current(), [RATES_SCOPE], appClock.steady(), monobankRatesLimits);
+        const plan = planManual(tracker.current(), [RATES_SCOPE], Date.now(), monobankRatesLimits);
         tracker.pulse(plan.fresh);
         return plan.fetch.length ? loadMonobank(true) : Promise.resolve();
     };
@@ -222,8 +221,8 @@ const MonobankLoader = (
     const loadMonobankUserData = () => {
         if (isDemoMode) return;
         const s = stateOf(tracker.current(), MONOBANK);
-        if (!dueForPoll(s, appClock.steady(), USER_DATA_INTERVAL_MS)
-            || appClock.steady() - s.lastAttemptAt < MONOBANK_MIN_GAP_MS) {
+        if (!dueForPoll(s, Date.now(), USER_DATA_INTERVAL_MS)
+            || Date.now() - s.lastAttemptAt < MONOBANK_MIN_GAP_MS) {
             return;
         }
         void loadUserData(false);
@@ -245,7 +244,7 @@ const MonobankLoader = (
      *  the previous request has passed (the button waits until then). */
     const refreshMonobank = (): Promise<void> => {
         if (!isDemoMode && !configured) return Promise.resolve();
-        const plan = planManual(tracker.current(), [MONOBANK], appClock.steady(), monobankLimits);
+        const plan = planManual(tracker.current(), [MONOBANK], Date.now(), monobankLimits);
         tracker.pulse(plan.fresh);
         return plan.fetch.length ? loadUserData(true) : Promise.resolve();
     };

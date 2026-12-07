@@ -13,7 +13,6 @@ import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import OldSpot from "./connector/spot";
-import appClock from "../../utils/appClock";
 // import Spot from './@binance/connector/src/spot'
 
 const proxyUrl = "https://ntrocp887e.execute-api.eu-central-1.amazonaws.com/prod/binance"
@@ -46,10 +45,6 @@ export async function allEarnPositions<T>(
     return rows;
 }
 
-/** The time a signed request says it was made: Binance refuses one more than a few seconds from its own, so
- *  it is the app's clock, put right by a server's, not the device's. */
-export const signedAt = () => Math.round(appClock.now());
-
 class BinanceApiService {
 
     // newClient: Spot
@@ -64,9 +59,9 @@ class BinanceApiService {
         apiSecret: string,
         binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null
     ) {
-        this.client = BinanceApi({apiKey, apiSecret, httpBase: proxyUrl, getTime: signedAt})
+        this.client = BinanceApi({apiKey, apiSecret, httpBase: proxyUrl})
         this.binanceCurrencies = binanceCurrencies;
-        this.customClient = new OldSpot(apiKey, apiSecret, {baseURL: proxyUrl, getTime: signedAt}) as SpotClient
+        this.customClient = new OldSpot(apiKey, apiSecret, {baseURL: proxyUrl}) as SpotClient
         // this.newClient = new Spot(apiKey, apiSecret)
     }
 

@@ -1,8 +1,6 @@
 // historyDb — where balance history is kept: an IndexedDB of its own, a record for each wallet and month.
 // The records are encrypted (see historyStore); a wallet is known here by a tag that says nothing about it.
 
-import appClock from "../../core/utils/appClock";
-
 export interface HistoryRecord {
     /** changes with every save, so that two tabs don't undo each other's */
     rev: string;
@@ -21,9 +19,6 @@ export interface HistoryDb {
     /** Saves the record in place of the one with `rev` (undefined: there was none). False when that isn't
      *  what is kept now: another tab saved meanwhile. Done once it is really kept. */
     replace(wallet: string, month: string, record: HistoryRecord, rev: string | undefined): Promise<boolean>;
-
-    /** Removes the record of `month` if it is still the one with `rev`. */
-    remove(wallet: string, month: string, rev: string): Promise<void>;
 
     /** the wallets with a history here, and when each was last saved */
     wallets(): Promise<[wallet: string, savedAt: number][]>;
@@ -120,14 +115,7 @@ export function browserHistoryDb(): HistoryDb {
                 done(same);
                 if (!same) return;
                 records.put(record, [wallet, month]);
-                tx.objectStore(WALLETS).put(appClock.now(), wallet);
-            };
-        }),
-        remove: (wallet, month, rev) => run<void>('readwrite', (tx) => {
-            const records = tx.objectStore(RECORDS);
-            const req = records.get([wallet, month]);
-            req.onsuccess = () => {
-                if ((req.result as HistoryRecord | undefined)?.rev === rev) records.delete([wallet, month]);
+                tx.objectStore(WALLETS).put(Date.now(), wallet);
             };
         }),
         wallets: () => run<[string, number][]>('readonly', (tx, done) => entries(tx.objectStore(WALLETS), undefined, done)),
@@ -149,11 +137,8 @@ export function memoryHistoryDb(): HistoryDb {
             const months = records.get(wallet) ?? new Map<string, HistoryRecord>();
             if (months.get(month)?.rev !== rev) return false;
             records.set(wallet, months.set(month, record));
-            saved.set(wallet, appClock.now());
+            saved.set(wallet, Date.now());
             return true;
-        },
-        remove: async (wallet, month, rev) => {
-            if (records.get(wallet)?.get(month)?.rev === rev) records.get(wallet)?.delete(month);
         },
         wallets: async () => [...saved],
         drop: async (wallet) => {

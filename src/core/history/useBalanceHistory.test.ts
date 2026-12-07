@@ -11,24 +11,33 @@ import { UserSettings } from '../domain/UserData';
 import PriceService from '../services/PriceService';
 import type { Snapshot } from './snapshot';
 import useBalanceHistory, { WAIT_FOR_ALL } from './useBalanceHistory';
-import appClock, { Clock } from '../utils/appClock';
+import type { HistoryClock } from './historyClock';
 
 const START = Math.floor(Date.UTC(2026, 11, 3, 12) / POINT_EVERY) * POINT_EVERY;
 const snapshot = (settled = true, sources = ['manual']): Snapshot => ({ point: { at: Date.now(), amounts: new Map(), prices: new Map(), sources, complete: settled }, balances: new Map(), settled });
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
+/** what the history's clock says: a server's time (`offset` from the device's), the device's (no server
+ *  answered), or nothing yet (a server is being asked) */
+let clockSays: 'sure' | 'device' | 'asking';
+let offset: number;
+const clock: HistoryClock = {
+  time: () => clockSays === 'asking' ? null : { at: Date.now() + (clockSays === 'sure' ? offset : 0), sure: clockSays === 'sure' },
+};
 let add: Mock<unknown[], Promise<void>>;
 let take: Mock<[number, boolean, number], Snapshot | null>;
 const hook = (more: Record<string, unknown> = {}) => {
-  const props = { clock: appClock as Clock, store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, since: 0 as unknown, manual: 'before', take, ...more };
+  const props = { clock, store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, since: 0 as unknown, manual: 'before', take, ...more };
   return { ...renderHook((p: typeof props) => useBalanceHistory(p), { initialProps: props }), props };
 };
 const savedFor = () => add.mock.calls.map(([key]) => key);
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  // (performance.now goes on as time passes; setSystemTime moves only the device's clock)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
   vi.setSystemTime(START);
-  appClock.trustDevice();
+  clockSays = 'sure';
+  offset = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   add = vi.fn(async (): Promise<void> => undefined);
   take = vi.fn((_now: number, _waited: boolean, _at: number): Snapshot | null => snapshot());
@@ -45,27 +54,35 @@ describe('recording the history', () => {
     expect(take).toHaveBeenCalledTimes(2); // nothing is worked out in between
   });
 
-  it("not before the time was checked against a server's, and then by the server's time", async () => {
-    const AHEAD = 3 * 3_600_000; // the device's clock is three hours behind
+  it("waits while a server is asked, then records by the server's time", async () => {
     take.mockImplementation((_now, _waited, at) => ({ ...snapshot(), point: { ...snapshot().point, at } }));
-    appClock.forget();
+    clockSays = 'asking';
+    offset = 3 * 3_600_000; // the device's clock is three hours behind
     hook();
-    await pass(2 * POINT_EVERY);
+    await pass(60_000);
     expect(add).not.toHaveBeenCalled();
-    appClock.set({ server: Date.now() + AHEAD, local: Date.now() });
+    clockSays = 'sure';
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(1);
-    expect((add.mock.calls[0][1] as HistoryPoint).at).toBe(Date.now() + AHEAD);
+    expect((add.mock.calls[0][1] as HistoryPoint).at).toBe(Date.now() + offset);
+    expect(add.mock.calls[0][3]).toBe(true);
   });
 
-  it('goes on every 15 minutes when the device clock is put back (the server says the same time)', async () => {
+  it("records by the device's clock when no server answered, and says it isn't sure", async () => {
+    clockSays = 'device';
+    hook();
+    await pass(5_000);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][3]).toBe(false);
+  });
+
+  it('goes on every 15 minutes when the device clock is put back', async () => {
     take.mockImplementation((_now, _waited, at) => ({ ...snapshot(), point: { ...snapshot().point, at } }));
     hook();
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(1);
-    const server = Date.now();
-    vi.setSystemTime(Date.now() - 24 * 3_600_000);
-    appClock.set({ server, local: Date.now() });
+    offset = 24 * 3_600_000; // the server's time stays as it was
+    vi.setSystemTime(Date.now() - offset);
     await pass(POINT_EVERY);
     expect(add).toHaveBeenCalledTimes(2);
     const [first, second] = add.mock.calls.map(([, p]) => (p as HistoryPoint).at);

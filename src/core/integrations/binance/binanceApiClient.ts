@@ -6,7 +6,6 @@ import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import {flushThrottleStats, runThrottled} from "./proxyThrottle";
-import appClock from "../../utils/appClock";
 
 // A user-data refresh is split into sections so the slow-changing, throttle-prone ones can be
 // refreshed less often (see BinanceLoader). Each maps to one signed proxy call / AccountInfo field.
@@ -115,9 +114,9 @@ const binanceApiClient = {
                 // market list explain: money just put into Earn, or a coin of its own? The positions
                 // are loaded now to tell, and until they tell, it isn't shown.
                 const unclear = held.map(b => b.asset).filter(a => earnUnclear(a, binanceCurrencies, accountInfo.savingsFlexible)
-                    && !earnCoins.has(a) && appClock.steady() - (earnCheckedAt.get(a) ?? 0) >= EARN_CHECK_GAP_MS);
+                    && !earnCoins.has(a) && Date.now() - (earnCheckedAt.get(a) ?? 0) >= EARN_CHECK_GAP_MS);
                 if (unclear.length) {
-                    unclear.forEach(a => earnCheckedAt.set(a, appClock.steady()));
+                    unclear.forEach(a => earnCheckedAt.set(a, Date.now()));
                     try {
                         accountInfo.savingsFlexible = await runThrottled(() => binanceApiService.savingsFlexible(), 'savingsFlexible');
                         flexibleLoaded = true;
@@ -264,10 +263,9 @@ function moneyTypes(known: BinanceMoney | null): (code: string) => AssetType {
 /** Asks Binance what its coins are when what is known is a day old (or there is nothing), not within an
  *  hour of a failed ask. A failure keeps what was known. */
 async function askMoney(service: BinanceApiService, store: MoneyStore): Promise<void> {
-    const now = appClock.steady();
+    const now = Date.now();
     const known = readable(store.known());
-    // (a date "in the future", from when the device's clock was ahead, counts as due)
-    if (known && now >= known.at && now - known.at < MONEY_KEEP_MS) return;
+    if (known && now - known.at < MONEY_KEEP_MS) return;
     if (moneyAsking || now - moneyFailedAt < MONEY_RETRY_MS) return;
     moneyAsking = true;
     try {
