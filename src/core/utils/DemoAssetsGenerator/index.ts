@@ -47,7 +47,7 @@ export function createDemoOkxAssets() {
             `okx_spot_${currency}`,
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            `${currency} Funding`,
+            `${currency} Spot`, // as its id says (okx_spot_…)
             8,
             AssetType.crypto,
             false,

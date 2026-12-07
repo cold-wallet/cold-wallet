@@ -123,6 +123,7 @@ body {
   .app:not(.m-classic) .row:has(:focus-visible) .row__actions { display: none; }
   .app:not(.m-classic) .row--busy:not(.is-active) .row__actions { display: flex; }
   .app:not(.m-classic) .row__more { display: flex; }
+  .app:not(.m-classic) .row__more--synced .refresh { display: grid; }
 }
 
 /* A phone on its side: the screen is short, so what is sized by width is held to the height too.
@@ -469,6 +470,9 @@ body {
   display: none; grid-column: 1 / -1; align-items: center; gap: 8px;
   padding-top: 10px; cursor: default;
 }
+/* a synced holding's "Synced from …", on a wide screen too (its refresh button is the hover one there) */
+.row__more--synced { display: flex; }
+.row__more--synced .refresh { display: none; }
 .row__btn { height: 38px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .row__btn svg { width: 15px; height: 15px; }
 .row__btn--del:hover { color: #fff; background: var(--danger); border-color: var(--danger); }

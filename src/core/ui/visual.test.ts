@@ -61,6 +61,16 @@ describe('rowName', () => {
     expect(rowName('UAH 444111******1236 eAid', 'UAH')).toBe('444111******1236 eAid');
     expect(rowName('BTC Margin Cross', 'BTC')).toBe('Margin Cross');
     expect(rowName('usdt - savings', 'USDT')).toBe('savings');
+    expect(rowName('BTC-cold', 'BTC')).toBe('cold');
+    expect(rowName('BTC: cold', 'BTC')).toBe('cold');
+  });
+  it("keeps a mark that starts the user's own text after the currency", () => {
+    expect(rowName('UAH .NET course', 'UAH')).toBe('.NET course');
+    expect(rowName('UAH /repairs', 'UAH')).toBe('/repairs');
+  });
+  it('keeps a long ticker in the name: the amount shows only its start', () => {
+    expect(rowName('USDCARBITRUM Spot', 'USDCARBITRUM')).toBe('USDCARBITRUM Spot');
+    expect(rowName('USDC.E Spot', 'USDC.E')).toBe('Spot');
   });
   it('keeps a name the currency is not in front of, or is only part of a word of', () => {
     expect(rowName('Cash USD', 'USD')).toBe('Cash USD');
@@ -79,11 +89,17 @@ describe('rowName', () => {
 
 describe('currencyFullName', () => {
   it('names a fiat currency from the ISO list and a coin from the CoinGecko one', () => {
-    expect(currencyFullName('UAH')).toBe('Ukrainian hryvnia');
-    expect(currencyFullName('btc', { BTC: { name: 'Bitcoin' } })).toBe('Bitcoin');
+    expect(currencyFullName('UAH', 'fiat')).toBe('Ukrainian hryvnia');
+    expect(currencyFullName('btc', 'crypto', { BTC: { name: 'Bitcoin' } })).toBe('Bitcoin');
   });
-  it('has none for a coin the list does not have (or before it loads)', () => {
-    expect(currencyFullName('XYZ', null)).toBeUndefined();
-    expect(currencyFullName('XYZ', { BTC: { name: 'Bitcoin' } })).toBeUndefined();
+  it("goes by the holding's kind: a coin whose ticker is also a fiat code isn't named as the fiat", () => {
+    expect(currencyFullName('BOB', 'crypto', { BOB: { name: 'Build on Bitcoin' } })).toBe('Build on Bitcoin');
+    expect(currencyFullName('BOB', 'crypto', {})).toBeUndefined();
+  });
+  it('has none for a coin the list does not have (or before it loads), nor for what only an object has', () => {
+    expect(currencyFullName('XYZ', 'crypto', null)).toBeUndefined();
+    expect(currencyFullName('XYZ', 'crypto', { BTC: { name: 'Bitcoin' } })).toBeUndefined();
+    expect(currencyFullName('constructor', 'crypto', {})).toBeUndefined();
+    expect(currencyFullName('constructor', 'fiat')).toBeUndefined();
   });
 });

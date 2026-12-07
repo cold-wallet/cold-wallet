@@ -212,11 +212,14 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
   return { leafSegs, curSegs, typeSegs };
 }
 
-/** Sidebar list grouped by source, filtered by the search query. */
-export function sidebarGroups(v: Valued[], query: string): SidebarGroup[] {
+/** Sidebar list grouped by source, filtered by the search query: a holding is found by its currency,
+ *  its source, its name, and the name its row shows (`nameOf`, e.g. "Bitcoin" for one named "BTC"). */
+export function sidebarGroups(v: Valued[], query: string, nameOf?: (h: Valued) => string): SidebarGroup[] {
+  const q = query.toLowerCase();
   const filtered = v.filter((h) => {
     if (!query) return true;
-    return (h.code + ' ' + h.source.label).toLowerCase().includes(query.toLowerCase());
+    return [h.code, h.source.label, h.asset.name, nameOf?.(h) ?? '']
+      .some((text) => text.toLowerCase().includes(q));
   });
   const by: Record<string, Valued[]> = {};
   filtered.forEach((h) => { (by[h.source.key] ||= []).push(h); });

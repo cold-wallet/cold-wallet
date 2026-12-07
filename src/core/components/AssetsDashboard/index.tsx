@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -25,7 +25,7 @@ import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTra
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { NumericFormat } from "react-number-format";
 import { fmtUSD, maskUSD, AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
-import { assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
+import { assetSym, currencyFullName, rowName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -39,6 +39,7 @@ import {
     sourceBreakdown,
     totalUsd,
     valueAssets,
+    type Valued,
 } from "../../ui/portfolio";
 
 export default function AssetsDashboard({ props }: { props: Props }) {
@@ -75,7 +76,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const classes = useMemo(() => classSlices(chartValued, chartTotal), [chartValued, chartTotal]);
     const slices = useMemo(() => assetSlices(chartValued, chartTotal), [chartValued, chartTotal]);
     const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal), [chartValued, slices, classes, chartTotal]);
-    const groups = useMemo(() => sidebarGroups(valued, q), [valued, q]);
+    const coins = props.coinGeckoCurrencies;
+    // the full name a row shows for a holding named only by its code, and the row's name, which the
+    // search finds too
+    const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
+    const groups = useMemo(
+        () => sidebarGroups(valued, q, (h) => rowName(h.asset.name, h.code, fullNameOf(h))),
+        [valued, q, fullNameOf]);
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
@@ -322,7 +329,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     onSelect={(id) => setActiveId((cur) => (cur === id ? null : id))}
                                     onEdit={() => editAsset(h.asset)}
                                     onDelete={() => deleteAsset(h.asset)}
-                                    fullName={currencyFullName(h.code, props.coinGeckoCurrencies)}
+                                    fullName={fullNameOf(h)}
                                     refresh={refreshOf(h.asset)}
                                 />
                             ))}

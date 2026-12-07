@@ -43,7 +43,8 @@ function tapped(manual: boolean) {
   const on = { select: vi.fn(), edit: vi.fn(), del: vi.fn() };
   const { container } = render(<HoldingRow h={h} hidden={false} active onSelect={on.select} onEdit={on.edit} onDelete={on.del} />);
   // the strip under the row, not the hover buttons a wider screen shows
-  return { on, strip: within(container.querySelector('.row__more') as HTMLElement) };
+  const el = container.querySelector('.row__more') as HTMLElement;
+  return { on, el, strip: within(el) };
 }
 
 describe('HoldingRow tapped (its actions, for phones)', () => {
@@ -59,6 +60,10 @@ describe('HoldingRow tapped (its actions, for phones)', () => {
     const { strip } = tapped(false);
     expect(strip.getByText('Synced from Binance, updates automatically')).toBeTruthy();
     expect(strip.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+  it("marks a synced holding's strip, which a wide screen shows too (it has no buttons to hover)", () => {
+    expect(tapped(false).el.classList.contains('row__more--synced')).toBe(true);
+    expect(tapped(true).el.classList.contains('row__more--synced')).toBe(false);
   });
 });
 

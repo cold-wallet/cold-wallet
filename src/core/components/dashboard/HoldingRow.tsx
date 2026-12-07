@@ -90,10 +90,11 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
             ? <div className="row__amt"><PendingValue /></div>
             : <div className="row__amt row__amt--noprice">no price</div>}
       </div>
-      {/* A phone has no hover: a tap on the row opens its actions here, under it (CSS shows this
-          strip only in the phone layout; a wider screen has the hover buttons above). */}
+      {/* A phone has no hover: a tap on the row opens its actions here, under it (the phone layout
+          shows this strip; a wider screen has the hover buttons above). A synced holding's strip
+          shows on a wide screen too, saying where it comes from: it has no buttons to hover. */}
       {active && (
-        <div className="row__more" onClick={(e) => e.stopPropagation()}>
+        <div className={'row__more' + (h.manual ? '' : ' row__more--synced')} onClick={(e) => e.stopPropagation()}>
           {h.manual ? (
             <>
               <button type="button" className="btn row__btn" onClick={onEdit}>

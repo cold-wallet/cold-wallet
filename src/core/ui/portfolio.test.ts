@@ -100,3 +100,23 @@ describe("a card's bar", () => {
     expect(bar[6].usd).toBe(many.slice(6).reduce((s, p) => s + p.usd, 0));
   });
 });
+
+describe('sidebarGroups search', () => {
+  const noFx = new PriceService({}, [], {}, {});
+  const named = (currency: string, name: string) => new AssetDTO(currency + name, currency, '1', name, 2, AssetType.fiat);
+  const held = valueAssets([named('UAH', 'UAH fop'), named('UAH', 'UAH Travel jar'), named('BTC', 'BTC')], noFx);
+  const found = (q: string, nameOf?: (h: Valued) => string) =>
+    sidebarGroups(held, q, nameOf).flatMap((g) => g.items.map((h) => h.asset.name));
+
+  it('finds a holding by its name, as its row shows it', () => {
+    expect(found('fop')).toEqual(['UAH fop']);
+    expect(found('travel')).toEqual(['UAH Travel jar']);
+  });
+  it('finds one by the name its row shows in place of a bare code', () => {
+    expect(found('bitcoin', (h) => (h.code === 'BTC' ? 'Bitcoin' : h.asset.name))).toEqual(['BTC']);
+  });
+  it('still finds by currency and by source', () => {
+    expect(found('uah')).toHaveLength(2);
+    expect(found('manual')).toHaveLength(3);
+  });
+});
