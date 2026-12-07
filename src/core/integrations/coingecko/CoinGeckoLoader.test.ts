@@ -137,6 +137,48 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 2 });
   });
 
+  it('a coin saved right after it was picked costs no second request', async () => {
+    api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))
+      .mockResolvedValue(ApiResponse.success(200, { odd: { usd: 2 } }));
+    const storage = device();
+    const { result, rerender } = renderHook(({ coins }) => CoinGeckoLoader(storage, coins, useRefreshTracker()),
+      { initialProps: { coins: ['BTC'] } });
+    await flush(800);
+    act(() => result.current.prefetchCoinGeckoPrice('ODD'));
+    await flush(100);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+    rerender({ coins: ['BTC', 'ODD'] }); // saved
+    await flush(800);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+  });
+
+  it('a coin picked during the pause after a failure goes with the next request for the held coins', async () => {
+    api.fetchPrices.mockResolvedValueOnce(ApiResponse.fail(429, 'Too many requests'))
+      .mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 }, odd: { usd: 2 } }));
+    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    await flush(800);
+    act(() => result.current.prefetchCoinGeckoPrice('ODD'));
+    await flush(100);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(1); // not during the pause
+    await flush(62_000);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+    expect(coinsAsked(1)).toEqual(['BTC', 'ODD', 'USDT']);
+    expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 2 });
+  });
+
+  it("a picked coin's failed requests don't count toward giving up on the held coins", async () => {
+    api.fetchPrices.mockReturnValueOnce(new Promise(() => undefined)) // the held coins: no answer yet
+      .mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
+    const { result } = renderHook(() => CoinGeckoLoader(device(), ['ODD'], useRefreshTracker()));
+    await flush(800);
+    for (const coin of ['F1', 'F2', 'F3']) {
+      act(() => result.current.prefetchCoinGeckoPrice(coin));
+      await flush(61_000); // past the pause after its failure
+    }
+    expect(api.fetchPrices).toHaveBeenCalledTimes(4);
+    expect(result.current.coinGeckoPricePending('ODD')).toBe(true); // three failures, none of its own
+  });
+
   it('after a failure: one retry as soon as the minute pause is over, shown spinning until then', async () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.fail(429, 'Too many requests'))
       .mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } }));

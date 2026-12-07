@@ -317,15 +317,18 @@ export default function ColdWallet(
         metaMaskSettingsEnabled, metaMaskAssets, ccxtUserData,
     }), [userData, binanceUserData, okxUserData, monobankUserData, metaMaskSettingsEnabled, metaMaskAssets, ccxtUserData]);
 
-    // The symbols of those holdings, for the CoinGecko needed-first price fetch (a source that is
-    // switched off keeps its last balances on the device, but needs no prices). Updates only when
-    // the set actually changes.
+    // The coins held, for the CoinGecko price fetch: not fiat (priced from the rates; CoinGecko would
+    // answer for some coin with its ticker), and not a source that is switched off (it keeps its last
+    // balances on the device, but needs no prices). Updates only when the set actually changes.
+    const heldCoins = useMemo(
+        () => new Set(allAssets.filter((a) => kindOf(a) === 'crypto').map((a) => a.currency.toUpperCase())),
+        [allAssets]);
     useEffect(() => {
-        const next = Array.from(new Set(allAssets.map(a => a.currency.toUpperCase()))).sort();
+        const next = Array.from(heldCoins).sort();
         if (next.join(',') !== neededPriceSymbols.join(',')) {
             setNeededPriceSymbols(next);
         }
-    }, [allAssets, neededPriceSymbols]);
+    }, [heldCoins, neededPriceSymbols]);
 
     const anyAssetExist = useMemo(
         () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData),
@@ -561,8 +564,10 @@ export default function ColdWallet(
     const pricesStale = stale && allAssets.some((a) => a.type === AssetType.crypto
         ? !binancePricesLoaded
         : a.currency.toUpperCase() !== 'USD' && !monobankRatesFresh);
-    /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it */
-    const pricePending = (currency: string) => syncing || coinGeckoPricePending(currency);
+    /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it (only a
+     *  coin's: it isn't asked about fiat) */
+    const pricePending = (currency: string) => syncing
+        || (heldCoins.has(currency.toUpperCase()) && coinGeckoPricePending(currency));
 
     // ----- history -----
     useBalanceHistory({
@@ -577,7 +582,8 @@ export default function ColdWallet(
             const fresh = (source: string) => loadedLately(status, `prices/${source}`, now);
             return takeSnapshot({
                 now, waited, pricePending,
-                mayHavePrice: (currency) => syncing || coinGeckoMayHavePrice(currency),
+                mayHavePrice: (currency) => syncing
+                    || (heldCoins.has(currency.toUpperCase()) && coinGeckoMayHavePrice(currency)),
                 assets: allAssets,
                 sources: historySources({
                     status, settings: userData.settings, now,
