@@ -23,38 +23,56 @@ export interface HistoryClock {
 }
 
 export const ASK_EVERY = 60 * 60_000;
-/** after no server answered */
-export const ASK_AGAIN = 60_000;
+/** after no server answered (offline, it fails at once and costs nothing; a phone just woken up is often
+ *  online a few seconds later) */
+export const ASK_AGAIN = 15_000;
 const LOOK_EVERY = 5_000;
-/** The device's clock and the time that really passed (performance.now) parted by more than this since a
- *  server was asked: the clock was changed, or the device slept (performance.now stops then on some). The
- *  server is asked again. */
+/** The device's clock and the time that really passed (performance.now) parted by more than this since the
+ *  last look: the clock was changed, or the device slept (performance.now stops then on some). The server is
+ *  asked again. */
 export const JUMP = 10_000;
 
-interface Measured {
-    offset: number;
+interface Reading {
     date: number;
     passed: number;
 }
 
 /** `ask`: a server's time, null when none answered. None given: the device's clock is the one to go by. */
 export default function useHistoryClock(ask: (() => Promise<ServerTime | null>) | undefined, active: boolean): HistoryClock {
-    const state = useRef({measured: null as Measured | null, failed: false, asking: false, askAt: 0});
+    const state = useRef({
+        /** the server's time less the device's */
+        offset: null as number | null,
+        /** the clocks at the last look */
+        last: null as Reading | null,
+        failed: false,
+        /** the opening of the wallet whose ask is on its way (one from before a lock isn't waited for) */
+        asking: null as number | null,
+        askAt: 0,
+        opened: 0,
+        /** how many jumps were seen: an answer asked for before the last one is of no use */
+        jumps: 0,
+    });
     const asks = useRef(ask);
     asks.current = ask;
+    /** The device's clock now, and whether it jumped since the last look: then what the server said no longer
+     *  holds, and it is asked again, and waited for. */
+    const look = () => {
+        const s = state.current;
+        const date = Date.now(), passed = performance.now();
+        const last = s.last;
+        s.last = {date, passed};
+        if (last && Math.abs((date - last.date) - (passed - last.passed)) > JUMP) {
+            Object.assign(s, {offset: null, failed: false, askAt: 0});
+            s.jumps++;
+        }
+        return date;
+    };
     const clock = useRef<HistoryClock>({
         time() {
-            const date = Date.now();
-            if (!asks.current) return {at: date, sure: true};
+            if (!asks.current) return {at: Date.now(), sure: true};
             const s = state.current;
-            const m = s.measured;
-            if (m && Math.abs((date - m.date) - (performance.now() - m.passed)) <= JUMP) return {at: date + m.offset, sure: true};
-            if (m) {
-                // it jumped: the server is asked again, and waited for
-                s.measured = null;
-                s.failed = false;
-                s.askAt = 0;
-            }
+            const date = look();
+            if (s.offset !== null) return {at: date + s.offset, sure: true};
             return s.failed ? {at: date, sure: false} : null;
         },
     });
@@ -63,22 +81,31 @@ export default function useHistoryClock(ask: (() => Promise<ServerTime | null>) 
         if (!ask || !active) return;
         const s = state.current;
         // (a jump while the wallet was closed went unseen)
-        Object.assign(s, {measured: null, failed: false, askAt: 0});
+        const opened = ++s.opened;
+        Object.assign(s, {offset: null, last: null, failed: false, askAt: 0});
         let stopped = false;
-        const look = () => {
-            clock.current.time(); // sees a jump
-            if (s.asking || performance.now() < s.askAt) return;
-            s.asking = true;
+        const tick = () => {
+            look();
+            if (s.asking === opened || performance.now() < s.askAt) return;
+            s.asking = opened;
+            const jumps = s.jumps;
             const answered = (time: ServerTime | null) => {
                 if (stopped) return;
-                if (time) s.measured = {offset: time.server - time.local, date: Date.now(), passed: performance.now()};
+                // (a jump during the trip not seen yet is seen at the next look, and undoes what is set here)
+                if (s.jumps !== jumps) {
+                    // the clock jumped meanwhile (the answer, if any, can't be matched with it): asked again,
+                    // and waited for, not taken as no answer
+                    s.askAt = 0;
+                    return;
+                }
+                if (time) s.offset = time.server - time.local;
                 s.failed = !time;
                 s.askAt = performance.now() + (time ? ASK_EVERY : ASK_AGAIN);
             };
-            ask().then(answered, () => answered(null)).finally(() => { s.asking = false; });
+            ask().then(answered, () => answered(null)).finally(() => { if (s.asking === opened) s.asking = null; });
         };
-        look();
-        const timer = setInterval(look, LOOK_EVERY);
+        tick();
+        const timer = setInterval(tick, LOOK_EVERY);
         return () => {
             stopped = true;
             clearInterval(timer);
