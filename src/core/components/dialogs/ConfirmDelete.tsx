@@ -1,7 +1,7 @@
 // components/dialogs/ConfirmDelete.tsx — delete-confirm modal (new look, old delete mechanics).
 import React from 'react';
 import Props from '../Props';
-import { AssetType } from '../../domain/AssetDTO';
+import { kindOf } from '../../domain/currencyKind';
 import { maskUSD, amountDisplay } from '../../ui/format';
 import AmountText from '../dashboard/AmountText';
 import { displayScale, isPriced, unitUsdOf } from '../../ui/portfolio';
@@ -12,8 +12,9 @@ import PendingValue from '../dashboard/PendingValue';
 export default function ConfirmDelete({ props }: { props: Props }) {
   const a = props.assetToDelete!;
   const color = assetColor(a.currency);
-  const usd = props.priceService.transform(a.currency, +a.amount, 'USD');
-  const priced = isPriced(a.currency, props.priceService);
+  const kind = kindOf(a);
+  const usd = props.priceService.transform(a.currency, +a.amount, 'USD', kind);
+  const priced = isPriced(a.currency, props.priceService, kind);
   const amt = amountDisplay(a.amount, displayScale(a, props.priceService), unitUsdOf(a, props.priceService));
   const hidden = props.hideAmounts;
 
@@ -39,7 +40,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
         {/* Amount and USD value on two lines next to the chip, each cut with "…" (full value in the
             tooltip), so a large amount can't push the chip out of the box or the value past it. */}
         <div className="confirm__asset">
-          <CoinChip className="del-ico" code={a.currency} kind={a.type === AssetType.fiat ? 'fiat' : 'crypto'} color={color}
+          <CoinChip className="del-ico" code={a.currency} kind={kind} color={color}
                     style={{ width: 30, height: 30, borderRadius: 9, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 600, flex: 'none' }} />
           <div className="confirm__amounts">
             <span className="num confirm__amt" title={hidden ? undefined : `${a.amount} ${a.currency}`}>

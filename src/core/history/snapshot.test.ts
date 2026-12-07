@@ -271,3 +271,16 @@ describe('the sources of a wallet', () => {
     });
   });
 });
+
+describe('a coin whose ticker is a fiat code', () => {
+  it('has a price of its own in the point, which is not the fiat\'s', () => {
+    const lekRate = { currencyCodeA: 8, currencyCodeB: 980, rateBuy: 0.45, rateSell: 0.45 } as MonobankCurrencyResponse;
+    const ps = new PriceService({ ...prices, ALLUSDT: '3' }, [...rates, lekRate], {}, {});
+    const lek = new AssetDTO('lek', 'ALL', '100', 'Cash', 2, AssetType.fiat);
+    const token = coin('tok', 'ALL', '10');
+    const s = takeSnapshot(input({ assets: [lek, token], fresh: ps, shown: ps }))!;
+    expect(s.point.prices.get('ALL')).toBeCloseTo(0.01, 6);
+    expect(s.point.prices.get('ALL:crypto')).toBeCloseTo(3, 6);
+    expect(s.balances.get('tok')).toEqual({ currency: 'ALL', name: 'ALL tok', kind: 'crypto', source: 'manual' });
+  });
+});

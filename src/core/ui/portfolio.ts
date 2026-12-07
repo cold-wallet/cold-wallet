@@ -4,7 +4,7 @@ import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, ringColors } from './palette';
-import fiatCurrencies from '../fiatCurrencies';
+import { kindOf, type CurrencyKind } from '../domain/currencyKind';
 
 export interface Valued {
   asset: AssetDTO;
@@ -41,13 +41,14 @@ export interface SidebarGroup {
 export interface SourceBar { key: string; usd: number; pct: number; label: string; mark: string; tint: string; icon: string | null; }
 
 function usdOf(ps: PriceService, a: AssetDTO): number {
-  const v = ps.transform(a.currency, +a.amount, 'USD');
+  const v = ps.transform(a.currency, +a.amount, 'USD', kindOf(a));
   return isFinite(v) ? v : 0;
 }
 
-/** USD for 1 unit is known (PriceService answers 0, NaN or Infinity when a rate is missing) */
-export function isPriced(currency: string, ps: PriceService): boolean {
-  const unit = ps.transform(currency, 1, 'USD');
+/** USD for 1 unit is known (PriceService answers 0, NaN or Infinity when a rate is missing).
+ *  `kind`: what the holding is (see PriceService.transform); without it the code decides. */
+export function isPriced(currency: string, ps: PriceService, kind?: CurrencyKind): boolean {
+  const unit = ps.transform(currency, 1, 'USD', kind);
   return isFinite(unit) && unit > 0;
 }
 
@@ -63,20 +64,17 @@ const MAX_CRYPTO_SCALE = 8;
 export function displayScale(asset: AssetDTO, ps: PriceService): number {
   const fallback = asset.decimalScale || (asset.type === AssetType.fiat ? 2 : 8);
   if (asset.type === AssetType.fiat) return fallback;
-  const unit = ps.transform(asset.currency, 1, 'USD'); // USD per 1 unit
+  const unit = ps.transform(asset.currency, 1, 'USD', 'crypto'); // USD per 1 unit
   if (!isFinite(unit) || unit <= 0) return fallback;
   const d = Math.floor(Math.log10(unit / SIGNIFICANCE_USD));
-  // A coin whose ticker is also a fiat code (ALL, BOB) may have been saved with that fiat's decimals
-  // (amountScale goes by the code), which aren't the coin's: don't cap it by them.
-  const own = fiatCurrencies.getByStringCode(asset.currency.toUpperCase()) ? MAX_CRYPTO_SCALE : fallback;
-  return Math.min(MAX_CRYPTO_SCALE, own, Math.max(MIN_CRYPTO_SCALE, d));
+  return Math.min(MAX_CRYPTO_SCALE, fallback, Math.max(MIN_CRYPTO_SCALE, d));
 }
 
 /** USD per 1 unit — 0 for fiat or unknown price. Gates the "<0.01 TICKER" dust floor: a token
  *  whose 0.01-unit step is worth < 1¢ collapses its dust digits, but fiat never does. */
 export function unitUsdOf(asset: AssetDTO, ps: PriceService): number {
   if (asset.type === AssetType.fiat) return 0;
-  const u = ps.transform(asset.currency, 1, 'USD');
+  const u = ps.transform(asset.currency, 1, 'USD', 'crypto');
   return isFinite(u) && u > 0 ? u : 0;
 }
 
@@ -93,12 +91,13 @@ export function valueAssets(
 ): Valued[] {
   const priced: Record<string, boolean> = {};
   const valued: Valued[] = assets.map((a) => {
-    const known = (priced[a.currency] ??= isPriced(a.currency, ps));
+    const kind = kindOf(a);
+    const known = (priced[kind + ':' + a.currency] ??= isPriced(a.currency, ps, kind));
     return {
       asset: a,
       id: a.id,
       code: a.currency,
-      kind: a.type === AssetType.fiat ? 'fiat' : 'crypto',
+      kind,
       usd: known ? usdOf(ps, a) : 0,
       priced: known,
       pending: !known && pricePending(a.currency),
@@ -157,23 +156,27 @@ export function barSegments(parts: BarSegment[], max = BAR_SEGMENTS): BarSegment
   }];
 }
 
+/** A currency in the charts: its kind and code, so a coin with a fiat's ticker (ALL) isn't the fiat. */
+export const currencyKey = (h: { kind: string; code: string }): string => h.kind + ':' + h.code;
+
 /** The holdings in the order of the ring: by currency, the biggest of each first. */
 const ringOrder = (v: Valued[], currencies: { key: string }[]): Valued[] =>
-  currencies.flatMap((c) => v.filter((h) => h.code === c.key).sort((a, b) => b.usd - a.usd));
+  currencies.flatMap((c) => v.filter((h) => currencyKey(h) === c.key).sort((a, b) => b.usd - a.usd));
 
 /** Per-currency aggregates, fiat-first then by value. A currency has the color of its biggest holding. */
 export function assetSlices(v: Valued[], total: number): AssetSlice[] {
   const map: Record<string, AssetSlice> = {};
   v.forEach((h) => {
-    if (!map[h.code]) map[h.code] = { key: h.code, label: h.code, kind: h.kind, usd: 0, pct: 0, color: h.color };
-    map[h.code].usd += h.usd;
+    const key = currencyKey(h);
+    if (!map[key]) map[key] = { key, label: h.code, kind: h.kind, usd: 0, pct: 0, color: h.color };
+    map[key].usd += h.usd;
   });
   const arr = Object.values(map).map((a) => ({ ...a, pct: total ? (a.usd / total) * 100 : 0 }));
   const rank: Record<string, number> = { fiat: 0, crypto: 1 };
   arr.sort((a, b) => (rank[a.kind] - rank[b.kind]) || (b.usd - a.usd));
   const ring = ringOrder(v, arr);
   const colors = ringColors(ring.map((h) => h.usd));
-  arr.forEach((a) => { a.color = colors[ring.findIndex((h) => h.code === a.key)]; });
+  arr.forEach((a) => { a.color = colors[ring.findIndex((h) => currencyKey(h) === a.key)]; });
   return arr;
 }
 
@@ -191,7 +194,7 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
     const a1 = acc;
     return {
       a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: colors[i],
-      label: h.code, key: 'hold:' + h.id, id: h.id, code: h.code, kind: h.kind, srcLabel: h.source.label,
+      label: h.code, key: 'hold:' + h.id, id: h.id, code: h.code, kind: h.kind, cur: currencyKey(h), srcLabel: h.source.label,
       amount: h.asset.amount, scale: h.scale, unitUsd: h.unitUsd, name: h.asset.normalizedName,
       fullName: holdingName(h.asset.name, h.code),
     };
@@ -213,7 +216,7 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
     return segs.map((s) => ({ ...s, pct: total ? (s.usd / total) * 100 : 0 }));
   };
 
-  const curSegs = group((l) => l.code as string, (l) => ({ key: 'cur:' + l.code, label: l.code as string, color: curColor[l.code as string] || '#888' }));
+  const curSegs = group((l) => l.cur as string, (l) => ({ key: 'cur:' + l.cur, label: l.code as string, color: curColor[l.cur as string] || '#888' }));
   const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] }));
   return { leafSegs, curSegs, typeSegs };
 }

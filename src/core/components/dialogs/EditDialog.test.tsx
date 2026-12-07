@@ -10,6 +10,7 @@ function makeProps(over: Partial<Props>): Props {
   return {
     assetToEdit: null,
     newAssetCurrency: null,
+    newAssetKind: null,
     newAssetName: null,
     newAssetAmount: null,
     isNewAssetAmountInvalid: false,
@@ -20,6 +21,7 @@ function makeProps(over: Partial<Props>): Props {
     setUserData: vi.fn(),
     stateReset: vi.fn(),
     setNewAssetCurrency: vi.fn(),
+    setNewAssetKind: vi.fn(),
     setNewAssetName: vi.fn(),
     setNewAssetAmount: vi.fn(),
     setIsNewAssetAmountInvalid: vi.fn(),
@@ -73,6 +75,36 @@ describe('EditDialog', () => {
     render(<EditDialog props={makeProps({ newAssetCurrency: 'EUR', newAssetAmount: '10.555', newAssetName: 'Cash', setUserData })} />);
     fireEvent.click(screen.getByText('Add asset'));
     expect(setUserData.mock.calls[0][0].assets[0].amount).toBe('10.56');
+  });
+
+  it('a coin whose ticker is a fiat code is saved as a coin, with a coin\'s decimals', () => {
+    const setUserData = vi.fn();
+    render(<EditDialog props={makeProps({ newAssetCurrency: 'ALL', newAssetKind: 'crypto', newAssetAmount: '1.12345678', newAssetName: 'Token', setUserData })} />);
+    expect(screen.getByText('· crypto')).toBeTruthy();
+    fireEvent.click(screen.getByText('Add asset'));
+    const saved = setUserData.mock.calls[0][0].assets[0];
+    expect([saved.type, saved.amount, saved.decimalScale]).toEqual([AssetType.crypto, '1.12345678', 8]);
+  });
+
+  it('the fiat of that code is saved as fiat', () => {
+    const setUserData = vi.fn();
+    render(<EditDialog props={makeProps({ newAssetCurrency: 'ALL', newAssetKind: 'fiat', newAssetAmount: '1.555', newAssetName: 'Cash', setUserData })} />);
+    fireEvent.click(screen.getByText('Add asset'));
+    const saved = setUserData.mock.calls[0][0].assets[0];
+    expect([saved.type, saved.amount]).toEqual([AssetType.fiat, '1.56']);
+  });
+
+  it('the search offers both, and a pick carries what it is', () => {
+    const props = makeProps({ refresh: {} as Props['refresh'], currencyOptions: () => [
+      { code: 'ALL', kind: 'fiat', name: 'Albanian Lek' }, { code: 'ALL', kind: 'crypto', name: 'All Coin' },
+    ] });
+    render(<EditDialog props={props} />);
+    fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'all' } });
+    expect(screen.getByText('Albanian Lek')).toBeTruthy();
+    fireEvent.click(screen.getByText('All Coin'));
+    expect(props.setNewAssetCurrency).toHaveBeenCalledWith('ALL');
+    expect(props.setNewAssetKind).toHaveBeenCalledWith('crypto');
+    expect(props.prefetchPrice).toHaveBeenCalledWith('ALL');
   });
 
   it('shows a character counter near the 40-character name limit, counting emoji as one', () => {

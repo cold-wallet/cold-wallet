@@ -2,6 +2,18 @@ import BinanceCurrencyResponse from "../integrations/binance/BinanceCurrencyResp
 import FiatCurrency from "../fiatCurrencies/FiatCurrency";
 import OkxCurrencyResponse from "../integrations/okx/OkxCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../integrations/coingecko/CoinGeckoCurrencyResponse";
+import fiatCurrencies from "../fiatCurrencies";
+import {CurrencyKind, isFiatCode} from "../domain/currencyKind";
+import {compareStringsIgnoreCase} from "../utils/compareStrings";
+
+/** A currency the Add asset search offers: a code and what it is. One code can be both (ALL is the lek
+ *  and a coin), and then it's offered twice. */
+export interface CurrencyChoice {
+    code: string;
+    kind: CurrencyKind;
+    /** its full name, when known ("Albanian Lek", "Bitcoin") */
+    name?: string;
+}
 
 export class CurrencyService {
     constructor(
@@ -12,13 +24,23 @@ export class CurrencyService {
     ) {
     }
 
-    getCurrencyList() {
-        return new Set<string>(new Array<string>()
-            .concat(Object.keys(this.binanceCurrencies))
-            .concat(Object.keys(this.monobankCurrencies))
-            .concat(Object.keys(this.okxCurrencies))
-            .concat(Object.keys(this.coingeckoCurrencies))
-        )
+    /**
+     * Every currency and coin, by code (a fiat before a coin of the same code). Monobank's are fiat. An
+     * exchange's are coins, except those with a fiat's code: exchanges hold fiat too (EUR on Binance).
+     * CoinGecko lists only coins, so one of its with a fiat's code is a coin as well.
+     */
+    getCurrencyChoices(): CurrencyChoice[] {
+        const fiat = new Set(Object.keys(this.monobankCurrencies));
+        const coins = new Set(Object.keys(this.coingeckoCurrencies));
+        [...Object.keys(this.binanceCurrencies), ...Object.keys(this.okxCurrencies)]
+            .forEach((code) => (isFiatCode(code) ? fiat : coins).add(code));
+        const choices: CurrencyChoice[] = [
+            ...[...fiat].filter(Boolean).map((code): CurrencyChoice =>
+                ({code, kind: 'fiat', name: this.monobankCurrencies[code]?.name || fiatCurrencies.getByStringCode(code.toUpperCase())?.name})),
+            ...[...coins].filter(Boolean).map((code): CurrencyChoice =>
+                ({code, kind: 'crypto', name: this.coingeckoCurrencies[code]?.name})),
+        ];
+        return choices.sort((a, b) => compareStringsIgnoreCase(a.code, b.code)
+            || (a.kind === b.kind ? 0 : a.kind === 'fiat' ? -1 : 1));
     }
-
 }

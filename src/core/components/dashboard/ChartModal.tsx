@@ -75,7 +75,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
       const amount = amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label;
       return [String(s.fullName || s.label), String(s.srcLabel || ''), hidden ? '' : amount].filter(Boolean);
     }
-    const ofGroup = s.key.startsWith('cur:') ? (l: ArcSeg) => l.code === s.label : (l: ArcSeg) => 'type:' + l.kind === s.key;
+    const ofGroup = s.key.startsWith('cur:') ? (l: ArcSeg) => 'cur:' + l.cur === s.key : (l: ArcSeg) => 'type:' + l.kind === s.key;
     return [s.label, holdings(leafSegs.filter(ofGroup).length)];
   };
   const [name, ...rest] = focus ? about(focus) : [];

@@ -20,9 +20,8 @@ import { anyHoldingExists, collectHoldings } from "./holdings";
 import { isPriced } from "../ui/portfolio";
 import Props, { type PinSaved } from "./Props";
 import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
-import {CurrencyService} from "../services/CurrencyService";
-import {compareStringsIgnoreCase} from "../utils/compareStrings";
-import Option from "./integrations/SelectIntegration/Option";
+import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
+import {CurrencyKind, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
@@ -233,6 +232,7 @@ export default function ColdWallet(
     );
 
     const [newAssetCurrency, setNewAssetCurrency] = useState<string | null>(null);
+    const [newAssetKind, setNewAssetKind] = useState<CurrencyKind | null>(null);
     const [newAssetAmount, setNewAssetAmount] = useState<string | null>(null);
     const [newAssetName, setNewAssetName] = useState<string | null>(null);
     const [isNewAssetAmountInvalid, setIsNewAssetAmountInvalid] = useState(false);
@@ -438,6 +438,7 @@ export default function ColdWallet(
         setShowCreateNewAssetWindow(false);
         setCreatingNewAsset(false);
         setNewAssetCurrency(null);
+        setNewAssetKind(null);
         setNewAssetAmount(null);
         setNewAssetName(null);
         setIsNewAssetAmountInvalid(false);
@@ -546,7 +547,7 @@ export default function ColdWallet(
 
     // whether some holding has no price yet
     const pricesMissing = useMemo(
-        () => allAssets.some((a) => !isPriced(a.currency, priceService)),
+        () => allAssets.some((a) => !isPriced(a.currency, priceService, kindOf(a))),
         [allAssets, priceService]);
     const pinSetupFirst = loggedIn && !isDemoMode && !userDataHolder.pinCodeEncrypted;
     const {loaded, syncing, stale} = OnStartupLoader({
@@ -648,25 +649,12 @@ export default function ColdWallet(
         coinGeckoCatalogue,
     };
 
-    function getCurrencyOptions(): Option[] {
-        return Array.from(currencyService.getCurrencyList())
-            .sort(compareStringsIgnoreCase)
-            .filter(o => o)
-            .map(option => ({
-                value: option,
-                label: option,
-            }))
-    }
-
     // 16k coin names sorted: only when the Add asset search first asks for them, and once per change
     // of the lists (not each time one of the four sources loads at start, behind the lock screen)
     const currencyOptions = useMemo(() => {
-        let sorted: Option[] | null = null;
-        return () => (sorted ??= getCurrencyOptions());
-    }, [binanceCurrencies,
-        monobankCurrencies,
-        okxCurrencies,
-        coinGeckoCurrencies])
+        let sorted: CurrencyChoice[] | null = null;
+        return () => (sorted ??= currencyService.getCurrencyChoices());
+    }, [currencyService])
 
     const props: Props = {
         anyAssetExist,
@@ -678,6 +666,7 @@ export default function ColdWallet(
         demoPage: startInDemoMode,
         newAssetAmount, setNewAssetAmount,
         newAssetCurrency, setNewAssetCurrency,
+        newAssetKind, setNewAssetKind,
         newAssetName, setNewAssetName,
         isNewAssetAmountInvalid, setIsNewAssetAmountInvalid,
         isNewAssetNameInvalid, setIsNewAssetNameInvalid,

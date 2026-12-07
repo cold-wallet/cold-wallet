@@ -23,8 +23,13 @@ export default class PriceService {
     ) {
     }
 
-    transform(currencyFrom: string, amount: number, currencyTo: string): number {
-        const fromFiat = isFiat(currencyFrom);
+    /**
+     * `amount` of `currencyFrom` in `currencyTo`. `kindFrom`: what `currencyFrom` is, for a holding (its
+     * type): a coin whose ticker is a fiat's code (ALL, BOB) is priced as the coin. Without it the code
+     * decides. A fiat holding whose code isn't a known fiat's has no fiat rate, and is priced as a coin.
+     */
+    transform(currencyFrom: string, amount: number, currencyTo: string, kindFrom?: 'fiat' | 'crypto'): number {
+        const fromFiat = kindFrom !== 'crypto' && isFiat(currencyFrom);
         const toFiat = isFiat(currencyTo);
 
         if (fromFiat) {

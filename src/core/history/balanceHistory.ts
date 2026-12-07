@@ -5,6 +5,7 @@
 // in any currency, the share of a currency, a source or one balance, and what came from prices and what
 // from deposits can all be worked out from it later.
 import {deflateSync, inflateSync} from "fflate";
+import {CurrencyKind, isFiatCode} from "../domain/currencyKind";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -16,7 +17,8 @@ export interface HistoryPoint {
     at: number;
     /** the amount of each balance held then, by its id */
     amounts: Map<string, number>;
-    /** USD for 1 unit of each currency held then, and of the currencies a total can be shown in */
+    /** USD for 1 unit of each currency held then, and of the currencies a total can be shown in. By
+     *  priceKey: the code, or "ALL:crypto" for a coin whose ticker is a fiat's code. */
     prices: Map<string, number>;
     /** The sources whose balances are in this point ('manual', 'binance', 'ccxt:kraken'…, as in
      *  assetSource). What a source listed here doesn't hold is gone; one that isn't listed was switched
@@ -25,6 +27,12 @@ export interface HistoryPoint {
     /** every source switched on is in it, with every price; one with something missing never takes the
      *  place of a complete one */
     complete: boolean;
+}
+
+/** The key of a currency's price in a point: its code, as for the rates (which have no holding). A coin
+ *  whose ticker is a fiat's code (ALL, BOB) has a price of its own, which isn't the fiat's. */
+export function priceKey(currency: string, kind: CurrencyKind): string {
+    return kind === 'crypto' && isFiatCode(currency) ? currency + ':crypto' : currency;
 }
 
 /** What a balance is, so that one which is gone can still be named and grouped. */

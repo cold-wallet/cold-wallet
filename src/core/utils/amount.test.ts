@@ -73,6 +73,12 @@ describe('amountScale', () => {
     expect(amountScale('NEWCOIN')).toBe(8);
     expect(amountScale('NEWCOIN', 40)).toBe(18); // clamped
   });
+  it("doesn't give a coin whose ticker is a fiat code the fiat's decimals", () => {
+    expect(amountScale('ALL', null, null, 'crypto')).toBe(8);
+    expect(amountScale('ALL', 4, null, 'crypto')).toBe(4);
+    expect(amountScale('ALL', null, null, 'fiat')).toBe(2);
+    expect(amountScale('ALL')).toBe(2);
+  });
 });
 
 describe('validateAssetName', () => {

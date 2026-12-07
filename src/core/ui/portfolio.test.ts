@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { barSegments, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
+import { assetSlices, barSegments, chartData, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -137,10 +137,6 @@ describe('displayScale', () => {
   it("never more than the currency's own precision", () => {
     expect(displayScale(coin(4), priced(90_000))).toBe(4);
   });
-  it("isn't capped by a fiat's decimals that a coin with the same ticker may have been saved with", () => {
-    const all = new AssetDTO('c', 'ALL', '1', 'ALL', 2, AssetType.crypto);
-    expect(displayScale(all, priced(90_000))).toBe(6);
-  });
   it('falls back to that precision without a price', () => {
     expect(displayScale(coin(5), priced(NaN))).toBe(5);
   });
@@ -160,5 +156,32 @@ describe('searchNames', () => {
   it('finds one by the name its row shows', () => {
     expect(searchNames(held[1], coins)).toContain('Bitcoin');
     expect(found('fop')).toEqual(['UAH fop']);
+  });
+});
+
+describe('a coin whose ticker is a fiat code', () => {
+  // the lek: 1 ALL = 0.4 UAH = $0.01; a coin with the ticker ALL: $3
+  const ps = new PriceService({ ALLUSDT: '3' }, [...fx, rate(8, 980, 0.4)], {}, {});
+  const lek = new AssetDTO('lek', 'ALL', '100', 'Cash', 2, AssetType.fiat);
+  const token = new AssetDTO('tok', 'ALL', '100', 'Token', 8, AssetType.crypto, false, false, false, false, null, true);
+  const [cash, coin] = valueAssets([lek, token], ps);
+
+  it('is priced as the coin, the fiat as the fiat', () => {
+    expect(cash.usd).toBeCloseTo(1);
+    expect(coin.usd).toBeCloseTo(300);
+    expect(coin.unitUsd).toBeCloseTo(3);
+  });
+
+  it("gets its decimals from its own price, not the fiat's", () => {
+    expect(displayScale(token, ps)).toBe(2);
+    expect(displayScale(new AssetDTO('t2', 'ALL', '1', 'T', 8, AssetType.crypto), new PriceService({ ALLUSDT: '90000' }, [], {}, {}))).toBe(6);
+  });
+
+  it('is a currency of its own in the charts', () => {
+    const total = cash.usd + coin.usd;
+    const slices = assetSlices([cash, coin], total);
+    expect(slices.map((a) => [a.label, a.kind])).toEqual([['ALL', 'fiat'], ['ALL', 'crypto']]);
+    const chart = chartData([cash, coin], slices, classSlices([cash, coin], total), total);
+    expect(chart.curSegs.map((c) => c.key)).toEqual(['cur:fiat:ALL', 'cur:crypto:ALL']);
   });
 });
