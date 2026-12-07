@@ -2,7 +2,7 @@
 // the real AssetDTO[] + PriceService (USD via priceService.transform). No mechanics here.
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
-import { assetColor, assetSource, assetSym, holdingName, isManual, type SourceMeta } from './visual';
+import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, ringColors } from './palette';
 
 export interface Valued {
@@ -212,6 +212,14 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
   const curSegs = group((l) => l.code as string, (l) => ({ key: 'cur:' + l.code, label: l.code as string, color: curColor[l.code as string] || '#888' }));
   const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] }));
   return { leafSegs, curSegs, typeSegs };
+}
+
+/** What the search finds a holding by, besides its currency, source and name: the name its row
+ *  shows ("fop", "Bitcoin" for one named "BTC") and its currency's full name, so "bitcoin" finds
+ *  "BTC Spot" too. `coins`: the CoinGecko list, for crypto names. */
+export function searchNames(h: Valued, coins?: { [symbol: string]: { name?: string } } | null): string {
+  const full = currencyFullName(h.code, h.kind, coins);
+  return rowName(h.asset.name, h.code, full) + ' ' + (full ?? '');
 }
 
 /** Sidebar list grouped by source, filtered by the search query: a holding is found by its currency,

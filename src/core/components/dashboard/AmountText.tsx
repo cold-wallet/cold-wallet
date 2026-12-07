@@ -3,7 +3,7 @@
 // delete dialog so both stay consistent.
 import React from 'react';
 import { NumericFormat } from 'react-number-format';
-import { AMOUNT_MASK, bigAmountText, type AmountParts } from '../../ui/format';
+import { AMOUNT_MASK, sciAmountText, shortAmountText, type AmountParts } from '../../ui/format';
 import { isLongCode } from '../../ui/visual';
 import RollingNumber from './RollingNumber';
 
@@ -21,21 +21,30 @@ const Sep = () => <span className="amt-sep">{NBSP}</span>;
 
 // The number has its own span too: where the line is too short, the number ends in "…", never the
 // ticker (a row's name doesn't repeat the currency, so the amount is where it shows).
-const Num = ({ children }: { children: React.ReactNode }) => <span className="amt-num">{children}</span>;
+const Num = ({ children, className = '' }: { children: React.ReactNode; className?: string }) =>
+  <span className={('amt-num ' + className).trim()}>{children}</span>;
 
 export default function AmountText({ amt, code, hidden }: { amt: AmountParts; code: string; hidden: boolean }) {
   if (hidden) return <><Num>{AMOUNT_MASK}</Num><Sep /><Code code={code} /></>;
   if (amt.floor) return <><Num>{amt.value}</Num><Sep /><Code code={code} /></>;
-  const big = bigAmountText(amt.value);
-  if (big) {
-    // e.g. 123456789 → "123.45M", 1234567890123456789012345 → "1.23e24": a cut-off
-    // "1,234,567,890,12…" would misread the magnitude; the exact value stays in the tooltip.
-    return <><Num><span title={amt.value}>{big}</span></Num><Sep /><Code code={code} /></>;
+  const sci = sciAmountText(amt.value);
+  if (sci) {
+    // e.g. 1234567890123456789012345 → "1.23e24": a cut-off "1,234,567,890,12…" would misread the
+    // magnitude; the exact value stays in the tooltip.
+    return <><Num><span title={amt.value}>{sci}</span></Num><Sep /><Code code={code} /></>;
   }
-  return (
-    <>
-      <Num><NumericFormat displayType="text" thousandSeparator valueIsNumericString decimalScale={amt.decimalScale} value={amt.value} renderText={(v) => <RollingNumber text={v} />} /></Num>
-      <Sep /><Code code={code} />
-    </>
-  );
+  const full = <NumericFormat displayType="text" thousandSeparator valueIsNumericString decimalScale={amt.decimalScale} value={amt.value} renderText={(v) => <RollingNumber text={v} />} />;
+  const short = shortAmountText(amt.value);
+  if (short) {
+    // From 9 integer digits: written out on a wide screen, shortened on a phone ("123.45M", the
+    // exact value in its tooltip), where the written-out one would be cut and read as less.
+    return (
+      <>
+        <Num className="amt-full">{full}</Num>
+        <Num className="amt-short"><span title={amt.value}>{short}</span></Num>
+        <Sep /><Code code={code} />
+      </>
+    );
+  }
+  return <><Num>{full}</Num><Sep /><Code code={code} /></>;
 }

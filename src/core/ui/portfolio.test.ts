@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { barSegments, classNet, classSlices, displayScale, heldClasses, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
+import { barSegments, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -139,5 +139,22 @@ describe('displayScale', () => {
   });
   it('falls back to that precision without a price', () => {
     expect(displayScale(coin(5), priced(NaN))).toBe(5);
+  });
+});
+
+describe('searchNames', () => {
+  const noFx = new PriceService({}, [], {}, {});
+  const coins = { BTC: { name: 'Bitcoin' } };
+  const crypto = (name: string) => new AssetDTO('BTC' + name, 'BTC', '1', name, 8, AssetType.crypto);
+  const held = valueAssets([crypto('BTC Spot'), crypto('BTC'), new AssetDTO('u', 'UAH', '1', 'UAH fop', 2, AssetType.fiat)], noFx);
+  const found = (q: string) => sidebarGroups(held, q, (h) => searchNames(h, coins)).flatMap((g) => g.items.map((h) => h.asset.name));
+
+  it("finds every holding of a currency by the currency's full name", () => {
+    expect(found('bitcoin').sort()).toEqual(['BTC', 'BTC Spot']);
+    expect(found('hryvnia')).toEqual(['UAH fop']);
+  });
+  it('finds one by the name its row shows', () => {
+    expect(searchNames(held[1], coins)).toContain('Bitcoin');
+    expect(found('fop')).toEqual(['UAH fop']);
   });
 });

@@ -14,7 +14,9 @@ describe('amountString', () => {
   it.each(cases)('reads %s the way AmountText draws it', (raw, scale, unit) => {
     const amt = amountDisplay(raw, scale, unit);
     const { container, unmount } = render(<AmountText amt={amt} code="X" hidden={false} />);
-    const drawn = (container.textContent || '').replace(/\sX$/, '');
+    // where room is short (a phone; the charts read amountString): the shortened form of a huge one
+    const short = container.querySelector('.amt-short');
+    const drawn = short ? short.textContent : (container.textContent || '').replace(/\sX$/, '');
     unmount();
     expect(amountString(amt)).toBe(drawn);
   });
@@ -47,5 +49,18 @@ describe('huge amounts', () => {
   it('keep the exact value in a tooltip', () => {
     const { getByTitle } = render(<AmountText amt={amountDisplay('123456789.5', 0)} code="X" hidden={false} />);
     expect(getByTitle('123456789.5').textContent).toBe('123.45M');
+  });
+});
+
+describe('a huge amount in the list', () => {
+  it('is written out for a wide screen and shortened for a phone, the CSS showing one of them', () => {
+    const { container } = render(<AmountText amt={amountDisplay('123456789.5', 2)} code="X" hidden={false} />);
+    expect(container.querySelector('.amt-full')?.textContent).toBe('123,456,789.5');
+    expect(container.querySelector('.amt-short')?.textContent).toBe('123.45M');
+  });
+  it('is never shortened below 9 integer digits, and past 15 is scientific everywhere', () => {
+    const { container } = render(<AmountText amt={amountDisplay('12345678901234567890', 2)} code="X" hidden={false} />);
+    expect(container.querySelector('.amt-full')).toBeNull();
+    expect(container.textContent).toBe('1.23e19\u00a0X');
   });
 });
