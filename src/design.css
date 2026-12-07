@@ -960,7 +960,6 @@ body:has(.scrim) { overflow: hidden; }
 .xpick__opt { padding: 9px 12px; border-radius: var(--r-sm); font-size: 13.5px; color: var(--ink); cursor: pointer; }
 .xpick__opt.is-active { background: var(--card-hi); }
 .xpick__note { padding: 14px 12px; font-size: 13px; color: var(--ink-3); text-align: center; }
-.asset-hint { margin: -4px 0 10px; font-size: 12px; color: var(--ink-3); }
 .soontag { margin-left: auto; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 7px; align-self: center; }
 
 /* integration is clickable to configure */

@@ -115,6 +115,28 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     expect(coinsAsked(1)).toContain('ODD');
   });
 
+  it('asks only for the held and popular coins, every tick, never the rest of the directory', async () => {
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
+    renderHook(() => CoinGeckoLoader(device(), ['ODD'], useRefreshTracker()));
+    await flush(65_000); // opening and two ticks
+    expect(api.fetchPrices).toHaveBeenCalledTimes(3);
+    [0, 1, 2].forEach((call) => expect(coinsAsked(call)).toEqual(['BTC', 'ODD', 'USDT']));
+  });
+
+  it('asks for a coin picked in the add-asset dialog at once, but not for one whose price just came', async () => {
+    api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))
+      .mockResolvedValue(ApiResponse.success(200, { odd: { usd: 2 } }));
+    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    await flush(800);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(1);
+    act(() => result.current.prefetchCoinGeckoPrice('BTC')); // came a moment ago
+    act(() => result.current.prefetchCoinGeckoPrice('odd'));
+    await flush(100);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+    expect(coinsAsked(1)).toEqual(['ODD']);
+    expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 2 });
+  });
+
   it('after a failure: one retry as soon as the minute pause is over, shown spinning until then', async () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.fail(429, 'Too many requests'))
       .mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } }));
@@ -161,11 +183,11 @@ describe('CoinGecko while the wallet is locked', () => {
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(2);
   }, 60_000);
 
-  it('leaves the coin list and the price sweep until the wallet opens', async () => {
+  it('leaves the coin list and the prices until the wallet opens', async () => {
     const storage = device();
     const { rerender } = renderHook(({ open }) => CoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), open),
       { initialProps: { open: false } });
-    await flush(65_000); // two sweep ticks
+    await flush(65_000); // two ticks
     expect(api.fetchCurrencies).not.toHaveBeenCalled();
     expect(api.fetchPrices).not.toHaveBeenCalled();
     rerender({ open: true });

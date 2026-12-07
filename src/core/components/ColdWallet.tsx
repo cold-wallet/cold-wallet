@@ -164,7 +164,6 @@ export default function ColdWallet(
         prefetchCoinGeckoPrice,
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
-        coinGeckoCatalogue,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
@@ -644,7 +643,6 @@ export default function ColdWallet(
         assetScope: (asset: AssetDTO) => assetRefreshScope(asset, binanceUserData, metaMaskRefreshable),
         refreshAsset,
         metaMaskScan,
-        coinGeckoCatalogue,
     };
 
     // 16k coin names sorted: only when the Add asset search first asks for them, and once per change

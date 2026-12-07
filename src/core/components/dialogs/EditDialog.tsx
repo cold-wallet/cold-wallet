@@ -136,13 +136,6 @@ export default function EditDialog({ props }: { props: Props }) {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
               <input placeholder="Search all currencies & coins…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
             </div>
-            {/* reference, not news: no live region, which would read out every percent while typing */}
-            {q && props.refresh.coinGeckoCatalogue && props.refresh.coinGeckoCatalogue.total > 0 && (
-              <p className="asset-hint">
-                Prices of less common coins are still loading
-                ({Math.floor(props.refresh.coinGeckoCatalogue.done * 100 / props.refresh.coinGeckoCatalogue.total)}%).
-              </p>
-            )}
             {q ? (
               <div className="asset-list">
                 {results.map((o) => {
