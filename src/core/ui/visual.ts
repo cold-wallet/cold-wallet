@@ -94,8 +94,9 @@ export function holdingName(name: string, code: string): string {
 }
 
 /** Tickers longer than this may be cut short in the row's amount (`.amt-code` holds about 12 of its
- *  monospace characters, fewer on a narrow phone), so the row's name keeps them. */
+ *  monospace characters, and gives way first on a narrow phone), so the row's name keeps them. */
 const LONG_CODE = 10;
+export const isLongCode = (code: string) => Array.from(code).length > LONG_CODE;
 /** What joins the currency to the rest of a name: spaces, and a separator right after the code
  *  ("BTC-cold", "BTC: cold") or standing on its own ("USDT - savings"). A mark that starts the
  *  user's own text (".NET course", "/repairs") stays. */
@@ -108,7 +109,7 @@ const AFTER_CODE = /^(?:[-–—·:|/,](?!\s)|\s*[-–—·:|/,](?:\s+|$))?\s*/u
  *  the holding keeps its name for search, backup and the row's tooltip. */
 export function rowName(name: string, code: string, fullName?: string): string {
   // A long ticker stays in the name: the amount beside it shows only its start (`.amt-code`).
-  const rest = wordIndexOf(name, code) === 0 && Array.from(code).length <= LONG_CODE
+  const rest = wordIndexOf(name, code) === 0 && !isLongCode(code)
     ? name.slice(code.length).replace(AFTER_CODE, '').trim()
     : name.trim();
   if (!rest || rest.toLowerCase() === 'amount') return fullName?.trim() || code;

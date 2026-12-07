@@ -35,8 +35,9 @@ const AMOUNT_STEP = 0.01;
 const SUBCENT_USD = 0.01;
 
 /** Native-amount display value + decimals to feed NumericFormat.
- *  Normally the amount rounds (half-up) to `scale` decimals. When that would make a non-zero
- *  amount show as all-zeros (dust, e.g. 0.0011 USDC at 2 decimals):
+ *  Normally the amount rounds (half-up) to `scale` decimals. An amount smaller than one step at
+ *  `scale` would round to zero or up to that step (0.6 of a coin shown in whole units would read
+ *  "1"), so it is dust (e.g. 0.0011 USDC at 2 decimals):
  *   - if the coin is so cheap that 0.01 of it is worth < 1¢ (`unitUsd` known and < $1), the exact
  *     digits carry no value and only widen the row — collapse to the "<0.01" floor (mirrors the
  *     "<$0.01" USD floor; `floor:true` tells the caller to render the literal, not via NumericFormat);
@@ -46,7 +47,7 @@ const SUBCENT_USD = 0.01;
 export function amountDisplay(rawAmount: string, scale: number, unitUsd?: number): AmountParts {
   const value = String(noExponents(rawAmount));
   const n = Number(value);
-  if (!isFinite(n) || n === 0 || Number(n.toFixed(scale)) !== 0) {
+  if (!isFinite(n) || n === 0 || Math.abs(n) >= 10 ** -scale) {
     return { value, decimalScale: scale };
   }
   // rounds to zero at `scale` → this is dust. Cheap-coin dust collapses to the "<0.01" floor.
@@ -72,6 +73,22 @@ export function shareText(share: number): string {
 
 /** Integer parts longer than this (meme / spam tokens) are shown in scientific notation. */
 export const MAX_PLAIN_INTEGER_DIGITS = 15;
+/** Integer parts this long or longer are shortened to millions, billions or trillions ("123.45M"):
+ *  written out, they'd be cut short on a phone and read as a smaller amount. */
+export const COMPACT_INTEGER_DIGITS = 9;
+
+/** A huge amount as a short text: "123.45M", "1.23B", "4.5T" (cut, never rounded up), or "1.23e24"
+ *  past trillions; null for an amount short enough to write out. The exact value goes in a tooltip. */
+export function bigAmountText(value: string): string | null {
+  const neg = value.trim().startsWith('-');
+  const int = value.trim().replace(/^-/, '').split('.')[0];
+  if (int.length > MAX_PLAIN_INTEGER_DIGITS) return Number(value).toExponential(2).replace('e+', 'e');
+  if (int.length < COMPACT_INTEGER_DIGITS) return null;
+  const [k, unit] = int.length > 12 ? [12, 'T'] : int.length > 9 ? [9, 'B'] : [6, 'M'];
+  const whole = int.slice(0, int.length - k);
+  const part = int.slice(int.length - k, int.length - k + 2).replace(/0+$/, '');
+  return (neg ? '-' : '') + whole + (part ? '.' + part : '') + unit;
+}
 
 /** `value` rounded to `scale` decimals the way NumericFormat rounds a value it is given, so plain
  *  text matches what AmountText draws. */
@@ -89,9 +106,8 @@ function roundLikeNumericFormat(value: string, scale: number): string {
  *  read in scientific notation. */
 export function amountString(amt: AmountParts): string {
   if (amt.floor) return amt.value;
-  if (amt.value.split('.')[0].replace(/^-/, '').length > MAX_PLAIN_INTEGER_DIGITS) {
-    return Number(amt.value).toExponential(2).replace('e+', 'e');
-  }
+  const big = bigAmountText(amt.value);
+  if (big) return big;
   return numericFormatter(roundLikeNumericFormat(amt.value, amt.decimalScale),
     { thousandSeparator: true, decimalScale: amt.decimalScale });
 }

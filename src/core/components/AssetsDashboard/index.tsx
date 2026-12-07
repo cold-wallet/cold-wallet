@@ -77,11 +77,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const slices = useMemo(() => assetSlices(chartValued, chartTotal), [chartValued, chartTotal]);
     const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal), [chartValued, slices, classes, chartTotal]);
     const coins = props.coinGeckoCurrencies;
-    // the full name a row shows for a holding named only by its code, and the row's name, which the
-    // search finds too
+    // the currency's full name ("Bitcoin"): what a row shows for a holding named only by its code, and
+    // what the search finds every holding of that currency by, as it finds one by its row's name
     const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
     const groups = useMemo(
-        () => sidebarGroups(valued, q, (h) => rowName(h.asset.name, h.code, fullNameOf(h))),
+        () => sidebarGroups(valued, q, (h) => rowName(h.asset.name, h.code, fullNameOf(h)) + ' ' + (fullNameOf(h) ?? '')),
         [valued, q, fullNameOf]);
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 

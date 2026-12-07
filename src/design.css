@@ -1,6 +1,8 @@
 /* design.css — Cold Wallet app design system (dark fintech) */
 :root {
   --accent: #34d39a;          /* emerald, overridable by tweaks */
+  --act: 30px;                /* a row's buttons (.act) */
+  --act-gap: 8px;             /* between a row's name and its buttons */
   --accent-dim: color-mix(in oklab, var(--accent) 24%, transparent);
   --accent-ink: #04140d;
 
@@ -126,7 +128,7 @@ body {
   .app:not(.m-classic) .row:has(:focus-visible) .row__actions { display: none; }
   .app:not(.m-classic) .row--busy:not(.is-active) .row__actions { display: flex; }
   /* its refresh button (30px and the gap) comes out of the amount's room, not the name's */
-  .app:not(.m-classic) .row--busy:not(.is-active) .row__end { max-width: calc(50vw - 38px); }
+  .app:not(.m-classic) .row--busy:not(.is-active) .row__end { max-width: calc(50vw - var(--act) - var(--act-gap)); }
   .app:not(.m-classic) .row__more { display: flex; }
   .app:not(.m-classic) .row__more--synced .refresh { display: grid; }
 }
@@ -446,7 +448,7 @@ body {
 /* The name column: the holding's name on one line (without its currency: the amount shows it),
    and on hover its buttons at the end. The buttons take the name's room, which ends in an
    ellipsis; the amounts beside it neither move nor shrink. The row title has the full name. */
-.row__main { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.row__main { min-width: 0; display: flex; align-items: center; gap: var(--act-gap); }
 .row__name {
   flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 14px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -458,6 +460,8 @@ body {
 .row__usd { font-weight: 600; font-size: 14px; white-space: nowrap; display: flex; justify-content: flex-end; min-width: 0; }
 .row__usd .amt-num { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row__usd .amt-code, .row__usd .amt-sep { flex: none; }
+/* a long ticker is whole in the row's name, so here it gives way first, down to a few letters */
+.row__usd .amt-code--long { flex: 0 100 auto; min-width: 3ch; }
 .row__amt { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row__amt--noprice { font-style: italic; }
 .row__amt .pending { font-size: 13px; color: var(--ink-3); }
@@ -495,7 +499,7 @@ body {
 .row__btn--del:hover { color: #fff; background: var(--danger); border-color: var(--danger); }
 .row__synced { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-3); }
 .act {
-  width: 30px; height: 30px; border-radius: 8px; cursor: pointer; display: grid; place-items: center;
+  width: var(--act); height: var(--act); border-radius: 8px; cursor: pointer; display: grid; place-items: center;
   border: 1px solid var(--line-2); background: var(--card-hi); color: var(--ink-2); transition: .12s;
 }
 .act:hover { color: var(--ink); border-color: var(--accent); }

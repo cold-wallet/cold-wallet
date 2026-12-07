@@ -1,4 +1,4 @@
-import { assetSym, currencyFullName, glyphWidth, holdingName, rowName, wordIndexOf } from './visual';
+import { assetSym, currencyFullName, glyphWidth, holdingName, isLongCode, rowName, wordIndexOf } from './visual';
 
 describe('assetSym', () => {
   it('keeps short tickers as they are, punctuation included', () => {
@@ -101,5 +101,13 @@ describe('currencyFullName', () => {
     expect(currencyFullName('XYZ', 'crypto', { BTC: { name: 'Bitcoin' } })).toBeUndefined();
     expect(currencyFullName('constructor', 'crypto', {})).toBeUndefined();
     expect(currencyFullName('constructor', 'fiat')).toBeUndefined();
+  });
+});
+
+describe('isLongCode', () => {
+  it('marks tickers the amount may cut short (more than 10 characters)', () => {
+    expect(isLongCode('USDCARBITRUM')).toBe(true);
+    expect(isLongCode('USDC.E')).toBe(false);
+    expect(isLongCode('ABCDEFGHIJ')).toBe(false);
   });
 });

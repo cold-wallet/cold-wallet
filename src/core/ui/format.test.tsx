@@ -7,6 +7,7 @@ import { amountDisplay, amountString } from './format';
 const cases: [string, number, number?][] = [
   ['160000', 2], ['311405.91', 2], ['60692.16123', 2], ['1.051064', 5], ['0.999999', 2], ['9.995', 2],
   ['1234567.5', 0], ['0.0011212', 2, 1], ['0.004', 2, 0.1], ['12345678901234567890', 2], ['-1250', 2],
+  ['0.6', 0, 0.05], ['1.5', 0, 0.05], ['123456789.5', 0], ['-1234567890123', 2],
 ];
 
 describe('amountString', () => {
@@ -20,5 +21,31 @@ describe('amountString', () => {
   it('separates thousands and keeps the decimals', () => {
     expect(amountString(amountDisplay('311405.91', 2))).toBe('311,405.91');
     expect(amountString(amountDisplay('160000', 2))).toBe('160,000');
+  });
+});
+
+describe('amountDisplay below one step', () => {
+  it("doesn't round a part of a coin up to a whole one: it shows its first digit", () => {
+    expect(amountString(amountDisplay('0.6', 0, 0.05))).toBe('0.6');
+    expect(amountString(amountDisplay('0.006', 2, 1))).toBe('0.006');
+  });
+  it('rounds an amount of a step or more as before', () => {
+    expect(amountString(amountDisplay('1.5', 0, 0.05))).toBe('2');
+    expect(amountString(amountDisplay('12.3456', 2, 1))).toBe('12.35');
+  });
+});
+
+describe('huge amounts', () => {
+  it('are shortened from 9 integer digits, cut and never rounded up, so a phone never cuts them', () => {
+    expect(amountString(amountDisplay('99999999.99', 2))).toBe('99,999,999.99');
+    expect(amountString(amountDisplay('123456789.5', 0))).toBe('123.45M');
+    expect(amountString(amountDisplay('100000000', 0))).toBe('100M');
+    expect(amountString(amountDisplay('1239999999', 0))).toBe('1.23B');
+    expect(amountString(amountDisplay('-1234567890123', 2))).toBe('-1.23T');
+    expect(amountString(amountDisplay('12345678901234567890', 2))).toBe('1.23e19');
+  });
+  it('keep the exact value in a tooltip', () => {
+    const { getByTitle } = render(<AmountText amt={amountDisplay('123456789.5', 0)} code="X" hidden={false} />);
+    expect(getByTitle('123456789.5').textContent).toBe('123.45M');
   });
 });
