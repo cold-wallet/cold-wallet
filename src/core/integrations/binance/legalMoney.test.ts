@@ -4,7 +4,7 @@ import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 // the API service is replaced: each test says what spot holds and what Binance says its coins are
 const api = vi.hoisted(() => ({
     spot: [] as string[],
-    legal: {} as Record<string, boolean> | Error,
+    legal: {} as Record<string, boolean> | Error | 'never',
     calls: 0,
     /** the requests in the order they went */
     order: [] as string[],
@@ -21,6 +21,7 @@ vi.mock('./BinanceApiService', async (importOriginal) => {
             legalMoney() {
                 api.calls++;
                 api.order.push('legalMoney');
+                if (api.legal === 'never') return new Promise(() => undefined); // Binance never answers
                 return api.legal instanceof Error ? Promise.reject(api.legal) : Promise.resolve(api.legal);
             }
         },
@@ -39,8 +40,10 @@ const list = Object.fromEntries(['ALL', 'EUR', 'TRY', 'BTC'].map((c) => [c, new 
 /** what this device keeps of Binance's answer (the loader keeps it in its storage) */
 let kept: BinanceMoney | null = null;
 const money = {known: () => kept, save: (m: BinanceMoney) => { kept = m; }};
+/** a refresh, and then the ask that follows it (it isn't waited for) */
 async function spotTypes() {
     const info = await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']), undefined, money);
+    await new Promise((r) => setTimeout(r, 0));
     return Object.fromEntries((info.account?.balances ?? []).map((b) => [b.currency, b.type]));
 }
 const BY_BINANCE = {ALL: AssetType.crypto, EUR: AssetType.fiat, TRY: AssetType.fiat, BTC: AssetType.crypto};
@@ -68,6 +71,20 @@ describe("a Binance balance's type", () => {
     it('never holds the balances up: Binance is asked after them, and the first refresh goes by the code', async () => {
         expect(await spotTypes()).toEqual(BY_CODE);
         expect(api.order).toEqual(['spot', 'legalMoney']);
+    });
+
+    it("doesn't hold the refresh up: it ends while Binance hasn't answered, and isn't asked twice meanwhile", async () => {
+        api.legal = 'never';
+        await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']), undefined, money);
+        await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']), undefined, money);
+        expect(api.calls).toBe(1);
+    });
+
+    it("goes by the code when what is kept can't be read, and asks again", async () => {
+        kept = {at: now} as unknown as BinanceMoney;
+        expect(await spotTypes()).toEqual(BY_CODE);
+        expect(api.calls).toBe(1);
+        expect(kept?.odd).toEqual({ALL: false});
     });
 
     it('is known at once on a later visit: what Binance said is kept on the device', async () => {
@@ -124,6 +141,7 @@ describe("a Binance balance's type", () => {
 
     it('keeps what Binance said for the visit when nothing is kept on the device', async () => {
         await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']));
+        await new Promise((r) => setTimeout(r, 0)); // the ask that follows the refresh
         const info = await binanceApiClient.getUserInfoAsync('k', 's', list, null, new Set(['spot']));
         expect(Object.fromEntries((info.account?.balances ?? []).map((b) => [b.currency, b.type]))).toEqual(BY_BINANCE);
         expect(api.calls).toBe(1);

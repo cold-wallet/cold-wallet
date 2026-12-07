@@ -97,7 +97,7 @@ const binanceApiClient = {
         money: MoneyStore = visitMoney,
     ) {
         const binanceApiService = new BinanceApiService(key, secret, binanceCurrencies);
-        binanceApiService.typeOf = moneyTypes(money.known());
+        binanceApiService.typeOf = moneyTypes(readable(money.known()));
         // Spread preserves the fields of any section we're NOT refreshing this cycle (staggering).
         const accountInfo = binanceUserData ? {...binanceUserData} : new AccountInfo()
         // lockedStaking is disabled (Binance removed the endpoint) — no proxy call, no section.
@@ -185,8 +185,8 @@ const binanceApiClient = {
                 onSection?.(section, {...accountInfo}, e);
             }
         }
-        // after the balances, so they never wait for it: for the next refresh
-        await askMoney(binanceApiService, money);
+        // after the balances, for the next refresh; not waited for, so no later load waits for it either
+        void askMoney(binanceApiService, money);
         const stats = flushThrottleStats();
         if (stats.retries) console.warn(`binance refresh: ${stats.calls} proxy calls, ${stats.retries} throttle-retries`);
         return accountInfo
@@ -241,6 +241,13 @@ let visitAnswer: BinanceMoney | null = null;
 const visitMoney: MoneyStore = {known: () => visitAnswer, save: (m) => { visitAnswer = m; }};
 /** when an ask last failed on this visit */
 let moneyFailedAt = 0;
+/** an ask is on its way */
+let moneyAsking = false;
+
+/** what is kept, if it can be read (a broken value counts as nothing: it's asked again) */
+function readable(known: BinanceMoney | null): BinanceMoney | null {
+    return known && typeof known.at === 'number' && !!known.odd && typeof known.odd === 'object' ? known : null;
+}
 
 /** The type of a balance in each coin: what Binance said, else (a coin it said nothing about, or before
  *  it was ever asked) by its code. */
@@ -255,9 +262,10 @@ function moneyTypes(known: BinanceMoney | null): (code: string) => AssetType {
  *  hour of a failed ask. A failure keeps what was known. */
 async function askMoney(service: BinanceApiService, store: MoneyStore): Promise<void> {
     const now = Date.now();
-    const known = store.known();
+    const known = readable(store.known());
     if (known && now - known.at < MONEY_KEEP_MS) return;
-    if (now - moneyFailedAt < MONEY_RETRY_MS) return;
+    if (moneyAsking || now - moneyFailedAt < MONEY_RETRY_MS) return;
+    moneyAsking = true;
     try {
         const coins = await runThrottled(() => service.legalMoney(), 'legalMoney');
         const odd = Object.fromEntries(Object.entries(coins)
@@ -267,12 +275,15 @@ async function askMoney(service: BinanceApiService, store: MoneyStore): Promise<
     } catch (e) {
         console.warn('could not load which Binance coins are money; going by their codes', e);
         moneyFailedAt = now;
+    } finally {
+        moneyAsking = false;
     }
 }
 
 export function resetLegalMoneyForTests() {
     visitAnswer = null;
     moneyFailedAt = 0;
+    moneyAsking = false;
 }
 
 /** For tests: forget what was found out about LD names. */
