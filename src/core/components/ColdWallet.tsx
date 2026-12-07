@@ -11,6 +11,8 @@ import OkxLoader from "../integrations/okx/OkxLoader";
 import UserDataService from "../services/UserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate from "../utils/useUpdate";
+import appClock, {ServerTime} from "../utils/appClock";
+import useServerTime from "../utils/useServerTime";
 import {lockReasonBeforeUpdate} from "../utils/update";
 import UserData from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
@@ -62,6 +64,9 @@ export default function ColdWallet(
             historyStore?: HistoryStore,
             // Where device keys are kept (default: this browser's); in memory in the demo.
             deviceKeys?: DeviceKeyStore,
+            // A server's time, to put the app's clock right (see appClock); none in the demo, where the
+            // device's clock is taken as it is.
+            serverTime?: () => Promise<ServerTime | null>,
         },
         startInDemoMode?: boolean,
     }
@@ -119,6 +124,8 @@ export default function ColdWallet(
     }
     // An unlocked wallet locks itself after a while without any user activity.
     useIdleLock(loggedIn && userDataHolder.pinCodeEncrypted, () => lockWallet('idle'), AUTO_LOCK_AFTER);
+    // the app's clock (history, refresh timings) is put right by a server's while the wallet is open
+    useServerTime(properties.serverTime, loggedIn && !shouldEnterPinCode);
 
     // `/demo` route: drop straight into demo mode, bypassing the startup login screen.
     // Runs once on mount. Skips only if an active demo session is already logged in — the
@@ -574,17 +581,18 @@ export default function ColdWallet(
 
     // ----- history -----
     useBalanceHistory({
+        clock: appClock,
         store: historyStore,
         historyKey: cacheKeyWanted ? historyKey : null,
         open: loadingUserDataAllowed,
         since: integrationsReload,
         manual: userData.assets,
-        take: (now, waited) => {
+        take: (now, waited, at) => {
             const status = refreshTracker.current();
             if (justLanded(status, now)) return null;
             const fresh = (source: string) => loadedLately(status, `prices/${source}`, now);
             return takeSnapshot({
-                now, waited, pricePending,
+                at, waited, pricePending,
                 mayHavePrice: (currency) => syncing
                     || (heldCoins.has(currency.toUpperCase()) && coinGeckoMayHavePrice(currency)),
                 assets: allAssets,

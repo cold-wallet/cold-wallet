@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import type { ButtonView } from '../../refresh/describe';
 import type { RefreshStatus } from '../../refresh/refreshState';
 import { RefreshStore, useRefreshStatus } from '../../refresh/useRefreshTracker';
+import appClock from '../../utils/appClock';
 
 /** one turn of the icon (the CSS animation duration) */
 const SPIN_TURN_MS = 800;
@@ -26,7 +27,7 @@ interface RefreshButtonProps {
 
 export default function RefreshButton({ store, view, onClick, className, label }: RefreshButtonProps) {
   const status = useRefreshStatus(store);
-  const now = Date.now();
+  const now = appClock.steady();
   const v = view(status, now);
   const blocked = v.blockedUntil > now;
   const counting = blocked || v.tone === 'warn';

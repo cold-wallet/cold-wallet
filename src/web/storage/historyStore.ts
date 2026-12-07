@@ -16,6 +16,9 @@ const IV_BYTES = 12;
 export const WALLETS_KEPT = 4;
 /** another tab can save in between this many times in a row before a point is given up */
 const TRIES = 5;
+/** Points this far after the one being added came from a clock that was ahead (two tabs, each put right by
+ *  a server's, save points minutes apart at most). */
+const AHEAD = 60 * 60_000;
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -79,7 +82,13 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
     /** The older months, where points came of an age to be kept further apart; and the wallets that
      *  haven't been here for longest. */
     async function tidy(keys: Keys, now: number) {
+        const thisMonth = monthOf(now);
         for (const [month, record] of await db.readAll(keys.wallet)) {
+            // (a month that hasn't come yet was kept by a clock that was ahead)
+            if (month > thisMonth) {
+                await db.remove(keys.wallet, month, record.rev);
+                continue;
+            }
             if (!thinningDue(monthStart(month), monthEnd(month), record.thinnedAt, now)) continue;
             const history = await open(keys, month, record);
             if (!history) continue;
@@ -99,9 +108,10 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
             const month = monthOf(point.at);
             for (let tries = 1; ; tries++) {
                 const record = await db.read(keys.wallet, month);
-                const before = (record && await open(keys, month, record)) ?? emptyHistory();
+                const opened = (record && await open(keys, month, record)) ?? emptyHistory();
+                const before = {...opened, points: opened.points.filter((p) => p.at <= point.at + AHEAD)};
                 const history = withPoint(before, point, balances);
-                if (history === before) break; // these minutes have a complete point already
+                if (history === before && before.points.length === opened.points.length) break; // these minutes have a complete point already
                 const next = await seal(keys, month, {...history, points: thin(history.points, point.at)}, point.at);
                 if (await db.replace(keys.wallet, month, next, record?.rev)) break;
                 if (tries === TRIES) throw new Error('history: another tab keeps saving it');

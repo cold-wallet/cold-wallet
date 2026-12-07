@@ -10,6 +10,7 @@ import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
 import {createDemoOkxAssets} from "../../utils/DemoAssetsGenerator";
+import appClock from "../../utils/appClock";
 
 const PRICES_SCOPE = 'prices/okx';
 const PAIRS_SCOPE = 'prices/okx-markets';
@@ -66,7 +67,7 @@ const OkxLoader = (
     useEffect(() => { void loadOkxPrices(); }, []);
     const pollPrices = () => {
         checkMarkets();
-        if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), Date.now(), PRICES_INTERVAL_MS)) void loadOkxPrices();
+        if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), appClock.steady(), PRICES_INTERVAL_MS)) void loadOkxPrices();
     };
     useInterval(pollPrices, pollingActive ? PRICES_INTERVAL_MS : null);
     // back from the lock screen: catch up at once if a poll was missed meanwhile
@@ -96,12 +97,12 @@ const OkxLoader = (
     const [okxCurrenciesLoaded, setOkxCurrenciesLoaded] = useState(() => !!okxCurrencies);
     const marketsTriedAt = useRef(0);
     const loadOkxCurrencies = (manual = false) => {
-        marketsTriedAt.current = Date.now();
+        marketsTriedAt.current = appClock.steady();
         return pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
             const response: ApiResponse<{ [index: string]: OkxCurrencyResponse } | any> = await okxApiClient.fetchCurrencies();
             if (response.success && plausibleMarkets(response.result)) {
                 setOkxCurrencies(response.result);
-                setOkxCurrenciesFetchedAt(Date.now());
+                setOkxCurrenciesFetchedAt(appClock.steady());
                 setOkxUnlisted([]);
                 setOkxCurrenciesLoaded(true);
                 settle.ok(PAIRS_SCOPE);
@@ -116,8 +117,8 @@ const OkxLoader = (
     /** a day-old list (or one saved "in the future") is loaded again; after a failed try, not
      *  before an hour has passed (the retries of that try go on meanwhile) */
     const checkMarkets = () => {
-        if (!okxCurrencies || !marketsStale(okxCurrenciesFetchedAt, Date.now())) return;
-        if (Date.now() - marketsTriedAt.current < MARKETS_MIN_GAP_MS) return;
+        if (!okxCurrencies || !marketsStale(okxCurrenciesFetchedAt, appClock.steady())) return;
+        if (appClock.steady() - marketsTriedAt.current < MARKETS_MIN_GAP_MS) return;
         if (stateOf(tracker.current(), PAIRS_SCOPE).running) return;
         void loadOkxCurrencies();
     };
@@ -128,8 +129,8 @@ const OkxLoader = (
 
     /** Manual refresh of OKX's prices (and its market list, if it never loaded or is a day old). */
     const refreshOkxPrices = () => {
-        const keys = okxCurrenciesLoaded && !marketsStale(okxCurrenciesFetchedAt, Date.now()) ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
-        const plan = planManual(tracker.current(), keys, Date.now());
+        const keys = okxCurrenciesLoaded && !marketsStale(okxCurrenciesFetchedAt, appClock.steady()) ? [PRICES_SCOPE] : [PRICES_SCOPE, PAIRS_SCOPE];
+        const plan = planManual(tracker.current(), keys, appClock.steady());
         tracker.pulse(plan.fresh);
         return Promise.all(plan.fetch.map(k => k === PAIRS_SCOPE ? loadOkxCurrencies(true) : loadOkxPrices(true)))
             .then(() => undefined);
@@ -146,9 +147,9 @@ const OkxLoader = (
         // not for a demo's sample balances: they say nothing about this device's wallet
         if (isDemoMode || !pollingActive || !okxCurrencies || !okxUserData) return;
         const held = OkxAccount.getAllAssets(okxUserData).map((a) => a.currency);
-        const demand = marketsDemand(held, okxCurrencies, okxUnlisted, okxCurrenciesFetchedAt, Date.now());
+        const demand = marketsDemand(held, okxCurrencies, okxUnlisted, okxCurrenciesFetchedAt, appClock.steady());
         if (demand === 'load') {
-            if (Date.now() - marketsTriedAt.current >= MARKETS_MIN_GAP_MS && !stateOf(tracker.current(), PAIRS_SCOPE).running) {
+            if (appClock.steady() - marketsTriedAt.current >= MARKETS_MIN_GAP_MS && !stateOf(tracker.current(), PAIRS_SCOPE).running) {
                 void loadOkxCurrencies();
             }
         } else if (demand) {
@@ -228,7 +229,7 @@ const OkxLoader = (
     // polling every minute; parts that loaded meanwhile (a manual refresh) wait for the next tick
     let loadOkxUserData = () => {
         if (isDemoMode) return;
-        const now = Date.now();
+        const now = appClock.steady();
         const status = tracker.current();
         void loadScopes(parts().filter(k => dueForPoll(stateOf(status, k), now, USER_DATA_INTERVAL_MS)), false);
     };
@@ -247,7 +248,7 @@ const OkxLoader = (
     /** Manual refresh of OKX scopes (default: everything); fresh ones answer at once. */
     const refreshOkx = (keys: string[] = parts()): Promise<void> => {
         if (!isDemoMode && !configured) return Promise.resolve();
-        const plan = planManual(tracker.current(), keys, Date.now());
+        const plan = planManual(tracker.current(), keys, appClock.steady());
         tracker.pulse(plan.fresh);
         return loadScopes(plan.fetch, true);
     };

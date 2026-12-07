@@ -19,6 +19,7 @@ import RollingNumber from './RollingNumber';
 import { rowName } from '../../ui/visual';
 import { CoinChip, SourceMark } from './AssetIcon';
 import type { Valued } from '../../ui/portfolio';
+import appClock from '../../utils/appClock';
 
 interface HoldingRowProps {
   h: Valued;
@@ -38,7 +39,7 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
   const amt = amountDisplay(a.amount, h.scale, h.unitUsd);
   // a holding being refreshed (or failing) keeps its buttons visible, not only on hover
   const status = useRefreshStatus(refresh?.store ?? NO_REFRESH);
-  const view = refresh?.view(status, Date.now());
+  const view = refresh?.view(status, appClock.steady());
   const busy = !!view && (view.spinning || view.tone !== 'idle');
   return (
     <div

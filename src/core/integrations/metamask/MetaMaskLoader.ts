@@ -21,6 +21,7 @@ import coinGeckoApi from "../coingecko/apiClient";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
+import appClock from "../../utils/appClock";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
  *  from its saved contract, or — for a balance saved before contracts were kept — by looking its
@@ -590,7 +591,7 @@ export default function MetaMaskLoader(
 
     /** Manual refresh of one holding. Answered at once when it loaded seconds ago. */
     const refreshMetaMaskAsset = async (assetId: string): Promise<boolean> => {
-        const plan = planManual(tracker.current(), [metaMaskScope(assetId)], Date.now());
+        const plan = planManual(tracker.current(), [metaMaskScope(assetId)], appClock.steady());
         tracker.pulse(plan.fresh);
         await loadBalances(plan.fetch.map(assetIdOfScope), true);
         return true;
@@ -619,9 +620,9 @@ export default function MetaMaskLoader(
     const scanTick = async () => {
         if (scanning.current) return;
         if (!wallet?.accounts?.length || !metaMaskSettingsEnabled || !options.length || !loadingUserDataAllowed) return;
-        if (Date.now() < scanPauseUntil.current) return;
+        if (appClock.steady() < scanPauseUntil.current) return;
 
-        const now = Date.now();
+        const now = appClock.steady();
         const sig = wallet.accounts.join(',');  // the wallet identifies the scan
         const st = scanState;
         const sameWallet = st.sig === sig;
@@ -629,7 +630,8 @@ export default function MetaMaskLoader(
         // Cooldown: a *full* pass finished recently for this wallet → stay completely idle.
         // `completedAt` is only ever stamped when the cursor reached the end (see below), so the
         // cooldown can never engage on a partial scan.
-        if (sameWallet && st.completedAt && now - st.completedAt < SCAN_INTERVAL_MS) return;
+        // (a date "in the future", from when the device's clock was ahead, counts as due)
+        if (sameWallet && st.completedAt && now >= st.completedAt && now - st.completedAt < SCAN_INTERVAL_MS) return;
 
         // Where to start: resume a half-finished sweep ONLY when it's the same wallet, still
         // mid-list, and recent (last tick < cooldown ago — older means its head data has aged out,
@@ -667,7 +669,7 @@ export default function MetaMaskLoader(
                 return out;
             });
 
-            const stamp = Date.now();
+            const stamp = appClock.steady();
             if (complete) {
                 // cursor walked the whole list → cooldown starts now
                 setScanState({sig, index: 0, completedAt: stamp, updatedAt: stamp, searched: true});
@@ -684,7 +686,7 @@ export default function MetaMaskLoader(
             }
         } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
-            scanPauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
+            scanPauseUntil.current = appClock.steady() + FAILURE_PAUSE_MS;
             setBatchSize(b => Math.max(1, Math.floor(b / 2)));
             if (message !== REDUCE_BATCH_SIZE_ERROR) {
                 console.log("metamask: pausing + reducing batch", message)
@@ -720,7 +722,7 @@ export default function MetaMaskLoader(
     /** Manual refresh of every holding already found (the token search keeps its own schedule). */
     const refreshMetaMaskKnown = (): Promise<void> => {
         const ids = (metaMaskAssets || []).map(a => a.id).filter(metaMaskRefreshable);
-        const plan = planManual(tracker.current(), ids.map(metaMaskScope), Date.now());
+        const plan = planManual(tracker.current(), ids.map(metaMaskScope), appClock.steady());
         tracker.pulse(plan.fresh);
         return loadBalances(plan.fetch.map(assetIdOfScope), true);
     };
@@ -731,7 +733,7 @@ export default function MetaMaskLoader(
     const searched = !!scanState.searched || !!scanState.completedAt;
     const readKnown = () => {
         const status = tracker.current();
-        const now = Date.now();
+        const now = appClock.steady();
         const due = [...refreshableIds].filter((id) => {
             const s = stateOf(status, metaMaskScope(id));
             return s.error?.kind !== 'retry' && now - s.lastAttemptAt >= KNOWN_INTERVAL_MS && dueForPoll(s, now, KNOWN_INTERVAL_MS);
@@ -752,7 +754,8 @@ export default function MetaMaskLoader(
     // The token search: null when idle (finished recently, switched off, wallet locked).
     const scanSig = wallet?.accounts?.join(',') || '';
     const scanActive = !isDemoMode && loadingUserDataAllowed && !!metaMaskSettingsEnabled && !!scanSig && options.length > 0
-        && !(scanState.sig === scanSig && scanState.completedAt && Date.now() - scanState.completedAt < SCAN_INTERVAL_MS);
+        && !(scanState.sig === scanSig && scanState.completedAt && appClock.steady() >= scanState.completedAt
+            && appClock.steady() - scanState.completedAt < SCAN_INTERVAL_MS);
     const metaMaskScan: MetaMaskScanProgress | null = scanActive ? {
         done: scanState.sig === scanSig && !scanState.completedAt ? Math.min(scanState.index, options.length) : 0,
         total: options.length,

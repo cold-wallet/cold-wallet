@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import useRefreshTracker, { FRESH_PULSE_MS, useScopedRunner } from './useRefreshTracker';
-import { activeUnder, stateOf } from './refreshState';
+import { activeUnder, dueForPoll, stateOf } from './refreshState';
+import appClock from '../utils/appClock';
 
 function setup(serial: boolean) {
   return renderHook(() => {
@@ -108,6 +109,23 @@ describe('answering from fresh data', () => {
       act(() => { vi.advanceTimersByTime(FRESH_PULSE_MS); });
       expect(activeUnder(result.current.tracker.current(), 'okx')).toBe(false);
       expect(stateOf(result.current.tracker.current(), 'okx/spot').lastAttemptAt).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the refresh timings', () => {
+  it('a device clock put back holds no poll up: the time that passed counts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
+    try {
+      const { result } = setup(false);
+      await act(async () => { await result.current.run(['monobank/rates'], false, async (keys: string[], settle: { ok: (k: string) => void }) => { keys.forEach(settle.ok); }); });
+      const poll = 5 * 60_000;
+      expect(dueForPoll(stateOf(result.current.tracker.current(), 'monobank/rates'), appClock.steady(), poll)).toBe(false);
+      vi.setSystemTime(Date.now() - 24 * 60 * 60_000);
+      vi.advanceTimersByTime(poll);
+      expect(dueForPoll(stateOf(result.current.tracker.current(), 'monobank/rates'), appClock.steady(), poll)).toBe(true);
     } finally {
       vi.useRealTimers();
     }

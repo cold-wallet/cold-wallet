@@ -20,7 +20,7 @@ const rates = [
 const prices = { BTCUSDT: '60000', ETHUSDT: '3000', BTCEUR: '54000', BTCETH: '20' };
 const all = new PriceService(prices, rates, {}, {});
 const input = (more: Partial<SnapshotInput> = {}): SnapshotInput => ({
-  now: NOW, assets: [coin('a', 'BTC', '0.5')], sources: [], fresh: all, anyFresh: true, shown: all,
+  at: NOW, assets: [coin('a', 'BTC', '0.5')], sources: [], fresh: all, anyFresh: true, shown: all,
   pricePending: () => false, mayHavePrice: () => false, rates: { USD: 1, UAH: 1, EUR: 1 }, waited: false, ...more,
 });
 const binance = (known: boolean, settled: boolean) => ({ key: 'binance', known, settled });

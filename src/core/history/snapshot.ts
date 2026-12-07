@@ -98,7 +98,8 @@ const COIN_RATES = ['BTC', 'ETH'];
 const DUST_USD = 0.01;
 
 export interface SnapshotInput {
-    now: number;
+    /** the point's time */
+    at: number;
     /** every holding of the dashboard */
     assets: AssetDTO[];
     /** the integrations switched on */
@@ -172,7 +173,7 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     });
     if (!settled && !s.waited) return null;
 
-    const point: HistoryPoint = {at: s.now, amounts: new Map(), prices, sources: [...known], complete};
+    const point: HistoryPoint = {at: s.at, amounts: new Map(), prices, sources: [...known], complete};
     const balances = new Map<string, HistoryBalance>();
     held.forEach(({asset, amount, source}) => {
         // (two balances with one id: an exchange that lists a coin twice)

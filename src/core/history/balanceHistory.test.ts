@@ -62,6 +62,8 @@ describe('how often points are kept', () => {
     expect(thinningDue(start, end, Date.UTC(2026, 11, 2), Date.UTC(2026, 11, 3))).toBe(false); // all of it daily by now
     expect(thinningDue(start, end, Date.UTC(2026, 11, 2), Date.UTC(2028, 9, 5))).toBe(true);   // two years old
     expect(thinningDue(start, end, Date.UTC(2029, 0, 1), Date.UTC(2040, 0, 1))).toBe(false);   // weekly for good
+    // thinned "in 2030", by a clock that was ahead: due when its points come of age, not in 2030
+    expect(thinningDue(start, end, Date.UTC(2030, 0, 1), Date.UTC(2028, 9, 5))).toBe(true);
   });
 });
 

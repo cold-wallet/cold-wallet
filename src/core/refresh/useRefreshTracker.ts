@@ -17,6 +17,7 @@ import {
     settle as settleRun,
     succeed as succeedRun,
 } from "./refreshState";
+import appClock from "../utils/appClock";
 
 /** Market data (prices, rates, market lists) isn't any wallet's: a lock or another wallet keeps
  *  its status, and its requests on their way still count. */
@@ -75,21 +76,21 @@ export default function useRefreshTracker(): RefreshTracker {
     // an outcome counts unless it belongs to a wallet closed since the request started
     const counts = (t: number, key: string) => t === ticketRef.current || isMarketScope(key);
     const begin = useCallback((keys: string[], manual: boolean) => {
-        if (keys.length) apply(beginRun(ref.current, keys, Date.now(), manual));
+        if (keys.length) apply(beginRun(ref.current, keys, appClock.steady(), manual));
         return ticketRef.current;
     }, [apply]);
     const succeed = useCallback((t: number, key: string) => {
-        if (counts(t, key)) apply(succeedRun(ref.current, key, Date.now()));
+        if (counts(t, key)) apply(succeedRun(ref.current, key, appClock.steady()));
     }, [apply]);
     const fail = useCallback((t: number, key: string, message: string, kind: FailKind, quiet = false) => {
-        if (counts(t, key)) apply(failRun(ref.current, key, Date.now(), message, kind, quiet));
+        if (counts(t, key)) apply(failRun(ref.current, key, appClock.steady(), message, kind, quiet));
     }, [apply]);
     const settle = useCallback((t: number, key: string) => {
         if (counts(t, key)) apply(settleRun(ref.current, key));
     }, [apply]);
     const pulse = useCallback((keys: string[]) => {
         if (!keys.length) return;
-        apply(beginRun(ref.current, keys, Date.now(), true, false));
+        apply(beginRun(ref.current, keys, appClock.steady(), true, false));
         const t = ticketRef.current;
         setTimeout(() => keys.forEach((k) => settle(t, k)), FRESH_PULSE_MS);
     }, [apply, settle]);
@@ -184,7 +185,7 @@ export function useRetry(tracker: RefreshTracker, prefix: string, retry: (keys: 
                          /** the back-off between retries (default RETRY_DELAYS_MS) */
                          delays?: (key: string) => number[]) {
     useInterval(() => {
-        const now = Date.now();
+        const now = appClock.steady();
         const due = Object.entries(tracker.current())
             .filter(([k, s]) => isUnder(k, prefix) && retryDue(s, now, minGapMs(k), delays?.(k)))
             .map(([k]) => k);

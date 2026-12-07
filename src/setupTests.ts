@@ -54,3 +54,7 @@ if (typeof WebSocket !== 'undefined') {
     }
   } as unknown as typeof WebSocket;
 }
+
+// The app's clock follows the device's (faked in many tests) and starts each test knowing nothing.
+import { resetAppClockForTests } from './core/utils/appClock';
+beforeEach(() => resetAppClockForTests());

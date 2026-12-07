@@ -81,6 +81,14 @@ describe('the history of a wallet', () => {
     await expect(contested.add(newCacheKey(), point(NOW), balances)).rejects.toThrow('another tab');
   });
 
+  it("drops the points of a clock that was ahead with the next point of their month", async () => {
+    const store = createHistoryStore(memoryHistoryDb());
+    const key = newCacheKey();
+    await store.add(key, point(NOW + 5 * 60 * MIN), balances);
+    await store.add(key, point(NOW, 2), balances);
+    expect(await times(store, key)).toEqual([NOW]);
+  });
+
   it('goes on after a damaged month, without touching the others', async () => {
     const db = memoryHistoryDb();
     const store = createHistoryStore(db);
@@ -150,6 +158,14 @@ describe('tidying up', () => {
     const readAll = vi.spyOn(db, 'readAll');
     await store.add(key, point(october + 80 * DAY + 15 * MIN), balances);
     expect(readAll).not.toHaveBeenCalled();
+  });
+
+  it("removes a month that hasn't come yet: a clock that was ahead kept it", async () => {
+    const store = createHistoryStore(memoryHistoryDb());
+    const key = newCacheKey();
+    await store.add(key, point(NOW + 60 * DAY), balances);
+    await store.add(key, point(NOW), balances);
+    expect(await times(store, key)).toEqual([NOW]);
   });
 
   it('keeps the histories of the last wallets on the device only', async () => {

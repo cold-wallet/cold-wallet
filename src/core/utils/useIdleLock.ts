@@ -2,6 +2,7 @@
 // input) for `ms` while `active`. Also checked when the tab becomes visible or focused again, or the
 // page is shown again: timers in background tabs are throttled and stop while the computer sleeps.
 import { useEffect, useRef } from 'react';
+import appClock from './appClock';
 
 export const AUTO_LOCK_AFTER = 5 * 60_000;
 
@@ -13,10 +14,10 @@ export default function useIdleLock(active: boolean, onIdle: () => void, ms: num
 
     useEffect(() => {
         if (!active) return;
-        let last = Date.now();
-        const touch = () => { last = Date.now(); };
+        let last = appClock.steady();
+        const touch = () => { last = appClock.steady(); };
         const check = () => {
-            if (Date.now() - last >= ms) latest.current();
+            if (appClock.steady() - last >= ms) latest.current();
         };
         const onVisible = () => { if (document.visibilityState === 'visible') check(); };
         EVENTS.forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));

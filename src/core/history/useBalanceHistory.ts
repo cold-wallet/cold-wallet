@@ -1,8 +1,12 @@
 // history/useBalanceHistory.ts — records the open wallet's balances and prices every 15 minutes (see
 // balanceHistory and snapshot). Nothing is shown; a point that can't be kept is only a warning in the console.
+// A point's time is the app's clock (appClock.now), and nothing is recorded until that was checked against a
+// server's: a point at a wrong time can't be put right later, and thinning by a clock that is ahead loses
+// points for good. How long it has waited goes by the steady clock.
 import {useEffect, useRef} from "react";
 import useInterval from "../utils/useInterval";
 import type {HistoryStore} from "../domain/HistoryStore";
+import type {Clock} from "../utils/appClock";
 import {POINT_EVERY} from "./balanceHistory";
 import type {Snapshot} from "./snapshot";
 
@@ -30,7 +34,8 @@ interface Recorded {
     failed?: boolean;
 }
 
-export default function useBalanceHistory({store, historyKey, open, since, manual, take}: {
+export default function useBalanceHistory({clock, store, historyKey, open, since, manual, take}: {
+    clock: Clock;
     store: HistoryStore | undefined;
     /** the open wallet's; null: no wallet is open, or it has none yet */
     historyKey: string | null;
@@ -41,8 +46,9 @@ export default function useBalanceHistory({store, historyKey, open, since, manua
     since: unknown;
     /** the balances entered by hand: a change of these is recorded at once */
     manual: unknown;
-    /** what there is to record now; `waited`: what is still missing isn't waited for */
-    take: (now: number, waited: boolean) => Snapshot | null;
+    /** what there is to record now: `now` by the steady clock (as the refresh timings go), `at` the
+     *  point's time; `waited`: what is still missing isn't waited for */
+    take: (now: number, waited: boolean, at: number) => Snapshot | null;
 }) {
     const active = open && !!store && !!historyKey;
     const openedAt = useRef(0);
@@ -50,22 +56,23 @@ export default function useBalanceHistory({store, historyKey, open, since, manua
     const saving = useRef(false);
     const failures = useRef(0);
     useEffect(() => {
-        openedAt.current = Date.now();
+        openedAt.current = clock.steady();
         last.current = null;
-    }, [active, historyKey, since]);
+    }, [active, historyKey, since, clock]);
 
     useInterval(() => {
-        if (!store || !historyKey || saving.current) return;
-        const now = Date.now();
+        if (!store || !historyKey || saving.current || !clock.known()) return;
+        const now = clock.steady();
         if (now - openedAt.current < SETTLE) return;
-        const slot = Math.floor(now / POINT_EVERY);
+        const at = clock.now();
+        const slot = Math.floor(at / POINT_EVERY);
         const before = last.current?.slot === slot ? last.current : null;
         const changed = !!before && before.manual !== manual;
         if (before && !changed) {
             if (before.settled) return;
             if (now - before.at < TRY_AGAIN) return;
         }
-        const snapshot = take(now, now - openedAt.current >= WAIT_FOR_ALL);
+        const snapshot = take(now, now - openedAt.current >= WAIT_FOR_ALL, at);
         if (!snapshot) return;
         const {settled, point: {sources}} = snapshot;
         if (before && !changed && !before.failed && !settled && sources.length <= before.sources) {

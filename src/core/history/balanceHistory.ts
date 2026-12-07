@@ -96,9 +96,10 @@ export function thin(points: HistoryPoint[], now: number): HistoryPoint[] {
 }
 
 /** Whether points recorded from `start` to `end`, last thinned at `thinnedAt`, may need it again: some of
- *  them have reached the next age since. */
+ *  them have reached the next age since. (Thinned "in the future", by a clock that was ahead: it may.) */
 export function thinningDue(start: number, end: number, thinnedAt: number, now: number): boolean {
-    return TIERS.some(({until}) => start + until <= now && end + until > thinnedAt);
+    const since = Math.min(thinnedAt, now);
+    return TIERS.some(({until}) => start + until <= now && end + until > since);
 }
 
 /** The history with `point` in it, in place of one from the same 15 minutes; the history as it is when

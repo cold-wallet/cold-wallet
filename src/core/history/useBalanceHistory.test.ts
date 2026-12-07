@@ -11,15 +11,16 @@ import { UserSettings } from '../domain/UserData';
 import PriceService from '../services/PriceService';
 import type { Snapshot } from './snapshot';
 import useBalanceHistory, { WAIT_FOR_ALL } from './useBalanceHistory';
+import appClock, { Clock } from '../utils/appClock';
 
 const START = Math.floor(Date.UTC(2026, 11, 3, 12) / POINT_EVERY) * POINT_EVERY;
 const snapshot = (settled = true, sources = ['manual']): Snapshot => ({ point: { at: Date.now(), amounts: new Map(), prices: new Map(), sources, complete: settled }, balances: new Map(), settled });
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 let add: Mock<unknown[], Promise<void>>;
-let take: Mock<[number, boolean], Snapshot | null>;
+let take: Mock<[number, boolean, number], Snapshot | null>;
 const hook = (more: Record<string, unknown> = {}) => {
-  const props = { store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, since: 0 as unknown, manual: 'before', take, ...more };
+  const props = { clock: appClock as Clock, store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, since: 0 as unknown, manual: 'before', take, ...more };
   return { ...renderHook((p: typeof props) => useBalanceHistory(p), { initialProps: props }), props };
 };
 const savedFor = () => add.mock.calls.map(([key]) => key);
@@ -27,9 +28,10 @@ const savedFor = () => add.mock.calls.map(([key]) => key);
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(START);
+  appClock.trustDevice();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   add = vi.fn(async (): Promise<void> => undefined);
-  take = vi.fn((_now: number, _waited: boolean): Snapshot | null => snapshot());
+  take = vi.fn((_now: number, _waited: boolean, _at: number): Snapshot | null => snapshot());
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -41,6 +43,33 @@ describe('recording the history', () => {
     await pass(6_000);
     expect(add).toHaveBeenCalledTimes(2);
     expect(take).toHaveBeenCalledTimes(2); // nothing is worked out in between
+  });
+
+  it("not before the time was checked against a server's, and then by the server's time", async () => {
+    const AHEAD = 3 * 3_600_000; // the device's clock is three hours behind
+    take.mockImplementation((_now, _waited, at) => ({ ...snapshot(), point: { ...snapshot().point, at } }));
+    appClock.forget();
+    hook();
+    await pass(2 * POINT_EVERY);
+    expect(add).not.toHaveBeenCalled();
+    appClock.set({ server: Date.now() + AHEAD, local: Date.now() });
+    await pass(5_000);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect((add.mock.calls[0][1] as HistoryPoint).at).toBe(Date.now() + AHEAD);
+  });
+
+  it('goes on every 15 minutes when the device clock is put back (the server says the same time)', async () => {
+    take.mockImplementation((_now, _waited, at) => ({ ...snapshot(), point: { ...snapshot().point, at } }));
+    hook();
+    await pass(5_000);
+    expect(add).toHaveBeenCalledTimes(1);
+    const server = Date.now();
+    vi.setSystemTime(Date.now() - 24 * 3_600_000);
+    appClock.set({ server, local: Date.now() });
+    await pass(POINT_EVERY);
+    expect(add).toHaveBeenCalledTimes(2);
+    const [first, second] = add.mock.calls.map(([, p]) => (p as HistoryPoint).at);
+    expect(Math.floor(second / POINT_EVERY) - Math.floor(first / POINT_EVERY)).toBe(1);
   });
 
   it('not while locked, without a key, or without a store (the demo)', async () => {
@@ -172,8 +201,8 @@ describe('with the snapshots the wallet takes', () => {
     const settings = Object.assign(new UserSettings(), { binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
     const assets = [new AssetDTO('mine', 'BTC', '1', 'mine', 8, AssetType.crypto), new AssetDTO('bn', 'BTC', '5', 'binance', 8, AssetType.crypto, true)];
     const ps = new PriceService({ BTCUSDT: '60000' }, [], {}, {});
-    take.mockImplementation((now, waited) => takeSnapshot({
-      now, waited, assets, sources: historySources({ status, settings, metaMask: null, now }), fresh: ps, anyFresh: pricesFresh,
+    take.mockImplementation((now, waited, at) => takeSnapshot({
+      at, waited, assets, sources: historySources({ status, settings, metaMask: null, now }), fresh: ps, anyFresh: pricesFresh,
       shown: ps, pricePending: () => false, mayHavePrice: () => false, rates: {},
     }));
     const points = () => add.mock.calls.map(([, p]) => `${(p as HistoryPoint).amounts.size} ${(p as HistoryPoint).complete}`);

@@ -25,6 +25,15 @@ describe('useIdleLock', () => {
     expect(onIdle).toHaveBeenCalled();
   });
 
+  it('locks on time also when the clock was put back meanwhile', () => {
+    const onIdle = vi.fn();
+    renderHook(() => useIdleLock(true, onIdle, 60_000));
+    vi.advanceTimersByTime(10_000);
+    vi.setSystemTime(Date.now() - 24 * 60 * 60_000);
+    vi.advanceTimersByTime(60_000);
+    expect(onIdle).toHaveBeenCalled();
+  });
+
   it('does nothing while inactive (locked wallet, demo, no PIN)', () => {
     const onIdle = vi.fn();
     renderHook(() => useIdleLock(false, onIdle, 60_000));

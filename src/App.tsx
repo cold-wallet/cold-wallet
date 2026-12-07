@@ -6,6 +6,7 @@ import userDataStorageFactory from './impl/UserDataStorage';
 import inMemoryStorageFactory from './web/storage/InMemoryStorageFactory';
 import inMemoryUserDataStorageFactory from './web/storage/InMemoryUserDataStorageFactory';
 import historyStore from './web/storage/historyStore';
+import serverTime from './web/serverTime';
 import ReadOnlyKeysStorageFactory from './web/storage/ReadOnlyKeysStorageFactory';
 import { memoryDeviceKeyStore } from './core/services/DeviceKeyStore';
 import { page } from './core/utils/page';
@@ -38,6 +39,7 @@ function App({ startInDemoMode = false }: { startInDemoMode?: boolean } = {}) {
         preferencesStorageFactory: startInDemoMode ? inMemoryStorageFactory : storageFactory,
         historyStore: startInDemoMode ? undefined : historyStore,
         deviceKeys: startInDemoMode ? demoDeviceKeys : undefined,
+        serverTime: startInDemoMode ? undefined : serverTime,
     };
 
     // Back to a demo that was left: the browser may show the page as it was left (its back-forward
