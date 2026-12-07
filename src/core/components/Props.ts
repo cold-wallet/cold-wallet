@@ -22,7 +22,6 @@ import PriceService from "../services/PriceService";
 import {CurrencyPick} from "../domain/currencyKind";
 import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
 import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader";
-import type {CatalogueProgress} from "../integrations/coingecko/CoinGeckoLoader";
 import type {RefreshStore} from "../refresh/useRefreshTracker";
 
 /** What was just done to the PIN, said in Settings (see `pinChanged`). */
@@ -41,8 +40,6 @@ export interface RefreshControls {
     refreshAsset: (asset: AssetDTO) => void;
     /** the MetaMask token search, while it runs */
     metaMaskScan: MetaMaskScanProgress | null;
-    /** the background price catalogue for the coin picker, while it loads */
-    coinGeckoCatalogue: CatalogueProgress | null;
 }
 
 export default interface Props {

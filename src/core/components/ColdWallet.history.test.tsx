@@ -153,6 +153,26 @@ it('records a coin nobody has given a price for yet without one, in a point that
   expect([point.amounts.get('odd'), point.prices.has('crypto:ODD'), point.prices.get('crypto:BTC'), point.complete]).toEqual([7, false, 60_000, false]);
 });
 
+it("asks CoinGecko for the coins held, not for a fiat holding's code (some coin has that ticker), but for a fiat-typed code that isn't a fiat", async () => {
+  const filler = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`F${i}`, { id: `filler-${i}`, symbol: `f${i}`, name: `F ${i}` }]));
+  vi.spyOn(coinGeckoApi, 'fetchCurrencies').mockResolvedValue(ApiResponse.success(200, { tokens: {}, currencies: {
+    ...filler,
+    BTC: { id: 'bitcoin', symbol: 'btc', name: 'Bitcoin' },
+    USDT: { id: 'tether', symbol: 'usdt', name: 'Tether', platforms: { ethereum: '0x' } },
+    UAH: { id: 'some-uah-token', symbol: 'uah', name: 'UAH token' },
+    BIDR: { id: 'binanceidr', symbol: 'bidr', name: 'BIDR' },
+  } }) as never);
+  const prices = vi.spyOn(coinGeckoApi, 'fetchPrices').mockResolvedValue(ApiResponse.success(200, {}) as never);
+  const uah = new AssetDTO('fop', 'UAH', '1000', 'UAH fop', 2, AssetType.fiat);
+  // (an exchange said it's money; it's priced as a coin)
+  const bidr = new AssetDTO('bidr', 'BIDR', '5', 'BIDR', 2, AssetType.fiat);
+  showApp(await sealUserDataHolder(new UserData('u1', new UserSettings(), [btc, uah, bidr]), await newPinKey('2580')));
+  await unlock();
+  await run(5);
+  await waitFor(() => expect(prices).toHaveBeenCalled());
+  prices.mock.calls.forEach(([coins]) => expect(Object.keys(coins).sort()).toEqual(['BIDR', 'BTC', 'USDT']));
+});
+
 it('leaves out an exchange whose keys stopped working, whatever was saved of it', async () => {
   const { historyStore, key } = await openWallet();
   await run(15);

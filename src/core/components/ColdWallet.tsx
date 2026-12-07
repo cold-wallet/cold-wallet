@@ -21,7 +21,7 @@ import { isPriced } from "../ui/portfolio";
 import Props, { type PinSaved } from "./Props";
 import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
-import {CurrencyPick, kindOf} from "../domain/currencyKind";
+import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
@@ -164,7 +164,6 @@ export default function ColdWallet(
         prefetchCoinGeckoPrice,
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
-        coinGeckoCatalogue,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
@@ -318,15 +317,21 @@ export default function ColdWallet(
         metaMaskSettingsEnabled, metaMaskAssets, ccxtUserData,
     }), [userData, binanceUserData, okxUserData, monobankUserData, metaMaskSettingsEnabled, metaMaskAssets, ccxtUserData]);
 
-    // The symbols of those holdings, for the CoinGecko needed-first price fetch (a source that is
-    // switched off keeps its last balances on the device, but needs no prices). Updates only when
-    // the set actually changes.
+    // The holdings priced as coins, for the CoinGecko price fetch: not fiat (priced from the rates;
+    // CoinGecko would answer for some coin with its ticker), unless its code isn't a known fiat (priced
+    // as a coin, as PriceService.usdOf does), and not a source that is switched off (it keeps its last
+    // balances on the device, but needs no prices). Updates only when the set actually changes.
+    const heldCoins = useMemo(
+        () => new Set(allAssets
+            .filter((a) => kindOf(a) === 'crypto' || !isFiatCode(a.currency))
+            .map((a) => a.currency.toUpperCase())),
+        [allAssets]);
     useEffect(() => {
-        const next = Array.from(new Set(allAssets.map(a => a.currency.toUpperCase()))).sort();
+        const next = Array.from(heldCoins).sort();
         if (next.join(',') !== neededPriceSymbols.join(',')) {
             setNeededPriceSymbols(next);
         }
-    }, [allAssets, neededPriceSymbols]);
+    }, [heldCoins, neededPriceSymbols]);
 
     const anyAssetExist = useMemo(
         () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData),
@@ -562,8 +567,10 @@ export default function ColdWallet(
     const pricesStale = stale && allAssets.some((a) => a.type === AssetType.crypto
         ? !binancePricesLoaded
         : a.currency.toUpperCase() !== 'USD' && !monobankRatesFresh);
-    /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it */
-    const pricePending = (currency: string) => syncing || coinGeckoPricePending(currency);
+    /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it (only a
+     *  coin's: it isn't asked about fiat) */
+    const pricePending = (currency: string) => syncing
+        || (heldCoins.has(currency.toUpperCase()) && coinGeckoPricePending(currency));
 
     // ----- history -----
     useBalanceHistory({
@@ -578,7 +585,8 @@ export default function ColdWallet(
             const fresh = (source: string) => loadedLately(status, `prices/${source}`, now);
             return takeSnapshot({
                 now, waited, pricePending,
-                mayHavePrice: (currency) => syncing || coinGeckoMayHavePrice(currency),
+                mayHavePrice: (currency) => syncing
+                    || (heldCoins.has(currency.toUpperCase()) && coinGeckoMayHavePrice(currency)),
                 assets: allAssets,
                 sources: historySources({
                     status, settings: userData.settings, now,
@@ -644,7 +652,6 @@ export default function ColdWallet(
         assetScope: (asset: AssetDTO) => assetRefreshScope(asset, binanceUserData, metaMaskRefreshable),
         refreshAsset,
         metaMaskScan,
-        coinGeckoCatalogue,
     };
 
     // 16k coin names sorted: only when the Add asset search first asks for them, and once per change

@@ -9,6 +9,7 @@ import {CoinGeckoTokenIndex} from "./tokenIndex";
 import {RefreshTracker, useRetry} from "../../refresh/useRefreshTracker";
 import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
+import {isFiatCode} from "../../domain/currencyKind";
 
 const PRICES_SCOPE = 'prices/coingecko';
 // The held coins can change several times while a wallet opens (manual holdings first, then each
@@ -19,25 +20,17 @@ const NEEDED_SETTLE_MS = 500;
 const FOLLOW_UP_GAP_MS = 1_000;
 const LIST_SCOPE = 'prices/coingecko-list';
 
-/** Progress of the background price catalogue (prices of every listed coin, for the coin picker). */
-export interface CatalogueProgress {
-    done: number;
-    total: number;
-}
-
 const name = "coingecko"
 const subCurrencies = ["btc", "eur", "uah", "usd", "xag", "xau", "xdr"]
 
 // CoinGecko's keyless API allows only a handful of requests per minute, and its 429
-// responses carry no CORS headers (browsers report them as CORS errors). So instead of
-// sweeping all ~13k coins in 500-id batches every 5s, send ONE request per tick:
-// the prices we actually display (held assets + picker favourites — always fresh) plus a
-// slice of the full list, so the long tail gets pre-warmed in memory for the session.
-// Only the held/needed prices are persisted (the full map is ~2MB → localStorage quota).
+// responses carry no CORS headers (browsers report them as CORS errors). So only the prices
+// shown are asked for, in ONE request per tick: the held coins plus the popular ones. A coin
+// picked in the add-asset dialog is asked for on its own as it's picked.
 const POPULAR_SYMBOLS = ["USDT", "BTC", "ETH"];
 const TICK_MS = 30_000;
-const SWEEP_BATCH = 500;
-const SWEEP_COOLDOWN_MS = 30 * 60_000; // pause between full sweeps
+// how long an answer counts as just in: a tick and the time its request takes
+const ANSWERED_LATELY_MS = TICK_MS + 10_000;
 const FAILURE_PAUSE_MS = COINGECKO_FAILURE_PAUSE_MS; // back off after any failure (rate limit etc.)
 const CURRENCIES_TTL_MS = 7 * 24 * 3_600_000;
 // after a failed download, the next try (the saved directory serves meanwhile)
@@ -53,8 +46,8 @@ export default function CoinGeckoLoader(
     storageFactory: StorageFactory,
     neededSymbols: string[],
     tracker: RefreshTracker,
-    /** false while the wallet is locked: the coin list isn't read, and the background price sweep
-     *  waits, so the PIN keypad has the page to itself */
+    /** false while the wallet is locked: the coin list isn't read and no price is asked for, so the
+     *  PIN keypad has the page to itself */
     active = true,
 ) {
     // The directory is big (16k coins, megabytes): kept where reading it doesn't block the page, and
@@ -99,7 +92,7 @@ export default function CoinGeckoLoader(
         // the 16k-coin directory rarely changes — refetch at most weekly (a date "in the future",
         // after the device clock went back, counts as due)
         const age = Date.now() - coinGeckoCurrenciesFetchedAt;
-        if (corrected && directoryEntries.length && age >= 0 && age < CURRENCIES_TTL_MS) {
+        if (corrected && directorySize && age >= 0 && age < CURRENCIES_TTL_MS) {
             return
         }
         if (Date.now() - listTriedAt.current < CURRENCIES_RETRY_MS) return;
@@ -130,32 +123,37 @@ export default function CoinGeckoLoader(
     const checkDirectory = () => { if (active && currenciesReady && tokensReady) loadCoinGeckoCurrencies(); };
     useEffect(checkDirectory, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Persist ONLY the held/needed prices (small). The full sweep is ~2MB and blew the
-    // localStorage quota, yet PriceService only ever looks up held-asset + cross-rate symbols.
+    // the held/needed prices, saved for the next visit (not a coin only looked at in the add-asset dialog)
     const [
         persistedPrices,
         setPersistedPrices
     ] = storageFactory.createStorage<CoinGeckoPriceResponse>("coinGeckoPrices", () => {
         return {} as CoinGeckoPriceResponse
     });
-    // The full price map lives in memory for the session (so the picker / charts see swept
-    // long-tail prices too); held prices are seeded from the small persisted cache on reload.
+    // every price that came on this visit, the coins picked in the add-asset dialog too; it starts from
+    // the saved ones
     const [coinGeckoPrices, setCoinGeckoPrices] = useState<CoinGeckoPriceResponse>(() => persistedPrices);
     const [coinGeckoPricesLoaded, setCoinGeckoPricesLoaded] = useState(false);
 
     // Which coins a price may still come for: CoinGecko hasn't answered a request that included
     // them yet. A coin it answered without a price, or one it doesn't list, has no price coming;
     // after FAILURES_BEFORE_GIVING_UP failed requests in a row it stops claiming one is on the way.
-    // A ref, not state: thousands of coins, and every answer re-renders anyway (new prices).
-    const answered = useRef<Set<string>>(new Set());
+    // A ref, not state: every answer re-renders anyway (new prices). By ticker, when it answered.
+    const answered = useRef<Map<string, number>>(new Map());
+    /** CoinGecko answered for `ticker` within the last tick and its request (with a price or without) */
+    const answeredLately = (ticker: string) => {
+        const at = answered.current.get(ticker);
+        return at !== undefined && Date.now() - at < ANSWERED_LATELY_MS;
+    };
+    // Coins picked in the add-asset dialog whose own request couldn't go or failed: they go with the
+    // next request for the held coins.
+    const pickedLater = useRef<Set<string>>(new Set());
     // When each price (by lowercase symbol) came on this visit: CoinGecko leaves a coin without a price out
     // of its answer, and the price it had stays in the map.
     const pricedAt = useRef<Map<string, number>>(new Map());
     const [failuresInRow, setFailuresInRow] = useState(0);
 
-    const [sweepIndex, setSweepIndex] = useState(0);
     const pauseUntil = useRef(0);
-    const sweepCooldownUntil = useRef(0);
 
     const neededSet = useMemo(() => {
         const set = new Set<string>(POPULAR_SYMBOLS);
@@ -163,9 +161,9 @@ export default function CoinGeckoLoader(
         return set;
     }, [neededSymbols.join(',')]);
 
-    // the directory as a list, made once per directory (not on every render or request)
-    const directoryEntries = useMemo(
-        () => (coinGeckoCurrencies ? Object.entries(coinGeckoCurrencies) : []),
+    // how many coins the directory lists, counted once per directory (not on every check)
+    const directorySize = useMemo(
+        () => (coinGeckoCurrencies ? Object.keys(coinGeckoCurrencies).length : 0),
         [coinGeckoCurrencies]);
 
     // The subset of prices worth persisting — held assets + cross-rate favourites. Prices are
@@ -191,13 +189,16 @@ export default function CoinGeckoLoader(
     // no follow-up after the dashboard is gone
     useEffect(() => () => { if (followUpTimer.current) clearTimeout(followUpTimer.current); }, []);
 
-    // One request: prices for `symbols`, optionally advancing the background sweep cursor.
+    // One request: prices for `symbols`.
     // `track`: it carries the held coins' prices, so the refresh buttons show it (a single coin
     // prefetched for the add-asset dialog doesn't count); only one such request runs at a time.
     // `queue`: if one is already on its way, send this one after it (new coins to price) instead
     // of dropping it (a polling tick, a click: the request on its way already covers them).
-    const fetchPrices = (symbols: Set<string>, {sweep: advanceSweep = false, track = false, manual = false, queue = false} = {}): Promise<void> => {
+    // A request that isn't tracked and can't go or fails leaves its coins to the next tracked one.
+    const fetchPrices = (symbols: Set<string>, {track = false, manual = false, queue = false} = {}): Promise<void> => {
+        const later = () => { if (!track) symbols.forEach((ticker) => pickedLater.current.add(ticker)); };
         if (!coinGeckoCurrencies || Date.now() < pauseUntil.current) {
+            later();
             return Promise.resolve()
         }
         if (track && inFlight.current) {
@@ -209,18 +210,11 @@ export default function CoinGeckoLoader(
             const currency = coinGeckoCurrencies[ticker];
             if (currency) toLoad[ticker] = currency;
         });
-
-        let nextIndex = sweepIndex;
-        if (advanceSweep && Date.now() >= sweepCooldownUntil.current) {
-            const entries = directoryEntries;
-            const slice = entries.slice(sweepIndex, sweepIndex + SWEEP_BATCH);
-            slice.forEach(([ticker, currency]) => toLoad[ticker] = currency);
-            nextIndex = sweepIndex + slice.length;
-            if (nextIndex >= entries.length) {
-                nextIndex = 0;
-                sweepCooldownUntil.current = Date.now() + SWEEP_COOLDOWN_MS;
-            }
-        }
+        if (track) pickedLater.current.forEach((ticker) => {
+            const currency = coinGeckoCurrencies[ticker];
+            if (currency) toLoad[ticker] = currency;
+            else pickedLater.current.delete(ticker); // CoinGecko doesn't list it
+        });
 
         if (!Object.keys(toLoad).length) {
             return Promise.resolve()
@@ -232,34 +226,41 @@ export default function CoinGeckoLoader(
                 if (response.success) {
                     if (track) tracker.succeed(ticket, PRICES_SCOPE);
                     setFailuresInRow(0);
-                    Object.keys(toLoad).forEach((ticker) => answered.current.add(ticker));
                     const at = Date.now();
+                    Object.keys(toLoad).forEach((ticker) => {
+                        answered.current.set(ticker, at);
+                        pickedLater.current.delete(ticker);
+                    });
                     Object.keys(response.result || {}).forEach((symbol) => pricedAt.current.set(symbol, at));
                     const merged = {...pricesRef.current, ...(response.result)};
+                    // a fiat code's price an earlier version kept (it asked about fiat holdings as coins, and
+                    // CoinGecko answered for some coin with that ticker) isn't used any more
+                    Object.keys(merged).forEach((symbol) => {
+                        if (isFiatCode(symbol) && !pricedAt.current.has(symbol) && !neededRef.current.has(symbol.toUpperCase())) {
+                            delete merged[symbol];
+                        }
+                    });
                     pricesRef.current = merged;
-                    setCoinGeckoPrices(merged)             // full map, in memory only
-                    setPersistedPrices(pickNeeded(merged)) // small held subset, persisted
+                    setCoinGeckoPrices(merged)
+                    setPersistedPrices(pickNeeded(merged))
                     setCoinGeckoPricesLoaded(true)
-                    if (advanceSweep) {
-                        setSweepIndex(nextIndex)
-                        const total = directoryEntries.length;
-                        const at = nextIndex || total;
-                        console.log(`coingecko sweep at ${at} of ${total} (${(at * 100 / total).toFixed(1)}%)`)
-                    }
                 } else {
                     if (track) {
                         // after a few failures in a row the buttons stop waiting for it (polling goes on)
                         tracker.fail(ticket, PRICES_SCOPE, response.error || 'Prices did not load',
                             failuresInRow + 1 >= FAILURES_BEFORE_GIVING_UP ? 'unavailable' : 'retry');
                     }
-                    setFailuresInRow((n) => n + 1);
-                    // most likely a 429 (rate limit) — give the API a breather
+                    // (a coin picked in the add-asset dialog doesn't count toward giving up on the held ones)
+                    if (track) setFailuresInRow((n) => n + 1);
+                    later();
+                    // most likely a 429 (rate limit) — give the API a breather, every request
                     pauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
                     console.warn(`Error fetching prices from ${name}, pausing for ${FAILURE_PAUSE_MS / 1000}s:`, response.error);
                 }
             })
             .catch((e: unknown) => {
                 if (track) tracker.fail(ticket, PRICES_SCOPE, String(e), 'retry');
+                later();
             })
             .finally(() => {
                 if (!track) return;
@@ -277,17 +278,27 @@ export default function CoinGeckoLoader(
     const fetchRef = useRef(fetchPrices);
     fetchRef.current = fetchPrices;
 
+    /** CoinGecko answered lately for every needed coin it lists, and no picked coin waits (false before
+     *  the coin list is there: nothing has been answered yet) */
+    const allAnsweredLately = () => !!coinGeckoCurrencies && !pickedLater.current.size
+        && Array.from(neededRef.current).every((ticker) => !coinGeckoCurrencies[ticker] || answeredLately(ticker));
     // held/picker symbols: refresh as soon as the set settles after a change (new asset added), …
-    // (not while locked: an auto-lock empties the holdings, and that change needs no request)
+    // Not while locked: an auto-lock empties the holdings, and that change needs no request. Nor when
+    // every one of them was answered lately, as for a coin saved right after it was picked in the
+    // add-asset dialog; then only the prices are saved.
     useEffect(() => {
         if (!active) return;
-        const t = setTimeout(() => void fetchRef.current(neededRef.current, {track: true, queue: true}), NEEDED_SETTLE_MS);
+        const t = setTimeout(() => {
+            if (!allAnsweredLately()) void fetchRef.current(neededRef.current, {track: true, queue: true});
+            // a coin saved right after it was picked: its price came before it was needed, so is saved now
+            else setPersistedPrices(pickNeeded(pricesRef.current));
+        }, NEEDED_SETTLE_MS);
         return () => clearTimeout(t);
-    }, [neededSet, coinGeckoCurrencies, active]);
-    // …and one combined needed+sweep request per tick
+    }, [neededSet, coinGeckoCurrencies, active]); // eslint-disable-line react-hooks/exhaustive-deps
+    // …and again every tick
     useInterval(() => {
         checkDirectory();
-        void fetchPrices(neededSet, {sweep: true, track: true});
+        void fetchPrices(neededSet, {track: true});
     }, active ? TICK_MS : null);
     // after a failure: once the pause is over (the polling tick would come up to 30 s later)
     useRetry(tracker, PRICES_SCOPE, () => void fetchRef.current(neededRef.current, {track: true}),
@@ -300,16 +311,14 @@ export default function CoinGeckoLoader(
         return plan.fetch.length ? fetchPrices(neededSet, {track: true, manual: true}) : Promise.resolve();
     };
 
-    // the background catalogue: null while it rests between passes or has nothing to go through
-    const catalogueTotal = directoryEntries.length;
-    const coinGeckoCatalogue: CatalogueProgress | null =
-        catalogueTotal && Date.now() >= sweepCooldownUntil.current
-            ? {done: Math.min(sweepIndex, catalogueTotal), total: catalogueTotal}
-            : null;
-
-    /** Fetch one symbol's price ahead of time (e.g. as soon as it's picked in the add-asset dialog). */
+    /** Fetch one symbol's price ahead of time (as soon as it's picked in the add-asset dialog), unless
+     *  CoinGecko answered for it lately (a held or popular coin is kept fresh anyway). If
+     *  it can't be asked now (the pause after a failure, the coin list still loading), it goes with the
+     *  next request for the held coins. */
     const prefetchCoinGeckoPrice = (symbol: string) => {
-        void fetchPrices(new Set([symbol.toUpperCase()]))
+        const ticker = symbol.toUpperCase();
+        if (answeredLately(ticker)) return;
+        void fetchPrices(new Set([ticker]))
     };
 
     /** The prices that came on this visit at `since` or later (not those saved earlier, nor one CoinGecko
@@ -348,6 +357,5 @@ export default function CoinGeckoLoader(
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
         prefetchCoinGeckoPrice,
         refreshCoinGeckoPrices,
-        coinGeckoCatalogue,
     }
 }
