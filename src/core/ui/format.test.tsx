@@ -58,7 +58,13 @@ describe('a huge amount in the list', () => {
     expect(container.querySelector('.amt-full')?.textContent).toBe('123,456,789.5');
     expect(container.querySelector('.amt-short')?.textContent).toBe('123.45M');
   });
-  it('is never shortened below 9 integer digits, and past 15 is scientific everywhere', () => {
+  it('is never shortened below 9 integer digits', () => {
+    const { container } = render(<AmountText amt={amountDisplay('99999999.99', 2)} code="X" hidden={false} />);
+    expect(container.querySelector('.amt-full')).toBeNull();
+    expect(container.querySelector('.amt-short')).toBeNull();
+    expect(container.textContent).toBe('99,999,999.99\u00a0X');
+  });
+  it('past 15 integer digits is scientific everywhere', () => {
     const { container } = render(<AmountText amt={amountDisplay('12345678901234567890', 2)} code="X" hidden={false} />);
     expect(container.querySelector('.amt-full')).toBeNull();
     expect(container.textContent).toBe('1.23e19\u00a0X');

@@ -137,6 +137,10 @@ describe('displayScale', () => {
   it("never more than the currency's own precision", () => {
     expect(displayScale(coin(4), priced(90_000))).toBe(4);
   });
+  it("isn't capped by a fiat's decimals that a coin with the same ticker may have been saved with", () => {
+    const all = new AssetDTO('c', 'ALL', '1', 'ALL', 2, AssetType.crypto);
+    expect(displayScale(all, priced(90_000))).toBe(6);
+  });
   it('falls back to that precision without a price', () => {
     expect(displayScale(coin(5), priced(NaN))).toBe(5);
   });

@@ -51,9 +51,19 @@ function splitParts(parts: RollPart[], at: number): [RollPart[], RollPart[]] {
   return [head, tail];
 }
 
-/** Rolling here would show nothing or be cut: off screen, or in an amount cut short by "…". */
+/** The box an amount is cut short in: the nearest one around it that isn't a bit of inline text (an
+ *  inline span doesn't cut anything; AmountText wraps the number in one, inside the line's box). */
+function clippingBox(el: HTMLElement): HTMLElement | null {
+  let box = el.parentElement;
+  for (let i = 0; box && i < 4 && getComputedStyle(box).display === 'inline'; i++) box = box.parentElement;
+  return box;
+}
+
+/** Rolling here would show nothing or be cut: hidden (a huge amount's written-out form on a phone,
+ *  which shows the short one), off screen, or in an amount cut short by "…". */
 function notWorthRolling(el: HTMLElement): boolean {
-  const host = el.parentElement;
+  if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return true;
+  const host = clippingBox(el);
   if (host && host.scrollWidth > host.clientWidth + 1 && getComputedStyle(host).textOverflow === 'ellipsis') return true;
   const r = el.getBoundingClientRect();
   return r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth;

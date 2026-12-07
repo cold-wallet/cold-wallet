@@ -4,6 +4,7 @@ import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, ringColors } from './palette';
+import fiatCurrencies from '../fiatCurrencies';
 
 export interface Valued {
   asset: AssetDTO;
@@ -65,7 +66,10 @@ export function displayScale(asset: AssetDTO, ps: PriceService): number {
   const unit = ps.transform(asset.currency, 1, 'USD'); // USD per 1 unit
   if (!isFinite(unit) || unit <= 0) return fallback;
   const d = Math.floor(Math.log10(unit / SIGNIFICANCE_USD));
-  return Math.min(MAX_CRYPTO_SCALE, fallback, Math.max(MIN_CRYPTO_SCALE, d));
+  // A coin whose ticker is also a fiat code (ALL, BOB) may have been saved with that fiat's decimals
+  // (amountScale goes by the code), which aren't the coin's: don't cap it by them.
+  const own = fiatCurrencies.getByStringCode(asset.currency.toUpperCase()) ? MAX_CRYPTO_SCALE : fallback;
+  return Math.min(MAX_CRYPTO_SCALE, own, Math.max(MIN_CRYPTO_SCALE, d));
 }
 
 /** USD per 1 unit — 0 for fiat or unknown price. Gates the "<0.01 TICKER" dust floor: a token
