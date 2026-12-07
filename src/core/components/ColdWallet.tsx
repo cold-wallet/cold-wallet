@@ -40,6 +40,7 @@ import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
+import type {ServerTime} from "../history/historyClock";
 import useBalanceHistory from "../history/useBalanceHistory";
 import {justLanded, LATELY_MS, loadedLately, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
@@ -62,6 +63,8 @@ export default function ColdWallet(
             historyStore?: HistoryStore,
             // Where device keys are kept (default: this browser's); in memory in the demo.
             deviceKeys?: DeviceKeyStore,
+            // A server's time, for the history's points (see historyClock); none in the demo.
+            serverTime?: () => Promise<ServerTime | null>,
         },
         startInDemoMode?: boolean,
     }
@@ -574,17 +577,18 @@ export default function ColdWallet(
 
     // ----- history -----
     useBalanceHistory({
+        serverTime: properties.serverTime,
         store: historyStore,
         historyKey: cacheKeyWanted ? historyKey : null,
         open: loadingUserDataAllowed,
         since: integrationsReload,
         manual: userData.assets,
-        take: (now, waited) => {
+        take: (now, waited, at) => {
             const status = refreshTracker.current();
             if (justLanded(status, now)) return null;
             const fresh = (source: string) => loadedLately(status, `prices/${source}`, now);
             return takeSnapshot({
-                now, waited, pricePending,
+                at, waited, pricePending,
                 mayHavePrice: (currency) => syncing
                     || (heldCoins.has(currency.toUpperCase()) && coinGeckoMayHavePrice(currency)),
                 assets: allAssets,

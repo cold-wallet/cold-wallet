@@ -13,6 +13,7 @@ import { longBackupToken } from '../services/backupToken';
 import { newCacheKey } from '../utils/cacheKey';
 import type UserDataHolder from '../domain/UserDataHolder';
 import type { HistoryStore } from '../domain/HistoryStore';
+import type { ServerTime } from '../history/historyClock';
 import { newPinKey, open as openSealed } from '../services/PinVault';
 import { isV3, openV3 } from '../services/KeyVault';
 import UserData, { UserSettings } from '../domain/UserData';
@@ -35,7 +36,8 @@ const sol = new AssetDTO('kraken_SOL SPOT', 'SOL', '3', 'SOL SPOT', 8, AssetType
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() { /* nothing to measure */ } unobserve() { /* nothing */ } disconnect() { /* nothing */ } });
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  // (performance.now too: the history's waits go by it)
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'Date', 'performance'] });
   // at the start of a quarter hour: a test that crossed into the next one would rightly find a point more
   vi.setSystemTime(Math.floor(Date.now() / POINT_EVERY) * POINT_EVERY + 1_000);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -68,7 +70,7 @@ const unlock = async () => {
 };
 
 /** The app on a device with `stored` (default: nothing yet). `key`: the history key in the stored wallet. */
-function showApp(stored: UserDataHolder, db: HistoryDb = memoryHistoryDb()) {
+function showApp(stored: UserDataHolder, db: HistoryDb = memoryHistoryDb(), serverTime?: () => Promise<ServerTime | null>) {
   const factory = {
     createStorage: () => {
       const [value, set] = useState(stored); // eslint-disable-line react-hooks/rules-of-hooks
@@ -79,7 +81,7 @@ function showApp(stored: UserDataHolder, db: HistoryDb = memoryHistoryDb()) {
   const historyStore = createHistoryStore(db);
   render(<ColdWallet properties={{
     storageFactory: inMemoryStorageFactory, userDataStorageFactory: factory,
-    integrationUserDataStorageFactory: inMemoryStorageFactory, historyStore,
+    integrationUserDataStorageFactory: inMemoryStorageFactory, historyStore, serverTime,
   }} />);
   const key = async () => {
     const sealed = stored.encryptedData;
@@ -89,10 +91,10 @@ function showApp(stored: UserDataHolder, db: HistoryDb = memoryHistoryDb()) {
   return { historyStore, key };
 }
 
-async function openWallet(exchange = 'kraken') {
+async function openWallet(exchange = 'kraken', serverTime?: () => Promise<ServerTime | null>) {
   const settings = new UserSettings();
   settings.integrations = { [exchange]: { enabled: true, apiKey: 'test-key', apiSecret: 'test-secret', password: null, additionalSetting: null } };
-  const app = showApp(await sealUserDataHolder(new UserData('u1', settings, [btc]), await newPinKey('2580')));
+  const app = showApp(await sealUserDataHolder(new UserData('u1', settings, [btc]), await newPinKey('2580')), undefined, serverTime);
   await unlock();
   return app;
 }
@@ -127,6 +129,27 @@ it('records the balances and prices of the open wallet, with a key kept in the w
   expect(point.prices.get('fiat:UAH')).toBeCloseTo(1 / 45, 5);
   expect(point.sources).toEqual(['manual', 'ccxt:kraken']);
   expect(balances.get('kraken_SOL SPOT')).toMatchObject({ source: 'ccxt:kraken', currency: 'SOL' });
+});
+
+describe("a point's time", () => {
+  it("is the site's, not the device's clock", async () => {
+    const AHEAD = 3 * 3_600_000; // the device's clock is three hours behind
+    const { historyStore, key } = await openWallet('kraken', async () => ({ server: Date.now() + AHEAD, local: Date.now() }));
+    await run(15);
+    await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
+    const [point] = await pointsOf(historyStore, await key());
+    expect(Math.abs(point.at - (Date.now() + AHEAD))).toBeLessThan(20_000);
+    expect(point.unsure).toBeUndefined();
+  });
+
+  it("is the device's clock where the site doesn't answer, and such a point thins nothing", async () => {
+    const { historyStore, key } = await openWallet('kraken', async () => null);
+    await run(15);
+    await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
+    const [point] = await pointsOf(historyStore, await key());
+    expect(Math.abs(point.at - Date.now())).toBeLessThan(20_000);
+    expect(point.unsure).toBe(true); // kept as such
+  });
 });
 
 it('waits for an exchange that does not answer, then records the rest without it', async () => {

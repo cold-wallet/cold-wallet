@@ -1,4 +1,4 @@
-import { deflateSync } from 'fflate';
+import { deflateSync, inflateSync } from 'fflate';
 import { emptyHistory, HistoryBalance, HistoryPoint, NewerHistoryError, packHistory, POINT_EVERY, thin, thinningDue, unpackHistory, withPoint } from './balanceHistory';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -51,6 +51,13 @@ describe('how often points are kept', () => {
     expect(thin([at(1, true), at(24, false)], NOW)).toHaveLength(2); // each day keeps what it has
   });
 
+  it("thins away a point at the device's time before one at a server's, but not before a complete one", () => {
+    const at = (h: number, more: Partial<HistoryPoint> = {}) => point(NOW - 40 * DAY + h * HOUR, more);
+    expect(thin([at(1), at(2, { unsure: true })], NOW)).toEqual([at(1)]);
+    expect(thin([at(1, { unsure: true }), at(2, { unsure: true })], NOW)).toEqual([at(2, { unsure: true })]);
+    expect(thin([at(1, { complete: false }), at(2, { unsure: true })], NOW)).toEqual([at(2, { unsure: true })]);
+  });
+
   it('leaves points from the future alone (the clock went back)', () => {
     const points = every15(1).map((p) => ({ ...p, at: p.at + 400 * DAY }));
     expect(thin(points, NOW)).toHaveLength(96);
@@ -62,6 +69,8 @@ describe('how often points are kept', () => {
     expect(thinningDue(start, end, Date.UTC(2026, 11, 2), Date.UTC(2026, 11, 3))).toBe(false); // all of it daily by now
     expect(thinningDue(start, end, Date.UTC(2026, 11, 2), Date.UTC(2028, 9, 5))).toBe(true);   // two years old
     expect(thinningDue(start, end, Date.UTC(2029, 0, 1), Date.UTC(2040, 0, 1))).toBe(false);   // weekly for good
+    // thinned "in 2030", by a clock that was ahead: due when its points come of age, not in 2030
+    expect(thinningDue(start, end, Date.UTC(2030, 0, 1), Date.UTC(2028, 9, 5))).toBe(true);
   });
 });
 
@@ -84,6 +93,16 @@ describe('adding a point', () => {
     const missing = withPoint(emptyHistory(), point(NOW, { complete: false }), new Map());
     expect(withPoint(missing, point(NOW + MIN, { complete: false }), new Map()).points.map((p) => p.at)).toEqual([NOW + MIN]);
     expect(withPoint(missing, point(NOW + MIN), new Map()).points).toEqual([point(NOW + MIN)]);
+  });
+
+  it("doesn't take one at the device's time in place of one at a server's, and takes it the other way", () => {
+    const sure = withPoint(emptyHistory(), point(NOW), new Map([['a', btc]]));
+    expect(withPoint(sure, point(NOW + 5 * MIN, { unsure: true }), new Map())).toBe(sure);
+    const unsure = withPoint(emptyHistory(), point(NOW, { unsure: true }), new Map());
+    expect(withPoint(unsure, point(NOW + 5 * MIN), new Map()).points).toEqual([point(NOW + 5 * MIN)]);
+    // (one with something missing gives way to a complete one, whatever its time)
+    const missing = withPoint(emptyHistory(), point(NOW, { complete: false }), new Map());
+    expect(withPoint(missing, point(NOW + MIN, { unsure: true }), new Map()).points).toEqual([point(NOW + MIN, { unsure: true })]);
   });
 
   it('puts an older one where it belongs', () => {
@@ -109,6 +128,15 @@ describe('packing', () => {
       ],
     };
     expect(unpackHistory(packHistory(history))).toEqual(history);
+  });
+
+  it("keeps which points are at the device's time, and adds nothing where none is", () => {
+    const points = [point(NOW - HOUR), point(NOW - 30 * MIN, { unsure: true }), point(NOW - 15 * MIN, { unsure: true }), point(NOW)];
+    const history = { balances: new Map([['a', btc]]), points };
+    expect(unpackHistory(packHistory(history))).toEqual(history);
+    const sure = { balances: new Map([['a', btc]]), points: [point(NOW)] };
+    const packed = JSON.parse(new TextDecoder().decode(inflateSync(packHistory(sure))));
+    expect(packed).not.toHaveProperty('u');
   });
 
   it('keeps an empty wallet and no history at all', () => {

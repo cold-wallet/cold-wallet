@@ -31,7 +31,8 @@ export interface SourceState {
 export const LATELY_MS = 15 * 60_000;
 export const loadedLately = (status: RefreshStatus, scope: string, now: number): boolean => {
     const at = stateOf(status, scope).lastSuccessAt;
-    return at > 0 && now - at < LATELY_MS;
+    // (one "in the future" is from before the device's clock was put back: it isn't known how long ago)
+    return at > 0 && now >= at && now - at < LATELY_MS;
 };
 
 /** A source whose balances come with the requests of `scopes`. `holds`: balances of that scope are on the
@@ -98,7 +99,8 @@ const COIN_RATES = ['BTC', 'ETH'];
 const DUST_USD = 0.01;
 
 export interface SnapshotInput {
-    now: number;
+    /** the point's time */
+    at: number;
     /** every holding of the dashboard */
     assets: AssetDTO[];
     /** the integrations switched on */
@@ -172,7 +174,7 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     });
     if (!settled && !s.waited) return null;
 
-    const point: HistoryPoint = {at: s.now, amounts: new Map(), prices, sources: [...known], complete};
+    const point: HistoryPoint = {at: s.at, amounts: new Map(), prices, sources: [...known], complete};
     const balances = new Map<string, HistoryBalance>();
     held.forEach(({asset, amount, source}) => {
         // (two balances with one id: an exchange that lists a coin twice)

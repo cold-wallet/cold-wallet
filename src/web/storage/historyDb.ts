@@ -17,10 +17,12 @@ export interface HistoryDb {
     readAll(wallet: string): Promise<[month: string, record: HistoryRecord][]>;
 
     /** Saves the record in place of the one with `rev` (undefined: there was none). False when that isn't
-     *  what is kept now: another tab saved meanwhile. Done once it is really kept. */
-    replace(wallet: string, month: string, record: HistoryRecord, rev: string | undefined): Promise<boolean>;
+     *  what is kept now: another tab saved meanwhile. Done once it is really kept. `savedAt`: now by a
+     *  server's time; none: by the device's clock, but never back (it may be far behind), so a wallet saved
+     *  every day without a server's time doesn't look ever older. */
+    replace(wallet: string, month: string, record: HistoryRecord, rev: string | undefined, savedAt?: number): Promise<boolean>;
 
-    /** the wallets with a history here, and when each was last saved */
+    /** the wallets with a history here, and when each was last saved (see replace) */
     wallets(): Promise<[wallet: string, savedAt: number][]>;
 
     /** removes a wallet's history */
@@ -107,7 +109,7 @@ export function browserHistoryDb(): HistoryDb {
         readAll: (wallet) => run<[string, HistoryRecord][]>('readonly', (tx, done) =>
             entries<[string, string], HistoryRecord>(tx.objectStore(RECORDS), ofWallet(wallet),
                 (all) => done(all.map(([[, month], record]) => [month, record])))),
-        replace: (wallet, month, record, rev) => run<boolean>('readwrite', (tx, done) => {
+        replace: (wallet, month, record, rev, savedAt) => run<boolean>('readwrite', (tx, done) => {
             const records = tx.objectStore(RECORDS);
             const req = records.get([wallet, month]);
             req.onsuccess = () => {
@@ -115,7 +117,13 @@ export function browserHistoryDb(): HistoryDb {
                 done(same);
                 if (!same) return;
                 records.put(record, [wallet, month]);
-                tx.objectStore(WALLETS).put(Date.now(), wallet);
+                const wallets = tx.objectStore(WALLETS);
+                if (savedAt !== undefined) {
+                    wallets.put(savedAt, wallet);
+                    return;
+                }
+                const kept = wallets.get(wallet);
+                kept.onsuccess = () => wallets.put(Math.max(kept.result ?? 0, Date.now()), wallet);
             };
         }),
         wallets: () => run<[string, number][]>('readonly', (tx, done) => entries(tx.objectStore(WALLETS), undefined, done)),
@@ -133,11 +141,11 @@ export function memoryHistoryDb(): HistoryDb {
     return {
         read: async (wallet, month) => records.get(wallet)?.get(month),
         readAll: async (wallet) => [...records.get(wallet) ?? []].sort(([a], [b]) => a < b ? -1 : 1),
-        replace: async (wallet, month, record, rev) => {
+        replace: async (wallet, month, record, rev, savedAt) => {
             const months = records.get(wallet) ?? new Map<string, HistoryRecord>();
             if (months.get(month)?.rev !== rev) return false;
             records.set(wallet, months.set(month, record));
-            saved.set(wallet, Date.now());
+            saved.set(wallet, savedAt ?? Math.max(saved.get(wallet) ?? 0, Date.now()));
             return true;
         },
         wallets: async () => [...saved],

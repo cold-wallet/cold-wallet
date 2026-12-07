@@ -20,7 +20,7 @@ const rates = [
 const prices = { BTCUSDT: '60000', ETHUSDT: '3000', BTCEUR: '54000', BTCETH: '20' };
 const all = new PriceService(prices, rates, {}, {});
 const input = (more: Partial<SnapshotInput> = {}): SnapshotInput => ({
-  now: NOW, assets: [coin('a', 'BTC', '0.5')], sources: [], fresh: all, anyFresh: true, shown: all,
+  at: NOW, assets: [coin('a', 'BTC', '0.5')], sources: [], fresh: all, anyFresh: true, shown: all,
   pricePending: () => false, mayHavePrice: () => false, rates: { USD: 1, UAH: 1, EUR: 1 }, waited: false, ...more,
 });
 const binance = (known: boolean, settled: boolean) => ({ key: 'binance', known, settled });
@@ -194,6 +194,11 @@ describe('what is known of a source', () => {
     expect(loadedLately(status, 'prices/binance', NOW + 14 * MIN)).toBe(true);
     expect(loadedLately(status, 'prices/binance', NOW + 16 * MIN)).toBe(false);
     expect(loadedLately(status, 'prices/okx', NOW)).toBe(false);
+  });
+
+  it("doesn't take what loaded \"in the future\": the device's clock was put back since, nobody knows how long ago it was", () => {
+    const status = loaded({}, 'prices/binance');
+    expect(loadedLately(status, 'prices/binance', NOW - 60 * MIN)).toBe(false);
   });
 });
 
