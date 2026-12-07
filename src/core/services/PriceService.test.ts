@@ -74,3 +74,21 @@ describe('PriceService crypto → USD', () => {
         expect(priced(new PriceService(binanceFull, [], okxFull, geckoFull).transform('EUR', 10, 'USD'))).toBe(false);
     });
 });
+
+describe('PriceService for a holding of a kind', () => {
+    // the lek (ALL, ISO 008): 1 ALL = 0.4 UAH = $0.01; a coin with the ticker ALL: $3
+    const ps = new PriceService({ ALLUSDT: '3' }, [...fx, rate(8, 980, 0.4)], {}, {});
+
+    it('prices a coin whose ticker is a fiat code as the coin', () => {
+        expect(ps.usdOf('ALL', 'crypto', 2)).toBeCloseTo(6);
+    });
+
+    it('prices the fiat as the fiat; a rate, which has no holding, goes by the code', () => {
+        expect(ps.usdOf('ALL', 'fiat', 100)).toBeCloseTo(1);
+        expect(ps.transform('ALL', 100, 'USD')).toBeCloseTo(1);
+    });
+
+    it('prices a fiat holding with a code no fiat has as a coin, as before', () => {
+        expect(new PriceService({ XYZUSDT: '2' }, fx, {}, {}).usdOf('XYZ', 'fiat')).toBeCloseTo(2);
+    });
+});

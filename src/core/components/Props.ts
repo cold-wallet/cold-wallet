@@ -17,9 +17,9 @@ import MonobankCurrencyResponse from "../integrations/monobank/MonobankCurrencyR
 import CoinGeckoPriceResponse from "../integrations/coingecko/CoinGeckoPriceResponse";
 import CoinGeckoCurrencyResponse from "../integrations/coingecko/CoinGeckoCurrencyResponse";
 import {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
-import {CurrencyService} from "../services/CurrencyService";
-import Option from "./integrations/SelectIntegration/Option";
+import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import PriceService from "../services/PriceService";
+import {CurrencyPick} from "../domain/currencyKind";
 import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
 import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader";
 import type {CatalogueProgress} from "../integrations/coingecko/CoinGeckoLoader";
@@ -63,8 +63,9 @@ export default interface Props {
 
     newAssetAmount: string | null,
     setNewAssetAmount: Dispatch<SetStateAction<string | null>>,
-    newAssetCurrency: string | null,
-    setNewAssetCurrency: Dispatch<SetStateAction<string | null>>,
+    /** the currency picked for a new holding, and what it is (ALL is the lek and a coin) */
+    newAssetCurrency: CurrencyPick | null,
+    setNewAssetCurrency: Dispatch<SetStateAction<CurrencyPick | null>>,
     newAssetName: string | null,
     setNewAssetName: Dispatch<SetStateAction<string | null>>,
     isNewAssetAmountInvalid: boolean,
@@ -247,5 +248,5 @@ export default interface Props {
     priceService: PriceService,
     currencyService: CurrencyService,
     /** every currency and coin, sorted (built on the first call) */
-    currencyOptions: () => Option[],
+    currencyOptions: () => CurrencyChoice[],
 }

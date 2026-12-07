@@ -122,9 +122,9 @@ it('records the balances and prices of the open wallet, with a key kept in the w
   await waitFor(async () => expect((await historyStore.read(await key())).points).toHaveLength(1));
   const { points: [point], balances } = await historyStore.read(await key());
   expect([...point.amounts]).toEqual([['mine', 0.5], ['kraken_SOL SPOT', 3]]);
-  expect(point.prices.get('BTC')).toBe(60_000);
-  expect(point.prices.get('SOL')).toBe(150);
-  expect(point.prices.get('UAH')).toBeCloseTo(1 / 45, 5);
+  expect(point.prices.get('crypto:BTC')).toBe(60_000);
+  expect(point.prices.get('crypto:SOL')).toBe(150);
+  expect(point.prices.get('fiat:UAH')).toBeCloseTo(1 / 45, 5);
   expect(point.sources).toEqual(['manual', 'ccxt:kraken']);
   expect(balances.get('kraken_SOL SPOT')).toMatchObject({ source: 'ccxt:kraken', currency: 'SOL' });
 });
@@ -150,7 +150,7 @@ it('records a coin nobody has given a price for yet without one, in a point that
   await run(75); // CoinGecko doesn't answer
   await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
   const [point] = await pointsOf(historyStore, await key());
-  expect([point.amounts.get('odd'), point.prices.has('ODD'), point.prices.get('BTC'), point.complete]).toEqual([7, false, 60_000, false]);
+  expect([point.amounts.get('odd'), point.prices.has('crypto:ODD'), point.prices.get('crypto:BTC'), point.complete]).toEqual([7, false, 60_000, false]);
 });
 
 it('leaves out an exchange whose keys stopped working, whatever was saved of it', async () => {
@@ -237,8 +237,10 @@ describe('a wallet restored on a device without its history', () => {
     const { historyStore, key } = await restoreWallet(fromBackup, flaky);
     await run(40);
     expect(screen.getAllByText(/Trezor/).length).toBeGreaterThan(0);
+    // nothing was kept while it couldn't be (read past the broken store: once it works, a write that
+    // was waiting may land at any moment)
+    expect(await pointsOf(createHistoryStore(db), fromBackup)).toEqual([]);
     broken = false;
-    expect(await pointsOf(historyStore, fromBackup)).toEqual([]);
     await run(40);
     await waitFor(async () => expect(await pointsOf(historyStore, fromBackup)).toHaveLength(1));
     expect(await key()).toBe(fromBackup);

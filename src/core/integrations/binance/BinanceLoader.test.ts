@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import BinanceLoader from './BinanceLoader';
-import { AccountInfo, BinanceSection } from './binanceApiClient';
+import { AccountInfo, BinanceSection, type MoneyStore } from './binanceApiClient';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { activeUnder, stateOf } from '../../refresh/refreshState';
 import StorageFactory from '../../domain/StorageFactory';
@@ -57,6 +57,26 @@ beforeEach(() => {
 });
 
 describe('Binance refresh, section by section', () => {
+  it("keeps what Binance says its coins are on the device, for a later visit's balances", async () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('binanceCurrencies', JSON.stringify({ BTC: { symbol: 'BTC', precision: 8 } }));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const dev: StorageFactory = { createStorage: repo, createStorageNullable: nullable };
+    api.getUserInfoAsync.mockImplementation(async (...args: unknown[]) => {
+      const money = args[6] as MoneyStore;
+      if (!money.known()) money.save({ odd: { ALL: false }, at: 1 });
+      return answering()(...(args.slice(0, 6) as Parameters<ReturnType<typeof answering>>));
+    });
+    const first = render(dev);
+    await waitFor(() => expect(storage.getItem('binanceMoney')).toBe(JSON.stringify({ odd: { ALL: false }, at: 1 })));
+    first.unmount();
+
+    api.getUserInfoAsync.mockClear();
+    render(dev);
+    await waitFor(() => expect(api.getUserInfoAsync).toHaveBeenCalled());
+    expect((api.getUserInfoAsync.mock.calls[0][6] as MoneyStore).known()).toEqual({ odd: { ALL: false }, at: 1 });
+  });
+
   it('a failed section keeps its last balances and is retried; the others land', async () => {
     api.getUserInfoAsync.mockImplementation(answering(['funding']));
     const saved = new AccountInfo(undefined, [], [], [], [], [coin('binance_funding_OLD', 'OLD')]);

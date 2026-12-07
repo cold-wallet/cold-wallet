@@ -7,6 +7,7 @@ import PriceService from '../services/PriceService';
 import { historySources, scopeHolds } from './historySources';
 import { AccountInfo } from '../integrations/binance/binanceApiClient';
 import { OkxAccount } from '../integrations/okx/okxApiClient';
+import { priceKey } from './balanceHistory';
 import { justLanded, loadedLately, metaMaskState, MetaMaskState, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
@@ -35,17 +36,17 @@ describe('a point of the history', () => {
     expect(s.point.at).toBe(NOW);
     expect([...s.point.amounts]).toEqual([['a', 0.5], ['mono', -900]]);
     expect(s.point.sources).toEqual(['manual', 'monobank']);
-    expect([...s.point.prices.keys()].sort()).toEqual(['BTC', 'ETH', 'EUR', 'UAH']);
-    expect(s.point.prices.get('BTC')).toBe(60_000);
-    expect(s.point.prices.get('UAH')).toBeCloseTo(1 / 45, 6);
+    expect([...s.point.prices.keys()].sort()).toEqual(['crypto:BTC', 'crypto:ETH', 'fiat:EUR', 'fiat:UAH']);
+    expect(s.point.prices.get('crypto:BTC')).toBe(60_000);
+    expect(s.point.prices.get('fiat:UAH')).toBeCloseTo(1 / 45, 6);
     expect(s.balances.get('mono')).toEqual({ currency: 'UAH', name: 'black', kind: 'fiat', source: 'monobank' });
   });
 
   it('is worth what the dashboard shows', () => {
     const assets = [coin('a', 'BTC', '0.5'), coin('b', 'ETH', '2')];
     const { point, balances } = takeSnapshot(input({ assets }))!;
-    const total = [...point.amounts].reduce((sum, [id, n]) => sum + n * point.prices.get(balances.get(id)!.currency)!, 0);
-    expect(total).toBeCloseTo(assets.reduce((sum, a) => sum + all.transform(a.currency, +a.amount, 'USD'), 0), 6);
+    const total = [...point.amounts].reduce((sum, [id, n]) => sum + n * point.prices.get(priceKey(balances.get(id)!.currency, balances.get(id)!.kind))!, 0);
+    expect(total).toBeCloseTo(assets.reduce((sum, a) => sum + all.usdOf(a.currency, 'crypto', +a.amount), 0), 6);
   });
 
   it('leaves out MetaMask dust and tokens without a price, and adds up balances with one id', () => {
@@ -55,14 +56,14 @@ describe('a point of the history', () => {
       sources: [{ key: 'metamask', known: true, settled: true }, binance(true, true)],
     }))!;
     expect([...s.point.amounts]).toEqual([['x', 3]]);
-    expect(s.point.prices.has('FREE')).toBe(false);
+    expect(s.point.prices.has('crypto:FREE')).toBe(false);
   });
 
   it('keeps a manual coin nobody prices, without a price', () => {
     const s = takeSnapshot(input({ assets: [coin('a', 'NOPRICE', '5')] }))!;
     expect(s.point.complete).toBe(true);
     expect(s.point.amounts.get('a')).toBe(5);
-    expect(s.point.prices.has('NOPRICE')).toBe(false);
+    expect(s.point.prices.has('crypto:NOPRICE')).toBe(false);
   });
 });
 
@@ -101,7 +102,7 @@ describe('when there is enough to record', () => {
     expect(late.point.complete).toBe(false);
     // the amount is known, what it was worth then isn't: never a price of another day
     expect(late.point.amounts.get('a')).toBe(0.5);
-    expect([...late.point.prices.keys()]).not.toContain('BTC');
+    expect([...late.point.prices.keys()]).not.toContain('crypto:BTC');
     expect(takeSnapshot(input({ assets: [coin('a', 'NEW', '1')], pricePending: (c) => c === 'NEW' }))).toBeNull();
   });
 
@@ -140,7 +141,7 @@ describe('when there is enough to record', () => {
   it('does not wait for a rate that only a total could use', () => {
     const s = takeSnapshot(input({ rates: { UAH: 1, GEL: 1 }, pricePending: () => true }))!;
     expect(s.point.complete).toBe(true);
-    expect(s.point.prices.has('GEL')).toBe(false);
+    expect(s.point.prices.has('fiat:GEL')).toBe(false);
   });
 });
 
@@ -269,5 +270,18 @@ describe('the sources of a wallet', () => {
     it('is no source where it was never connected', () => {
       expect(sources({ metaMask: metaMask({ searched: false, tokens: [] }) })).toEqual([]);
     });
+  });
+});
+
+describe('a coin whose ticker is a fiat code', () => {
+  it('has a price of its own in the point, which is not the fiat\'s', () => {
+    const lekRate = { currencyCodeA: 8, currencyCodeB: 980, rateBuy: 0.45, rateSell: 0.45 } as MonobankCurrencyResponse;
+    const ps = new PriceService({ ...prices, ALLUSDT: '3' }, [...rates, lekRate], {}, {});
+    const lek = new AssetDTO('lek', 'ALL', '100', 'Cash', 2, AssetType.fiat);
+    const token = coin('tok', 'ALL', '10');
+    const s = takeSnapshot(input({ assets: [lek, token], fresh: ps, shown: ps }))!;
+    expect(s.point.prices.get('fiat:ALL')).toBeCloseTo(0.01, 6);
+    expect(s.point.prices.get('crypto:ALL')).toBeCloseTo(3, 6);
+    expect(s.balances.get('tok')).toEqual({ currency: 'ALL', name: 'ALL tok', kind: 'crypto', source: 'manual' });
   });
 });

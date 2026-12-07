@@ -82,7 +82,7 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
     };
   }, [leafSegs, hidden, box, fonts]);
 
-  const lit = (s: ArcSeg) => hot === s.key || hot === 'cur:' + s.code || hot === 'type:' + s.kind;
+  const lit = (s: ArcSeg) => hot === s.key || hot === 'cur:' + s.cur || hot === 'type:' + s.kind;
 
   return (
     <div ref={root} className={'dlabels' + (hot ? ' has-hover' : '')}>

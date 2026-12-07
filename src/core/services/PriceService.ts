@@ -1,6 +1,7 @@
 import fiatCurrencies from "../fiatCurrencies";
 import MonobankCurrencyResponse from "../integrations/monobank/MonobankCurrencyResponse";
 import CoinGeckoPriceResponse from "../integrations/coingecko/CoinGeckoPriceResponse";
+import {CurrencyKind} from "../domain/currencyKind";
 
 const uahNumCode = 980;
 const eurNumCode = 978;
@@ -23,8 +24,21 @@ export default class PriceService {
     ) {
     }
 
+    /**
+     * USD for `amount` of a holding's currency, priced as what the holding is (`kind`, its type): a coin
+     * whose ticker is a fiat's code (ALL, BOB) as the coin. A fiat holding whose code isn't a known
+     * fiat's has no fiat rate, and is priced as a coin.
+     */
+    usdOf(currency: string, kind: CurrencyKind, amount = 1): number {
+        return this.convert(currency, kind === 'fiat' && isFiat(currency), amount, USD);
+    }
+
+    /** `amount` of one currency in another, where there is no holding (a rate): the codes decide what they are. */
     transform(currencyFrom: string, amount: number, currencyTo: string): number {
-        const fromFiat = isFiat(currencyFrom);
+        return this.convert(currencyFrom, isFiat(currencyFrom), amount, currencyTo);
+    }
+
+    private convert(currencyFrom: string, fromFiat: boolean, amount: number, currencyTo: string): number {
         const toFiat = isFiat(currencyTo);
 
         if (fromFiat) {

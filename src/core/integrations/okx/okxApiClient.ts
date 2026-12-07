@@ -1,8 +1,8 @@
 import ApiResponse from "../../domain/ApiResponse";
 import {AccountBalance, Instrument, RestClient, SubAccountBalances, Ticker} from 'okx-api';
 import axios from 'axios';
-import AssetDTO, {crypto, fiat} from "../../domain/AssetDTO";
-import fiatCurrencies from "../../fiatCurrencies";
+import AssetDTO from "../../domain/AssetDTO";
+import {exchangeAssetType} from "../../domain/currencyKind";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
 
 const okxApiClient = {
@@ -145,7 +145,7 @@ function extractOkxAsset(type: string, balance: { ccy: string, eq: string },
         String(balance.eq),
         `${balance.ccy} ${type} OKX`,
         decimalScale,
-        fiatCurrencies.getByStringCode(balance.ccy) ? fiat : crypto,
+        exchangeAssetType(balance.ccy),
         false,
         false,
         true,

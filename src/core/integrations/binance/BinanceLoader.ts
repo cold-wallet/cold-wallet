@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
-import binanceApiClient, {AccountInfo, BinanceSection, CORE_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
+import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
 import {isRetryable} from "./proxyThrottle";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
@@ -96,6 +96,14 @@ const BinanceLoader = (
         setBinanceUnlisted
     ] = storageFactory.createStorage<string[]>("binanceUnlisted", () => []);
     const [binanceCurrenciesLoaded, setBinanceCurrenciesLoaded] = useState(() => !!binanceCurrencies);
+    // what Binance says its coins are (see BinanceMoney): kept, so a visit types the balances at once
+    const [binanceMoney, setBinanceMoney] = storageFactory.createStorageNullable<BinanceMoney>("binanceMoney");
+    const moneyRef = useRef(binanceMoney);
+    moneyRef.current = binanceMoney;
+    const money: MoneyStore = {
+        known: () => moneyRef.current,
+        save: (m) => { moneyRef.current = m; setBinanceMoney(m); },
+    };
     const marketsTriedAt = useRef(0);
     const loadBinanceCurrencies = (manual = false) => {
         marketsTriedAt.current = Date.now();
@@ -206,6 +214,7 @@ const BinanceLoader = (
                         settle.ok(binanceScope(section));
                     }
                 },
+                money,
             );
         });
     };

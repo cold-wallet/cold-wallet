@@ -11,7 +11,6 @@ function lenStep(label: string): number {
   return w <= 1 ? 1 : w <= 2.2 ? 2 : w <= 3.2 ? 3 : w <= 4.2 ? 4 : 5;
 }
 import { fiatSymbol, fiatTint } from '../../ui/fiatGlyph';
-import fiatCurrencies from '../../fiatCurrencies';
 
 function useIcon(url: string | null): [string | null, () => void] {
   const [failed, setFailed] = useState<string | null>(null);
@@ -21,7 +20,8 @@ function useIcon(url: string | null): [string | null, () => void] {
 
 interface CoinChipProps {
   code: string;
-  kind?: 'fiat' | 'crypto';
+  /** what the holding or the picked currency is: never guessed from the code */
+  kind: 'fiat' | 'crypto';
   /** chip colour for the text fallback */
   color: string;
   className: string;
@@ -31,10 +31,9 @@ interface CoinChipProps {
   children?: React.ReactNode;
 }
 
-/** Currency chip: fiat symbol tile, crypto logo, or the coloured ticker chip. `kind` comes
- *  from the asset; without it (currency pickers) the ISO 4217 list decides. */
+/** Currency chip: fiat symbol tile, crypto logo, or the coloured ticker chip. */
 export function CoinChip({ code, kind, color, className, text, style, children }: CoinChipProps) {
-  const isFiat = kind ? kind === 'fiat' : !!(code && fiatCurrencies.getByStringCode(code.toUpperCase()));
+  const isFiat = kind === 'fiat';
   const [src, onError] = useIcon(isFiat ? null : cryptoIconUrl(code));
   if (isFiat) {
     const sym = fiatSymbol(code) || code.toUpperCase();

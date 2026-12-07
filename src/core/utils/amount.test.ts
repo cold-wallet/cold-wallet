@@ -63,15 +63,20 @@ describe('isAmountInputAllowed', () => {
 
 describe('amountScale', () => {
   it('uses ISO minor units for fiat, incl. 0 and metals', () => {
-    expect(amountScale('EUR')).toBe(2);
-    expect(amountScale('jpy')).toBe(0);
-    expect(amountScale('XAU')).toBe(8); // no ISO minor unit
+    expect(amountScale('EUR', 'fiat')).toBe(2);
+    expect(amountScale('jpy', 'fiat')).toBe(0);
+    expect(amountScale('XAU', 'fiat')).toBe(8); // no ISO minor unit
   });
   it('uses exchange precision, then the stored scale, then 8 for crypto', () => {
-    expect(amountScale('BTC', 6, 8)).toBe(6);
-    expect(amountScale('BTC', null, 5)).toBe(5);
-    expect(amountScale('NEWCOIN')).toBe(8);
-    expect(amountScale('NEWCOIN', 40)).toBe(18); // clamped
+    expect(amountScale('BTC', 'crypto', 6, 8)).toBe(6);
+    expect(amountScale('BTC', 'crypto', null, 5)).toBe(5);
+    expect(amountScale('NEWCOIN', 'crypto')).toBe(8);
+    expect(amountScale('NEWCOIN', 'crypto', 40)).toBe(18); // clamped
+  });
+  it("doesn't give a coin whose ticker is a fiat code the fiat's decimals", () => {
+    expect(amountScale('ALL', 'crypto')).toBe(8);
+    expect(amountScale('ALL', 'crypto', 4)).toBe(4);
+    expect(amountScale('ALL', 'fiat')).toBe(2);
   });
 });
 

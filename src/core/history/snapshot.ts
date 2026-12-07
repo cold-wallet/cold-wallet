@@ -1,12 +1,13 @@
 // history/snapshot.ts — what the wallet holds right now as a point of its history, and whether enough
 // is loaded to record it. A total recorded while an exchange or the prices are still loading would show
 // on a chart as a fall that never happened.
-import AssetDTO, {AssetType} from "../domain/AssetDTO";
+import AssetDTO from "../domain/AssetDTO";
+import {CurrencyKind, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import {isPriced} from "../ui/portfolio";
 import {assetSource} from "../ui/visual";
 import {isUnder, RefreshStatus, stateOf} from "../refresh/refreshState";
-import {HistoryBalance, HistoryPoint} from "./balanceHistory";
+import {HistoryBalance, HistoryPoint, priceKey} from "./balanceHistory";
 
 /** The balances of a source that is switched on. */
 export interface SourceState {
@@ -129,10 +130,11 @@ export interface Snapshot {
 export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     // without any prices of today (offline) there is nothing to record
     if (!s.anyFresh) return null;
-    const priceIn = (prices: PriceService, currency: string) =>
-        isPriced(currency, prices) ? prices.transform(currency, 1, 'USD') : undefined;
-    const isDust = (currency: string, amount: number) => {
-        const price = priceIn(s.fresh, currency) ?? priceIn(s.shown, currency);
+    const priceIn = (prices: PriceService, currency: string, kind: CurrencyKind) =>
+        isPriced(currency, prices, kind) ? prices.usdOf(currency, kind) : undefined;
+    const isDust = (asset: AssetDTO, amount: number) => {
+        const currency = asset.currency;
+        const price = priceIn(s.fresh, currency, kindOf(asset)) ?? priceIn(s.shown, currency, kindOf(asset));
         // (one whose price hasn't come yet isn't: left out, it would look sold)
         return price === undefined ? !s.mayHavePrice(currency) : !(amount * price >= DUST_USD);
     };
@@ -140,25 +142,33 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     const held = s.assets
         .map((asset) => ({asset, amount: +asset.amount, source: assetSource(asset).key}))
         .filter((h) => known.has(h.source) && isFinite(h.amount)
-            && !(h.asset.isMetaMaskAsset && isDust(h.asset.currency, h.amount)));
+            && !(h.asset.isMetaMaskAsset && isDust(h.asset, h.amount)));
 
     let settled = s.sources.every((x) => x.settled);
     // (a balance that can't be read again is as it was then; dust of that kind, left out, doesn't count)
     const unchecked = new Set(s.sources.flatMap((x) => x.unchecked ?? []));
     let complete = settled && s.sources.every((x) => x.known && !x.partial) && !held.some((h) => unchecked.has(h.asset.id));
-    const heldCurrencies = new Set(held.map((h) => h.asset.currency));
+    // every price to record, by its key: the currencies held (each as what it is), then the rates
+    const wanted = new Map<string, {currency: string; kind: CurrencyKind; isHeld: boolean}>();
+    held.forEach(({asset}) => wanted.set(priceKey(asset.currency, kindOf(asset)),
+        {currency: asset.currency, kind: kindOf(asset), isHeld: true}));
+    const rate = (currency: string, kind: CurrencyKind) => {
+        if (!wanted.has(priceKey(currency, kind))) wanted.set(priceKey(currency, kind), {currency, kind, isHeld: false});
+    };
+    COIN_RATES.forEach((currency) => rate(currency, 'crypto'));
+    RATES.filter((c) => s.rates[c]).forEach((currency) => rate(currency, 'fiat'));
     const prices = new Map<string, number>();
-    new Set([...heldCurrencies, ...COIN_RATES, ...RATES.filter((c) => s.rates[c])]).forEach((currency) => {
-        const price = priceIn(s.fresh, currency);
+    wanted.forEach(({currency, kind, isHeld}, key) => {
+        const price = priceIn(s.fresh, currency, kind);
         if (price !== undefined) {
-            prices.set(currency, price);
+            prices.set(key, price);
             return;
         }
         // a price of an earlier visit isn't recorded, but says that there is one to wait for
         // (one only for the rates isn't asked for: it never comes)
-        const coming = isPriced(currency, s.shown) || (heldCurrencies.has(currency) && s.pricePending(currency));
+        const coming = isPriced(currency, s.shown, kind) || (isHeld && s.pricePending(currency));
         if (coming) settled = false;
-        if (coming || (heldCurrencies.has(currency) && s.mayHavePrice(currency))) complete = false;
+        if (coming || (isHeld && s.mayHavePrice(currency))) complete = false;
     });
     if (!settled && !s.waited) return null;
 
@@ -168,7 +178,7 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
         // (two balances with one id: an exchange that lists a coin twice)
         point.amounts.set(asset.id, (point.amounts.get(asset.id) ?? 0) + amount);
         balances.set(asset.id, {
-            currency: asset.currency, name: asset.name, kind: asset.type === AssetType.fiat ? 'fiat' : 'crypto', source,
+            currency: asset.currency, name: asset.name, kind: kindOf(asset), source,
         });
     });
     return {point, balances, settled};

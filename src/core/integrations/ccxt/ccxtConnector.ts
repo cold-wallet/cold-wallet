@@ -1,6 +1,7 @@
 import ApiResponse from "../../domain/ApiResponse";
-import fiatCurrencies from "../../fiatCurrencies";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
+import {exchangeAssetType} from "../../domain/currencyKind";
+import {amountScale} from "../../utils/amount";
 import {CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
@@ -21,6 +22,12 @@ function loadCcxt(): Promise<any> {
     return ccxtPromise;
 }
 
+
+/** A balance's type: what the exchange says of the currency (ccxt's `type`, which some fill in from
+ *  the exchange's own data and many leave out), else by its code. */
+function typeOf(said: unknown, currency: string): AssetType {
+    return said === 'fiat' ? AssetType.fiat : said === 'crypto' ? AssetType.crypto : exchangeAssetType(currency);
+}
 
 const ccxtConnector = {
     /** Cached exchange list (empty until ccxt has finished loading); also kicks off the load. */
@@ -53,15 +60,15 @@ const ccxtConnector = {
                 const assets = Object.entries(nonZeroBalances)
                     .map(([currency, total]) => {
                         const name = `${currency} SPOT`;
-                        const fiatCurrency = fiatCurrencies.getByStringCode(currency);
-                        const isFiat = !!fiatCurrency
+                        const type = typeOf(exchangeInstance.currencies?.[currency]?.type, currency);
                         return new AssetDTO(
                             `${exchange}_${name}`,
                             currency,
                             String(total),
                             name,
-                            fiatCurrency?.afterDecimalPoint || 8, // todo: in future, inject correct value by fetching from appropriate service
-                            isFiat ? AssetType.fiat : AssetType.crypto,
+                            // a fiat's minor units (JPY 0, EUR 2); a coin's, even one with a fiat's ticker, 8
+                            amountScale(currency, type === AssetType.fiat ? 'fiat' : 'crypto'),
+                            type,
                             false,
                             false,
                             false,

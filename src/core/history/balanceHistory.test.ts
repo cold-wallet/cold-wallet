@@ -131,9 +131,15 @@ describe('packing', () => {
 
   it('says when a newer version made it, and refuses damaged data', () => {
     const made = (o: unknown) => deflateSync(new TextEncoder().encode(JSON.stringify(o)));
-    expect(() => unpackHistory(made({ v: 2 }))).toThrow(NewerHistoryError);
+    expect(() => unpackHistory(made({ v: 3 }))).toThrow(NewerHistoryError);
     expect(() => unpackHistory(made({ v: 1, t: [1, 1], b: [], a: [], p: [['BTC', '1']], s: 'manual,' }))).toThrow(/damaged/);
     expect(() => unpackHistory(new Uint8Array([1, 2, 3]))).toThrow();
+  });
+
+  it('reads a history of format 1, whose prices were by code', () => {
+    const made = (o: unknown) => deflateSync(new TextEncoder().encode(JSON.stringify(o)));
+    const old = unpackHistory(made({ v: 1, t: [1], b: [], a: [], p: [['BTC', '60000'], ['UAH', '0.02'], ['ALL:crypto', '3']], s: 'manual', c: '1' }));
+    expect([...old.points[0].prices]).toEqual([['crypto:BTC', 60_000], ['fiat:UAH', 0.02], ['crypto:ALL', 3]]);
   });
 
   it('stays small: 50 balances over ten years', () => {
