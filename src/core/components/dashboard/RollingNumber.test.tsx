@@ -200,3 +200,21 @@ describe('the dashboard rolls its amounts', () => {
     expect(container.querySelector('.row__usd .roll__strip')).not.toBeNull();
   });
 });
+
+describe('rollValue and planRoll in other currencies', () => {
+  it('read the number whatever the currency\'s sign or code', () => {
+    expect(rollValue('€1,234.50')).toBe(1234.5);
+    expect(rollValue('-₴12.00')).toBe(-12);
+    expect(rollValue('zł 12')).toBe(12);
+    expect(rollValue('CHF 3.10')).toBe(3.1);
+    expect(rollValue('₿0.2500000')).toBe(0.25);
+    expect(rollValue('<€0.01')).toBeNull();
+    expect(rollValue('<₿0.0000001')).toBeNull();
+  });
+
+  it('roll a change of the sum, not the same sum shown in another currency', () => {
+    expect(planRoll('€9.99', '€10.01')).not.toBeNull();
+    expect(planRoll('$100.00', '€92.00')).toBeNull();
+    expect(planRoll('$100.00', 'CA$100.50')).toBeNull();
+  });
+});

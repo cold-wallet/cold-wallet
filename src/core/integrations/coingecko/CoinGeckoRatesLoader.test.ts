@@ -51,7 +51,7 @@ describe('CoinGeckoRatesLoader', () => {
     expect(result.current.coinGeckoRates).toEqual(rates);
     expect(ask).toHaveBeenCalledTimes(1);
 
-    ask.mockReturnValue(new Promise(() => {}));
+    ask.mockReturnValue(new Promise(() => undefined));
     const next = renderHook(() => CoinGeckoRatesLoader(device(storage), useRefreshTracker()));
     // saved ones at once, but not fresh until they come again
     expect(next.result.current.coinGeckoRates).toEqual(rates);

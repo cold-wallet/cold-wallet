@@ -13,7 +13,8 @@
 // of the dashboard.
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarify, type SquarifyCell } from '../../ui/geometry';
-import { amountDisplay, amountString, maskUSD } from '../../ui/format';
+import { amountDisplay, amountString } from '../../ui/format';
+import { useMoney } from './useMoney';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
@@ -69,6 +70,7 @@ function readProbe(cell: HTMLElement | null): Probe | null {
 
 export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, detailed = false }: TreemapChartProps) {
   const root = useRef<HTMLDivElement>(null);
+  const money = useMoney();
   const probeCell = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [probe, setProbe] = useState<Probe | null>(null);
@@ -124,7 +126,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       const name = c.fullName || c.label;
       const amount = c.amount && typeof c.scale === 'number'
         ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
-      const usd = detailed && !hidden ? maskUSD(c.usd, false, { cents: false }) : undefined;
+      const usd = detailed && !hidden ? money.fmt(c.usd, { cents: false }) : undefined;
       const texts = { name, code: c.label, share, amount: hidden ? undefined : amount, usd };
       const fit: TileFit | null = !size || !probe
         ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
@@ -138,7 +140,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title };
     });
     return { groups, tiles };
-  }, [classes, leafSegs, size, probe, hidden, detailed, W, H]);
+  }, [classes, leafSegs, size, probe, hidden, detailed, W, H, money]);
 
   // Only a key with a tile dims the others: not one of a tile that went away under the pointer, nor a
   // currency or type of the donut that was there a moment ago.

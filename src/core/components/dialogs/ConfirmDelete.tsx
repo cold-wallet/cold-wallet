@@ -2,7 +2,8 @@
 import React from 'react';
 import Props from '../Props';
 import { kindOf } from '../../domain/currencyKind';
-import { maskUSD, amountDisplay } from '../../ui/format';
+import { amountDisplay } from '../../ui/format';
+import { useMoney } from '../dashboard/useMoney';
 import AmountText from '../dashboard/AmountText';
 import { displayScale, isPriced, unitUsdOf } from '../../ui/portfolio';
 import { assetColor } from '../../ui/visual';
@@ -11,6 +12,7 @@ import PendingValue from '../dashboard/PendingValue';
 
 export default function ConfirmDelete({ props }: { props: Props }) {
   const a = props.assetToDelete!;
+  const money = useMoney();
   const color = assetColor(a.currency);
   const kind = kindOf(a);
   const usd = props.priceService.usdOf(a.currency, kind, +a.amount);
@@ -48,7 +50,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
             </span>
             {/* an unknown price is not $0.00 */}
             {priced
-              ? <span className="num confirm__usd" title={hidden ? undefined : maskUSD(usd, false)}>{maskUSD(usd, hidden)}</span>
+              ? <span className="num confirm__usd" title={hidden ? undefined : money.fmt(usd)}>{money.mask(usd, hidden)}</span>
               : <span className="confirm__usd">{props.pricePending(a.currency) ? <PendingValue /> : 'no price'}</span>}
           </div>
         </div>

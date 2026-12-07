@@ -3,7 +3,8 @@
 // (Type → Holding). The charts say the balances themselves, so there is no list beside them; the line
 // under the title says what the pointer is on.
 import React, { useEffect, useRef, useState } from 'react';
-import { amountDisplay, amountString, maskUSD } from '../../ui/format';
+import { amountDisplay, amountString } from '../../ui/format';
+import { useMoney } from './useMoney';
 import RollingNumber from './RollingNumber';
 import DonutChart from './DonutChart';
 import DonutLabels from './DonutLabels';
@@ -34,6 +35,7 @@ const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
 export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
+  const money = useMoney();
   const [view, setView] = useState<ViewMode>(chart);
 
   // Only the key is kept: what it says is read from the current data, so the line under the title
@@ -91,10 +93,10 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                 ? (
                   <div className="fs__focus">
                     <span className="fs__name">{name}</span>
-                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{maskUSD(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></span>
+                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></span>
                   </div>
                 )
-                : <><span className="num"><RollingNumber text={maskUSD(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}</>}
+                : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}</>}
             </div>
           </div>
           <div className="fs__tools">

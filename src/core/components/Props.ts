@@ -174,6 +174,9 @@ export default interface Props {
     setFirstPageChartView: Dispatch<SetStateAction<string>>,
     hideAmounts: boolean,
     toggleHideAmounts: () => void,
+    /** the currency the dashboard's sums are shown in (this device's choice) */
+    totalCurrency: CurrencyPick,
+    setTotalCurrency: (currency: CurrencyPick) => void,
     importOrExportSettingRequested: string | null,
     setImportOrExportSettingRequested: Dispatch<SetStateAction<string | null>>,
     importDataBuffer: string | null,

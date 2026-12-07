@@ -24,6 +24,7 @@ import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
+import {isShownCurrency, USD} from "../ui/money";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
@@ -362,6 +363,9 @@ export default function ColdWallet(
     // for native on mobile). Default off (amounts shown). Never touches userData/calculations.
     const [hideAmounts, setHideAmounts] = preferences.createStorage<boolean>("hideAmounts", () => false);
     const toggleHideAmounts = () => setHideAmounts((v) => !v);
+    // the currency the sums are shown in; one saved that can't be shown any more is USD
+    const [savedTotalCurrency, setTotalCurrency] = preferences.createStorage<CurrencyPick>("totalCurrency", () => USD);
+    const totalCurrency = isShownCurrency(savedTotalCurrency) ? savedTotalCurrency : USD;
 
     const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(null);
     const [importDataBuffer, setImportDataBuffer] = useState<string | null>(null);
@@ -750,6 +754,7 @@ export default function ColdWallet(
         selectedPageNumber, setSelectedPageNumber,
         firstPageChartView, setFirstPageChartView,
         hideAmounts, toggleHideAmounts,
+        totalCurrency, setTotalCurrency,
         importOrExportSettingRequested, setImportOrExportSettingRequested,
         importDataBuffer, setImportDataBuffer,
 

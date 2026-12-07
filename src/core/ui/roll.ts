@@ -1,11 +1,17 @@
 // ui/roll.ts — how a formatted amount rolls into a new one, digit by digit (see RollingNumber).
 
-/** The number a formatted amount stands for, or null where it isn't one (a mask, "<$0.01", "1.2e24"). */
+/** The number a formatted amount stands for, or null where it isn't one (a mask, "<$0.01", "1.2e24"):
+ *  one number, with a currency's sign or code around it ("-€5.00", "zł 12", "CHF 3.10", "₿0.25"). */
 export function rollValue(text: string): number | null {
-  if (!/\d/.test(text) || /[^\d\s$€£¥₴.,+\-\u00A0\u2212]/.test(text)) return null;
-  const n = Number(text.replace(/[^\d.\-\u2212]/g, '').replace('\u2212', '-'));
-  return isFinite(n) ? n : null;
+  const m = /^([^\d<]*?)([\d,]*\.?\d+)([^\d]*)$/.exec(text);
+  if (!m || !/^\d/.test(m[2]) || /\d/.test(m[1] + m[3])) return null;
+  const n = Number(m[2].replace(/,/g, ''));
+  if (!isFinite(n)) return null;
+  return /[-\u2212]/.test(m[1]) ? -n : n;
 }
+
+/** What an amount is counted in: its text without the number and its sign ("€", "CHF") */
+const unitOf = (text: string) => text.replace(/[\d.,\s\u00A0+\-\u2212]/g, '');
 
 /** A digit's place: 0 = units, 1 = tens…, -1 = the first decimal… */
 function places(text: string): (number | null)[] {
@@ -43,7 +49,8 @@ const BLANK = ' ';
 export function planRoll(from: string, to: string): RollPart[] | null {
   const a = rollValue(from);
   const b = rollValue(to);
-  if (a === null || b === null || a === b) return null;
+  // (the same sum in another currency is another value, not a change of it)
+  if (a === null || b === null || a === b || unitOf(from) !== unitOf(to)) return null;
   const down = b > a; // the value grows: the strip moves down, the new digit comes from above
   const countUp = Math.abs(b) > Math.abs(a);
   // cells top to bottom: moving down, the new digit is on top; moving up, the old one is

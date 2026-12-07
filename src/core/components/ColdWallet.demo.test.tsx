@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import StorageRepositoryFactory from '../../web/storage/StorageRepositoryFactory';
@@ -103,6 +103,38 @@ describe('the demo page keeps to itself', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Treemap' }));
     await waitFor(() => expect(prefs.storage.getItem('chartView')).toBe('"tree"'));
     expect(market.storage.getItem('chartView')).toBeNull();
+  });
+
+  it('the currency of the total is remembered there; one saved that can\'t be shown is USD', async () => {
+    const market = integrationStore();
+    // rates saved on an earlier visit (there is no network here)
+    market.storage.setItem('coinGeckoFiatRates', JSON.stringify({ USD: 1, EUR: 1.25, UAH: 0.025, GBP: 1.3 }));
+    const prefs = integrationStore();
+    prefs.storage.setItem('totalCurrency', JSON.stringify({ code: 'EUR', kind: 'fiat' }));
+    const { factory } = integrationStore();
+    const app = render(<ColdWallet startInDemoMode properties={{
+      storageFactory: market.factory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: factory,
+      preferencesStorageFactory: prefs.factory,
+    }} />);
+    const total = await screen.findByTitle('Show amounts in another currency');
+    await waitFor(() => expect(total.textContent).toMatch(/^€\d/));
+    fireEvent.click(total);
+    // (the demo's random holdings may be in GBP too)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Show amounts in' })).getByText('GBP'));
+    await waitFor(() => expect(prefs.storage.getItem('totalCurrency')).toBe('{"code":"GBP","kind":"fiat"}'));
+    expect(screen.getByTitle('Show amounts in another currency').textContent).toMatch(/^£\d/);
+    app.unmount();
+
+    prefs.storage.setItem('totalCurrency', JSON.stringify({ code: 'DOGE', kind: 'crypto' }));
+    render(<ColdWallet startInDemoMode properties={{
+      storageFactory: market.factory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: integrationStore().factory,
+      preferencesStorageFactory: prefs.factory,
+    }} />);
+    await waitFor(() => expect(screen.getByTitle('Show amounts in another currency').textContent).toMatch(/^\$\d/));
   });
 
   it('restoring a demo backup in the demo keeps its sample balances', async () => {

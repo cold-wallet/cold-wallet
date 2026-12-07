@@ -12,7 +12,8 @@ import { RefreshStore, useRefreshStatus } from '../../refresh/useRefreshTracker'
 /** for rows without a refresh button: a status that never changes */
 const NOTHING: RefreshStatus = {};
 const NO_REFRESH: RefreshStore = { current: () => NOTHING, subscribe: () => () => undefined };
-import { maskUSD, amountDisplay } from '../../ui/format';
+import { amountDisplay } from '../../ui/format';
+import { useMoney } from './useMoney';
 import AmountText from './AmountText';
 import PendingValue from './PendingValue';
 import RollingNumber from './RollingNumber';
@@ -35,6 +36,7 @@ interface HoldingRowProps {
 
 export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDelete, fullName, refresh }: HoldingRowProps) {
   const a = h.asset;
+  const money = useMoney();
   const amt = amountDisplay(a.amount, h.scale, h.unitUsd);
   // a holding being refreshed (or failing) keeps its buttons visible, not only on hover
   const status = useRefreshStatus(refresh?.store ?? NO_REFRESH);
@@ -85,7 +87,7 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
         </div>
         {/* never "$0.00" for a holding whose price isn't known: that would read as worthless */}
         {h.priced
-          ? <div className="row__amt num"><RollingNumber text={maskUSD(h.usd, hidden)} /></div>
+          ? <div className="row__amt num"><RollingNumber text={money.mask(h.usd, hidden)} /></div>
           : h.pending
             ? <div className="row__amt"><PendingValue /></div>
             : <div className="row__amt row__amt--noprice">no price</div>}

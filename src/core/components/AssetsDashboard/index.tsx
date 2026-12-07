@@ -24,7 +24,11 @@ import RefreshButton from "../dashboard/RefreshButton";
 import { assetView, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
-import { fmtUSD, maskUSD, AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
+import { AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
+import { makeMoney, USD } from "../../ui/money";
+import { MoneyContext } from "../dashboard/useMoney";
+import CurrencyDialog from "../dialogs/CurrencyDialog";
+import type { CurrencyPick } from "../../domain/currencyKind";
 import { assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
@@ -35,6 +39,7 @@ import {
     classNet,
     classSlices,
     heldClasses,
+    isPriced,
     searchNames,
     sidebarGroups,
     sourceBreakdown,
@@ -52,6 +57,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     /** the source group whose "+N not counted" is explained under its header */
     const [noteFor, setNoteFor] = useState<string | null>(null);
     const [breakdownOpen, setBreakdownOpen] = useState(false);
+    const [currencyOpen, setCurrencyOpen] = useState(false);
     // the total card and the Fiat / Crypto cards: where each one's label goes (see useKpiLabels)
     const totalCard = useRef<HTMLDivElement>(null);
     const fiatCard = useRef<HTMLDivElement>(null);
@@ -98,7 +104,21 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const holdings = (n: number) => `${n} holding${n === 1 ? '' : 's'}`;
     const maxLeaf = Math.max(...chart.leafSegs.map((l) => l.usd), 1);
     const hidden = props.hideAmounts;
-    const totalStr = hidden ? AMOUNT_MASK : fmtUSD(total);
+    // every sum in the currency picked for them (USD until there is a rate for it)
+    const picked = props.totalCurrency ?? USD;
+    const money = useMemo(() => makeMoney(picked, props.priceService), [picked, props.priceService]);
+    const totalStr = hidden ? AMOUNT_MASK : money.fmt(total);
+    // the wallet's own currencies, the most worth first, offered on top of the choice
+    const heldCurrencies = useMemo(() => {
+        const worth = new Map<string, { pick: CurrencyPick; usd: number }>();
+        valued.forEach((h) => {
+            const k = h.kind + ':' + h.code;
+            const w = worth.get(k) ?? { pick: { code: h.code, kind: h.kind }, usd: 0 };
+            w.usd += h.usd;
+            worth.set(k, w);
+        });
+        return [...worth.values()].sort((a, b) => b.usd - a.usd).map((w) => w.pick);
+    }, [valued]);
     // The classes the portfolio holds: a holding worth something, or one whose price isn't known yet
     // (a debt alone, such as a card spent into its credit line, is counted in the sums only). With one
     // class, its card would repeat the total: the Fiat / Crypto cards give way and the total card
@@ -153,8 +173,15 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     }
 
     return (
+        <MoneyContext.Provider value={money}>
         <div className="app">
             {!props.loaded && <LoadingView props={props} />}
+            {currencyOpen && (
+                <CurrencyDialog current={picked} held={heldCurrencies}
+                                hasRate={(c) => isPriced(c.code, props.priceService, c.kind)}
+                                onPick={(c) => { props.setTotalCurrency(c); setCurrencyOpen(false); }}
+                                onClose={() => setCurrencyOpen(false)} />
+            )}
             {/* CRUD dialogs (new look, real mechanics); settings restyled in a later phase */}
             {(props.creatingNewAsset || props.assetToEdit) ? <EditDialog props={props} /> : null}
             {props.assetToDelete ? <ConfirmDelete props={props} /> : null}
@@ -229,7 +256,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
                                 {nothingPriced
                                     ? <div className="kpi__val num">{loadingCount ? <PendingValue /> : '—'}</div>
-                                    : <FitText className="kpi__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass="cents" /></FitText>}
+                                    : <button type="button" className="kpi__cur" title="Show amounts in another currency"
+                                              aria-label={`Total ${hidden ? 'hidden' : totalStr}, shown in ${money.currency.code}: change the currency`}
+                                              onClick={() => setCurrencyOpen(true)}>
+                                        {/* (a coin's decimals aren't small change: none of them muted) */}
+                                        <FitText className="kpi__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass={money.currency.kind === 'fiat' ? 'cents' : undefined} /></FitText>
+                                        <svg className="kpi__cur-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                                      </button>}
                                 <span className="kpi__lbl" data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
                             </div>
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
@@ -303,7 +336,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <span className="group__sum num">
                                     {g.unpriced === g.items.length
                                         ? (g.pending ? <PendingValue /> : '—')
-                                        : <RollingNumber text={maskUSD(g.sum, hidden, { cents: false })} />}
+                                        : <RollingNumber text={money.mask(g.sum, hidden, { cents: false })} />}
                                     {g.unpriced > 0 && g.unpriced < g.items.length && (
                                         // a tap says what "+3" means (a touch screen shows no tooltip)
                                         <button type="button" className="group__more" aria-expanded={noteFor === g.k}
@@ -381,7 +414,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             <div className="kpi__top">
                                 {classNothingPriced
                                     ? <div className="kpi__val num">{classPending ? <PendingValue /> : '—'}</div>
-                                    : <FitText className="kpi__val num" max={26} min={13}><RollingNumber text={maskUSD(net, hidden)} /></FitText>}
+                                    : <FitText className="kpi__val num" max={26} min={13}><RollingNumber text={money.mask(net, hidden)} /></FitText>}
                                 <span className="kpi__lbl" data-full={c.label}>{c.label}</span>
                             </div>
                             <div className={'kpi__bar' + (parts.length ? '' : ' kpi__bar--empty')}>
@@ -445,7 +478,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                             {/* as the list draws it: shortened, scientific or "<0.01" by the same rules */}
                                             <AmountText amt={amt} code={l.code as string} hidden={hidden} />
                                         </span>
-                                        <span className="legend__usd num"><RollingNumber text={maskUSD(l.usd, hidden, { cents: false })} /></span>
+                                        <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
                                         <span className="legend__pct num">{l.pct.toFixed(2)}%</span>
                                     </div>
@@ -468,7 +501,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <span className="mini__name">{s.label}</span>
                                 <span className="mini__bar"><i style={{ width: s.pct + '%', background: 'var(--accent)' }} /></span>
                                 <span className="mini__val num">
-                                    <span className="mini__usd"><RollingNumber text={maskUSD(s.usd, hidden, { cents: false })} /></span>
+                                    <span className="mini__usd"><RollingNumber text={money.mask(s.usd, hidden, { cents: false })} /></span>
                                     <span className="mini__pct">{s.pct.toFixed(1)}%</span>
                                 </span>
                             </div>
@@ -478,6 +511,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </>)}
             </main>
         </div>
+        </MoneyContext.Provider>
     );
 }
 

@@ -6,6 +6,7 @@ import {CurrencyKind, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import {isPriced} from "../ui/portfolio";
 import {assetSource} from "../ui/visual";
+import {SHOWN_COINS, SHOWN_FIAT} from "../ui/money";
 import {isUnder, RefreshStatus, stateOf} from "../refresh/refreshState";
 import {HistoryBalance, HistoryPoint, priceKey} from "./balanceHistory";
 
@@ -89,11 +90,10 @@ export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStat
 export const justLanded = (status: RefreshStatus, now: number): boolean =>
     Object.values(status).some((s) => s.lastSuccessAt > 0 && Math.abs(now - s.lastSuccessAt) < 1_000);
 
-/** The fiat currencies a total can be shown in, besides USD (see ui/money): their rates are in every point
- *  (those there is a rate for). */
-export const RATES = ('AED ARS AUD BDT BHD BMD BRL CAD CHF CLP CNY CZK DKK EUR GBP GEL HKD HUF IDR ILS INR JPY KRW KWD LKR MMK '
-    + 'MXN MYR NGN NOK NZD PHP PKR PLN RUB SAR SEK SGD THB TRY TWD UAH VND ZAR').split(' ');
-export const COIN_RATES = ['BTC', 'ETH'];
+/** The rates in every point: of each currency a total can be shown in (see ui/money), so a chart can be
+ *  drawn in any of them (of the fiat, those there is a rate for). */
+const RATES = SHOWN_FIAT;
+const COIN_RATES = SHOWN_COINS;
 
 /** A MetaMask token worth less than this, or one nobody has a price for, isn't recorded: most are sent by
  *  someone to be noticed, and there can be hundreds. */

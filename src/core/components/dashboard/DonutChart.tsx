@@ -4,7 +4,7 @@
 // always present; with a single holding it's simply one full ring. The portfolio total lives in
 // the center (it replaces the old innermost "total" ring).
 import React from 'react';
-import { maskUSD } from '../../ui/format';
+import { useMoney } from './useMoney';
 import RollingNumber from './RollingNumber';
 import { arcPath } from '../../ui/geometry';
 import { litColor } from '../../ui/palette';
@@ -36,6 +36,7 @@ const RING_GAP = 8;
 const lenStyle = (text: string) => ({ '--len': Math.max(text.length, 6) } as React.CSSProperties);
 
 export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, setHot, count, of, hidden, size }: DonutChartProps) {
+  const money = useMoney();
   const C = 50;
   const rOuter = 48, rHole = 17;
   // One px in the drawing's units: the box is as wide as the outer ring's visible edge (see `edge`).
@@ -92,7 +93,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
         {hotInfo ? (
           <>
             <div className="donut__c-label">{hotSub}</div>
-            <div className="donut__c-val num" style={lenStyle(maskUSD(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={maskUSD(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
+            <div className="donut__c-val num" style={lenStyle(money.mask(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={money.mask(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
             <div className="donut__c-sub num">
               {hotInfo.label} · {hotInfo.pct.toFixed(2)}%
             </div>
@@ -100,7 +101,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
         ) : (
           <>
             <div className="donut__c-label">Total</div>
-            <div className="donut__c-val num" style={lenStyle(maskUSD(total, hidden, { cents: false }))}><RollingNumber text={maskUSD(total, hidden, { cents: false })} /></div>
+            <div className="donut__c-val num" style={lenStyle(money.mask(total, hidden, { cents: false }))}><RollingNumber text={money.mask(total, hidden, { cents: false })} /></div>
             <div className="donut__c-sub">{of !== undefined && of > count ? `${count} of ${of} holdings` : `${count} holding${count === 1 ? '' : 's'}`}</div>
           </>
         )}
