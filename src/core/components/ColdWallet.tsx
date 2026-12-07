@@ -14,6 +14,7 @@ import useUpdate from "../utils/useUpdate";
 import {lockReasonBeforeUpdate} from "../utils/update";
 import UserData from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
+import CoinGeckoRatesLoader from "../integrations/coingecko/CoinGeckoRatesLoader";
 import AssetDTO, {AssetType} from "../domain/AssetDTO";
 import OnStartupLoader from "./OnStartupLoader";
 import { anyHoldingExists, collectHoldings } from "./holdings";
@@ -168,6 +169,8 @@ export default function ColdWallet(
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
+    const {coinGeckoRates, coinGeckoRatesFresh, refreshCoinGeckoRates} =
+        CoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
     // not before the saved ones are read
@@ -546,30 +549,34 @@ export default function ColdWallet(
         monobankRates || [],
         okxPrices || {},
         coinGeckoPrices || {},
+        coinGeckoRates || {},
     ), [binancePrices,
         monobankRates,
         okxPrices,
-        coinGeckoPrices])
+        coinGeckoPrices,
+        coinGeckoRates])
 
     // whether some holding has no price yet
     const pricesMissing = useMemo(
         () => allAssets.some((a) => !isPriced(a.currency, priceService, kindOf(a))),
         [allAssets, priceService]);
     const pinSetupFirst = loggedIn && !isDemoMode && !userDataHolder.pinCodeEncrypted;
+    // fiat is priced by CoinGecko's rates, or Monobank's where it has none
+    const fiatRatesFresh = coinGeckoRatesFresh || monobankRatesFresh;
     const {loaded, syncing, stale} = OnStartupLoader({
         binancePricesLoaded,
         binanceCurrenciesLoaded,
         okxPricesLoaded,
         okxCurrenciesLoaded,
-        monobankRatesFresh,
+        fiatRatesFresh,
         pricesMissing,
         dashboardOpen: loggedIn && !shouldEnterPinCode && !pinSetupFirst,
     });
     // "May be outdated" only when it is true of the sum on screen: crypto is priced from Binance
-    // first, fiat from Monobank's rates, so a source that never answered matters only for those.
+    // first, fiat from the exchange rates, so a source that never answered matters only for those.
     const pricesStale = stale && allAssets.some((a) => a.type === AssetType.crypto
         ? !binancePricesLoaded
-        : a.currency.toUpperCase() !== 'USD' && !monobankRatesFresh);
+        : a.currency.toUpperCase() !== 'USD' && !fiatRatesFresh);
     /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it (only a
      *  coin's: it isn't asked about fiat) */
     const pricePending = (currency: string) => syncing
@@ -603,10 +610,11 @@ export default function ColdWallet(
                     (fresh('okx') && okxPrices) || {},
                     // (each coin's own: one CoinGecko stopped answering for keeps its price of then)
                     (fresh('coingecko') && coinGeckoPricesSince(now - LATELY_MS)) || {},
+                    (fresh('coingecko-rates') && coinGeckoRates) || {},
                 ),
-                anyFresh: ['binance', 'okx', 'monobank', 'coingecko'].some(fresh),
+                anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
                 shown: priceService,
-                rates: monobankCurrencies || {},
+                rates: {...monobankCurrencies, ...coinGeckoRates},
             });
         },
     });
@@ -614,6 +622,7 @@ export default function ColdWallet(
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
         refreshBinancePrices(), refreshOkxPrices(), refreshMonobankRates(), refreshCoinGeckoPrices(),
+        refreshCoinGeckoRates(),
     ]);
     /** A refresh asked for in the moment between the doors opening and the browser being idle:
      *  balances may load at once (the reload that follows covers every source). */

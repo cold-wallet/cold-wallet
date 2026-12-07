@@ -92,3 +92,38 @@ describe('PriceService for a holding of a kind', () => {
         expect(new PriceService({ XYZUSDT: '2' }, fx, {}, {}).usdOf('XYZ', 'fiat')).toBeCloseTo(2);
     });
 });
+
+describe('PriceService with CoinGecko\'s fiat rates', () => {
+    // CoinGecko: 1 EUR = $1.20 (Monobank's above say $1.25), 1 GBP = $1.30; Monobank alone has the lek
+    const rates = { USD: 1, EUR: 1.2, GBP: 1.3 };
+    const lek = rate(8, 980, 0.4);
+    const ps = new PriceService(binanceFull, [...fx, lek], okxFull, geckoFull, rates);
+
+    it('prices fiat by them before Monobank\'s', () => {
+        expect(ps.usdOf('EUR', 'fiat', 10)).toBeCloseTo(12);
+        expect(ps.transform('USD', 13, 'GBP')).toBeCloseTo(10);
+        expect(ps.transform('EUR', 13, 'GBP')).toBeCloseTo(12);
+        expect(ps.transform('GBP', 5, 'GBP')).toBe(5);
+    });
+
+    it('turns coins into fiat and fiat into coins by them', () => {
+        expect(ps.transform('BTC', 1, 'EUR')).toBeCloseTo(62_500 / 1.2);
+        expect(ps.transform('GBP', 62_500 / 1.3, 'BTC')).toBeCloseTo(1);
+        expect(ps.transform('EUR', 2_500 / 1.2, 'ETH')).toBeCloseTo(1);
+    });
+
+    it('falls back to Monobank\'s for a currency they lack, and without them', () => {
+        expect(ps.usdOf('ALL', 'fiat', 100)).toBeCloseTo(1);
+        expect(new PriceService(binanceFull, fx, okxFull, geckoFull, {}).usdOf('EUR', 'fiat', 10)).toBeCloseTo(12.5);
+        // a broken rate counts as none
+        expect(new PriceService(binanceFull, fx, okxFull, geckoFull, { EUR: 0 }).usdOf('EUR', 'fiat', 10)).toBeCloseTo(12.5);
+    });
+
+    it('prices fiat by them alone, before Monobank answers', () => {
+        expect(new PriceService({}, [], {}, {}, rates).usdOf('GBP', 'fiat', 10)).toBeCloseTo(13);
+    });
+
+    it('still prices a coin with a fiat\'s ticker as the coin', () => {
+        expect(new PriceService({ ALLUSDT: '3' }, [], {}, {}, { ALL: 0.01 }).usdOf('ALL', 'crypto', 2)).toBeCloseTo(6);
+    });
+});

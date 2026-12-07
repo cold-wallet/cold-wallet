@@ -2,6 +2,7 @@ import fiatCurrencies from "../fiatCurrencies";
 import MonobankCurrencyResponse from "../integrations/monobank/MonobankCurrencyResponse";
 import CoinGeckoPriceResponse from "../integrations/coingecko/CoinGeckoPriceResponse";
 import {CurrencyKind} from "../domain/currencyKind";
+import type {FiatRates} from "../integrations/coingecko/apiClient";
 
 const uahNumCode = 980;
 const eurNumCode = 978;
@@ -21,6 +22,9 @@ export default class PriceService {
         private monobankPrices: MonobankCurrencyResponse[],
         private okxPrices: { [p: string]: string },
         private coingeckoPrices: CoinGeckoPriceResponse,
+        /** USD for 1 unit of each fiat currency (CoinGecko's): before Monobank's rates, which are the
+         *  fallback for a currency missing here (Monobank's are 1.3–1.6% off for some, as GBP and PLN) */
+        private fiatRates: FiatRates = {},
     ) {
     }
 
@@ -40,6 +44,15 @@ export default class PriceService {
 
     private convert(currencyFrom: string, fromFiat: boolean, amount: number, currencyTo: string): number {
         const toFiat = isFiat(currencyTo);
+        // by USD where both sides have a USD price: a fiat's from fiatRates, a coin's from the markets
+        const usdFrom = fromFiat ? this.usdPerFiat(currencyFrom) : 0;
+        const usdTo = toFiat ? this.usdPerFiat(currencyTo) : 0;
+        if (usdFrom || usdTo) {
+            if (fromFiat && toFiat && currencyFrom === currencyTo) return amount;
+            const from = usdFrom || (fromFiat ? 0 : this.getCryptoPriceUSD(currencyFrom));
+            const to = usdTo || (toFiat ? 0 : this.getCryptoPriceUSD(currencyTo));
+            if (from && to) return amount * from / to;
+        }
 
         if (fromFiat) {
             return toFiat
@@ -50,6 +63,13 @@ export default class PriceService {
                 ? this.transformCryptoToFiat(currencyFrom, amount, currencyTo)
                 : this.transformCryptoToCrypto(currencyFrom, amount, currencyTo)
         }
+    }
+
+    /** USD for 1 unit of a fiat currency by fiatRates; 0 when there is none */
+    private usdPerFiat(currency: string): number {
+        if (currency === USD) return 1;
+        const rate = this.fiatRates[currency];
+        return rate !== undefined && isFinite(rate) && rate > 0 ? rate : 0;
     }
 
     private findFiatRate(left: number, right: number) {

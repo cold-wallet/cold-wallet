@@ -6,6 +6,11 @@ import PLATFORM_CHAINID from "./platforms";
 import {buildTokenIndex, CoinGeckoTokenIndex} from "./tokenIndex";
 
 /** The coin directory (one coin per symbol) and the contracts of the coins it leaves out. */
+/** USD for 1 unit of a fiat currency, by its code ("EUR"). */
+export interface FiatRates {
+    [code: string]: number;
+}
+
 export interface CoinGeckoDirectory {
     currencies: { [symbol: string]: CoinGeckoCurrencyResponse };
     tokens: CoinGeckoTokenIndex;
@@ -155,6 +160,29 @@ const apiClient = {
             return ApiResponse.success(200, prices);
         } catch (error: any) {
             console.warn(`Error fetching prices from ${name}:`, error.message || error);
+            return ApiResponse.fail(error?.response?.status, error.message);
+        }
+    },
+    /** What 1 unit of each fiat currency is worth in USD, by its code ("EUR"); USD itself is 1. CoinGecko
+     *  gives every rate against Bitcoin: that against USD over that against the currency. */
+    async fetchFiatRates(): Promise<ApiResponse<FiatRates | any>> {
+        try {
+            const response: AxiosResponse<{ rates?: { [code: string]: { value?: number, type?: string } } }> =
+                await axios.get(apiBaseUrl + apiPrefix + "/exchange_rates");
+            const all = response.data?.rates ?? {};
+            const usd = all.usd?.value;
+            if (!(typeof usd === "number" && usd > 0 && isFinite(usd))) return ApiResponse.fail(0, "no USD rate");
+            const rates: FiatRates = {};
+            Object.entries(all).forEach(([code, r]) => {
+                const value = r?.value;
+                if (r?.type === "fiat" && typeof value === "number" && value > 0 && isFinite(value)) {
+                    rates[code.toUpperCase()] = usd / value;
+                }
+            });
+            rates.USD = 1;
+            return ApiResponse.success(200, rates);
+        } catch (error: any) {
+            console.warn(`Error fetching exchange rates from ${name}:`, error.message || error);
             return ApiResponse.fail(error?.response?.status, error.message);
         }
     },

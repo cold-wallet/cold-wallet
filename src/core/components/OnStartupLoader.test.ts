@@ -4,12 +4,12 @@ import OnStartupLoader, { MarketSources, SYNC_GIVE_UP, SYNC_SCREEN_MAX } from '.
 const nothingYet: MarketSources = {
   binancePricesLoaded: false, binanceCurrenciesLoaded: false,
   okxPricesLoaded: false, okxCurrenciesLoaded: false,
-  monobankRatesFresh: false, pricesMissing: true, dashboardOpen: true,
+  fiatRatesFresh: false, pricesMissing: true, dashboardOpen: true,
 };
 const allFresh: MarketSources = {
   ...nothingYet,
   binancePricesLoaded: true, binanceCurrenciesLoaded: true,
-  okxPricesLoaded: true, okxCurrenciesLoaded: true, monobankRatesFresh: true,
+  okxPricesLoaded: true, okxCurrenciesLoaded: true, fiatRatesFresh: true,
 };
 const hook = (initialProps: MarketSources) => renderHook((s: MarketSources) => OnStartupLoader(s), { initialProps });
 
@@ -60,7 +60,7 @@ describe('the market-data screen', () => {
 
 describe('price freshness', () => {
   it('says prices may be outdated once a source stays silent for a minute', () => {
-    const { result, rerender } = hook({ ...allFresh, monobankRatesFresh: false, pricesMissing: false });
+    const { result, rerender } = hook({ ...allFresh, fiatRatesFresh: false, pricesMissing: false });
     expect(result.current).toMatchObject({ syncing: true, stale: false });
     act(() => { vi.advanceTimersByTime(SYNC_GIVE_UP); });
     expect(result.current).toMatchObject({ syncing: false, stale: true });

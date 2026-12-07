@@ -44,3 +44,8 @@ export const ccxtScope = (exchange: string) => `ccxt:${exchange}`;
 
 /** CoinGecko's keyless API rate-limits hard: after a failed request it is left alone this long. */
 export const COINGECKO_FAILURE_PAUSE_MS = 60_000;
+/** CoinGecko's fiat exchange rates: they change slowly, and the keyless API has few requests to spare.
+ *  Asked at most once a minute, a click included, and a click within 5 minutes is answered from them. */
+export const COINGECKO_RATES = 'prices/coingecko-rates';
+export const COINGECKO_RATES_INTERVAL_MS = 10 * 60_000;
+export const coinGeckoRatesLimits = {freshMs: () => 5 * 60_000, minGapMs: () => COINGECKO_FAILURE_PAUSE_MS};
