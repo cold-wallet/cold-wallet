@@ -31,7 +31,7 @@ function connections(...outcomes: ('ok' | 'gone' | 'lost' | 'aborted' | 'full')[
   vi.stubGlobal('indexedDB', { open });
   return opened;
 }
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('the connection to the history', () => {
   it.each(['gone', 'lost', 'aborted'] as const)('is opened again when it turns out to be %s', async (how) => {
@@ -57,5 +57,59 @@ describe('the connection to the history', () => {
     await expect(db.wallets()).rejects.toThrow('full');
     await expect(db.wallets()).rejects.toThrow('full');
     expect(opened.map((o) => o.closed)).toEqual([false]);
+  });
+});
+
+/** An IndexedDB that keeps what is put in it, as far as the history uses one. */
+function keepingIndexedDb() {
+  const stores: Record<string, Map<string, unknown>> = { records: new Map(), wallets: new Map() };
+  const open = () => {
+    const db = {
+      close: () => undefined,
+      transaction: () => {
+        let pending = 0;
+        const tx = { error: null, oncomplete: () => undefined as void, onabort: () => undefined as void, objectStore: (name: string) => {
+          const kept = stores[name];
+          const sorted = () => [...kept.entries()].sort(([a], [b]) => a < b ? -1 : 1);
+          return {
+            get: (key: unknown) => request(() => kept.get(JSON.stringify(key))),
+            put: (value: unknown, key: unknown) => request(() => { kept.set(JSON.stringify(key), value); }),
+            getAllKeys: () => request(() => sorted().map(([key]) => JSON.parse(key))),
+            getAll: () => request(() => sorted().map(([, value]) => value)),
+          };
+        } };
+        const request = (answer: () => unknown) => {
+          const req = { result: undefined as unknown, onsuccess: null as (() => void) | null };
+          pending++;
+          queueMicrotask(() => {
+            req.result = answer();
+            req.onsuccess?.();
+            if (--pending === 0) queueMicrotask(() => { if (pending === 0) tx.oncomplete(); });
+          });
+          return req;
+        };
+        return tx;
+      },
+    };
+    const req = { result: db, onsuccess: () => undefined as void };
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  };
+  vi.stubGlobal('indexedDB', { open });
+}
+
+describe('when a wallet was saved', () => {
+  it("is the time given (a server's), stays as it was without one, and is the device's for one new here", async () => {
+    keepingIndexedDb();
+    const db = browserHistoryDb();
+    const record = (rev: string) => ({ rev, thinnedAt: 0, data: new Uint8Array(1) });
+    vi.spyOn(Date, 'now').mockReturnValue(5);
+    expect(await db.replace('w', '2026-12', record('a'), undefined)).toBe(true);
+    expect(await db.wallets()).toEqual([['w', 5]]);
+    expect(await db.replace('w', '2026-12', record('b'), 'a', 1_000)).toBe(true);
+    expect(await db.wallets()).toEqual([['w', 1_000]]);
+    expect(await db.replace('w', '2026-12', record('c'), 'b')).toBe(true);
+    expect(await db.wallets()).toEqual([['w', 1_000]]);
+    expect(await db.replace('w', '2026-12', record('d'), 'a')).toBe(false); // another tab saved meanwhile
   });
 });

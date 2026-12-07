@@ -182,13 +182,26 @@ describe('tidying up', () => {
     const keys = Array.from({ length: WALLETS_KEPT + 2 }, newCacheKey);
     let t = NOW;
     vi.spyOn(Date, 'now').mockImplementation(() => (t += MIN));
-    for (const key of keys) await createHistoryStore(db).add(key, point(NOW), balances);
+    for (const [i, key] of keys.entries()) await createHistoryStore(db).add(key, point(NOW + i * MIN), balances);
     const store = createHistoryStore(db);
     const left = await Promise.all(keys.map(async (k) => (await store.read(k)).points.length));
     expect(left).toEqual([0, 0, ...Array(WALLETS_KEPT).fill(1)]);
     // the wallet from before comes back: its history goes on
     await createHistoryStore(db).add(keys[2], point(NOW + DAY), balances);
-    expect(await times(store, keys[2])).toEqual([NOW, NOW + DAY]);
+    expect(await times(store, keys[2])).toEqual([NOW + 2 * MIN, NOW + DAY]);
+  });
+
+  it("goes by a server's time, not the device's, which may be far off", async () => {
+    const db = memoryHistoryDb();
+    const [mine, late, ...others] = Array.from({ length: WALLETS_KEPT + 2 }, newCacheKey);
+    for (const [i, key] of others.entries()) await createHistoryStore(db).add(key, point(NOW - DAY + i * MIN), balances);
+    vi.spyOn(Date, 'now').mockReturnValue(NOW - 365 * DAY); // the device's clock is a year behind
+    await createHistoryStore(db).add(mine, point(NOW), balances);
+    await createHistoryStore(db).add(mine, unsure(NOW - 365 * DAY), balances); // no server answered then
+    await createHistoryStore(db).add(late, point(NOW + MIN), balances);
+    const store = createHistoryStore(db);
+    const left = await Promise.all([mine, late, ...others].map(async (k) => (await store.read(k)).points.length));
+    expect(left).toEqual([2, 1, 0, 0, ...Array(WALLETS_KEPT - 2).fill(1)]); // the two oldest others went
   });
 
   it("drops them by a point at the device's time too (no server may ever answer)", async () => {

@@ -5,7 +5,7 @@
 import {useEffect, useRef} from "react";
 import useInterval from "../utils/useInterval";
 import type {HistoryStore} from "../domain/HistoryStore";
-import type {HistoryClock} from "./historyClock";
+import useHistoryClock, {ServerTime} from "./historyClock";
 import {POINT_EVERY} from "./balanceHistory";
 import type {Snapshot} from "./snapshot";
 
@@ -28,13 +28,16 @@ interface Recorded {
     sources: number;
     /** the balances entered by hand, as they were */
     manual: unknown;
+    /** its time was the device's: one at a server's takes its place as soon as there is one */
+    unsure: boolean;
     /** when it was last tried to record a point (performance.now) */
     at: number;
     failed?: boolean;
 }
 
-export default function useBalanceHistory({clock, store, historyKey, open, since, manual, take}: {
-    clock: HistoryClock;
+export default function useBalanceHistory({serverTime, store, historyKey, open, since, manual, take}: {
+    /** a server's time (see historyClock), asked only while a history is recorded; none: the device's */
+    serverTime: (() => Promise<ServerTime | null>) | undefined;
     store: HistoryStore | undefined;
     /** the open wallet's; null: no wallet is open, or it has none yet */
     historyKey: string | null;
@@ -50,6 +53,7 @@ export default function useBalanceHistory({clock, store, historyKey, open, since
     take: (now: number, waited: boolean, at: number) => Snapshot | null;
 }) {
     const active = open && !!store && !!historyKey;
+    const clock = useHistoryClock(serverTime, active);
     const openedAt = useRef(0);
     const last = useRef<Recorded | null>(null);
     const saving = useRef(false);
@@ -57,7 +61,7 @@ export default function useBalanceHistory({clock, store, historyKey, open, since
     useEffect(() => {
         openedAt.current = performance.now();
         last.current = null;
-    }, [active, historyKey, since, clock]);
+    }, [active, historyKey, since]);
 
     useInterval(() => {
         if (!store || !historyKey || saving.current) return;
@@ -68,7 +72,7 @@ export default function useBalanceHistory({clock, store, historyKey, open, since
         const {at, sure} = time;
         const slot = Math.floor(at / POINT_EVERY);
         const before = last.current?.slot === slot ? last.current : null;
-        const changed = !!before && before.manual !== manual;
+        const changed = !!before && (before.manual !== manual || (before.unsure && sure));
         if (before && !changed) {
             if (before.settled) return;
             if (passed - before.at < TRY_AGAIN) return;
@@ -80,7 +84,7 @@ export default function useBalanceHistory({clock, store, historyKey, open, since
             before.at = passed;
             return;
         }
-        const recorded: Recorded = {slot, settled, sources: sources.length, manual, at: passed};
+        const recorded: Recorded = {slot, settled, sources: sources.length, manual, unsure: !sure, at: passed};
         last.current = recorded;
         saving.current = true;
         const point = sure ? snapshot.point : {...snapshot.point, unsure: true};

@@ -40,7 +40,7 @@ import {OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
-import useHistoryClock, {ServerTime} from "../history/historyClock";
+import type {ServerTime} from "../history/historyClock";
 import useBalanceHistory from "../history/useBalanceHistory";
 import {justLanded, LATELY_MS, loadedLately, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
@@ -576,13 +576,10 @@ export default function ColdWallet(
         || (heldCoins.has(currency.toUpperCase()) && coinGeckoPricePending(currency));
 
     // ----- history -----
-    const historyKeyOpen = cacheKeyWanted ? historyKey : null;
-    // (asked only while a history is recorded)
-    const historyClock = useHistoryClock(properties.serverTime, loadingUserDataAllowed && !!historyStore && !!historyKeyOpen);
     useBalanceHistory({
-        clock: historyClock,
+        serverTime: properties.serverTime,
         store: historyStore,
-        historyKey: historyKeyOpen,
+        historyKey: cacheKeyWanted ? historyKey : null,
         open: loadingUserDataAllowed,
         since: integrationsReload,
         manual: userData.assets,

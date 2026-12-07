@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import useHistoryClock, { ASK_AGAIN_AT_MOST, ASK_EVERY, ServerTime } from './historyClock';
+import useHistoryClock, { ASK_EVERY, ServerTime } from './historyClock';
 
 const START = Date.UTC(2026, 11, 7, 12);
 const AHEAD = 3_600_000; // the server's time is an hour ahead of the device's
@@ -51,7 +51,9 @@ describe("the history's clock", () => {
     expect(await asks(25_000)).toBe(0);
     expect(await asks(5_000)).toBe(1); // 30 s
     await pass(6 * 60 * 60_000);
-    expect(await asks(ASK_AGAIN_AT_MOST + 5_000)).toBe(1); // a quarter of an hour at most
+    // two minutes at most: back online after a while, it is soon asked again
+    expect(await asks(125_000)).toBe(1);
+    expect(await asks(125_000)).toBe(1);
     vi.setSystemTime(Date.now() + 3_600_000);
     expect(await asks(5_000)).toBe(1); // the jump
     expect(await asks(15_000)).toBe(1); // 15 s again

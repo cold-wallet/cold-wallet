@@ -96,7 +96,7 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
             // (another tab saved it meanwhile: it is looked at again tomorrow)
             await db.replace(keys.wallet, month, points.length === history.points.length
                 ? {...record, thinnedAt: now}
-                : await seal(keys, month, {...history, points}, now), record.rev);
+                : await seal(keys, month, {...history, points}, now), record.rev, now);
         }
         await dropOthers(keys);
     }
@@ -110,12 +110,12 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
                 const record = await db.read(keys.wallet, month);
                 const before = (record && await open(keys, month, record)) ?? emptyHistory();
                 const history = withPoint(before, point, balances);
-                if (history === before) break; // these minutes have a complete point already
+                if (history === before) break; // these minutes have a better point already (see withPoint)
                 // By the device's time nothing is thinned: the month is thinned again by a server's (its
                 // points then go before this one, see withPoint).
                 const points = sure ? thin(history.points, point.at) : history.points;
                 const next = await seal(keys, month, {...history, points}, sure ? point.at : 0);
-                if (await db.replace(keys.wallet, month, next, record?.rev)) break;
+                if (await db.replace(keys.wallet, month, next, record?.rev, sure ? point.at : undefined)) break;
                 if (tries === TRIES) throw new Error('history: another tab keeps saving it');
             }
             if (!sure) {

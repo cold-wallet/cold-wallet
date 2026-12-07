@@ -25,9 +25,10 @@ export interface HistoryClock {
 export const ASK_EVERY = 60 * 60_000;
 /** After no server answered (offline, it fails at once and costs nothing; a phone just woken up is often
  *  online a few seconds later). Twice as long after each such ask, up to ASK_AGAIN_AT_MOST: a server that
- *  answers but not with the time isn't asked four times a minute for good. */
+ *  answers but not with the time isn't asked four times a minute for good, and one back online after a
+ *  while (no sleep: no jump of the clock) is asked again soon. */
 export const ASK_AGAIN = 15_000;
-export const ASK_AGAIN_AT_MOST = 15 * 60_000;
+export const ASK_AGAIN_AT_MOST = 2 * 60_000;
 const LOOK_EVERY = 5_000;
 /** The device's clock and the time that really passed (performance.now) parted by more than this since the
  *  last look: the clock was changed, or the device slept (performance.now stops then on some). The server is

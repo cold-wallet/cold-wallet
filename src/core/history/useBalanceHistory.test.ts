@@ -11,23 +11,26 @@ import { UserSettings } from '../domain/UserData';
 import PriceService from '../services/PriceService';
 import type { Snapshot } from './snapshot';
 import useBalanceHistory, { WAIT_FOR_ALL } from './useBalanceHistory';
-import type { HistoryClock } from './historyClock';
+import type { ServerTime } from './historyClock';
 
 const START = Math.floor(Date.UTC(2026, 11, 3, 12) / POINT_EVERY) * POINT_EVERY;
 const snapshot = (settled = true, sources = ['manual']): Snapshot => ({ point: { at: Date.now(), amounts: new Map(), prices: new Map(), sources, complete: settled }, balances: new Map(), settled });
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-/** what the history's clock says: a server's time (`offset` from the device's), the device's (no server
- *  answered), or nothing yet (a server is being asked) */
-let clockSays: 'sure' | 'device' | 'asking';
+/** what the server says when asked: its time (`offset` from the device's), nothing (no answer), or it is
+ *  still being asked (`answer` gives its time then) */
+let serverSays: 'time' | 'nothing' | 'asking';
 let offset: number;
-const clock: HistoryClock = {
-  time: () => clockSays === 'asking' ? null : { at: Date.now() + (clockSays === 'sure' ? offset : 0), sure: clockSays === 'sure' },
-};
+let answer: () => void;
+const serverTime = vi.fn((): Promise<ServerTime | null> => {
+  const time = () => ({ server: Date.now() + offset, local: Date.now() });
+  if (serverSays === 'asking') return new Promise((resolve) => { answer = () => resolve(time()); });
+  return Promise.resolve(serverSays === 'time' ? time() : null);
+});
 let add: Mock<unknown[], Promise<void>>;
 let take: Mock<[number, boolean, number], Snapshot | null>;
 const hook = (more: Record<string, unknown> = {}) => {
-  const props = { clock, store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, since: 0 as unknown, manual: 'before', take, ...more };
+  const props = { serverTime, store: { add, read: vi.fn() } as unknown as HistoryStore | undefined, historyKey: 'k1' as string | null, open: true, since: 0 as unknown, manual: 'before', take, ...more };
   return { ...renderHook((p: typeof props) => useBalanceHistory(p), { initialProps: props }), props };
 };
 const savedFor = () => add.mock.calls.map(([key]) => key);
@@ -36,8 +39,9 @@ beforeEach(() => {
   // (performance.now goes on as time passes; setSystemTime moves only the device's clock)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
   vi.setSystemTime(START);
-  clockSays = 'sure';
+  serverSays = 'time';
   offset = 0;
+  serverTime.mockClear();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   add = vi.fn(async (): Promise<void> => undefined);
   take = vi.fn((_now: number, _waited: boolean, _at: number): Snapshot | null => snapshot());
@@ -56,12 +60,12 @@ describe('recording the history', () => {
 
   it("waits while a server is asked, then records by the server's time", async () => {
     take.mockImplementation((_now, _waited, at) => ({ ...snapshot(), point: { ...snapshot().point, at } }));
-    clockSays = 'asking';
+    serverSays = 'asking';
     offset = 3 * 3_600_000; // the device's clock is three hours behind
     hook();
     await pass(60_000);
     expect(add).not.toHaveBeenCalled();
-    clockSays = 'sure';
+    await act(async () => answer());
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(1);
     expect(add.mock.calls[0][1]).toMatchObject({ at: Date.now() + offset });
@@ -69,11 +73,24 @@ describe('recording the history', () => {
   });
 
   it("records by the device's clock when no server answered, and marks the point", async () => {
-    clockSays = 'device';
+    serverSays = 'nothing';
     hook();
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(1);
     expect(add.mock.calls[0][1]).toMatchObject({ unsure: true });
+  });
+
+  it("records the quarter of an hour again as soon as a server answers", async () => {
+    serverSays = 'nothing';
+    hook();
+    await pass(5_000);
+    expect(add.mock.calls[0][1]).toMatchObject({ unsure: true });
+    serverSays = 'time'; // no further off than the device's
+    await pass(15_000);
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(add.mock.calls[1][1]).not.toHaveProperty('unsure');
+    await pass(60_000);
+    expect(add).toHaveBeenCalledTimes(2); // and that's it
   });
 
   it('goes on every 15 minutes when the device clock is put back', async () => {
@@ -95,6 +112,7 @@ describe('recording the history', () => {
     hook({ store: undefined });
     await pass(2 * POINT_EVERY);
     expect(take).not.toHaveBeenCalled();
+    expect(serverTime).not.toHaveBeenCalled(); // nobody is asked the time for nothing
   });
 
   it('looks again until there is enough, and says when a minute has passed', async () => {
