@@ -194,6 +194,25 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 2 });
   });
 
+  it("a picked coin whose own request failed goes with the next request for the held coins; one CoinGecko doesn't list is dropped", async () => {
+    api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))   // held
+      .mockResolvedValueOnce(ApiResponse.fail(429, 'Too many requests'))                       // the picked coin
+      .mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 }, odd: { usd: 2 } }));
+    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    await flush(800);
+    act(() => result.current.prefetchCoinGeckoPrice('ODD'));
+    act(() => result.current.prefetchCoinGeckoPrice('NOPE')); // not listed: nothing to ask
+    await flush(100);
+    expect(api.fetchPrices).toHaveBeenCalledTimes(2);
+    expect(coinsAsked(1)).toEqual(['ODD']);
+    await flush(90_000); // the pause after the failure takes the 30 s and 60 s ticks; the 90 s one goes
+    expect(api.fetchPrices).toHaveBeenCalledTimes(3);
+    expect(coinsAsked(2)).toEqual(['BTC', 'ODD', 'USDT']);
+    expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 2 });
+    await flush(30_000); // answered: not asked for again
+    expect(coinsAsked(3)).toEqual(['BTC', 'USDT']);
+  });
+
   it("a picked coin's failed requests don't count toward giving up on the held coins", async () => {
     api.fetchPrices.mockReturnValueOnce(new Promise(() => undefined)) // the held coins: no answer yet
       .mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));

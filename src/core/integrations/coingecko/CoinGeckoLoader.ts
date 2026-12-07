@@ -278,13 +278,14 @@ export default function CoinGeckoLoader(
     const fetchRef = useRef(fetchPrices);
     fetchRef.current = fetchPrices;
 
-    // held/picker symbols: refresh as soon as the set settles after a change (new asset added), …
-    // (not while locked: an auto-lock empties the holdings, and that change needs no request; nor when
-    // CoinGecko answered for every one of them lately, as for a coin saved right after
-    // it was picked in the add-asset dialog)
-    // (not before the coin list is there: nothing has been answered yet)
+    /** CoinGecko answered lately for every needed coin it lists, and no picked coin waits (false before
+     *  the coin list is there: nothing has been answered yet) */
     const allAnsweredLately = () => !!coinGeckoCurrencies && !pickedLater.current.size
         && Array.from(neededRef.current).every((ticker) => !coinGeckoCurrencies[ticker] || answeredLately(ticker));
+    // held/picker symbols: refresh as soon as the set settles after a change (new asset added), …
+    // Not while locked: an auto-lock empties the holdings, and that change needs no request. Nor when
+    // every one of them was answered lately, as for a coin saved right after it was picked in the
+    // add-asset dialog; then only the prices are saved.
     useEffect(() => {
         if (!active) return;
         const t = setTimeout(() => {
