@@ -204,6 +204,18 @@ describe('tidying up', () => {
     expect(left).toEqual([2, 1, 0, 0, ...Array(WALLETS_KEPT - 2).fill(1)]); // the two oldest others went
   });
 
+  it("doesn't drop a wallet used every day where no server ever answers", async () => {
+    const db = memoryHistoryDb();
+    const [mine, ...others] = Array.from({ length: WALLETS_KEPT + 1 }, newCacheKey);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(NOW - 30 * DAY);
+    await createHistoryStore(db).add(mine, unsure(NOW - 30 * DAY), balances); // a month ago
+    for (const [i, key] of others.slice(0, -1).entries()) await createHistoryStore(db).add(key, point(NOW - 2 * DAY + i * MIN), balances);
+    now.mockReturnValue(NOW);
+    await createHistoryStore(db).add(mine, unsure(NOW), balances); // and today
+    await createHistoryStore(db).add(others[others.length - 1], point(NOW + MIN), balances);
+    expect((await createHistoryStore(db).read(mine)).points).toHaveLength(2);
+  });
+
   it("drops them by a point at the device's time too (no server may ever answer)", async () => {
     const db = memoryHistoryDb();
     const keys = Array.from({ length: WALLETS_KEPT + 1 }, newCacheKey);

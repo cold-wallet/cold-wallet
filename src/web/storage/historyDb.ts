@@ -18,8 +18,8 @@ export interface HistoryDb {
 
     /** Saves the record in place of the one with `rev` (undefined: there was none). False when that isn't
      *  what is kept now: another tab saved meanwhile. Done once it is really kept. `savedAt`: now by a
-     *  server's time; none: the wallet's stays as it was (the device's clock for one new here), as the
-     *  device's may be far off. */
+     *  server's time; none: by the device's clock, but never back (it may be far behind), so a wallet saved
+     *  every day without a server's time doesn't look ever older. */
     replace(wallet: string, month: string, record: HistoryRecord, rev: string | undefined, savedAt?: number): Promise<boolean>;
 
     /** the wallets with a history here, and when each was last saved (see replace) */
@@ -123,7 +123,7 @@ export function browserHistoryDb(): HistoryDb {
                     return;
                 }
                 const kept = wallets.get(wallet);
-                kept.onsuccess = () => { if (kept.result === undefined) wallets.put(Date.now(), wallet); };
+                kept.onsuccess = () => wallets.put(Math.max(kept.result ?? 0, Date.now()), wallet);
             };
         }),
         wallets: () => run<[string, number][]>('readonly', (tx, done) => entries(tx.objectStore(WALLETS), undefined, done)),
@@ -145,7 +145,7 @@ export function memoryHistoryDb(): HistoryDb {
             const months = records.get(wallet) ?? new Map<string, HistoryRecord>();
             if (months.get(month)?.rev !== rev) return false;
             records.set(wallet, months.set(month, record));
-            if (savedAt !== undefined || !saved.has(wallet)) saved.set(wallet, savedAt ?? Date.now());
+            saved.set(wallet, savedAt ?? Math.max(saved.get(wallet) ?? 0, Date.now()));
             return true;
         },
         wallets: async () => [...saved],

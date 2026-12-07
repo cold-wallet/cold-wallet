@@ -99,7 +99,7 @@ function keepingIndexedDb() {
 }
 
 describe('when a wallet was saved', () => {
-  it("is the time given (a server's), stays as it was without one, and is the device's for one new here", async () => {
+  it("is the time given (a server's), or the device's but never back", async () => {
     keepingIndexedDb();
     const db = browserHistoryDb();
     const record = (rev: string) => ({ rev, thinnedAt: 0, data: new Uint8Array(1) });
@@ -109,7 +109,11 @@ describe('when a wallet was saved', () => {
     expect(await db.replace('w', '2026-12', record('b'), 'a', 1_000)).toBe(true);
     expect(await db.wallets()).toEqual([['w', 1_000]]);
     expect(await db.replace('w', '2026-12', record('c'), 'b')).toBe(true);
-    expect(await db.wallets()).toEqual([['w', 1_000]]);
+    expect(await db.wallets()).toEqual([['w', 1_000]]); // the device's clock is behind
+    vi.spyOn(Date, 'now').mockReturnValue(2_000);
+    expect(await db.replace('w', '2026-12', record('e'), 'c')).toBe(true);
+    expect(await db.wallets()).toEqual([['w', 2_000]]); // and no longer
     expect(await db.replace('w', '2026-12', record('d'), 'a')).toBe(false); // another tab saved meanwhile
+    expect(await db.wallets()).toEqual([['w', 2_000]]);
   });
 });
