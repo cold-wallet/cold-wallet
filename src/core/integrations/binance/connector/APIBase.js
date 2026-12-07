@@ -3,12 +3,14 @@ import * as crypto from './../crypto-browserify'
 
 class APIBase {
   constructor(options) {
-    const {apiKey, apiSecret, baseURL, logger} = options
+    const {apiKey, apiSecret, baseURL, logger, getTime} = options
 
     this.apiKey = apiKey
     this.apiSecret = apiSecret
     this.baseURL = baseURL
     this.logger = logger || defaultLogger
+    // what time a signed request says it is (Binance refuses one too far from its own)
+    this.getTime = getTime || Date.now
   }
 
   publicRequest(method, path, params = {}) {
@@ -27,7 +29,7 @@ class APIBase {
 
   signRequest(method, path, params = {}) {
     params = removeEmptyValue(params)
-    const timestamp = Date.now()
+    const timestamp = this.getTime()
     const queryString = buildQueryString({...params, timestamp})
     const signature = crypto.createHmac('sha256', this.apiSecret)
         .update(queryString)
