@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import AssetsDashboard, { CHANGE_WAIT_MS } from './index';
+import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import UserData from '../../domain/UserData';
@@ -8,6 +8,7 @@ import PriceService from '../../services/PriceService';
 import type { CurrencyPick } from '../../domain/currencyKind';
 import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
 import { USD, usdMoney } from '../../ui/money';
+import { CHANGE_WAIT_MS } from '../../history/totalChange';
 import TotalChange from '../dashboard/TotalChange';
 
 const DAY = 24 * 60 * 60_000;
@@ -239,8 +240,8 @@ describe('the change of the total', () => {
     expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
   });
 
-  it('counts a source not in yet as it was when last seen, once it has waited a few seconds', () => {
-    // 1 ETH on Binance, $3 000 a day ago; its balances (and the lists MetaMask's tokens are known by) not in yet
+  it('counts what the list shows once it has waited a few seconds: a source not in it yet as gone', () => {
+    // 1 ETH on Binance, $3 000 a day ago, not in the list yet
     const withBinance = (p: HistoryPoint): HistoryPoint => ({
       ...p, sources: ['manual', 'binance'],
       amounts: new Map([...p.amounts, ['c', 1]]), prices: new Map([...p.prices, ['crypto:ETH', 3_000]]),
@@ -253,11 +254,13 @@ describe('the change of the total', () => {
     try {
       const { rerender } = render(<Dashboard history={both} syncing />);
       act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
-      // $10 000 + its $3 000 then, against $12 500: not its $3 000 read as spent
-      expect(change().textContent).toBe('+$500.00▲ 4.0% · 24h');
-      // all in, and still not there: it was emptied
-      rerender(<Dashboard history={both} />);
+      // $10 000 against $12 500
       expect(change().textContent).toBe('−$2,500.00▼ 20.0% · 24h');
+      // its 1 ETH in, at $3 000 as then
+      const eth = new AssetDTO('c', 'ETH', '1', 'Spot', 8, AssetType.crypto, true);
+      const ethPrices = new PriceService({ BTCUSDT: '50000', ETHUSDT: '3000' }, [], {}, {}, { USD: 1, EUR: 1.25 });
+      rerender(<Dashboard history={both} held={[...assets, eth]} priceService={ethPrices} />);
+      expect(change().textContent).toBe('+$500.00▲ 4.0% · 24h');
     } finally {
       vi.useRealTimers();
     }

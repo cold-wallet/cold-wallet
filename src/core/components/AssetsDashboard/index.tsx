@@ -22,7 +22,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -49,9 +49,6 @@ import {
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
-
-/** how long the total's change waits, as the wallet first loads, for the rest to come before it shows as it stands */
-export const CHANGE_WAIT_MS = 5_000;
 
 export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
@@ -117,24 +114,23 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // while amounts are hidden; dots in its place as the wallet first loads (the total is still moving), for
     // a few seconds at most, see below.
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
-    // (each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a fraction of a
-    // cent now has lost $300; one with no price now is left out of both sides, not counted as sold, see totalsOf)
+    // What the list shows counts: a balance gone since is a loss, one come since a gain, one still loading is
+    // as it was. (Each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a
+    // fraction of a cent now has lost $300; one with no price now is left out of both sides, not counted as
+    // sold, see totalsOf.)
     const nowHeld = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending)
         .map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })),
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
+    const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
+        [props.totalHistory, nowHeld, unit, money.currency]);
+    const change = hidden || empty || nothingPriced
+        ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // (until each source has answered, its balances in and the prices come; not while one that has loaded
     // is loaded again, every minute: its balances stay on screen)
     const coming = balancesComing(useRefreshStatus(props.refresh.store));
-    // the balances aren't all in yet (the sync brings the lists MetaMask's tokens are known by): a source not
-    // in yet counts as it was when last seen (see lastSeen)
-    const balancesLoading = props.syncing || coming;
-    const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now(), balancesLoading),
-        [props.totalHistory, nowHeld, unit, money.currency, balancesLoading]);
-    const change = hidden || empty || nothingPriced
-        ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
-    const updating = balancesLoading || loadingCount > 0;
+    const updating = props.syncing || loadingCount > 0 || coming;
     // Dots only while the wallet first loads, for a few seconds at most: then the change as it stands, still
     // moving as the rest comes in (a slow or blocked price source can keep the sync going for a minute). None
     // after that: a token the MetaMask search finds waits a moment for its price, which would bring them back

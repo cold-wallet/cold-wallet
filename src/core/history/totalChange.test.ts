@@ -1,5 +1,5 @@
 import { BalanceHistory, HistoryPoint } from './balanceHistory';
-import { compactSum, type HoldingNow, lastSeen, pctText, shownChange, totalChanges, totalsOf } from './totalChange';
+import { compactSum, type HoldingNow, pctText, shownChange, totalChanges, totalsOf } from './totalChange';
 import { USD } from '../ui/money';
 
 const HOUR = 60 * 60_000;
@@ -128,41 +128,6 @@ describe('the change of the total', () => {
 
   it('is nothing without a history', () => {
     expect(totalChanges(null, HELD, USD, 1, NOW)).toEqual([]);
-  });
-});
-
-describe('a source not in yet, while the wallet loads', () => {
-  /** the point, with Binance in it: `eth` ETH at `price` */
-  const withEth = (p: HistoryPoint, eth = 3, price = 3_000): HistoryPoint => {
-    const q = { ...p, sources: ['manual', 'binance'], amounts: new Map(p.amounts), prices: new Map(p.prices) };
-    q.amounts.set('eth', eth);
-    q.prices.set('crypto:ETH', price);
-    return q;
-  };
-
-  it('counts as it was when last seen: in the newest point it is in, at the prices of then', () => {
-    const h = history(withEth(point(NOW - DAY)), withEth(point(NOW - HOUR), 2, 3_500));
-    expect(lastSeen(h, HELD, NOW)).toEqual(new Map([['eth', 7_000]]));
-    // $51 250 + its $7 000 when last seen, against $60 250 a day ago: not its $9 000 read as spent
-    expect(totalChanges(h, HELD, USD, 1, NOW, true)[0].change).toBe(-2_000);
-    // all loaded, and still not there: it was emptied
-    expect(totalChanges(h, HELD, USD, 1, NOW)[0].change).toBe(-9_000);
-  });
-
-  it('is nothing for a source that is in (a balance, priced or not), never seen, or switched off since', () => {
-    const h = history(withEth(point(NOW - DAY)), withEth(point(NOW - HOUR)));
-    expect(lastSeen(h, [...HELD, { id: 'eth', source: 'binance', usd: 0, priced: false }], NOW).size).toBe(0);
-    expect(lastSeen(history(point(NOW - DAY)), HELD, NOW).size).toBe(0);
-    // the newest complete point without it: switched off (a newer one with something missing doesn't say)
-    const off = history(withEth(point(NOW - DAY)), point(NOW - 2 * HOUR), withEth(point(NOW - HOUR, { complete: false })));
-    expect(lastSeen(off, HELD, NOW).size).toBe(0);
-  });
-
-  it('isn\'t compared with a point with something missing that it isn\'t in: it may have held all of it then', () => {
-    const h = history(point(NOW - DAY - HOUR, { complete: false }), withEth(point(NOW - HOUR)));
-    const standIn = lastSeen(h, HELD, NOW);
-    expect(totalsOf(h.points[0], h, HELD, USD, 1, standIn)).toBeNull();
-    expect(totalsOf(h.points[0], h, HELD, USD, 1)).toEqual({ now: 51_250, then: 51_250 });
   });
 });
 
