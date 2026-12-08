@@ -480,9 +480,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     <div className="panel-lg__head">
                         <div className="panel-lg__title">Allocation</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div className="seg" style={{ padding: 3 }}>
+                            <div className="seg seg--xs">
                                 {(['donut', 'tree'] as const).map((k) => (
-                                    <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 12px', fontSize: 11.5 }}
+                                    <button key={k} className={view === k ? 'on' : ''}
                                         onClick={() => props.setFirstPageChartView(k === 'donut' ? 'pie' : 'tree')}>
                                         {k === 'donut' ? 'Donut' : 'Treemap'}
                                     </button>
