@@ -27,34 +27,47 @@ export default function CoinGeckoRatesLoader(
     const [ratesFresh, setRatesFresh] = useState(false);
 
     const runner = useScopedRunner(tracker, false);
-    // the last try didn't go: CoinGecko was asked to wait after another request's failure
-    const waited = useRef(false);
-    // the rates' own failed requests in a row (not the tries that waited)
-    const failedInRow = useRef(0);
-    const load = (manual = false) => runner([COINGECKO_RATES], manual, async (_, settle) => {
-        // after the other requests to CoinGecko, not while it is asked to wait after a failure (see gate):
-        // then it is retried once the pause is over
-        waited.current = !(await coinGeckoTurn());
-        if (waited.current) {
-            settle.fail(COINGECKO_RATES, 'CoinGecko asked to wait a minute', 'retry');
+    // A try while CoinGecko is asked to wait after a failed request (see gate) is held back: nothing is
+    // recorded for it (it isn't sent, nor a failure, nor an attempt a click must wait a minute after), and
+    // it goes once the pause is over (not as a click: nothing spins for it then).
+    const afterPause = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => { if (afterPause.current) clearTimeout(afterPause.current); }, []);
+    const heldBack = (): boolean => {
+        const wait = coinGeckoPausedFor();
+        if (!wait) return false;
+        if (!afterPause.current) {
+            afterPause.current = setTimeout(() => {
+                afterPause.current = null;
+                void loadRef.current();
+            }, wait);
+        }
+        return true;
+    };
+    const load = (manual = false): Promise<void> => (heldBack() ? Promise.resolve() : runner([COINGECKO_RATES], manual, async (_, settle) => {
+        // after the other requests to CoinGecko (see gate)
+        if (!(await coinGeckoTurn())) {
+            // a pause began while it waited its turn: held back as above (only its run is over)
+            settle.skip(COINGECKO_RATES);
+            heldBack();
             return;
         }
         const response = await apiClient.fetchFiatRates();
         if (!response.success) coinGeckoFailed();
         if (response.success && Object.keys(response.result || {}).length >= RATES_MIN) {
-            failedInRow.current = 0;
             setRates(response.result);
             setRatesAt(Date.now());
             setRatesFresh(true);
             settle.ok(COINGECKO_RATES);
         } else {
             // (an answer with hardly any currencies isn't saved over the rates we have)
-            failedInRow.current += 1;
             const error = response.success ? 'The exchange rates came back nearly empty' : response.error;
             console.warn('Error fetching exchange rates from coingecko:', error);
             settle.fail(COINGECKO_RATES, error || 'Exchange rates did not load', 'retry');
         }
-    });
+    }));
+    // (the latest, for a try held back: it goes after a later render)
+    const loadRef = useRef(load);
+    loadRef.current = load;
     useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const poll = () => {
         const s = stateOf(tracker.current(), COINGECKO_RATES);
@@ -70,13 +83,9 @@ export default function CoinGeckoRatesLoader(
         pollingWas.current = pollingActive;
     }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     // A failed request is retried 1, 5, then 10 minutes after it failed (see COINGECKO_RATES_RETRY_DELAYS_MS):
-    // retried each minute, rates that keep failing would hold the prices back. A try that waited for the pause
-    // after another request's failure goes as soon as that is over (not a minute after the try, which may
-    // fall in the next one).
-    const retryDelay = () => COINGECKO_RATES_RETRY_DELAYS_MS[
-        Math.min(Math.max(failedInRow.current, 1), COINGECKO_RATES_RETRY_DELAYS_MS.length) - 1];
-    useRetry(tracker, COINGECKO_RATES, () => { if (!coinGeckoPausedFor()) void load(); },
-        () => 0, pollingActive, () => [waited.current ? 0 : retryDelay()]);
+    // retried each minute, rates that keep failing would hold the prices back.
+    useRetry(tracker, COINGECKO_RATES, () => void load(), () => 0, pollingActive,
+        () => COINGECKO_RATES_RETRY_DELAYS_MS);
 
     /** Manual refresh: answered from rates loaded lately (CoinGecko updates them every few minutes). */
     const refreshCoinGeckoRates = () => {

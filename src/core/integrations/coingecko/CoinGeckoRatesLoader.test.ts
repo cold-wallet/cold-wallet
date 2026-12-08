@@ -9,6 +9,8 @@ import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFact
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import { COINGECKO_RATES, COINGECKO_RATES_INTERVAL_MS } from '../../refresh/scopeKeys';
 import { stateOf } from '../../refresh/refreshState';
+import { coinGeckoFailed } from './gate';
+import { COINGECKO_FAILURE_PAUSE_MS } from '../../refresh/scopeKeys';
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -93,5 +95,37 @@ describe('CoinGeckoRatesLoader', () => {
     // unlocked after a missed poll: at once
     rerender({ open: true });
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(3));
+  });
+
+  it('wait while CoinGecko is asked to wait after another request failed: not sent, nor a failure, and asked once it is over', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const ask = vi.spyOn(apiClient, 'fetchFiatRates').mockResolvedValue(ApiResponse.success(200, rates));
+    // (the prices' request has just failed)
+    coinGeckoFailed();
+    const tracker = renderHook(() => useRefreshTracker()).result;
+    const { result } = renderHook(() => CoinGeckoRatesLoader(device(), tracker.current));
+    await act(async () => { await vi.advanceTimersByTimeAsync(COINGECKO_FAILURE_PAUSE_MS - 1_000); });
+    expect(ask).not.toHaveBeenCalled();
+    // nothing recorded: no failure, and no attempt a click would have to wait a minute after
+    expect(stateOf(tracker.current.current(), COINGECKO_RATES)).toMatchObject({ error: null, failures: 0, lastAttemptAt: 0 });
+    // a click meanwhile is held back too, not sent twice after
+    await act(async () => { await result.current.refreshCoinGeckoRates(); });
+    expect(ask).not.toHaveBeenCalled();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    await waitFor(() => expect(result.current.coinGeckoRatesFresh).toBe(true));
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('retry 1, 5, then 10 minutes after each of their own failures', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const ask = vi.spyOn(apiClient, 'fetchFiatRates').mockResolvedValue(ApiResponse.fail(500, 'Server error'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const start = Date.now();
+    const at: number[] = [];
+    ask.mockImplementation(() => { at.push(Math.round((Date.now() - start) / 60_000)); return Promise.resolve(ApiResponse.fail(500, 'Server error')); });
+    renderHook(() => CoinGeckoRatesLoader(device(), useRefreshTracker()));
+    for (let i = 0; i < 9 * 30; i++) await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(at).toEqual([0, 1, 6]);
   });
 });
