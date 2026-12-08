@@ -55,6 +55,12 @@ describe('chooseLabels', () => {
     expect(chooseLabels({ ...withChange, avail: 302 }, [card(225, 136), card(225, 136, 50)], 'row').change).toBe('beside');
   });
 
+  it('puts FIAT / CRYPTO beside their amounts when asked to, however small that makes them; the total as alone', () => {
+    // (a very short screen: a line above each would be more than it has)
+    expect(chooseLabels(total(200, 185), [card(172, 166), card(172, 151, 50)], 'column', true)).toEqual({ total: 'stack', cards: 'inline', change: 'beside' });
+    expect(chooseLabels(total(374, 185), [card(172, 166), card(172, 151, 50)], 'column', true)).toEqual({ total: 'full', cards: 'inline', change: 'beside' });
+  });
+
   it('with one class there are no Fiat / Crypto cards: the total card keeps its own label', () => {
     expect(chooseLabels(total(374, 185), [null, null], 'row').total).toBe('full');
   });

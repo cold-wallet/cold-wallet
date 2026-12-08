@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
@@ -8,6 +8,7 @@ import PriceService from '../../services/PriceService';
 import type { CurrencyPick } from '../../domain/currencyKind';
 import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
 import { USD, usdMoney } from '../../ui/money';
+import { CHANGE_WAIT_MS } from '../../history/totalChange';
 import TotalChange from '../dashboard/TotalChange';
 
 const DAY = 24 * 60 * 60_000;
@@ -215,18 +216,79 @@ describe('the change of the total', () => {
     expect(document.activeElement).toBe(change());
   });
 
+  it('shows the change as it stands when the first load takes longer than a few seconds, and no dots after it', () => {
+    // (a slow price source keeps the sync going for up to a minute)
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Dashboard syncing />);
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS - 1); });
+      expect(change().querySelector('.pending')).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+      // all in; later a source loads for the first time (switched on), or a token found waits for its price
+      rerender(<Dashboard />);
+      rerender(<Dashboard status={loading} />);
+      expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('no dots after the first load, even one that was over at once', () => {
+    const { rerender } = render(<Dashboard />);
+    rerender(<Dashboard syncing />);
+    expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+  });
+
+  it('counts what the list shows once it has waited a few seconds: a source not in it yet as gone', () => {
+    // 1 ETH on Binance, $3 000 a day ago, not in the list yet
+    const withBinance = (p: HistoryPoint): HistoryPoint => ({
+      ...p, sources: ['manual', 'binance'],
+      amounts: new Map([...p.amounts, ['c', 1]]), prices: new Map([...p.prices, ['crypto:ETH', 3_000]]),
+    });
+    const both: BalanceHistory = {
+      balances: new Map([...year.balances, ['c', { currency: 'ETH', name: 'Spot', kind: 'crypto', source: 'binance' }]]),
+      points: year.points.map(withBinance),
+    };
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Dashboard history={both} syncing />);
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
+      // $10 000 against $12 500
+      expect(change().textContent).toBe('−$2,500.00▼ 20.0% · 24h');
+      // its 1 ETH in, at $3 000 as then
+      const eth = new AssetDTO('c', 'ETH', '1', 'Spot', 8, AssetType.crypto, true);
+      const ethPrices = new PriceService({ BTCUSDT: '50000', ETHUSDT: '3000' }, [], {}, {}, { USD: 1, EUR: 1.25 });
+      rerender(<Dashboard history={both} held={[...assets, eth]} priceService={ethPrices} />);
+      expect(change().textContent).toBe('+$500.00▲ 4.0% · 24h');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stays while a source that has loaded loads again (every minute): its balances stay on screen', () => {
     render(<Dashboard status={polling} />);
     expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
   });
 
-  it('closes its menu when balances start coming in, giving the focus back', () => {
+  it('closes its menu when it turns to dots, giving the focus back', () => {
+    const c = { period: '24h' as const, since: Date.now() - DAY, change: 500, pct: 5.3 };
+    const one = (pending: boolean) => <TotalChange changes={[c]} shown={c} pending={pending} onChoose={() => undefined} fmt={usdMoney.fmt} />;
+    const { rerender } = render(one(false));
+    fireEvent.click(change());
+    expect(document.activeElement).toBe(item('24 hours'));
+    rerender(one(true));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(change());
+  });
+
+  it('keeps its menu open when balances start coming in after the first load', () => {
     const { rerender } = render(<Dashboard />);
     fireEvent.click(change());
     expect(document.activeElement).toBe(item('24 hours'));
     rerender(<Dashboard status={loading} />);
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(change());
+    expect(screen.queryByRole('menu')).toBeTruthy();
+    expect(document.activeElement).toBe(item('24 hours'));
   });
 
   it('shows the nearest period there is history for when the one chosen has none yet', () => {
@@ -241,5 +303,19 @@ describe('the change of the total', () => {
     render(<Dashboard history={null} />);
     expect(change()).toBeNull();
     expect(screen.getByText('Total balance')).toBeTruthy();
+  });
+});
+
+describe('the Fiat / Crypto cards', () => {
+  it('say what they have to say after their label too, for a screen too short for their legend line', () => {
+    // (shown there by the CSS of a phone on its side, see design.css)
+    const unpriced = new AssetDTO('x', 'XYZ', '5', 'Unknown coin', 8, AssetType.crypto);
+    render(<Dashboard held={[...assets, unpriced]} />);
+    const note = document.querySelector('.statcard:nth-child(2) .kpi__lbl-note') as HTMLElement;
+    expect(note.textContent).toBe(' · 1 not counted');
+    expect(note.title).toBe('1 holding not counted: no price');
+    // (measured by its name alone, see useKpiLabels)
+    expect((note.parentElement as HTMLElement).dataset.full).toBe('Crypto');
+    expect(document.querySelector('.statcard:nth-child(1) .kpi__lbl-note')).toBeNull();
   });
 });

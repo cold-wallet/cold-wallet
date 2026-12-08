@@ -19,6 +19,10 @@ export const CHANGE_PERIODS: { key: ChangePeriod; ms: number; label: string }[] 
 
 export const isChangePeriod = (key: unknown): key is ChangePeriod => CHANGE_PERIODS.some((p) => p.key === key);
 
+/** How long the change waits, as the wallet first loads, for the rest to come: dots in its place till then
+ *  (see TotalChange), then the change as it stands. */
+export const CHANGE_WAIT_MS = 5_000;
+
 /** A point this far from the period's start, at most, stands for it (a quarter of the period: the wallet
  *  isn't open around the clock, and older points are kept an hour or a day apart, see balanceHistory). */
 const NEAR = 1 / 4;

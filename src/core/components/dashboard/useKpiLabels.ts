@@ -10,7 +10,11 @@
 // would have to shrink below the Fiat / Crypto amounts' size to leave it room: then the change is a line
 // under the total, and the label goes beside or above the amount as it would without the change. In a row
 // the change stays beside (a line under the total would put its bar out of line with the others'), its sum
-// shortened ("+₫19.9T") where it has no room in full.
+// shortened ("+₫19.9T") where it has no room in full. On a very short screen the CSS can ask for the Fiat /
+// Crypto labels beside their amounts whatever that costs the amounts (--kpi-cards: inline, see design.css): a
+// line above each would be more than the screen has; the total's label goes then as it would alone. What a
+// card has to say after its label ("CRYPTO · 1 NOT COUNTED", where the screen shows it there) counts in the
+// label's width: never beside the amount at the cost of its size.
 //
 // Measured, not guessed: the amount's width at its full size (FitText may have shrunk it), the
 // label's width in its own font, the room inside the card, and whether the cards stand in one row
@@ -70,9 +74,13 @@ function parts(card: HTMLElement | null, small?: number): Parts | null {
   }
   // (the label is there, if hidden, while the change is beside the amount: measured for where it'd go)
   const { full, short } = lbl?.dataset ?? {};
+  // what a card has to say after its label, where the screen shows it there (design.css): beside the
+  // amount only if it fits with it, never taking the amount's room; above it otherwise
+  const note = lbl?.querySelector<HTMLElement>('.kpi__lbl-note');
+  const said = note && getComputedStyle(note).display !== 'none' ? note.textContent || '' : '';
   return {
     avail, value: shown * max / size + beside,
-    full: lbl ? textWidth(lbl, full || lbl.textContent || '') : 0,
+    full: lbl ? textWidth(lbl, (full || lbl.textContent || '') + said) : 0,
     short: lbl && short ? textWidth(lbl, short) : undefined,
     ...change,
   };
@@ -80,7 +88,7 @@ function parts(card: HTMLElement | null, small?: number): Parts | null {
 
 const fits = (p: Parts, label: number | undefined) => label !== undefined && p.value + GAP + label <= p.avail;
 
-export function chooseLabels(total: Parts | null, cards: (Parts | null)[], together: Together): KpiLabels {
+export function chooseLabels(total: Parts | null, cards: (Parts | null)[], together: Together, cardsInline = false): KpiLabels {
   let t: TotalLabel = 'stack';
   let change: ChangePlace = 'beside';
   if (total) {
@@ -90,6 +98,7 @@ export function chooseLabels(total: Parts | null, cards: (Parts | null)[], toget
     t = withChange && change !== 'below' ? 'full' : fits(total, total.full) ? 'full' : fits(total, total.short) ? 'short' : 'stack';
   }
   const present = cards.filter((c): c is Parts => !!c);
+  if (cardsInline) return { total: t, cards: 'inline', change };
   let c: CardLabel = present.length && present.every((p) => fits(p, p.full)) ? 'inline' : 'stack';
   // (with one class there are no Fiat / Crypto cards: the total card stands alone)
   if (together && present.length && (t === 'stack' || c === 'stack')) { t = 'stack'; c = 'stack'; }
@@ -121,7 +130,9 @@ function measure(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[])
   const together = standTogether(els.map(layoutRect));
   // the size of the Fiat / Crypto amounts: the total's isn't to shrink below it beside its change
   const small = cards.map((r) => parseFloat(r.current?.dataset.max || '')).find((n) => n > 0);
-  return chooseLabels(parts(total.current, small), cards.map((r) => parts(r.current)), together);
+  const card = cards.map((r) => r.current).find((e) => !!e);
+  const inline = !!card && getComputedStyle(card).getPropertyValue('--kpi-cards').trim() === 'inline';
+  return chooseLabels(parts(total.current, small), cards.map((r) => parts(r.current)), together, inline);
 }
 
 /** The total's change as text, its sum in full however it is shown (another period's is measured again:
@@ -130,8 +141,8 @@ const changeText = (delta: Element | null | undefined) => (delta
   ? (delta.querySelector<HTMLElement>('b')?.dataset.full ?? '') + (delta.querySelector('span')?.textContent ?? '')
   : '');
 
-/** Labels for the total card and the Fiat / Crypto cards. Measured again when the amounts change,
- *  when a card is resized, and once the page's fonts have loaded. */
+/** Labels for the total card and the Fiat / Crypto cards. Measured again when the amounts change (or
+ *  what a card has to say after its label), when a card is resized, and once the page's fonts have loaded. */
 export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[]): KpiLabels {
   const [labels, setLabels] = useState<KpiLabels>({ total: 'full', cards: 'inline', change: 'beside' });
   const update = useRef<() => void>();
@@ -140,14 +151,15 @@ export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTM
     setLabels((cur) => (cur.total === next.total && cur.cards === next.cards && cur.change === next.change ? cur : next));
   };
 
-  // the amounts (and the total's change) as text: a render that changes none of them (a hover over the
-  // chart) measures nothing
+  // the amounts (and the total's change, and what a card has to say after its label) as text: a render that
+  // changes none of them (a hover over the chart) measures nothing
   // (and again once an amount rolling to its new value has landed: a roll's end re-renders only the amount)
   const seen = useRef<string | null>(null);
   const landed = useRef<ReturnType<typeof setTimeout>>();
   useLayoutEffect(() => {
     const sig = [total, ...cards].map((r) => (r.current?.querySelector('.kpi__val')?.textContent ?? '-')
-      + '+' + changeText(r.current?.querySelector('.kpi__delta'))).join('|');
+      + '+' + changeText(r.current?.querySelector('.kpi__delta'))
+      + '+' + (r.current?.querySelector('.kpi__lbl-note')?.textContent ?? '')).join('|');
     if (sig === seen.current) return;
     seen.current = sig;
     update.current?.();

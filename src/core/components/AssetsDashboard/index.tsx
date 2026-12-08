@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -22,7 +22,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -111,11 +111,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const money = useMemo(() => makeMoney(picked, props.priceService), [picked, props.priceService]);
     const totalStr = hidden ? AMOUNT_MASK : money.fmt(total);
     // How much the total has changed since a day, a week… ago (see totalChange), in the currency shown. Not
-    // while amounts are hidden; dots in its place while a source's balances or a price aren't in yet (the
-    // total is still moving: a source not in yet would read as all of it spent).
+    // while amounts are hidden; dots in its place as the wallet first loads (the total is still moving), for
+    // a few seconds at most, see below.
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
-    // (each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a fraction of a
-    // cent now has lost $300; one with no price now is left out of both sides, not counted as sold, see totalsOf)
+    // What the list shows counts: a balance gone since is a loss, one come since a gain, one still loading is
+    // as it was. (Each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a
+    // fraction of a cent now has lost $300; one with no price now is left out of both sides, not counted as
+    // sold, see totalsOf.)
     const nowHeld = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending)
         .map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })),
     // (what they answer changes with `valued`)
@@ -129,6 +131,18 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // is loaded again, every minute: its balances stay on screen)
     const coming = balancesComing(useRefreshStatus(props.refresh.store));
     const updating = props.syncing || loadingCount > 0 || coming;
+    // Dots only while the wallet first loads, for a few seconds at most: then the change as it stands, still
+    // moving as the rest comes in (a slow or blocked price source can keep the sync going for a minute). None
+    // after that: a token the MetaMask search finds waits a moment for its price, which would bring them back
+    // at each one.
+    const [settled, setSettled] = useState(!updating);
+    useEffect(() => {
+        if (settled) return;
+        if (!updating) { setSettled(true); return; }
+        const t = setTimeout(() => setSettled(true), CHANGE_WAIT_MS);
+        return () => clearTimeout(t);
+    }, [updating, settled]);
+    const changePending = updating && !settled;
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -289,11 +303,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 {/* the change takes the label's place beside the amount; the label stays above it (and is
                                     there, hidden, beside: measured for where it would go, see useKpiLabels) */}
                                 <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
-                                {change && beside && <TotalChange changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
+                                {change && beside && <TotalChange changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
                                                         short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} />}
                             </div>
                             {/* (no room beside the total without shrinking it below the others: a line under it) */}
-                            {change && !beside && <TotalChange line changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
+                            {change && !beside && <TotalChange line changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
                                                                fmt={(c) => money.fmt(c * unit)} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>
@@ -438,6 +452,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         const legend = parts.map(shareIn(c));
                         // a debt counts in the card's sum, as in the total (the bar shows what is held)
                         const net = classNet(valued, c.key);
+                        // what the card has to say ("2 not counted", "no price"): in its legend line, or (where the
+                        // screen is too short for that line, see design.css) after its label
+                        const note = classNothingPriced ? (classPending ? 'price loading' : 'no price')
+                            : classNotCounted > 0 ? `${classNotCounted} not counted` : undefined;
+                        const noteTitle = `${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}`;
                         return (
                         <div ref={c.key === 'fiat' ? fiatCard : cryptoCard} data-max="26" key={c.key}
                              className={'statcard kpi' + (labels.cards === 'stack' ? ' kpi--stack' : '')}>
@@ -445,7 +464,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 {classNothingPriced
                                     ? <div className="kpi__val num">{classPending ? <PendingValue /> : '—'}</div>
                                     : <FitText className="kpi__val num" max={26} min={13}><RollingNumber text={money.mask(net, hidden)} /></FitText>}
-                                <span className="kpi__lbl" data-full={c.label}>{c.label}</span>
+                                <span className="kpi__lbl" data-full={c.label}>{c.label}{note && <span className="kpi__lbl-note" title={classNothingPriced ? undefined : noteTitle}> · {note}</span>}</span>
                             </div>
                             <div className={'kpi__bar' + (parts.length ? '' : ' kpi__bar--empty')}>
                                 {barSegments(parts).map((a) => (
@@ -453,10 +472,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 ))}
                             </div>
                             {classNothingPriced || !parts.length
-                                ? <div className="kpi__leg">{classNothingPriced ? (classPending ? 'price loading' : 'no price') : '\u00A0'}</div>
+                                ? <div className={'kpi__leg' + (classNothingPriced ? ' kpi__leg--note' : '')}>{note ?? '\u00A0'}</div>
                                 // holdings of this class left out of its sum (no price yet) say so at the end
-                                : <KpiLegend items={legend} note={classNotCounted > 0 ? `${classNotCounted} not counted` : undefined}
-                                             noteTitle={`${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}`} />}
+                                : <KpiLegend items={legend} note={note} noteTitle={noteTitle} />}
                         </div>
                         );
                     })}
@@ -467,9 +485,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     <div className="panel-lg__head">
                         <div className="panel-lg__title">Allocation</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div className="seg" style={{ padding: 3 }}>
+                            <div className="seg seg--xs">
                                 {(['donut', 'tree'] as const).map((k) => (
-                                    <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 12px', fontSize: 11.5 }}
+                                    <button key={k} className={view === k ? 'on' : ''}
                                         onClick={() => props.setFirstPageChartView(k === 'donut' ? 'pie' : 'tree')}>
                                         {k === 'donut' ? 'Donut' : 'Treemap'}
                                     </button>

@@ -146,15 +146,17 @@ body {
 
 /* A phone on its side (or a small tablet or window lying across): the screen is short, so nothing
    stands above the chart. The header's buttons, the total and the FIAT and CRYPTO cards make a column
-   on the left; Allocation stands beside it from the very top on the screen's whole height, its switch
-   at the chart's side, and stays in view while a longer column scrolls past. Only on a short screen:
-   on a taller one (a tablet, upright or not, a desktop window) the chart has its full size anyway and
-   the cards stay in a row above it. */
+   on the left; Allocation stands beside it from the very top on the screen's whole height, its title
+   and switch at the chart's right (or above it on a narrow panel), and stays in view while a longer column scrolls past. Only on a
+   short screen: on a taller one (a tablet, upright or not, a desktop window) the chart has its full
+   size anyway and the cards stay in a row above it. */
 @media (min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
   .app:not(.m-classic) {
     /* Allocation's height (8px above and below it), and what its padding and border leave the chart */
     --panel-h: clamp(212px, calc(var(--h) * 100 - 16px), 440px);
     --chart-room: calc(var(--panel-h) - 22px);
+    /* the header's height (its buttons) and the gaps between it and the cards in the column beside */
+    --brand-h: 34px; --col-gap: 6px;
     display: grid; grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.6fr);
     /* the last of the rows beside Allocation takes what the cards leave of its height; min-height: 0,
        or it would stretch to the screen's height too */
@@ -162,34 +164,114 @@ body {
     column-gap: 16px; align-content: start; padding-top: 8px;
   }
   .app:not(.m-classic) .not-stored { grid-column: 1 / -1; grid-row: 1; }
-  .app:not(.m-classic) .brand { grid-column: 1; grid-row: 2; padding-top: 0; margin-bottom: 8px; gap: 5px; }
-  .app:not(.m-classic) .kpi-total { grid-column: 1; grid-row: 3; margin-bottom: 8px; }
-  .app:not(.m-classic) .cards { grid-column: 1; grid-row: 4; grid-template-columns: 1fr; gap: 8px; margin-bottom: 0; }
+  .app:not(.m-classic) .brand { grid-column: 1; grid-row: 2; padding-top: 0; margin-bottom: var(--col-gap); gap: 5px; }
+  .app:not(.m-classic) .kpi-total { grid-column: 1; grid-row: 3; margin-bottom: var(--col-gap); }
+  /* (to the bottom of the rows beside Allocation, see below) */
+  .app:not(.m-classic) .cards { grid-column: 1; grid-row: 4 / span 2; grid-template-columns: 1fr; gap: var(--col-gap); margin-bottom: 0; }
   .app:not(.m-classic) .allocation,
   .app:not(.m-classic) .startpanel { grid-column: 2; grid-row: 2 / span 4; }
   .app:not(.m-classic) .searchrow { grid-column: 1 / -1; grid-row: 6; }
   .app:not(.m-classic) .list { grid-column: 1 / -1; grid-row: 7; }
   .app:not(.m-classic) .toprow { grid-column: 1 / -1; grid-row: 8; }
 
-  /* the header in that column: the buttons with the logo, in a demo (one or two more) without it */
+  /* the header in that column: the buttons with the logo (in a demo with a lock, one button more, without
+     it), and the name too where it fits on the same line: the logo (34), the name (83), three buttons (34
+     each), or four, one of them Exit (42), with their gaps (5) */
   .app:not(.m-classic) .brand__text,
   .app:not(.m-classic) .exitdemo__what,
-  .app:not(.m-classic) .brand--demo .brand__mark,
+  .app:not(.m-classic) .brand--demo.brand--lock .brand__mark,
   .app:not(.m-classic) .main__head { display: none; }
+  .app:not(.m-classic) .brand { container: brand / inline-size; }
+  /* (a wider name, as with the phone's text made bigger, ends in "…" rather than push a button out) */
+  .app:not(.m-classic) .brand__text { min-width: 0; overflow: hidden; }
+  .app:not(.m-classic) .brand__name,
+  .app:not(.m-classic) .brand__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @container brand (min-width: 241px) {
+    .app:not(.m-classic) .brand:not(:has(> button:nth-of-type(4), .show-wait)) .brand__text { display: block; }
+  }
+  @container brand (min-width: 288px) {
+    .app:not(.m-classic) .brand:not(:has(> button:nth-of-type(5), .show-wait)) .brand__text { display: block; }
+  }
   .app:not(.m-classic) .brand--demo .exitdemo { padding: 0 8px; }
   .app:not(.m-classic) .brand__spacer { margin-left: -5px; } /* an empty spacer takes no gap */
   /* Refresh saying how long to wait is wider */
   .app:not(.m-classic) .brand:has(.show-wait) .brand__mark,
   .app:not(.m-classic) .brand .show-wait svg { display: none; }
-  .app:not(.m-classic) .kpi { padding: 12px 14px; }
+  .app:not(.m-classic) .kpi { padding: 10px 14px; }
   .app:not(.m-classic) .startpanel { padding: 16px 18px; }
+
+  /* With the Fiat / Crypto cards, the column is as tall as Allocation beside it, top and bottom level: the
+     cards each at least 30% of its height (a little less than a third) or as tall as what they hold, the
+     total the rest (it holds more than a card: never less tall), the room it has over spread evenly
+     around its lines. The total alone isn't stretched. On a screen under 400px tall (440px where the
+     labels stand above the amounts) a card has one line under its amount: its bar, without the legend
+     (the chart beside it shows the shares), or in its place what the card has to say ("2 not counted",
+     "no price"); at 356px or less no bars at all, and what it has to say after its label; under 300px
+     its label beside its amount (see useKpiLabels), and nothing more to say. */
+  .app:not(.m-classic):has(.cards) { grid-template-rows: repeat(2, auto) 1fr repeat(2, auto); }
+  .app:not(.m-classic):has(.cards) .brand { height: var(--brand-h); }
+  .app:not(.m-classic):has(.cards) .kpi-total { display: flex; flex-direction: column; }
+  .app:not(.m-classic):has(.cards) .kpi--total { flex: 1; justify-content: space-evenly; }
+  .app:not(.m-classic):has(.cards) .statcard { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) * 0.3); }
+  .app:not(.m-classic) .cards { grid-auto-rows: 1fr; }
+  .app:not(.m-classic) .statcard { justify-content: center; }
+  .app:not(.m-classic) .kpi__bar { margin-top: 10px; }
+  @media (max-height: 399px) {
+    .app:not(.m-classic) .kpi__leg:not(.kpi__leg--note, :has(.kpi__note)) { display: none; }
+    .app:not(.m-classic) .kpi:has(.kpi__leg--note, .kpi__note) .kpi__bar,
+    .app:not(.m-classic) .kpi__leg:has(.kpi__note) > :not(.kpi__note, .kpi__measure) { display: none; }
+    /* (as tall as the bar it stands for: 15 + 4 = 10 + 9) */
+    .app:not(.m-classic) .kpi__leg:is(.kpi__leg--note, :has(.kpi__note)) { margin-top: 4px; }
+    .app:not(.m-classic) .kpi__leg .kpi__note { margin-left: 0; }
+  }
+  /* (the same up to 440px where the labels stand above the amounts: a line more in each card) */
+  @media (min-height: 400px) and (max-height: 439px) {
+    .app:not(.m-classic) .kpi--stack .kpi__leg:not(.kpi__leg--note, :has(.kpi__note)) { display: none; }
+    .app:not(.m-classic) .kpi--stack:has(.kpi__leg--note, .kpi__note) .kpi__bar,
+    .app:not(.m-classic) .kpi--stack .kpi__leg:has(.kpi__note) > :not(.kpi__note, .kpi__measure) { display: none; }
+    .app:not(.m-classic) .kpi--stack .kpi__leg:is(.kpi__leg--note, :has(.kpi__note)) { margin-top: 4px; }
+    .app:not(.m-classic) .kpi--stack .kpi__leg .kpi__note { margin-left: 0; }
+  }
+  @media (max-height: 370px) { .app:not(.m-classic) .kpi { padding-block: 8px; } }
+  @media (max-height: 356px) {
+    .app:not(.m-classic) .kpi__bar,
+    .app:not(.m-classic) .statcard .kpi__leg { display: none; }
+    .app:not(.m-classic) .kpi__lbl-note { display: inline; }
+    /* (a longer one ends in "…": its full count is in its tooltip, and in the list) */
+    .app:not(.m-classic) .statcard.kpi--stack .kpi__lbl { overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (max-height: 299px) {
+    .app:not(.m-classic) { --kpi-cards: inline; }
+    .app:not(.m-classic):has(.cards) .statcard { min-height: 0; }
+    .app:not(.m-classic) .kpi__lbl-note { display: none; }
+  }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
-  .app:not(.m-classic) .allocation > .panel-lg { position: sticky; top: 8px; display: flex; gap: 12px; height: var(--panel-h); padding: 10px 12px; }
-  .app:not(.m-classic) .allocation .panel-lg__head { flex: none; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px; margin: 0; }
-  .app:not(.m-classic) .allocation .seg { flex-direction: column; border-radius: 16px; }
+  /* Its title and switch at the chart's right, or above it in a line where that leaves the chart more room:
+     on a panel hardly wider than tall (the head beside takes ~90px of its width, above ~40px of its
+     height), as on a small phone or a short screen. The panel is a grid of two columns and two rows the
+     head and the chart are placed in: the track only one spanning item crosses stays empty. */
+  .app:not(.m-classic) .allocation > .panel-lg {
+    position: sticky; top: 8px; height: var(--panel-h); padding: 10px 12px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
+    container: alloc / size;
+  }
+  .app:not(.m-classic) .allocation .panel-lg__head { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; margin: 0 0 0 12px; text-align: right; }
+  /* (the switch as wide as the title above it: its own width left out of the column's; a label that
+     doesn't fit, as in a font that didn't load, ends in "…" rather than run out of its button) */
+  .app:not(.m-classic) .allocation .panel-lg__head > :last-child { contain: inline-size; }
+  .app:not(.m-classic) .allocation .seg { flex: 1; min-width: 0; flex-direction: column; border-radius: 16px; }
+  .app:not(.m-classic) .allocation .seg button { padding-inline: 2px; overflow: hidden; text-overflow: ellipsis; }
   .app:not(.m-classic) .chartwrap,
-  .app:not(.m-classic) .chart-pending { flex: 1; min-width: 0; min-height: 0; }
+  .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1 / span 2; min-width: 0; min-height: 0; }
+  @container alloc (max-aspect-ratio: 7 / 6) {
+    .app:not(.m-classic) .allocation .panel-lg__head { grid-column: 1 / span 2; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+    .app:not(.m-classic) .allocation .panel-lg__head > :last-child { contain: none; }
+    .app:not(.m-classic) .allocation .seg { flex: none; flex-direction: row; border-radius: 999px; }
+    .app:not(.m-classic) .allocation .seg button { padding-inline: 12px; }
+    .app:not(.m-classic) .chartwrap,
+    .app:not(.m-classic) .chart-pending { grid-column: 1 / span 2; grid-row: 2; }
+  }
   .app:not(.m-classic) .chartwrap { place-items: center; }
   .app:not(.m-classic) .donut { max-width: var(--chart-room); }
   .app:not(.m-classic) .treemap { width: 100%; height: var(--chart-room); min-height: 0; }
@@ -290,6 +372,7 @@ body {
 .kpi__cur-caret { width: 12px; height: 12px; flex: none; margin-left: 4px; color: var(--ink-3); align-self: center; }
 .kpi__lbl { font-size: 11px; line-height: 14px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; flex: none; }
 .kpi__lbl--off { display: none; } /* the total's change is in its place */
+.kpi__lbl-note { display: none; } /* what the card has to say, after its label where the screen is too short for its legend */
 /* How much the total has changed (TotalChange), in the label's place to the right of the amount: the sum,
    then the % and the period, two lines as tall as the amount's one. With the label above (.kpi--stack) it
    stands beside both, so the label, the amount and the bar stay level with the Fiat / Crypto cards'. Where
@@ -616,6 +699,9 @@ body {
 }
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
 .seg button:not(.on):hover { color: var(--ink); }
+/* (Allocation's switch, a little smaller) */
+.seg--xs { padding: 3px; }
+.seg--xs button { padding: 5px 12px; font-size: 11.5px; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
@@ -627,6 +713,16 @@ body {
 .panel-lg__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .panel-lg__title { font-size: 14px; font-weight: 600; }
 .panel-lg__hint { font-size: 11.5px; color: var(--ink-3); }
+/* A phone upright: less room around what the cards and Allocation hold, so the amounts get the width
+   (an amount fitted smaller keeps a line a little taller than the biggest it can be: the cards side by
+   side stay level) */
+@media (max-width: 560px) {
+  .app:not(.m-classic) .kpi { padding: 14px 16px; }
+  .app:not(.m-classic) .statcard .kpi__val { line-height: 28px; }
+  .app:not(.m-classic) .statcard:not(.kpi--stack) .kpi__top { height: 28px; }
+  .app:not(.m-classic) .statcard .kpi__bar { margin-top: 10px; }
+  .app:not(.m-classic) .allocation > .panel-lg { padding: 16px; }
+}
 
 .chart-pending { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--ink-3); font-size: 13px; }
 .chart-pending .pending { font-size: 26px; }

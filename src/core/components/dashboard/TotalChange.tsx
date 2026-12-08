@@ -2,8 +2,8 @@
 // and the period under it ("+$142.30", "▲ 2.4% · 24h"); in one line under the total where there's no room
 // (wrapped in two where even that has none), or with the sum shortened ("+₫19.9T") where it stays beside a
 // total with no room for it. A tap opens a menu of the periods, each with its sum and its %; one there is
-// no history for yet is there, dimmed. While a source or a price is still loading, dots in its place (the
-// total is still moving). See history/totalChange.
+// no history for yet is there, dimmed. As the wallet first loads, dots in its place (the total is still
+// moving), for a few seconds at most (see CHANGE_WAIT_MS). See history/totalChange.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PendingValue from './PendingValue';
 import { CHANGE_PERIODS, type ChangePeriod, compactSum, pctText, type TotalChange as Change } from '../../history/totalChange';

@@ -130,12 +130,6 @@ div {
 
 }
 
-@media only screen and (min-width: 2400px) {
-  .text-label {
-    font-size: xx-large !important;
-  }
-}
-
 @media only screen and (max-width: 1200px) {
   .text-label {
     /*font-size: large !important;*/
@@ -151,12 +145,6 @@ div {
 
 }
 
-@media only screen and (orientation: portrait) and (min-width: 1000px) {
-  .text-label {
-    font-size: x-large !important;
-  }
-}
-
 @media only screen and (max-width: 600px) {
 
   .text-label {
@@ -164,4 +152,3 @@ div {
   }
 
 }
-
