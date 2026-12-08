@@ -687,6 +687,16 @@ body {
 .panel-lg__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .panel-lg__title { font-size: 14px; font-weight: 600; }
 .panel-lg__hint { font-size: 11.5px; color: var(--ink-3); }
+/* A phone upright: less room around what the cards and Allocation hold, so the amounts get the width
+   (an amount fitted smaller keeps a line a little taller than the biggest it can be: the cards side by
+   side stay level) */
+@media (max-width: 560px) {
+  .app:not(.m-classic) .kpi { padding: 14px 16px; }
+  .app:not(.m-classic) .statcard .kpi__val { line-height: 28px; }
+  .app:not(.m-classic) .statcard:not(.kpi--stack) .kpi__top { height: 28px; }
+  .app:not(.m-classic) .statcard .kpi__bar { margin-top: 10px; }
+  .app:not(.m-classic) .allocation > .panel-lg { padding: 16px; }
+}
 
 .chart-pending { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--ink-3); font-size: 13px; }
 .chart-pending .pending { font-size: 26px; }
