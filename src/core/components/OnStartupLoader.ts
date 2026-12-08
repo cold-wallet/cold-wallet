@@ -19,7 +19,9 @@ export interface MarketSources {
     binanceCurrenciesLoaded: boolean,
     okxPricesLoaded: boolean,
     okxCurrenciesLoaded: boolean,
-    /** fiat exchange rates came on this visit (those kept on the device from the last one may be old) */
+    /** every fiat holding is priced by rates that are fresh by its own source: CoinGecko's that came on this
+     *  visit or are still young, Monobank's that came on this visit (see fiatRateSource); with no fiat but
+     *  USD, some rates came on this visit */
     fiatRatesFresh: boolean,
     /** some holding has no price yet */
     pricesMissing: boolean,

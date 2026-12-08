@@ -25,6 +25,23 @@ describe('sums shown in the picked currency', () => {
     expect(money('EUR').fmt(1250, { cents: false })).toBe('€1,000');
   });
 
+  it('show the code for a currency whose sign others have too, so it can\'t pass for USD', () => {
+    const all = new PriceService({}, [], {}, {}, Object.fromEntries(['USD', ...SHOWN_FIAT].map((c) => [c, 1])));
+    // (the code is followed by a no-break space)
+    const shown = (code: string) => makeMoney({ code, kind: 'fiat' }, all).fmt(1).replace(/\u00A0/g, ' ');
+    expect(shown('SGD')).toBe('SGD 1.00');
+    expect(shown('ARS')).toBe('ARS 1.00');
+    expect(shown('CLP')).toBe('CLP 1');
+    expect(shown('BMD')).toBe('BMD 1.00');
+    expect(['DKK', 'NOK', 'SEK'].map(shown)).toEqual(['DKK 1.00', 'NOK 1.00', 'SEK 1.00']);
+    expect(['LKR', 'PKR'].map(shown)).toEqual(['LKR 1.00', 'PKR 1']);
+    // a sign that is its own (or told apart, as A$) stays
+    expect(['EUR', 'GBP', 'UAH', 'AUD', 'CAD', 'JPY', 'CNY'].map(shown)).toEqual(['€1.00', '£1.00', '₴1.00', 'A$1.00', 'CA$1.00', '¥1', 'CN¥1.00']);
+    // no sign may be any two currencies' among those shown
+    const signs = ['USD', ...SHOWN_FIAT].map((c) => shown(c).replace(/[\d.,]/g, '').trim());
+    expect(new Set(signs).size).toBe(signs.length);
+  });
+
   it('show a coin with as many decimals as a cent needs (a dollar without cents)', () => {
     expect(money('BTC', 'crypto').fmt(12_345)).toBe('₿0.2469000');
     expect(money('BTC', 'crypto').fmt(12_345, { cents: false })).toBe('₿0.24690');

@@ -45,7 +45,7 @@ import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
 import type {ServerTime} from "../history/historyClock";
 import useBalanceHistory from "../history/useBalanceHistory";
-import {justLanded, LATELY_MS, loadedLately, takeSnapshot} from "../history/snapshot";
+import {justLanded, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
 
 // read once, as the page starts
@@ -633,7 +633,7 @@ export default function ColdWallet(
                 ),
                 anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
                 shown: priceService,
-                rates: {...monobankCurrencies, ...savedCoinGeckoRates},
+                rates: rateCurrencies(monobankCurrencies, savedCoinGeckoRates, fresh('coingecko-rates')),
             });
         },
     });

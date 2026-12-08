@@ -38,10 +38,26 @@ const COIN_SIGNS: Record<string, string> = {BTC: '₿', ETH: 'Ξ'};
 const COIN_STEP_USD = 0.01;
 const MAX_COIN_DECIMALS = 8;
 
+/** How many of the fiat currencies sums can be shown in have each sign: "$" is USD's, but the Singapore
+ *  dollar's too, "kr" the Danish, Norwegian and Swedish krone's. */
+let signUses: Map<string, number> | null = null;
+function sharedSign(sign: string): boolean {
+    if (!signUses) {
+        signUses = new Map();
+        for (const code of [USD.code, ...SHOWN_FIAT]) {
+            const s = fiatSymbol(code);
+            if (s) signUses.set(s, (signUses.get(s) ?? 0) + 1);
+        }
+    }
+    return (signUses.get(sign) ?? 0) > 1;
+}
+
 /** what goes before the number: "€", "₴", "zł " (a sign of letters is spaced, as Intl does), "CHF " */
 function prefixOf(pick: CurrencyPick): string {
     const sign = pick.kind === 'crypto' ? COIN_SIGNS[pick.code] : fiatSymbol(pick.code);
-    if (!sign) return pick.code + ' ';
+    // (a sign other currencies have too gives way to the code, "SGD", "SEK": a sum can't pass for another
+    // currency's; "$" stays USD's)
+    if (!sign || (pick.kind === 'fiat' && pick.code !== USD.code && sharedSign(sign))) return pick.code + ' ';
     return /\p{L}$/u.test(sign) && sign.length > 1 ? sign + ' ' : sign;
 }
 

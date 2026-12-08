@@ -95,6 +95,16 @@ export const justLanded = (status: RefreshStatus, now: number): boolean =>
 const RATES = SHOWN_FIAT;
 const COIN_RATES = SHOWN_COINS;
 
+/** The fiat currencies a point is to have rates of (`SnapshotInput.rates`): those Monobank lists, waited for
+ *  as before, and those of CoinGecko's rates only when they came lately (`coinGeckoLately`): its saved ones
+ *  aren't recorded, and a currency Monobank doesn't have (RUB, MMK, BMD) would be waited for in every point
+ *  while CoinGecko doesn't answer, each of them left incomplete. */
+export function rateCurrencies(monobank: { [currency: string]: unknown } | null | undefined,
+                               coinGecko: { [currency: string]: unknown } | null | undefined,
+                               coinGeckoLately: boolean): { [currency: string]: unknown } {
+    return {...monobank, ...(coinGeckoLately ? coinGecko : {})};
+}
+
 /** A MetaMask token worth less than this, or one nobody has a price for, isn't recorded: most are sent by
  *  someone to be noticed, and there can be hundreds. */
 const DUST_USD = 0.01;
