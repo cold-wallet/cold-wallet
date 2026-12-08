@@ -1,6 +1,6 @@
 // components/dialogs/CurrencyDialog.tsx — the currency the dashboard's sums are shown in, picked from
 // those the history keeps rates of (see ui/money): USD, EUR, UAH and the wallet's own on top, then the
-// rest. The pick is remembered on this device.
+// rest. The pick is kept with the wallet (UserSettings.totalCurrency), so its backups take it along.
 import React, { useState } from 'react';
 import fiatCurrencies from '../../fiatCurrencies';
 import type { CurrencyPick } from '../../domain/currencyKind';

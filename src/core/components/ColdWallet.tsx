@@ -363,9 +363,12 @@ export default function ColdWallet(
     // for native on mobile). Default off (amounts shown). Never touches userData/calculations.
     const [hideAmounts, setHideAmounts] = preferences.createStorage<boolean>("hideAmounts", () => false);
     const toggleHideAmounts = () => setHideAmounts((v) => !v);
-    // the currency the sums are shown in; one saved that can't be shown any more is USD
-    const [savedTotalCurrency, setTotalCurrency] = preferences.createStorage<CurrencyPick>("totalCurrency", () => USD);
+    // the currency the sums are shown in: the wallet's (it goes into its backups too); one saved that
+    // can't be shown any more is USD
+    const savedTotalCurrency = userData.settings?.totalCurrency;
     const totalCurrency = isShownCurrency(savedTotalCurrency) ? savedTotalCurrency : USD;
+    const setTotalCurrency = (currency: CurrencyPick) =>
+        setUserData({...userData, settings: {...userData.settings, totalCurrency: currency}});
 
     const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(null);
     const [importDataBuffer, setImportDataBuffer] = useState<string | null>(null);

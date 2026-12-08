@@ -1,5 +1,6 @@
 import AssetDTO from "./AssetDTO";
 import {MetaMaskAccount} from "../integrations/metamask/MetaMaskWallet";
+import type {CurrencyPick} from "./currencyKind";
 
 export interface Integrations {
     [p: string]: IntegrationSettingsData,
@@ -41,6 +42,10 @@ export class UserSettings {
         } as MetaMaskIntegrationSettingsData,
     ) {
     }
+
+    /** The currency the dashboard's sums are shown in (see ui/money); none, or one this version can't
+     *  show, is USD. Kept with the wallet, so a backup restored elsewhere shows them the same way. */
+    totalCurrency?: CurrencyPick;
 }
 
 export default class UserData {
