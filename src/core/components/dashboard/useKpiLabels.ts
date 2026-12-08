@@ -12,7 +12,9 @@
 // the change stays beside (a line under the total would put its bar out of line with the others'), its sum
 // shortened ("+₫19.9T") where it has no room in full. On a very short screen the CSS can ask for the Fiat /
 // Crypto labels beside their amounts whatever that costs the amounts (--kpi-cards: inline, see design.css): a
-// line above each would be more than the screen has; the total's label goes then as it would alone.
+// line above each would be more than the screen has; the total's label goes then as it would alone. What a
+// card has to say after its label ("CRYPTO · 1 NOT COUNTED", where the screen shows it there) counts in the
+// label's width: never beside the amount at the cost of its size.
 //
 // Measured, not guessed: the amount's width at its full size (FitText may have shrunk it), the
 // label's width in its own font, the room inside the card, and whether the cards stand in one row
@@ -72,9 +74,13 @@ function parts(card: HTMLElement | null, small?: number): Parts | null {
   }
   // (the label is there, if hidden, while the change is beside the amount: measured for where it'd go)
   const { full, short } = lbl?.dataset ?? {};
+  // what a card has to say after its label, where the screen shows it there (design.css): beside the
+  // amount only if it fits with it, never taking the amount's room; above it otherwise
+  const note = lbl?.querySelector<HTMLElement>('.kpi__lbl-note');
+  const said = note && getComputedStyle(note).display !== 'none' ? note.textContent || '' : '';
   return {
     avail, value: shown * max / size + beside,
-    full: lbl ? textWidth(lbl, full || lbl.textContent || '') : 0,
+    full: lbl ? textWidth(lbl, (full || lbl.textContent || '') + said) : 0,
     short: lbl && short ? textWidth(lbl, short) : undefined,
     ...change,
   };
