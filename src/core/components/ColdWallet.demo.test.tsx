@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import StorageRepositoryFactory from '../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../web/storage/InMemoryStorage';
-import { initUserDataHolder } from '../services/UserDataService';
+import { DEFAULT_PIN_CODE, initUserDataHolder } from '../services/UserDataService';
+import cypherService from '../services/CypherService';
 import UserData from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
 import { longBackupToken } from '../services/backupToken';
-import { buildDemoUserDataHolder } from '../utils/DemoAssetsGenerator';
+import { buildDemoUserDataHolder, DEMO_COINS, DEMO_FIAT } from '../utils/DemoAssetsGenerator';
 import { page } from '../utils/page';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import type StorageFactory from '../domain/StorageFactory';
@@ -34,9 +35,10 @@ vi.mock('../integrations/ccxt/ccxtConnector', () => ({
 }));
 
 /** the device's wallet store, starting with nothing saved: the empty default holder (demo-flagged) */
-function noWallet(): UserDataStorageFactory {
+function noWallet(seen?: { holder?: UserDataHolder }): UserDataStorageFactory {
   function useHolder() {
     const [value, setValue] = useState<UserDataHolder>(() => initUserDataHolder(new UserData(), true));
+    if (seen) seen.holder = value;
     return [value, setValue] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
   return { createStorage: useHolder } as UserDataStorageFactory;
@@ -103,6 +105,57 @@ describe('the demo page keeps to itself', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Treemap' }));
     await waitFor(() => expect(prefs.storage.getItem('chartView')).toBe('"tree"'));
     expect(market.storage.getItem('chartView')).toBeNull();
+  });
+
+  it('the currency of the total is the wallet\'s: its backup takes it along; one that can\'t be shown is USD', async () => {
+    const market = integrationStore();
+    // prices and rates saved on an earlier visit for all the demo may hold (there is no network here): with
+    // a holding left unpriced, the loading screen would hold the dashboard back for 8 s, or not, by how its
+    // first renders fell
+    market.storage.setItem('coinGeckoPrices', JSON.stringify(Object.fromEntries(DEMO_COINS.map((c) => [c.toLowerCase(), { usd: 2 }]))));
+    market.storage.setItem('coinGeckoFiatRates', JSON.stringify(Object.fromEntries(DEMO_FIAT.map((c) => [c, c === 'USD' ? 1 : 1.25]))));
+    const prefs = integrationStore();
+    const wallet: { holder?: UserDataHolder } = {};
+    const open = (seen?: { holder?: UserDataHolder }) => render(<ColdWallet startInDemoMode properties={{
+      storageFactory: market.factory,
+      userDataStorageFactory: noWallet(seen),
+      integrationUserDataStorageFactory: integrationStore().factory,
+      preferencesStorageFactory: prefs.factory,
+    }} />);
+    const total = () => screen.getByTitle('Show amounts in another currency');
+    const restore = async (holder: UserDataHolder) => {
+      fireEvent.click(await screen.findByTitle('Settings'));
+      fireEvent.click(screen.getByRole('button', { name: /^Import/ }));
+      fireEvent.change(screen.getByPlaceholderText(/Paste your backup token/), { target: { value: longBackupToken(holder) } });
+      fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull());
+    };
+
+    const first = open(wallet);
+    await waitFor(() => expect(total().textContent).toMatch(/^\$\d/));
+    fireEvent.click(total());
+    // (the demo's random holdings may be in GBP too)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Show amounts in' })).getByText('GBP'));
+    expect(total().textContent).toMatch(/^£\d/);
+    // into the wallet, not this device's preferences
+    await waitFor(() => expect(cypherService.decrypt<UserData>((wallet.holder as UserDataHolder).encryptedData, DEFAULT_PIN_CODE)
+      .settings.totalCurrency).toEqual({ code: 'GBP', kind: 'fiat' }));
+    expect(prefs.storage.getItem('totalCurrency')).toBeNull();
+    const backup = (wallet.holder as UserDataHolder);
+    first.unmount();
+
+    // another demo, in dollars, restores the backup: in pounds again
+    const second = open();
+    await waitFor(() => expect(total().textContent).toMatch(/^\$\d/));
+    await restore(backup);
+    await waitFor(() => expect(total().textContent).toMatch(/^£\d/));
+    second.unmount();
+
+    const data = cypherService.decrypt<UserData>(backup.encryptedData, DEFAULT_PIN_CODE);
+    data.settings.totalCurrency = { code: 'DOGE', kind: 'crypto' };
+    open();
+    await restore(initUserDataHolder(data, true));
+    await waitFor(() => expect(total().textContent).toMatch(/^\$\d/));
   });
 
   it('restoring a demo backup in the demo keeps its sample balances', async () => {

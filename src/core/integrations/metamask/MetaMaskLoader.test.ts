@@ -13,6 +13,7 @@ import { CoinGeckoTokenIndex } from '../coingecko/tokenIndex';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import ApiResponse from '../../domain/ApiResponse';
+import { coinGeckoFailed, coinGeckoPausedFor } from '../coingecko/gate';
 
 vi.mock('../../../wagmiConfig', () => ({ wagmiConfig: () => ({}) }));
 const { chain, prices, browser } = vi.hoisted(() => ({
@@ -227,6 +228,25 @@ describe('a stored balance of a coin the list leaves out', () => {
     expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.005']);
     expect(stateOf(result.current.tracker.current(), metaMaskScope(id)).error)
       .toMatchObject({ kind: 'retry', message: 'The price check for this token did not go through' });
+  });
+
+  it('keeps CoinGecko waiting a minute when its price check failed, and doesn\'t ask while it waits', async () => {
+    prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
+    const { result } = open();
+    const id = result.current.metaMaskAssets[0].id;
+    await act(async () => { await result.current.refreshMetaMaskAsset(id); });
+    // (the held coins' prices and the exchange rates wait too)
+    expect(coinGeckoPausedFor()).toBeGreaterThan(0);
+
+    // asked again while CoinGecko waits after a failure of any request to it: not asked
+    chain.readContracts.mockReset()
+      .mockResolvedValueOnce([{ status: 'success', result: 10n ** 16n }])
+      .mockResolvedValueOnce([{ status: 'success', result: 18 }]);
+    prices.fetchUsdPricesById.mockClear();
+    coinGeckoFailed();
+    await act(async () => { await result.current.refreshMetaMaskAsset(id); });
+    expect(prices.fetchUsdPricesById).not.toHaveBeenCalled();
+    expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.005']);
   });
 
   it('stays as it was, settled and not retried, when the familiar coin has no price to compare with', async () => {

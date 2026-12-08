@@ -14,6 +14,7 @@ import useUpdate from "../utils/useUpdate";
 import {lockReasonBeforeUpdate} from "../utils/update";
 import UserData from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
+import CoinGeckoRatesLoader from "../integrations/coingecko/CoinGeckoRatesLoader";
 import AssetDTO, {AssetType} from "../domain/AssetDTO";
 import OnStartupLoader from "./OnStartupLoader";
 import { anyHoldingExists, collectHoldings } from "./holdings";
@@ -23,6 +24,8 @@ import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
+import {isShownCurrency, USD} from "../ui/money";
+import {fiatFresh, fiatPricesFresh, type FiatSources, usableCoinGeckoRates} from "../services/fiatRateSource";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
@@ -42,7 +45,7 @@ import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
 import type {ServerTime} from "../history/historyClock";
 import useBalanceHistory from "../history/useBalanceHistory";
-import {justLanded, LATELY_MS, loadedLately, takeSnapshot} from "../history/snapshot";
+import {justLanded, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
 
 // read once, as the page starts
@@ -168,6 +171,8 @@ export default function ColdWallet(
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
+    const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
+        CoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
     // not before the saved ones are read
@@ -217,6 +222,7 @@ export default function ColdWallet(
         monobankRates,
         monobankCurrencies,
         monobankRatesFresh,
+        monobankRatesAt,
         monobankUserData,
         setMonobankUserData,
         checkMonobankToken,
@@ -359,6 +365,12 @@ export default function ColdWallet(
     // for native on mobile). Default off (amounts shown). Never touches userData/calculations.
     const [hideAmounts, setHideAmounts] = preferences.createStorage<boolean>("hideAmounts", () => false);
     const toggleHideAmounts = () => setHideAmounts((v) => !v);
+    // the currency the sums are shown in: the wallet's (it goes into its backups too); one saved that
+    // can't be shown any more is USD
+    const savedTotalCurrency = userData.settings?.totalCurrency;
+    const totalCurrency = isShownCurrency(savedTotalCurrency) ? savedTotalCurrency : USD;
+    const setTotalCurrency = (currency: CurrencyPick) =>
+        setUserData({...userData, settings: {...userData.settings, totalCurrency: currency}});
 
     const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(null);
     const [importDataBuffer, setImportDataBuffer] = useState<string | null>(null);
@@ -541,35 +553,49 @@ export default function ColdWallet(
         okxCurrencies,
         coinGeckoCurrencies])
 
+    // CoinGecko's rates price fiat while they are young; old ones give way to Monobank's that came after
+    // them on this visit (see fiatRateSource)
+    const ratesNow = Date.now();
+    const coinGeckoRates = usableCoinGeckoRates(savedCoinGeckoRates, coinGeckoRatesAt, monobankRatesAt, ratesNow);
     const priceService = useMemo(() => new PriceService(
         binancePrices || {},
         monobankRates || [],
         okxPrices || {},
         coinGeckoPrices || {},
+        coinGeckoRates || {},
     ), [binancePrices,
         monobankRates,
         okxPrices,
-        coinGeckoPrices])
+        coinGeckoPrices,
+        coinGeckoRates])
 
     // whether some holding has no price yet
     const pricesMissing = useMemo(
         () => allAssets.some((a) => !isPriced(a.currency, priceService, kindOf(a))),
         [allAssets, priceService]);
     const pinSetupFirst = loggedIn && !isDemoMode && !userDataHolder.pinCodeEncrypted;
+    // a fiat holding's price is fresh by the source that prices it: CoinGecko's rates, or Monobank's for a
+    // currency they don't have (or once they are old)
+    const fiatSources: FiatSources = {
+        coinGeckoRates, coinGeckoFresh: coinGeckoRatesFresh, coinGeckoAt: coinGeckoRatesAt,
+        monobankFresh: monobankRatesFresh, now: ratesNow,
+    };
+    const fiatRatesFresh = fiatPricesFresh(
+        allAssets.filter((a) => a.type !== AssetType.crypto).map((a) => a.currency), fiatSources);
     const {loaded, syncing, stale} = OnStartupLoader({
         binancePricesLoaded,
         binanceCurrenciesLoaded,
         okxPricesLoaded,
         okxCurrenciesLoaded,
-        monobankRatesFresh,
+        fiatRatesFresh,
         pricesMissing,
         dashboardOpen: loggedIn && !shouldEnterPinCode && !pinSetupFirst,
     });
     // "May be outdated" only when it is true of the sum on screen: crypto is priced from Binance
-    // first, fiat from Monobank's rates, so a source that never answered matters only for those.
+    // first, fiat from the exchange rates, so a source that never answered matters only for those.
     const pricesStale = stale && allAssets.some((a) => a.type === AssetType.crypto
         ? !binancePricesLoaded
-        : a.currency.toUpperCase() !== 'USD' && !monobankRatesFresh);
+        : !fiatFresh(a.currency, fiatSources));
     /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it (only a
      *  coin's: it isn't asked about fiat) */
     const pricePending = (currency: string) => syncing
@@ -603,10 +629,11 @@ export default function ColdWallet(
                     (fresh('okx') && okxPrices) || {},
                     // (each coin's own: one CoinGecko stopped answering for keeps its price of then)
                     (fresh('coingecko') && coinGeckoPricesSince(now - LATELY_MS)) || {},
+                    (fresh('coingecko-rates') && savedCoinGeckoRates) || {},
                 ),
-                anyFresh: ['binance', 'okx', 'monobank', 'coingecko'].some(fresh),
+                anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
                 shown: priceService,
-                rates: monobankCurrencies || {},
+                rates: rateCurrencies(monobankCurrencies, savedCoinGeckoRates, fresh('coingecko-rates')),
             });
         },
     });
@@ -614,6 +641,7 @@ export default function ColdWallet(
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
         refreshBinancePrices(), refreshOkxPrices(), refreshMonobankRates(), refreshCoinGeckoPrices(),
+        refreshCoinGeckoRates(),
     ]);
     /** A refresh asked for in the moment between the doors opening and the browser being idle:
      *  balances may load at once (the reload that follows covers every source). */
@@ -741,6 +769,7 @@ export default function ColdWallet(
         selectedPageNumber, setSelectedPageNumber,
         firstPageChartView, setFirstPageChartView,
         hideAmounts, toggleHideAmounts,
+        totalCurrency, setTotalCurrency,
         importOrExportSettingRequested, setImportOrExportSettingRequested,
         importDataBuffer, setImportDataBuffer,
 

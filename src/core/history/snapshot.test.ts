@@ -8,7 +8,7 @@ import { historySources, scopeHolds } from './historySources';
 import { AccountInfo } from '../integrations/binance/binanceApiClient';
 import { OkxAccount } from '../integrations/okx/okxApiClient';
 import { priceKey } from './balanceHistory';
-import { justLanded, loadedLately, metaMaskState, MetaMaskState, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
+import { justLanded, loadedLately, metaMaskState, MetaMaskState, rateCurrencies, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const coin = (id: string, currency: string, amount: string, source: 'manual' | 'binance' | 'metamask' = 'manual') =>
@@ -142,6 +142,38 @@ describe('when there is enough to record', () => {
     const s = takeSnapshot(input({ rates: { UAH: 1, GEL: 1 }, pricePending: () => true }))!;
     expect(s.point.complete).toBe(true);
     expect(s.point.prices.has('fiat:GEL')).toBe(false);
+  });
+
+  describe('with CoinGecko\'s rates', () => {
+    // RUB: a rate only CoinGecko has; EUR: Monobank has one too
+    const coinGecko = { USD: 1, EUR: 1.1, UAH: 0.025, RUB: 0.011 };
+    const monobankCurrencies = { USD: {}, EUR: {}, UAH: {} };
+    const shown = new PriceService(prices, rates, {}, {}, coinGecko);
+    const snap = (more: Partial<SnapshotInput>) => {
+      const s = takeSnapshot(input(more));
+      if (!s) throw new Error('no point yet');
+      return s;
+    };
+
+    it('of a currency only it has, doesn\'t wait for it while they are only the saved ones', () => {
+      const s = snap({ fresh: all, shown, rates: rateCurrencies(monobankCurrencies, coinGecko, false) });
+      expect(s.point.complete).toBe(true);
+      expect(s.point.prices.has('fiat:RUB')).toBe(false);
+      expect(s.point.prices.has('fiat:EUR')).toBe(true);
+    });
+
+    it('records it once they came lately', () => {
+      const fresh = new PriceService(prices, rates, {}, {}, coinGecko);
+      const s = snap({ fresh, shown, rates: rateCurrencies(monobankCurrencies, coinGecko, true) });
+      expect(s.point.complete).toBe(true);
+      expect(s.point.prices.get('fiat:RUB')).toBeCloseTo(0.011, 6);
+      expect(s.point.prices.get('fiat:EUR')).toBeCloseTo(1.1, 6);
+    });
+
+    it('still waits for one Monobank lists while no fresh rate of it came', () => {
+      const none = new PriceService(prices, [], {}, {}, {});
+      expect(takeSnapshot(input({ fresh: none, shown, rates: rateCurrencies(monobankCurrencies, coinGecko, false) }))).toBeNull();
+    });
   });
 });
 

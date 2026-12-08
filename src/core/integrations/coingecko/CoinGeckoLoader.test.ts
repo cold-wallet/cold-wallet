@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import CoinGeckoLoader from './CoinGeckoLoader';
+import CoinGeckoRatesLoader from './CoinGeckoRatesLoader';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import inMemoryStorageFactory from '../../../web/storage/InMemoryStorageFactory';
 import ApiResponse from '../../domain/ApiResponse';
@@ -8,7 +9,7 @@ import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFact
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import { activeUnder } from '../../refresh/refreshState';
 
-const { api } = vi.hoisted(() => ({ api: { fetchCurrencies: vi.fn(), fetchPrices: vi.fn() } }));
+const { api } = vi.hoisted(() => ({ api: { fetchCurrencies: vi.fn(), fetchPrices: vi.fn(), fetchFiatRates: vi.fn() } }));
 vi.mock('./apiClient', () => ({ default: api }));
 
 // a directory of believable size (a reply with hardly any coins is taken for a broken one)
@@ -20,7 +21,7 @@ const directory = {
   ...filler,
 };
 
-beforeEach(() => { api.fetchCurrencies.mockReset(); api.fetchPrices.mockReset(); });
+beforeEach(() => { api.fetchCurrencies.mockReset(); api.fetchPrices.mockReset(); api.fetchFiatRates.mockReset(); });
 
 describe('CoinGecko: is a price still on the way?', () => {
   it('yes while the coin directory loads, no once it failed to load', async () => {
@@ -323,5 +324,72 @@ describe('CoinGecko: the saved coin directory', () => {
     renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
     await act(async () => { await Promise.resolve(); });
     expect(api.fetchCurrencies).not.toHaveBeenCalled();
+  });
+});
+
+describe('CoinGecko: the prices and the exchange rates keep one pace', () => {
+  const device = (): StorageFactory => {
+    const [repo, nullable] = StorageRepositoryFactory(new InMemoryStorage());
+    return { createStorage: repo, createStorageNullable: nullable };
+  };
+  const flush = async (ms: number) => {
+    for (let t = 0; t < ms; t += 100) await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(100, ms - t)); });
+  };
+  /** when each request went, in seconds from the start, by what it asked for */
+  let sent: [number, string][];
+  let start: number;
+  const record = (what: string, answer: unknown) => () => {
+    sent.push([Math.round((Date.now() - start) / 100) / 10, what]);
+    return Promise.resolve(answer);
+  };
+  const rates = Object.fromEntries(['USD', 'EUR', 'GBP', 'PLN', 'UAH', 'JPY', 'CHF', 'CAD', 'AUD', 'SEK'].map((c) => [c, 1]));
+  const open = () => {
+    const storage = device();
+    renderHook(() => {
+      const tracker = useRefreshTracker();
+      CoinGeckoLoader(storage, ['BTC'], tracker);
+      CoinGeckoRatesLoader(storage, tracker);
+    });
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sent = [];
+    start = Date.now();
+    api.fetchCurrencies.mockImplementation(record('list', ApiResponse.success(200, { currencies: directory, tokens: {} })));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('at start: the coin list, the prices, and the rates a second after them', async () => {
+    api.fetchPrices.mockImplementation(record('prices', ApiResponse.success(200, {})));
+    api.fetchFiatRates.mockImplementation(record('rates', ApiResponse.success(200, rates)));
+    open();
+    await flush(31_000);
+    expect(sent).toEqual([[0, 'list'], [0.6, 'prices'], [1.6, 'rates'], [30, 'prices']]);
+  });
+
+  it('while CoinGecko rate-limits: one request a minute in all, the rates\' too, not one each', async () => {
+    api.fetchPrices.mockImplementation(record('prices', ApiResponse.fail(429, 'Too many requests')));
+    api.fetchFiatRates.mockImplementation(record('rates', ApiResponse.fail(429, 'Too many requests')));
+    open();
+    await flush(300_000);
+    expect(sent.slice(0, 2)).toEqual([[0, 'list'], [0.6, 'prices']]);
+    // after the first failure each one goes a minute after the one before, whichever part asks
+    const after = sent.slice(1).map(([at]) => at);
+    after.slice(1).forEach((at, i) => expect(at - after[i]).toBeGreaterThanOrEqual(60));
+    expect(sent.length).toBeLessThanOrEqual(7);
+    // (the rates get their turn too, as soon as a pause is over)
+    expect(sent.some(([, what]) => what === 'rates')).toBe(true);
+  });
+
+  it('while only the rates fail: they wait longer each time, and the prices go on', async () => {
+    api.fetchPrices.mockImplementation(record('prices', ApiResponse.success(200, {})));
+    api.fetchFiatRates.mockImplementation(record('rates', ApiResponse.fail(500, 'Server error')));
+    open();
+    await flush(600_000);
+    // 1, then 5 minutes after the one before (the next, 10 minutes after, is past the end)
+    expect(sent.filter(([, what]) => what === 'rates').map(([at]) => at)).toEqual([1.6, 62, 362]);
+    // (each one keeps CoinGecko waiting a minute: the prices skip the ticks in it, not the rest)
+    expect(sent.filter(([, what]) => what === 'prices').length).toBeGreaterThanOrEqual(14);
   });
 });

@@ -8,7 +8,7 @@ import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {
     BINANCE, binanceLimits, binanceScope, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
     MONOBANK_RATES, MONOBANK_RETRY_DELAYS_MS,
-    OKX, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS,
+    OKX, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS, COINGECKO_RATES,
 } from "./scopeKeys";
 import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
 
@@ -33,7 +33,7 @@ export function refreshMinGap(key: string): number {
     if (isUnder(key, MONOBANK) || key === MONOBANK_RATES) return MONOBANK_MIN_GAP_MS;
     if (isUnder(key, BINANCE)) return binanceLimits.minGapMs(key);
     // CoinGecko pauses a minute after a failed request (its keyless API rate-limits hard)
-    if (key === 'prices/coingecko') return COINGECKO_FAILURE_PAUSE_MS;
+    if (key === 'prices/coingecko' || key === COINGECKO_RATES) return COINGECKO_FAILURE_PAUSE_MS;
     return 0;
 }
 
@@ -63,6 +63,7 @@ const PRICE_LABELS: Record<string, string> = {
     'prices/monobank': 'Monobank exchange rates',
     'prices/coingecko': 'CoinGecko prices',
     'prices/coingecko-list': 'CoinGecko coin list',
+    [COINGECKO_RATES]: 'CoinGecko exchange rates',
 };
 
 /** What a scope is called in a tooltip ("USDⓈ-M futures", "Sub-account", "BTC"). */

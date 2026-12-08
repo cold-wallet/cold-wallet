@@ -32,6 +32,10 @@ setVaultTimingsForTests({ checkMin: 0, open: 0, close: 0, latch: 0 });
 import { memoryDeviceKeyStore, setDeviceKeyStoreForTests } from './core/services/DeviceKeyStore';
 beforeEach(() => setDeviceKeyStoreForTests(memoryDeviceKeyStore()));
 
+// CoinGecko's pause after a failure and its pace (see integrations/coingecko/gate) start afresh in each test.
+import { resetCoinGeckoGateForTests } from './core/integrations/coingecko/gate';
+beforeEach(() => resetCoinGeckoGateForTests());
+
 // No test reaches a real service. The app's API clients (axios) and fetch fail as if offline;
 // XMLHttpRequest and WebSocket throw. (Node's own http/https and the `ws` package are not covered:
 // the app's code opens no connection through them.) Real requests from every test run add

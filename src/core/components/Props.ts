@@ -174,6 +174,10 @@ export default interface Props {
     setFirstPageChartView: Dispatch<SetStateAction<string>>,
     hideAmounts: boolean,
     toggleHideAmounts: () => void,
+    /** the currency the dashboard's sums are shown in: the wallet's setting (UserSettings.totalCurrency),
+     *  restored with its backups */
+    totalCurrency: CurrencyPick,
+    setTotalCurrency: (currency: CurrencyPick) => void,
     importOrExportSettingRequested: string | null,
     setImportOrExportSettingRequested: Dispatch<SetStateAction<string | null>>,
     importDataBuffer: string | null,

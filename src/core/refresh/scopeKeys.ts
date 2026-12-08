@@ -2,6 +2,10 @@
 // Kept apart from the loaders so the UI and tests can use them without loading any integration.
 import {BinanceSection, HEAVY_SECTIONS} from "../integrations/binance/binanceApiClient";
 import {FRESH_MS} from "./refreshState";
+import {COINGECKO_FAILURE_PAUSE_MS} from "../integrations/coingecko/gate";
+
+/** after a failed request to CoinGecko, none goes for this long (see integrations/coingecko/gate) */
+export {COINGECKO_FAILURE_PAUSE_MS};
 
 export const BINANCE = 'binance';
 export const binanceScope = (section: BinanceSection) => `${BINANCE}/${section}`;
@@ -42,5 +46,12 @@ export const metaMaskScope = (assetId: string) => `${METAMASK}/${assetId}`;
 /** An exchange's refresh scope: the same key as its source on the dashboard. */
 export const ccxtScope = (exchange: string) => `ccxt:${exchange}`;
 
-/** CoinGecko's keyless API rate-limits hard: after a failed request it is left alone this long. */
-export const COINGECKO_FAILURE_PAUSE_MS = 60_000;
+/** CoinGecko's fiat exchange rates: they change slowly, and the keyless API has few requests to spare.
+ *  Asked at most once a minute, a click included, and a click within 5 minutes is answered from them. */
+export const COINGECKO_RATES = 'prices/coingecko-rates';
+export const COINGECKO_RATES_INTERVAL_MS = 10 * 60_000;
+/** After the rates' own failed requests in a row, the next one waits this long: each failure pauses every
+ *  request to CoinGecko for a minute, the prices' too (see integrations/coingecko/gate), and the saved rates
+ *  price fiat for 6 hours anyway (see fiatRateSource). */
+export const COINGECKO_RATES_RETRY_DELAYS_MS = [60_000, 5 * 60_000, 10 * 60_000];
+export const coinGeckoRatesLimits = {freshMs: () => 5 * 60_000, minGapMs: () => COINGECKO_FAILURE_PAUSE_MS};

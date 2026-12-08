@@ -9,6 +9,7 @@ import {CoinGeckoTokenIndex} from "./tokenIndex";
 import {RefreshTracker, useRetry} from "../../refresh/useRefreshTracker";
 import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
+import {coinGeckoFailed, coinGeckoPausedFor, coinGeckoSent} from "./gate";
 import {isFiatCode} from "../../domain/currencyKind";
 
 const PRICES_SCOPE = 'prices/coingecko';
@@ -96,10 +97,14 @@ export default function CoinGeckoLoader(
             return
         }
         if (Date.now() - listTriedAt.current < CURRENCIES_RETRY_MS) return;
+        // not while CoinGecko is asked to wait after a failure (see gate): checked again with the next tick
+        if (coinGeckoPausedFor() > 0) return;
         listTriedAt.current = Date.now();
         const ticket = tracker.begin([LIST_SCOPE], false);
+        coinGeckoSent();
         apiClient.fetchCurrencies()
             .then((response: ApiResponse<{ [index: string]: CoinGeckoCurrencyResponse } | any>) => {
+                if (!response.success) coinGeckoFailed();
                 if (response.success && Object.keys(response.result?.currencies || {}).length >= CURRENCIES_MIN) {
                     setCurrenciesFailed(false);
                     setCoinGeckoCurrencies(response.result.currencies);
@@ -153,8 +158,6 @@ export default function CoinGeckoLoader(
     const pricedAt = useRef<Map<string, number>>(new Map());
     const [failuresInRow, setFailuresInRow] = useState(0);
 
-    const pauseUntil = useRef(0);
-
     const neededSet = useMemo(() => {
         const set = new Set<string>(POPULAR_SYMBOLS);
         neededSymbols.forEach(s => set.add(s.toUpperCase()));
@@ -197,7 +200,8 @@ export default function CoinGeckoLoader(
     // A request that isn't tracked and can't go or fails leaves its coins to the next tracked one.
     const fetchPrices = (symbols: Set<string>, {track = false, manual = false, queue = false} = {}): Promise<void> => {
         const later = () => { if (!track) symbols.forEach((ticker) => pickedLater.current.add(ticker)); };
-        if (!coinGeckoCurrencies || Date.now() < pauseUntil.current) {
+        // (none goes while CoinGecko is asked to wait after a failure of any request to it: see gate)
+        if (!coinGeckoCurrencies || coinGeckoPausedFor() > 0) {
             later();
             return Promise.resolve()
         }
@@ -221,6 +225,7 @@ export default function CoinGeckoLoader(
         }
         const ticket = track ? tracker.begin([PRICES_SCOPE], manual) : 0;
         if (track) inFlight.current = true;
+        coinGeckoSent();
         return apiClient.fetchPrices(toLoad, subCurrencies)
             .then((response: ApiResponse<CoinGeckoPriceResponse | any>) => {
                 if (response.success) {
@@ -253,8 +258,8 @@ export default function CoinGeckoLoader(
                     // (a coin picked in the add-asset dialog doesn't count toward giving up on the held ones)
                     if (track) setFailuresInRow((n) => n + 1);
                     later();
-                    // most likely a 429 (rate limit) — give the API a breather, every request
-                    pauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
+                    // most likely a 429 (rate limit) — give the API a breather, every request to it
+                    coinGeckoFailed();
                     console.warn(`Error fetching prices from ${name}, pausing for ${FAILURE_PAUSE_MS / 1000}s:`, response.error);
                 }
             })
