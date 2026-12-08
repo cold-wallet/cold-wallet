@@ -111,10 +111,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const money = useMemo(() => makeMoney(picked, props.priceService), [picked, props.priceService]);
     const totalStr = hidden ? AMOUNT_MASK : money.fmt(total);
     // How much the total has changed since a day, a week… ago (see totalChange), in the currency shown. Not
-    // while amounts are hidden, nor while prices are still loading (the total is still moving).
+    // while amounts are hidden; dots in its place while a source or a price is still loading (the total is
+    // still moving: a source not in yet would read as all of it spent).
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
-    // (each holding, so the change is counted over the sources a point of the history has: see totalsOf; a
-    // MetaMask token hidden as dust or without a price is left out of both sides, not counted as sold)
+    // (each holding: a MetaMask token hidden as dust or without a price is left out of both sides, not
+    // counted as sold, see totalsOf)
     const nowHeld = useMemo(() => {
         const shown = new Set(valued.map((h) => h.id));
         return valueAssets(allAssets, props.priceService, false, props.pricePending)
@@ -124,8 +125,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     }, [valued]);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         [props.totalHistory, nowHeld, unit, money.currency]);
-    const change = hidden || empty || nothingPriced || loadingCount > 0
+    const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
+    // (as the refresh button spins: a quiet refresh of the prices in the background doesn't hold it)
+    const refreshing = headerView(useRefreshStatus(props.refresh.store), Date.now()).spinning;
+    const updating = props.syncing || loadingCount > 0 || refreshing;
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -286,11 +290,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 {/* the change takes the label's place beside the amount; the label stays above it (and is
                                     there, hidden, beside: measured for where it would go, see useKpiLabels) */}
                                 <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
-                                {change && beside && <TotalChange changes={changes} shown={change} onChoose={props.setChangePeriod}
+                                {change && beside && <TotalChange changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
                                                         short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} />}
                             </div>
                             {/* (no room beside the total without shrinking it below the others: a line under it) */}
-                            {change && !beside && <TotalChange line changes={changes} shown={change} onChoose={props.setChangePeriod}
+                            {change && !beside && <TotalChange line changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
                                                                fmt={(c) => money.fmt(c * unit)} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>

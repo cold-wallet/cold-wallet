@@ -17,7 +17,11 @@ const assets = [
   new AssetDTO('a', 'BTC', '0.1', 'Bitcoin', 8, AssetType.crypto),
   new AssetDTO('b', 'EUR', '4000', 'Savings', 2, AssetType.fiat),
 ];
-const store = (() => { const status = {}; return { current: () => status, subscribe: () => () => undefined }; })();
+const idle = {};
+const storeOf = (status: object) => ({ current: () => status, subscribe: () => () => undefined });
+const store = storeOf(idle);
+// Binance loading its balances: the refresh button spins
+const loading = storeOf({ 'binance/spot': { running: 1, loud: false, lastAttemptAt: 1, lastAttemptManual: false, lastSuccessAt: 0, failures: 0, error: null } });
 const prices = new PriceService({ BTCUSDT: '50000' }, [], {}, {}, { USD: 1, EUR: 1.25 });
 
 const point = (ago: number, btc: number, eur = 1.25): HistoryPoint => ({
@@ -34,16 +38,16 @@ const year: BalanceHistory = {
   points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
 };
 
-function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose, held = assets }: {
+function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose, held = assets, syncing = false, status = store }: {
   history?: BalanceHistory | null; hidden?: boolean; currency?: CurrencyPick; period?: string; onChoose?: (p: string) => void;
-  held?: AssetDTO[];
+  held?: AssetDTO[]; syncing?: boolean; status?: ReturnType<typeof storeOf>;
 }) {
   const [chosen, setChosen] = useState(period);
   return <AssetsDashboard props={{
     loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
     priceService: prices, pricePending: () => false,
-    refresh: { store, assetScope: () => null, metaMaskScan: null },
+    syncing, refresh: { store: status, assetScope: () => null, metaMaskScan: null },
     totalCurrency: currency, setTotalCurrency: () => undefined,
     totalHistory: history, changePeriod: chosen,
     setChangePeriod: (p: string) => { setChosen(p); onChoose?.(p); },
@@ -181,6 +185,32 @@ describe('the change of the total', () => {
     (document.activeElement as HTMLElement).blur();
     rerender(<Card line={false} />);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('shows dots for its sum while a source or a price is still loading, and opens nothing then', () => {
+    // (a source not in yet would read as all of it spent)
+    const { rerender } = render(<Dashboard syncing />);
+    expect(change().querySelector('.pending')).toBeTruthy();
+    expect(change().textContent).toBe('24h');
+    expect(change().getAttribute('aria-label')).toBe('Change in 24 hours: updating');
+    change().focus();
+    fireEvent.click(change());
+    expect(screen.queryByRole('menu')).toBeNull();
+    // the same while the refresh button spins
+    rerender(<Dashboard status={loading} />);
+    expect(change().querySelector('.pending')).toBeTruthy();
+    // all loaded: the change, the focus still on it
+    rerender(<Dashboard />);
+    expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+    expect(document.activeElement).toBe(change());
+  });
+
+  it('closes its menu when a refresh starts', () => {
+    const { rerender } = render(<Dashboard />);
+    fireEvent.click(change());
+    expect(menu()).toBeTruthy();
+    rerender(<Dashboard status={loading} />);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('shows the nearest period there is history for when the one chosen has none yet', () => {

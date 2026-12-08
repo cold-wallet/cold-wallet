@@ -42,20 +42,30 @@ describe('the totals of now and of a point', () => {
     expect(totalsOf(h.points[0], h, HELD, EUR, 1.25)).toBeNull();
   });
 
-  it('count only the sources both have: one connected since, or not loaded then, isn\'t a change', () => {
+  it('count all there was against all there is: a source connected, disconnected or emptied since is a change', () => {
     const h = history(point(NOW - DAY));
-    // an exchange connected today: not in the point
+    // an exchange connected today, with 3 ETH: not in the point
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
-    expect(totalsOf(h.points[0], h, more, USD, 1)).toEqual({ now: 51_250, then: 51_250 });
-    // the exchange was in the point, but isn't here now
+    expect(totalsOf(h.points[0], h, more, USD, 1)).toEqual({ now: 60_250, then: 51_250 });
+    // the exchange was in the point; it is gone now, or empty (none of its balances listed)
     const then = { ...point(NOW - DAY), sources: ['manual', 'binance'] };
     then.amounts.set('eth', 3);
     then.prices.set('crypto:ETH', 3_000);
-    expect(totalsOf(then, h, HELD, USD, 1)).toEqual({ now: 51_250, then: 51_250 });
-    // with it here too, both count it
-    expect(totalsOf(then, h, more, USD, 1)).toEqual({ now: 60_250, then: 60_250 });
-    // a point of none of today's sources stands for nothing
-    expect(totalsOf({ ...point(NOW - DAY), sources: ['binance'] }, h, HELD, USD, 1)).toBeNull();
+    expect(totalsOf(then, h, HELD, USD, 1)).toEqual({ now: 51_250, then: 60_250 });
+    // its ETH moved to MetaMask: nothing changed
+    const moved = [...HELD, { id: 'metamask ETH', source: 'metamask', usd: 9_000, priced: true }];
+    expect(totalsOf(then, h, moved, USD, 1)).toEqual({ now: 60_250, then: 60_250 });
+  });
+
+  it('aren\'t counted from a point taken before a source of today had loaded', () => {
+    const h = history(point(NOW - DAY, { complete: false }));
+    const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
+    // not complete, and without the exchange: it may have held all of that then
+    expect(totalsOf(h.points[0], h, more, USD, 1)).toBeNull();
+    // not complete for something else (a price still coming), with every source of today in it
+    expect(totalsOf({ ...h.points[0], sources: ['manual', 'binance'] }, h, more, USD, 1)).toEqual({ now: 60_250, then: 51_250 });
+    // (one with no price now isn't one of today's balances)
+    expect(totalsOf(h.points[0], h, [...HELD, { ...more[2], usd: 0, priced: false }], USD, 1)).toEqual({ now: 51_250, then: 51_250 });
   });
 
   it('leave out a balance that had no price then, or has none now', () => {

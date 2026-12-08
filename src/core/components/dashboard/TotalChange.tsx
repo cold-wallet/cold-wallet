@@ -2,8 +2,10 @@
 // and the period under it ("+$142.30", "▲ 2.4% · 24h"); in one line under the total where there's no room
 // (wrapped in two where even that has none), or with the sum shortened ("+₫19.9T") where it stays beside a
 // total with no room for it. A tap opens a menu of the periods, each with its sum and its %; one there is
-// no history for yet is there, dimmed. See history/totalChange.
+// no history for yet is there, dimmed. While a source or a price is still loading, dots in its place (the
+// total is still moving). See history/totalChange.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import PendingValue from './PendingValue';
 import { CHANGE_PERIODS, type ChangePeriod, compactSum, pctText, type TotalChange as Change } from '../../history/totalChange';
 
 const caret = <svg className="kpi__delta-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
@@ -40,7 +42,7 @@ function sinceText(c: Change): string {
     : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-export default function TotalChange({ changes, shown, onChoose, fmt, line = false, short = false }: {
+export default function TotalChange({ changes, shown, onChoose, fmt, line = false, short = false, pending = false }: {
   /** the change over each period there is history for */
   changes: Change[];
   /** the one shown */
@@ -52,6 +54,8 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
   line?: boolean;
   /** the sum shortened ("+₫19.9T"), where it stays beside a total with no room for it in full */
   short?: boolean;
+  /** a source or a price is still loading: dots for the sum, until the total has settled */
+  pending?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // (up where there is no room under it)
@@ -81,6 +85,8 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
       queueMicrotask(() => { focusHandedOver = false; });
     };
   }, []);
+  // (no choosing while it loads: the menu's sums are still moving)
+  useEffect(() => { if (pending) setOpen(false); }, [pending]);
   // the menu opens on the period shown; a tap anywhere else closes it
   useEffect(() => {
     if (!open) return;
@@ -113,16 +119,23 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
   };
 
   return (<div ref={box} className={'kpi__delta-box' + (line ? ' kpi__delta-box--line' : '')}>
-    <button ref={button} type="button" className={'kpi__delta kpi__delta--' + dir}
-            aria-haspopup="menu" aria-expanded={open}
-            title={`Change in ${period.label}, since ${sinceText(shown)}: choose the period`}
-            aria-label={`${dir === 'down' ? 'Down' : dir === 'up' ? 'Up' : 'No change'} ${sum.replace(/^[+−]/, '')}${pct ? `, ${pct}` : ''} in ${period.label}: choose the period`}
-            onClick={() => setOpen((o) => !o)}>
-      {/* (its width in full is what decides where it goes: see useKpiLabels) */}
-      <b className="num" data-full={sum}>{short ? compactSum(sum, 1000) : sum}</b>
-      <span>{ARROW[dir] && <>{ARROW[dir]} </>}{pct && <>{pct} <small>· </small></>}<small>{period.key}</small>{caret}</span>
-    </button>
-    {open && (
+    {pending
+      // (a button still, so the focus on it stays; it opens nothing yet)
+      ? <button ref={button} type="button" className="kpi__delta kpi__delta--flat kpi__delta--pending" aria-disabled="true"
+                title="Updating: the change shows once all is loaded" aria-label={`Change in ${period.label}: updating`}>
+          <b className="num" data-full=""><PendingValue label="Updating" /></b>
+          <span><small>{period.key}</small></span>
+        </button>
+      : <button ref={button} type="button" className={'kpi__delta kpi__delta--' + dir}
+              aria-haspopup="menu" aria-expanded={open}
+              title={`Change in ${period.label}, since ${sinceText(shown)}: choose the period`}
+              aria-label={`${dir === 'down' ? 'Down' : dir === 'up' ? 'Up' : 'No change'} ${sum.replace(/^[+−]/, '')}${pct ? `, ${pct}` : ''} in ${period.label}: choose the period`}
+              onClick={() => setOpen((o) => !o)}>
+          {/* (its width in full is what decides where it goes: see useKpiLabels) */}
+          <b className="num" data-full={sum}>{short ? compactSum(sum, 1000) : sum}</b>
+          <span>{ARROW[dir] && <>{ARROW[dir]} </>}{pct && <>{pct} <small>· </small></>}<small>{period.key}</small>{caret}</span>
+        </button>}
+    {open && !pending && (
       <div ref={menu} className={'kpi__menu' + (up ? ' kpi__menu--up' : '')} role="menu" aria-label="Change over" onKeyDown={onMenuKey}>
         {CHANGE_PERIODS.map((p) => {
           const c = changes.find((x) => x.period === p.key);

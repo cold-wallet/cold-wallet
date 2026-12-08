@@ -313,6 +313,10 @@ body {
 .kpi__delta small { font-size: inherit; color: var(--ink-3); }
 .kpi__delta--up { color: var(--accent); }
 .kpi__delta--down { color: var(--danger); }
+/* (loading: dots for the sum, nothing to open yet) */
+.kpi__delta--pending { cursor: default; }
+@media (hover: hover) { .kpi__delta--pending:hover { background: none; } }
+.kpi__delta--pending .pending { height: 16px; }
 .kpi__delta-caret { width: 12px; height: 12px; flex: none; color: var(--ink-3); }
 .kpi__delta-box--line { align-self: flex-start; max-width: 100%; margin-top: 6px; }
 /* (where even one line has no room, the % and the period go under the sum) */
