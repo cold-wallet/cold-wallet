@@ -1,6 +1,8 @@
 // components/dashboard/FitText.tsx — shrinks the font-size of an amount so it always fits its
 // container width (down to a min). Measurement-based, so any value length — even
-// millions — auto-fits. Re-fits on content change and on container resize.
+// millions — auto-fits. Re-fits on content change and on container resize, and when what is inside
+// changes by itself: an amount rolling to its new value (RollingNumber) re-renders only itself, as it
+// starts and as it lands, and a roll, wider while a digit rolls away, would leave the amount smaller.
 import React, { useLayoutEffect, useRef } from 'react';
 
 interface FitTextProps {
@@ -28,7 +30,10 @@ export default function FitText({ children, className, max, min, style }: FitTex
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el.parentElement || el);
-    return () => ro.disconnect();
+    // (its own font-size is an attribute: not watched, or each fit would set off another)
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
+    mo?.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { ro.disconnect(); mo?.disconnect(); };
   });
 
   return (
