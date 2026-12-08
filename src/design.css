@@ -147,7 +147,7 @@ body {
 /* A phone on its side (or a small tablet or window lying across): the screen is short, so nothing
    stands above the chart. The header's buttons, the total and the FIAT and CRYPTO cards make a column
    on the left; Allocation stands beside it from the very top on the screen's whole height, its title
-   and switch at the chart's right, and stays in view while a longer column scrolls past. Only on a
+   and switch at the chart's right (or above it on a narrow panel), and stays in view while a longer column scrolls past. Only on a
    short screen: on a taller one (a tablet, upright or not, a desktop window) the chart has its full
    size anyway and the cards stay in a row above it. */
 @media (min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
@@ -222,12 +222,25 @@ body {
   @media (max-height: 355px) { .app:not(.m-classic) .kpi__bar { display: none; } }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
-  .app:not(.m-classic) .allocation > .panel-lg { position: sticky; top: 8px; display: flex; gap: 12px; height: var(--panel-h); padding: 10px 12px; }
-  /* its title and switch at the chart's right */
-  .app:not(.m-classic) .allocation .panel-lg__head { order: 1; flex: none; flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: 10px; margin: 0; }
+  /* Its title and switch at the chart's right, or above it in a line where that leaves the chart more room:
+     on a panel hardly wider than tall (the head beside takes ~90px of its width, above ~40px of its
+     height), as on a small phone or a short screen. The panel is a grid of two columns and two rows the
+     head and the chart are placed in: the track only one spanning item crosses stays empty. */
+  .app:not(.m-classic) .allocation > .panel-lg {
+    position: sticky; top: 8px; height: var(--panel-h); padding: 10px 12px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
+    container: alloc / size;
+  }
+  .app:not(.m-classic) .allocation .panel-lg__head { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: 10px; margin: 0 0 0 12px; }
   .app:not(.m-classic) .allocation .seg { flex-direction: column; border-radius: 16px; }
   .app:not(.m-classic) .chartwrap,
-  .app:not(.m-classic) .chart-pending { flex: 1; min-width: 0; min-height: 0; }
+  .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1 / span 2; min-width: 0; min-height: 0; }
+  @container alloc (max-aspect-ratio: 7 / 6) {
+    .app:not(.m-classic) .allocation .panel-lg__head { grid-column: 1 / span 2; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+    .app:not(.m-classic) .allocation .seg { flex-direction: row; border-radius: 999px; }
+    .app:not(.m-classic) .chartwrap,
+    .app:not(.m-classic) .chart-pending { grid-column: 1 / span 2; grid-row: 2; }
+  }
   .app:not(.m-classic) .chartwrap { place-items: center; }
   .app:not(.m-classic) .donut { max-width: var(--chart-room); }
   .app:not(.m-classic) .treemap { width: 100%; height: var(--chart-room); min-height: 0; }
