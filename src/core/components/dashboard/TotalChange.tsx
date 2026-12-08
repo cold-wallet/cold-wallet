@@ -6,10 +6,20 @@ import { CHANGE_PERIODS, type ChangePeriod, pctText, type TotalChange as Change 
 
 const caret = <svg className="kpi__delta-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
 
-/** up, down, or none at all (as the sum is shown: a change that rounds to nothing is none) */
-const directionOf = (c: Change, sum: string) => (!/[1-9]/.test(sum) ? 'flat' : c.change > 0 ? 'up' : 'down');
 const ARROW = { up: '▲', down: '▼', flat: '' };
 const SIGN = { up: '+', down: '−', flat: '' };
+
+/** A change as shown: up, down, or none at all, its sum without a sign, and its %. One that rounds to
+ *  nothing as the sum is shown ("$0.00", "<$0.01") is none: grey, "$0.00" and "0.0%", no arrow. */
+function shownAs(c: Change, fmt: (change: number) => string) {
+  const sum = fmt(Math.abs(c.change));
+  const none = sum.startsWith('<') || !/[1-9]/.test(sum);
+  return {
+    dir: none ? 'flat' as const : c.change > 0 ? 'up' as const : 'down' as const,
+    sum: none ? fmt(0) : sum,
+    pct: c.pct === null ? null : none ? pctText(0) : pctText(c.pct),
+  };
+}
 
 function sinceText(c: Change): string {
   const long = CHANGE_PERIODS.findIndex((p) => p.key === c.period) >= 2;
@@ -32,10 +42,8 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const sum = fmt(Math.abs(shown.change));
-  const dir = directionOf(shown, sum);
+  const { dir, sum, pct } = shownAs(shown, fmt);
   const period = CHANGE_PERIODS.find((p) => p.key === shown.period) ?? CHANGE_PERIODS[0];
-  const pct = shown.pct === null ? null : pctText(shown.pct);
 
   const close = (focus: boolean) => {
     setOpen(false);
@@ -81,13 +89,12 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
               {p.label}<span className="kpi__menu-none">no history yet</span>
             </button>;
           }
-          const s = fmt(Math.abs(c.change));
-          const d = directionOf(c, s);
+          const v = shownAs(c, fmt);
           return <button key={p.key} type="button" role="menuitemradio" aria-checked={c.period === shown.period}
                          title={`Since ${sinceText(c)}`}
                          onClick={() => { onChoose(p.key); close(true); }}>
             {p.label}
-            <b className={'kpi__menu-val kpi__delta--' + d}>{ARROW[d] && <>{ARROW[d]} </>}{c.pct === null ? SIGN[d] + s : pctText(c.pct)}</b>
+            <b className={'kpi__menu-val kpi__delta--' + v.dir}>{ARROW[v.dir] && <>{ARROW[v.dir]} </>}{v.pct ?? SIGN[v.dir] + v.sum}</b>
           </button>;
         })}
       </div>

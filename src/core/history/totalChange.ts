@@ -1,6 +1,7 @@
 // history/totalChange.ts — how much the total has changed over a period (24 hours, 7 days…): the total now
 // against the total in the point of the history nearest to the period's start, both in the currency the
-// sums are shown in. Whatever made it change counts: prices, and what was put in or taken out.
+// sums are shown in, and both over the same sources (see totalsOf). Whatever made it change counts:
+// prices, and what was put in or taken out.
 import type {CurrencyPick} from "../domain/currencyKind";
 import {BalanceHistory, HistoryPoint, priceKey} from "./balanceHistory";
 
@@ -32,18 +33,36 @@ export interface TotalChange {
     pct: number | null;
 }
 
-/** The total of a point in `currency` (its units); null when the point has no rate for it. A balance whose
- *  price is missing in it counts as nothing, as in the total on screen. */
-export function totalOf(point: HistoryPoint, history: BalanceHistory, currency: CurrencyPick): number | null {
+/** What there is now, as the dashboard values it: each holding's worth in dollars, its source (as in the
+ *  history: 'manual', 'binance'…) and whether it has a price (one without is worth 0 in the total). */
+export interface HoldingNow { id: string; source: string; usd: number; priced: boolean }
+
+/** The total now and the total in a point, in `currency` (its units), over what both of them can count:
+ *  the sources in the point that are here now as well (one connected since, or not loaded when the point
+ *  was taken, or removed since, isn't a change of the total), and of their balances those priced both
+ *  then and now. Null when the point has none of today's sources, or no rate for the currency. */
+export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: HoldingNow[], currency: CurrencyPick,
+                         unitNow: number): { now: number; then: number } | null {
     const unit = currency.kind === 'fiat' && currency.code === 'USD' ? 1 : point.prices.get(priceKey(currency.code, currency.kind));
     if (!(unit !== undefined && isFinite(unit) && unit > 0)) return null;
-    let usd = 0;
+    const here = new Set(held.map((h) => h.source));
+    const common = new Set(point.sources.filter((s) => here.has(s)));
+    if (!common.size) return null;
+    const unpricedNow = new Set(held.filter((h) => !h.priced).map((h) => h.id));
+    const unpricedThen = new Set<string>();
+    let then = 0;
     point.amounts.forEach((amount, id) => {
         const balance = history.balances.get(id);
-        const price = balance && point.prices.get(priceKey(balance.currency, balance.kind));
-        if (price !== undefined && isFinite(price) && isFinite(amount)) usd += amount * price;
+        if (!balance || !common.has(balance.source) || unpricedNow.has(id) || !isFinite(amount)) return;
+        const price = point.prices.get(priceKey(balance.currency, balance.kind));
+        if (price !== undefined && isFinite(price)) then += amount * price;
+        else unpricedThen.add(id);
     });
-    return usd / unit;
+    let now = 0;
+    held.forEach((h) => {
+        if (common.has(h.source) && h.priced && !unpricedThen.has(h.id) && isFinite(h.usd)) now += h.usd;
+    });
+    return {now: now / unitNow, then: then / unit};
 }
 
 /** Which of two points stands better for a moment: a complete one, then one at a server's time, then the
@@ -51,19 +70,21 @@ export function totalOf(point: HistoryPoint, history: BalanceHistory, currency: 
 const better = (target: number) => (a: HistoryPoint, b: HistoryPoint) =>
     (+b.complete - +a.complete) || (+!b.unsure - +!a.unsure) || (Math.abs(a.at - target) - Math.abs(b.at - target));
 
-/** The change of the total over each period there is history for, the shortest first. `total`: the total
- *  now, in `currency`. A point from the future (a clock that was ahead) is left out. */
-export function totalChanges(history: BalanceHistory | null, total: number, currency: CurrencyPick, now: number): TotalChange[] {
-    if (!history || !isFinite(total)) return [];
+/** The change of the total over each period there is history for, the shortest first, in `currency`:
+ *  `unitNow` is its price in dollars now. A point from the future (a clock that was ahead) is left out. */
+export function totalChanges(history: BalanceHistory | null, held: HoldingNow[], currency: CurrencyPick, unitNow: number,
+                             now: number): TotalChange[] {
+    if (!history || !(isFinite(unitNow) && unitNow > 0)) return [];
     const past = history.points.filter((p) => p.at <= now);
     const changes: TotalChange[] = [];
     CHANGE_PERIODS.forEach(({key, ms}) => {
         const target = now - ms;
         const near = past.filter((p) => Math.abs(p.at - target) <= ms * NEAR).sort(better(target));
         for (const point of near) {
-            const then = totalOf(point, history, currency);
-            if (then === null) continue;
-            const change = total - then;
+            const totals = totalsOf(point, history, held, currency, unitNow);
+            if (!totals) continue;
+            const {then} = totals;
+            const change = totals.now - then;
             changes.push({period: key, since: point.at, change, pct: then > 0 ? change / then * 100 : null});
             return;
         }
@@ -82,8 +103,10 @@ export function shownChange(changes: TotalChange[], chosen: ChangePeriod): Total
     return [...changes].sort((a, b) => distance(a) - distance(b))[0];
 }
 
-/** "2.4%", "12.3%", "153%"; the sign is shown apart. */
+/** "2.4%", "12.3%", "153%"; "<0.1%" for a change too little to show at one decimal (not "0.0%", which
+ *  reads as none). The sign is shown apart. */
 export function pctText(pct: number): string {
     const abs = Math.abs(pct);
+    if (abs > 0 && abs < 0.05) return '<0.1%';
     return (abs < 100 ? abs.toFixed(1) : Math.round(abs).toLocaleString('en-US')) + '%';
 }

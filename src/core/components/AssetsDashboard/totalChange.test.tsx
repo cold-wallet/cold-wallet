@@ -101,6 +101,21 @@ describe('the change of the total', () => {
     expect(change().className).toContain('kpi__delta--flat');
   });
 
+  it('shows a change of less than a cent as none, and one too little for a decimal of % as "<0.1%"', () => {
+    const day = (btc: number): BalanceHistory => ({ ...year, points: [point(DAY, btc)] });
+    // $9 999.996 a day ago: "<$0.01" up is none, in grey
+    const { unmount } = render(<Dashboard history={day(49_999.96)} />);
+    expect(change().textContent).toBe('$0.000.0% · 24h');
+    expect(change().className).toContain('kpi__delta--flat');
+    fireEvent.click(change());
+    expect(item('24 hours').textContent).toBe('24 hours0.0%');
+    unmount();
+    // $9 997 a day ago: up $3, 0.03%
+    render(<Dashboard history={day(49_970)} />);
+    expect(change().textContent).toBe('+$3.00▲ <0.1% · 24h');
+    expect(change().className).toContain('kpi__delta--up');
+  });
+
   it('shows the nearest period there is history for when the one chosen has none yet', () => {
     render(<Dashboard period="1y" />);
     expect(change().textContent).toContain('· 7d');

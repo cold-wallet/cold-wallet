@@ -7,7 +7,9 @@
 // label above, all three do, so their amounts, bars and legends stay on one line. When the total shows
 // how it has changed (TotalChange), that takes the label's place to the right of the amount (the label is
 // then above it only where the three stand together and the others need theirs above), unless the total
-// would have to shrink below the Fiat / Crypto amounts' size to leave it room: then it is a line under it.
+// would have to shrink below the Fiat / Crypto amounts' size to leave it room: then the change is a line
+// under the total, and the label goes beside or above the amount as it would without the change. In a row
+// the change always stays beside (a line under the total would put its bar out of line with the others').
 //
 // Measured, not guessed: the amount's width at its full size (FitText may have shrunk it), the
 // label's width in its own font, the room inside the card, and whether the cards stand in one row
@@ -16,18 +18,23 @@ import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import textWidth from './textWidth';
 import { ROLL_LANDED_MS } from './RollingNumber';
 
-export type TotalLabel = 'full' | 'short' | 'stack' | 'below';
+export type TotalLabel = 'full' | 'short' | 'stack';
 export type CardLabel = 'inline' | 'stack';
-export interface KpiLabels { total: TotalLabel; cards: CardLabel }
+/** where the total's change goes: in the label's place beside the amount, or in a line under it */
+export type ChangePlace = 'beside' | 'below';
+export interface KpiLabels { total: TotalLabel; cards: CardLabel; change: ChangePlace }
+/** how the cards stand: in one row, in one column, or neither */
+export type Together = 'row' | 'column' | null;
 
 /** the space between an amount and its label */
 const GAP = 12;
 /** FitText shrinks an amount a little more than it must (to 97%) */
 const FIT_ROOM = 0.97;
 
-/** What decides a card's label: the room inside it, its amount's width at full size, and the
- *  width of its label (full, and short where it has one). For the total showing its change: the change's
- *  width (as two lines) and the amount's at the size of the Fiat / Crypto amounts. */
+/** What decides a card's label: the room inside it, its amount's width at full size (with the total's
+ *  caret), and the width of its label (full, and short where it has one). For the total showing its
+ *  change, also the change's width (as two lines) and the amount's at the size of the Fiat / Crypto
+ *  amounts. */
 export interface Parts { avail: number; value: number; full: number; short?: number; delta?: number; least?: number }
 
 const widthOf = (el: Element | null) => (el ? el.getBoundingClientRect().width : 0);
@@ -48,42 +55,51 @@ function parts(card: HTMLElement | null, small?: number): Parts | null {
   val.querySelectorAll<HTMLElement>('.roll__col--out').forEach((c) => { shown -= c.getBoundingClientRect().width; });
   const size = parseFloat(getComputedStyle(val).fontSize) || 1;
   const max = parseFloat(card.dataset.max || '') || size;
+  // the total's caret goes with its amount
+  const caret = card.querySelector('.kpi__cur-caret');
+  const beside = caret ? widthOf(caret) + (parseFloat(getComputedStyle(caret).marginLeft) || 0) : 0;
+  let change: Pick<Parts, 'delta' | 'least'> = {};
   if (delta) {
     // (its sum and its % one under the other, however it stands now)
     const width = Math.max(widthOf(delta.querySelector('b')), widthOf(delta.querySelector('span')));
-    // the total's caret goes with it, and FitText leaves itself a little room (see FitText)
-    const caret = card.querySelector('.kpi__cur-caret');
-    const beside = caret ? widthOf(caret) + (parseFloat(getComputedStyle(caret).marginLeft) || 0) : 0;
-    return { avail, value: shown * max / size, full: 0, delta: width, least: shown * (small ?? max) / size / FIT_ROOM + beside };
+    // (shrunk, FitText leaves itself a little room: see FitText)
+    change = { delta: width, least: shown * (small ?? max) / size / FIT_ROOM + beside };
   }
-  if (!lbl) return null;
-  const { full, short } = lbl.dataset;
+  // (the label is there, if hidden, while the change is beside the amount: measured for where it'd go)
+  const { full, short } = lbl?.dataset ?? {};
   return {
-    avail, value: shown * max / size,
-    full: textWidth(lbl, full || lbl.textContent || ''),
-    short: short ? textWidth(lbl, short) : undefined,
+    avail, value: shown * max / size + beside,
+    full: lbl ? textWidth(lbl, full || lbl.textContent || '') : 0,
+    short: lbl && short ? textWidth(lbl, short) : undefined,
+    ...change,
   };
 }
 
 const fits = (p: Parts, label: number | undefined) => label !== undefined && p.value + GAP + label <= p.avail;
 
-export function chooseLabels(total: Parts | null, cards: (Parts | null)[], together: boolean): KpiLabels {
+export function chooseLabels(total: Parts | null, cards: (Parts | null)[], together: Together): KpiLabels {
   let t: TotalLabel = 'stack';
-  if (total?.delta !== undefined) t = (total.least ?? total.value) + GAP + total.delta <= total.avail ? 'full' : 'below';
-  else if (total) t = fits(total, total.full) ? 'full' : fits(total, total.short) ? 'short' : 'stack';
+  let change: ChangePlace = 'beside';
+  if (total) {
+    const withChange = total.delta !== undefined;
+    if (withChange && together !== 'row' && (total.least ?? total.value) + GAP + (total.delta ?? 0) > total.avail) change = 'below';
+    // beside the amount the change takes the label's place; under it, the label goes as it would without it
+    t = withChange && change === 'beside' ? 'full' : fits(total, total.full) ? 'full' : fits(total, total.short) ? 'short' : 'stack';
+  }
   const present = cards.filter((c): c is Parts => !!c);
   let c: CardLabel = present.length && present.every((p) => fits(p, p.full)) ? 'inline' : 'stack';
   // (with one class there are no Fiat / Crypto cards: the total card stands alone)
   if (together && present.length && (t === 'stack' || c === 'stack')) { t = 'stack'; c = 'stack'; }
-  return { total: t, cards: c };
+  return { total: t, cards: c, change };
 }
 
-/** The cards stand together: in one row (the same top) or in one column (the same left and width). */
-export function standTogether(rects: { top: number; left: number; width: number }[]): boolean {
-  if (rects.length < 2) return false;
+/** How the cards stand: in one row (the same top), in one column (the same left and width), or neither. */
+export function standTogether(rects: { top: number; left: number; width: number }[]): Together {
+  if (rects.length < 2) return null;
   const near = (a: number, b: number) => Math.abs(a - b) < 1;
   const [first, ...rest] = rects;
-  return rest.every((r) => near(r.top, first.top)) || rest.every((r) => near(r.left, first.left) && near(r.width, first.width));
+  if (rest.every((r) => near(r.top, first.top))) return 'row';
+  return rest.every((r) => near(r.left, first.left) && near(r.width, first.width)) ? 'column' : null;
 }
 
 /** Where an element sits in its layout, not on the screen: the scroll of every box around it is
@@ -108,11 +124,11 @@ function measure(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[])
 /** Labels for the total card and the Fiat / Crypto cards. Measured again when the amounts change,
  *  when a card is resized, and once the page's fonts have loaded. */
 export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[]): KpiLabels {
-  const [labels, setLabels] = useState<KpiLabels>({ total: 'full', cards: 'inline' });
+  const [labels, setLabels] = useState<KpiLabels>({ total: 'full', cards: 'inline', change: 'beside' });
   const update = useRef<() => void>();
   update.current = () => {
     const next = measure(total, cards);
-    setLabels((cur) => (cur.total === next.total && cur.cards === next.cards ? cur : next));
+    setLabels((cur) => (cur.total === next.total && cur.cards === next.cards && cur.change === next.change ? cur : next));
   };
 
   // the amounts as text: a render that changes none of them (a hover over the chart) measures nothing

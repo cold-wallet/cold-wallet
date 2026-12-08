@@ -113,10 +113,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // How much the total has changed since a day, a week… ago (see totalChange), in the currency shown. Not
     // while amounts are hidden, nor while prices are still loading (the total is still moving).
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
-    const changes = useMemo(() => totalChanges(props.totalHistory, total / unit, money.currency, Date.now()),
-        [props.totalHistory, total, unit, money.currency]);
+    // (each holding, so the change is counted over the sources a point of the history has: see totalsOf)
+    const nowHeld = useMemo(() => valued.map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })), [valued]);
+    const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
+        [props.totalHistory, nowHeld, unit, money.currency]);
     const change = hidden || empty || nothingPriced || loadingCount > 0
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
+    const beside = change !== null && labels.change === 'beside';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
         const worth = new Map<string, { pick: CurrencyPick; usd: number }>();
@@ -262,7 +265,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         the Fiat and Crypto cards (same top, same height); on a phone the three go together. */}
                     <div className="kpi-total">
                         <div ref={totalCard} data-max="32" className={'kpi kpi--total' + (labels.total === 'stack' ? ' kpi--stack' : '')}>
-                            <div className={'kpi__top' + (change && labels.total !== 'below' ? ' kpi__top--delta' : '')}>
+                            <div className={'kpi__top' + (beside ? ' kpi__top--delta' : '')}>
                                 {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
                                 {nothingPriced
                                     ? <div className="kpi__val num">{loadingCount ? <PendingValue /> : '—'}</div>
@@ -273,14 +276,15 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         <FitText className="kpi__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass={money.currency.kind === 'fiat' ? 'cents' : undefined} /></FitText>
                                         <svg className="kpi__cur-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                                       </button>}
-                                {/* the change takes the label's place beside the amount; the label stays above it */}
-                                {(!change || labels.total === 'stack') && <span className="kpi__lbl" data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>}
-                                {change && labels.total !== 'below' && <TotalChange changes={changes} shown={change} onChoose={props.setChangePeriod}
+                                {/* the change takes the label's place beside the amount; the label stays above it (and is
+                                    there, hidden, beside: measured for where it would go, see useKpiLabels) */}
+                                <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
+                                {change && beside && <TotalChange changes={changes} shown={change} onChoose={props.setChangePeriod}
                                                         fmt={(c) => money.fmt(c * unit)} />}
                             </div>
                             {/* (no room beside the total without shrinking it below the others: a line under it) */}
-                            {change && labels.total === 'below' && <TotalChange line changes={changes} shown={change} onChoose={props.setChangePeriod}
-                                                                                fmt={(c) => money.fmt(c * unit)} />}
+                            {change && !beside && <TotalChange line changes={changes} shown={change} onChoose={props.setChangePeriod}
+                                                               fmt={(c) => money.fmt(c * unit)} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>
                                 <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>
