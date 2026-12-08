@@ -381,4 +381,15 @@ describe('CoinGecko: the prices and the exchange rates keep one pace', () => {
     // (the rates get their turn too, as soon as a pause is over)
     expect(sent.some(([, what]) => what === 'rates')).toBe(true);
   });
+
+  it('while only the rates fail: they wait longer each time, and the prices go on', async () => {
+    api.fetchPrices.mockImplementation(record('prices', ApiResponse.success(200, {})));
+    api.fetchFiatRates.mockImplementation(record('rates', ApiResponse.fail(500, 'Server error')));
+    open();
+    await flush(600_000);
+    // 1, then 5 minutes after the one before (the next, 10 minutes after, is past the end)
+    expect(sent.filter(([, what]) => what === 'rates').map(([at]) => at)).toEqual([1.6, 62, 362]);
+    // (each one keeps CoinGecko waiting a minute: the prices skip the ticks in it, not the rest)
+    expect(sent.filter(([, what]) => what === 'prices').length).toBeGreaterThanOrEqual(14);
+  });
 });

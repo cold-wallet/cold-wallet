@@ -50,4 +50,8 @@ export const ccxtScope = (exchange: string) => `ccxt:${exchange}`;
  *  Asked at most once a minute, a click included, and a click within 5 minutes is answered from them. */
 export const COINGECKO_RATES = 'prices/coingecko-rates';
 export const COINGECKO_RATES_INTERVAL_MS = 10 * 60_000;
+/** After the rates' own failed requests in a row, the next one waits this long: each failure pauses every
+ *  request to CoinGecko for a minute, the prices' too (see integrations/coingecko/gate), and the saved rates
+ *  price fiat for 6 hours anyway (see fiatRateSource). */
+export const COINGECKO_RATES_RETRY_DELAYS_MS = [60_000, 5 * 60_000, 10 * 60_000];
 export const coinGeckoRatesLimits = {freshMs: () => 5 * 60_000, minGapMs: () => COINGECKO_FAILURE_PAUSE_MS};
