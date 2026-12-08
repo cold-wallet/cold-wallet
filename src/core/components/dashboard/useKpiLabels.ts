@@ -141,8 +141,8 @@ const changeText = (delta: Element | null | undefined) => (delta
   ? (delta.querySelector<HTMLElement>('b')?.dataset.full ?? '') + (delta.querySelector('span')?.textContent ?? '')
   : '');
 
-/** Labels for the total card and the Fiat / Crypto cards. Measured again when the amounts change,
- *  when a card is resized, and once the page's fonts have loaded. */
+/** Labels for the total card and the Fiat / Crypto cards. Measured again when the amounts change (or
+ *  what a card has to say after its label), when a card is resized, and once the page's fonts have loaded. */
 export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[]): KpiLabels {
   const [labels, setLabels] = useState<KpiLabels>({ total: 'full', cards: 'inline', change: 'beside' });
   const update = useRef<() => void>();
@@ -151,14 +151,15 @@ export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTM
     setLabels((cur) => (cur.total === next.total && cur.cards === next.cards && cur.change === next.change ? cur : next));
   };
 
-  // the amounts (and the total's change) as text: a render that changes none of them (a hover over the
-  // chart) measures nothing
+  // the amounts (and the total's change, and what a card has to say after its label) as text: a render that
+  // changes none of them (a hover over the chart) measures nothing
   // (and again once an amount rolling to its new value has landed: a roll's end re-renders only the amount)
   const seen = useRef<string | null>(null);
   const landed = useRef<ReturnType<typeof setTimeout>>();
   useLayoutEffect(() => {
     const sig = [total, ...cards].map((r) => (r.current?.querySelector('.kpi__val')?.textContent ?? '-')
-      + '+' + changeText(r.current?.querySelector('.kpi__delta'))).join('|');
+      + '+' + changeText(r.current?.querySelector('.kpi__delta'))
+      + '+' + (r.current?.querySelector('.kpi__lbl-note')?.textContent ?? '')).join('|');
     if (sig === seen.current) return;
     seen.current = sig;
     update.current?.();
