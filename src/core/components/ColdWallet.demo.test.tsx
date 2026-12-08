@@ -9,7 +9,7 @@ import cypherService from '../services/CypherService';
 import UserData from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
 import { longBackupToken } from '../services/backupToken';
-import { buildDemoUserDataHolder } from '../utils/DemoAssetsGenerator';
+import { buildDemoUserDataHolder, DEMO_COINS, DEMO_FIAT } from '../utils/DemoAssetsGenerator';
 import { page } from '../utils/page';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import type StorageFactory from '../domain/StorageFactory';
@@ -109,8 +109,11 @@ describe('the demo page keeps to itself', () => {
 
   it('the currency of the total is the wallet\'s: its backup takes it along; one that can\'t be shown is USD', async () => {
     const market = integrationStore();
-    // rates saved on an earlier visit (there is no network here)
-    market.storage.setItem('coinGeckoFiatRates', JSON.stringify({ USD: 1, EUR: 1.25, UAH: 0.025, GBP: 1.3 }));
+    // prices and rates saved on an earlier visit for all the demo may hold (there is no network here): with
+    // a holding left unpriced, the loading screen would hold the dashboard back for 8 s, or not, by how its
+    // first renders fell
+    market.storage.setItem('coinGeckoPrices', JSON.stringify(Object.fromEntries(DEMO_COINS.map((c) => [c.toLowerCase(), { usd: 2 }]))));
+    market.storage.setItem('coinGeckoFiatRates', JSON.stringify(Object.fromEntries(DEMO_FIAT.map((c) => [c, c === 'USD' ? 1 : 1.25]))));
     const prefs = integrationStore();
     const wallet: { holder?: UserDataHolder } = {};
     const open = (seen?: { holder?: UserDataHolder }) => render(<ColdWallet startInDemoMode properties={{

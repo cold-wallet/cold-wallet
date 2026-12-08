@@ -159,31 +159,17 @@ function pick<T>(list: T[]): T {
     return list[Math.min(list.length - 1, Math.floor(Math.random() * list.length))];
 }
 
+/** the coins a demo holds */
+export const DEMO_COINS = ["BTC", "ETH", "SOL", "USDT", "USDC", "DOT", "DAI", "BNB", "XRP", "XLM", "ADA"];
+/** the fiat currencies a demo holds */
+export const DEMO_FIAT = ["UAH", "USD", "EUR", "GBP", "TRY", "PLN"];
+
 function getRandomCryptoCurrency(): string {
-    return pick([
-        "BTC",
-        "ETH",
-        "SOL",
-        "USDT",
-        "USDC",
-        "DOT",
-        "DAI",
-        "BNB",
-        "XRP",
-        "XLM",
-        "ADA",
-    ]);
+    return pick(DEMO_COINS);
 }
 
 function getRandomFiatCurrency(): string {
-    return pick([
-        "UAH",
-        "USD",
-        "EUR",
-        "GBP",
-        "TRY",
-        "PLN",
-    ]);
+    return pick(DEMO_FIAT);
 }
 
 function getRandomAmount(currency: string, type: AssetType = AssetType.crypto): number {
