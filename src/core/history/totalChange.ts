@@ -108,7 +108,8 @@ export function shownChange(changes: TotalChange[], chosen: ChangePeriod): Total
 export function pctText(pct: number): string {
     const abs = Math.abs(pct);
     if (abs > 0 && abs < 0.05) return '<0.1%';
-    return (abs < 100 ? abs.toFixed(1) : Math.round(abs).toLocaleString('en-US')) + '%';
+    // (by the value as shown: 99.96 is "100%", as 100.4 is)
+    return (Math.round(abs * 10) / 10 < 100 ? abs.toFixed(1) : Math.round(abs).toLocaleString('en-US')) + '%';
 }
 
 /** "₫19,888,039,740,997" as "₫19.9T", "+$764,000,182.71" as "+$764M": a sum of `min` or more, shorter. */

@@ -142,6 +142,9 @@ describe('a change in %', () => {
     expect(pctText(-12.35)).toBe('12.3%');
     expect(pctText(153.4)).toBe('153%');
     expect(pctText(1234.5)).toBe('1,235%');
+    // (as shown: just under 100% that rounds to it is "100%", as just over is)
+    expect(pctText(99.96)).toBe('100%');
+    expect(pctText(99.94)).toBe('99.9%');
   });
 
   it('is "<0.1%" when too little to show at one decimal, "0.0%" only for none', () => {

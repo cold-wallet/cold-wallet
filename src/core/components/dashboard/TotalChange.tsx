@@ -8,6 +8,10 @@ import { CHANGE_PERIODS, type ChangePeriod, compactSum, pctText, type TotalChang
 
 const caret = <svg className="kpi__delta-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
 
+/** The focus was in a change that just left the page: the change put in its place takes it (beside the
+ *  total and in a line under it are two of them; choosing a period can move it from one to the other). */
+let focusHandedOver = false;
+
 const ARROW = { up: '▲', down: '▼', flat: '' };
 const SIGN = { up: '+', down: '−', flat: '' };
 
@@ -25,6 +29,9 @@ function shownAs(c: Change, fmt: (change: number) => string) {
     pct: c.pct === null ? null : none ? pctText(0) : pctText(c.pct),
   };
 }
+
+/** a long sum, shorter ("+₿17,687.6366776" as "+₿17.7K"), as the menu shows it */
+const menuSum = (sum: string) => (sum.length > 12 ? compactSum(sum, 1000) : sum);
 
 function sinceText(c: Change): string {
   const long = CHANGE_PERIODS.findIndex((p) => p.key === c.period) >= 2;
@@ -58,6 +65,22 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     setOpen(false);
     if (focus) button.current?.focus();
   };
+  // (as it leaves, its DOM is still on the page: whether the focus is in it can be told; the one taking
+  // its place comes in the same commit, right after)
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (focusHandedOver) {
+      focusHandedOver = false;
+      button.current?.focus();
+    }
+    const el = box.current;
+    return () => {
+      if (!el?.contains(document.activeElement)) return;
+      focusHandedOver = true;
+      // (only for one taking its place now, not for one that comes later)
+      queueMicrotask(() => { focusHandedOver = false; });
+    };
+  }, []);
   // the menu opens on the period shown; a tap anywhere else closes it
   useEffect(() => {
     if (!open) return;
@@ -89,7 +112,7 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
   };
 
-  return (<div className={'kpi__delta-box' + (line ? ' kpi__delta-box--line' : '')}>
+  return (<div ref={box} className={'kpi__delta-box' + (line ? ' kpi__delta-box--line' : '')}>
     <button ref={button} type="button" className={'kpi__delta kpi__delta--' + dir}
             aria-haspopup="menu" aria-expanded={open}
             title={`Change in ${period.label}, since ${sinceText(shown)}: choose the period`}
@@ -115,9 +138,8 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
             {p.label}
             {/* the sum too: small changes are all "<0.1%" */}
             <span className="kpi__menu-val">
-              {/* (a long one shortened: "+₿17,687.6366776" as "+₿17.7K") */}
-              {v.pct !== null && v.dir !== 'flat' && <small className="num">{v.sum.length > 12 ? compactSum(v.sum, 1000) : v.sum}</small>}
-              <b className={'kpi__delta--' + v.dir}>{ARROW[v.dir] && <>{ARROW[v.dir]} </>}{v.pct ?? v.sum}</b>
+              {v.pct !== null && v.dir !== 'flat' && <small className="num">{menuSum(v.sum)}</small>}
+              <b className={'kpi__delta--' + v.dir}>{ARROW[v.dir] && <>{ARROW[v.dir]} </>}{v.pct ?? menuSum(v.sum)}</b>
             </span>
           </button>;
         })}

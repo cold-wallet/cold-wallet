@@ -50,14 +50,13 @@ function Dashboard({ history = year, hidden = false, currency = USD, period = '2
   } as unknown as Props} />;
 }
 // (cards with room: the change beside the total, its sum in full)
-const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 beforeAll(() => {
   vi.stubGlobal('ResizeObserver', class { observe() { /* never resized here */ } unobserve() { /* */ } disconnect() { /* */ } });
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1000 });
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
 });
 afterAll(() => {
   vi.unstubAllGlobals();
-  if (clientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
+  vi.restoreAllMocks();
 });
 
 const change = () => document.querySelector('.kpi__delta') as HTMLElement;
@@ -158,6 +157,30 @@ describe('the change of the total', () => {
     render(<Dashboard held={[...assets, btc, token]} history={withToken} />);
     // $10 500 now against $9 950 (not $10 250, as if the token had been sold)
     expect(change().textContent).toBe('+$550.00▲ 5.5% · 24h');
+  });
+
+  it('shortens a long sum in the menu where there is no %, too', () => {
+    // (a wallet in debt a year ago: no % of it)
+    const c = { period: '1y' as const, since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: null };
+    render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={(n) => '₫' + n.toLocaleString('en-US')} />);
+    fireEvent.click(change());
+    expect(item('1 year').textContent).toBe('1 year▲ +₫19.9T');
+  });
+
+  it('keeps the focus when choosing a period moves the change from beside the total to under it', () => {
+    const c = { period: '24h' as const, since: Date.now() - DAY, change: 500, pct: 5.3 };
+    const one = (line: boolean) => <TotalChange line={line} changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} />;
+    // (two places, as on the dashboard: beside the total and under it)
+    const Card = ({ line }: { line: boolean }) => <div><div className="top">{!line && one(false)}</div>{line && one(true)}</div>;
+    const { rerender } = render(<Card line={false} />);
+    change().focus();
+    rerender(<Card line />);
+    expect(change().closest('.kpi__delta-box--line')).toBeTruthy();
+    expect(document.activeElement).toBe(change());
+    // and not one that comes later, with the focus elsewhere
+    (document.activeElement as HTMLElement).blur();
+    rerender(<Card line={false} />);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('shows the nearest period there is history for when the one chosen has none yet', () => {
