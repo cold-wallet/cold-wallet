@@ -106,6 +106,32 @@ describe('useKpiLabels', () => {
   });
 });
 
+describe('useKpiLabels, measuring again', () => {
+  it('measures again when only the total\'s change is another (another period), the amounts the same', () => {
+    let measured = 0;
+    const real = Element.prototype.getBoundingClientRect;
+    // (the change's % line is measured each time the labels are)
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.tagName === 'SPAN' && this.parentElement?.classList.contains('kpi__delta')) measured++;
+      return real.call(this);
+    });
+    function Card({ sum, pct }: { sum: string; pct: string }) {
+      const total = React.useRef<HTMLDivElement>(null);
+      useKpiLabels(total, []);
+      return <div ref={total} className="kpi"><div className="kpi__val">$1</div><span className="kpi__lbl" data-full="Total balance">Total balance</span>
+        <div className="kpi__delta-box"><button className="kpi__delta"><b data-full={sum}>{sum}</b><span>{pct}</span></button></div></div>;
+    }
+    const { rerender } = render(<Card sum="+$1.00" pct="▲ 0.1% · 24h" />);
+    expect(measured).toBe(1);
+    rerender(<Card sum="+$123,456,789.00" pct="▲ 20.0% · 1y" />);
+    expect(measured).toBe(2);
+    // (the same again: nothing to measure)
+    rerender(<Card sum="+$123,456,789.00" pct="▲ 20.0% · 1y" />);
+    expect(measured).toBe(2);
+    spy.mockRestore();
+  });
+});
+
 describe('the Fiat / Crypto legend', () => {
   it('keeps a note at its end', () => {
     const { container } = render(<KpiLegend items={[{ key: 'USD', label: 'USD', share: 100, color: '#111' }]} note="2 not counted" noteTitle="2 holdings not counted: price loading" />);

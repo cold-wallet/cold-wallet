@@ -124,6 +124,12 @@ function measure(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[])
   return chooseLabels(parts(total.current, small), cards.map((r) => parts(r.current)), together);
 }
 
+/** The total's change as text, its sum in full however it is shown (another period's is measured again:
+ *  the card keeps its size, so no resize says so); '' without one. */
+const changeText = (delta: Element | null | undefined) => (delta
+  ? (delta.querySelector<HTMLElement>('b')?.dataset.full ?? '') + (delta.querySelector('span')?.textContent ?? '')
+  : '');
+
 /** Labels for the total card and the Fiat / Crypto cards. Measured again when the amounts change,
  *  when a card is resized, and once the page's fonts have loaded. */
 export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[]): KpiLabels {
@@ -134,13 +140,14 @@ export function useKpiLabels(total: RefObject<HTMLElement>, cards: RefObject<HTM
     setLabels((cur) => (cur.total === next.total && cur.cards === next.cards && cur.change === next.change ? cur : next));
   };
 
-  // the amounts as text: a render that changes none of them (a hover over the chart) measures nothing
+  // the amounts (and the total's change) as text: a render that changes none of them (a hover over the
+  // chart) measures nothing
   // (and again once an amount rolling to its new value has landed: a roll's end re-renders only the amount)
   const seen = useRef<string | null>(null);
   const landed = useRef<ReturnType<typeof setTimeout>>();
   useLayoutEffect(() => {
     const sig = [total, ...cards].map((r) => (r.current?.querySelector('.kpi__val')?.textContent ?? '-')
-      + (r.current?.querySelector('.kpi__delta') ? '+' : '')).join('|');
+      + '+' + changeText(r.current?.querySelector('.kpi__delta'))).join('|');
     if (sig === seen.current) return;
     seen.current = sig;
     update.current?.();
