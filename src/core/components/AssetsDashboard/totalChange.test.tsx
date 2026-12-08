@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import AssetsDashboard from './index';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import AssetsDashboard, { CHANGE_WAIT_MS } from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import UserData from '../../domain/UserData';
@@ -213,6 +213,26 @@ describe('the change of the total', () => {
     rerender(<Dashboard />);
     expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
     expect(document.activeElement).toBe(change());
+  });
+
+  it('shows the change as it stands when the rest takes longer than a few seconds, and dots again for the next load', () => {
+    // (a slow price source keeps the sync going for up to a minute)
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Dashboard syncing />);
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS - 1); });
+      expect(change().querySelector('.pending')).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+      // all in; later a source loads for the first time (switched on): dots again, for as long
+      rerender(<Dashboard />);
+      rerender(<Dashboard status={loading} />);
+      expect(change().querySelector('.pending')).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
+      expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stays while a source that has loaded loads again (every minute): its balances stay on screen', () => {

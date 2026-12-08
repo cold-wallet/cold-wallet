@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -49,6 +49,9 @@ import {
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
+
+/** how long the total's change waits for the rest to load before it shows as it stands */
+export const CHANGE_WAIT_MS = 5_000;
 
 export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
@@ -129,6 +132,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // is loaded again, every minute: its balances stay on screen)
     const coming = balancesComing(useRefreshStatus(props.refresh.store));
     const updating = props.syncing || loadingCount > 0 || coming;
+    // Dots for a few seconds at most: then the change as it stands, still moving as the rest comes in (a slow
+    // or blocked price source can keep the sync going for a minute; a token the MetaMask search finds waits
+    // for its price)
+    const [waitedLong, setWaitedLong] = useState(false);
+    useEffect(() => {
+        if (!updating) { setWaitedLong(false); return; }
+        const t = setTimeout(() => setWaitedLong(true), CHANGE_WAIT_MS);
+        return () => clearTimeout(t);
+    }, [updating]);
+    const changePending = updating && !waitedLong;
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -289,11 +302,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 {/* the change takes the label's place beside the amount; the label stays above it (and is
                                     there, hidden, beside: measured for where it would go, see useKpiLabels) */}
                                 <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
-                                {change && beside && <TotalChange changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
+                                {change && beside && <TotalChange changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
                                                         short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} />}
                             </div>
                             {/* (no room beside the total without shrinking it below the others: a line under it) */}
-                            {change && !beside && <TotalChange line changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
+                            {change && !beside && <TotalChange line changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
                                                                fmt={(c) => money.fmt(c * unit)} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>
