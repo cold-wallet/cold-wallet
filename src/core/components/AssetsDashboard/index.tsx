@@ -452,6 +452,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         const legend = parts.map(shareIn(c));
                         // a debt counts in the card's sum, as in the total (the bar shows what is held)
                         const net = classNet(valued, c.key);
+                        // what the card has to say ("2 not counted", "no price"): in its legend line, or (where the
+                        // screen is too short for that line, see design.css) after its label
+                        const note = classNothingPriced ? (classPending ? 'price loading' : 'no price')
+                            : classNotCounted > 0 ? `${classNotCounted} not counted` : undefined;
+                        const noteTitle = `${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}`;
                         return (
                         <div ref={c.key === 'fiat' ? fiatCard : cryptoCard} data-max="26" key={c.key}
                              className={'statcard kpi' + (labels.cards === 'stack' ? ' kpi--stack' : '')}>
@@ -459,7 +464,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 {classNothingPriced
                                     ? <div className="kpi__val num">{classPending ? <PendingValue /> : '—'}</div>
                                     : <FitText className="kpi__val num" max={26} min={13}><RollingNumber text={money.mask(net, hidden)} /></FitText>}
-                                <span className="kpi__lbl" data-full={c.label}>{c.label}</span>
+                                <span className="kpi__lbl" data-full={c.label}>{c.label}{note && <span className="kpi__lbl-note" title={classNothingPriced ? undefined : noteTitle}> · {note}</span>}</span>
                             </div>
                             <div className={'kpi__bar' + (parts.length ? '' : ' kpi__bar--empty')}>
                                 {barSegments(parts).map((a) => (
@@ -467,10 +472,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 ))}
                             </div>
                             {classNothingPriced || !parts.length
-                                ? <div className={'kpi__leg' + (classNothingPriced ? ' kpi__leg--note' : '')}>{classNothingPriced ? (classPending ? 'price loading' : 'no price') : '\u00A0'}</div>
+                                ? <div className={'kpi__leg' + (classNothingPriced ? ' kpi__leg--note' : '')}>{note ?? '\u00A0'}</div>
                                 // holdings of this class left out of its sum (no price yet) say so at the end
-                                : <KpiLegend items={legend} note={classNotCounted > 0 ? `${classNotCounted} not counted` : undefined}
-                                             noteTitle={`${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}`} />}
+                                : <KpiLegend items={legend} note={note} noteTitle={noteTitle} />}
                         </div>
                         );
                     })}

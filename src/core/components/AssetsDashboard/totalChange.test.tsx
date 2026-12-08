@@ -305,3 +305,17 @@ describe('the change of the total', () => {
     expect(screen.getByText('Total balance')).toBeTruthy();
   });
 });
+
+describe('the Fiat / Crypto cards', () => {
+  it('say what they have to say after their label too, for a screen too short for their legend line', () => {
+    // (shown there by the CSS of a phone on its side, see design.css)
+    const unpriced = new AssetDTO('x', 'XYZ', '5', 'Unknown coin', 8, AssetType.crypto);
+    render(<Dashboard held={[...assets, unpriced]} />);
+    const note = document.querySelector('.statcard:nth-child(2) .kpi__lbl-note') as HTMLElement;
+    expect(note.textContent).toBe(' · 1 not counted');
+    expect(note.title).toBe('1 holding not counted: no price');
+    // (measured by its name alone, see useKpiLabels)
+    expect((note.parentElement as HTMLElement).dataset.full).toBe('Crypto');
+    expect(document.querySelector('.statcard:nth-child(1) .kpi__lbl-note')).toBeNull();
+  });
+});

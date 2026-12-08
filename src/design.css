@@ -200,13 +200,17 @@ body {
   .app:not(.m-classic) .kpi { padding: 10px 14px; }
   .app:not(.m-classic) .startpanel { padding: 16px 18px; }
 
-  /* With the Fiat / Crypto cards, the column is as tall as Allocation beside it, top and bottom level. The
-     three share the height, their content in the middle: a third each, or the total more where it needs
-     it (never less than a card). The total alone isn't stretched. On a screen under 400px tall a card has
-     one line under its amount: its bar, without the legend (the chart beside it shows the shares), or in
-     its place what the card has to say ("2 not counted", "no price"); under 356px no bars at all. */
+  /* With the Fiat / Crypto cards, the column is as tall as Allocation beside it, top and bottom level: the
+     cards as tall as what they hold, the total the rest (it holds more than a card: never less tall), the
+     room it has over spread evenly around its lines. The total alone isn't
+     stretched. On a screen under 400px tall a card has one line under its amount: its bar, without the
+     legend (the chart beside it shows the shares), or in its place what the card has to say ("2 not
+     counted", "no price"); at 356px or less no bars at all, and what it has to say after its label; under
+     300px its label beside its amount (see useKpiLabels), and nothing more to say. */
+  .app:not(.m-classic):has(.cards) { grid-template-rows: repeat(2, auto) 1fr repeat(2, auto); }
   .app:not(.m-classic):has(.cards) .brand { height: var(--brand-h); }
-  .app:not(.m-classic):has(.cards) .kpi--total { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) / 3); justify-content: center; }
+  .app:not(.m-classic):has(.cards) .kpi-total { display: flex; flex-direction: column; }
+  .app:not(.m-classic):has(.cards) .kpi--total { flex: 1; justify-content: space-evenly; }
   .app:not(.m-classic) .cards { grid-auto-rows: 1fr; }
   .app:not(.m-classic) .statcard { justify-content: center; }
   .app:not(.m-classic) .kpi__bar { margin-top: 10px; }
@@ -219,7 +223,17 @@ body {
     .app:not(.m-classic) .kpi__leg .kpi__note { margin-left: 0; }
   }
   @media (max-height: 370px) { .app:not(.m-classic) .kpi { padding-block: 8px; } }
-  @media (max-height: 355px) { .app:not(.m-classic) .kpi__bar { display: none; } }
+  @media (max-height: 356px) {
+    .app:not(.m-classic) .kpi__bar,
+    .app:not(.m-classic) .statcard .kpi__leg { display: none; }
+    .app:not(.m-classic) .kpi__lbl-note { display: inline; }
+    /* (a longer one ends in "…": its full count is in its tooltip, and in the list) */
+    .app:not(.m-classic) .statcard.kpi--stack .kpi__lbl { overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (max-height: 299px) {
+    .app:not(.m-classic) { --kpi-cards: inline; }
+    .app:not(.m-classic) .kpi__lbl-note { display: none; }
+  }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
   /* Its title and switch at the chart's right, or above it in a line where that leaves the chart more room:
@@ -347,6 +361,7 @@ body {
 .kpi__cur-caret { width: 12px; height: 12px; flex: none; margin-left: 4px; color: var(--ink-3); align-self: center; }
 .kpi__lbl { font-size: 11px; line-height: 14px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; flex: none; }
 .kpi__lbl--off { display: none; } /* the total's change is in its place */
+.kpi__lbl-note { display: none; } /* what the card has to say, after its label where the screen is too short for its legend */
 /* How much the total has changed (TotalChange), in the label's place to the right of the amount: the sum,
    then the % and the period, two lines as tall as the amount's one. With the label above (.kpi--stack) it
    stands beside both, so the label, the amount and the bar stay level with the Fiat / Crypto cards'. Where

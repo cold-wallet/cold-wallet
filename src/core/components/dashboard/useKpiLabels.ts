@@ -10,7 +10,9 @@
 // would have to shrink below the Fiat / Crypto amounts' size to leave it room: then the change is a line
 // under the total, and the label goes beside or above the amount as it would without the change. In a row
 // the change stays beside (a line under the total would put its bar out of line with the others'), its sum
-// shortened ("+₫19.9T") where it has no room in full.
+// shortened ("+₫19.9T") where it has no room in full. On a very short screen the CSS can ask for the Fiat /
+// Crypto labels beside their amounts whatever that costs the amounts (--kpi-cards: inline, see design.css): a
+// line above each would be more than the screen has; the total's label goes then as it would alone.
 //
 // Measured, not guessed: the amount's width at its full size (FitText may have shrunk it), the
 // label's width in its own font, the room inside the card, and whether the cards stand in one row
@@ -80,7 +82,7 @@ function parts(card: HTMLElement | null, small?: number): Parts | null {
 
 const fits = (p: Parts, label: number | undefined) => label !== undefined && p.value + GAP + label <= p.avail;
 
-export function chooseLabels(total: Parts | null, cards: (Parts | null)[], together: Together): KpiLabels {
+export function chooseLabels(total: Parts | null, cards: (Parts | null)[], together: Together, cardsInline = false): KpiLabels {
   let t: TotalLabel = 'stack';
   let change: ChangePlace = 'beside';
   if (total) {
@@ -90,6 +92,7 @@ export function chooseLabels(total: Parts | null, cards: (Parts | null)[], toget
     t = withChange && change !== 'below' ? 'full' : fits(total, total.full) ? 'full' : fits(total, total.short) ? 'short' : 'stack';
   }
   const present = cards.filter((c): c is Parts => !!c);
+  if (cardsInline) return { total: t, cards: 'inline', change };
   let c: CardLabel = present.length && present.every((p) => fits(p, p.full)) ? 'inline' : 'stack';
   // (with one class there are no Fiat / Crypto cards: the total card stands alone)
   if (together && present.length && (t === 'stack' || c === 'stack')) { t = 'stack'; c = 'stack'; }
@@ -121,7 +124,9 @@ function measure(total: RefObject<HTMLElement>, cards: RefObject<HTMLElement>[])
   const together = standTogether(els.map(layoutRect));
   // the size of the Fiat / Crypto amounts: the total's isn't to shrink below it beside its change
   const small = cards.map((r) => parseFloat(r.current?.dataset.max || '')).find((n) => n > 0);
-  return chooseLabels(parts(total.current, small), cards.map((r) => parts(r.current)), together);
+  const card = cards.map((r) => r.current).find((e) => !!e);
+  const inline = !!card && getComputedStyle(card).getPropertyValue('--kpi-cards').trim() === 'inline';
+  return chooseLabels(parts(total.current, small), cards.map((r) => parts(r.current)), together, inline);
 }
 
 /** The total's change as text, its sum in full however it is shown (another period's is measured again:
