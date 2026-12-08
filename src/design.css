@@ -201,16 +201,18 @@ body {
   .app:not(.m-classic) .startpanel { padding: 16px 18px; }
 
   /* With the Fiat / Crypto cards, the column is as tall as Allocation beside it, top and bottom level: the
-     cards as tall as what they hold, the total the rest (it holds more than a card: never less tall), the
-     room it has over spread evenly around its lines. The total alone isn't
-     stretched. On a screen under 400px tall a card has one line under its amount: its bar, without the
-     legend (the chart beside it shows the shares), or in its place what the card has to say ("2 not
-     counted", "no price"); at 356px or less no bars at all, and what it has to say after its label; under
-     300px its label beside its amount (see useKpiLabels), and nothing more to say. */
+     cards each at least 30% of its height (a little less than a third) or as tall as what they hold, the
+     total the rest (it holds more than a card: never less tall), the room it has over spread evenly
+     around its lines. The total alone isn't stretched. On a screen under 400px tall (440px where the
+     labels stand above the amounts) a card has one line under its amount: its bar, without the legend
+     (the chart beside it shows the shares), or in its place what the card has to say ("2 not counted",
+     "no price"); at 356px or less no bars at all, and what it has to say after its label; under 300px
+     its label beside its amount (see useKpiLabels), and nothing more to say. */
   .app:not(.m-classic):has(.cards) { grid-template-rows: repeat(2, auto) 1fr repeat(2, auto); }
   .app:not(.m-classic):has(.cards) .brand { height: var(--brand-h); }
   .app:not(.m-classic):has(.cards) .kpi-total { display: flex; flex-direction: column; }
   .app:not(.m-classic):has(.cards) .kpi--total { flex: 1; justify-content: space-evenly; }
+  .app:not(.m-classic):has(.cards) .statcard { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) * 0.3); }
   .app:not(.m-classic) .cards { grid-auto-rows: 1fr; }
   .app:not(.m-classic) .statcard { justify-content: center; }
   .app:not(.m-classic) .kpi__bar { margin-top: 10px; }
@@ -222,6 +224,14 @@ body {
     .app:not(.m-classic) .kpi__leg:is(.kpi__leg--note, :has(.kpi__note)) { margin-top: 4px; }
     .app:not(.m-classic) .kpi__leg .kpi__note { margin-left: 0; }
   }
+  /* (the same up to 440px where the labels stand above the amounts: a line more in each card) */
+  @media (min-height: 400px) and (max-height: 439px) {
+    .app:not(.m-classic) .kpi--stack .kpi__leg:not(.kpi__leg--note, :has(.kpi__note)) { display: none; }
+    .app:not(.m-classic) .kpi--stack:has(.kpi__leg--note, .kpi__note) .kpi__bar,
+    .app:not(.m-classic) .kpi--stack .kpi__leg:has(.kpi__note) > :not(.kpi__note, .kpi__measure) { display: none; }
+    .app:not(.m-classic) .kpi--stack .kpi__leg:is(.kpi__leg--note, :has(.kpi__note)) { margin-top: 4px; }
+    .app:not(.m-classic) .kpi--stack .kpi__leg .kpi__note { margin-left: 0; }
+  }
   @media (max-height: 370px) { .app:not(.m-classic) .kpi { padding-block: 8px; } }
   @media (max-height: 356px) {
     .app:not(.m-classic) .kpi__bar,
@@ -232,6 +242,7 @@ body {
   }
   @media (max-height: 299px) {
     .app:not(.m-classic) { --kpi-cards: inline; }
+    .app:not(.m-classic):has(.cards) .statcard { min-height: 0; }
     .app:not(.m-classic) .kpi__lbl-note { display: none; }
   }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
