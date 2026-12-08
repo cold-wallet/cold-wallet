@@ -36,17 +36,3 @@ input[disabled] {
 * {
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
 }
-
-@media only screen and (orientation: portrait) and (min-width: 1000px) {
-  input {
-    font-size: x-large !important;
-  }
-}
-
-@media only screen and (min-width: 2400px) {
-  /* App-only: the marketing landing sizes its own links and buttons. */
-  input:not(.landing *), a:not(.landing *) {
-    font-size: xx-large !important;
-  }
-}
-
