@@ -48,9 +48,11 @@ describe('chooseLabels', () => {
     expect(chooseLabels(withChange, [card(225, 236), card(225, 236, 50)], 'column')).toEqual({ total: 'stack', cards: 'stack', change: 'below' });
   });
 
-  it('keeps the total\'s change beside it in a row: a line under it would put its bar out of line', () => {
+  it('keeps the total\'s change beside it in a row, its sum shortened: a line under it would put its bar out of line', () => {
     const withChange: Parts = { ...total(255, 230), delta: 100, least: 190 };
-    expect(chooseLabels(withChange, [card(225, 136), card(225, 136, 50)], 'row').change).toBe('beside');
+    expect(chooseLabels(withChange, [card(225, 136), card(225, 136, 50)], 'row').change).toBe('short');
+    // in full where it has room
+    expect(chooseLabels({ ...withChange, avail: 302 }, [card(225, 136), card(225, 136, 50)], 'row').change).toBe('beside');
   });
 
   it('with one class there are no Fiat / Crypto cards: the total card keeps its own label', () => {

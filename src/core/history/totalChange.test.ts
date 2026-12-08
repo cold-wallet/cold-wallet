@@ -1,5 +1,5 @@
 import { BalanceHistory, HistoryPoint } from './balanceHistory';
-import { type HoldingNow, pctText, shownChange, totalChanges, totalsOf } from './totalChange';
+import { compactSum, type HoldingNow, pctText, shownChange, totalChanges, totalsOf } from './totalChange';
 import { USD } from '../ui/money';
 
 const HOUR = 60 * 60_000;
@@ -149,5 +149,15 @@ describe('a change in %', () => {
     expect(pctText(-0.001)).toBe('<0.1%');
     expect(pctText(0.05)).toBe('0.1%');
     expect(pctText(0)).toBe('0.0%');
+  });
+});
+
+describe('a sum shortened', () => {
+  it('is the same sum in fewer digits, from the size asked for', () => {
+    expect(compactSum('+$764,000,182.71', 1000)).toBe('+$764M');
+    expect(compactSum('−IDR 1,457,092', 1000)).toBe('−IDR 1.5M');
+    expect(compactSum('+$5,460.55', 1000)).toBe('+$5.5K');
+    expect(compactSum('+$5,460.55', 1_000_000)).toBe('+$5,460.55');
+    expect(compactSum('<$0.01', 0)).toBe('<$0.01');
   });
 });

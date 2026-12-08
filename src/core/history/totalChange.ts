@@ -110,3 +110,11 @@ export function pctText(pct: number): string {
     if (abs > 0 && abs < 0.05) return '<0.1%';
     return (abs < 100 ? abs.toFixed(1) : Math.round(abs).toLocaleString('en-US')) + '%';
 }
+
+/** "₫19,888,039,740,997" as "₫19.9T", "+$764,000,182.71" as "+$764M": a sum of `min` or more, shorter. */
+export function compactSum(text: string, min: number): string {
+    const m = /^([^\d<]*)([\d,]+(?:\.\d+)?)(.*)$/.exec(text);
+    const n = m ? Number(m[2].replace(/,/g, '')) : NaN;
+    if (!m || !(n >= min)) return text;
+    return m[1] + n.toLocaleString('en-US', {notation: 'compact', maximumFractionDigits: 1}) + m[3];
+}

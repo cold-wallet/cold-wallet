@@ -1,22 +1,27 @@
 // components/dashboard/TotalChange.tsx — how much the total has changed, next to it: the sum on top, the %
-// and the period under it ("+$142.30", "▲ 2.4% · 24h"); in one line under the total where there's no room. A tap opens a menu of the periods, each with its
-// own %; one there is no history for yet is there, dimmed. See history/totalChange.
-import React, { useEffect, useRef, useState } from 'react';
-import { CHANGE_PERIODS, type ChangePeriod, pctText, type TotalChange as Change } from '../../history/totalChange';
+// and the period under it ("+$142.30", "▲ 2.4% · 24h"); in one line under the total where there's no room
+// (wrapped in two where even that has none), or with the sum shortened ("+₫19.9T") where it stays beside a
+// total with no room for it. A tap opens a menu of the periods, each with its sum and its %; one there is
+// no history for yet is there, dimmed. See history/totalChange.
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CHANGE_PERIODS, type ChangePeriod, compactSum, pctText, type TotalChange as Change } from '../../history/totalChange';
 
 const caret = <svg className="kpi__delta-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
 
 const ARROW = { up: '▲', down: '▼', flat: '' };
 const SIGN = { up: '+', down: '−', flat: '' };
 
-/** A change as shown: up, down, or none at all, its sum without a sign, and its %. One that rounds to
- *  nothing as the sum is shown ("$0.00", "<$0.01") is none: grey, "$0.00" and "0.0%", no arrow. */
+/** A change as shown: up, down, or none at all, its sum with its sign, and its %. One whose sum and % both
+ *  round to nothing ("$0.00" or "<$0.01", and "0.0%") is none: grey, "$0.00" and "0.0%", no arrow. One
+ *  too little for the sum but not for the % (a total of cents) keeps them: "<$0.01", "▲ 6.1%". */
 function shownAs(c: Change, fmt: (change: number) => string) {
   const sum = fmt(Math.abs(c.change));
-  const none = sum.startsWith('<') || !/[1-9]/.test(sum);
+  const none = (sum.startsWith('<') || !/[1-9]/.test(sum)) && (c.pct === null || Math.abs(c.pct) < 0.05);
+  const dir = none ? 'flat' as const : c.change > 0 ? 'up' as const : 'down' as const;
   return {
-    dir: none ? 'flat' as const : c.change > 0 ? 'up' as const : 'down' as const,
-    sum: none ? fmt(0) : sum,
+    dir,
+    // ("<$0.01" has no sign: the arrow says which way)
+    sum: none ? fmt(0) : (sum.startsWith('<') ? '' : SIGN[dir]) + sum,
     pct: c.pct === null ? null : none ? pctText(0) : pctText(c.pct),
   };
 }
@@ -28,7 +33,7 @@ function sinceText(c: Change): string {
     : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-export default function TotalChange({ changes, shown, onChoose, fmt, line = false }: {
+export default function TotalChange({ changes, shown, onChoose, fmt, line = false, short = false }: {
   /** the change over each period there is history for */
   changes: Change[];
   /** the one shown */
@@ -38,8 +43,12 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
   fmt: (change: number) => string;
   /** one line, under the total, where there is no room beside it */
   line?: boolean;
+  /** the sum shortened ("+₫19.9T"), where it stays beside a total with no room for it in full */
+  short?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // (up where there is no room under it)
+  const [up, setUp] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const { dir, sum, pct } = shownAs(shown, fmt);
@@ -60,6 +69,15 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
+  useLayoutEffect(() => {
+    if (!open || !menu.current || !button.current) { setUp(false); return; }
+    const height = menu.current.getBoundingClientRect().height;
+    const { top, bottom } = button.current.getBoundingClientRect();
+    const under = bottom + 6 + height <= window.innerHeight;
+    setUp(!under && top - 6 - height >= 0);
+    // (room on neither side, as on a short phone on its side: the page scrolls to show it all)
+    if (!under && top - 6 - height < 0) menu.current.scrollIntoView?.({ block: 'nearest' });
+  }, [open]);
 
   const onMenuKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
@@ -75,13 +93,14 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     <button ref={button} type="button" className={'kpi__delta kpi__delta--' + dir}
             aria-haspopup="menu" aria-expanded={open}
             title={`Change in ${period.label}, since ${sinceText(shown)}: choose the period`}
-            aria-label={`${dir === 'down' ? 'Down' : dir === 'up' ? 'Up' : 'No change'} ${sum}${pct ? `, ${pct}` : ''} in ${period.label}: choose the period`}
+            aria-label={`${dir === 'down' ? 'Down' : dir === 'up' ? 'Up' : 'No change'} ${sum.replace(/^[+−]/, '')}${pct ? `, ${pct}` : ''} in ${period.label}: choose the period`}
             onClick={() => setOpen((o) => !o)}>
-      <b className="num">{SIGN[dir]}{sum}</b>
+      {/* (its width in full is what decides where it goes: see useKpiLabels) */}
+      <b className="num" data-full={sum}>{short ? compactSum(sum, 1000) : sum}</b>
       <span>{ARROW[dir] && <>{ARROW[dir]} </>}{pct && <>{pct} <small>· </small></>}<small>{period.key}</small>{caret}</span>
     </button>
     {open && (
-      <div ref={menu} className="kpi__menu" role="menu" aria-label="Change over" onKeyDown={onMenuKey}>
+      <div ref={menu} className={'kpi__menu' + (up ? ' kpi__menu--up' : '')} role="menu" aria-label="Change over" onKeyDown={onMenuKey}>
         {CHANGE_PERIODS.map((p) => {
           const c = changes.find((x) => x.period === p.key);
           if (!c) {
@@ -94,7 +113,12 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
                          title={`Since ${sinceText(c)}`}
                          onClick={() => { onChoose(p.key); close(true); }}>
             {p.label}
-            <b className={'kpi__menu-val kpi__delta--' + v.dir}>{ARROW[v.dir] && <>{ARROW[v.dir]} </>}{v.pct ?? SIGN[v.dir] + v.sum}</b>
+            {/* the sum too: small changes are all "<0.1%" */}
+            <span className="kpi__menu-val">
+              {/* (a long one shortened: "+₿17,687.6366776" as "+₿17.7K") */}
+              {v.pct !== null && v.dir !== 'flat' && <small className="num">{v.sum.length > 12 ? compactSum(v.sum, 1000) : v.sum}</small>}
+              <b className={'kpi__delta--' + v.dir}>{ARROW[v.dir] && <>{ARROW[v.dir]} </>}{v.pct ?? v.sum}</b>
+            </span>
           </button>;
         })}
       </div>

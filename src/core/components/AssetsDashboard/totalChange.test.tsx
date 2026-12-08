@@ -7,7 +7,8 @@ import UserData from '../../domain/UserData';
 import PriceService from '../../services/PriceService';
 import type { CurrencyPick } from '../../domain/currencyKind';
 import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
-import { USD } from '../../ui/money';
+import { USD, usdMoney } from '../../ui/money';
+import TotalChange from '../dashboard/TotalChange';
 
 const DAY = 24 * 60 * 60_000;
 
@@ -33,12 +34,13 @@ const year: BalanceHistory = {
   points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
 };
 
-function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose }: {
+function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose, held = assets }: {
   history?: BalanceHistory | null; hidden?: boolean; currency?: CurrencyPick; period?: string; onChoose?: (p: string) => void;
+  held?: AssetDTO[];
 }) {
   const [chosen, setChosen] = useState(period);
   return <AssetsDashboard props={{
-    loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
+    loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
     priceService: prices, pricePending: () => false,
     refresh: { store, assetScope: () => null, metaMaskScan: null },
@@ -47,10 +49,16 @@ function Dashboard({ history = year, hidden = false, currency = USD, period = '2
     setChangePeriod: (p: string) => { setChosen(p); onChoose?.(p); },
   } as unknown as Props} />;
 }
+// (cards with room: the change beside the total, its sum in full)
+const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 beforeAll(() => {
   vi.stubGlobal('ResizeObserver', class { observe() { /* never resized here */ } unobserve() { /* */ } disconnect() { /* */ } });
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1000 });
 });
-afterAll(() => { vi.unstubAllGlobals(); });
+afterAll(() => {
+  vi.unstubAllGlobals();
+  if (clientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
+});
 
 const change = () => document.querySelector('.kpi__delta') as HTMLElement;
 const menu = () => screen.getByRole('menu', { name: 'Change over' });
@@ -68,7 +76,7 @@ describe('the change of the total', () => {
     render(<Dashboard onChoose={onChoose} />);
     fireEvent.click(change());
     expect(within(menu()).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual([
-      '24 hours▲ 5.3%', '7 days▼ 16.7%', '30 daysno history yet', '3 monthsno history yet', '1 yearno history yet',
+      '24 hours+$500.00▲ 5.3%', '7 days−$2,000.00▼ 16.7%', '30 daysno history yet', '3 monthsno history yet', '1 yearno history yet',
     ]);
     expect(item('24 hours').getAttribute('aria-checked')).toBe('true');
     expect((item('30 days') as HTMLButtonElement).disabled).toBe(true);
@@ -114,6 +122,42 @@ describe('the change of the total', () => {
     render(<Dashboard history={day(49_970)} />);
     expect(change().textContent).toBe('+$3.00▲ <0.1% · 24h');
     expect(change().className).toContain('kpi__delta--up');
+  });
+
+  it('keeps the % of a total of cents, whose sum is too little to show: "<$0.01", "▲ 6.1%"', () => {
+    const c = { period: '24h' as const, since: Date.now() - DAY, change: 0.003, pct: 6.1 };
+    render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} />);
+    expect(change().textContent).toBe('<$0.01▲ 6.1% · 24h');
+    expect(change().className).toContain('kpi__delta--up');
+  });
+
+  it('shortens its sum where it has no room for it in full, and in the menu when it is long', () => {
+    const c = { period: '1y' as const, since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: 25.2 };
+    render(<TotalChange short changes={[c]} shown={c} onChoose={() => undefined} fmt={(n) => '₫' + n.toLocaleString('en-US')} />);
+    expect(change().textContent).toBe('+₫19.9T▲ 25.2% · 1y');
+    expect(change().querySelector('b')?.dataset.full).toBe('+₫19,888,039,740,997');
+    expect(change().getAttribute('aria-label')).toContain('₫19,888,039,740,997');
+    fireEvent.click(change());
+    expect(item('1 year').textContent).toBe('1 year+₫19.9T▲ 25.2%');
+  });
+
+  it('leaves out a MetaMask token hidden for having no price now, rather than counting it as sold', () => {
+    // in MetaMask: 0.01 BTC ($500 now, $450 a day ago), and a token worth $300 a day ago with no price
+    // now, hidden as dust
+    const mm = [false, false, false, false, null, true] as const;
+    const btc = new AssetDTO('mb', 'BTC', '0.01', 'Bitcoin', 8, AssetType.crypto, ...mm);
+    const token = new AssetDTO('m', 'SCAM', '1000', 'Scam', 8, AssetType.crypto, ...mm);
+    const withToken: BalanceHistory = {
+      balances: new Map([...year.balances,
+        ['mb', { currency: 'BTC', name: 'Bitcoin', kind: 'crypto', source: 'metamask' }],
+        ['m', { currency: 'SCAM', name: 'Scam', kind: 'crypto', source: 'metamask' }]]),
+      points: [{ ...point(DAY, 45_000), sources: ['manual', 'metamask'],
+        amounts: new Map([['a', 0.1], ['b', 4000], ['mb', 0.01], ['m', 1000]]),
+        prices: new Map([['crypto:BTC', 45_000], ['fiat:EUR', 1.25], ['crypto:SCAM', 0.3]]) }],
+    };
+    render(<Dashboard held={[...assets, btc, token]} history={withToken} />);
+    // $10 500 now against $9 950 (not $10 250, as if the token had been sold)
+    expect(change().textContent).toBe('+$550.00▲ 5.5% · 24h');
   });
 
   it('shows the nearest period there is history for when the one chosen has none yet', () => {

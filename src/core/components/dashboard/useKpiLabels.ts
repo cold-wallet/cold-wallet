@@ -9,7 +9,8 @@
 // then above it only where the three stand together and the others need theirs above), unless the total
 // would have to shrink below the Fiat / Crypto amounts' size to leave it room: then the change is a line
 // under the total, and the label goes beside or above the amount as it would without the change. In a row
-// the change always stays beside (a line under the total would put its bar out of line with the others').
+// the change stays beside (a line under the total would put its bar out of line with the others'), its sum
+// shortened ("+₫19.9T") where it has no room in full.
 //
 // Measured, not guessed: the amount's width at its full size (FitText may have shrunk it), the
 // label's width in its own font, the room inside the card, and whether the cards stand in one row
@@ -20,8 +21,9 @@ import { ROLL_LANDED_MS } from './RollingNumber';
 
 export type TotalLabel = 'full' | 'short' | 'stack';
 export type CardLabel = 'inline' | 'stack';
-/** where the total's change goes: in the label's place beside the amount, or in a line under it */
-export type ChangePlace = 'beside' | 'below';
+/** where the total's change goes: in the label's place beside the amount (its sum shortened: 'short'), or
+ *  in a line under it */
+export type ChangePlace = 'beside' | 'short' | 'below';
 export interface KpiLabels { total: TotalLabel; cards: CardLabel; change: ChangePlace }
 /** how the cards stand: in one row, in one column, or neither */
 export type Together = 'row' | 'column' | null;
@@ -60,8 +62,9 @@ function parts(card: HTMLElement | null, small?: number): Parts | null {
   const beside = caret ? widthOf(caret) + (parseFloat(getComputedStyle(caret).marginLeft) || 0) : 0;
   let change: Pick<Parts, 'delta' | 'least'> = {};
   if (delta) {
-    // (its sum and its % one under the other, however it stands now)
-    const width = Math.max(widthOf(delta.querySelector('b')), widthOf(delta.querySelector('span')));
+    // (its sum, in full however it is shown now, and its % one under the other, however they stand now)
+    const sum = delta.querySelector<HTMLElement>('b');
+    const width = Math.max(sum ? textWidth(sum, sum.dataset.full || sum.textContent || '') : 0, widthOf(delta.querySelector('span')));
     // (shrunk, FitText leaves itself a little room: see FitText)
     change = { delta: width, least: shown * (small ?? max) / size / FIT_ROOM + beside };
   }
@@ -82,9 +85,9 @@ export function chooseLabels(total: Parts | null, cards: (Parts | null)[], toget
   let change: ChangePlace = 'beside';
   if (total) {
     const withChange = total.delta !== undefined;
-    if (withChange && together !== 'row' && (total.least ?? total.value) + GAP + (total.delta ?? 0) > total.avail) change = 'below';
+    if (withChange && (total.least ?? total.value) + GAP + (total.delta ?? 0) > total.avail) change = together === 'row' ? 'short' : 'below';
     // beside the amount the change takes the label's place; under it, the label goes as it would without it
-    t = withChange && change === 'beside' ? 'full' : fits(total, total.full) ? 'full' : fits(total, total.short) ? 'short' : 'stack';
+    t = withChange && change !== 'below' ? 'full' : fits(total, total.full) ? 'full' : fits(total, total.short) ? 'short' : 'stack';
   }
   const present = cards.filter((c): c is Parts => !!c);
   let c: CardLabel = present.length && present.every((p) => fits(p, p.full)) ? 'inline' : 'stack';
