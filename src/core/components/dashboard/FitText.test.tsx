@@ -33,4 +33,15 @@ describe('FitText', () => {
     await act(async () => roll(false));
     expect(box.style.fontSize).toBe('32px');
   });
+
+  it('leaves out a leading digit rolling away: its place closes halfway through the roll', () => {
+    // $100,000.00 → $99,999.99, just fitting at full size: the "1," rolling away doesn't shrink it
+    const width = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const size = parseFloat((this.closest('[style]') as HTMLElement | null)?.style.fontSize || '32');
+      return { width: (this.textContent ?? '').length * size * 0.6 } as DOMRect;
+    });
+    const { container } = render(<FitText max={32} min={16}><span className="roll__col roll__col--out">1,</span>$99,999.99</FitText>);
+    expect((container.firstChild as HTMLElement).style.fontSize).toBe('32px');
+    width.mockRestore();
+  });
 });

@@ -9,12 +9,13 @@
 // new value no longer has rolls away to blank, and its place then closes.
 //
 // A change that comes while a roll is running doesn't cut it short: the roll lands, then rolls on
-// to the newest value. No roll on the first show, on a switch to or from the privacy mask, for
+// to the newest value. One it can't roll on to (the sum in another currency, the privacy mask) is
+// shown at once. No roll on the first show, on a switch to or from the privacy mask, for
 // "<$0.01", when `subject` changes (the donut's centre showing another slice is a different value,
 // not a change), with reduced motion, off screen, in an amount cut short by "…", or past a budget of
 // strips rolling at once.
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { planRoll, rollValue, type RollPart } from '../../ui/roll';
+import { planRoll, type RollPart } from '../../ui/roll';
 
 const DURATION_MS = 800;
 /** each digit to the left starts a little later, like a carry running through the wheels */
@@ -88,10 +89,11 @@ export default function RollingNumber({ text, subject, centsClass }: { text: str
   if (seen.text !== text || seen.subject !== subject) {
     setSeen({ text, subject });
     const same = seen.subject === subject && motionOk();
-    if (roll && same && rollValue(text) !== null) {
+    if (roll && same && (text === roll.to || planRoll(roll.to, text) !== null)) {
       // a roll is running: it lands first, then rolls on to this value (see the effect)
     } else {
-      const parts = same ? planRoll(seen.text, text) : null;
+      // (one it can't roll on to, as the sum in another currency, is shown at once, the roll dropped)
+      const parts = same && !roll ? planRoll(seen.text, text) : null;
       setRoll(parts ? { parts, to: text, subject } : null);
     }
   }

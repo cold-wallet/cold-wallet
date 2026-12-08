@@ -126,6 +126,25 @@ describe('RollingNumber', () => {
     expect(container.innerHTML).toBe('*****');
   });
 
+  it('a switch to another currency during a roll shows it at once, not after the roll has landed', () => {
+    const { container, rerender } = render(<RollingNumber text="Rp 984,000" />);
+    rerender(<RollingNumber text="Rp 985,000" />);
+    expect(container.querySelector('.roll__strip')).toBeTruthy();
+    // (the same sum in dollars: no roll from rupiahs on to it)
+    rerender(<RollingNumber text="$61.20" />);
+    expect(container.innerHTML).toBe('$61.20');
+  });
+
+  it('a change back to the value it is rolling to lets the roll land', async () => {
+    const { container, rerender } = render(<RollingNumber text="$10" />);
+    rerender(<RollingNumber text="$12" />);
+    rerender(<RollingNumber text="$15" />);
+    rerender(<RollingNumber text="$12" />);
+    expect(container.querySelector('.roll__digit')?.textContent).toBe('2');
+    await land();
+    expect(container.innerHTML).toBe('$12');
+  });
+
   it('a new subject shows its amount without a roll', () => {
     const { container, rerender } = render(<RollingNumber text="$10" subject="a" />);
     rerender(<RollingNumber text="$90" subject="b" />);
