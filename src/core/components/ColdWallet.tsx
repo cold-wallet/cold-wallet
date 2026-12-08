@@ -25,6 +25,7 @@ import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import {isShownCurrency, USD} from "../ui/money";
+import {fiatFresh, fiatPricesFresh, type FiatSources, usableCoinGeckoRates} from "../services/fiatRateSource";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
@@ -170,7 +171,7 @@ export default function ColdWallet(
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
-    const {coinGeckoRates, coinGeckoRatesFresh, refreshCoinGeckoRates} =
+    const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
         CoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
@@ -551,6 +552,9 @@ export default function ColdWallet(
         okxCurrencies,
         coinGeckoCurrencies])
 
+    // CoinGecko's rates price fiat while they are young, or while Monobank's aren't fresh either: old ones
+    // give way to Monobank's that came on this visit (see fiatRateSource)
+    const coinGeckoRates = usableCoinGeckoRates(savedCoinGeckoRates, coinGeckoRatesAt, monobankRatesFresh, Date.now());
     const priceService = useMemo(() => new PriceService(
         binancePrices || {},
         monobankRates || [],
@@ -568,8 +572,11 @@ export default function ColdWallet(
         () => allAssets.some((a) => !isPriced(a.currency, priceService, kindOf(a))),
         [allAssets, priceService]);
     const pinSetupFirst = loggedIn && !isDemoMode && !userDataHolder.pinCodeEncrypted;
-    // fiat is priced by CoinGecko's rates, or Monobank's where it has none
-    const fiatRatesFresh = coinGeckoRatesFresh || monobankRatesFresh;
+    // a fiat holding's price is fresh by the source that prices it: CoinGecko's rates, or Monobank's for a
+    // currency they don't have (or once they are old)
+    const fiatSources: FiatSources = {coinGeckoRates, coinGeckoFresh: coinGeckoRatesFresh, monobankFresh: monobankRatesFresh};
+    const fiatRatesFresh = fiatPricesFresh(
+        allAssets.filter((a) => a.type !== AssetType.crypto).map((a) => a.currency), fiatSources);
     const {loaded, syncing, stale} = OnStartupLoader({
         binancePricesLoaded,
         binanceCurrenciesLoaded,
@@ -583,7 +590,7 @@ export default function ColdWallet(
     // first, fiat from the exchange rates, so a source that never answered matters only for those.
     const pricesStale = stale && allAssets.some((a) => a.type === AssetType.crypto
         ? !binancePricesLoaded
-        : a.currency.toUpperCase() !== 'USD' && !fiatRatesFresh);
+        : !fiatFresh(a.currency, fiatSources));
     /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it (only a
      *  coin's: it isn't asked about fiat) */
     const pricePending = (currency: string) => syncing
@@ -617,11 +624,11 @@ export default function ColdWallet(
                     (fresh('okx') && okxPrices) || {},
                     // (each coin's own: one CoinGecko stopped answering for keeps its price of then)
                     (fresh('coingecko') && coinGeckoPricesSince(now - LATELY_MS)) || {},
-                    (fresh('coingecko-rates') && coinGeckoRates) || {},
+                    (fresh('coingecko-rates') && savedCoinGeckoRates) || {},
                 ),
                 anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
                 shown: priceService,
-                rates: {...monobankCurrencies, ...coinGeckoRates},
+                rates: {...monobankCurrencies, ...savedCoinGeckoRates},
             });
         },
     });

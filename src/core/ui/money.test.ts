@@ -40,6 +40,21 @@ describe('sums shown in the picked currency', () => {
     expect(money('EUR').fmt(NaN)).toBe('€0.00');
   });
 
+  it('show what rounds to nothing in whole units as "<1" of them, in USD as in any other', () => {
+    for (const [code, sign] of [['USD', '$'], ['EUR', '€'], ['UAH', '₴']]) {
+      // not "$0", which reads as nothing at all; under a cent the same, as whole units are shown
+      expect(money(code).fmt(0.004, { cents: false })).toBe(`<${sign}1`);
+      expect(money(code).fmt(0.01, { cents: false })).toBe(`<${sign}1`);
+      // a debt that rounds to nothing has no minus
+      expect(money(code).fmt(-0.004, { cents: false })).toBe(`${sign}0`);
+    }
+    expect(money('USD').fmt(0.35, { cents: false })).toBe('<$1');
+    expect(money('USD').fmt(0.6, { cents: false })).toBe('$1');
+    expect(money('USD').fmt(-0.3)).toBe('-$0.30');
+    expect(money('USD').fmt(-0.004)).toBe('$0.00');
+    expect(money('USD').fmt(0.004)).toBe('<$0.01');
+  });
+
   it('are masked when amounts are hidden', () => {
     expect(money('EUR').mask(1250, true)).toBe('*****');
     expect(money('EUR').mask(1250, false)).toBe('€1,000.00');

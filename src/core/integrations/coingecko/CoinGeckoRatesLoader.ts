@@ -1,6 +1,6 @@
 // CoinGeckoRatesLoader — what each fiat currency is worth in USD, from CoinGecko (one request for all of
 // them). These rates price fiat holdings and show the total in another currency; Monobank's are the
-// fallback for a currency CoinGecko has no rate for, or while it doesn't answer (see PriceService).
+// fallback for a currency CoinGecko has no rate for, and once these are old (see fiatRateSource).
 import {useEffect, useRef, useState} from "react";
 import useInterval from "../../utils/useInterval";
 import StorageFactory from "../../domain/StorageFactory";
@@ -9,7 +9,7 @@ import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefres
 import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS, COINGECKO_RATES, COINGECKO_RATES_INTERVAL_MS, coinGeckoRatesLimits} from "../../refresh/scopeKeys";
 
-/** fewer currencies than this is a broken answer, not the rates (CoinGecko has some 45) */
+/** fewer currencies than this is a broken answer, not the rates (CoinGecko has some 80) */
 const RATES_MIN = 10;
 
 export default function CoinGeckoRatesLoader(
@@ -20,6 +20,8 @@ export default function CoinGeckoRatesLoader(
 ) {
     // saved for the next visit: they price fiat at once, and are refreshed
     const [rates, setRates] = storageFactory.createStorageNullable<FiatRates>("coinGeckoFiatRates");
+    // when they came (0: not known, as for rates saved before this was kept)
+    const [ratesAt, setRatesAt] = storageFactory.createStorage<number>("coinGeckoFiatRatesAt", () => 0);
     // the rates above may be the ones saved on an earlier visit; this says they were fetched now
     const [ratesFresh, setRatesFresh] = useState(false);
 
@@ -28,6 +30,7 @@ export default function CoinGeckoRatesLoader(
         const response = await apiClient.fetchFiatRates();
         if (response.success && Object.keys(response.result || {}).length >= RATES_MIN) {
             setRates(response.result);
+            setRatesAt(Date.now());
             setRatesFresh(true);
             settle.ok(COINGECKO_RATES);
         } else {
@@ -60,5 +63,5 @@ export default function CoinGeckoRatesLoader(
         return plan.fetch.length ? load(true) : Promise.resolve();
     };
 
-    return {coinGeckoRates: rates, coinGeckoRatesFresh: ratesFresh, refreshCoinGeckoRates};
+    return {coinGeckoRates: rates, coinGeckoRatesAt: ratesAt, coinGeckoRatesFresh: ratesFresh, refreshCoinGeckoRates};
 }

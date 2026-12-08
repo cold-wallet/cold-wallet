@@ -1,12 +1,13 @@
 // components/dialogs/CurrencyDialog.tsx — the currency the dashboard's sums are shown in, picked from
 // those the history keeps rates of (see ui/money): USD, EUR, UAH and the wallet's own on top, then the
 // rest. The pick is kept with the wallet (UserSettings.totalCurrency), so its backups take it along.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import fiatCurrencies from '../../fiatCurrencies';
 import type { CurrencyPick } from '../../domain/currencyKind';
 import { SHOWN_COINS, SHOWN_FIAT, USD } from '../../ui/money';
 import { assetColor } from '../../ui/visual';
 import { CoinChip } from '../dashboard/AssetIcon';
+import keepTabInside from '../../utils/keepTabInside';
 
 const COIN_NAMES: Record<string, string> = { BTC: 'Bitcoin', ETH: 'Ethereum' };
 const FIRST: CurrencyPick[] = [USD, { code: 'EUR', kind: 'fiat' }, { code: 'UAH', kind: 'fiat' }];
@@ -36,6 +37,31 @@ export default function CurrencyDialog({ current, held, hasRate, onPick, onClose
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  // once, on opening: the keyboard goes to the currency picked (not to the search, which would bring up
+  // a phone's keyboard), Escape closes it and Tab stays in it; on closing, back where it was (the total)
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const first = box.current?.querySelector<HTMLElement>('.cur-li--on:not(:disabled)')
+      ?? box.current?.querySelector<HTMLElement>('.cur-li:not(:disabled)') ?? box.current;
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close.current();
+      } else if (keepTabInside(e, box.current)) {
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (opener && opener.isConnected) opener.focus();
+    };
+  }, []);
   const { top, rest } = currencyOrder(held);
   const query = q.trim().toLowerCase();
   const matches = (c: CurrencyPick) => !query || c.code.toLowerCase().includes(query) || nameOf(c).toLowerCase().includes(query);
@@ -62,8 +88,8 @@ export default function CurrencyDialog({ current, held, hasRate, onPick, onClose
 
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="dialog" style={{ width: 420 }} role="dialog" aria-label="Show amounts in" onClick={(e) => e.stopPropagation()}
-           onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+      <div className="dialog" style={{ width: 420 }} role="dialog" aria-modal="true" aria-label="Show amounts in" ref={box} tabIndex={-1}
+           onClick={(e) => e.stopPropagation()}>
         <h3>Show amounts in</h3>
         <div className="asset-search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>

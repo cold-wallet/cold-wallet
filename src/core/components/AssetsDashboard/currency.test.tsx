@@ -33,6 +33,7 @@ beforeAll(() => {
 });
 afterAll(() => { vi.unstubAllGlobals(); });
 
+const focused = () => document.activeElement as HTMLElement;
 const totalButton = () => screen.getByTitle('Show amounts in another currency');
 const dialog = () => screen.getByRole('dialog', { name: 'Show amounts in' });
 /** a button's code, or its text when it has none (Close) */
@@ -94,8 +95,38 @@ describe('the currency of the total', () => {
     fireEvent.click(totalButton());
     fireEvent.change(within(dialog()).getByLabelText('Search currencies'), { target: { value: 'pound' } });
     expect(codes()).toEqual(['GBP', 'Close']);
-    fireEvent.keyDown(dialog(), { key: 'Escape' });
+    fireEvent.keyDown(focused(), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('takes the keyboard when it opens: on the currency picked, Escape closes it, Tab stays in it', () => {
+    render(<Dashboard start={{ code: 'EUR', kind: 'fiat' }} />);
+    totalButton().focus();
+    fireEvent.click(totalButton());
+    // (not the search: that would bring up a phone's keyboard)
+    expect(document.activeElement).toBe(option('EUR'));
+    // Tab goes round the dialog's own buttons and its search, never on to the page under it
+    const search = within(dialog()).getByLabelText('Search currencies');
+    fireEvent.keyDown(focused(), { key: 'Tab', shiftKey: true });
+    fireEvent.keyDown(focused(), { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(focused(), { key: 'Tab', shiftKey: true });
+    expect(dialog().contains(document.activeElement)).toBe(true);
+    // right after it opened, too: Escape is heard wherever the focus is, and it goes back to the total
+    fireEvent.keyDown(focused(), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(totalButton());
+  });
+
+  it('skips a currency without a rate when the keyboard goes round', () => {
+    const noUah = new PriceService({ BTCUSDT: '50000' }, [], {}, {}, { USD: 1, EUR: 1.25, GBP: 1.3 });
+    render(<Dashboard prices={noUah} />);
+    fireEvent.click(totalButton());
+    expect(document.activeElement).toBe(option('USD'));
+    fireEvent.keyDown(focused(), { key: 'Tab' });
+    fireEvent.keyDown(focused(), { key: 'Tab' });
+    // USD, EUR, then not UAH (no rate yet) but BTC
+    expect(document.activeElement).toBe(option('BTC'));
   });
 });

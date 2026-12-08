@@ -5,12 +5,12 @@ import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import PLATFORM_CHAINID from "./platforms";
 import {buildTokenIndex, CoinGeckoTokenIndex} from "./tokenIndex";
 
-/** The coin directory (one coin per symbol) and the contracts of the coins it leaves out. */
 /** USD for 1 unit of a fiat currency, by its code ("EUR"). */
 export interface FiatRates {
     [code: string]: number;
 }
 
+/** The coin directory (one coin per symbol) and the contracts of the coins it leaves out. */
 export interface CoinGeckoDirectory {
     currencies: { [symbol: string]: CoinGeckoCurrencyResponse };
     tokens: CoinGeckoTokenIndex;

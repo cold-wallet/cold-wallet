@@ -49,13 +49,25 @@ describe('CoinGeckoRatesLoader', () => {
     expect(result.current.coinGeckoRatesFresh).toBe(false);
     await waitFor(() => expect(result.current.coinGeckoRatesFresh).toBe(true));
     expect(result.current.coinGeckoRates).toEqual(rates);
+    expect(Math.abs(Date.now() - result.current.coinGeckoRatesAt)).toBeLessThan(5_000);
+    const at = result.current.coinGeckoRatesAt;
     expect(ask).toHaveBeenCalledTimes(1);
 
     ask.mockReturnValue(new Promise(() => undefined));
     const next = renderHook(() => CoinGeckoRatesLoader(device(storage), useRefreshTracker()));
-    // saved ones at once, but not fresh until they come again
+    // saved ones at once, with when they came, but not fresh until they come again
     expect(next.result.current.coinGeckoRates).toEqual(rates);
+    expect(next.result.current.coinGeckoRatesAt).toBe(at);
     expect(next.result.current.coinGeckoRatesFresh).toBe(false);
+  });
+
+  it('saved before their time was kept: it isn\'t known when they came', () => {
+    vi.spyOn(apiClient, 'fetchFiatRates').mockReturnValue(new Promise(() => undefined));
+    const storage = new InMemoryStorage();
+    storage.setItem('coinGeckoFiatRates', JSON.stringify(rates));
+    const { result } = renderHook(() => CoinGeckoRatesLoader(device(storage), useRefreshTracker()));
+    expect(result.current.coinGeckoRates).toEqual(rates);
+    expect(result.current.coinGeckoRatesAt).toBe(0);
   });
 
   it('doesn\'t take an answer with hardly any currencies for the rates', async () => {

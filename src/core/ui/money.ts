@@ -6,9 +6,9 @@ import type {CurrencyPick} from '../domain/currencyKind';
 import {AMOUNT_MASK, fmtUSD} from './format';
 import {fiatSymbol} from './fiatGlyph';
 
-/** The fiat currencies sums can be shown in, besides USD: those CoinGecko has a rate for (but the bolívar
- *  VEF, no longer in use). The history records their rates in every point (see snapshot), so a chart can
- *  be drawn in any. */
+/** The fiat currencies sums can be shown in, besides USD: those the history has recorded the rates of in
+ *  every point from the start (see snapshot), so a chart can be drawn in any. CoinGecko has rates for
+ *  some 80, these among them; Monobank's stand in once CoinGecko's are old (see fiatRateSource). */
 export const SHOWN_FIAT = ('AED ARS AUD BDT BHD BMD BRL CAD CHF CLP CNY CZK DKK EUR GBP GEL HKD HUF IDR ILS INR JPY '
     + 'KRW KWD LKR MMK MXN MYR NGN NOK NZD PHP PKR PLN RUB SAR SEK SGD THB TRY TWD UAH VND ZAR').split(' ');
 export const SHOWN_COINS = ['BTC', 'ETH'];
