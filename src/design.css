@@ -146,10 +146,10 @@ body {
 
 /* A phone on its side (or a small tablet or window lying across): the screen is short, so nothing
    stands above the chart. The header's buttons, the total and the FIAT and CRYPTO cards make a column
-   on the left; Allocation stands beside it from the very top on the screen's whole height, its switch
-   at the chart's side, and stays in view while a longer column scrolls past. Only on a short screen:
-   on a taller one (a tablet, upright or not, a desktop window) the chart has its full size anyway and
-   the cards stay in a row above it. */
+   on the left; Allocation stands beside it from the very top on the screen's whole height, its title
+   and switch at the chart's right, and stays in view while a longer column scrolls past. Only on a
+   short screen: on a taller one (a tablet, upright or not, a desktop window) the chart has its full
+   size anyway and the cards stay in a row above it. */
 @media (min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
   .app:not(.m-classic) {
     /* Allocation's height (8px above and below it), and what its padding and border leave the chart */
@@ -171,22 +171,46 @@ body {
   .app:not(.m-classic) .list { grid-column: 1 / -1; grid-row: 7; }
   .app:not(.m-classic) .toprow { grid-column: 1 / -1; grid-row: 8; }
 
-  /* the header in that column: the buttons with the logo, in a demo (one or two more) without it */
+  /* the header in that column: the buttons with the logo (in a demo with a lock, one button more, without
+     it), and the name too where it fits on the same line: the logo (34), the name (83), three buttons (34
+     each), or four, one of them Exit (42), with their gaps (5) */
   .app:not(.m-classic) .brand__text,
   .app:not(.m-classic) .exitdemo__what,
-  .app:not(.m-classic) .brand--demo .brand__mark,
+  .app:not(.m-classic) .brand--demo.brand--lock .brand__mark,
   .app:not(.m-classic) .main__head { display: none; }
+  .app:not(.m-classic) .brand { container: brand / inline-size; }
+  @container brand (min-width: 241px) {
+    .app:not(.m-classic) .brand:not(:has(> button:nth-of-type(4), .show-wait)) .brand__text { display: block; }
+  }
+  @container brand (min-width: 288px) {
+    .app:not(.m-classic) .brand:not(:has(> button:nth-of-type(5), .show-wait)) .brand__text { display: block; }
+  }
   .app:not(.m-classic) .brand--demo .exitdemo { padding: 0 8px; }
   .app:not(.m-classic) .brand__spacer { margin-left: -5px; } /* an empty spacer takes no gap */
   /* Refresh saying how long to wait is wider */
   .app:not(.m-classic) .brand:has(.show-wait) .brand__mark,
   .app:not(.m-classic) .brand .show-wait svg { display: none; }
-  .app:not(.m-classic) .kpi { padding: 12px 14px; }
+  .app:not(.m-classic) .kpi { padding: 10px 14px; }
   .app:not(.m-classic) .startpanel { padding: 16px 18px; }
+
+  /* With the Fiat / Crypto cards, the column is as tall as Allocation beside it, top and bottom level: on
+     a screen under 400px tall no legend under the bars (the chart beside them shows the shares), only a
+     note one has ("2 not counted"). The three share the height, their content in the middle: a third
+     each, or the total more where it needs it (never less than a card). The total alone isn't stretched. */
+  .app:not(.m-classic) .brand,
+  .app:not(.m-classic) .kpi-total { margin-bottom: 6px; }
+  .app:not(.m-classic):has(.cards) .brand { height: 34px; }
+  .app:not(.m-classic):has(.cards) .kpi--total { min-height: calc((var(--panel-h) - 34px - 3 * 6px) / 3); justify-content: center; }
+  .app:not(.m-classic) .cards { grid-row: 4 / span 2; grid-auto-rows: 1fr; gap: 6px; }
+  .app:not(.m-classic) .statcard { justify-content: center; }
+  .app:not(.m-classic) .kpi__bar { margin-top: 10px; }
+  @media (max-height: 399px) { .app:not(.m-classic) .kpi__leg:not(:has(.kpi__note)) { display: none; } }
+  @media (max-height: 370px) { .app:not(.m-classic) .kpi { padding-block: 8px; } }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
   .app:not(.m-classic) .allocation > .panel-lg { position: sticky; top: 8px; display: flex; gap: 12px; height: var(--panel-h); padding: 10px 12px; }
-  .app:not(.m-classic) .allocation .panel-lg__head { flex: none; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px; margin: 0; }
+  /* its title and switch at the chart's right */
+  .app:not(.m-classic) .allocation .panel-lg__head { order: 1; flex: none; flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: 10px; margin: 0; }
   .app:not(.m-classic) .allocation .seg { flex-direction: column; border-radius: 16px; }
   .app:not(.m-classic) .chartwrap,
   .app:not(.m-classic) .chart-pending { flex: 1; min-width: 0; min-height: 0; }
