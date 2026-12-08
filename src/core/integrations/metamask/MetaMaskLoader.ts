@@ -18,6 +18,7 @@ import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
 import PLATFORM_CHAINID from "../coingecko/platforms";
 import {CoinGeckoTokenIndex, indexedToken, isNativeCoin, sameAsset} from "../coingecko/tokenIndex";
 import coinGeckoApi from "../coingecko/apiClient";
+import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
@@ -323,8 +324,13 @@ export default function MetaMaskLoader(
             if (coinId && mainId && !sameAssetVerdicts.current.has(coinId)) pairs.push({coinId, mainId});
         });
         if (!pairs.length) return;
+        // after the other requests to CoinGecko, not while it is asked to wait (see gate): asked next time
+        if (!(await coinGeckoTurn())) return;
         const response = await coinGeckoApi.fetchUsdPricesById([...new Set(pairs.flatMap(p => [p.coinId, p.mainId]))]);
-        if (!response.success) return; // asked again next time
+        if (!response.success) {
+            coinGeckoFailed();
+            return; // asked again next time
+        }
         pairs.forEach(p => {
             const verdict = sameAsset(response.result, p.coinId, p.mainId);
             sameAssetVerdicts.current.set(p.coinId, verdict === undefined ? 'unpriced' : verdict ? 'same' : 'other');

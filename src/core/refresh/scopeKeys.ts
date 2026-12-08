@@ -2,6 +2,10 @@
 // Kept apart from the loaders so the UI and tests can use them without loading any integration.
 import {BinanceSection, HEAVY_SECTIONS} from "../integrations/binance/binanceApiClient";
 import {FRESH_MS} from "./refreshState";
+import {COINGECKO_FAILURE_PAUSE_MS} from "../integrations/coingecko/gate";
+
+/** after a failed request to CoinGecko, none goes for this long (see integrations/coingecko/gate) */
+export {COINGECKO_FAILURE_PAUSE_MS};
 
 export const BINANCE = 'binance';
 export const binanceScope = (section: BinanceSection) => `${BINANCE}/${section}`;
@@ -42,8 +46,6 @@ export const metaMaskScope = (assetId: string) => `${METAMASK}/${assetId}`;
 /** An exchange's refresh scope: the same key as its source on the dashboard. */
 export const ccxtScope = (exchange: string) => `ccxt:${exchange}`;
 
-/** CoinGecko's keyless API rate-limits hard: after a failed request it is left alone this long. */
-export const COINGECKO_FAILURE_PAUSE_MS = 60_000;
 /** CoinGecko's fiat exchange rates: they change slowly, and the keyless API has few requests to spare.
  *  Asked at most once a minute, a click included, and a click within 5 minutes is answered from them. */
 export const COINGECKO_RATES = 'prices/coingecko-rates';

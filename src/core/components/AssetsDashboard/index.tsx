@@ -177,7 +177,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         <div className="app">
             {!props.loaded && <LoadingView props={props} />}
             {currencyOpen && (
-                <CurrencyDialog current={picked} held={heldCurrencies}
+                // (marked: the one the sums are shown in, USD while the one picked has no rate yet)
+                <CurrencyDialog current={money.currency} held={heldCurrencies}
                                 hasRate={(c) => isPriced(c.code, props.priceService, c.kind)}
                                 onPick={(c) => { props.setTotalCurrency(c); setCurrencyOpen(false); }}
                                 onClose={() => setCurrencyOpen(false)} />

@@ -6,8 +6,9 @@ import useInterval from "../../utils/useInterval";
 import StorageFactory from "../../domain/StorageFactory";
 import apiClient, {FiatRates} from "./apiClient";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, planManual, RETRY_DELAYS_MS, stateOf} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS, COINGECKO_RATES, COINGECKO_RATES_INTERVAL_MS, coinGeckoRatesLimits} from "../../refresh/scopeKeys";
+import {coinGeckoFailed, coinGeckoPausedFor, coinGeckoTurn} from "./gate";
 
 /** fewer currencies than this is a broken answer, not the rates (CoinGecko has some 80) */
 const RATES_MIN = 10;
@@ -26,8 +27,18 @@ export default function CoinGeckoRatesLoader(
     const [ratesFresh, setRatesFresh] = useState(false);
 
     const runner = useScopedRunner(tracker, false);
+    // the last try didn't go: CoinGecko was asked to wait after another request's failure
+    const waited = useRef(false);
     const load = (manual = false) => runner([COINGECKO_RATES], manual, async (_, settle) => {
+        // after the other requests to CoinGecko, not while it is asked to wait after a failure (see gate):
+        // then it is retried once the pause is over
+        waited.current = !(await coinGeckoTurn());
+        if (waited.current) {
+            settle.fail(COINGECKO_RATES, 'CoinGecko asked to wait a minute', 'retry');
+            return;
+        }
         const response = await apiClient.fetchFiatRates();
+        if (!response.success) coinGeckoFailed();
         if (response.success && Object.keys(response.result || {}).length >= RATES_MIN) {
             setRates(response.result);
             setRatesAt(Date.now());
@@ -54,7 +65,11 @@ export default function CoinGeckoRatesLoader(
         if (pollingActive && !pollingWas.current) poll();
         pollingWas.current = pollingActive;
     }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
-    useRetry(tracker, COINGECKO_RATES, () => void load(), () => COINGECKO_FAILURE_PAUSE_MS, pollingActive);
+    // A failed request is retried a minute after it went; one that waited for the pause after another
+    // request's failure, as soon as that is over (not a minute after the try, which may fall in the next one).
+    useRetry(tracker, COINGECKO_RATES, () => { if (!coinGeckoPausedFor()) void load(); },
+        () => (waited.current ? 0 : COINGECKO_FAILURE_PAUSE_MS), pollingActive,
+        () => (waited.current ? [0] : RETRY_DELAYS_MS));
 
     /** Manual refresh: answered from rates loaded lately (CoinGecko updates them every few minutes). */
     const refreshCoinGeckoRates = () => {

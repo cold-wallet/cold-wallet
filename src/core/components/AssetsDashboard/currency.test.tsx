@@ -87,6 +87,12 @@ describe('the currency of the total', () => {
     fireEvent.click(totalButton());
     expect((option('UAH') as HTMLButtonElement).disabled).toBe(true);
     expect((option('EUR') as HTMLButtonElement).disabled).toBe(false);
+    // the one marked is USD, as the sums are shown in it; the one picked waits for its rate
+    expect(option('USD').getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(option('USD'));
+    expect(option('GBP').getAttribute('aria-pressed')).toBe('false');
+    expect((option('GBP') as HTMLButtonElement).disabled).toBe(true);
+    expect(option('GBP').textContent).toContain('no rate yet');
   });
 
   it('is found by its code or name, and the choice closes without a change', () => {
@@ -117,6 +123,28 @@ describe('the currency of the total', () => {
     fireEvent.keyDown(focused(), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(totalButton());
+  });
+
+  it('takes what is typed right after it opened into the search, but a space still picks', () => {
+    const onPick = vi.fn();
+    render(<Dashboard onPick={onPick} />);
+    fireEvent.click(totalButton());
+    const search = within(dialog()).getByLabelText('Search currencies') as HTMLInputElement;
+    fireEvent.keyDown(focused(), { key: 'p' });
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe('p');
+    // the rest it gets as the browser types it there (not twice)
+    fireEvent.keyDown(search, { key: 'o' });
+    expect(search.value).toBe('p');
+    fireEvent.change(search, { target: { value: 'pou' } });
+    expect(codes()).toEqual(['GBP', 'Close']);
+    // (a shortcut isn't typing)
+    fireEvent.keyDown(option('GBP'), { key: 'c', metaKey: true });
+    expect(search.value).toBe('pou');
+    option('GBP').focus();
+    fireEvent.keyDown(focused(), { key: ' ' });
+    expect(document.activeElement).toBe(option('GBP'));
+    expect(search.value).toBe('pou');
   });
 
   it('skips a currency without a rate when the keyboard goes round', () => {

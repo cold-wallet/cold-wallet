@@ -186,6 +186,8 @@ it("asks CoinGecko for the coins held, not for a fiat holding's code (some coin 
     BIDR: { id: 'binanceidr', symbol: 'bidr', name: 'BIDR' },
   } }) as never);
   const prices = vi.spyOn(coinGeckoApi, 'fetchPrices').mockResolvedValue(ApiResponse.success(200, {}) as never);
+  // (rates that fail would pause every request to CoinGecko for a minute)
+  vi.spyOn(coinGeckoApi, 'fetchFiatRates').mockReturnValue(new Promise(() => undefined) as never);
   const uah = new AssetDTO('fop', 'UAH', '1000', 'UAH fop', 2, AssetType.fiat);
   // (an exchange said it's money; it's priced as a coin)
   const bidr = new AssetDTO('bidr', 'BIDR', '5', 'BIDR', 2, AssetType.fiat);

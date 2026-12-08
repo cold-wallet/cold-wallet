@@ -28,6 +28,7 @@ function currencyOrder(held: CurrencyPick[]): { top: CurrencyPick[]; rest: Curre
 }
 
 export default function CurrencyDialog({ current, held, hasRate, onPick, onClose }: {
+  /** the currency the sums are shown in now */
   current: CurrencyPick;
   /** the currencies of the wallet's holdings */
   held: CurrencyPick[];
@@ -38,10 +39,12 @@ export default function CurrencyDialog({ current, held, hasRate, onPick, onClose
 }) {
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
   // once, on opening: the keyboard goes to the currency picked (not to the search, which would bring up
-  // a phone's keyboard), Escape closes it and Tab stays in it; on closing, back where it was (the total)
+  // a phone's keyboard), Escape closes it, Tab stays in it, and what is typed goes to the search; on
+  // closing, back where it was (the total)
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const first = box.current?.querySelector<HTMLElement>('.cur-li--on:not(:disabled)')
@@ -54,6 +57,12 @@ export default function CurrencyDialog({ current, held, hasRate, onPick, onClose
         close.current();
       } else if (keepTabInside(e, box.current)) {
         e.stopImmediatePropagation();
+      } else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey
+          && search.current && document.activeElement !== search.current) {
+        // a letter typed while a currency has the keyboard starts the search (a space still presses it)
+        e.preventDefault();
+        search.current.focus();
+        setQ((v) => v + e.key);
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -93,7 +102,7 @@ export default function CurrencyDialog({ current, held, hasRate, onPick, onClose
         <h3>Show amounts in</h3>
         <div className="asset-search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
-          <input placeholder="Search currencies…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search currencies" />
+          <input ref={search} placeholder="Search currencies…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search currencies" />
         </div>
         <div className="asset-list cur-list">
           {shownTop.map(item)}
