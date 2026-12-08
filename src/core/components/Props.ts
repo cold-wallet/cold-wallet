@@ -20,6 +20,7 @@ import {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import PriceService from "../services/PriceService";
 import {CurrencyPick} from "../domain/currencyKind";
+import type {BalanceHistory} from "../history/balanceHistory";
 import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
 import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader";
 import type {RefreshStore} from "../refresh/useRefreshTracker";
@@ -178,6 +179,11 @@ export default interface Props {
      *  restored with its backups */
     totalCurrency: CurrencyPick,
     setTotalCurrency: (currency: CurrencyPick) => void,
+    /** the wallet's balance history on this device (a made-up one in the demo); null until it is read */
+    totalHistory: BalanceHistory | null,
+    /** the period the change of the total is shown for (see totalChange): this device's preference */
+    changePeriod: string,
+    setChangePeriod: Dispatch<SetStateAction<string>>,
     importOrExportSettingRequested: string | null,
     setImportOrExportSettingRequested: Dispatch<SetStateAction<string | null>>,
     importDataBuffer: string | null,

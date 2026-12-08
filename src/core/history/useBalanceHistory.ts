@@ -1,8 +1,9 @@
 // history/useBalanceHistory.ts — records the open wallet's balances and prices every 15 minutes (see
-// balanceHistory and snapshot). Nothing is shown; a point that can't be kept is only a warning in the console.
+// balanceHistory and snapshot). A point that can't be kept is only a warning in the console. It says how many
+// were saved, so what is shown from the history (see useStoredHistory) can be read again.
 // A point's time is a server's (see historyClock). How long it has waited goes by performance.now: the device's
 // clock may be put back, and the history would stand still until it caught up.
-import {useEffect, useRef} from "react";
+import {useEffect, useRef, useState} from "react";
 import useInterval from "../utils/useInterval";
 import type {HistoryStore} from "../domain/HistoryStore";
 import useHistoryClock, {ServerTime} from "./historyClock";
@@ -51,13 +52,15 @@ export default function useBalanceHistory({serverTime, store, historyKey, open, 
     /** what there is to record now: `now` by the device's clock (as the refresh timings go), `at` the
      *  point's time; `waited`: what is still missing isn't waited for */
     take: (now: number, waited: boolean, at: number) => Snapshot | null;
-}) {
+}): number {
     const active = open && !!store && !!historyKey;
     const clock = useHistoryClock(serverTime, active);
     const openedAt = useRef(0);
     const last = useRef<Recorded | null>(null);
     const saving = useRef(false);
     const failures = useRef(0);
+    // how many points were saved since the page opened: the history shown is read again after each
+    const [saved, setSaved] = useState(0);
     useEffect(() => {
         openedAt.current = performance.now();
         last.current = null;
@@ -88,9 +91,13 @@ export default function useBalanceHistory({serverTime, store, historyKey, open, 
         last.current = recorded;
         saving.current = true;
         const point = sure ? snapshot.point : {...snapshot.point, unsure: true};
-        store.add(historyKey, point, snapshot.balances).then(() => { failures.current = 0; }, (e) => {
+        store.add(historyKey, point, snapshot.balances).then(() => {
+            failures.current = 0;
+            setSaved((n) => n + 1);
+        }, (e) => {
             if (++failures.current === 1) console.warn('history: could not save a point', e);
             Object.assign(recorded, {settled: failures.current >= FAILURES_BEFORE_PAUSE, failed: true});
         }).finally(() => { saving.current = false; });
     }, active ? LOOK_EVERY : null);
+    return saved;
 }

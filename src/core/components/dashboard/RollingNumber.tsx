@@ -20,6 +20,8 @@ const DURATION_MS = 800;
 /** each digit to the left starts a little later, like a carry running through the wheels */
 const STAGGER_MS = 35;
 const EASING = 'cubic-bezier(.4, 0, .2, 1)';
+/** by then a roll of any amount on screen (up to 20 digits) has landed: what measures it can again */
+export const ROLL_LANDED_MS = DURATION_MS + 20 * STAGGER_MS;
 /** at most this many digit strips roll at once on the page (a refresh can change every amount) */
 const MAX_STRIPS = 120;
 

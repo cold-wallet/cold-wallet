@@ -29,6 +29,15 @@ describe('chooseLabels', () => {
     expect(chooseLabels(total(246, 185), [card(300, 166), card(300, 151, 50)], true)).toEqual({ total: 'short', cards: 'inline' });
   });
 
+  it('puts the total\'s change beside it while the total needn\'t shrink below the others\' size, else under it', () => {
+    // the change is 100 wide; the total 185 at full size, 150 at the Fiat / Crypto cards' size
+    const withChange = (avail: number): Parts => ({ avail, value: 185, full: 0, delta: 100, least: 150 });
+    expect(chooseLabels(withChange(301), [card(121, 136), card(121, 136, 50)], false).total).toBe('full');
+    expect(chooseLabels(withChange(255), [card(225, 136), card(225, 136, 50)], true)).toEqual({ total: 'below', cards: 'inline' });
+    // beside the label above it where the cards together have theirs above
+    expect(chooseLabels(withChange(374), [card(198, 166), card(198, 151, 50)], true)).toEqual({ total: 'stack', cards: 'stack' });
+  });
+
   it('with one class there are no Fiat / Crypto cards: the total card keeps its own label', () => {
     expect(chooseLabels(total(374, 185), [null, null], true).total).toBe('full');
   });
