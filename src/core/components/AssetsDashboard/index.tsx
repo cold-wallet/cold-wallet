@@ -21,7 +21,9 @@ import RollingNumber from "../dashboard/RollingNumber";
 import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
-import { assetView, headerView, sourceView } from "../../refresh/describe";
+import TotalChange from "../dashboard/TotalChange";
+import { isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
@@ -108,6 +110,26 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const picked = props.totalCurrency ?? USD;
     const money = useMemo(() => makeMoney(picked, props.priceService), [picked, props.priceService]);
     const totalStr = hidden ? AMOUNT_MASK : money.fmt(total);
+    // How much the total has changed since a day, a week… ago (see totalChange), in the currency shown. Not
+    // while amounts are hidden; dots in its place while a source's balances or a price aren't in yet (the
+    // total is still moving: a source not in yet would read as all of it spent).
+    const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
+    // (each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a fraction of a
+    // cent now has lost $300; one with no price now is left out of both sides, not counted as sold, see totalsOf)
+    const nowHeld = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending)
+        .map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })),
+    // (what they answer changes with `valued`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [valued]);
+    const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
+        [props.totalHistory, nowHeld, unit, money.currency]);
+    const change = hidden || empty || nothingPriced
+        ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
+    // (until each source has answered, its balances in and the prices come; not while one that has loaded
+    // is loaded again, every minute: its balances stay on screen)
+    const coming = balancesComing(useRefreshStatus(props.refresh.store));
+    const updating = props.syncing || loadingCount > 0 || coming;
+    const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
         const worth = new Map<string, { pick: CurrencyPick; usd: number }>();
@@ -253,7 +275,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         the Fiat and Crypto cards (same top, same height); on a phone the three go together. */}
                     <div className="kpi-total">
                         <div ref={totalCard} data-max="32" className={'kpi kpi--total' + (labels.total === 'stack' ? ' kpi--stack' : '')}>
-                            <div className="kpi__top">
+                            <div className={'kpi__top' + (beside ? ' kpi__top--delta' : '')}>
                                 {/* nothing priced yet: not "$0.00", which reads as an empty wallet */}
                                 {nothingPriced
                                     ? <div className="kpi__val num">{loadingCount ? <PendingValue /> : '—'}</div>
@@ -264,8 +286,15 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         <FitText className="kpi__val num" max={32} min={16}><RollingNumber text={totalStr} centsClass={money.currency.kind === 'fiat' ? 'cents' : undefined} /></FitText>
                                         <svg className="kpi__cur-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                                       </button>}
-                                <span className="kpi__lbl" data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
+                                {/* the change takes the label's place beside the amount; the label stays above it (and is
+                                    there, hidden, beside: measured for where it would go, see useKpiLabels) */}
+                                <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
+                                {change && beside && <TotalChange changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
+                                                        short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} />}
                             </div>
+                            {/* (no room beside the total without shrinking it below the others: a line under it) */}
+                            {change && !beside && <TotalChange line changes={changes} shown={change} pending={updating} onChoose={props.setChangePeriod}
+                                                               fmt={(c) => money.fmt(c * unit)} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>
                                 <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>

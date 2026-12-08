@@ -45,6 +45,8 @@ import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
 import type {ServerTime} from "../history/historyClock";
 import useBalanceHistory from "../history/useBalanceHistory";
+import useStoredHistory from "../history/useStoredHistory";
+import {demoHistory} from "../utils/DemoAssetsGenerator/demoHistory";
 import {justLanded, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
 
@@ -365,6 +367,8 @@ export default function ColdWallet(
     // for native on mobile). Default off (amounts shown). Never touches userData/calculations.
     const [hideAmounts, setHideAmounts] = preferences.createStorage<boolean>("hideAmounts", () => false);
     const toggleHideAmounts = () => setHideAmounts((v) => !v);
+    // the period the change of the total is shown for ('24h', '7d'…, see totalChange)
+    const [changePeriod, setChangePeriod] = preferences.createStorage<string>("changePeriod", () => '24h');
     // the currency the sums are shown in: the wallet's (it goes into its backups too); one saved that
     // can't be shown any more is USD
     const savedTotalCurrency = userData.settings?.totalCurrency;
@@ -602,7 +606,7 @@ export default function ColdWallet(
         || (heldCoins.has(currency.toUpperCase()) && coinGeckoPricePending(currency));
 
     // ----- history -----
-    useBalanceHistory({
+    const pointsSaved = useBalanceHistory({
         serverTime: properties.serverTime,
         store: historyStore,
         historyKey: cacheKeyWanted ? historyKey : null,
@@ -637,6 +641,10 @@ export default function ColdWallet(
             });
         },
     });
+    const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved);
+    // (the demo has no history of its own: a made-up one shows what the change of the total looks like)
+    const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now()) : storedHistory),
+        [isDemoMode, allAssets, priceService, storedHistory]);
 
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
@@ -770,6 +778,7 @@ export default function ColdWallet(
         firstPageChartView, setFirstPageChartView,
         hideAmounts, toggleHideAmounts,
         totalCurrency, setTotalCurrency,
+        totalHistory, changePeriod, setChangePeriod,
         importOrExportSettingRequested, setImportOrExportSettingRequested,
         importDataBuffer, setImportDataBuffer,
 

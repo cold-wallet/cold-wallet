@@ -49,6 +49,18 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('recording the history', () => {
+  it('says how many points were saved, so what is shown from it is read again', async () => {
+    const { result } = hook();
+    expect(result.current).toBe(0);
+    await pass(5_000);
+    expect(result.current).toBe(1);
+    // (one that couldn't be saved isn't counted)
+    add.mockRejectedValueOnce(new Error('full'));
+    await pass(POINT_EVERY);
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(result.current).toBe(1);
+  });
+
   it('records once every 15 minutes', async () => {
     hook();
     await pass(POINT_EVERY - 1_000);

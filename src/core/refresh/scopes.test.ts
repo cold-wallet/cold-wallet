@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import { AccountInfo, SpotAccount } from '../integrations/binance/binanceApiClient';
 import { assetRefreshScope, refreshMinGap, scopeLabel, sourceLabelOf } from './scopes';
-import { assetView, headerView, sourceView } from './describe';
+import { assetView, balancesComing, headerView, sourceView } from './describe';
 import { begin, fail, succeed } from './refreshState';
 import { binanceFailKind } from '../integrations/binance/BinanceLoader';
 import { okxFailKind } from '../integrations/okx/OkxLoader';
@@ -136,6 +136,25 @@ describe('what the buttons show', () => {
     expect(headerView(s, T + 15_300).spinning).toBe(true);     // a click: the user is waiting
     s = succeed(succeed(s, 'prices/binance', T + 15_500), 'prices/binance', T + 15_600);
     expect(headerView(s, T + 15_700).spinning).toBe(false);
+  });
+
+  it('balances are coming while a source is on its first try, not while one that has loaded loads again', () => {
+    let s = begin({}, ['binance/spot', 'prices/binance'], T, false);
+    expect(balancesComing(s)).toBe(true);                      // first load
+    s = succeed(s, 'binance/spot', T + 300);
+    expect(balancesComing(s)).toBe(false);                     // (prices aren't balances)
+    s = begin(s, ['binance/spot'], T + 60_000, false);
+    expect(headerView(s, T + 60_100).spinning).toBe(true);
+    expect(balancesComing(s)).toBe(false);                     // the poll every minute: its balances stay
+    // one that hasn't loaded and has failed may keep failing: not waited for, waiting to try again or trying
+    s = fail(begin(s, ['metamask/x'], T, false), 'metamask/x', T + 100, 'timeout', 'retry');
+    expect(balancesComing(s)).toBe(false);
+    s = begin(s, ['metamask/x'], T + 15_100, false);
+    expect(balancesComing(s)).toBe(false);
+    // a Monobank jar it can't read, retried quietly for as long as it stays so (the header stands still)
+    const jar = fail(begin({}, ['monobank/jar'], T, false), 'monobank/jar', T, 'Jar is being updated', 'retry', true);
+    expect(headerView(jar, T + 100).spinning).toBe(false);
+    expect(balancesComing(jar)).toBe(false);
   });
 
   it('failed prices leave the header alone; a connected source failing colours it', () => {
