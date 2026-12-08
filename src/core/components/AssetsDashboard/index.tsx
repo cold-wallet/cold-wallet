@@ -114,15 +114,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // while amounts are hidden; dots in its place while a source or a price is still loading (the total is
     // still moving: a source not in yet would read as all of it spent).
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
-    // (each holding: a MetaMask token hidden as dust or without a price is left out of both sides, not
-    // counted as sold, see totalsOf)
-    const nowHeld = useMemo(() => {
-        const shown = new Set(valued.map((h) => h.id));
-        return valueAssets(allAssets, props.priceService, false, props.pricePending)
-            .map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced && shown.has(h.id) }));
-        // (what they answer changes with `valued`)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [valued]);
+    // (each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a fraction of a
+    // cent now has lost $300; one with no price now is left out of both sides, not counted as sold, see totalsOf)
+    const nowHeld = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending)
+        .map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })),
+    // (what they answer changes with `valued`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [valued]);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         [props.totalHistory, nowHeld, unit, money.currency]);
     const change = hidden || empty || nothingPriced

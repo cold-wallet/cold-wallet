@@ -85,8 +85,13 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
       queueMicrotask(() => { focusHandedOver = false; });
     };
   }, []);
-  // (no choosing while it loads: the menu's sums are still moving)
-  useEffect(() => { if (pending) setOpen(false); }, [pending]);
+  // (no choosing while it loads: the menu's sums are still moving; the focus in it goes back to the change,
+  // as with Escape. Before the menu leaves the page: then where the focus was can still be told.)
+  useLayoutEffect(() => {
+    if (pending && open) close(!!menu.current?.contains(document.activeElement));
+    // (`close` is a new function each render, doing the same)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, open]);
   // the menu opens on the period shown; a tap anywhere else closes it
   useEffect(() => {
     if (!open) return;
@@ -135,7 +140,7 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
           <b className="num" data-full={sum}>{short ? compactSum(sum, 1000) : sum}</b>
           <span>{ARROW[dir] && <>{ARROW[dir]} </>}{pct && <>{pct} <small>· </small></>}<small>{period.key}</small>{caret}</span>
         </button>}
-    {open && !pending && (
+    {open && (
       <div ref={menu} className={'kpi__menu' + (up ? ' kpi__menu--up' : '')} role="menu" aria-label="Change over" onKeyDown={onMenuKey}>
         {CHANGE_PERIODS.map((p) => {
           const c = changes.find((x) => x.period === p.key);

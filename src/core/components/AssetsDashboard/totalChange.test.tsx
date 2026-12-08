@@ -38,15 +38,15 @@ const year: BalanceHistory = {
   points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
 };
 
-function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose, held = assets, syncing = false, status = store }: {
+function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose, held = assets, syncing = false, status = store, priceService = prices }: {
   history?: BalanceHistory | null; hidden?: boolean; currency?: CurrencyPick; period?: string; onChoose?: (p: string) => void;
-  held?: AssetDTO[]; syncing?: boolean; status?: ReturnType<typeof storeOf>;
+  held?: AssetDTO[]; syncing?: boolean; status?: ReturnType<typeof storeOf>; priceService?: PriceService;
 }) {
   const [chosen, setChosen] = useState(period);
   return <AssetsDashboard props={{
     loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
-    priceService: prices, pricePending: () => false,
+    priceService, pricePending: () => false,
     syncing, refresh: { store: status, assetScope: () => null, metaMaskScan: null },
     totalCurrency: currency, setTotalCurrency: () => undefined,
     totalHistory: history, changePeriod: chosen,
@@ -144,23 +144,31 @@ describe('the change of the total', () => {
     expect(item('1 year').textContent).toBe('1 year+₫19.9T▲ 25.2%');
   });
 
+  // in MetaMask: 0.01 BTC ($500 now, $450 a day ago), and 1 000 SCAM, worth $300 a day ago
+  const mm = [false, false, false, false, null, true] as const;
+  const mmBtc = new AssetDTO('mb', 'BTC', '0.01', 'Bitcoin', 8, AssetType.crypto, ...mm);
+  const token = new AssetDTO('m', 'SCAM', '1000', 'Scam', 8, AssetType.crypto, ...mm);
+  const withToken: BalanceHistory = {
+    balances: new Map([...year.balances,
+      ['mb', { currency: 'BTC', name: 'Bitcoin', kind: 'crypto', source: 'metamask' }],
+      ['m', { currency: 'SCAM', name: 'Scam', kind: 'crypto', source: 'metamask' }]]),
+    points: [{ ...point(DAY, 45_000), sources: ['manual', 'metamask'],
+      amounts: new Map([['a', 0.1], ['b', 4000], ['mb', 0.01], ['m', 1000]]),
+      prices: new Map([['crypto:BTC', 45_000], ['fiat:EUR', 1.25], ['crypto:SCAM', 0.3]]) }],
+  };
+
   it('leaves out a MetaMask token hidden for having no price now, rather than counting it as sold', () => {
-    // in MetaMask: 0.01 BTC ($500 now, $450 a day ago), and a token worth $300 a day ago with no price
-    // now, hidden as dust
-    const mm = [false, false, false, false, null, true] as const;
-    const btc = new AssetDTO('mb', 'BTC', '0.01', 'Bitcoin', 8, AssetType.crypto, ...mm);
-    const token = new AssetDTO('m', 'SCAM', '1000', 'Scam', 8, AssetType.crypto, ...mm);
-    const withToken: BalanceHistory = {
-      balances: new Map([...year.balances,
-        ['mb', { currency: 'BTC', name: 'Bitcoin', kind: 'crypto', source: 'metamask' }],
-        ['m', { currency: 'SCAM', name: 'Scam', kind: 'crypto', source: 'metamask' }]]),
-      points: [{ ...point(DAY, 45_000), sources: ['manual', 'metamask'],
-        amounts: new Map([['a', 0.1], ['b', 4000], ['mb', 0.01], ['m', 1000]]),
-        prices: new Map([['crypto:BTC', 45_000], ['fiat:EUR', 1.25], ['crypto:SCAM', 0.3]]) }],
-    };
-    render(<Dashboard held={[...assets, btc, token]} history={withToken} />);
+    render(<Dashboard held={[...assets, mmBtc, token]} history={withToken} />);
     // $10 500 now against $9 950 (not $10 250, as if the token had been sold)
     expect(change().textContent).toBe('+$550.00▲ 5.5% · 24h');
+  });
+
+  it('counts the loss of a MetaMask token worth a fraction of a cent now, hidden as dust', () => {
+    // SCAM at $0.000001: $0.001 now
+    const crashed = new PriceService({ BTCUSDT: '50000', SCAMUSDT: '0.000001' }, [], {}, {}, { USD: 1, EUR: 1.25 });
+    render(<Dashboard held={[...assets, mmBtc, token]} history={withToken} priceService={crashed} />);
+    // $10 500 now against $10 250
+    expect(change().textContent).toBe('+$250.00▲ 2.4% · 24h');
   });
 
   it('shortens a long sum in the menu where there is no %, too', () => {
@@ -205,12 +213,13 @@ describe('the change of the total', () => {
     expect(document.activeElement).toBe(change());
   });
 
-  it('closes its menu when a refresh starts', () => {
+  it('closes its menu when a refresh starts, giving the focus back', () => {
     const { rerender } = render(<Dashboard />);
     fireEvent.click(change());
-    expect(menu()).toBeTruthy();
+    expect(document.activeElement).toBe(item('24 hours'));
     rerender(<Dashboard status={loading} />);
     expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(change());
   });
 
   it('shows the nearest period there is history for when the one chosen has none yet', () => {
