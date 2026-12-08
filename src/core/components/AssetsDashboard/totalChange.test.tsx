@@ -20,8 +20,10 @@ const assets = [
 const idle = {};
 const storeOf = (status: object) => ({ current: () => status, subscribe: () => () => undefined });
 const store = storeOf(idle);
-// Binance loading its balances: the refresh button spins
-const loading = storeOf({ 'binance/spot': { running: 1, loud: false, lastAttemptAt: 1, lastAttemptManual: false, lastSuccessAt: 0, failures: 0, error: null } });
+// Binance loading its balances: for the first time, and again a minute later (the refresh button spins both times)
+const binance = (lastSuccessAt: number) => storeOf({ 'binance/spot': { running: 1, loud: false, lastAttemptAt: 1, lastAttemptManual: false, lastSuccessAt, failures: 0, error: null } });
+const loading = binance(0);
+const polling = binance(1);
 const prices = new PriceService({ BTCUSDT: '50000' }, [], {}, {}, { USD: 1, EUR: 1.25 });
 
 const point = (ago: number, btc: number, eur = 1.25): HistoryPoint => ({
@@ -204,7 +206,7 @@ describe('the change of the total', () => {
     change().focus();
     fireEvent.click(change());
     expect(screen.queryByRole('menu')).toBeNull();
-    // the same while the refresh button spins
+    // the same while a source loads for the first time
     rerender(<Dashboard status={loading} />);
     expect(change().querySelector('.pending')).toBeTruthy();
     // all loaded: the change, the focus still on it
@@ -213,7 +215,12 @@ describe('the change of the total', () => {
     expect(document.activeElement).toBe(change());
   });
 
-  it('closes its menu when a refresh starts, giving the focus back', () => {
+  it('stays while a source that has loaded loads again (every minute): its balances stay on screen', () => {
+    render(<Dashboard status={polling} />);
+    expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+  });
+
+  it('closes its menu when balances start coming in, giving the focus back', () => {
     const { rerender } = render(<Dashboard />);
     fireEvent.click(change());
     expect(document.activeElement).toBe(item('24 hours'));

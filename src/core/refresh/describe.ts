@@ -101,6 +101,13 @@ export function headerView(status: RefreshStatus, now: number): ButtonView {
     return {spinning, tone: toneOf(errors), blockedUntil: 0, title: lines.join('\n')};
 }
 
+/** Some balances aren't in yet: a part of a source that hasn't loaded since the page opened is loading, or
+ *  waiting to try again. Not a source that has loaded being loaded again (a poll every minute, a click):
+ *  its balances stay on the dashboard meanwhile. */
+export function balancesComing(status: RefreshStatus): boolean {
+    return Object.entries(status).some(([k, s]) => !isMarket(k) && s.lastSuccessAt === 0 && isActive(s));
+}
+
 /** The button of a whole source ("binance", "ccxt:kraken"). */
 export function sourceView(status: RefreshStatus, prefix: string, now: number): ButtonView {
     if (prefix === '') return headerView(status, now);

@@ -23,7 +23,7 @@ import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
 import { isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
-import { assetView, headerView, sourceView } from "../../refresh/describe";
+import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
 import { AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
@@ -111,8 +111,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const money = useMemo(() => makeMoney(picked, props.priceService), [picked, props.priceService]);
     const totalStr = hidden ? AMOUNT_MASK : money.fmt(total);
     // How much the total has changed since a day, a week… ago (see totalChange), in the currency shown. Not
-    // while amounts are hidden; dots in its place while a source or a price is still loading (the total is
-    // still moving: a source not in yet would read as all of it spent).
+    // while amounts are hidden; dots in its place while a source's balances or a price aren't in yet (the
+    // total is still moving: a source not in yet would read as all of it spent).
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
     // (each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a fraction of a
     // cent now has lost $300; one with no price now is left out of both sides, not counted as sold, see totalsOf)
@@ -125,9 +125,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         [props.totalHistory, nowHeld, unit, money.currency]);
     const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
-    // (as the refresh button spins: a quiet refresh of the prices in the background doesn't hold it)
-    const refreshing = headerView(useRefreshStatus(props.refresh.store), Date.now()).spinning;
-    const updating = props.syncing || loadingCount > 0 || refreshing;
+    // (until each source has answered, its balances in and the prices come; not while one that has loaded
+    // is loaded again, every minute: its balances stay on screen)
+    const coming = balancesComing(useRefreshStatus(props.refresh.store));
+    const updating = props.syncing || loadingCount > 0 || coming;
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
