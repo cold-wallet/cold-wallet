@@ -62,6 +62,8 @@ const MonobankLoader = (
 
     // the rates above may be the ones saved on an earlier visit; this says they were fetched now
     const [monobankRatesFresh, setMonobankRatesFresh] = useState(false);
+    // when they last came on this visit (0: not yet)
+    const [monobankRatesAt, setMonobankRatesAt] = useState(0);
 
     const ratesRunner = useScopedRunner(tracker, false);
     const loadMonobank = (manual = false) => ratesRunner([RATES_SCOPE], manual, async (_, settle) => {
@@ -71,6 +73,7 @@ const MonobankLoader = (
             setMonobankRates(result.rates);
             setMonobankCurrencies(result.currencies);
             setMonobankRatesFresh(true);
+            setMonobankRatesAt(Date.now());
             settle.ok(RATES_SCOPE);
         } else {
             console.warn('Error fetching rates from monobank:', response.error);
@@ -253,6 +256,7 @@ const MonobankLoader = (
         monobankRates,
         monobankCurrencies,
         monobankRatesFresh,
+        monobankRatesAt,
         monobankUserData,
         setMonobankUserData,
         checkMonobankToken,

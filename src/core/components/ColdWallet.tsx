@@ -222,6 +222,7 @@ export default function ColdWallet(
         monobankRates,
         monobankCurrencies,
         monobankRatesFresh,
+        monobankRatesAt,
         monobankUserData,
         setMonobankUserData,
         checkMonobankToken,
@@ -552,9 +553,10 @@ export default function ColdWallet(
         okxCurrencies,
         coinGeckoCurrencies])
 
-    // CoinGecko's rates price fiat while they are young, or while Monobank's aren't fresh either: old ones
-    // give way to Monobank's that came on this visit (see fiatRateSource)
-    const coinGeckoRates = usableCoinGeckoRates(savedCoinGeckoRates, coinGeckoRatesAt, monobankRatesFresh, Date.now());
+    // CoinGecko's rates price fiat while they are young; old ones give way to Monobank's that came after
+    // them on this visit (see fiatRateSource)
+    const ratesNow = Date.now();
+    const coinGeckoRates = usableCoinGeckoRates(savedCoinGeckoRates, coinGeckoRatesAt, monobankRatesAt, ratesNow);
     const priceService = useMemo(() => new PriceService(
         binancePrices || {},
         monobankRates || [],
@@ -574,7 +576,10 @@ export default function ColdWallet(
     const pinSetupFirst = loggedIn && !isDemoMode && !userDataHolder.pinCodeEncrypted;
     // a fiat holding's price is fresh by the source that prices it: CoinGecko's rates, or Monobank's for a
     // currency they don't have (or once they are old)
-    const fiatSources: FiatSources = {coinGeckoRates, coinGeckoFresh: coinGeckoRatesFresh, monobankFresh: monobankRatesFresh};
+    const fiatSources: FiatSources = {
+        coinGeckoRates, coinGeckoFresh: coinGeckoRatesFresh, coinGeckoAt: coinGeckoRatesAt,
+        monobankFresh: monobankRatesFresh, now: ratesNow,
+    };
     const fiatRatesFresh = fiatPricesFresh(
         allAssets.filter((a) => a.type !== AssetType.crypto).map((a) => a.currency), fiatSources);
     const {loaded, syncing, stale} = OnStartupLoader({
