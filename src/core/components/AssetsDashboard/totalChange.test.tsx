@@ -215,7 +215,7 @@ describe('the change of the total', () => {
     expect(document.activeElement).toBe(change());
   });
 
-  it('shows the change as it stands when the rest takes longer than a few seconds, and dots again for the next load', () => {
+  it('shows the change as it stands when the first load takes longer than a few seconds, and no dots after it', () => {
     // (a slow price source keeps the sync going for up to a minute)
     vi.useFakeTimers();
     try {
@@ -224,12 +224,40 @@ describe('the change of the total', () => {
       expect(change().querySelector('.pending')).toBeTruthy();
       act(() => { vi.advanceTimersByTime(1); });
       expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
-      // all in; later a source loads for the first time (switched on): dots again, for as long
+      // all in; later a source loads for the first time (switched on), or a token found waits for its price
       rerender(<Dashboard />);
       rerender(<Dashboard status={loading} />);
-      expect(change().querySelector('.pending')).toBeTruthy();
-      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
       expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('no dots after the first load, even one that was over at once', () => {
+    const { rerender } = render(<Dashboard />);
+    rerender(<Dashboard syncing />);
+    expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
+  });
+
+  it('counts a source not in yet as it was when last seen, once it has waited a few seconds', () => {
+    // 1 ETH on Binance, $3 000 a day ago; its balances (and the lists MetaMask's tokens are known by) not in yet
+    const withBinance = (p: HistoryPoint): HistoryPoint => ({
+      ...p, sources: ['manual', 'binance'],
+      amounts: new Map([...p.amounts, ['c', 1]]), prices: new Map([...p.prices, ['crypto:ETH', 3_000]]),
+    });
+    const both: BalanceHistory = {
+      balances: new Map([...year.balances, ['c', { currency: 'ETH', name: 'Spot', kind: 'crypto', source: 'binance' }]]),
+      points: year.points.map(withBinance),
+    };
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Dashboard history={both} syncing />);
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
+      // $10 000 + its $3 000 then, against $12 500: not its $3 000 read as spent
+      expect(change().textContent).toBe('+$500.00▲ 4.0% · 24h');
+      // all in, and still not there: it was emptied
+      rerender(<Dashboard history={both} />);
+      expect(change().textContent).toBe('−$2,500.00▼ 20.0% · 24h');
     } finally {
       vi.useRealTimers();
     }
@@ -240,13 +268,24 @@ describe('the change of the total', () => {
     expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
   });
 
-  it('closes its menu when balances start coming in, giving the focus back', () => {
+  it('closes its menu when it turns to dots, giving the focus back', () => {
+    const c = { period: '24h' as const, since: Date.now() - DAY, change: 500, pct: 5.3 };
+    const one = (pending: boolean) => <TotalChange changes={[c]} shown={c} pending={pending} onChoose={() => undefined} fmt={usdMoney.fmt} />;
+    const { rerender } = render(one(false));
+    fireEvent.click(change());
+    expect(document.activeElement).toBe(item('24 hours'));
+    rerender(one(true));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(change());
+  });
+
+  it('keeps its menu open when balances start coming in after the first load', () => {
     const { rerender } = render(<Dashboard />);
     fireEvent.click(change());
     expect(document.activeElement).toBe(item('24 hours'));
     rerender(<Dashboard status={loading} />);
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(change());
+    expect(screen.queryByRole('menu')).toBeTruthy();
+    expect(document.activeElement).toBe(item('24 hours'));
   });
 
   it('shows the nearest period there is history for when the one chosen has none yet', () => {

@@ -1,7 +1,8 @@
 // history/totalChange.ts — how much the total has changed over a period (24 hours, 7 days…): the total now
 // against the total in the point of the history nearest to the period's start, both in the currency the
 // sums are shown in. Whatever made it change counts: prices, what was put in or taken out, and a source
-// connected or disconnected since. See totalsOf.
+// connected or disconnected since. See totalsOf. While the wallet loads, a source not in yet stands at what
+// it held when last seen (see lastSeen), rather than read as all of it spent.
 import type {CurrencyPick} from "../domain/currencyKind";
 import {BalanceHistory, HistoryPoint, priceKey} from "./balanceHistory";
 
@@ -41,13 +42,15 @@ export interface HoldingNow { id: string; source: string; usd: number; priced: b
  *  is now, but for a balance priced only then or only now (a MetaMask token with no price now, hidden as
  *  dust, isn't counted as sold; one whose price hasn't come yet, as bought). Null when the point has no rate
  *  for the currency, or may lack what a source of today held then: one taken before that source had loaded
- *  (not complete, and without it; a complete one without it is from before it was connected). */
+ *  (not complete, and without it; a complete one without it is from before it was connected). `standIn`: the
+ *  dollar worth, by id, of balances counted now as they were when last seen (see lastSeen). */
 export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: HoldingNow[], currency: CurrencyPick,
-                         unitNow: number): { now: number; then: number } | null {
+                         unitNow: number, standIn: Map<string, number> = new Map()): { now: number; then: number } | null {
     const unit = currency.kind === 'fiat' && currency.code === 'USD' ? 1 : point.prices.get(priceKey(currency.code, currency.kind));
     if (!(unit !== undefined && isFinite(unit) && unit > 0)) return null;
     const sources = new Set(point.sources);
-    if (!point.complete && held.some((h) => h.priced && !sources.has(h.source))) return null;
+    if (!point.complete && (held.some((h) => h.priced && !sources.has(h.source))
+        || [...standIn.keys()].some((id) => !sources.has(history.balances.get(id)?.source ?? '')))) return null;
     const unpricedNow = new Set(held.filter((h) => !h.priced).map((h) => h.id));
     const unpricedThen = new Set<string>();
     let then = 0;
@@ -62,7 +65,33 @@ export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: Hol
     held.forEach((h) => {
         if (h.priced && !unpricedThen.has(h.id) && isFinite(h.usd)) now += h.usd;
     });
+    standIn.forEach((usd, id) => {
+        if (!unpricedThen.has(id)) now += usd;
+    });
     return {now: now / unitNow, then: then / unit};
+}
+
+/** What the sources not in yet held when last seen, for while the wallet loads (one is in once it has a
+ *  balance, priced or not): each of their balances' worth in dollars, by id, at the prices of then. Its
+ *  sources are those of the newest complete point (one left out of it was switched off), each one's
+ *  balances as in the newest point it is in. Nothing for a source never seen: it isn't in the past points
+ *  either, so its coming in later is money put in. */
+export function lastSeen(history: BalanceHistory, held: HoldingNow[], now: number): Map<string, number> {
+    const newestFirst = history.points.filter((p) => p.at <= now).reverse();
+    const worth = new Map<string, number>();
+    const complete = newestFirst.find((p) => p.complete);
+    if (!complete) return worth;
+    const inNow = new Set(held.map((h) => h.source));
+    complete.sources.filter((source) => !inNow.has(source)).forEach((source) => {
+        const last = newestFirst.find((p) => p.sources.includes(source)) ?? complete;
+        last.amounts.forEach((amount, id) => {
+            const balance = history.balances.get(id);
+            if (!balance || balance.source !== source || !isFinite(amount)) return;
+            const price = last.prices.get(priceKey(balance.currency, balance.kind));
+            if (price !== undefined && isFinite(price)) worth.set(id, amount * price);
+        });
+    });
+    return worth;
 }
 
 /** Which of two points stands better for a moment: a complete one, then one at a server's time, then the
@@ -71,17 +100,19 @@ const better = (target: number) => (a: HistoryPoint, b: HistoryPoint) =>
     (+b.complete - +a.complete) || (+!b.unsure - +!a.unsure) || (Math.abs(a.at - target) - Math.abs(b.at - target));
 
 /** The change of the total over each period there is history for, the shortest first, in `currency`:
- *  `unitNow` is its price in dollars now. A point from the future (a clock that was ahead) is left out. */
+ *  `unitNow` is its price in dollars now. A point from the future (a clock that was ahead) is left out.
+ *  `loading`: the wallet's balances aren't all in yet, a source not in yet counts as when last seen. */
 export function totalChanges(history: BalanceHistory | null, held: HoldingNow[], currency: CurrencyPick, unitNow: number,
-                             now: number): TotalChange[] {
+                             now: number, loading = false): TotalChange[] {
     if (!history || !(isFinite(unitNow) && unitNow > 0)) return [];
     const past = history.points.filter((p) => p.at <= now);
+    const standIn = loading ? lastSeen(history, held, now) : new Map<string, number>();
     const changes: TotalChange[] = [];
     CHANGE_PERIODS.forEach(({key, ms}) => {
         const target = now - ms;
         const near = past.filter((p) => Math.abs(p.at - target) <= ms * NEAR).sort(better(target));
         for (const point of near) {
-            const totals = totalsOf(point, history, held, currency, unitNow);
+            const totals = totalsOf(point, history, held, currency, unitNow, standIn);
             if (!totals) continue;
             const {then} = totals;
             const change = totals.now - then;

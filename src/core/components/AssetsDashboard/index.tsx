@@ -50,7 +50,7 @@ import {
     type Valued,
 } from "../../ui/portfolio";
 
-/** how long the total's change waits for the rest to load before it shows as it stands */
+/** how long the total's change waits, as the wallet first loads, for the rest to come before it shows as it stands */
 export const CHANGE_WAIT_MS = 5_000;
 
 export default function AssetsDashboard({ props }: { props: Props }) {
@@ -114,8 +114,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const money = useMemo(() => makeMoney(picked, props.priceService), [picked, props.priceService]);
     const totalStr = hidden ? AMOUNT_MASK : money.fmt(total);
     // How much the total has changed since a day, a week… ago (see totalChange), in the currency shown. Not
-    // while amounts are hidden; dots in its place while a source's balances or a price aren't in yet (the
-    // total is still moving: a source not in yet would read as all of it spent).
+    // while amounts are hidden; dots in its place as the wallet first loads (the total is still moving), for
+    // a few seconds at most, see below.
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
     // (each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a fraction of a
     // cent now has lost $300; one with no price now is left out of both sides, not counted as sold, see totalsOf)
@@ -124,24 +124,29 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
-    const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
-        [props.totalHistory, nowHeld, unit, money.currency]);
-    const change = hidden || empty || nothingPriced
-        ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // (until each source has answered, its balances in and the prices come; not while one that has loaded
     // is loaded again, every minute: its balances stay on screen)
     const coming = balancesComing(useRefreshStatus(props.refresh.store));
-    const updating = props.syncing || loadingCount > 0 || coming;
-    // Dots for a few seconds at most: then the change as it stands, still moving as the rest comes in (a slow
-    // or blocked price source can keep the sync going for a minute; a token the MetaMask search finds waits
-    // for its price)
-    const [waitedLong, setWaitedLong] = useState(false);
+    // the balances aren't all in yet (the sync brings the lists MetaMask's tokens are known by): a source not
+    // in yet counts as it was when last seen (see lastSeen)
+    const balancesLoading = props.syncing || coming;
+    const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now(), balancesLoading),
+        [props.totalHistory, nowHeld, unit, money.currency, balancesLoading]);
+    const change = hidden || empty || nothingPriced
+        ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
+    const updating = balancesLoading || loadingCount > 0;
+    // Dots only while the wallet first loads, for a few seconds at most: then the change as it stands, still
+    // moving as the rest comes in (a slow or blocked price source can keep the sync going for a minute). None
+    // after that: a token the MetaMask search finds waits a moment for its price, which would bring them back
+    // at each one.
+    const [settled, setSettled] = useState(!updating);
     useEffect(() => {
-        if (!updating) { setWaitedLong(false); return; }
-        const t = setTimeout(() => setWaitedLong(true), CHANGE_WAIT_MS);
+        if (settled) return;
+        if (!updating) { setSettled(true); return; }
+        const t = setTimeout(() => setSettled(true), CHANGE_WAIT_MS);
         return () => clearTimeout(t);
-    }, [updating]);
-    const changePending = updating && !waitedLong;
+    }, [updating, settled]);
+    const changePending = updating && !settled;
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
