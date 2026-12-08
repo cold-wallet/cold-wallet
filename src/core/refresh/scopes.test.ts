@@ -138,7 +138,7 @@ describe('what the buttons show', () => {
     expect(headerView(s, T + 15_700).spinning).toBe(false);
   });
 
-  it('balances are coming while a source loads for the first time, not while one that has loaded loads again', () => {
+  it('balances are coming while a source is on its first try, not while one that has loaded loads again', () => {
     let s = begin({}, ['binance/spot', 'prices/binance'], T, false);
     expect(balancesComing(s)).toBe(true);                      // first load
     s = succeed(s, 'binance/spot', T + 300);
@@ -146,9 +146,15 @@ describe('what the buttons show', () => {
     s = begin(s, ['binance/spot'], T + 60_000, false);
     expect(headerView(s, T + 60_100).spinning).toBe(true);
     expect(balancesComing(s)).toBe(false);                     // the poll every minute: its balances stay
-    // one that hasn't loaded yet, trying again after a failure
+    // one that hasn't loaded and has failed may keep failing: not waited for, waiting to try again or trying
     s = fail(begin(s, ['metamask/x'], T, false), 'metamask/x', T + 100, 'timeout', 'retry');
-    expect(balancesComing(s)).toBe(true);
+    expect(balancesComing(s)).toBe(false);
+    s = begin(s, ['metamask/x'], T + 15_100, false);
+    expect(balancesComing(s)).toBe(false);
+    // a Monobank jar it can't read, retried quietly for as long as it stays so (the header stands still)
+    const jar = fail(begin({}, ['monobank/jar'], T, false), 'monobank/jar', T, 'Jar is being updated', 'retry', true);
+    expect(headerView(jar, T + 100).spinning).toBe(false);
+    expect(balancesComing(jar)).toBe(false);
   });
 
   it('failed prices leave the header alone; a connected source failing colours it', () => {
