@@ -70,6 +70,14 @@ describe('the change view', () => {
     expect(tile('EUR Savings').style.background).toBe(NONE);
   });
 
+  it('says beside a tile pointed at or tapped what it doesn\'t say itself: its change, as the treemap its amount', () => {
+    render(<Dashboard />);
+    // (before its box is measured, a tile shows its ticker at most)
+    fireEvent.mouseEnter(tile('BTC Bitcoin'));
+    expect([...document.querySelectorAll('.allocation .tm-tip > *')].map((e) => e.textContent))
+      .toEqual(['BTC Bitcoin · Cash / Manual', '+$500 · +11.1% over 24 hours']);
+  });
+
   it('has the periods to choose from, those without history yet not', () => {
     const onChoose = vi.fn();
     render(<Dashboard onChoose={onChoose} />);
