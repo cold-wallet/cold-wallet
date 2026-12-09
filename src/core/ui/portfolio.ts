@@ -198,25 +198,33 @@ export const MIN_SLICE_DEG = 1.5;
 const MAX_WIDENED_DEG = 30;
 
 /** Each holding's slice in degrees: its share of 360°, and one too small to be seen as wide as
- *  MIN_SLICE_DEG (a share of MAX_WIDENED_DEG among many), taken from the others by their shares. Its own
- *  share (pct) and worth stay as they are; one worth nothing takes no room. */
+ *  MIN_SLICE_DEG, the room taken from the others by their shares. Among many tiny ones each gets less, so
+ *  that they take MAX_WIDENED_DEG together at most; one that is wide enough as it is keeps its share (scaled
+ *  with the others), never drawn as thin as dust. Its own share (pct) and worth stay as they are; one worth
+ *  nothing takes no room. */
 export function sliceDegrees(usd: number[], total: number): number[] {
   const raw = usd.map((u) => (total && u > 0 ? (u / total) * 360 : 0));
-  const worth = raw.filter((r) => r > 0).length;
-  const small = new Set<number>();
-  let min = 0;
-  for (;;) {
-    min = small.size ? Math.min(MIN_SLICE_DEG, MAX_WIDENED_DEG / small.size) : MIN_SLICE_DEG;
-    const rest = raw.reduce((s, r, i) => (small.has(i) ? s : s + r), 0);
-    const scale = rest ? (360 - small.size * min) / rest : 0;
-    const more = raw.findIndex((r, i) => r > 0 && !small.has(i) && r * scale < min);
-    if (more < 0 || small.size + 1 >= worth) break;
-    small.add(more);
+  const sorted = raw.filter((r) => r > 0).sort((a, b) => a - b);
+  /** the scale of the slices wide enough, and how many are widened to `min` (the smallest ones) */
+  const fill = (min: number) => {
+    let rest = sorted.reduce((sum, r) => sum + r, 0);
+    for (let k = 0; k < sorted.length; k++) {
+      const scale = (360 - k * min) / rest;
+      if (sorted[k] * scale >= min) return { scale, k };
+      rest -= sorted[k];
+    }
+    return null;
+  };
+  let min = MIN_SLICE_DEG;
+  let at = fill(min);
+  // fewer widened at a lower minimum: it stays where the cap first put it (no higher, no cycling)
+  for (let round = 0; at && at.k * min > MAX_WIDENED_DEG + 1e-9 && round < 8; round++) {
+    min = MAX_WIDENED_DEG / at.k;
+    at = fill(min);
   }
-  if (!small.size) return raw;
-  const rest = raw.reduce((s, r, i) => (small.has(i) ? s : s + r), 0);
-  const scale = (360 - small.size * min) / rest;
-  return raw.map((r, i) => (small.has(i) ? min : r * scale));
+  if (!at || !at.k) return raw;
+  const { scale } = at;
+  return raw.map((r) => (r > 0 ? Math.max(r * scale, min) : 0));
 }
 
 /** 3-level donut data: Type → Currency → Holding. */

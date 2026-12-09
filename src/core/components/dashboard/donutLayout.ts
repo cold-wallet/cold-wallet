@@ -120,8 +120,9 @@ function route(rows: Row[], ys: number[], R: number, xs: number[], room: number)
 const degrees = (d: number) => (d * Math.PI) / 180;
 /** the middle of a slice, in degrees from the top; the only one is labelled at `alone` */
 const mid = (s: ArcSeg, alone: number) => (s.a1 - s.a0 > 359.9 ? alone : (s.a0 + s.a1) / 2);
+// (by the slice as drawn: a tiny one is drawn wider than its share, see sliceDegrees)
 const seenOn = (segs: ArcSeg[], d: number) =>
-  segs.filter((s) => s.pct >= MIN_LABEL_PCT && (s.pct / 100) * Math.PI * d - SLICE_GAP >= MIN_SEEN);
+  segs.filter((s) => s.pct >= MIN_LABEL_PCT && ((s.a1 - s.a0) / 360) * Math.PI * d - SLICE_GAP >= MIN_SEEN);
 /** drops the smallest of `rows` */
 const dropSmallest = (rows: Row[]) => {
   rows.splice(rows.reduce((min, p, i) => (p.seg.usd < rows[min].seg.usd ? i : min), 0), 1);

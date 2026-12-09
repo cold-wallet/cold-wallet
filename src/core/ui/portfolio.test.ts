@@ -216,4 +216,21 @@ describe('sliceDegrees', () => {
     expect(d[0]).toBeCloseTo(330, 9);
   });
 
+  it('never draws a holding wide enough as it is as thin as dust beside it', () => {
+    // 1.53° each: wide enough; fifty $0.30 tokens beside them, 0.01° each
+    const usd = [...Array(5).fill(1_800), ...Array(10).fill(40), ...Array(50).fill(0.3)];
+    const d = sliceDegrees(usd, usd.reduce((s, u) => s + u, 0));
+    expect(d[20]).toBeCloseTo(0.5, 9);
+    expect(d[5]).toBeGreaterThan(1.4);
+    // (scaled with the big ones, which give the dust its room)
+    expect(d[5] / d[0]).toBeCloseTo(40 / 1_800, 9);
+    expect(sum(d)).toBeCloseTo(360, 9);
+  });
+
+  it('draws equal holdings equally', () => {
+    const usd = [...Array(5).fill(1_800), ...Array(25).fill(40)];
+    const d = sliceDegrees(usd, usd.reduce((s, u) => s + u, 0));
+    expect(new Set(d.slice(5).map((x) => x.toFixed(9))).size).toBe(1);
+  });
+
 });
