@@ -94,11 +94,12 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     return [s.label, holdings(leafSegs.filter(ofGroup).length)];
   };
   const [name, ...rest] = focus ? about(focus) : [];
+  const withPeriods = view === 'change' && !!periods && periods.changes.length > 0;
 
   return (
     <div className="scrim fs-scrim">
       <div className="fs" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="fs-title">
-        <div className="fs__head">
+        <div className={'fs__head' + (withPeriods ? ' fs__head--periods' : '')}>
           <div className="fs__what">
             <div className="fs__title" id="fs-title">Portfolio breakdown</div>
             <div className="fs__sub">
@@ -115,7 +116,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
             </div>
           </div>
           <div className="fs__tools">
-            {view === 'change' && periods && periods.changes.length > 0 && (
+            {withPeriods && periods && (
               <ChangePeriods {...periods} className="seg" style={{ padding: 3 }} buttonStyle={{ padding: '5px 13px', fontSize: 11.5 }} />
             )}
             <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>
@@ -123,10 +124,10 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                 <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
-            <button className="iconbtn" title="Close" onClick={onClose}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
           </div>
+          <button className="iconbtn fs__close" title="Close" onClick={onClose}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </div>
         <div className="fs__chart">
           {view === 'donut' ? (

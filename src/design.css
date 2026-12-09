@@ -1094,6 +1094,21 @@ body:has(.scrim) { overflow: hidden; }
   .fs__chart { padding-block: 8px; }
 }
 @media (max-width: 560px) { .fs__head, .fs__chart { padding-inline: 16px; } }
+.fs__close { flex: none; margin-left: -4px; } /* (12px from the views, as when it stood with them) */
+/* The change view's periods and views don't fit beside the title on a phone (upright or on its side), nor
+   the three views alone on a phone upright: the title keeps its line with Close at its right, so what the
+   finger is on can be read and the window closed; the switches go under it, the periods and the views each
+   on a line of its own where they don't fit one together. */
+@media (max-width: 720px) {
+  .fs__head--periods { flex-wrap: wrap; row-gap: 8px; }
+  .fs__head--periods .fs__close { order: 1; }
+  .fs__head--periods .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 12px; }
+}
+@media (max-width: 480px) {
+  .fs__head { flex-wrap: wrap; row-gap: 8px; }
+  .fs__close { order: 1; }
+  .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 12px; }
+}
 /* over the dashboard's sizes for its charts (also those for a phone on its side) */
 .fs__chart .dlabels .donut { width: 100%; max-width: none; }
 .fs__chart .treemap { height: 100%; min-height: 0; }
