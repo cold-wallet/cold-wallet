@@ -115,11 +115,16 @@ export default function ColdWallet(
     const balancesReadable = !walletCache || !cacheKeyWanted || walletCache.ready;
     const historyStore = properties.historyStore;
     const historyKey = isCacheKey(userData.historyKey) ? userData.historyKey : null;
+    // (a key made here has no history yet: nothing to wait for while it is first read, see totalHistory)
+    const [newHistoryKey, setNewHistoryKey] = useState<string | null>(null);
     useEffect(() => {
         if (!cacheKeyWanted) return;
         const missing: Partial<UserData> = {};
         if (walletCache && !cacheKey) missing.cacheKey = newCacheKey();
-        if (historyStore && !historyKey) missing.historyKey = newCacheKey();
+        if (historyStore && !historyKey) {
+            missing.historyKey = newCacheKey();
+            setNewHistoryKey(missing.historyKey);
+        }
         if (Object.keys(missing).length) setUserData({...userData, ...missing});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cacheKeyWanted, userData]);
@@ -660,12 +665,17 @@ export default function ColdWallet(
         },
     });
     const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved);
+    // once read, a new key's history is as any other's: it grows, and is read again after an unlock
+    useEffect(() => { if (storedHistory && newHistoryKey !== null) setNewHistoryKey(null); }, [storedHistory, newHistoryKey]);
     // (the demo has no history of its own: a made-up one shows what the change of the total looks like; a
-    // wallet that keeps none on this device, with no storage or no key for it, an empty one rather than one
-    // still being read, so that nothing waits for it)
+    // wallet that keeps none on this device, with no storage for it, an empty one rather than one still being
+    // read, so that nothing waits for it; so is one whose key is being made, or was just made, until it is
+    // first read)
     const keepsHistory = !!historyStore && cacheKeyWanted && !!historyKey;
+    const keyIsNew = historyKey !== null && historyKey === newHistoryKey;
     const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now())
-        : keepsHistory ? storedHistory : NO_HISTORY), [isDemoMode, allAssets, priceService, storedHistory, keepsHistory]);
+        : keepsHistory ? storedHistory ?? (keyIsNew ? NO_HISTORY : null) : NO_HISTORY),
+        [isDemoMode, allAssets, priceService, storedHistory, keepsHistory, keyIsNew]);
 
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
