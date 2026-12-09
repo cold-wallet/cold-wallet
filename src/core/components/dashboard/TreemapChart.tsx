@@ -31,8 +31,9 @@ import { pointAt } from './useLingeringHover';
 const TIP_ROOM = 52;
 /** the least room between a tip and the treemap's edges, px */
 const TIP_MARGIN = 4;
-/** px: no tile narrower or shorter (its 1.5px borders leave it 5px of colour), where the room allows */
-const MIN_SIDE = 8;
+/** px: no tile narrower or shorter, where the room allows: a line of its colour between its 1.5px borders
+ *  (which let some of it through), enough to be seen without making a tiny holding look like more */
+const MIN_SIDE = 4;
 
 interface TreemapChartProps {
   classes: ClassSlice[];

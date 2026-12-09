@@ -191,10 +191,11 @@ export function sumAmounts(amounts: string[]): string {
 }
 
 /** A slice is drawn at least this wide (degrees), where the others leave room for it: thinner, it would be
- *  all gap (the slices' separators are 2px), not seen at all, on a donut 240px wide and up. */
-export const MIN_SLICE_DEG = 3;
+ *  all gap (the slices' separators are 2px), not seen at all; so, a line of its colour on a donut 240px wide
+ *  and up, without making a tiny holding look like more. */
+export const MIN_SLICE_DEG = 1.5;
 /** the most of the circle the widened slices take together: many tiny ones each get less */
-const MAX_WIDENED_DEG = 60;
+const MAX_WIDENED_DEG = 30;
 
 /** Each holding's slice in degrees: its share of 360°, and one too small to be seen as wide as
  *  MIN_SLICE_DEG (a share of MAX_WIDENED_DEG among many), taken from the others by their shares. Its own

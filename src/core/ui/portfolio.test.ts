@@ -202,18 +202,18 @@ describe('sliceDegrees', () => {
     expect(sliceDegrees([300, 100, 100, 0], 500)).toEqual([216, 72, 72, 0]);
   });
 
-  it('draws a holding too small to be seen 3° wide, taken from the others by their shares', () => {
-    // 100 EUR among $12,690: 0.86% would be 3.1°, still drawn as it is; $5 would be 0.14°
+  it('draws a holding too small to be seen 1.5° wide, taken from the others by their shares', () => {
+    // 100 EUR among $12,690: 0.86% would be 3.1°, drawn as it is; $5 would be 0.14°
     const d = sliceDegrees([12_000, 685, 5], 12_690);
-    expect(d[2]).toBe(3);
+    expect(d[2]).toBe(1.5);
     expect(sum(d)).toBeCloseTo(360, 9);
     expect(d[0] / d[1]).toBeCloseTo(12_000 / 685, 9);
   });
 
-  it('gives many tiny ones 60° together at most', () => {
+  it('gives many tiny ones 30° together at most', () => {
     const d = sliceDegrees([10_000, ...Array(40).fill(1)], 10_040);
-    expect(d[1]).toBeCloseTo(1.5, 9);
-    expect(d[0]).toBeCloseTo(300, 9);
+    expect(d[1]).toBeCloseTo(0.75, 9);
+    expect(d[0]).toBeCloseTo(330, 9);
   });
 
 });
