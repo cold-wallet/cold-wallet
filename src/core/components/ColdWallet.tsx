@@ -115,7 +115,7 @@ export default function ColdWallet(
     const balancesReadable = !walletCache || !cacheKeyWanted || walletCache.ready;
     const historyStore = properties.historyStore;
     const historyKey = isCacheKey(userData.historyKey) ? userData.historyKey : null;
-    // (a key made here has no history yet: nothing to wait for while it is read, see totalHistory)
+    // (a key made here has no history yet: nothing to wait for while it is first read, see totalHistory)
     const newHistoryKey = useRef<string | null>(null);
     useEffect(() => {
         if (!cacheKeyWanted) return;
@@ -662,9 +662,12 @@ export default function ColdWallet(
         },
     });
     const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved);
+    // once read, a new key's history is as any other's: it grows, and is read again after an unlock
+    useEffect(() => { if (storedHistory) newHistoryKey.current = null; }, [storedHistory]);
     // (the demo has no history of its own: a made-up one shows what the change of the total looks like; a
     // wallet that keeps none on this device, with no storage for it, an empty one rather than one still being
-    // read, so that nothing waits for it; so is one whose key is being made, or was just made, until it is read)
+    // read, so that nothing waits for it; so is one whose key is being made, or was just made, until it is
+    // first read)
     const keepsHistory = !!historyStore && cacheKeyWanted && !!historyKey;
     const keyIsNew = historyKey !== null && historyKey === newHistoryKey.current;
     const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now())

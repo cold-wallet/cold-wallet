@@ -317,13 +317,24 @@ it('doesn\'t wait for a history that can\'t be read (no storage here): a saved c
   expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
 });
 
-it('doesn\'t wait for the history of a key it has just made (a backup without one): no dots before the treemap', async () => {
+it('doesn\'t wait for the history of a key it has just made (a backup without one), but does once that has one', async () => {
   const settings = Object.assign(new UserSettings(), { chartView: 'change' });
   const backup = longBackupToken(await sealUserDataHolder(new UserData('u1', settings, [btc]), await newPinKey('2580')));
-  let waited = false;
-  const watch = new MutationObserver(() => { waited ||= !!document.querySelector('[aria-label="History loading"]'); });
-  watch.observe(document.body, { childList: true, subtree: true });
-  const { key } = showApp(initUserDataHolder(new UserData(), true));
+  // what Allocation shows, each time it changes: the view on, and the dots while the history is read
+  const seen: string[] = [];
+  const note = () => {
+    const on = [...document.querySelectorAll('.allocation .seg--views button.on')].map((b) => b.textContent).join();
+    const s = (on || '-') + (document.querySelector('[aria-label="History loading"]') ? '+dots' : '');
+    if (seen[seen.length - 1] !== s) seen.push(s);
+  };
+  const watch = new MutationObserver((records) => {
+    // (dots that came and went before this is called count too)
+    if (records.some((r) => [...r.addedNodes].some((n) => n instanceof Element
+      && (n.matches('[aria-label="History loading"]') || !!n.querySelector('[aria-label="History loading"]'))))) seen.push('dots');
+    note();
+  });
+  watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  const { key, historyStore } = showApp(initUserDataHolder(new UserData(), true));
   fireEvent.click(await screen.findByRole('checkbox'));
   fireEvent.click(screen.getByText('Import wallet'));
   fireEvent.change(await screen.findByPlaceholderText(/Paste your backup token/), { target: { value: backup } });
@@ -333,7 +344,22 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   await screen.findByTitle('Settings');
   await waitFor(async () => expect(await key()).toBeTruthy());
   await run(2);
-  watch.disconnect();
   expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
-  expect(waited).toBe(false);
+  expect(seen.some((s) => s.includes('dots'))).toBe(false);
+
+  // days later (the page left open), its history goes back two days: after an unlock, the dots while it is
+  // read, not the treemap
+  const k = await key();
+  const balances = new Map([['mine', { currency: 'BTC', name: 'Trezor', kind: 'crypto' as const, source: 'manual' }]]);
+  for (const ago of [2 * 86_400_000, 26 * 3_600_000]) {
+    await historyStore.add(k, { at: Date.now() - ago, amounts: new Map([['mine', 0.5]]), prices: new Map([['crypto:BTC', 50_000]]), sources: ['manual'], complete: true }, balances);
+  }
+  fireEvent.click(screen.getByTitle('Lock'));
+  await screen.findByText('Enter PIN');
+  seen.length = 0;
+  await unlock();
+  await run(3);
+  watch.disconnect();
+  expect(seen).not.toContain('Treemap');
+  expect(seen.at(-1)).toBe('Change');
 });
