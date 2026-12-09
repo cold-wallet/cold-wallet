@@ -166,10 +166,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         return () => clearTimeout(t);
     }, [updating, settled]);
     const changePending = updating && !settled;
-    // (nor while the wallet first loads, where the history reaches a day: there may be nothing to compare
-    // until the prices come, see totalChanges)
+    // (nor while the wallet first loads, where the history reaches a day with a rate for the currency shown:
+    // there may be nothing to compare until the prices come, see totalChanges)
     const changeOffered = changes.length > 0 || savedView === 'change'
-        && (historyComing || (changePending && historyReaches(props.totalHistory, Date.now())));
+        && (historyComing || (changePending && historyReaches(props.totalHistory, Date.now(), money.currency)));
     const view = savedView === 'change' && !changeOffered ? 'tree' : savedView;
     const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');

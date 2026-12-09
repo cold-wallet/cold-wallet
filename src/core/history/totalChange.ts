@@ -111,10 +111,12 @@ export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: Hol
     return {now: now / unitNow, then: then / unit, without: [...without]};
 }
 
-/** The history has a point old enough to count a change from (18 hours, see rungAt): a change may come once
- *  the prices do. */
-export function historyReaches(history: BalanceHistory | null, now: number): boolean {
-    return !!history && history.points.some((p) => p.at <= now && rungAt(now - p.at) >= 0);
+/** The history has a point a change in `currency` may be counted from once the prices come: old enough
+ *  (18 hours, see rungAt), with a rate for it. */
+export function historyReaches(history: BalanceHistory | null, now: number, currency: CurrencyPick): boolean {
+    const usd = currency.kind === 'fiat' && currency.code === 'USD';
+    const key = priceKey(currency.code, currency.kind);
+    return !!history && history.points.some((p) => p.at <= now && rungAt(now - p.at) >= 0 && (usd || p.prices.has(key)));
 }
 
 /** The change of the total over each period there is history for, the shortest first, in `currency`:
