@@ -295,12 +295,14 @@ body {
     /* The donut under the column too: as tall as the panel (and no wider), or as big as keeps its circle 6px
        clear of the title (68×18) and the switch (68×75) in the corners, from the left edge. That size is a
        circle's (squares: (W − 68 − r)² + (H/2 − 75)² ≥ (r + 6)²); a line under it in the panel's width W and
-       height H, 2px short of it at most where the panel is 280–620 × 200–480 and wider than tall. In the
-       middle of the room left of the column where it has more. */
+       height H, 2px short of it at most where the panel is 280–620 × 200–480 and wider than tall. Where it has
+       more room, halfway between the middle of the room left of the column and the middle of the panel (in
+       the room's own middle it looks pushed to the left, as on a tablet upright), never nearer the column
+       than 12px. */
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; justify-items: start; }
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
       --d: min(100cqh, 100cqw, 0.96 * 100cqw + 0.23 * 100cqh - 109px);
-      width: var(--d); margin: 0 0 0 max(0px, (100cqw - 80px - var(--d)) / 2);
+      width: var(--d); margin: 0 0 0 clamp(0px, (100cqw - var(--d)) / 2 - 20px, 100cqw - 92px - var(--d));
     }
     /* A panel hardly wider than it is tall (data-shape, see useHeadFit): the title and the views on a line
        above the donut, which is bigger so than beside the column. */
