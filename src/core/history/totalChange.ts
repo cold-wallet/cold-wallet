@@ -1,7 +1,9 @@
 // history/totalChange.ts — how much the total has changed over a period (24 hours, 7 days…): the total now
-// against the total in the point of the history nearest to the period's start, both in the currency the
-// sums are shown in. Whatever made it change counts: prices, what was put in or taken out, and a source
-// connected or disconnected since. See totalsOf.
+// against the total in a point of the history near the period's start, both in the currency the sums are
+// shown in. Whatever made it change counts: prices, what was put in or taken out, and a source connected or
+// disconnected since. See totalsOf.
+// While the history is shorter than a period, the change is over what there is (3 days for 7, 2 months for
+// 3): each period stands for the rungs of a ladder up to it (see RUNGS), said by the one counted from.
 import type {CurrencyPick} from "../domain/currencyKind";
 import {BalanceHistory, HistoryPoint, priceKey} from "./balanceHistory";
 
@@ -9,13 +11,36 @@ const DAY = 24 * 60 * 60_000;
 
 export type ChangePeriod = '24h' | '7d' | '30d' | '3m' | '1y';
 
-export const CHANGE_PERIODS: { key: ChangePeriod; ms: number; label: string }[] = [
-    {key: '24h', ms: DAY, label: '24 hours'},
-    {key: '7d', ms: 7 * DAY, label: '7 days'},
-    {key: '30d', ms: 30 * DAY, label: '30 days'},
-    {key: '3m', ms: 91 * DAY, label: '3 months'},
-    {key: '1y', ms: 365 * DAY, label: '1 year'},
+/** What a change is counted over: its key as shown beside the change ("3d"), its name in the menu. */
+export interface Rung { key: string; ms: number; label: string }
+
+const days = (n: number): Rung => ({key: n === 1 ? '24h' : n + 'd', ms: n * DAY, label: n === 1 ? '24 hours' : n + ' days'});
+const weeks = (n: number): Rung => ({key: n + 'w', ms: n * 7 * DAY, label: n + ' weeks'});
+const months = (n: number): Rung => ({key: n + 'm', ms: Math.round(n * 365 / 12) * DAY, label: n + ' months'});
+
+/** The ladder, the shortest first: a day at a time to a week, a week at a time to a month (30 days), a month
+ *  at a time to a year. Nothing longer. */
+export const RUNGS: Rung[] = [
+    ...[1, 2, 3, 4, 5, 6, 7].map(days), weeks(2), weeks(3), days(30),
+    ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(months), {key: '1y', ms: 365 * DAY, label: '1 year'},
 ];
+
+const rungOf = (key: string) => RUNGS.find((r) => r.key === key) as Rung;
+
+/** The periods to choose from, each the last rung of its stretch of the ladder: 7 days stands for 2 to 7. */
+export const CHANGE_PERIODS: (Rung & { key: ChangePeriod })[] = (['24h', '7d', '30d', '3m', '1y'] as const).map((key) => ({...rungOf(key), key}));
+
+/** The rung a point `age` ms old is counted as: the nearest, its reach going halfway to the next ones; from
+ *  18 hours for a day (the wallet isn't open around the clock, and older points are kept an hour or a day
+ *  apart, see balanceHistory) to half a month past a year. None outside that. */
+function rungAt(age: number): number {
+    for (let i = 0; i < RUNGS.length; i++) {
+        const from = i ? (RUNGS[i - 1].ms + RUNGS[i].ms) / 2 : RUNGS[0].ms * 3 / 4;
+        const to = i + 1 < RUNGS.length ? (RUNGS[i].ms + RUNGS[i + 1].ms) / 2 : RUNGS[i].ms * 1.5 - RUNGS[i - 1].ms / 2;
+        if (age >= from && age < to) return i;
+    }
+    return -1;
+}
 
 export const isChangePeriod = (key: unknown): key is ChangePeriod => CHANGE_PERIODS.some((p) => p.key === key);
 
@@ -23,12 +48,11 @@ export const isChangePeriod = (key: unknown): key is ChangePeriod => CHANGE_PERI
  *  (see TotalChange), then the change as it stands. */
 export const CHANGE_WAIT_MS = 5_000;
 
-/** A point this far from the period's start, at most, stands for it (a quarter of the period: the wallet
- *  isn't open around the clock, and older points are kept an hour or a day apart, see balanceHistory). */
-const NEAR = 1 / 4;
-
 export interface TotalChange {
+    /** the period it stands for in the menu */
     period: ChangePeriod;
+    /** what it is over: the period, or a shorter rung of its stretch where the history doesn't reach it */
+    rung: Rung;
     /** the time of the point it is counted from */
     since: number;
     /** the total now less the total then, in the currency the sums are shown in */
@@ -69,27 +93,29 @@ export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: Hol
     return {now: now / unitNow, then: then / unit};
 }
 
-/** Which of two points stands better for a moment: a complete one, then one at a server's time, then the
- *  nearer one. */
-const better = (target: number) => (a: HistoryPoint, b: HistoryPoint) =>
-    (+b.complete - +a.complete) || (+!b.unsure - +!a.unsure) || (Math.abs(a.at - target) - Math.abs(b.at - target));
-
 /** The change of the total over each period there is history for, the shortest first, in `currency`:
- *  `unitNow` is its price in dollars now. A point from the future (a clock that was ahead) is left out. */
+ *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder: one of the rung
+ *  nearest the period first; in a rung a complete one, then one at a server's time, then the one nearer the
+ *  period's start. A point from the future (a clock that was ahead) is left out. */
 export function totalChanges(history: BalanceHistory | null, held: HoldingNow[], currency: CurrencyPick, unitNow: number,
                              now: number): TotalChange[] {
     if (!history || !(isFinite(unitNow) && unitNow > 0)) return [];
-    const past = history.points.filter((p) => p.at <= now);
+    const aged = history.points.filter((p) => p.at <= now).map((point) => ({point, rung: rungAt(now - point.at)}));
     const changes: TotalChange[] = [];
+    let first = 0;
     CHANGE_PERIODS.forEach(({key, ms}) => {
+        const last = RUNGS.findIndex((r) => r.key === key);
         const target = now - ms;
-        const near = past.filter((p) => Math.abs(p.at - target) <= ms * NEAR).sort(better(target));
-        for (const point of near) {
+        const near = aged.filter((a) => a.rung >= first && a.rung <= last).sort((a, b) =>
+            (b.rung - a.rung) || (+b.point.complete - +a.point.complete) || (+!b.point.unsure - +!a.point.unsure)
+            || (Math.abs(a.point.at - target) - Math.abs(b.point.at - target)));
+        first = last + 1;
+        for (const {point, rung} of near) {
             const totals = totalsOf(point, history, held, currency, unitNow);
             if (!totals) continue;
             const {then} = totals;
             const change = totals.now - then;
-            changes.push({period: key, since: point.at, change, pct: then > 0 ? change / then * 100 : null});
+            changes.push({period: key, rung: RUNGS[rung], since: point.at, change, pct: then > 0 ? change / then * 100 : null});
             return;
         }
     });

@@ -3,7 +3,8 @@
 // (wrapped in two where even that has none), or with the sum shortened ("+₫19.9T") where it stays beside a
 // total with no room for it. A tap opens a menu of the periods, each with its sum and its %; one there is
 // no history for yet is there, dimmed. As the wallet first loads, dots in its place (the total is still
-// moving), for a few seconds at most (see CHANGE_WAIT_MS). See history/totalChange.
+// moving), for a few seconds at most (see CHANGE_WAIT_MS). Where the history is shorter than a period, it
+// says what the change is over instead ("3d", "3 days" in the menu). See history/totalChange.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PendingValue from './PendingValue';
 import { CHANGE_PERIODS, type ChangePeriod, compactSum, pctText, type TotalChange as Change } from '../../history/totalChange';
@@ -35,8 +36,9 @@ function shownAs(c: Change, fmt: (change: number) => string) {
 /** a long sum, shorter ("+₿17,687.6366776" as "+₿17.7K"), as the menu shows it */
 const menuSum = (sum: string) => (sum.length > 12 ? compactSum(sum, 1000) : sum);
 
+/** the date it is counted from, with the time for a week or less */
 function sinceText(c: Change): string {
-  const long = CHANGE_PERIODS.findIndex((p) => p.key === c.period) >= 2;
+  const long = c.rung.ms > 7 * 24 * 60 * 60_000;
   return new Date(c.since).toLocaleString('en-GB', long
     ? { day: 'numeric', month: 'short', year: 'numeric' }
     : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -63,7 +65,7 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const { dir, sum, pct } = shownAs(shown, fmt);
-  const period = CHANGE_PERIODS.find((p) => p.key === shown.period) ?? CHANGE_PERIODS[0];
+  const { rung } = shown;
 
   const close = (focus: boolean) => {
     setOpen(false);
@@ -127,18 +129,18 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     {pending
       // (a button still, so the focus on it stays; it opens nothing yet)
       ? <button ref={button} type="button" className="kpi__delta kpi__delta--flat kpi__delta--pending" aria-disabled="true"
-                title="Updating: the change shows once all is loaded" aria-label={`Change in ${period.label}: updating`}>
+                title="Updating: the change shows once all is loaded" aria-label={`Change in ${rung.label}: updating`}>
           <b className="num" data-full=""><PendingValue label="Updating" /></b>
-          <span><small>{period.key}</small></span>
+          <span><small>{rung.key}</small></span>
         </button>
       : <button ref={button} type="button" className={'kpi__delta kpi__delta--' + dir}
               aria-haspopup="menu" aria-expanded={open}
-              title={`Change in ${period.label}, since ${sinceText(shown)}: choose the period`}
-              aria-label={`${dir === 'down' ? 'Down' : dir === 'up' ? 'Up' : 'No change'} ${sum.replace(/^[+−]/, '')}${pct ? `, ${pct}` : ''} in ${period.label}: choose the period`}
+              title={`Change in ${rung.label}, since ${sinceText(shown)}: choose the period`}
+              aria-label={`${dir === 'down' ? 'Down' : dir === 'up' ? 'Up' : 'No change'} ${sum.replace(/^[+−]/, '')}${pct ? `, ${pct}` : ''} in ${rung.label}: choose the period`}
               onClick={() => setOpen((o) => !o)}>
           {/* (its width in full is what decides where it goes: see useKpiLabels) */}
           <b className="num" data-full={sum}>{short ? compactSum(sum, 1000) : sum}</b>
-          <span>{ARROW[dir] && <>{ARROW[dir]} </>}{pct && <>{pct} <small>· </small></>}<small>{period.key}</small>{caret}</span>
+          <span>{ARROW[dir] && <>{ARROW[dir]} </>}{pct && <>{pct} <small>· </small></>}<small>{rung.key}</small>{caret}</span>
         </button>}
     {open && (
       <div ref={menu} className={'kpi__menu' + (up ? ' kpi__menu--up' : '')} role="menu" aria-label="Change over" onKeyDown={onMenuKey}>
@@ -153,7 +155,7 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
           return <button key={p.key} type="button" role="menuitemradio" aria-checked={c.period === shown.period}
                          title={`Since ${sinceText(c)}`}
                          onClick={() => { onChoose(p.key); close(true); }}>
-            {p.label}
+            {c.rung.label}
             {/* the sum too: small changes are all "<0.1%" */}
             <span className="kpi__menu-val">
               {v.pct !== null && v.dir !== 'flat' && <small className="num">{menuSum(v.sum)}</small>}

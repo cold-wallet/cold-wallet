@@ -84,7 +84,7 @@ describe('the change of the total', () => {
     const h = history(point(NOW - 7 * DAY, { btc: 40_000 }), point(NOW - DAY, { btc: 49_000 }));
     const changes = totalChanges(h, HELD, USD, 1, NOW);
     expect(changes.map((c) => c.period)).toEqual(['24h', '7d']);
-    expect(changes[0]).toEqual({ period: '24h', since: NOW - DAY, change: 1_000, pct: 1_000 / 50_250 * 100 });
+    expect(changes[0]).toEqual({ period: '24h', rung: { key: '24h', ms: DAY, label: '24 hours' }, since: NOW - DAY, change: 1_000, pct: 1_000 / 50_250 * 100 });
     expect(changes[1].change).toBe(10_000);
   });
 
@@ -114,6 +114,33 @@ describe('the change of the total', () => {
     expect(totalChanges(history(point(NOW - 12 * HOUR)), HELD, USD, 1, NOW)).toEqual([]);
     // 20 hours stand for a day
     expect(totalChanges(history(point(NOW - 20 * HOUR)), HELD, USD, 1, NOW).map((c) => c.period)).toEqual(['24h']);
+  });
+
+  it('is over what there is where the history is shorter than a period: 7 days stands for 2 to 7, 30 days for 2 weeks to 30 days…', () => {
+    const over = (...ago: number[]) => totalChanges(history(...ago.map((d) => point(NOW - d * DAY))), HELD, USD, 1, NOW)
+      .map((c) => `${c.period}:${c.rung.key}`);
+    expect(over(3)).toEqual(['7d:3d']);
+    expect(over(1, 2)).toEqual(['24h:24h', '7d:2d']);
+    // to the nearest rung, halfway between: 1.5 days is 2, 10 days 7, 11 days 2 weeks
+    expect(over(1.5)).toEqual(['7d:2d']);
+    expect(over(10)).toEqual(['7d:7d']);
+    expect(over(11)).toEqual(['30d:2w']);
+    expect(over(25)).toEqual(['30d:3w']);
+    expect(over(26)).toEqual(['30d:30d']);
+    expect(over(50)).toEqual(['3m:2m']);
+    expect(over(240)).toEqual(['1y:8m']);
+    // a year and half a month at most
+    expect(over(379)).toEqual(['1y:1y']);
+    expect(over(381)).toEqual([]);
+    expect(over(2, 5, 40, 95, 200, 370)).toEqual(['7d:5d', '30d:30d', '3m:3m', '1y:1y']);
+  });
+
+  it('takes a point of the rung nearest the period first, a complete one before one with something missing only in a rung', () => {
+    const h = history(point(NOW - 3 * DAY, { btc: 30_000 }), point(NOW - 7 * DAY, { btc: 20_000, complete: false }));
+    expect(totalChanges(h, HELD, USD, 1, NOW).map((c) => [c.rung.key, c.since])).toEqual([['7d', NOW - 7 * DAY]]);
+    // one that can't be counted from gives way to the next
+    const noRate = history(point(NOW - 3 * DAY), point(NOW - 7 * DAY, { eurRate: false }));
+    expect(totalChanges(noRate, HELD, EUR, 1.25, NOW).map((c) => c.rung.key)).toEqual(['3d']);
   });
 
   it('leaves out a point from the future, and one with no rate for the currency', () => {
