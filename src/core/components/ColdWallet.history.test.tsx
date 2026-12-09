@@ -316,3 +316,24 @@ it('doesn\'t wait for a history that can\'t be read (no storage here): a saved c
   expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
 });
+
+it('doesn\'t wait for the history of a key it has just made (a backup without one): no dots before the treemap', async () => {
+  const settings = Object.assign(new UserSettings(), { chartView: 'change' });
+  const backup = longBackupToken(await sealUserDataHolder(new UserData('u1', settings, [btc]), await newPinKey('2580')));
+  let waited = false;
+  const watch = new MutationObserver(() => { waited ||= !!document.querySelector('[aria-label="History loading"]'); });
+  watch.observe(document.body, { childList: true, subtree: true });
+  const { key } = showApp(initUserDataHolder(new UserData(), true));
+  fireEvent.click(await screen.findByRole('checkbox'));
+  fireEvent.click(screen.getByText('Import wallet'));
+  fireEvent.change(await screen.findByPlaceholderText(/Paste your backup token/), { target: { value: backup } });
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+  await screen.findByText('Enter backup PIN');
+  pin();
+  await screen.findByTitle('Settings');
+  await waitFor(async () => expect(await key()).toBeTruthy());
+  await run(2);
+  watch.disconnect();
+  expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+  expect(waited).toBe(false);
+});
