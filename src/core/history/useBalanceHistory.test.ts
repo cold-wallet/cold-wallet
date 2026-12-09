@@ -10,11 +10,11 @@ import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import { UserSettings } from '../domain/UserData';
 import PriceService from '../services/PriceService';
 import type { Snapshot } from './snapshot';
-import useBalanceHistory, { WAIT_FOR_ALL } from './useBalanceHistory';
+import useBalanceHistory, { FIRST_POINT_AFTER } from './useBalanceHistory';
 import type { ServerTime } from './historyClock';
 
 const START = Math.floor(Date.UTC(2026, 11, 3, 12) / POINT_EVERY) * POINT_EVERY;
-const snapshot = (settled = true, sources = ['manual']): Snapshot => ({ point: { at: Date.now(), amounts: new Map(), prices: new Map(), sources, complete: settled }, balances: new Map(), settled });
+const snapshot = (settled = true, sources = ['manual'], prices = 0): Snapshot => ({ point: { at: Date.now(), amounts: new Map(), prices: new Map(Array.from({ length: prices }, (_, i) => [`crypto:C${i}`, 1])), sources, complete: settled }, balances: new Map(), settled });
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 /** what the server says when asked: its time (`offset` from the device's), nothing (no answer), or it is
@@ -127,10 +127,10 @@ describe('recording the history', () => {
     expect(serverTime).not.toHaveBeenCalled(); // nobody is asked the time for nothing
   });
 
-  it('looks again until there is enough, and says when a minute has passed', async () => {
+  it('looks again until there is enough, and says when a few seconds have passed', async () => {
     take.mockImplementation((_now, waited) => waited ? snapshot(false) : null);
     hook();
-    await pass(WAIT_FOR_ALL - 5_000);
+    await pass(FIRST_POINT_AFTER - 5_000);
     expect(add).not.toHaveBeenCalled();
     await pass(5_000);
     expect(add).toHaveBeenCalledTimes(1);
@@ -148,8 +148,8 @@ describe('recording the history', () => {
     expect(add).toHaveBeenCalledTimes(2);
   });
 
-  it('takes a point that has one more source, while another is still on its way', async () => {
-    take.mockImplementation(() => snapshot(false));
+  it('takes a point that has one more source read again, while another is still on its way', async () => {
+    take.mockImplementation(() => ({ ...snapshot(false, ['manual', 'okx']), point: { ...snapshot(false, ['manual', 'okx']).point, kept: ['okx'] } }));
     hook();
     await pass(60_000);
     expect(add).toHaveBeenCalledTimes(1);
@@ -158,12 +158,38 @@ describe('recording the history', () => {
     expect(add).toHaveBeenCalledTimes(2);
   });
 
+  it('records what there is a few seconds after opening, then a fuller point at each look while it loads', async () => {
+    take.mockImplementation((_now, waited) => waited ? snapshot(false) : null);
+    hook();
+    await pass(FIRST_POINT_AFTER);
+    expect(add).toHaveBeenCalledTimes(1);
+    // a price came: in its place at the next look
+    take.mockImplementation(() => snapshot(false, ['manual'], 1));
+    await pass(5_000);
+    expect(add).toHaveBeenCalledTimes(2);
+    // an exchange loaded
+    take.mockImplementation(() => snapshot(false, ['manual', 'okx'], 1));
+    await pass(5_000);
+    expect(add).toHaveBeenCalledTimes(3);
+    // nothing more: not again
+    await pass(20_000);
+    expect(add).toHaveBeenCalledTimes(3);
+    // after the first minute only every 30 seconds
+    await pass(20_000);
+    take.mockClear();
+    await pass(60_000);
+    expect(take).toHaveBeenCalledTimes(2);
+    take.mockImplementation(() => snapshot(false, ['manual', 'okx'], 2));
+    await pass(30_000);
+    expect(add).toHaveBeenCalledTimes(4);
+  });
+
   it('waits again when a backup takes the place of the open wallet', async () => {
     const { rerender, props } = hook();
-    await pass(2 * WAIT_FOR_ALL);
+    await pass(2 * FIRST_POINT_AFTER);
     take.mockClear();
     rerender({ ...props, since: 1, manual: 'restored' });
-    await pass(10_000);
+    await pass(FIRST_POINT_AFTER - 2_000);
     expect(take.mock.calls.length).toBeGreaterThan(0);
     expect(take.mock.calls.every(([, waited]) => !waited)).toBe(true);
   });
@@ -264,10 +290,11 @@ describe('with the snapshots the wallet takes', () => {
     answer('retry');
     pricesFresh = true;
     await pass(10_000);
-    expect(points()).toEqual(['2 true', '1 false']);
+    // (the exchange's balances as last read, in a point that isn't complete)
+    expect(points()).toEqual(['2 true', '2 false']);
     answer(); // the exchange answers: the point of these minutes is taken again
     await pass(35_000);
-    expect(points()).toEqual(['2 true', '1 false', '2 true']);
+    expect(points()).toEqual(['2 true', '2 false', '2 true']);
     expect(Math.floor((add.mock.calls[2][1] as HistoryPoint).at / POINT_EVERY)).toBe(Math.floor((add.mock.calls[1][1] as HistoryPoint).at / POINT_EVERY));
   });
 });

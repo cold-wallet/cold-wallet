@@ -24,6 +24,10 @@ export interface HistoryPoint {
      *  assetSource). What a source listed here doesn't hold is gone; one that isn't listed was switched
      *  off, or its balances weren't known then. */
     sources: string[];
+    /** Those of `sources` whose balances are as they were last read, as the dashboard showed them: not read
+     *  again yet, or they couldn't be (the point isn't complete then). Points before there was this have none
+     *  such: a source not read again isn't in them. */
+    kept?: string[];
     /** every source switched on is in it, with every price; one with something missing never takes the
      *  place of a complete one */
     complete: boolean;
@@ -110,7 +114,8 @@ export function thinningDue(start: number, end: number, thinnedAt: number, now: 
 }
 
 /** The history with `point` in it, in place of one from the same 15 minutes; the history as it is when
- *  that one is worth more (see worth). */
+ *  that one is worth more (see worth). (Each point holds every balance there is, see Snapshot: the newer of
+ *  two such has nothing less.) */
 export function withPoint(history: BalanceHistory, point: HistoryPoint, balances: Map<string, HistoryBalance>): BalanceHistory {
     const slot = stretch(point.at, POINT_EVERY);
     const same = (p: HistoryPoint) => stretch(p.at, POINT_EVERY) === slot;
@@ -175,6 +180,10 @@ interface Packed {
     /** 1: the point's time is the device's (see HistoryPoint.unsure); only where there is one. (A build from
      *  before it reads the rest as it is, and saves it without.) */
     u?: string;
+    /** the sources kept as last read (see HistoryPoint.kept), joined with a space; only where there are some.
+     *  (A build from before it reads the rest as it is, and saves it without: those points still aren't
+     *  complete.) */
+    k?: string;
 }
 
 const namesIn = (points: HistoryPoint[], of: (p: HistoryPoint) => Map<string, number>) =>
@@ -198,6 +207,7 @@ export function packHistory({balances, points}: BalanceHistory): Uint8Array {
         c: pack(points, (p) => p.complete ? '1' : '0'),
     };
     if (points.some((p) => p.unsure)) packed.u = pack(points, (p) => p.unsure ? '1' : undefined);
+    if (points.some((p) => p.kept?.length)) packed.k = pack(points, (p) => p.kept?.join(' ') || undefined);
     return deflateSync(new TextEncoder().encode(JSON.stringify(packed)));
 }
 
@@ -222,5 +232,6 @@ export function unpackHistory(bytes: Uint8Array): BalanceHistory {
     // (points kept by a build from before there was this one count as incomplete)
     if (packed.c) unpack(packed.c, points.length, (n, value) => { points[n].complete = value === '1'; });
     if (packed.u) unpack(packed.u, points.length, (n, value) => { if (value === '1') points[n].unsure = true; });
+    if (packed.k) unpack(packed.k, points.length, (n, value) => { points[n].kept = value.split(' '); });
     return {balances, points};
 }

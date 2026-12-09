@@ -8,7 +8,7 @@ import { historySources, scopeHolds } from './historySources';
 import { AccountInfo } from '../integrations/binance/binanceApiClient';
 import { OkxAccount } from '../integrations/okx/okxApiClient';
 import { priceKey } from './balanceHistory';
-import { justLanded, loadedLately, metaMaskState, MetaMaskState, rateCurrencies, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
+import { justLanded, loadedLately, metaMaskState, MetaMaskState, rateCurrencies, type Snapshot, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const coin = (id: string, currency: string, amount: string, source: 'manual' | 'binance' | 'metamask' = 'manual') =>
@@ -81,11 +81,16 @@ describe('when there is enough to record', () => {
     expect([...late.point.amounts.keys()]).toEqual(['a', 'x']);
   });
 
-  it('leaves out a source only part of which is known, and says so', () => {
+  it('keeps a source only part of which is known as it was last read (as the dashboard shows it), and says so', () => {
     const late = takeSnapshot(input({ assets: [coin('a', 'BTC', '1'), coin('x', 'ETH', '2', 'binance')], sources: [binance(false, false)], waited: true }))!;
-    expect([...late.point.amounts.keys()]).toEqual(['a']);
-    expect(late.point.sources).toEqual(['manual']);
-    expect(late.point.complete).toBe(false);
+    expect([...late.point.amounts.keys()]).toEqual(['a', 'x']);
+    expect([late.point.sources, late.point.kept, late.point.complete]).toEqual([['manual', 'binance'], ['binance'], false]);
+    // one that never loaded has nothing on the dashboard: it isn't in the point
+    const never = takeSnapshot(input({ assets: [coin('a', 'BTC', '1')], sources: [binance(false, false)], waited: true })) as Snapshot;
+    expect([never.point.sources, never.point.kept]).toEqual([['manual'], undefined]);
+    // read again: nothing kept
+    const now = takeSnapshot(input({ assets: [coin('a', 'BTC', '1'), coin('x', 'ETH', '2', 'binance')], sources: [binance(true, true)] })) as Snapshot;
+    expect([now.point.sources, now.point.kept]).toEqual([['manual', 'binance'], undefined]);
   });
 
   it('does not wait for a source that failed for good, but has something missing without it', () => {
@@ -129,7 +134,7 @@ describe('when there is enough to record', () => {
     // MATIC found under an older coin list (no contract saved, none in today's list): never read again
     const assets = [coin('eth', 'ETH', '1', 'metamask'), coin('matic', 'BTC', '1', 'metamask'), coin('spam', 'BTC', '0.00000001', 'metamask')];
     const point = (unchecked: string[]) => takeSnapshot(input({
-      assets, sources: [metaMaskState('metamask', { ready: true, searched: true, searching: false, tokens: ['metamask/eth'], unchecked },
+      assets, sources: [metaMaskState('metamask', { ready: true, searched: true, tokens: ['metamask/eth'], unchecked },
         loaded({}, 'metamask/eth'), NOW)!],
     }))!.point;
     expect(point([]).complete).toBe(true);
@@ -243,7 +248,7 @@ describe('the sources of a wallet', () => {
     binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's', monobankIntegrationToken: 't',
     okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p',
   };
-  const metaMask = (more: Partial<MetaMaskState> = {}): MetaMaskState => ({ ready: true, searched: true, searching: false, tokens: ['metamask/eth', 'metamask/pol'], ...more });
+  const metaMask = (more: Partial<MetaMaskState> = {}): MetaMaskState => ({ ready: true, searched: true, tokens: ['metamask/eth', 'metamask/pol'], ...more });
 
   it('are those switched on that have their keys', () => {
     expect(sources({})).toEqual([]);
@@ -282,17 +287,17 @@ describe('the sources of a wallet', () => {
   describe('MetaMask', () => {
     const of = (m: Partial<MetaMaskState>, status: RefreshStatus = {}, later = 0) => sources({ metaMask: metaMask(m), status, now: NOW + later })[0];
     const both = loaded(loaded({}, 'metamask/eth'), 'metamask/pol');
-    it('is known once every token was looked for, and those found were read again', () => {
+    it('is known once the tokens found were read again', () => {
       expect(of({})).toMatchObject({ known: false, settled: false });
       expect(of({}, loaded({}, 'metamask/eth'))).toMatchObject({ known: false, settled: false });
       expect(of({}, both)).toMatchObject({ known: true, settled: true });
-      expect(of({ searching: true }, both)).toMatchObject({ known: true, settled: true }); // another search
       expect(of({}, both, 16 * 60_000)).toMatchObject({ known: false });
       expect(of({ tokens: [] })).toMatchObject({ known: true, settled: true }); // it holds nothing
     });
-    it('is not known before the first search is done', () => {
-      expect(of({ searched: false, searching: true }, both)).toMatchObject({ known: false, settled: false });
-      expect(of({ searched: false }, both)).toMatchObject({ known: false, settled: true });
+    it('doesn\'t wait for a search, which takes minutes, not even the first: what it has found, read again, is known', () => {
+      // (what it finds later comes in a later point, as bought since)
+      expect(sources({ metaMask: metaMask({ searched: false, tokens: [] }) })).toEqual([]);
+      expect(of({ searched: false }, both)).toMatchObject({ known: true, settled: true });
       expect(of({ ready: false }, both)).toMatchObject({ known: false, settled: false });
     });
     it('keeps a token that can no longer be checked as it was, in a point that is not complete', () => {

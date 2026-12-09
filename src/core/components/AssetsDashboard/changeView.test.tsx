@@ -7,7 +7,8 @@ import UserData from '../../domain/UserData';
 import PriceService from '../../services/PriceService';
 import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
 import { USD } from '../../ui/money';
-import { HISTORY_WAIT_MS } from '../../history/totalChange';
+import type { CurrencyPick } from '../../domain/currencyKind';
+import { CHANGE_WAIT_MS, HISTORY_WAIT_MS } from '../../history/totalChange';
 
 const DAY = 24 * 60 * 60_000;
 
@@ -34,16 +35,17 @@ const week: BalanceHistory = {
   points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
 };
 
-function Dashboard({ history = week, hidden = false, period = '24h', onChoose, held = assets, view = 'change' }: {
+function Dashboard({ history = week, hidden = false, period = '24h', onChoose, held = assets, view = 'change', ps = prices, syncing = false, currency = USD }: {
   history?: BalanceHistory | null; hidden?: boolean; period?: string; onChoose?: (p: string) => void; held?: AssetDTO[]; view?: string;
+  ps?: PriceService; syncing?: boolean; currency?: CurrencyPick;
 }) {
   const [chosen, setChosen] = useState(period);
   return <AssetsDashboard props={{
     loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
     firstPageChartView: view, setFirstPageChartView: () => undefined, hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
-    priceService: prices, pricePending: () => false,
-    syncing: false, refresh: { store, assetScope: () => null, metaMaskScan: null },
-    totalCurrency: USD, setTotalCurrency: () => undefined,
+    priceService: ps, pricePending: () => syncing,
+    syncing, refresh: { store, assetScope: () => null, metaMaskScan: null },
+    totalCurrency: currency, setTotalCurrency: () => undefined,
     totalHistory: history, changePeriod: '24h', setChangePeriod: () => undefined,
     allocationPeriod: chosen, setAllocationPeriod: (p: string) => { setChosen(p); onChoose?.(p); },
   } as unknown as Props} />;
@@ -142,6 +144,44 @@ describe('the change view', () => {
     const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
     expect(tiles.length).toBe(2);
     expect(tiles.some((t) => t.title.includes(' over '))).toBe(false);
+  });
+
+  it('waits while the wallet first loads for there to be something to compare (the prices), a few seconds at most', () => {
+    vi.useFakeTimers();
+    try {
+      const none = new PriceService({}, [], {}, {});
+      const { rerender } = render(<Dashboard ps={none} syncing />);
+      // (the prices' dots in the chart's place, the change view still chosen)
+      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      expect(document.querySelector('.allocation .treemap')).toBeNull();
+      rerender(<Dashboard syncing={false} />);
+      expect(tile('BTC Bitcoin').title).toContain('over 24 hours');
+      // still nothing to compare once it has waited: the treemap
+      const again = render(<Dashboard ps={none} syncing />);
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
+      expect(within(again.container).queryByRole('button', { name: 'Change' })).toBeNull();
+      expect(within(again.container).getByRole('button', { name: 'Treemap' }).className).toBe('on');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('doesn\'t wait while the wallet first loads where the history doesn\'t reach a day: the treemap at once', () => {
+    render(<Dashboard history={{ ...week, points: [{ ...week.points[1], at: Date.now() - 60 * 60_000 }] }} syncing />);
+    expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+  });
+
+  it('doesn\'t wait either where the history has no rate for the currency shown: the treemap at once', () => {
+    const eur = { code: 'EUR', kind: 'fiat' as const };
+    const noEur = { ...week, points: week.points.map((p) => ({ ...p, prices: new Map([['crypto:BTC', 45_000]]) })) };
+    render(<Dashboard history={noEur} syncing currency={eur} />);
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+    // with one, it waits
+    const again = render(<Dashboard history={week} syncing currency={eur} ps={new PriceService({}, [], {}, {})} />);
+    expect(within(again.container).getByRole('button', { name: 'Change' }).className).toBe('on');
   });
 
   it('waits for the history while it is read, a while at most, and as long each time it is read again', () => {

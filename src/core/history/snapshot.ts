@@ -1,6 +1,8 @@
 // history/snapshot.ts — what the wallet holds right now as a point of its history, and whether enough
-// is loaded to record it. A total recorded while an exchange or the prices are still loading would show
-// on a chart as a fall that never happened.
+// is loaded to record it: every balance the dashboard shows, those of a source not read again yet (or that
+// couldn't be) as they were last read, the point not complete then. A total recorded without them would
+// show on a chart as a fall that never happened. Whether a point is complete goes by what is known being read
+// again: a search for more (MetaMask's tokens) isn't waited for, what it finds comes in a later point.
 import AssetDTO from "../domain/AssetDTO";
 import {CurrencyKind, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
@@ -61,8 +63,6 @@ export interface MetaMaskState {
     ready: boolean;
     /** every token was looked for at some time */
     searched: boolean;
-    /** that is going on */
-    searching: boolean;
     /** the refresh scopes of the tokens found that can be read again */
     tokens: string[];
     /** the ids of the tokens found that can't (see SourceState.unchecked) */
@@ -70,17 +70,19 @@ export interface MetaMaskState {
 }
 
 export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStatus, now: number): SourceState | null {
-    // never connected here: there is nothing of it to know
-    if (m.ready && !m.searched && !m.searching && !m.tokens.length) return null;
+    // never connected here, or its first search hasn't found anything yet: there is nothing of it to know
+    // (what that search finds comes in a later point, as bought since)
+    if (m.ready && !m.searched && !m.tokens.length) return null;
     const states = m.tokens.map((scope) => ({...stateOf(status, scope), lately: loadedLately(status, scope, now)}));
     return {
         key,
-        // (a network that doesn't answer, or a token that can't be checked, doesn't take the tokens of the
-        // others with it: its own stay as they were, in a point that isn't complete)
-        known: m.ready && m.searched && states.every((s) => s.lately || !!s.error)
+        // The tokens found, read again: the search for more, which takes minutes, isn't waited for. (A
+        // network that doesn't answer, or a token that can't be checked, doesn't take the tokens of the
+        // others with it: its own stay as they were, in a point that isn't complete.)
+        known: m.ready && states.every((s) => s.lately || !!s.error)
             && (!states.length || states.some((s) => s.lately || s.error?.kind === 'unavailable')),
         partial: states.some((s) => !s.lately),
-        settled: m.ready && (m.searched ? states.every((s) => s.lately || (!!s.error && s.error.kind !== 'retry')) : !m.searching),
+        settled: m.ready && states.every((s) => s.lately || (!!s.error && s.error.kind !== 'retry')),
         unchecked: m.unchecked ?? [],
     };
 }
@@ -154,13 +156,16 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     const known = new Set(['manual', ...s.sources.filter((x) => x.known).map((x) => x.key)]);
     const held = s.assets
         .map((asset) => ({asset, amount: +asset.amount, source: assetSource(asset).key}))
-        .filter((h) => known.has(h.source) && isFinite(h.amount)
-            && !(h.asset.isMetaMaskAsset && isDust(h.asset, h.amount)));
+        .filter((h) => isFinite(h.amount) && !(h.asset.isMetaMaskAsset && isDust(h.asset, h.amount)));
+    // the sources whose balances are as last read (one that never loaded has none on the dashboard: it isn't
+    // in the point)
+    const kept = [...new Set(held.map((h) => h.source).filter((source) => !known.has(source)))];
 
     let settled = s.sources.every((x) => x.settled);
     // (a balance that can't be read again is as it was then; dust of that kind, left out, doesn't count)
     const unchecked = new Set(s.sources.flatMap((x) => x.unchecked ?? []));
-    let complete = settled && s.sources.every((x) => x.known && !x.partial) && !held.some((h) => unchecked.has(h.asset.id));
+    let complete = settled && !kept.length && s.sources.every((x) => x.known && !x.partial)
+        && !held.some((h) => unchecked.has(h.asset.id));
     // every price to record, by its key: the currencies held (each as what it is), then the rates
     const wanted = new Map<string, {currency: string; kind: CurrencyKind; isHeld: boolean}>();
     held.forEach(({asset}) => wanted.set(priceKey(asset.currency, kindOf(asset)),
@@ -185,7 +190,8 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     });
     if (!settled && !s.waited) return null;
 
-    const point: HistoryPoint = {at: s.at, amounts: new Map(), prices, sources: [...known], complete};
+    const point: HistoryPoint = {at: s.at, amounts: new Map(), prices, sources: [...known, ...kept], complete};
+    if (kept.length) point.kept = kept;
     const balances = new Map<string, HistoryBalance>();
     held.forEach(({asset, amount, source}) => {
         // (two balances with one id: an exchange that lists a coin twice)

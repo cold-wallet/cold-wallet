@@ -152,17 +152,19 @@ describe("a point's time", () => {
   });
 });
 
-it('waits for an exchange that does not answer, then records the rest without it', async () => {
+it("records the rest within seconds, without an exchange that does not answer, and doesn't wait for it", async () => {
   ccxtLoad.mockResolvedValue(ApiResponse.fail(0, 'offline'));
   // (one with no balances kept from the test above)
   const { historyStore, key } = await openWallet('bybit');
   await pass(1_000); // the doors are open
-  await pass(30_000);
-  expect((await historyStore.read(await key())).points).toEqual([]);
-  await pass(45_000);
+  await pass(15_000);
   await waitFor(async () => expect((await historyStore.read(await key())).points).toHaveLength(1));
+  const first = (await historyStore.read(await key())).points[0];
+  expect([[...first.amounts.keys()], first.sources, first.complete]).toEqual([['mine'], ['manual'], false]);
+  // still nothing of it a minute later: the same point
+  await pass(60_000);
   const { points } = await historyStore.read(await key());
-  expect([...points[0].amounts.keys()]).toEqual(['mine']);
+  expect(points).toHaveLength(1);
   expect(points[0].sources).toEqual(['manual']);
 });
 
@@ -198,7 +200,7 @@ it("asks CoinGecko for the coins held, not for a fiat holding's code (some coin 
   prices.mock.calls.forEach(([coins]) => expect(Object.keys(coins).sort()).toEqual(['BIDR', 'BTC', 'USDT']));
 });
 
-it('leaves out an exchange whose keys stopped working, whatever was saved of it', async () => {
+it('keeps an exchange whose keys stopped working as it was last read, as the dashboard shows it, in a point that is not complete', async () => {
   const { historyStore, key } = await openWallet();
   await run(15);
   await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
@@ -212,7 +214,8 @@ it('leaves out an exchange whose keys stopped working, whatever was saved of it'
   await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(2));
   const [before, after] = await pointsOf(historyStore, await key());
   expect([before.sources, before.complete]).toEqual([['manual', 'ccxt:kraken'], true]);
-  expect([after.sources, after.complete, [...after.amounts.keys()]]).toEqual([['manual'], false, ['mine']]);
+  expect([after.sources, after.kept, after.complete, [...after.amounts.keys()]])
+    .toEqual([['manual', 'ccxt:kraken'], ['ccxt:kraken'], false, [...before.amounts.keys()]]);
 });
 
 it('keeps a complete point when the wallet opens again in those minutes without the exchange', async () => {
@@ -358,7 +361,8 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   await screen.findByText('Enter PIN');
   seen.length = 0;
   await unlock();
-  await run(3);
+  // (as long as reading it and the prices take, on a slow machine too: the treemap would come after 15 seconds)
+  for (let i = 0; i < 14 && seen.at(-1) !== 'Change'; i++) await run(1);
   watch.disconnect();
   expect(seen).not.toContain('Treemap');
   expect(seen.at(-1)).toBe('Change');

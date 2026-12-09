@@ -770,7 +770,6 @@ export default function MetaMaskLoader(
         // every token of these accounts (without MetaMask at hand: of those it had); before the first
         // pass is done some are still missing
         searched: searched && (!scanSig || scanState.sig === scanSig),
-        searching: !!metaMaskScan,
         tokens: [...refreshableIds].map(metaMaskScope),
         unchecked: (metaMaskAssets || []).map((a) => a.id).filter((id) => !refreshableIds.has(id)),
     };

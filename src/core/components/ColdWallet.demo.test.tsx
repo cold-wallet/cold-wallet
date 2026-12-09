@@ -17,19 +17,22 @@ import type StorageFactory from '../domain/StorageFactory';
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');
 
-// Binance records whether each render asked it for a demo; the other loaders run for real.
+// Binance records whether each render asked it for a demo, and prices the demo's coins (without a price
+// there is nothing to compare, and no change view); the other loaders run for real.
 const { binanceDemo } = vi.hoisted(() => ({ binanceDemo: vi.fn() }));
-vi.mock('../integrations/binance/BinanceLoader', () => ({
-  default: (demo: boolean) => {
+vi.mock('../integrations/binance/BinanceLoader', async () => {
+  const { DEMO_COINS } = await vi.importActual<typeof import('../utils/DemoAssetsGenerator')>('../utils/DemoAssetsGenerator');
+  const binancePrices = Object.fromEntries(DEMO_COINS.filter((c) => c !== 'USDT').map((c) => [c + 'USDT', '2']));
+  return { default: (demo: boolean) => {
     binanceDemo(demo);
     return {
-      binancePrices: null, binancePricesLoaded: true,
+      binancePrices, binancePricesLoaded: true,
       binanceCurrencies: null, binanceCurrenciesLoaded: true,
       binanceUserData: null, setBinanceUserData: () => undefined,
       loadBinanceUserData: () => undefined,
     };
-  },
-}));
+  } };
+});
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
   default: { loadUserData: vi.fn(), getExchanges: () => [], getExchangesAsync: async () => [] },
 }));

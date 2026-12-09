@@ -25,7 +25,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { CHANGE_WAIT_MS, HISTORY_WAIT_MS, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -34,7 +34,7 @@ import { makeMoney, USD } from "../../ui/money";
 import { MoneyContext } from "../dashboard/useMoney";
 import CurrencyDialog from "../dialogs/CurrencyDialog";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
+import { assetSource, assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -129,6 +129,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     [valued]);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         [props.totalHistory, nowHeld, unit, money.currency]);
+    // (a source left out of a change is named in its tooltip, see TotalChange: any of them, dust and all)
+    const sourceNames = useMemo(() => new Map(allAssets.map((a) => {
+        const source = assetSource(a);
+        return [source.key, source.label];
+    })), [allAssets]);
+    const sourceName = (key: string) => sourceNames.get(key) ?? key;
     // The change view only where there is a change to show: not without history a day old, nor in a currency
     // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
     // history is still being read, dots in its place, for a while at most (it may not be read at all: no
@@ -144,10 +150,6 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         return () => clearTimeout(t);
     }, [props.totalHistory, historyWaited]);
     const historyComing = props.totalHistory === null && !historyWaited;
-    const changeOffered = changes.length > 0 || (historyComing && savedView === 'change');
-    const view = savedView === 'change' && !changeOffered ? 'tree' : savedView;
-    const change = hidden || empty || nothingPriced
-        ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // (until each source has answered, its balances in and the prices come; not while one that has loaded
     // is loaded again, every minute: its balances stay on screen)
     const coming = balancesComing(useRefreshStatus(props.refresh.store));
@@ -164,6 +166,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         return () => clearTimeout(t);
     }, [updating, settled]);
     const changePending = updating && !settled;
+    // (nor while the wallet first loads, where the history reaches a day with a rate for the currency shown:
+    // there may be nothing to compare until the prices come, see totalChanges)
+    const changeOffered = changes.length > 0 || savedView === 'change'
+        && (historyComing || (changePending && historyReaches(props.totalHistory, Date.now(), money.currency)));
+    const view = savedView === 'change' && !changeOffered ? 'tree' : savedView;
+    const change = hidden || empty || nothingPriced
+        ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // Allocation's change view: each holding's part in the change of the total over its own period (the
     // nearest there is history for, as for the total), the tiles colored by it. Its %, without the sums,
     // while amounts are hidden. (Counted in the other views too: the expanded view can be turned to it.)
@@ -344,11 +353,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     there, hidden, beside: measured for where it would go, see useKpiLabels) */}
                                 <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
                                 {change && beside && <TotalChange changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
-                                                        short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} />}
+                                                        short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} sourceName={sourceName} />}
                             </div>
                             {/* (no room beside the total without shrinking it below the others: a line under it) */}
                             {change && !beside && <TotalChange line changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
-                                                               fmt={(c) => money.fmt(c * unit)} />}
+                                                               fmt={(c) => money.fmt(c * unit)} sourceName={sourceName} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>
                                 <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>

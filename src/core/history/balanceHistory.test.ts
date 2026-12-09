@@ -139,6 +139,15 @@ describe('packing', () => {
     expect(packed).not.toHaveProperty('u');
   });
 
+  it('keeps which sources a point has as last read, and adds nothing where none has', () => {
+    const points = [point(NOW - HOUR), point(NOW - 30 * MIN, { complete: false, sources: ['manual', 'binance'], kept: ['binance'] }),
+      point(NOW - 15 * MIN, { complete: false, sources: ['manual', 'binance', 'okx'], kept: ['binance', 'okx'] }), point(NOW)];
+    const history = { balances: new Map([['a', btc]]), points };
+    expect(unpackHistory(packHistory(history))).toEqual(history);
+    const packed = JSON.parse(new TextDecoder().decode(inflateSync(packHistory({ balances: new Map([['a', btc]]), points: [point(NOW)] }))));
+    expect(packed).not.toHaveProperty('k');
+  });
+
   it('keeps an empty wallet and no history at all', () => {
     const empty = { balances: new Map(), points: [point(NOW, { amounts: new Map() })] };
     expect(unpackHistory(packHistory(empty))).toEqual(empty);

@@ -1,7 +1,8 @@
 // history/totalChange.ts — how much the total has changed over a period (24 hours, 7 days…): the total now
 // against the total in a point of the history near the period's start, both in the currency the sums are
 // shown in. Whatever made it change counts: prices, what was put in or taken out, and a source connected or
-// disconnected since. See totalsOf.
+// disconnected since; but for a source a point taken before it had loaded may lack, left out on both sides.
+// See totalsOf.
 // While the history is shorter than a period, the change is over what there is (3 days for 7, 2 months for
 // 3): each period stands for the rungs of a ladder up to it (see RUNGS), said by the one counted from.
 import type {CurrencyPick} from "../domain/currencyKind";
@@ -65,23 +66,34 @@ export interface TotalChange {
     change: number;
     /** the change in % of the total then; null when that wasn't above zero */
     pct: number | null;
+    /** the sources of today left out of it, then and now: that point was taken before they had loaded (see
+     *  totalsOf) */
+    without: string[];
 }
 
 /** What there is now, as the dashboard values it: each holding's worth in dollars, its source (as in the
  *  history: 'manual', 'binance'…) and whether it has a price (one without is worth 0 in the total). */
 export interface HoldingNow { id: string; source: string; usd: number; priced: boolean }
 
+/** The sources of today a point may lack what they held then: it was taken before they had loaded (it isn't
+ *  complete, and they aren't in it; a complete one without a source is from before it was connected). */
+function leftOut(point: HistoryPoint, held: HoldingNow[]): Set<string> {
+    if (point.complete) return new Set();
+    const sources = new Set(point.sources);
+    return new Set(held.filter((h) => h.priced && !sources.has(h.source)).map((h) => h.source));
+}
+
 /** The total now and the total in a point, in `currency` (its units): all there was then against all there
  *  is now, but for a balance priced only then or only now (a MetaMask token with no price now, hidden as
- *  dust, isn't counted as sold; one whose price hasn't come yet, as bought). Null when the point has no rate
- *  for the currency, or may lack what a source of today held then: one taken before that source had loaded
- *  (not complete, and without it; a complete one without it is from before it was connected). */
+ *  dust, isn't counted as sold; one whose price hasn't come yet, as bought), and but for a source of today
+ *  the point may lack (see leftOut), on both sides: `without`. Null when the point has no rate for the
+ *  currency. */
 export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: HoldingNow[], currency: CurrencyPick,
-                         unitNow: number): { now: number; then: number } | null {
+                         unitNow: number): { now: number; then: number; without: string[] } | null {
     const unit = currency.kind === 'fiat' && currency.code === 'USD' ? 1 : point.prices.get(priceKey(currency.code, currency.kind));
     if (!(unit !== undefined && isFinite(unit) && unit > 0)) return null;
-    const sources = new Set(point.sources);
-    if (!point.complete && held.some((h) => h.priced && !sources.has(h.source))) return null;
+    // (what the point has of them is nothing: it holds only the sources listed in it)
+    const without = leftOut(point, held);
     const unpricedNow = new Set(held.filter((h) => !h.priced).map((h) => h.id));
     const unpricedThen = new Set<string>();
     let then = 0;
@@ -94,15 +106,24 @@ export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: Hol
     });
     let now = 0;
     held.forEach((h) => {
-        if (h.priced && !unpricedThen.has(h.id) && isFinite(h.usd)) now += h.usd;
+        if (h.priced && !unpricedThen.has(h.id) && !without.has(h.source) && isFinite(h.usd)) now += h.usd;
     });
-    return {now: now / unitNow, then: then / unit};
+    return {now: now / unitNow, then: then / unit, without: [...without]};
+}
+
+/** The history has a point a change in `currency` may be counted from once the prices come: old enough
+ *  (18 hours, see rungAt), with a rate for it. */
+export function historyReaches(history: BalanceHistory | null, now: number, currency: CurrencyPick): boolean {
+    const usd = currency.kind === 'fiat' && currency.code === 'USD';
+    const key = priceKey(currency.code, currency.kind);
+    return !!history && history.points.some((p) => p.at <= now && rungAt(now - p.at) >= 0 && (usd || p.prices.has(key)));
 }
 
 /** The change of the total over each period there is history for, the shortest first, in `currency`:
- *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder: one of the rung
- *  nearest the period first; in a rung a complete one, then one at a server's time, then the one nearer the
- *  period's start. A point from the future (a clock that was ahead) is left out. */
+ *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder that leaves no source
+ *  out (see leftOut): one of the rung nearest the period first; in a rung a complete one, then one at a
+ *  server's time, then the one nearer the period's start. Only where there is none such, one that does, the
+ *  fewest left out first. A point from the future (a clock that was ahead) is left out. */
 export function totalChanges(history: BalanceHistory | null, held: HoldingNow[], currency: CurrencyPick, unitNow: number,
                              now: number): TotalChange[] {
     if (!history || !(isFinite(unitNow) && unitNow > 0)) return [];
@@ -116,14 +137,23 @@ export function totalChanges(history: BalanceHistory | null, held: HoldingNow[],
             (b.rung - a.rung) || (+b.point.complete - +a.point.complete) || (+!b.point.unsure - +!a.point.unsure)
             || (Math.abs(a.point.at - target) - Math.abs(b.point.at - target)));
         first = last + 1;
+        let fallback: TotalChange | null = null;
         for (const {point, rung} of near) {
             const totals = totalsOf(point, history, held, currency, unitNow);
             if (!totals) continue;
-            const {then} = totals;
+            const {then, without} = totals;
+            // nothing to compare (all that is counted had no price then and has none now, or none is left):
+            // not a change of 0%
+            if (then === 0 && totals.now === 0) continue;
             const change = totals.now - then;
-            changes.push({period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null});
-            return;
+            const counted = {period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null, without};
+            if (!without.length) {
+                changes.push(counted);
+                return;
+            }
+            if (!fallback || without.length < fallback.without.length) fallback = counted;
         }
+        if (fallback) changes.push(fallback);
     });
     return changes;
 }
@@ -141,15 +171,16 @@ export interface HoldingChange {
 /** Each holding's part in the change of the total since `point`, by its id, counted as totalsOf counts the
  *  total: its worth now (in `currency`, `unitNow` its price in dollars now) less its worth then. A holding
  *  that wasn't there then (bought since, or its source connected since) has come since: all of it is a gain.
- *  One without a price now, or then, has none: its change isn't known. One sold since has no tile, so isn't
- *  here (it is in the change of the total). */
+ *  One without a price now, or then, has none: its change isn't known; nor has one of a source the point may
+ *  lack (see leftOut). One sold since has no tile, so isn't here (it is in the change of the total). */
 export function holdingChanges(point: HistoryPoint, history: BalanceHistory, held: HoldingNow[], currency: CurrencyPick,
                                unitNow: number): Map<string, HoldingChange> {
     const out = new Map<string, HoldingChange>();
     const unit = currency.kind === 'fiat' && currency.code === 'USD' ? 1 : point.prices.get(priceKey(currency.code, currency.kind));
     if (!(unit !== undefined && isFinite(unit) && unit > 0 && isFinite(unitNow) && unitNow > 0)) return out;
+    const without = leftOut(point, held);
     held.forEach((h) => {
-        if (!h.priced || !isFinite(h.usd)) return;
+        if (!h.priced || !isFinite(h.usd) || without.has(h.source)) return;
         const now = h.usd / unitNow;
         const amount = point.amounts.get(h.id);
         if (amount === undefined) {
