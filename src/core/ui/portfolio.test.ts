@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { assetSlices, barSegments, chartData, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
+import { assetSlices, barSegments, chartData, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, sumAmounts, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -183,5 +183,14 @@ describe('a coin whose ticker is a fiat code', () => {
     expect(slices.map((a) => [a.label, a.kind])).toEqual([['ALL', 'fiat'], ['ALL', 'crypto']]);
     const chart = chartData([cash, coin], slices, classSlices([cash, coin], total), total);
     expect(chart.curSegs.map((c) => c.key)).toEqual(['cur:fiat:ALL', 'cur:crypto:ALL']);
+  });
+});
+
+describe('sumAmounts', () => {
+  it('adds amounts up to the decimals they have, without float leftovers', () => {
+    expect(sumAmounts(['3651.78', '3444.84'])).toBe('7096.62');
+    expect(sumAmounts(['93.714', '74.406'])).toBe('168.120');
+    expect(sumAmounts(['5', '2.5'])).toBe('7.5');
+    expect(sumAmounts(['1e-7', '0.5'])).toBe('0.5000001');
   });
 });

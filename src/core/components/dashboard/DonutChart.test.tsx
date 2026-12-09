@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import DonutChart from './DonutChart';
+import { insideHole } from './donutLayout';
 import { donutRings } from './donutRings';
 import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
@@ -100,5 +101,46 @@ describe('donutRings', () => {
     // a segment worth nothing counts for no ring
     expect(levels([], [seg('cur:USD', 0, 360), seg('cur:EUR', 360, 360)], [seg('hold:a', 0, 200), seg('hold:b', 200, 360)]))
       .toEqual(['leaf']);
+  });
+});
+
+describe('DonutChart centre of a slice', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  const rect = (left: number, top: number, width: number, height: number) =>
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
+  it('tells whether every line is inside the hole', () => {
+    const box = rect(0, 0, 300, 300);
+    expect(insideHole(box, [rect(120, 140, 60, 20)], 50)).toBe(true);
+    // a corner 57 px from the centre
+    expect(insideHole(box, [rect(120, 140, 60, 20), rect(110, 175, 80, 10)], 50)).toBe(false);
+  });
+
+  const cur = { ...seg('cur:EUR', 0, 90), label: 'EUR', amount: '5981.79', scale: 2, usd: 6507, pct: 20.99 };
+  const centre = (hidden = false) => {
+    const { container } = render(<DonutChart typeSegs={[]} curSegs={[cur, seg('cur:USD', 90, 360)]}
+      leafSegs={[{ ...seg('hold:a', 0, 90), cur: 'EUR' }, { ...seg('hold:b', 90, 200), cur: 'USD' }, { ...seg('hold:c', 200, 360), cur: 'USD' }]}
+      total={360} hot="cur:EUR" setHot={vi.fn()} count={3} hidden={hidden} />);
+    return [...container.querySelectorAll('.donut__center > *')].map((e) => e.textContent);
+  };
+  // a 300 px donut; the lines named stick out of its hole, the others are in its middle
+  const lay = (out: string[]) => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.classList.contains('donut')) return rect(0, 0, 300, 300);
+    return out.some((c) => this.classList.contains(c)) ? rect(0, 0, 300, 20) : rect(140, 145, 20, 10);
+  });
+
+  it('says its sum, how much of its currency that is, then its share', () => {
+    lay([]);
+    expect(centre()).toEqual(['Currency', '$6,507', '5,981.79\u00A0EUR', '20.99%']);
+    vi.restoreAllMocks();
+    lay([]);
+    expect(centre(true)).toEqual(['Currency', '*****', 'EUR', '20.99%']);
+  });
+  it('leaves out the share where the lines don\'t fit in the hole, then the amount: never cut', () => {
+    lay(['donut__c-pct']);
+    expect(centre()).toEqual(['Currency', '$6,507', '5,981.79\u00A0EUR']);
+    vi.restoreAllMocks();
+    lay(['donut__c-amt']);
+    expect(centre()).toEqual(['Currency', '$6,507']);
   });
 });

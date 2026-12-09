@@ -832,6 +832,8 @@ body {
 .donut.has-hover .arc { opacity: 0.25; }
 .donut.has-hover .arc.hot { opacity: 1; }
 .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+/* each line as wide as its words, so DonutChart can tell whether it is inside the hole */
+.donut__center > * { justify-self: center; }
 /* The words in the hole grow and shrink with the donut (cqw: % of its width), so they stay inside the
    hole on a small chart too (a phone on its side). The hole is 36% of the width; the sum also
    shrinks with its length (--len, set by DonutChart): a mono digit is about 0.6em wide. The px
@@ -840,10 +842,11 @@ body {
 .donut__c-label { font-size: 11px; font-size: clamp(7px, 3cqw, 12px); color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
 .donut__c-val { font-size: 25px; font-size: clamp(9px, min(6.9cqw, calc(52cqw / var(--len, 8))), 30px); font-weight: 600; margin-top: 3px; white-space: nowrap; }
 .donut__c-sub { font-size: 12px; font-size: clamp(7.5px, 3.3cqw, 13.5px); margin-top: 4px; color: var(--ink-2); white-space: nowrap; }
-/* a hovered slice's amount ("1,214.10 EUR") shrinks with its length, as the sum does, and stops at the
-   hole's width; its share is on a line of its own */
+/* a hovered slice's amount ("1,214.10 EUR") shrinks with its length, as the sum does; it and its share
+   are never cut: DonutChart leaves out what doesn't fit in the hole */
 .donut__c-sub { justify-self: center; max-width: 32cqw; overflow: hidden; text-overflow: ellipsis; }
 .donut__c-amt { font-size: clamp(7.5px, min(3.3cqw, calc(52cqw / var(--len, 8))), 13.5px); }
+.donut__c-amt, .donut__c-pct { max-width: none; overflow: visible; }
 .donut__c-pct { margin-top: 1px; }
 
 .legend { display: flex; flex-direction: column; gap: 3px; }

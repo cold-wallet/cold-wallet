@@ -381,3 +381,9 @@ export function labelNumbers(amount: string, share: string, room: number, width:
   // `room` is computed: a hair under the width it was meant for is still that width
   return tries.find((t) => width(t) <= room + 0.01) ?? share;
 }
+
+/** Whether every line of the centre is inside the hole, of radius `r` px around the donut's centre. */
+export function insideHole(donut: DOMRect, lines: DOMRect[], r: number): boolean {
+  const cx = donut.left + donut.width / 2, cy = donut.top + donut.height / 2;
+  return lines.every((l) => [l.left, l.right].every((x) => [l.top, l.bottom].every((y) => Math.hypot(x - cx, y - cy) <= r)));
+}

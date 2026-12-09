@@ -3,13 +3,14 @@
 // i.e. it has ≥2 segments AND fewer than the ring just outside it. The leaf (per-holding) ring is
 // always present; with a single holding it's simply one full ring. The portfolio total lives in
 // the center (it replaces the old innermost "total" ring).
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useMoney } from './useMoney';
 import RollingNumber from './RollingNumber';
 import { arcPath } from '../../ui/geometry';
 import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
 import { donutRings } from './donutRings';
+import { insideHole } from './donutLayout';
 import { amountDisplay, amountString } from '../../ui/format';
 
 interface DonutChartProps {
@@ -78,8 +79,40 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
       ? amountString(amountDisplay(String(hotInfo.amount), hotInfo.scale, hotInfo.unitUsd as number | undefined)) + '\u00A0' + hotInfo.label
       : hotInfo.label;
 
+  // Under the slice's sum: its amount, then its share, each only while it fits in the hole (a small donut,
+  // a long amount): the share goes first, then the amount. Never cut: "1,234…" would read as less.
+  const root = useRef<HTMLDivElement>(null);
+  const centre = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  // (what is measured: the slice, every line of the centre, the donut's width)
+  // the hole's edge, in the drawing's units: the separator over the inner ring's edge
+  const hole = RINGS[RINGS.length - 1].rI - sep / 2;
+  const subject = hotInfo ? [hot, hotSub, money.mask(hotInfo.usd, hidden, { cents: false }), hotLine, hotInfo.pct.toFixed(2), width].join('|') : '';
+  const [fit, setFit] = useState({ subject: '', lines: 2 });
+  const lines = fit.subject === subject ? fit.lines : 2;
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    // the text's font may load after the first look
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', measure);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => { fonts?.removeEventListener?.('loadingdone', measure); ro?.disconnect(); };
+  }, []);
+  useLayoutEffect(() => {
+    const el = root.current, c = centre.current;
+    if (!hotInfo || !el || !c || lines === 0) return;
+    const box = el.getBoundingClientRect();
+    if (!box.width) return;
+    const r = (box.width / (2 * edge)) * hole - 1;
+    if (!insideHole(box, [...c.children].map((e) => e.getBoundingClientRect()), r)) setFit({ subject, lines: lines - 1 });
+  }, [subject, lines, hotInfo, edge, hole]);
+
   return (
-    <div className={'donut' + (hotInfo ? ' has-hover' : '')}>
+    <div ref={root} className={'donut' + (hotInfo ? ' has-hover' : '')}>
       <svg viewBox={`${C - edge} ${C - edge} ${2 * edge} ${2 * edge}`}>
         {RINGS.map((ring) => ring.segs.map((s) => (
           <path
@@ -96,13 +129,13 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
           />
         )))}
       </svg>
-      <div className="donut__center">
+      <div ref={centre} className="donut__center">
         {hotInfo ? (
           <>
             <div className="donut__c-label">{hotSub}</div>
             <div className="donut__c-val num" style={lenStyle(money.mask(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={money.mask(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
-            <div className="donut__c-sub donut__c-amt num" style={lenStyle(hotLine)}>{hotLine}</div>
-            <div className="donut__c-sub donut__c-pct num">{hotInfo.pct.toFixed(2)}%</div>
+            {lines >= 1 && <div className="donut__c-sub donut__c-amt num" style={lenStyle(hotLine)}>{hotLine}</div>}
+            {lines >= 2 && <div className="donut__c-sub donut__c-pct num">{hotInfo.pct.toFixed(2)}%</div>}
           </>
         ) : (
           <>

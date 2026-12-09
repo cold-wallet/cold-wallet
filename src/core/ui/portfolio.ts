@@ -181,6 +181,15 @@ export function assetSlices(v: Valued[], total: number): AssetSlice[] {
   return arr;
 }
 
+/** Amounts added up, to as many decimals as the most precise of them has: no float leftovers
+ *  ("7096.620000000001" for 3651.78 + 3444.84). */
+export function sumAmounts(amounts: string[]): string {
+  const sum = amounts.reduce((s, a) => s + Number(a), 0);
+  // (one in scientific notation, "1e-7": as it adds up)
+  if (amounts.some((a) => /e/i.test(a))) return String(sum);
+  return sum.toFixed(Math.min(20, Math.max(0, ...amounts.map((a) => (a.split('.')[1] ?? '').length))));
+}
+
 /** 3-level donut data: Type → Currency → Holding. */
 export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice[], total: number): ChartData {
   const classColor = Object.fromEntries(classes.map((c) => [c.key, c.color]));
@@ -223,7 +232,7 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
   const curSegs = group((l) => l.cur as string, (l) => ({ key: 'cur:' + l.cur, label: l.code as string, color: curColor[l.cur as string] || '#888' }))
     .map(({ _leaves, ...s }) => ({
       ...s, _leaves,
-      amount: _leaves.length === 1 ? _leaves[0].amount : String(_leaves.reduce((sum, l) => sum + Number(l.amount), 0)),
+      amount: _leaves.length === 1 ? _leaves[0].amount : sumAmounts(_leaves.map((l) => String(l.amount))),
       scale: Math.max(..._leaves.map((l) => Number(l.scale))), unitUsd: _leaves[0].unitUsd,
     }));
   const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] }));
