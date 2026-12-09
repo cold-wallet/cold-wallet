@@ -147,9 +147,9 @@ body {
 /* A phone on its side (or a small tablet or window lying across): the screen is short, so nothing
    stands above the chart. The header's buttons, the total and the FIAT and CRYPTO cards make a column
    on the left; Allocation stands beside it from the very top on the screen's whole height, its title
-   and switch at the chart's right (or above it on a narrow panel), and stays in view while a longer column scrolls past. Only on a
-   short screen: on a taller one (a tablet, upright or not, a desktop window) the chart has its full
-   size anyway and the cards stay in a row above it. */
+   and switch at the chart's right, and stays in view while a longer column scrolls past. Only on a short
+   screen: on a taller one (a tablet, upright or not, a desktop window) the chart has its full size anyway
+   and the cards stay in a row above it. */
 @media (min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
   .app:not(.m-classic) {
     /* Allocation's height (8px above and below it), and what its padding and border leave the chart */
@@ -247,31 +247,25 @@ body {
   }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
-  /* Its title and switch at the chart's right, or above it in a line where that leaves the chart more room:
-     on a panel hardly wider than tall (the head beside takes ~90px of its width, above ~40px of its
-     height), as on a small phone or a short screen. The panel is a grid of two columns and two rows the
-     head and the chart are placed in: the track only one spanning item crosses stays empty. */
+  /* Its title at the top right, its switch at the bottom right, in a column beside the chart. The donut
+     takes the corners its circle leaves free: as tall as the panel where that keeps it clear of both (see
+     below); the treemap stays beside the column. The switch stands where it is in both, under the finger
+     that turns one into the other. */
   .app:not(.m-classic) .allocation > .panel-lg {
     position: sticky; top: 8px; height: var(--panel-h); padding: 10px 12px;
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
-    container: alloc / size;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
   }
-  .app:not(.m-classic) .allocation .panel-lg__head { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; margin: 0 0 0 12px; text-align: right; }
+  .app:not(.m-classic) .allocation .panel-lg__head {
+    grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: space-between;
+    margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
+  }
   /* (the switch as wide as the title above it: its own width left out of the column's; a label that
      doesn't fit, as in a font that didn't load, ends in "…" rather than run out of its button) */
   .app:not(.m-classic) .allocation .panel-lg__head > :last-child { contain: inline-size; }
   .app:not(.m-classic) .allocation .seg { flex: 1; min-width: 0; flex-direction: column; border-radius: 16px; }
   .app:not(.m-classic) .allocation .seg button { padding-inline: 2px; overflow: hidden; text-overflow: ellipsis; }
   .app:not(.m-classic) .chartwrap,
-  .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1 / span 2; min-width: 0; min-height: 0; }
-  @container alloc (max-aspect-ratio: 7 / 6) {
-    .app:not(.m-classic) .allocation .panel-lg__head { grid-column: 1 / span 2; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; }
-    .app:not(.m-classic) .allocation .panel-lg__head > :last-child { contain: none; }
-    .app:not(.m-classic) .allocation .seg { flex: none; flex-direction: row; border-radius: 999px; }
-    .app:not(.m-classic) .allocation .seg button { padding-inline: 12px; }
-    .app:not(.m-classic) .chartwrap,
-    .app:not(.m-classic) .chart-pending { grid-column: 1 / span 2; grid-row: 2; }
-  }
+  .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
   .app:not(.m-classic) .chartwrap { place-items: center; }
   .app:not(.m-classic) .donut { max-width: var(--chart-room); }
   .app:not(.m-classic) .treemap { width: 100%; height: var(--chart-room); min-height: 0; }
@@ -280,6 +274,16 @@ body {
     .app:not(.m-classic) .chartwrap { container-type: size; }
     .app:not(.m-classic) .donut { width: min(100cqw, 100cqh); max-width: none; }
     .app:not(.m-classic) .treemap { height: 100%; }
+    /* The donut under the column too: as tall as the panel (and no wider), or as big as keeps its circle 6px
+       clear of the title (68×18) and the switch (68×60) in the corners, from the left edge. That size is a
+       circle's (squares: (W − 68 − r)² + (H/2 − 60)² ≥ (r + 6)²); a line under it in the panel's width W and
+       height H, 5px short of it at most where the panel is 280–600 × 240–420. In the middle of the room
+       left of the column where it has more. */
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; justify-items: start; }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
+      --d: min(100cqh, 100cqw, 0.86 * 100cqw + 0.38 * 100cqh - 112px);
+      width: var(--d); margin: 0 0 0 max(0px, (100cqw - 80px - var(--d)) / 2);
+    }
   }
 }
 
