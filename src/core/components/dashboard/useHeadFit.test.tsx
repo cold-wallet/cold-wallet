@@ -7,7 +7,9 @@ import useHeadFit from './useHeadFit';
 let needed: (fit: string) => number = () => 0;
 let panelSize = { w: 600, h: 300 };
 
-function Panel({ dep = 0 }: { dep?: number }) {
+let tall: (fit: string) => number = () => 0;
+
+function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) {
   const head = useRef<HTMLDivElement | null>(null);
   useHeadFit(head, [dep]);
   return (
@@ -22,7 +24,9 @@ function Panel({ dep = 0 }: { dep?: number }) {
         if (!el) return;
         Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => 400 });
         Object.defineProperty(el, 'scrollWidth', { configurable: true, get: () => needed(el.dataset.fit ?? '') });
-      }} data-testid="head" />
+        Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 200 });
+        Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => tall(el.dataset.fit ?? '') });
+      }} data-testid="head" style={column ? { display: 'flex', flexDirection: 'column' } : undefined} />
     </div>
   );
 }
@@ -57,6 +61,17 @@ describe("Allocation's head", () => {
     needed = (fit) => (fit === '' ? 480 : 380);
     rerender(<Panel dep={2} />);
     expect(getByTestId('head').dataset.fit).toBe('notitle');
+  });
+
+  it('in a column, keeps its title while it fits: the periods two to a row first', () => {
+    tall = (fit) => ({ '': 220, grid: 180 } as Record<string, number>)[fit] ?? 160;
+    const { getByTestId } = render(<Panel column />);
+    expect(getByTestId('head').dataset.fit).toBe('grid');
+    tall = (fit) => (fit === 'grid bare' ? 190 : 210);
+    const { getAllByTestId } = render(<Panel column />);
+    expect(getAllByTestId('head')[1].dataset.fit).toBe('grid bare');
+    tall = () => 200;
+    expect(render(<Panel column />).getAllByTestId('head')[2].dataset.fit).toBe('');
   });
 
   it('on a phone on its side, goes above the donut where the panel is hardly wider than tall', () => {

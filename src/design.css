@@ -276,17 +276,13 @@ body {
   .app:not(.m-classic) .allocation .alloc-tools { flex-direction: column; align-items: stretch; gap: 6px; }
   .app:not(.m-classic) .allocation .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
   .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
-  /* On a screen too short for the change view's column (its title, five periods and three views: 220px), no
-     title, the column as wide as it was with it; shorter still (Allocation 212px at least), the periods
-     two to a row. */
-  @media (max-height: 259px) {
-    .app:not(.m-classic) .allocation .panel-lg__head:has(.seg--periods) { width: 62px; }
-    .app:not(.m-classic) .allocation .panel-lg__head:has(.seg--periods) .panel-lg__title { display: none; }
-  }
-  @media (max-height: 239px) {
-    .app:not(.m-classic) .allocation .seg--periods { display: grid; grid-template-columns: 1fr 1fr; }
-    .app:not(.m-classic) .allocation .seg--periods button:last-child { grid-column: 1 / span 2; }
-  }
+  /* Where the column is too short for all it holds (the change view's title, five periods and three views:
+     220px), the periods two to a row; shorter still, no title, the column as wide as it was with it
+     (see useHeadFit). */
+  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="grid"] .seg--periods { display: grid; grid-template-columns: 1fr 1fr; }
+  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="grid"] .seg--periods button:last-child { grid-column: 1 / span 2; }
+  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="bare"] { width: 62px; }
+  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="bare"] .panel-lg__title { display: none; }
   .app:not(.m-classic) .chartwrap,
   .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
   .app:not(.m-classic) .chartwrap { place-items: center; }

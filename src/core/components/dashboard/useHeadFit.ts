@@ -6,6 +6,8 @@
 // that doesn't fit, the title comes back and the buttons go on lines of their own. Measured, as the widths come from
 // the font and the screen: again when the panel's size changes, a font loads, or `deps` change (what
 // the head holds).
+// In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
+// periods two to a row first, then no title (the column as wide as with it).
 // It also says how a phone on its side lays the donut out (data-shape on the panel): where the panel is
 // hardly wider than it is tall, the head goes above the donut, which is then bigger than beside a column.
 import { type RefObject, useLayoutEffect } from 'react';
@@ -13,6 +15,8 @@ import { type RefObject, useLayoutEffect } from 'react';
 /** what is let go at each step, in the order tried */
 const STEPS = ['', 'notitle', 'notitle narrow', 'notitle narrow icon', 'notitle narrow icon small',
   'notitle narrow icon small tight', 'wrap narrow icon'];
+/** the same in a column */
+const COLUMN_STEPS = ['', 'grid', 'grid bare'];
 
 /** a phone on its side: the head stands in a column beside the chart (see design.css) */
 const SIDE = '(min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape)';
@@ -31,11 +35,10 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const tall = typeof matchMedia === 'function' && matchMedia(SIDE).matches && w > 0 && w <= TALL * h;
       if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
       el.dataset.fit = '';
-      // (in a column, as a phone on its side has it, the head has its own room)
-      if (getComputedStyle(el).flexDirection === 'column') return;
-      for (const step of STEPS) {
+      const column = getComputedStyle(el).flexDirection === 'column';
+      for (const step of column ? COLUMN_STEPS : STEPS) {
         el.dataset.fit = step;
-        if (el.scrollWidth <= el.clientWidth + 0.5) break;
+        if (column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5) break;
       }
     };
     fit();
