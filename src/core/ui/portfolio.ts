@@ -227,15 +227,17 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
     });
     return segs.map((s) => ({ ...s, pct: total ? (s.usd / total) * 100 : 0 }));
   };
+  // (the grouping's own fields go no further)
+  const done = ({ _k, _leaves, ...s }: Group): ArcSeg => { void _k; void _leaves; return s; };
 
   // a currency's slice also says how much of it there is, in it (one holding's amount as it is)
   const curSegs = group((l) => l.cur as string, (l) => ({ key: 'cur:' + l.cur, label: l.code as string, color: curColor[l.cur as string] || '#888' }))
-    .map(({ _leaves, ...s }) => ({
-      ...s, _leaves,
-      amount: _leaves.length === 1 ? _leaves[0].amount : sumAmounts(_leaves.map((l) => String(l.amount))),
-      scale: Math.max(..._leaves.map((l) => Number(l.scale))), unitUsd: _leaves[0].unitUsd,
+    .map((g) => ({
+      ...done(g),
+      amount: g._leaves.length === 1 ? g._leaves[0].amount : sumAmounts(g._leaves.map((l) => String(l.amount))),
+      scale: Math.max(...g._leaves.map((l) => Number(l.scale))), unitUsd: g._leaves[0].unitUsd,
     }));
-  const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] }));
+  const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] })).map(done);
   return { leafSegs, curSegs, typeSegs };
 }
 

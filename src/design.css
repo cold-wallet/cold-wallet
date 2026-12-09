@@ -1085,10 +1085,12 @@ body:has(.scrim) { overflow: hidden; }
 .tm-probe { left: 0; top: 0; width: 200px; height: 100px; visibility: hidden; pointer-events: none; }
 .tm-group { position: absolute; border: 1px solid var(--bg); pointer-events: none; z-index: 3; }
 /* what a tile too small for its words is, beside it while it is pointed at or tapped (see TreemapChart) */
-.tm-tip { position: absolute; z-index: 4; box-sizing: border-box; max-width: calc(100% - 8px); padding: 6px 10px; border-radius: 8px;
+/* As wide as its words (TreemapChart moves it back inside from an edge), never cut: words longer than
+   the treemap is wide go on to another line */
+.tm-tip { position: absolute; z-index: 4; box-sizing: border-box; width: max-content; max-width: calc(100% - 8px); padding: 6px 10px; border-radius: 8px;
   background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 10px 28px -10px #000; pointer-events: none;
-  font-size: 12px; line-height: 1.35; color: var(--ink); text-align: left; white-space: nowrap; }
-.tm-tip b, .tm-tip span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  font-size: 12px; line-height: 1.35; color: var(--ink); text-align: left; }
+.tm-tip b, .tm-tip span { display: block; }
 .tm-tip b { font-weight: 600; }
 .tm-tip span { color: var(--ink-2); font-size: 11.5px; }
 

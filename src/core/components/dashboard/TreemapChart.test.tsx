@@ -100,6 +100,22 @@ describe('TreemapChart', () => {
         { font: '', measureText } as unknown as CanvasRenderingContext2D);
     });
 
+    it('keeps a tip inside the treemap: over the middle of a tile with no room above or under it, moved back from an edge', () => {
+      const rect = (left: number, width: number, height = 15, top = 0) =>
+        ({ left, width, height, right: left + width, top, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      // the tip, drawn first from the tile's right edge, would end 100 px past the treemap's
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('treemap')) return rect(0, 600, 300);
+        if (this.classList.contains('tm-tip')) return rect(500, 200, 40, 130);
+        return rect(0, 0);
+      });
+      render(<TreemapChart classes={classes} leafSegs={leafSegs} hot="hold:b" setHot={vi.fn()} hidden={false} />);
+      const tip = document.querySelector('.tm-tip') as HTMLElement;
+      // UAH is as tall as the treemap
+      expect(tip.style.top).toBe('50%');
+      expect(tip.style.transform).toBe('translate(-104px, 0px) translateY(-50%)');
+    });
+
     it('measures its texts again once a font has loaded', () => {
       const fonts = new EventTarget();
       Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });

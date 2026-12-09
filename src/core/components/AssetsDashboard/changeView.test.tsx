@@ -64,18 +64,17 @@ describe('the change view', () => {
   it('colors each holding by its change over the period, and says it', () => {
     render(<Dashboard />);
     // BTC up $500, the biggest change: the full green; the euro as it was: none
-    expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · +$500 · +11.1% over 24 hours');
+    expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · 0.1 BTC · +$500 · +11.1% over 24 hours');
     expect(tile('BTC Bitcoin').style.background).toBe(GAIN);
-    expect(tile('EUR Savings').getAttribute('aria-label')).toBe('EUR Savings · Cash / Manual · $0.00 · 0.0% over 24 hours');
+    expect(tile('EUR Savings').getAttribute('aria-label')).toBe('EUR Savings · Cash / Manual · 4,000 EUR · $0.00 · 0.0% over 24 hours');
     expect(tile('EUR Savings').style.background).toBe(NONE);
   });
 
-  it('says beside a tile pointed at or tapped what it doesn\'t say itself: its change, as the treemap its amount', () => {
+  it('says beside a tile pointed at or tapped its source and how much of its currency it holds, with its change', () => {
     render(<Dashboard />);
-    // (before its box is measured, a tile shows its ticker at most)
     fireEvent.mouseEnter(tile('BTC Bitcoin'));
     expect([...document.querySelectorAll('.allocation .tm-tip > *')].map((e) => e.textContent))
-      .toEqual(['BTC Bitcoin · Cash / Manual', '+$500 · +11.1% over 24 hours']);
+      .toEqual(['BTC Bitcoin · Cash / Manual', '0.1\u00A0BTC · +$500 · +11.1% over 24 hours']);
   });
 
   it('has the periods to choose from, those without history yet not', () => {
@@ -86,7 +85,7 @@ describe('the change view', () => {
     fireEvent.click(periods()[1]);
     expect(onChoose).toHaveBeenCalledWith('7d');
     // both down $1 000 over the week: the biggest loss, the full red
-    expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · −$1,000 · −16.7% over 7 days');
+    expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · 0.1 BTC · −$1,000 · −16.7% over 7 days');
     expect(tile('EUR Savings').style.background).toBe(LOSS);
   });
 
@@ -100,7 +99,7 @@ describe('the change view', () => {
 
   it('counts a holding come since as a gain of all it is worth', () => {
     render(<Dashboard held={[...assets, new AssetDTO('c', 'ETH', '1', 'Ether', 8, AssetType.crypto)]} />);
-    expect(tile('ETH Ether').getAttribute('aria-label')).toBe('ETH Ether · Cash / Manual · new · +$2,000 over 24 hours');
+    expect(tile('ETH Ether').getAttribute('aria-label')).toBe('ETH Ether · Cash / Manual · 1 ETH · new · +$2,000 over 24 hours');
     expect(tile('ETH Ether').style.background).toBe(GAIN);
   });
 

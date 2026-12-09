@@ -29,6 +29,8 @@ import { pointAt } from './useLingeringHover';
 
 /** the height a tile's tip needs above or under it, px; less on both sides: over the tile */
 const TIP_ROOM = 52;
+/** the least room between a tip and the treemap's edges, px */
+const TIP_MARGIN = 4;
 
 interface TreemapChartProps {
   classes: ClassSlice[];
@@ -88,6 +90,8 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   const probeCell = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [probe, setProbe] = useState<Probe | null>(null);
+  /** fonts loaded so far: what was measured with another one is measured again */
+  const [fonts, setFonts] = useState(0);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -105,10 +109,11 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
     reprobe();
     // a web font that loads later (each script's part of a font loads when first used) changes the widths
     const fonts = document.fonts;
-    fonts?.addEventListener?.('loadingdone', reprobe);
+    const onFonts = () => { reprobe(); setFonts((n) => n + 1); };
+    fonts?.addEventListener?.('loadingdone', onFonts);
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(el);
-    return () => { fonts?.removeEventListener?.('loadingdone', reprobe); ro?.disconnect(); };
+    return () => { fonts?.removeEventListener?.('loadingdone', onFonts); ro?.disconnect(); };
   }, []);
 
   const { w: W, h: H } = size || FALLBACK;
@@ -139,8 +144,11 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       const delta = change ? changeTexts(c.delta, change, hidden) : null;
       const share = delta ? delta.share : c.pct.toFixed(1) + '%';
       const name = c.fullName || c.label;
-      const amount = delta ? delta.sum : c.amount && typeof c.scale === 'number'
-        ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
+      // how much of its currency it holds: the change view's tile says its change in its place
+      const held = c.amount && typeof c.scale === 'number' ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
+      const amount = delta ? delta.sum : held;
+      const heldText = hidden || !held ? '' : held + '\u00A0' + c.label;
+      const named = name + (c.srcLabel ? ' · ' + c.srcLabel : '');
       const usd = detailed && !hidden ? money.fmt(c.usd, { cents: false }) : undefined;
       const texts = { name, code: c.label, share, amount: hidden ? undefined : amount, usd };
       const fit: TileFit | null = !size || !probe
@@ -150,17 +158,15 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
       // would only repeat it
       const told = !!fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
+      const heldSaid = heldText.replace('\u00A0', ' ');
       const title = delta
-        ? name + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + delta.about
-        : told ? undefined : (hidden || !amount ? '' : amount + ' ' + c.label + ' · ') + (usd ? usd + ' · ' : '') + name
-          + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
-      // what a tile doesn't say itself (too small for its name or its amount), said beside it while it is
-      // pointed at or tapped: a phone has no tooltips
-      const tip = told ? null : {
-        name: name + (c.srcLabel ? ' · ' + c.srcLabel : ''),
-        about: delta ? delta.about
-          : [hidden || !amount ? '' : amount + '\u00A0' + c.label, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · '),
-      };
+        ? [named, heldSaid, delta.about].filter(Boolean).join(' · ')
+        : told ? undefined : (heldSaid ? heldSaid + ' · ' : '') + (usd ? usd + ' · ' : '') + named + ' · ' + c.pct.toFixed(2) + '%';
+      // what a tile doesn't say itself, said beside it while it is pointed at or tapped (a phone has no
+      // tooltips): one too small for its name or its amount; in the change view every one, which says
+      // neither its source nor how much of its currency it holds
+      const tip = delta ? { name: named, about: [heldText, delta.about].filter(Boolean).join(' · ') }
+        : told ? null : { name: named, about: [heldText, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · ') };
       return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip };
     });
     return { groups, tiles };
@@ -170,14 +176,33 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   // currency or type of the donut that was there a moment ago.
   const hasHot = hot !== null && tiles.some((t) => t.c.key === hot);
   const hotTile = tiles.find((t) => t.c.key === hot && t.tip);
+  // The tip is moved back inside the treemap where it would stick out past an edge (a long one from a
+  // tile near the middle, one that wraps): measured once it is drawn, again when it says something else,
+  // the treemap's size changes or a font loads.
+  const tipBox = useRef<HTMLDivElement>(null);
+  const tipFor = hotTile?.tip ? [hotTile.c.key, hotTile.tip.name, hotTile.tip.about, W, H, fonts].join('|') : '';
+  const [tipShift, setTipShift] = useState({ tipFor: '', dx: 0, dy: 0 });
+  const { dx, dy } = tipShift.tipFor === tipFor ? tipShift : { dx: 0, dy: 0 };
+  useLayoutEffect(() => {
+    const t = tipBox.current, r = root.current;
+    if (!tipFor || !t || !r || tipShift.tipFor === tipFor) return;
+    const tb = t.getBoundingClientRect(), rb = r.getBoundingClientRect();
+    if (!rb.width) return;
+    // (one that wraps onto more lines is taller than the room above or under its tile was meant for)
+    const back = (start: number, end: number, from: number, to: number) =>
+      end > to - TIP_MARGIN ? to - TIP_MARGIN - end : start < from + TIP_MARGIN ? from + TIP_MARGIN - start : 0;
+    setTipShift({ tipFor, dx: back(tb.left, tb.right, rb.left, rb.right), dy: back(tb.top, tb.bottom, rb.top, rb.bottom) });
+  }, [tipFor, tipShift.tipFor]);
   // Beside the tile: above or under it, where there is more room, from its left edge or to its right one
   // (by the half it is in), inside the treemap; over its middle where neither side has room for it.
   const tipStyle = (c: LeafCell): React.CSSProperties => {
     const above = c.y, below = H - (c.y + c.h);
     const x: React.CSSProperties = c.x + c.w / 2 < W / 2
-      ? { left: `max(4px, ${pc(c.x, W)})` } : { right: `max(4px, ${pc(W - c.x - c.w, W)})` };
-    if (Math.max(above, below) < TIP_ROOM) return { ...x, top: pc(c.y + c.h / 2, H), transform: 'translateY(-50%)' };
-    return { ...x, ...(above > below ? { bottom: `calc(${pc(H - c.y, H)} + 4px)` } : { top: `calc(${pc(c.y + c.h, H)} + 4px)` }) };
+      ? { left: `max(${TIP_MARGIN}px, ${pc(c.x, W)})` } : { right: `max(${TIP_MARGIN}px, ${pc(W - c.x - c.w, W)})` };
+    const shift = `translate(${dx}px, ${dy}px)`;
+    if (Math.max(above, below) < TIP_ROOM) return { ...x, top: pc(c.y + c.h / 2, H), transform: shift + ' translateY(-50%)' };
+    return { ...x, transform: shift, ...(above > below
+      ? { bottom: `calc(${pc(H - c.y, H)} + ${TIP_MARGIN}px)` } : { top: `calc(${pc(c.y + c.h, H)} + ${TIP_MARGIN}px)` }) };
   };
 
   return (
@@ -207,7 +232,8 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
         </div>
       ))}
       {hotTile?.tip && (
-        <div className="tm-tip" role="status" style={tipStyle(hotTile.c)}>
+        // (a screen reader has the tile's label: the tip only says it on the screen)
+        <div ref={tipBox} className="tm-tip" aria-hidden="true" style={tipStyle(hotTile.c)}>
           <b>{hotTile.tip.name}</b>
           <span className="num">{hotTile.tip.about}</span>
         </div>

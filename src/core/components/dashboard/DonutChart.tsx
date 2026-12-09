@@ -85,10 +85,13 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   const root = useRef<HTMLDivElement>(null);
   const centre = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  // (what is measured: the slice, every line of the centre, the donut's width)
-  // the hole's edge, in the drawing's units: the separator over the inner ring's edge
-  const hole = RINGS[RINGS.length - 1].rI - sep / 2;
-  const subject = hotInfo ? [hot, hotSub, money.mask(hotInfo.usd, hidden, { cents: false }), hotLine, hotInfo.pct.toFixed(2), width].join('|') : '';
+  /** fonts loaded so far: lines measured with another one (a script's part of a font loads when first
+   *  used: a Cyrillic name's at its first hover) are measured again */
+  const [fonts, setFonts] = useState(0);
+  // the hole's radius, in widths of the donut: the separator over the inner ring's edge
+  const hole = (RINGS[RINGS.length - 1].rI - sep / 2) / (2 * edge);
+  // (what is measured: the slice, every line of the centre, the donut's width, its fonts)
+  const subject = hotInfo ? [hot, hotSub, money.mask(hotInfo.usd, hidden, { cents: false }), hotLine, hotInfo.pct.toFixed(2), width, fonts].join('|') : '';
   const [fit, setFit] = useState({ subject: '', lines: 2 });
   const lines = fit.subject === subject ? fit.lines : 2;
   useLayoutEffect(() => {
@@ -96,21 +99,21 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
     if (!el) return;
     const measure = () => setWidth(el.clientWidth);
     measure();
-    // the text's font may load after the first look
-    const fonts = document.fonts;
-    fonts?.addEventListener?.('loadingdone', measure);
+    const loaded = () => setFonts((n) => n + 1);
+    const fontSet = document.fonts;
+    fontSet?.addEventListener?.('loadingdone', loaded);
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(el);
-    return () => { fonts?.removeEventListener?.('loadingdone', measure); ro?.disconnect(); };
+    return () => { fontSet?.removeEventListener?.('loadingdone', loaded); ro?.disconnect(); };
   }, []);
+  // (once for each thing it says: `subject` holds all of it)
   useLayoutEffect(() => {
     const el = root.current, c = centre.current;
-    if (!hotInfo || !el || !c || lines === 0) return;
+    if (!subject || !el || !c || lines === 0) return;
     const box = el.getBoundingClientRect();
     if (!box.width) return;
-    const r = (box.width / (2 * edge)) * hole - 1;
-    if (!insideHole(box, [...c.children].map((e) => e.getBoundingClientRect()), r)) setFit({ subject, lines: lines - 1 });
-  }, [subject, lines, hotInfo, edge, hole]);
+    if (!insideHole(box, [...c.children].map((e) => e.getBoundingClientRect()), box.width * hole - 1)) setFit({ subject, lines: lines - 1 });
+  }, [subject, lines, hole]);
 
   return (
     <div ref={root} className={'donut' + (hotInfo ? ' has-hover' : '')}>

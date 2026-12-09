@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import DonutChart from './DonutChart';
 import { insideHole } from './donutLayout';
 import { donutRings } from './donutRings';
@@ -155,5 +155,24 @@ describe('DonutChart centre of a slice', () => {
     vi.restoreAllMocks();
     lay(['donut__c-amt']);
     expect(centre()).toEqual(['Currency', '$6,507']);
+  });
+  it('measures the lines again once a font has loaded (a Cyrillic name\'s, at its first hover)', () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+    try {
+      lay(['donut__c-pct']);
+      const { container } = render(<DonutChart typeSegs={[]} curSegs={[cur, seg('cur:USD', 90, 360)]}
+        leafSegs={[{ ...seg('hold:a', 0, 90), cur: 'EUR' }, { ...seg('hold:b', 90, 200), cur: 'USD' }, { ...seg('hold:c', 200, 360), cur: 'USD' }]}
+        total={360} hot="cur:EUR" setHot={vi.fn()} count={3} hidden={false} />);
+      const lines = () => [...container.querySelectorAll('.donut__center > *')].map((e) => e.textContent);
+      expect(lines()).toEqual(['Currency', '$6,507', '5,981.79\u00A0EUR']);
+      // the font that came is narrower: the share fits now
+      vi.restoreAllMocks();
+      lay([]);
+      act(() => { fonts.dispatchEvent(new Event('loadingdone')); });
+      expect(lines()).toEqual(['Currency', '$6,507', '5,981.79\u00A0EUR', '20.99%']);
+    } finally {
+      Reflect.deleteProperty(document, 'fonts');
+    }
   });
 });
