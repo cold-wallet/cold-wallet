@@ -190,6 +190,34 @@ export function sumAmounts(amounts: string[]): string {
   return sum.toFixed(Math.min(20, Math.max(0, ...amounts.map((a) => (a.split('.')[1] ?? '').length))));
 }
 
+/** A slice is drawn at least this wide (degrees), where the others leave room for it: thinner, it would be
+ *  all gap (the slices' separators are 2px), not seen at all, on a donut 240px wide and up. */
+export const MIN_SLICE_DEG = 3;
+/** the most of the circle the widened slices take together: many tiny ones each get less */
+const MAX_WIDENED_DEG = 60;
+
+/** Each holding's slice in degrees: its share of 360°, and one too small to be seen as wide as
+ *  MIN_SLICE_DEG (a share of MAX_WIDENED_DEG among many), taken from the others by their shares. Its own
+ *  share (pct) and worth stay as they are; one worth nothing takes no room. */
+export function sliceDegrees(usd: number[], total: number): number[] {
+  const raw = usd.map((u) => (total && u > 0 ? (u / total) * 360 : 0));
+  const worth = raw.filter((r) => r > 0).length;
+  const small = new Set<number>();
+  let min = 0;
+  for (;;) {
+    min = small.size ? Math.min(MIN_SLICE_DEG, MAX_WIDENED_DEG / small.size) : MIN_SLICE_DEG;
+    const rest = raw.reduce((s, r, i) => (small.has(i) ? s : s + r), 0);
+    const scale = rest ? (360 - small.size * min) / rest : 0;
+    const more = raw.findIndex((r, i) => r > 0 && !small.has(i) && r * scale < min);
+    if (more < 0 || small.size + 1 >= worth) break;
+    small.add(more);
+  }
+  if (!small.size) return raw;
+  const rest = raw.reduce((s, r, i) => (small.has(i) ? s : s + r), 0);
+  const scale = (360 - small.size * min) / rest;
+  return raw.map((r, i) => (small.has(i) ? min : r * scale));
+}
+
 /** 3-level donut data: Type → Currency → Holding. */
 export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice[], total: number): ChartData {
   const classColor = Object.fromEntries(classes.map((c) => [c.key, c.color]));
@@ -197,10 +225,12 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
   const ordered = ringOrder(v, assets);
   const colors = ringColors(ordered.map((h) => h.usd));
 
+  // (a currency's or a type's slice spans its holdings': theirs widened, it is too)
+  const degrees = sliceDegrees(ordered.map((h) => h.usd), total);
   let acc = 0;
   const leafSegs: ArcSeg[] = ordered.map((h, i) => {
     const a0 = acc;
-    acc += (total ? h.usd / total : 0) * 360;
+    acc += degrees[i];
     const a1 = acc;
     return {
       a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: colors[i],

@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { assetSlices, barSegments, chartData, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, sumAmounts, totalUsd, valueAssets, type Valued } from './portfolio';
+import { assetSlices, barSegments, chartData, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, sliceDegrees, sumAmounts, totalUsd, valueAssets, type Valued } from './portfolio';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -193,4 +193,27 @@ describe('sumAmounts', () => {
     expect(sumAmounts(['5', '2.5'])).toBe('7.5');
     expect(sumAmounts(['1e-7', '0.5'])).toBe('0.5000001');
   });
+});
+
+describe('sliceDegrees', () => {
+  const sum = (d: number[]) => d.reduce((s, x) => s + x, 0);
+
+  it('is each holding’s share of 360° where every slice is wide enough', () => {
+    expect(sliceDegrees([300, 100, 100, 0], 500)).toEqual([216, 72, 72, 0]);
+  });
+
+  it('draws a holding too small to be seen 3° wide, taken from the others by their shares', () => {
+    // 100 EUR among $12,690: 0.86% would be 3.1°, still drawn as it is; $5 would be 0.14°
+    const d = sliceDegrees([12_000, 685, 5], 12_690);
+    expect(d[2]).toBe(3);
+    expect(sum(d)).toBeCloseTo(360, 9);
+    expect(d[0] / d[1]).toBeCloseTo(12_000 / 685, 9);
+  });
+
+  it('gives many tiny ones 60° together at most', () => {
+    const d = sliceDegrees([10_000, ...Array(40).fill(1)], 10_040);
+    expect(d[1]).toBeCloseTo(1.5, 9);
+    expect(d[0]).toBeCloseTo(300, 9);
+  });
+
 });
