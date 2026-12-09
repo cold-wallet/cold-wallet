@@ -1,9 +1,10 @@
 // history/useStoredHistory.ts — the open wallet's balance history as kept on this device, for what the
 // dashboard shows from it (the change of the total). Read when the wallet is opened and after each point
-// saved; none while no wallet is open (locked: nothing of it stays in memory).
+// saved; none while no wallet is open (locked: nothing of it stays in memory), nor while it is being read.
+// One that can't be read is empty: nothing waits for it.
 import {useEffect, useState} from "react";
 import type {HistoryStore} from "../domain/HistoryStore";
-import type {BalanceHistory} from "./balanceHistory";
+import {type BalanceHistory, emptyHistory} from "./balanceHistory";
 
 export default function useStoredHistory(store: HistoryStore | undefined, historyKey: string | null, saved: number): BalanceHistory | null {
     const [history, setHistory] = useState<{ key: string; history: BalanceHistory } | null>(null);
@@ -16,7 +17,10 @@ export default function useStoredHistory(store: HistoryStore | undefined, histor
         store.read(historyKey).then(
             (h) => { if (current) setHistory({key: historyKey, history: h}); },
             // (one saved by a newer version, or no storage: nothing is shown from it)
-            (e) => console.warn('history: could not be read', e),
+            (e) => {
+                console.warn('history: could not be read', e);
+                if (current) setHistory({key: historyKey, history: emptyHistory()});
+            },
         );
         return () => { current = false; };
     }, [store, historyKey, saved]);

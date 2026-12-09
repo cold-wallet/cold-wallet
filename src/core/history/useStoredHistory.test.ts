@@ -36,12 +36,12 @@ describe('the history shown', () => {
     expect(result.current).toBeNull();
   });
 
-  it('is none when it can\'t be read', async () => {
+  it('is empty when it can\'t be read: nothing waits for it', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const store = storeOf(() => Promise.reject(new Error('made by a newer version')));
     const { result } = renderHook(() => useStoredHistory(store, 'key-a', 0));
-    await waitFor(() => expect(warn).toHaveBeenCalled());
-    expect(result.current).toBeNull();
+    await waitFor(() => expect(result.current?.points).toEqual([]));
+    expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
 });

@@ -180,7 +180,8 @@ export default interface Props {
      *  restored with its backups */
     totalCurrency: CurrencyPick,
     setTotalCurrency: (currency: CurrencyPick) => void,
-    /** the wallet's balance history on this device (a made-up one in the demo); null until it is read */
+    /** the wallet's balance history on this device (a made-up one in the demo); null until it is read, empty
+     *  where none is kept here or it can't be read */
     totalHistory: BalanceHistory | null,
     /** the period the change of the total is shown for (see totalChange): the wallet's setting */
     changePeriod: string,

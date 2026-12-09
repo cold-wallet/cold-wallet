@@ -304,3 +304,15 @@ it('records nothing in a demo', async () => {
   await pass(90_000);
   expect(add).not.toHaveBeenCalled();
 });
+
+it('doesn\'t wait for a history that can\'t be read (no storage here): a saved change view is the treemap at once', async () => {
+  const none = () => Promise.reject(new Error('no storage'));
+  const db = { ...memoryHistoryDb(), read: none, readAll: none, replace: none } as HistoryDb;
+  const settings = Object.assign(new UserSettings(), { chartView: 'change' });
+  showApp(await sealUserDataHolder(new UserData('u1', settings, [btc]), await newPinKey('2580')), db);
+  await unlock();
+  await run(2);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on'));
+  expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+});

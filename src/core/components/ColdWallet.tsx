@@ -50,6 +50,10 @@ import {demoHistory} from "../utils/DemoAssetsGenerator/demoHistory";
 import {justLanded, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
 import {isChangePeriod} from "../history/totalChange";
+import {emptyHistory} from "../history/balanceHistory";
+
+/** the history of a wallet that keeps none on this device */
+const NO_HISTORY = emptyHistory();
 
 // read once, as the page starts
 const lockedBeforeUpdate = lockReasonBeforeUpdate();
@@ -656,9 +660,12 @@ export default function ColdWallet(
         },
     });
     const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved);
-    // (the demo has no history of its own: a made-up one shows what the change of the total looks like)
-    const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now()) : storedHistory),
-        [isDemoMode, allAssets, priceService, storedHistory]);
+    // (the demo has no history of its own: a made-up one shows what the change of the total looks like; a
+    // wallet that keeps none on this device, with no storage or no key for it, an empty one rather than one
+    // still being read, so that nothing waits for it)
+    const keepsHistory = !!historyStore && cacheKeyWanted && !!historyKey;
+    const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now())
+        : keepsHistory ? storedHistory : NO_HISTORY), [isDemoMode, allAssets, priceService, storedHistory, keepsHistory]);
 
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
