@@ -219,6 +219,9 @@ describe('TreemapChart', () => {
       expect(listed).toHaveLength(25);
       expect(listed[0]).toBe('Token 0 · Manual$0.40');
       expect(listed[24]).toBe('+6 more');
+      // (a screen reader hears the first ten, and how many more)
+      expect(container.querySelector('.tm-cell.hot')?.getAttribute('aria-label'))
+        .toMatch(/^Other fiat · 30 holdings · \$7\.65 · 0\.08%: Token 0 · Manual \$0\.40, .*Token 9 · Manual \$0\.31, and 20 more$/);
     });
 
     it('is lit by one of them pointed at in the list beside the treemap, which is marked on its tip, there if it was cut', () => {

@@ -63,6 +63,8 @@ interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' 
   members?: ArcSeg[];
 }
 
+/** how many of the small holdings a screen reader names on their tile, the rest counted (the tip is cut too) */
+const SAID_ROWS = 10;
 /** a line of an Others tile's tip: a holding in it, its colour, and its worth (its change, in the change view) */
 interface TipRow { key: string; name: string; value: string; color: string }
 
@@ -218,7 +220,8 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
         const moved = (key: string) => Math.abs((members.find((m) => m.key === key)?.delta as HoldingChange | undefined)?.change ?? -1);
         rows.sort((a, b) => moved(b.key) - moved(a.key));
       }
-      const title = c.label + ' · ' + about + ': ' + rows.map((r) => r.name + ' ' + r.value).join(', ');
+      const said = rows.slice(0, SAID_ROWS).map((r) => r.name + ' ' + r.value).join(', ');
+      const title = c.label + ' · ' + about + ': ' + said + (rows.length > SAID_ROWS ? ', and ' + (rows.length - SAID_ROWS) + ' more' : '');
       return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip: { name: c.label, about, rows } };
     }
     return { groups, tiles };
