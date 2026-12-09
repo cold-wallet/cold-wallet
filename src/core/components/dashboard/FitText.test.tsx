@@ -16,6 +16,20 @@ afterAll(() => {
 });
 
 describe('FitText', () => {
+  it('starts no bigger than the stylesheet lets it (--fit-max), again when the window changes', () => {
+    const { container } = render(<FitText max={32} min={16} style={{ '--fit-max': '24px' } as React.CSSProperties}>$1</FitText>);
+    const box = container.firstChild as HTMLElement;
+    expect(box.style.fontSize).toBe('24px');
+    // (a short screen no longer: the stylesheet's cap gone)
+    box.style.removeProperty('--fit-max');
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(box.style.fontSize).toBe('32px');
+    // (never bigger than its own max)
+    box.style.setProperty('--fit-max', '40px');
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(box.style.fontSize).toBe('32px');
+  });
+
   it('shrinks an amount to fit, and grows it back when what is inside changes by itself', async () => {
     // (as RollingNumber does: wider while a digit rolls away, re-rendering only itself)
     let roll: (rolling: boolean) => void = () => undefined;
