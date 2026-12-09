@@ -39,7 +39,7 @@ interface ChartModalProps {
 
 type ViewMode = 'change' | 'tree' | 'donut';
 
-const VIEWS = [['change', 'Change'], ['tree', 'Treemap'], ['donut', 'Donut']] as const;
+const VIEWS = [['change', 'Heatmap'], ['tree', 'Treemap'], ['donut', 'Donut']] as const;
 const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
 export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, of, chart, hidden, onClose }: ChartModalProps) {

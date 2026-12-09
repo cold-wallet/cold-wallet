@@ -184,7 +184,7 @@ describe('display preferences', () => {
     integrationUserDataStorageFactory: integrationStore().factory,
     preferencesStorageFactory: prefs,
   }} />);
-  const chart = async () => [await screen.findByRole('button', { name: 'Change' }), screen.getByRole('button', { name: 'Treemap' }),
+  const chart = async () => [await screen.findByRole('button', { name: 'Heatmap' }), screen.getByRole('button', { name: 'Treemap' }),
     screen.getByRole('button', { name: 'Donut' })].filter((b) => b.className === 'on').map((b) => b.textContent);
   const settings = (wallet: { holder?: UserDataHolder }) =>
     cypherService.decrypt<UserData>((wallet.holder as UserDataHolder).encryptedData, DEFAULT_PIN_CODE).settings;
@@ -208,8 +208,8 @@ describe('display preferences', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Treemap' }));
     expect(await chart()).toEqual(['Treemap']);
     await waitFor(() => expect(settings(wallet).chartView).toBe('tree'));
-    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-    expect(await chart()).toEqual(['Change']);
+    fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
+    expect(await chart()).toEqual(['Heatmap']);
     await waitFor(() => expect(settings(wallet).chartView).toBe('change'));
     // (this device's stays what it was: the default)
     expect(prefs.storage.getItem('chartView')).toBe('"pie"');

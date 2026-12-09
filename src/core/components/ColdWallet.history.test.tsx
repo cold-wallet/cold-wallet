@@ -317,7 +317,7 @@ it('doesn\'t wait for a history that can\'t be read (no storage here): a saved c
   await run(2);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on'));
   expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
 });
 
 it('doesn\'t wait for the history of a key it has just made (a backup without one), but does once that has one', async () => {
@@ -362,8 +362,8 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   seen.length = 0;
   await unlock();
   // (as long as reading it and the prices take, on a slow machine too: the treemap would come after 15 seconds)
-  for (let i = 0; i < 14 && seen.at(-1) !== 'Change'; i++) await run(1);
+  for (let i = 0; i < 14 && seen.at(-1) !== 'Heatmap'; i++) await run(1);
   watch.disconnect();
   expect(seen).not.toContain('Treemap');
-  expect(seen.at(-1)).toBe('Change');
+  expect(seen.at(-1)).toBe('Heatmap');
 });

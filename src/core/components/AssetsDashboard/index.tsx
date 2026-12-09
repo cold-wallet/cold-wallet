@@ -539,8 +539,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {view === 'change' && changes.length > 0 && (
                                 <ChangePeriods changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
                             )}
+                            {/* (in the other views, a copy only measured: the views keep the size and place they have
+                                beside the periods, see useHeadFit) */}
+                            {view !== 'change' && changeOffered && changes.length > 0 && (
+                                <ChangePeriods ghost className="seg seg--xs seg--ghost" changes={changes} shown={null} onChoose={() => undefined} />
+                            )}
                             <div className="seg seg--xs seg--views">
-                                {([['change', 'Change', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
+                                {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
                                     .filter(([k]) => k !== 'change' || changeOffered).map(([k, label, saved]) => (
                                     <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
                                         title={k === 'change' ? 'The change of each holding' : undefined}

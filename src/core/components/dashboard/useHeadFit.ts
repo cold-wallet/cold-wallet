@@ -3,8 +3,9 @@
 //
 // What gives way first, a step at a time, until the line fits: the title, then the room inside the
 // buttons, then Expand's word (its icon stays), then the buttons' size and the room around them. Where even
-// that doesn't fit, the title comes back and what doesn't fit beside it goes on the next line: two lines at
-// most where smaller buttons make them do (the title and the periods, then the views). Measured, as the widths come from
+// that doesn't fit, the title comes back and the periods go on the next line: two lines at most where
+// smaller buttons make them do (the title and the views, then the periods). The views are sized so in every
+// view, by the change view's head: switching views, they neither move nor change size. Measured, as the widths come from
 // the font and the screen: again when the panel's size changes, a font loads, or `deps` change (what
 // the head holds).
 // In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
@@ -50,11 +51,31 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
       el.dataset.fit = '';
       const column = getComputedStyle(el).flexDirection === 'column';
-      for (const step of column ? COLUMN_STEPS : STEPS) {
+      const fits = (step: string) => {
         el.dataset.fit = step;
-        const fits = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
-        if (fits && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES)) break;
-      }
+        const room = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
+        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES);
+      };
+      const first = (steps: string[]) => steps.find(fits) ?? steps[steps.length - 1];
+      // The views keep one size and place whichever is shown: the size they have beside the change view's
+      // periods. In the other views those are only measured (.seg--ghost), and the title stands in their
+      // place; where the periods go on a line of their own, the title and the views stay on one.
+      const ghost = !column && el.querySelector('.seg--ghost');
+      let step: string;
+      if (ghost) {
+        el.dataset.measure = '';
+        const theirs = first(STEPS);
+        delete el.dataset.measure;
+        const own = theirs.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap').join(' ');
+        step = fits(own) ? own : first(STEPS.slice(STEPS.indexOf(theirs)));
+      } else step = first(column ? COLUMN_STEPS : STEPS);
+      el.dataset.fit = step;
+      // The periods on a line of their own make the head taller: the heatmap is as much shorter, so the card
+      // keeps its height as the views are switched (see .treemap).
+      const periods = el.querySelector('.seg--periods'), views = el.querySelector('.seg--views');
+      const more = !column && step.startsWith('wrap') && periods && views
+        ? periods.getBoundingClientRect().bottom - views.getBoundingClientRect().bottom : 0;
+      if (more > 0) panel.style.setProperty('--head-more', more + 'px'); else panel.style.removeProperty('--head-more');
     };
     fit();
     const fonts = document.fonts;

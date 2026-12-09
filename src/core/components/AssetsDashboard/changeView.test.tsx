@@ -131,7 +131,7 @@ describe('the change view', () => {
       fireEvent.click(screen.getByTitle('Full breakdown'));
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Change' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Heatmap' }));
       expect(within(dialog).getByRole('group', { name: 'Change over' })).not.toBeNull();
       expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 24 hours');
       unmount();
@@ -145,7 +145,7 @@ describe('the change view', () => {
 
   it('isn\'t offered without history a day old: the treemap in its place, the choice kept', () => {
     render(<Dashboard history={{ ...week, points: [] }} />);
-    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
     expect(screen.queryByRole('group', { name: 'Change over' })).toBeNull();
     const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
@@ -159,14 +159,14 @@ describe('the change view', () => {
       const none = new PriceService({}, [], {}, {});
       const { rerender } = render(<Dashboard ps={none} syncing />);
       // (the prices' dots in the chart's place, the change view still chosen)
-      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      expect(screen.getByRole('button', { name: 'Heatmap' }).className).toBe('on');
       expect(document.querySelector('.allocation .treemap')).toBeNull();
       rerender(<Dashboard syncing={false} />);
       expect(tile('BTC Bitcoin').getAttribute('aria-label')).toContain('over 24 hours');
       // still nothing to compare once it has waited: the treemap
       const again = render(<Dashboard ps={none} syncing />);
       act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
-      expect(within(again.container).queryByRole('button', { name: 'Change' })).toBeNull();
+      expect(within(again.container).queryByRole('button', { name: 'Heatmap' })).toBeNull();
       expect(within(again.container).getByRole('button', { name: 'Treemap' }).className).toBe('on');
     } finally {
       vi.useRealTimers();
@@ -176,7 +176,7 @@ describe('the change view', () => {
   it('doesn\'t wait while the wallet first loads where the history doesn\'t reach a day: the treemap at once', () => {
     render(<Dashboard history={{ ...week, points: [{ ...week.points[1], at: Date.now() - 60 * 60_000 }] }} syncing />);
     expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
   });
 
@@ -184,11 +184,11 @@ describe('the change view', () => {
     const eur = { code: 'EUR', kind: 'fiat' as const };
     const noEur = { ...week, points: week.points.map((p) => ({ ...p, prices: new Map([['crypto:BTC', 45_000]]) })) };
     render(<Dashboard history={noEur} syncing currency={eur} />);
-    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
     // with one, it waits
     const again = render(<Dashboard history={week} syncing currency={eur} ps={new PriceService({}, [], {}, {})} />);
-    expect(within(again.container).getByRole('button', { name: 'Change' }).className).toBe('on');
+    expect(within(again.container).getByRole('button', { name: 'Heatmap' }).className).toBe('on');
   });
 
   it('waits for the history while it is read, a while at most, and as long each time it is read again', () => {
@@ -196,19 +196,19 @@ describe('the change view', () => {
     try {
       const { rerender } = render(<Dashboard history={null} />);
       expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();
-      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      expect(screen.getByRole('button', { name: 'Heatmap' }).className).toBe('on');
       rerender(<Dashboard history={week} />);
       expect(tile('BTC Bitcoin').getAttribute('aria-label')).toContain('over 24 hours');
       // read again (another wallet's) and never read: the change view waits as long again, then the treemap
       rerender(<Dashboard history={null} />);
       expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();
       act(() => { vi.advanceTimersByTime(HISTORY_WAIT_MS - 1); });
-      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      expect(screen.getByRole('button', { name: 'Heatmap' }).className).toBe('on');
       act(() => { vi.advanceTimersByTime(1); });
-      expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
       rerender(<Dashboard history={week} />);
-      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      expect(screen.getByRole('button', { name: 'Heatmap' }).className).toBe('on');
     } finally {
       vi.useRealTimers();
     }
