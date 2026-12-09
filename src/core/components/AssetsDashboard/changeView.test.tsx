@@ -7,7 +7,7 @@ import UserData from '../../domain/UserData';
 import PriceService from '../../services/PriceService';
 import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
 import { USD } from '../../ui/money';
-import { CHANGE_WAIT_MS } from '../../history/totalChange';
+import { HISTORY_WAIT_MS } from '../../history/totalChange';
 
 const DAY = 24 * 60 * 60_000;
 
@@ -104,6 +104,13 @@ describe('the change view', () => {
     fireEvent.click(inDialog[1]);
     expect(onChoose).toHaveBeenCalledWith('7d');
     expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 7 days');
+    // the line under the title says the change of what the pointer is on, not its share
+    const btc = [...dialog.querySelectorAll<HTMLElement>('.tm-cell:not(.tm-probe)')].find((t) => t.title.startsWith('BTC Bitcoin')) as HTMLElement;
+    fireEvent.mouseEnter(btc);
+    // (BTC: $60 000 a week ago, $50 000 now)
+    expect(dialog.querySelector('.fs__focus')?.textContent).toMatch(/\$5,000\.00 · −\$1,000 · −16\.7% over 7 days$/);
+    expect(dialog.querySelector('.fs__focus')?.textContent).not.toContain('50.00%');
+    fireEvent.mouseLeave(btc);
     // (not in the treemap of the worth)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
     expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
@@ -137,7 +144,7 @@ describe('the change view', () => {
     expect(tiles.some((t) => t.title.includes(' over '))).toBe(false);
   });
 
-  it('waits for the history while it is read, a few seconds at most', () => {
+  it('waits for the history while it is read, a while at most, and as long each time it is read again', () => {
     vi.useFakeTimers();
     try {
       const { rerender } = render(<Dashboard history={null} />);
@@ -145,11 +152,16 @@ describe('the change view', () => {
       expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
       rerender(<Dashboard history={week} />);
       expect(tile('BTC Bitcoin').title).toContain('over 24 hours');
-      // one never read: the treemap after the wait
-      rerender(<Dashboard history={null} key="other" />);
-      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
+      // read again (another wallet's) and never read: the change view waits as long again, then the treemap
+      rerender(<Dashboard history={null} />);
+      expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();
+      act(() => { vi.advanceTimersByTime(HISTORY_WAIT_MS - 1); });
+      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      act(() => { vi.advanceTimersByTime(1); });
       expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+      rerender(<Dashboard history={week} />);
+      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
     } finally {
       vi.useRealTimers();
     }

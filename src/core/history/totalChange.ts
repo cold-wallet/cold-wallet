@@ -48,6 +48,10 @@ export const isChangePeriod = (key: unknown): key is ChangePeriod => CHANGE_PERI
  *  (see TotalChange), then the change as it stands. */
 export const CHANGE_WAIT_MS = 5_000;
 
+/** How long Allocation's change view waits for the history to be read before the treemap takes its place
+ *  (a long one, decrypted on a slow phone, takes a while; one that can't be read never comes). */
+export const HISTORY_WAIT_MS = 15_000;
+
 export interface TotalChange {
     /** the period it stands for in the menu */
     period: ChangePeriod;

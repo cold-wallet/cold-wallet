@@ -1,8 +1,8 @@
 // components/dashboard/ChartModal.tsx — the portfolio breakdown on the whole window (Expand): the
 // dashboard's donut (Holding → Currency → Type) with its holdings named around it, or its treemap
-// (Type → Holding), or the treemap colored by each holding's change (the change view, while the dashboard
-// shows it). The charts say the balances themselves, so there is no list beside them; the line
-// under the title says what the pointer is on.
+// (Type → Holding), or the treemap colored by each holding's change (the change view, wherever there is a
+// change to show). The charts say the balances themselves, so there is no list beside them; the line
+// under the title says what the pointer is on (in the change view, its change rather than its share).
 import React, { useEffect, useRef, useState } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
@@ -13,9 +13,9 @@ import { donutRings } from './donutRings';
 import keepTabInside from '../../utils/keepTabInside';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
-import type { TreemapChange } from './changeText';
+import { changeTexts, type TreemapChange } from './changeText';
 import ChangePeriods from './ChangePeriods';
-import type { ChangePeriod, TotalChange } from '../../history/totalChange';
+import type { ChangePeriod, HoldingChange, TotalChange } from '../../history/totalChange';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 
 interface ChartModalProps {
@@ -25,7 +25,7 @@ interface ChartModalProps {
   typeSegs: ArcSeg[];
   curSegs: ArcSeg[];
   leafSegs: ArcSeg[];
-  /** the change view's tiles and how they say the change (see TreemapChart): only while the dashboard shows it */
+  /** the change view's tiles and how they say the change (see TreemapChart): wherever there is a change to show */
   changeSegs?: ArcSeg[];
   change?: TreemapChange;
   /** the change view's periods, as the dashboard has them (see ChangePeriods) */
@@ -54,7 +54,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   // follows a price update as the donut's centre does, and a slice that went away (it or its whole ring
   // is no longer drawn) goes back to the total. The treemap draws every holding, also one too small
   // for a slice.
-  const segs = view === 'donut' ? donutRings(typeSegs, curSegs, leafSegs).flatMap((r) => r.segs) : leafSegs;
+  const segs = view === 'donut' ? donutRings(typeSegs, curSegs, leafSegs).flatMap((r) => r.segs)
+    : view === 'change' && changeSegs ? changeSegs : leafSegs;
   const focus = hotKey === null ? undefined : segs.find((s) => s.key === hotKey);
   // a slice that went away under the pointer sends it no leave: forget its key, so it doesn't come back
   // with the slice (a price that is loading again) while the pointer is elsewhere
@@ -105,7 +106,9 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                 ? (
                   <div className="fs__focus">
                     <span className="fs__name">{name}</span>
-                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></span>
+                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {view === 'change' && change
+                      ? changeTexts(focus.delta as HoldingChange | undefined, change, hidden).about
+                      : focus.pct.toFixed(2) + '%'}</span></span>
                   </div>
                 )
                 : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}{view === 'change' && change ? ' · change over ' + change.over : ''}</>}

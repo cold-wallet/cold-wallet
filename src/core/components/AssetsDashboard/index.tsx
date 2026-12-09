@@ -25,7 +25,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { CHANGE_WAIT_MS, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, HISTORY_WAIT_MS, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -131,12 +131,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         [props.totalHistory, nowHeld, unit, money.currency]);
     // The change view only where there is a change to show: not without history a day old, nor in a currency
     // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
-    // history is still being read, dots in its place, for a few seconds at most (it may not be read at all:
-    // no storage, or one saved by a newer version).
+    // history is still being read, dots in its place, for a while at most (it may not be read at all: no
+    // storage, or one saved by a newer version); each time it is read again (another wallet's), as long.
     const [historyWaited, setHistoryWaited] = useState(false);
     useEffect(() => {
-        if (props.totalHistory !== null || historyWaited) return;
-        const t = setTimeout(() => setHistoryWaited(true), CHANGE_WAIT_MS);
+        if (props.totalHistory !== null) {
+            setHistoryWaited(false);
+            return;
+        }
+        if (historyWaited) return;
+        const t = setTimeout(() => setHistoryWaited(true), HISTORY_WAIT_MS);
         return () => clearTimeout(t);
     }, [props.totalHistory, historyWaited]);
     const historyComing = props.totalHistory === null && !historyWaited;
