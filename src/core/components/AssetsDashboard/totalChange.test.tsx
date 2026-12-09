@@ -8,10 +8,11 @@ import PriceService from '../../services/PriceService';
 import type { CurrencyPick } from '../../domain/currencyKind';
 import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
 import { USD, usdMoney } from '../../ui/money';
-import { CHANGE_WAIT_MS } from '../../history/totalChange';
+import { CHANGE_WAIT_MS, type Rung, RUNGS } from '../../history/totalChange';
 import TotalChange from '../dashboard/TotalChange';
 
 const DAY = 24 * 60 * 60_000;
+const rung = (key: string) => RUNGS.find((r) => r.key === key) as Rung;
 
 // $10 000 now: 0.1 BTC ($5 000) and 4 000 EUR ($5 000 at $1.25)
 const assets = [
@@ -131,14 +132,14 @@ describe('the change of the total', () => {
   });
 
   it('keeps the % of a total of cents, whose sum is too little to show: "<$0.01", "▲ 6.1%"', () => {
-    const c = { period: '24h' as const, since: Date.now() - DAY, change: 0.003, pct: 6.1 };
+    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, change: 0.003, pct: 6.1 };
     render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} />);
     expect(change().textContent).toBe('<$0.01▲ 6.1% · 24h');
     expect(change().className).toContain('kpi__delta--up');
   });
 
   it('shortens its sum where it has no room for it in full, and in the menu when it is long', () => {
-    const c = { period: '1y' as const, since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: 25.2 };
+    const c = { period: '1y' as const, rung: rung('1y'), since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: 25.2 };
     render(<TotalChange short changes={[c]} shown={c} onChoose={() => undefined} fmt={(n) => '₫' + n.toLocaleString('en-US')} />);
     expect(change().textContent).toBe('+₫19.9T▲ 25.2% · 1y');
     expect(change().querySelector('b')?.dataset.full).toBe('+₫19,888,039,740,997');
@@ -176,14 +177,14 @@ describe('the change of the total', () => {
 
   it('shortens a long sum in the menu where there is no %, too', () => {
     // (a wallet in debt a year ago: no % of it)
-    const c = { period: '1y' as const, since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: null };
+    const c = { period: '1y' as const, rung: rung('1y'), since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: null };
     render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={(n) => '₫' + n.toLocaleString('en-US')} />);
     fireEvent.click(change());
     expect(item('1 year').textContent).toBe('1 year▲ +₫19.9T');
   });
 
   it('keeps the focus when choosing a period moves the change from beside the total to under it', () => {
-    const c = { period: '24h' as const, since: Date.now() - DAY, change: 500, pct: 5.3 };
+    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, change: 500, pct: 5.3 };
     const one = (line: boolean) => <TotalChange line={line} changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} />;
     // (two places, as on the dashboard: beside the total and under it)
     const Card = ({ line }: { line: boolean }) => <div><div className="top">{!line && one(false)}</div>{line && one(true)}</div>;
@@ -272,7 +273,7 @@ describe('the change of the total', () => {
   });
 
   it('closes its menu when it turns to dots, giving the focus back', () => {
-    const c = { period: '24h' as const, since: Date.now() - DAY, change: 500, pct: 5.3 };
+    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, change: 500, pct: 5.3 };
     const one = (pending: boolean) => <TotalChange changes={[c]} shown={c} pending={pending} onChoose={() => undefined} fmt={usdMoney.fmt} />;
     const { rerender } = render(one(false));
     fireEvent.click(change());
@@ -294,6 +295,21 @@ describe('the change of the total', () => {
   it('shows the nearest period there is history for when the one chosen has none yet', () => {
     render(<Dashboard period="1y" />);
     expect(change().textContent).toContain('· 7d');
+  });
+
+  it('says what the change is over where the history is shorter than the period', () => {
+    // a wallet first opened 3 days ago, and 12: 7 days stands for 3, 30 days for 2 weeks
+    const short: BalanceHistory = { ...year, points: [point(12 * DAY, 60_000, 1.5), point(3 * DAY, 45_000), point(DAY, 45_000)] };
+    render(<Dashboard history={short} period="7d" />);
+    expect(change().textContent).toBe('+$500.00▲ 5.3% · 3d');
+    expect(change().getAttribute('aria-label')).toBe('Up $500.00, 5.3% in 3 days: choose the period');
+    fireEvent.click(change());
+    expect(within(menu()).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual([
+      '24 hours+$500.00▲ 5.3%', '3 days+$500.00▲ 5.3%', '2 weeks−$2,000.00▼ 16.7%', '3 monthsno history yet', '1 yearno history yet',
+    ]);
+    expect(item('3 days').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(item('2 weeks'));
+    expect(change().textContent).toBe('−$2,000.00▼ 16.7% · 2w');
   });
 
   it('is hidden with the amounts, and missing without a history: the label is back then', () => {
