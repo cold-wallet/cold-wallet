@@ -60,9 +60,9 @@ const tile = (name: string) => [...document.querySelectorAll<HTMLElement>('.allo
   .find((t) => (t.getAttribute('aria-label') ?? '').startsWith(name)) as HTMLElement;
 /** the heatmap is the view shown: its periods in its button's place, or its button on while they can't be
  *  shown yet (nothing to compare) */
-const heatmapOn = (c: HTMLElement = document.body) => !!within(c).queryByRole('group', { name: 'Change over' })
+const heatmapOn = (c: HTMLElement = document.body) => !!within(c).queryByRole('group', { name: 'Heatmap over' })
   || !!within(c).queryByRole('button', { name: 'Heatmap' })?.classList.contains('on');
-const periods = () => within(screen.getByRole('group', { name: 'Change over' })).getAllByRole('button') as HTMLButtonElement[];
+const periods = () => within(screen.getByRole('group', { name: 'Heatmap over' })).getAllByRole('button') as HTMLButtonElement[];
 const GAIN = 'rgb(52, 211, 154)', LOSS = 'rgb(239, 94, 107)', NONE = 'rgb(27, 38, 34)';
 
 describe('the change view', () => {
@@ -99,7 +99,7 @@ describe('the change view', () => {
     expect(periods().find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent).toBe('7d');
     const three: BalanceHistory = { ...week, points: [point(3 * DAY, 60_000, 1.5)] };
     render(<Dashboard history={three} period="7d" />);
-    expect(screen.getAllByRole('group', { name: 'Change over' })[1].querySelector('.on')?.textContent).toBe('3d');
+    expect(screen.getAllByRole('group', { name: 'Heatmap over' })[1].querySelector('.on')?.textContent).toBe('3d');
   });
 
   it('counts a holding come since as a gain of all it is worth', () => {
@@ -113,7 +113,7 @@ describe('the change view', () => {
     render(<Dashboard onChoose={onChoose} />);
     fireEvent.click(screen.getByTitle('Full breakdown'));
     const dialog = screen.getByRole('dialog');
-    const inDialog = within(within(dialog).getByRole('group', { name: 'Change over' })).getAllByRole('button') as HTMLButtonElement[];
+    const inDialog = within(within(dialog).getByRole('group', { name: 'Heatmap over' })).getAllByRole('button') as HTMLButtonElement[];
     expect(inDialog.map((b) => b.textContent + (b.disabled ? ' (none)' : ''))).toEqual(['24h', '7d', '30d (none)', '3m (none)', '1y (none)']);
     fireEvent.click(inDialog[1]);
     expect(onChoose).toHaveBeenCalledWith('7d');
@@ -127,7 +127,7 @@ describe('the change view', () => {
     fireEvent.mouseLeave(btc);
     // (not in the treemap of the worth)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
-    expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
+    expect(within(dialog).queryByRole('group', { name: 'Heatmap over' })).toBeNull();
   });
 
   it('can be turned to in the expanded view of the donut or the treemap', () => {
@@ -135,14 +135,31 @@ describe('the change view', () => {
       const { unmount } = render(<Dashboard view={view} />);
       fireEvent.click(screen.getByTitle('Full breakdown'));
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
+      expect(within(dialog).queryByRole('group', { name: 'Heatmap over' })).toBeNull();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Heatmap' }));
-      expect(within(dialog).getByRole('group', { name: 'Change over' })).not.toBeNull();
+      expect(within(dialog).getByRole('group', { name: 'Heatmap over' })).not.toBeNull();
       expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 24 hours');
       // (its button giving way to its periods, as on the dashboard)
       expect(within(dialog).queryByRole('button', { name: 'Heatmap' })).toBeNull();
       unmount();
     }
+  });
+
+  it('leaves the focus with the period chosen when its button, pressed from the keyboard, gives way to them', () => {
+    render(<Dashboard view="tree" />);
+    const heatmap = screen.getByRole('button', { name: 'Heatmap' });
+    heatmap.focus();
+    fireEvent.click(heatmap);
+    expect(document.activeElement).toBe(within(screen.getByRole('group', { name: 'Heatmap over' })).getByRole('button', { pressed: true }));
+    // the views a group of their own, as in the expanded view
+    expect(screen.getAllByRole('group', { name: 'View' })).toHaveLength(1);
+    fireEvent.click(screen.getByTitle('Full breakdown'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
+    const inDialog = within(dialog).getByRole('button', { name: 'Heatmap' });
+    inDialog.focus();
+    fireEvent.click(inDialog);
+    expect(document.activeElement).toBe(within(within(dialog).getByRole('group', { name: 'Heatmap over' })).getByRole('button', { pressed: true }));
   });
 
   it('has its periods in its button\'s place while it is shown, the other views beside them', () => {
@@ -151,10 +168,10 @@ describe('the change view', () => {
     expect(views()).toEqual(['Heatmap', 'Treemap', 'Donut']);
     fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
     expect(views()).toEqual(['Treemap', 'Donut']);
-    expect(screen.getByRole('group', { name: 'Change over' })).not.toBeNull();
+    expect(screen.getByRole('group', { name: 'Heatmap over' })).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Donut' }));
     expect(views()).toEqual(['Heatmap', 'Treemap', 'Donut']);
-    expect(screen.queryByRole('group', { name: 'Change over' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Heatmap over' })).toBeNull();
   });
 
   it('says only the % while amounts are hidden', () => {
@@ -166,7 +183,7 @@ describe('the change view', () => {
     render(<Dashboard history={{ ...week, points: [] }} />);
     expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
-    expect(screen.queryByRole('group', { name: 'Change over' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Heatmap over' })).toBeNull();
     const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
     expect(tiles.length).toBe(2);
     expect(tiles.some((t) => (t.getAttribute('aria-label') ?? '').includes(' over '))).toBe(false);

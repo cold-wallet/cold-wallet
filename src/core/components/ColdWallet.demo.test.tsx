@@ -185,7 +185,7 @@ describe('display preferences', () => {
     preferencesStorageFactory: prefs,
   }} />);
   // (the heatmap: its periods in its button's place)
-  const chart = async () => (await screen.findByRole('button', { name: 'Treemap' })) && screen.queryByRole('group', { name: 'Change over' })
+  const chart = async () => (await screen.findByRole('button', { name: 'Treemap' })) && screen.queryByRole('group', { name: 'Heatmap over' })
     ? ['Heatmap']
     : [screen.getByRole('button', { name: 'Heatmap' }), screen.getByRole('button', { name: 'Treemap' }),
       screen.getByRole('button', { name: 'Donut' })].filter((b) => b.classList.contains('on')).map((b) => b.textContent);

@@ -10,8 +10,9 @@
 // the head holds).
 // In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
 // periods two to a row first, then no title (the column as wide as with it).
-// It also says how a phone on its side lays the donut out (data-shape on the panel): where the panel is
-// hardly wider than it is tall, the head goes above the donut, which is then bigger than beside a column.
+// It also says how a phone on its side lays the panel out (data-shape on it): where the panel is hardly
+// wider than it is tall, the head goes above the chart, which is then bigger than beside a column, in every
+// view (switching them, the buttons stay where they are).
 import { type RefObject, useLayoutEffect } from 'react';
 
 /** what is let go at each step, in the order tried */

@@ -16,7 +16,8 @@ export default function ChangePeriods({ changes, shown, onChoose, className = 's
   ghost?: boolean;
 }) {
   return (
-    <div className={className} role={ghost ? undefined : 'group'} aria-label={ghost ? undefined : 'Change over'} aria-hidden={ghost || undefined}>
+    // ("Heatmap over": while they are shown, they stand for its button, which says the heatmap is the view)
+    <div className={className} role={ghost ? undefined : 'group'} aria-label={ghost ? undefined : 'Heatmap over'} aria-hidden={ghost || undefined}>
       {CHANGE_PERIODS.map((p) => {
         const on = shown?.period === p.key;
         return (

@@ -3,7 +3,7 @@
 // (Type → Holding), or the treemap colored by each holding's change (the change view, wherever there is a
 // change to show). The charts say the balances themselves, so there is no list beside them; the line
 // under the title says what the pointer is on (in the change view, its change rather than its share).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
 import RollingNumber from './RollingNumber';
@@ -95,6 +95,15 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   };
   const [name, ...rest] = focus ? about(focus) : [];
   const withPeriods = view === 'change' && !!periods && periods.changes.length > 0;
+  // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
+  // period chosen (as on the dashboard)
+  const periodsTakeFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!periodsTakeFocus.current || !withPeriods) return;
+    periodsTakeFocus.current = false;
+    const period = box.current?.querySelector<HTMLElement>('[aria-label="Heatmap over"] button[aria-pressed="true"]');
+    if (period && (!document.activeElement || document.activeElement === document.body)) period.focus();
+  }, [withPeriods]);
 
   return (
     <div className="scrim fs-scrim">
@@ -121,10 +130,11 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
             )}
             {/* a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
                 hasn't seen it leave (see pointAt) */}
-            <div className="seg" onMouseOver={() => setHotKey(null)}>
+            <div className="seg" role="group" aria-label="View" onMouseOver={() => setHotKey(null)}>
               {/* (Heatmap gives way to its periods while it is shown, as on the dashboard) */}
               {views.filter(([k]) => !(k === 'change' && withPeriods)).map(([k, lbl]) => (
-                <button key={k} className={view === k ? 'on' : ''} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
+                <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
+                        onClick={(e) => { periodsTakeFocus.current = k === 'change' && document.activeElement === e.currentTarget; setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
           </div>

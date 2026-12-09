@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -188,6 +188,17 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         over,
     }), [over, money, unit]);
     const allocHead = useRef<HTMLDivElement>(null);
+    // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
+    // period chosen, not on the page (where the next Tab would start from its top)
+    const periodsTakeFocus = useRef(false);
+    useLayoutEffect(() => {
+        if (!periodsTakeFocus.current) return;
+        if (view !== 'change') { periodsTakeFocus.current = false; return; }
+        const period = allocHead.current?.querySelector<HTMLElement>('.seg--periods button[aria-pressed="true"]');
+        if (!period) return;
+        periodsTakeFocus.current = false;
+        if (!document.activeElement || document.activeElement === document.body) period.focus();
+    }, [view, changes.length]);
     useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered, chart.leafSegs.length > 0]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
@@ -544,14 +555,14 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {view !== 'change' && changeOffered && changes.length > 0 && (
                                 <ChangePeriods ghost className="seg seg--xs seg--ghost" changes={changes} shown={null} onChoose={() => undefined} />
                             )}
-                            <div className="seg seg--xs seg--views">
+                            <div className="seg seg--xs seg--views" role="group" aria-label="View">
                                 {/* Heatmap gives way to its periods while it is shown: they say it is, and which period
                                     (the views beside them keep their size and place) */}
                                 {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
                                     .filter(([k]) => k !== 'change' || (changeOffered && !(view === 'change' && changes.length > 0))).map(([k, label, saved]) => (
                                     <button key={k} className={[view === k ? 'on' : '', k === 'change' ? 'seg__heatmap' : ''].filter(Boolean).join(' ')} aria-pressed={view === k}
                                         title={k === 'change' ? 'The change of each holding' : undefined}
-                                        onClick={() => props.setFirstPageChartView(saved)}>
+                                        onClick={(e) => { periodsTakeFocus.current = k === 'change' && document.activeElement === e.currentTarget; props.setFirstPageChartView(saved); }}>
                                         {label}
                                     </button>
                                 ))}

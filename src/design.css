@@ -305,17 +305,22 @@ body {
       width: var(--d); margin: 0 0 0 clamp(0px, (100cqw - var(--d)) / 2 - 20px, 100cqw - 92px - var(--d));
     }
     /* A panel hardly wider than it is tall (data-shape, see useHeadFit): the title and the views on a line
-       above the donut, which is bigger so than beside the column. */
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .panel-lg__head {
+       above the chart, which is bigger so than beside the column. In every view, so that switching them the
+       buttons stay where they are; the buttons as small as that line needs (data-fit). */
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head {
       grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; text-align: left;
     }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .panel-lg__head > :last-child { contain: none; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .alloc-tools { flex-direction: row; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .seg { flex-direction: row; border-radius: 999px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .seg button { padding: 5px 9px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .chartwrap { grid-column: 1; grid-row: 2; justify-items: center; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .donut { width: min(100cqw, 100cqh); margin: 0; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head > :last-child { contain: none; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .alloc-tools { flex-direction: row; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg { flex-direction: row; border-radius: 999px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg button { padding: 5px 9px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="narrow"] .seg button { padding-inline: 8px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="small"] .seg button { padding-inline: 6px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="tight"] .seg button { padding-inline: 5px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 2; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .chartwrap { justify-items: center; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .donut { width: min(100cqw, 100cqh); margin: 0; }
   }
 }
 
