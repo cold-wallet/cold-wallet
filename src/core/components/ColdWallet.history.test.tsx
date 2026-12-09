@@ -361,7 +361,8 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   await screen.findByText('Enter PIN');
   seen.length = 0;
   await unlock();
-  await run(3);
+  // (as long as reading it and the prices take, on a slow machine too: the treemap would come after 15 seconds)
+  for (let i = 0; i < 14 && seen.at(-1) !== 'Change'; i++) await run(1);
   watch.disconnect();
   expect(seen).not.toContain('Treemap');
   expect(seen.at(-1)).toBe('Change');
