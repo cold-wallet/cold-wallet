@@ -175,32 +175,37 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   // Only a key with a tile dims the others: not one of a tile that went away under the pointer, nor a
   // currency or type of the donut that was there a moment ago.
   const hasHot = hot !== null && tiles.some((t) => t.c.key === hot);
-  const hotTile = tiles.find((t) => t.c.key === hot && t.tip);
-  // The tip is moved back inside the treemap where it would stick out past an edge (a long one from a
-  // tile near the middle, one that wraps): measured once it is drawn, again when it says something else,
-  // the treemap's size changes or a font loads.
+  // (the expanded view says it in the line under its title: no tip there to say it twice)
+  const hotTile = detailed ? undefined : tiles.find((t) => t.c.key === hot && t.tip);
+  // The tip is placed in two steps, both before it is seen: its height is measured, which picks the side
+  // of its tile it goes on (one that wraps is taller than TIP_ROOM); then it is moved back inside the
+  // treemap where it would still stick out past an edge (a long one from a tile near the middle). Again
+  // when it says something else, its tile moves, the treemap's size changes or a font loads.
   const tipBox = useRef<HTMLDivElement>(null);
-  const tipFor = hotTile?.tip ? [hotTile.c.key, hotTile.tip.name, hotTile.tip.about, W, H, fonts].join('|') : '';
-  const [tipShift, setTipShift] = useState({ tipFor: '', dx: 0, dy: 0 });
-  const { dx, dy } = tipShift.tipFor === tipFor ? tipShift : { dx: 0, dy: 0 };
+  const tipFor = hotTile?.tip ? [hotTile.c.key, hotTile.tip.name, hotTile.tip.about, hotTile.c.x, hotTile.c.y, hotTile.c.w, hotTile.c.h, W, H, fonts].join('|') : '';
+  const [tipPlace, setTipPlace] = useState({ tipFor: '', h: 0, dx: 0, dy: 0, settled: false });
+  const place = tipPlace.tipFor === tipFor ? tipPlace : null;
+  const { dx, dy } = place?.settled ? place : { dx: 0, dy: 0 };
   useLayoutEffect(() => {
     const t = tipBox.current, r = root.current;
-    if (!tipFor || !t || !r || tipShift.tipFor === tipFor) return;
+    if (!tipFor || !t || !r || (tipPlace.tipFor === tipFor && tipPlace.settled)) return;
     const tb = t.getBoundingClientRect(), rb = r.getBoundingClientRect();
     if (!rb.width) return;
-    // (one that wraps onto more lines is taller than the room above or under its tile was meant for)
+    if (tipPlace.tipFor !== tipFor) { setTipPlace({ tipFor, h: tb.height, dx: 0, dy: 0, settled: false }); return; }
     const back = (start: number, end: number, from: number, to: number) =>
       end > to - TIP_MARGIN ? to - TIP_MARGIN - end : start < from + TIP_MARGIN ? from + TIP_MARGIN - start : 0;
-    setTipShift({ tipFor, dx: back(tb.left, tb.right, rb.left, rb.right), dy: back(tb.top, tb.bottom, rb.top, rb.bottom) });
-  }, [tipFor, tipShift.tipFor]);
+    setTipPlace({ ...tipPlace, dx: back(tb.left, tb.right, rb.left, rb.right), dy: back(tb.top, tb.bottom, rb.top, rb.bottom), settled: true });
+  }, [tipFor, tipPlace]);
   // Beside the tile: above or under it, where there is more room, from its left edge or to its right one
   // (by the half it is in), inside the treemap; over its middle where neither side has room for it.
   const tipStyle = (c: LeafCell): React.CSSProperties => {
     const above = c.y, below = H - (c.y + c.h);
+    // (px of the treemap once measured; before, TIP_ROOM)
+    const room = place?.h ? place.h + 2 * TIP_MARGIN : TIP_ROOM;
     const x: React.CSSProperties = c.x + c.w / 2 < W / 2
       ? { left: `max(${TIP_MARGIN}px, ${pc(c.x, W)})` } : { right: `max(${TIP_MARGIN}px, ${pc(W - c.x - c.w, W)})` };
     const shift = `translate(${dx}px, ${dy}px)`;
-    if (Math.max(above, below) < TIP_ROOM) return { ...x, top: pc(c.y + c.h / 2, H), transform: shift + ' translateY(-50%)' };
+    if (Math.max(above, below) < room) return { ...x, top: pc(c.y + c.h / 2, H), transform: shift + ' translateY(-50%)' };
     return { ...x, transform: shift, ...(above > below
       ? { bottom: `calc(${pc(H - c.y, H)} + ${TIP_MARGIN}px)` } : { top: `calc(${pc(c.y + c.h, H)} + ${TIP_MARGIN}px)` }) };
   };

@@ -116,6 +116,34 @@ describe('TreemapChart', () => {
       expect(tip.style.transform).toBe('translate(-104px, 0px) translateY(-50%)');
     });
 
+    it('puts a tip on the side of its tile it fits on by its height, over the middle where neither has room', () => {
+      // half the treemap, then two quarters on top of each other: the lower one has 150 px above it (and a
+      // name longer than it is wide: it has a tip)
+      const segs = [seg('a', 'USD', 5_000, '5000', 'USD cash'), seg('b', 'EUR', 2_500, '2500', 'EUR cash'), seg('c', 'UAH', 2_500, '100000', 'UAH deposit kept at a savings bank in another city for a while')];
+      const placed = (tipHeight: number) => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+          const rect = (width: number, height: number, top = 0) =>
+            ({ left: 0, width, height, right: width, top, bottom: top + height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+          if (this.classList.contains('treemap')) return rect(600, 300);
+          if (this.classList.contains('tm-tip')) return rect(100, tipHeight, 20);
+          return rect(0, lineHeight);
+        });
+        const { container, unmount } = render(<TreemapChart classes={classes} leafSegs={segs} hot="hold:c" setHot={vi.fn()} hidden={false} />);
+        const tip = container.querySelector('.tm-tip') as HTMLElement;
+        const at = { top: tip.style.top, bottom: tip.style.bottom };
+        unmount();
+        return at;
+      };
+      expect(placed(40).bottom).not.toBe('');
+      // one that wraps onto more lines is taller than the 150 px above
+      expect(placed(200)).toEqual({ top: '75%', bottom: '' });
+    });
+
+    it('has no tip in the expanded view: the line under its title says it', () => {
+      render(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot="hold:b" setHot={vi.fn()} hidden={false} />);
+      expect(document.querySelector('.tm-tip')).toBeNull();
+    });
+
     it('measures its texts again once a font has loaded', () => {
       const fonts = new EventTarget();
       Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
