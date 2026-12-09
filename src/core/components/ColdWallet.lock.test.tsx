@@ -201,6 +201,13 @@ describe('Settings: adding an exchange', () => {
     await screen.findByRole('option', { name: 'Kraken' });
     fireEvent.change(search, { target: { value: 'b' } });
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Bybit', 'Bitget']);
+    // the option under the pointer is the one Enter picks, wherever the pointer came from (a mouseover "from"
+    // a node React hasn't seen it leave: no mouseenter comes); the keys go on from it
+    const [bybit] = screen.getAllByRole('option');
+    act(() => { screen.getAllByRole('option')[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: screen.getByRole('listbox') })); });
+    expect(screen.getAllByRole('option')[1].getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(search, { key: 'ArrowUp' });
+    expect(bybit.getAttribute('aria-selected')).toBe('true');
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(screen.queryByRole('listbox')).toBeNull();

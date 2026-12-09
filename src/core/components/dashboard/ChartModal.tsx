@@ -119,7 +119,9 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
             {withPeriods && periods && (
               <ChangePeriods {...periods} className="seg" />
             )}
-            <div className="seg" onMouseEnter={() => setHotKey(null)}>
+            {/* a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
+                hasn't seen it leave (see pointAt) */}
+            <div className="seg" onMouseOver={() => setHotKey(null)}>
               {views.map(([k, lbl]) => (
                 <button key={k} className={view === k ? 'on' : ''} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}

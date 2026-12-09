@@ -128,6 +128,18 @@ describe('ChartModal donut', () => {
     expect(line(container)).toMatch(/^USD Cash/);
   });
 
+  it('says the total again once the pointer is on the view switch, wherever it came from', () => {
+    const { container } = open(valued, 'donut');
+    const total = line(container);
+    fireEvent.mouseEnter(arcs(container)[1]);
+    expect(line(container)).toMatch(/^USD Bank/);
+    // a mouseover "from" a node React hasn't seen the pointer leave: no mouseenter comes
+    const seg = container.querySelector('.fs__tools > .seg') as Element;
+    expect(seg.textContent).toMatch(/Donut/);
+    act(() => { seg.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: container.querySelector('.fs__head') })); });
+    expect(line(container)).toBe(total);
+  });
+
   it('says what the hovered slice holds, and the total once the pointer leaves the slice', () => {
     const { container } = open(valued, 'donut');
     const svg = container.querySelector('.fs__chart svg') as Element;

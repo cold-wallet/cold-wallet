@@ -449,7 +449,9 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
                 // picked on press, not on click: the search field keeps its focus, so on a phone the list
                 // can't close (on blur) before the tap lands
                 onMouseDown={(ev) => { ev.preventDefault(); if (ev.button === 0) choose(e); }}
-                onMouseEnter={() => setActive(i)}>
+                // a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
+                // hasn't seen it leave (see pointAt), as a list that has just appeared under it
+                onMouseOver={() => setActive(i)}>
               {titleCase(e)}
             </li>
           ))}
