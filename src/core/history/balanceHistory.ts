@@ -110,11 +110,15 @@ export function thinningDue(start: number, end: number, thinnedAt: number, now: 
 }
 
 /** The history with `point` in it, in place of one from the same 15 minutes; the history as it is when
- *  that one is worth more (see worth). */
+ *  that one is worth more (see worth), or when both have something missing and it has a source that `point`
+ *  lacks (the wallet opened again within those minutes: the first point of that visit, taken a few seconds
+ *  after, has only what had loaded by then). */
 export function withPoint(history: BalanceHistory, point: HistoryPoint, balances: Map<string, HistoryBalance>): BalanceHistory {
     const slot = stretch(point.at, POINT_EVERY);
     const same = (p: HistoryPoint) => stretch(p.at, POINT_EVERY) === slot;
-    if (history.points.some((p) => same(p) && worth(p) > worth(point))) return history;
+    const fuller = (p: HistoryPoint) => worth(p) > worth(point) || (worth(p) === worth(point) && !p.complete
+        && p.sources.some((source) => !point.sources.includes(source)));
+    if (history.points.some((p) => same(p) && fuller(p))) return history;
     const points = history.points.filter((p) => !same(p));
     points.push(point);
     points.sort((a, b) => a.at - b.at);

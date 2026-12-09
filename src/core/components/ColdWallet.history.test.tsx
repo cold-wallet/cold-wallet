@@ -152,17 +152,19 @@ describe("a point's time", () => {
   });
 });
 
-it('waits for an exchange that does not answer, then records the rest without it', async () => {
+it("records the rest within seconds, without an exchange that does not answer, and doesn't wait for it", async () => {
   ccxtLoad.mockResolvedValue(ApiResponse.fail(0, 'offline'));
   // (one with no balances kept from the test above)
   const { historyStore, key } = await openWallet('bybit');
   await pass(1_000); // the doors are open
-  await pass(30_000);
-  expect((await historyStore.read(await key())).points).toEqual([]);
-  await pass(45_000);
+  await pass(15_000);
   await waitFor(async () => expect((await historyStore.read(await key())).points).toHaveLength(1));
+  const first = (await historyStore.read(await key())).points[0];
+  expect([[...first.amounts.keys()], first.sources, first.complete]).toEqual([['mine'], ['manual'], false]);
+  // still nothing of it a minute later: the same point
+  await pass(60_000);
   const { points } = await historyStore.read(await key());
-  expect([...points[0].amounts.keys()]).toEqual(['mine']);
+  expect(points).toHaveLength(1);
   expect(points[0].sources).toEqual(['manual']);
 });
 

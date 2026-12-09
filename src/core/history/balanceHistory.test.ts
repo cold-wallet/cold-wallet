@@ -95,6 +95,17 @@ describe('adding a point', () => {
     expect(withPoint(missing, point(NOW + MIN), new Map()).points).toEqual([point(NOW + MIN)]);
   });
 
+  it('keeps one with something missing in place of another such one that lacks a source of it (opened again within those minutes)', () => {
+    const fuller = withPoint(emptyHistory(), point(NOW, { complete: false, sources: ['manual', 'binance'] }), new Map());
+    expect(withPoint(fuller, point(NOW + 5 * MIN, { complete: false }), new Map())).toBe(fuller);
+    // one with all of its sources takes its place, and so does a complete one
+    expect(withPoint(fuller, point(NOW + 6 * MIN, { complete: false, sources: ['binance', 'manual', 'okx'] }), new Map()).points.map((p) => p.at)).toEqual([NOW + 6 * MIN]);
+    expect(withPoint(fuller, point(NOW + 6 * MIN), new Map()).points.map((p) => p.at)).toEqual([NOW + 6 * MIN]);
+    // (one at a server's time still before one at the device's, whatever its sources)
+    const unsure = withPoint(emptyHistory(), point(NOW, { complete: false, unsure: true, sources: ['manual', 'binance'] }), new Map());
+    expect(withPoint(unsure, point(NOW + MIN, { complete: false }), new Map()).points.map((p) => p.at)).toEqual([NOW + MIN]);
+  });
+
   it("doesn't take one at the device's time in place of one at a server's, and takes it the other way", () => {
     const sure = withPoint(emptyHistory(), point(NOW), new Map([['a', btc]]));
     expect(withPoint(sure, point(NOW + 5 * MIN, { unsure: true }), new Map())).toBe(sure);
