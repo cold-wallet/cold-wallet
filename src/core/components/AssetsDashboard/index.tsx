@@ -69,7 +69,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const fiatCard = useRef<HTMLDivElement>(null);
     const cryptoCard = useRef<HTMLDivElement>(null);
     const labels = useKpiLabels(totalCard, [fiatCard, cryptoCard]);
-    const view = props.firstPageChartView === 'change' ? 'change' : props.firstPageChartView === 'tree' ? 'tree' : 'donut';
+    const savedView = props.firstPageChartView === 'change' ? 'change' : props.firstPageChartView === 'tree' ? 'tree' : 'donut';
 
     // every holding: manual + each connected integration (collected in ColdWallet)
     const allAssets: AssetDTO[] = props.allAssets;
@@ -129,6 +129,19 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     [valued]);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         [props.totalHistory, nowHeld, unit, money.currency]);
+    // The change view only where there is a change to show: not without history a day old, nor in a currency
+    // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
+    // history is still being read, dots in its place, for a few seconds at most (it may not be read at all:
+    // no storage, or one saved by a newer version).
+    const [historyWaited, setHistoryWaited] = useState(false);
+    useEffect(() => {
+        if (props.totalHistory !== null || historyWaited) return;
+        const t = setTimeout(() => setHistoryWaited(true), CHANGE_WAIT_MS);
+        return () => clearTimeout(t);
+    }, [props.totalHistory, historyWaited]);
+    const historyComing = props.totalHistory === null && !historyWaited;
+    const changeOffered = changes.length > 0 || (historyComing && savedView === 'change');
+    const view = savedView === 'change' && !changeOffered ? 'tree' : savedView;
     const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // (until each source has answered, its balances in and the prices come; not while one that has loaded
@@ -162,7 +175,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         over,
     }), [over, money, unit]);
     const allocHead = useRef<HTMLDivElement>(null);
-    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length]);
+    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -514,7 +527,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <ChangePeriods changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
                             )}
                             <div className="seg seg--xs seg--views">
-                                {([['change', 'Change', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const).map(([k, label, saved]) => (
+                                {([['change', 'Change', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
+                                    .filter(([k]) => k !== 'change' || changeOffered).map(([k, label, saved]) => (
                                     <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
                                         title={k === 'change' ? 'The change of each holding' : undefined}
                                         onClick={() => props.setFirstPageChartView(saved)}>
@@ -535,8 +549,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {loadingCount ? <><PendingValue /><span>Prices loading</span></> : <span>No prices for these holdings</span>}
                         </div>
                     ) : view === 'change' && !allocChange ? (
-                        /* no history a day old yet */
-                        <div className="chart-pending" role="status"><span>The change shows from the wallet&apos;s second day</span></div>
+                        /* the history still being read */
+                        <div className="chart-pending" role="status" aria-label="History loading"><PendingValue /></div>
                     ) : (
                     <div className="chartwrap">
                         {view !== 'donut'

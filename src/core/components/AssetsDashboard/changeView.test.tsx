@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
@@ -7,6 +7,7 @@ import UserData from '../../domain/UserData';
 import PriceService from '../../services/PriceService';
 import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
 import { USD } from '../../ui/money';
+import { CHANGE_WAIT_MS } from '../../history/totalChange';
 
 const DAY = 24 * 60 * 60_000;
 
@@ -126,9 +127,31 @@ describe('the change view', () => {
     expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · +11.1% over 24 hours');
   });
 
-  it('says when it will show where there is no history a day old yet', () => {
+  it('isn\'t offered without history a day old: the treemap in its place, the choice kept', () => {
     render(<Dashboard history={{ ...week, points: [] }} />);
-    expect(screen.getByRole('status').textContent).toBe("The change shows from the wallet's second day");
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
     expect(screen.queryByRole('group', { name: 'Change over' })).toBeNull();
+    const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
+    expect(tiles.length).toBe(2);
+    expect(tiles.some((t) => t.title.includes(' over '))).toBe(false);
+  });
+
+  it('waits for the history while it is read, a few seconds at most', () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Dashboard history={null} />);
+      expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();
+      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      rerender(<Dashboard history={week} />);
+      expect(tile('BTC Bitcoin').title).toContain('over 24 hours');
+      // one never read: the treemap after the wait
+      rerender(<Dashboard history={null} key="other" />);
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
+      expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
