@@ -245,6 +245,15 @@ body {
     .app:not(.m-classic):has(.cards) .statcard { min-height: 0; }
     .app:not(.m-classic) .kpi__lbl-note { display: none; }
   }
+  /* Under 260px the header, the total and the two cards are taller than Allocation beside them: the amounts
+     smaller (at most: a longer one still fitted smaller, see FitText), the room around them less. */
+  @media (max-height: 259px) {
+    .app:not(.m-classic) { --col-gap: 4px; }
+    .app:not(.m-classic) .kpi { padding-block: 5px; }
+    .app:not(.m-classic) .kpi--total .kpi__val { --fit-max: 24px; line-height: 28px; }
+    .app:not(.m-classic) .statcard .kpi__val { --fit-max: 21px; line-height: 26px; }
+    .app:not(.m-classic) .kpi--total .kpi__delta-box { margin-top: 3px; }
+  }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
   /* Its title at the top right, its switch at the bottom right, in a column beside the chart. The donut
@@ -267,6 +276,17 @@ body {
   .app:not(.m-classic) .allocation .alloc-tools { flex-direction: column; align-items: stretch; gap: 6px; }
   .app:not(.m-classic) .allocation .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
   .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
+  /* On a screen too short for the change view's column (its title, five periods and three views: 220px), no
+     title, the column as wide as it was with it; shorter still (Allocation 212px at least), the periods
+     two to a row. */
+  @media (max-height: 259px) {
+    .app:not(.m-classic) .allocation .panel-lg__head:has(.seg--periods) { width: 62px; }
+    .app:not(.m-classic) .allocation .panel-lg__head:has(.seg--periods) .panel-lg__title { display: none; }
+  }
+  @media (max-height: 239px) {
+    .app:not(.m-classic) .allocation .seg--periods { display: grid; grid-template-columns: 1fr 1fr; }
+    .app:not(.m-classic) .allocation .seg--periods button:last-child { grid-column: 1 / span 2; }
+  }
   .app:not(.m-classic) .chartwrap,
   .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
   .app:not(.m-classic) .chartwrap { place-items: center; }
@@ -760,8 +780,9 @@ body {
 .panel-lg__head[data-fit~="narrow"] .alloc-tools { gap: 6px; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs { gap: 2px; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs button { padding-inline: 8px; }
-.panel-lg__head[data-fit~="icon"] .expandbtn { padding: 0 8px; }
-.panel-lg__head[data-fit~="icon"] .expandbtn__t { display: none; }
+.panel-lg__head[data-fit~="icon"] .expandbtn { padding: 0 8px; position: relative; }
+/* (its word still its name, for a screen reader or a voice saying "Expand") */
+.panel-lg__head[data-fit~="icon"] .expandbtn__t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .panel-lg__head[data-fit~="small"] .seg--xs button { padding-inline: 6px; font-size: 10.5px; }
 .panel-lg__head[data-fit~="tight"] .alloc-tools { gap: 4px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs { gap: 0; padding: 2px; }

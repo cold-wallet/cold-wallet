@@ -175,7 +175,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         over,
     }), [over, money, unit]);
     const allocHead = useRef<HTMLDivElement>(null);
-    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered]);
+    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered, chart.leafSegs.length > 0]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -537,7 +537,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 ))}
                             </div>
                             {/* nothing to draw (no holding has a price yet): nothing to expand either */}
-                            {chart.leafSegs.length > 0 && <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown" aria-label="Full breakdown">
+                            {chart.leafSegs.length > 0 && <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
                                 <span className="expandbtn__t">Expand</span>
                             </button>}

@@ -4,7 +4,8 @@
 // changes by itself: an amount rolling to its new value (RollingNumber) re-renders only itself, as it
 // starts and as it lands (with a value that came meanwhile, the sum in another currency, say). A leading
 // digit rolling away isn't counted: its place closes halfway through the roll, which shouldn't move
-// the size.
+// the size. The stylesheet may make the design size smaller where there is less room (--fit-max, as on a
+// short screen): again when the window's size changes, as that may be what made it so.
 import React, { useLayoutEffect, useRef } from 'react';
 
 interface FitTextProps {
@@ -22,12 +23,14 @@ export default function FitText({ children, className, max, min, style }: FitTex
     const el = ref.current;
     if (!el) return;
     const fit = () => {
-      el.style.fontSize = max + 'px';
+      const cap = parseFloat(getComputedStyle(el).getPropertyValue('--fit-max'));
+      const top = cap > 0 ? Math.min(max, cap) : max;
+      el.style.fontSize = top + 'px';
       const avail = el.clientWidth;
       let needed = el.scrollWidth;
       el.querySelectorAll('.roll__col--out').forEach((c) => { needed -= c.getBoundingClientRect().width; });
       if (avail > 0 && needed > avail) {
-        el.style.fontSize = Math.max(min, Math.floor((max * avail) / needed * 0.97)) + 'px';
+        el.style.fontSize = Math.max(min, Math.floor((top * avail) / needed * 0.97)) + 'px';
       }
     };
     fit();
@@ -36,7 +39,8 @@ export default function FitText({ children, className, max, min, style }: FitTex
     // (its own font-size is an attribute: not watched, or each fit would set off another)
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
     mo?.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => { ro.disconnect(); mo?.disconnect(); };
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); mo?.disconnect(); window.removeEventListener('resize', fit); };
   });
 
   return (
