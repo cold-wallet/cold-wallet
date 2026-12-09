@@ -10,6 +10,7 @@ import { arcPath } from '../../ui/geometry';
 import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
 import { donutRings } from './donutRings';
+import { amountDisplay, amountString } from '../../ui/format';
 
 interface DonutChartProps {
   typeSegs: ArcSeg[];
@@ -70,6 +71,12 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
       : hot!.startsWith('cur:') ? 'Currency'
         : ((hotInfo.srcLabel as string) || 'Holding'))
     : '';
+  // under its sum, how much of its currency that is ("1,214.10 EUR"; a type has none: "Crypto"), its share
+  // on a line of its own
+  const hotLine = !hotInfo ? ''
+    : hotInfo.amount !== undefined && typeof hotInfo.scale === 'number' && !hidden
+      ? amountString(amountDisplay(String(hotInfo.amount), hotInfo.scale, hotInfo.unitUsd as number | undefined)) + '\u00A0' + hotInfo.label
+      : hotInfo.label;
 
   return (
     <div className={'donut' + (hotInfo ? ' has-hover' : '')}>
@@ -94,9 +101,8 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
           <>
             <div className="donut__c-label">{hotSub}</div>
             <div className="donut__c-val num" style={lenStyle(money.mask(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={money.mask(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
-            <div className="donut__c-sub num">
-              {hotInfo.label} · {hotInfo.pct.toFixed(2)}%
-            </div>
+            <div className="donut__c-sub donut__c-amt num" style={lenStyle(hotLine)}>{hotLine}</div>
+            <div className="donut__c-sub donut__c-pct num">{hotInfo.pct.toFixed(2)}%</div>
           </>
         ) : (
           <>

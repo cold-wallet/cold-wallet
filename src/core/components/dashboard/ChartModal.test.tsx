@@ -24,7 +24,7 @@ const modal = (valued: Valued[], chart: 'donut' | 'tree', { hidden = false, of, 
 const open = (valued: Valued[], chart: 'donut' | 'tree', opts?: Opts) => render(modal(valued, chart, opts));
 /** the line under the title: what the pointer is on, or the total */
 const line = (container: HTMLElement) => container.querySelector('.fs__sub')?.textContent?.replace(/\u00A0/g, ' ');
-const tile = (container: HTMLElement, name: string) => container.querySelector(`.fs__chart [title*="${name}"]`) as HTMLElement;
+const tile = (container: HTMLElement, name: string) => container.querySelector(`.fs__chart [aria-label*="${name}"]`) as HTMLElement;
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -158,7 +158,8 @@ describe('ChartModal donut', () => {
     // the cash grows to 1,900: USD is 2,200 of 3,400
     rerender(modal(valued.map((h) => (h.id === 'a' ? { ...h, usd: 1900 } : h)), 'donut'));
     expect(line(container)).toBe('USD · 2 holdings · $2,200.00 · 64.71%');
-    expect(container.querySelector('.fs__chart .donut__c-sub')?.textContent).toBe('USD · 64.71%');
+    // (how much USD there is stays as it was: only its price moved)
+    expect([...container.querySelectorAll('.fs__chart .donut__c-sub')].map((e) => e.textContent)).toEqual(['1,000\u00A0USD', '64.71%']);
   });
 
   it('says the total once the hovered slice goes away, and not that slice again when it comes back', () => {

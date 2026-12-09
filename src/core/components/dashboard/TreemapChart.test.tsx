@@ -25,12 +25,24 @@ describe('TreemapChart', () => {
     });
     it('names the amount in the tooltip, unless amounts are hidden', () => {
       const { container, unmount } = draw();
-      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+      expect(container.querySelector('[aria-label^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
       unmount();
       const hidden = draw(true);
-      expect(hidden.container.querySelector('[title^="UAH deposit · Manual"]')).toBeTruthy();
+      expect(hidden.container.querySelector('[aria-label^="UAH deposit · Manual"]')).toBeTruthy();
       expect(hidden.container.textContent).not.toContain('12,500');
     });
+  });
+
+  it('says beside a tile pointed at or tapped what it doesn\'t say itself, unless amounts are hidden', () => {
+    const tip = (hot: string | null, hidden = false) => {
+      const { container, unmount } = render(<TreemapChart classes={classes} leafSegs={leafSegs} hot={hot} setHot={vi.fn()} hidden={hidden} />);
+      const text = [...container.querySelectorAll('.tm-tip > *')].map((e) => e.textContent);
+      unmount();
+      return text;
+    };
+    expect(tip(null)).toEqual([]);
+    expect(tip('hold:b')).toEqual(['UAH deposit · Manual', '12,500.55\u00A0UAH · 3.00%']);
+    expect(tip('hold:b', true)).toEqual(['UAH deposit · Manual', '3.00%']);
   });
 
   it('names neither fiat nor crypto: their shares are on the cards', () => {
@@ -114,9 +126,12 @@ describe('TreemapChart', () => {
       expect(screen.queryByText('12,500.55')).toBeNull();
     });
     it('gives no tooltip to a tile that shows its amount, and keeps it on the others', () => {
-      const { container } = draw();
-      expect(screen.getByText('9,700').closest('.tm-cell')?.getAttribute('title')).toBeNull();
-      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+      const { container, rerender } = draw();
+      expect(screen.getByText('9,700').closest('.tm-cell')?.getAttribute('aria-label')).toBeNull();
+      expect(container.querySelector('[aria-label^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+      // nor a tip beside it while it is pointed at
+      rerender(<TreemapChart classes={classes} leafSegs={leafSegs} hot="hold:a" setHot={vi.fn()} hidden={false} />);
+      expect(container.querySelector('.tm-tip')).toBeNull();
     });
     it('shows no amount while amounts are hidden', () => {
       draw(true);
@@ -126,10 +141,10 @@ describe('TreemapChart', () => {
     it('says the worth too in the expanded view, unless amounts are hidden', () => {
       const { container, rerender } = render(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden={false} />);
       expect(screen.getByText('$9,700 · 97.0%')).toBeTruthy();
-      expect(container.querySelector('[title^="12,500.55 UAH · $300 · UAH deposit"]')).toBeTruthy();
+      expect(container.querySelector('[aria-label^="12,500.55 UAH · $300 · UAH deposit"]')).toBeTruthy();
       rerender(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden />);
       expect(container.textContent).not.toContain('$');
-      expect(container.querySelector('[title*="$"]')).toBeNull();
+      expect(container.querySelector('[aria-label*="$"]')).toBeNull();
     });
   });
 });

@@ -56,7 +56,7 @@ beforeAll(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 const tile = (name: string) => [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')]
-  .find((t) => t.title.startsWith(name)) as HTMLElement;
+  .find((t) => (t.getAttribute('aria-label') ?? '').startsWith(name)) as HTMLElement;
 const periods = () => within(screen.getByRole('group', { name: 'Change over' })).getAllByRole('button') as HTMLButtonElement[];
 const GAIN = 'rgb(52, 211, 154)', LOSS = 'rgb(239, 94, 107)', NONE = 'rgb(27, 38, 34)';
 
@@ -64,9 +64,9 @@ describe('the change view', () => {
   it('colors each holding by its change over the period, and says it', () => {
     render(<Dashboard />);
     // BTC up $500, the biggest change: the full green; the euro as it was: none
-    expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · +$500 · +11.1% over 24 hours');
+    expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · +$500 · +11.1% over 24 hours');
     expect(tile('BTC Bitcoin').style.background).toBe(GAIN);
-    expect(tile('EUR Savings').title).toBe('EUR Savings · Cash / Manual · $0.00 · 0.0% over 24 hours');
+    expect(tile('EUR Savings').getAttribute('aria-label')).toBe('EUR Savings · Cash / Manual · $0.00 · 0.0% over 24 hours');
     expect(tile('EUR Savings').style.background).toBe(NONE);
   });
 
@@ -78,7 +78,7 @@ describe('the change view', () => {
     fireEvent.click(periods()[1]);
     expect(onChoose).toHaveBeenCalledWith('7d');
     // both down $1 000 over the week: the biggest loss, the full red
-    expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · −$1,000 · −16.7% over 7 days');
+    expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · −$1,000 · −16.7% over 7 days');
     expect(tile('EUR Savings').style.background).toBe(LOSS);
   });
 
@@ -92,7 +92,7 @@ describe('the change view', () => {
 
   it('counts a holding come since as a gain of all it is worth', () => {
     render(<Dashboard held={[...assets, new AssetDTO('c', 'ETH', '1', 'Ether', 8, AssetType.crypto)]} />);
-    expect(tile('ETH Ether').title).toBe('ETH Ether · Cash / Manual · new · +$2,000 over 24 hours');
+    expect(tile('ETH Ether').getAttribute('aria-label')).toBe('ETH Ether · Cash / Manual · new · +$2,000 over 24 hours');
     expect(tile('ETH Ether').style.background).toBe(GAIN);
   });
 
@@ -107,7 +107,7 @@ describe('the change view', () => {
     expect(onChoose).toHaveBeenCalledWith('7d');
     expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 7 days');
     // the line under the title says the change of what the pointer is on, not its share
-    const btc = [...dialog.querySelectorAll<HTMLElement>('.tm-cell:not(.tm-probe)')].find((t) => t.title.startsWith('BTC Bitcoin')) as HTMLElement;
+    const btc = [...dialog.querySelectorAll<HTMLElement>('.tm-cell:not(.tm-probe)')].find((t) => (t.getAttribute('aria-label') ?? '').startsWith('BTC Bitcoin')) as HTMLElement;
     fireEvent.mouseEnter(btc);
     // (BTC: $60 000 a week ago, $50 000 now)
     expect(dialog.querySelector('.fs__focus')?.textContent).toMatch(/\$5,000\.00 · −\$1,000 · −16\.7% over 7 days$/);
@@ -133,7 +133,7 @@ describe('the change view', () => {
 
   it('says only the % while amounts are hidden', () => {
     render(<Dashboard hidden />);
-    expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · +11.1% over 24 hours');
+    expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · +11.1% over 24 hours');
   });
 
   it('isn\'t offered without history a day old: the treemap in its place, the choice kept', () => {
@@ -143,7 +143,7 @@ describe('the change view', () => {
     expect(screen.queryByRole('group', { name: 'Change over' })).toBeNull();
     const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
     expect(tiles.length).toBe(2);
-    expect(tiles.some((t) => t.title.includes(' over '))).toBe(false);
+    expect(tiles.some((t) => (t.getAttribute('aria-label') ?? '').includes(' over '))).toBe(false);
   });
 
   it('waits while the wallet first loads for there to be something to compare (the prices), a few seconds at most', () => {
@@ -155,7 +155,7 @@ describe('the change view', () => {
       expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
       expect(document.querySelector('.allocation .treemap')).toBeNull();
       rerender(<Dashboard syncing={false} />);
-      expect(tile('BTC Bitcoin').title).toContain('over 24 hours');
+      expect(tile('BTC Bitcoin').getAttribute('aria-label')).toContain('over 24 hours');
       // still nothing to compare once it has waited: the treemap
       const again = render(<Dashboard ps={none} syncing />);
       act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
@@ -191,7 +191,7 @@ describe('the change view', () => {
       expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();
       expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
       rerender(<Dashboard history={week} />);
-      expect(tile('BTC Bitcoin').title).toContain('over 24 hours');
+      expect(tile('BTC Bitcoin').getAttribute('aria-label')).toContain('over 24 hours');
       // read again (another wallet's) and never read: the change view waits as long again, then the treemap
       rerender(<Dashboard history={null} />);
       expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();

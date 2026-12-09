@@ -26,6 +26,9 @@ import type { HoldingChange } from '../../history/totalChange';
 import { changeTexts, type TreemapChange } from './changeText';
 
 
+/** the height a tile's tip needs above or under it, px; less on both sides: over the tile */
+const TIP_ROOM = 52;
+
 interface TreemapChartProps {
   classes: ClassSlice[];
   leafSegs: ArcSeg[];
@@ -145,12 +148,19 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
       // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
       // would only repeat it
-      const told = fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
+      const told = !!fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
       const title = delta
         ? name + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + delta.about
         : told ? undefined : (hidden || !amount ? '' : amount + ' ' + c.label + ' · ') + (usd ? usd + ' · ' : '') + name
           + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
-      return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title };
+      // what a tile doesn't say itself (too small for its name or its amount), said beside it while it is
+      // pointed at or tapped: a phone has no tooltips
+      const tip = told ? null : {
+        name: name + (c.srcLabel ? ' · ' + c.srcLabel : ''),
+        about: delta ? delta.about
+          : [hidden || !amount ? '' : amount + '\u00A0' + c.label, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · '),
+      };
+      return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip };
     });
     return { groups, tiles };
   }, [classes, leafSegs, size, probe, hidden, detailed, W, H, money, change]);
@@ -158,6 +168,16 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   // Only a key with a tile dims the others: not one of a tile that went away under the pointer, nor a
   // currency or type of the donut that was there a moment ago.
   const hasHot = hot !== null && tiles.some((t) => t.c.key === hot);
+  const hotTile = tiles.find((t) => t.c.key === hot && t.tip);
+  // Beside the tile: above or under it, where there is more room, from its left edge or to its right one
+  // (by the half it is in), inside the treemap; over its middle where neither side has room for it.
+  const tipStyle = (c: LeafCell): React.CSSProperties => {
+    const above = c.y, below = H - (c.y + c.h);
+    const x: React.CSSProperties = c.x + c.w / 2 < W / 2
+      ? { left: `max(4px, ${pc(c.x, W)})` } : { right: `max(4px, ${pc(W - c.x - c.w, W)})` };
+    if (Math.max(above, below) < TIP_ROOM) return { ...x, top: pc(c.y + c.h / 2, H), transform: 'translateY(-50%)' };
+    return { ...x, ...(above > below ? { bottom: `calc(${pc(H - c.y, H)} + 4px)` } : { top: `calc(${pc(c.y + c.h, H)} + 4px)` }) };
+  };
 
   return (
     <div ref={root} className={'treemap' + (hasHot ? ' has-hover' : '')}>
@@ -172,7 +192,9 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
           style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color, ...outerCorners(c, W, H) }}
           onMouseEnter={() => setHot(c.key)}
           onMouseLeave={() => setHot(null)}
-          title={title}
+          // what it is, for a screen reader: the tip beside it says it on the screen (a tooltip would say it twice)
+          role={title ? 'img' : undefined}
+          aria-label={title}
         >
           {fit && (
             <div className="tm-cell__in">
@@ -184,6 +206,12 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
           {line && <div className="tm-cell__in tm-cell__in--line"><b>{line}</b></div>}
         </div>
       ))}
+      {hotTile?.tip && (
+        <div className="tm-tip" role="status" style={tipStyle(hotTile.c)}>
+          <b>{hotTile.tip.name}</b>
+          <span className="num">{hotTile.tip.about}</span>
+        </div>
+      )}
       {/* the line between fiat and crypto; their shares are on the dashboard's cards, not repeated here */}
       {groups.map((g) => (
         <div

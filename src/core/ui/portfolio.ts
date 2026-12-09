@@ -201,23 +201,31 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
     };
   });
 
-  const group = (keyFn: (l: ArcSeg) => string, mk: (l: ArcSeg) => Partial<ArcSeg>): ArcSeg[] => {
-    const segs: (ArcSeg & { _k: string })[] = [];
-    let cur: (ArcSeg & { _k: string }) | null = null;
+  type Group = ArcSeg & { _k: string; _leaves: ArcSeg[] };
+  const group = (keyFn: (l: ArcSeg) => string, mk: (l: ArcSeg) => Partial<ArcSeg>): Group[] => {
+    const segs: Group[] = [];
+    let cur: Group | null = null;
     leafSegs.forEach((l) => {
       const k = keyFn(l);
       if (!cur || cur._k !== k) {
-        cur = { _k: k, a0: l.a0, a1: l.a1, usd: 0, pct: 0, color: '#888', label: '', key: '', ...mk(l) } as ArcSeg & { _k: string };
+        cur = { _k: k, _leaves: [], a0: l.a0, a1: l.a1, usd: 0, pct: 0, color: '#888', label: '', key: '', ...mk(l) } as Group;
         segs.push(cur);
       }
-      const c = cur as ArcSeg & { _k: string };
+      const c = cur as Group;
       c.a1 = l.a1;
       c.usd += l.usd;
+      c._leaves.push(l);
     });
     return segs.map((s) => ({ ...s, pct: total ? (s.usd / total) * 100 : 0 }));
   };
 
-  const curSegs = group((l) => l.cur as string, (l) => ({ key: 'cur:' + l.cur, label: l.code as string, color: curColor[l.cur as string] || '#888' }));
+  // a currency's slice also says how much of it there is, in it (one holding's amount as it is)
+  const curSegs = group((l) => l.cur as string, (l) => ({ key: 'cur:' + l.cur, label: l.code as string, color: curColor[l.cur as string] || '#888' }))
+    .map(({ _leaves, ...s }) => ({
+      ...s, _leaves,
+      amount: _leaves.length === 1 ? _leaves[0].amount : String(_leaves.reduce((sum, l) => sum + Number(l.amount), 0)),
+      scale: Math.max(..._leaves.map((l) => Number(l.scale))), unitUsd: _leaves[0].unitUsd,
+    }));
   const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] }));
   return { leafSegs, curSegs, typeSegs };
 }
