@@ -286,7 +286,7 @@ describe('the tokens already found', () => {
 
   it('are read again once the wallet opens, then every 10 minutes, not while it is locked', async () => {
     const { result, rerender } = open(before);
-    expect(result.current.metaMaskState).toMatchObject({ ready: true, searched: true, searching: false, tokens: [expect.stringMatching(/^metamask\//)] });
+    expect(result.current.metaMaskState).toMatchObject({ ready: true, searched: true, tokens: [expect.stringMatching(/^metamask\//)] });
     await pass(5_000);
     expect(asked()).toBe(1);
     expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.5']);

@@ -148,8 +148,8 @@ describe('recording the history', () => {
     expect(add).toHaveBeenCalledTimes(2);
   });
 
-  it('takes a point that has one more source, while another is still on its way', async () => {
-    take.mockImplementation(() => snapshot(false));
+  it('takes a point that has one more source read again, while another is still on its way', async () => {
+    take.mockImplementation(() => ({ ...snapshot(false, ['manual', 'okx']), point: { ...snapshot(false, ['manual', 'okx']).point, kept: ['okx'] } }));
     hook();
     await pass(60_000);
     expect(add).toHaveBeenCalledTimes(1);
@@ -290,10 +290,11 @@ describe('with the snapshots the wallet takes', () => {
     answer('retry');
     pricesFresh = true;
     await pass(10_000);
-    expect(points()).toEqual(['2 true', '1 false']);
+    // (the exchange's balances as last read, in a point that isn't complete)
+    expect(points()).toEqual(['2 true', '2 false']);
     answer(); // the exchange answers: the point of these minutes is taken again
     await pass(35_000);
-    expect(points()).toEqual(['2 true', '1 false', '2 true']);
+    expect(points()).toEqual(['2 true', '2 false', '2 true']);
     expect(Math.floor((add.mock.calls[2][1] as HistoryPoint).at / POINT_EVERY)).toBe(Math.floor((add.mock.calls[1][1] as HistoryPoint).at / POINT_EVERY));
   });
 });

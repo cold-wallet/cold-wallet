@@ -200,7 +200,7 @@ it("asks CoinGecko for the coins held, not for a fiat holding's code (some coin 
   prices.mock.calls.forEach(([coins]) => expect(Object.keys(coins).sort()).toEqual(['BIDR', 'BTC', 'USDT']));
 });
 
-it('leaves out an exchange whose keys stopped working, whatever was saved of it', async () => {
+it('keeps an exchange whose keys stopped working as it was last read, as the dashboard shows it, in a point that is not complete', async () => {
   const { historyStore, key } = await openWallet();
   await run(15);
   await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
@@ -214,7 +214,8 @@ it('leaves out an exchange whose keys stopped working, whatever was saved of it'
   await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(2));
   const [before, after] = await pointsOf(historyStore, await key());
   expect([before.sources, before.complete]).toEqual([['manual', 'ccxt:kraken'], true]);
-  expect([after.sources, after.complete, [...after.amounts.keys()]]).toEqual([['manual'], false, ['mine']]);
+  expect([after.sources, after.kept, after.complete, [...after.amounts.keys()]])
+    .toEqual([['manual', 'ccxt:kraken'], ['ccxt:kraken'], false, [...before.amounts.keys()]]);
 });
 
 it('keeps a complete point when the wallet opens again in those minutes without the exchange', async () => {

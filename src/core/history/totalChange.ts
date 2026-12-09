@@ -111,10 +111,17 @@ export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: Hol
     return {now: now / unitNow, then: then / unit, without: [...without]};
 }
 
+/** The history has a point old enough to count a change from (18 hours, see rungAt): a change may come once
+ *  the prices do. */
+export function historyReaches(history: BalanceHistory | null, now: number): boolean {
+    return !!history && history.points.some((p) => p.at <= now && rungAt(now - p.at) >= 0);
+}
+
 /** The change of the total over each period there is history for, the shortest first, in `currency`:
- *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder: one of the rung
- *  nearest the period first; in a rung a complete one, then one at a server's time, then the one nearer the
- *  period's start. A point from the future (a clock that was ahead) is left out. */
+ *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder that leaves no source
+ *  out (see leftOut): one of the rung nearest the period first; in a rung a complete one, then one at a
+ *  server's time, then the one nearer the period's start. Only where there is none such, one that does, the
+ *  fewest left out first. A point from the future (a clock that was ahead) is left out. */
 export function totalChanges(history: BalanceHistory | null, held: HoldingNow[], currency: CurrencyPick, unitNow: number,
                              now: number): TotalChange[] {
     if (!history || !(isFinite(unitNow) && unitNow > 0)) return [];
@@ -128,6 +135,7 @@ export function totalChanges(history: BalanceHistory | null, held: HoldingNow[],
             (b.rung - a.rung) || (+b.point.complete - +a.point.complete) || (+!b.point.unsure - +!a.point.unsure)
             || (Math.abs(a.point.at - target) - Math.abs(b.point.at - target)));
         first = last + 1;
+        let fallback: TotalChange | null = null;
         for (const {point, rung} of near) {
             const totals = totalsOf(point, history, held, currency, unitNow);
             if (!totals) continue;
@@ -136,9 +144,14 @@ export function totalChanges(history: BalanceHistory | null, held: HoldingNow[],
             // not a change of 0%
             if (then === 0 && totals.now === 0) continue;
             const change = totals.now - then;
-            changes.push({period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null, without});
-            return;
+            const counted = {period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null, without};
+            if (!without.length) {
+                changes.push(counted);
+                return;
+            }
+            if (!fallback || without.length < fallback.without.length) fallback = counted;
         }
+        if (fallback) changes.push(fallback);
     });
     return changes;
 }

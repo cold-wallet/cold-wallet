@@ -165,6 +165,13 @@ describe('the change view', () => {
     }
   });
 
+  it('doesn\'t wait while the wallet first loads where the history doesn\'t reach a day: the treemap at once', () => {
+    render(<Dashboard history={{ ...week, points: [{ ...week.points[1], at: Date.now() - 60 * 60_000 }] }} syncing />);
+    expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+  });
+
   it('waits for the history while it is read, a while at most, and as long each time it is read again', () => {
     vi.useFakeTimers();
     try {

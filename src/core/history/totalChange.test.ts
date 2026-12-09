@@ -193,6 +193,23 @@ describe('the change of the total', () => {
     expect(totalChanges(h, HELD, USD, 1, NOW)[0].pct).toBeNull();
   });
 
+  it('takes a point that leaves nothing out before a nearer one that does, and the one leaving out fewest where all do', () => {
+    // 7 days ago: taken before the exchange had loaded; 6 days ago: complete, the exchange in it (3 ETH)
+    const balancesOf = history().balances;
+    const early = { ...point(NOW - 7 * DAY, { complete: false }), sources: ['manual'] };
+    const full = { ...point(NOW - 6 * DAY, { btc: 40_000 }), sources: ['manual', 'binance'] };
+    full.amounts.set('eth', 3);
+    full.prices.set('crypto:ETH', 3_000);
+    const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [early, full] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.change, c.without]))
+      .toEqual([['6d', 10_000, []]]);
+    // only points that leave something out: the one leaving out fewest, though farther
+    const kraken = [...more, { id: 'k', source: 'ccxt:kraken', usd: 100, priced: true }];
+    const lacksOne = { ...point(NOW - 6 * DAY, { complete: false }), sources: ['manual', 'binance'] };
+    expect(totalChanges({ balances: balancesOf, points: [early, lacksOne] }, kraken, USD, 1, NOW).map((c) => [c.rung.key, c.without]))
+      .toEqual([['6d', ['ccxt:kraken']]]);
+  });
+
   it('says which sources it leaves out', () => {
     const h = history(point(NOW - DAY, { btc: 40_000, complete: false }));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];

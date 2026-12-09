@@ -25,7 +25,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { CHANGE_WAIT_MS, HISTORY_WAIT_MS, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -34,7 +34,7 @@ import { makeMoney, USD } from "../../ui/money";
 import { MoneyContext } from "../dashboard/useMoney";
 import CurrencyDialog from "../dialogs/CurrencyDialog";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
+import { assetSource, assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -129,8 +129,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     [valued]);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         [props.totalHistory, nowHeld, unit, money.currency]);
-    // (a source left out of a change is named in its tooltip, see TotalChange)
-    const sourceNames = useMemo(() => new Map(valued.map((h) => [h.source.key, h.source.label])), [valued]);
+    // (a source left out of a change is named in its tooltip, see TotalChange: any of them, dust and all)
+    const sourceNames = useMemo(() => new Map(allAssets.map((a) => {
+        const source = assetSource(a);
+        return [source.key, source.label];
+    })), [allAssets]);
     const sourceName = (key: string) => sourceNames.get(key) ?? key;
     // The change view only where there is a change to show: not without history a day old, nor in a currency
     // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
@@ -163,9 +166,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         return () => clearTimeout(t);
     }, [updating, settled]);
     const changePending = updating && !settled;
-    // (nor while the wallet first loads: there may be nothing to compare until the prices come, see
-    // totalChanges)
-    const changeOffered = changes.length > 0 || ((historyComing || changePending) && savedView === 'change');
+    // (nor while the wallet first loads, where the history reaches a day: there may be nothing to compare
+    // until the prices come, see totalChanges)
+    const changeOffered = changes.length > 0 || savedView === 'change'
+        && (historyComing || (changePending && historyReaches(props.totalHistory, Date.now())));
     const view = savedView === 'change' && !changeOffered ? 'tree' : savedView;
     const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
