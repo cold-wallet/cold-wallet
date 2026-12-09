@@ -8,6 +8,8 @@ let needed: (fit: string) => number = () => 0;
 let panelSize = { w: 600, h: 300 };
 
 let tall: (fit: string) => number = () => 0;
+/** the top of each of the head's parts at a step (none: no parts) */
+let tops: (fit: string) => number[] = () => [];
 
 function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) {
   const head = useRef<HTMLDivElement | null>(null);
@@ -26,7 +28,17 @@ function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) 
         Object.defineProperty(el, 'scrollWidth', { configurable: true, get: () => needed(el.dataset.fit ?? '') });
         Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 200 });
         Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => tall(el.dataset.fit ?? '') });
-      }} data-testid="head" style={column ? { display: 'flex', flexDirection: 'column' } : undefined} />
+      }} data-testid="head" style={column ? { display: 'flex', flexDirection: 'column' } : undefined}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} ref={(el) => {
+            if (!el) return;
+            el.getBoundingClientRect = () => {
+              const top = tops(el.parentElement?.dataset.fit ?? '')[i];
+              return (top === undefined ? new DOMRect() : new DOMRect(0, top, 50, 30));
+            };
+          }} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -34,7 +46,7 @@ function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) 
 const sideways = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches, media: q }));
 
 describe("Allocation's head", () => {
-  afterEach(() => { vi.unstubAllGlobals(); panelSize = { w: 600, h: 300 }; });
+  afterEach(() => { vi.unstubAllGlobals(); panelSize = { w: 600, h: 300 }; tops = () => []; });
 
   it('lets go of what it needs to, a step at a time, until its line fits', () => {
     needed = (fit) => ({ '': 520, notitle: 450, 'notitle narrow': 390 } as Record<string, number>)[fit] ?? 380;
@@ -49,9 +61,19 @@ describe("Allocation's head", () => {
   });
 
   it('goes on lines of its own, its title back, where nothing else does', () => {
-    needed = () => 900;
+    needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
     const { getByTestId } = render(<Panel />);
     expect(getByTestId('head').dataset.fit).toBe('wrap narrow icon');
+  });
+
+  it('on lines of its own, takes smaller buttons where they keep it to two lines', () => {
+    needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
+    // the title and the periods on one line only with smaller buttons: the views under them
+    tops = (fit) => (fit === 'wrap narrow icon' ? [0, 38, 76] : [4, 0, 38]);
+    expect(render(<Panel />).getByTestId('head').dataset.fit).toBe('wrap narrow icon small');
+    // never on two: the smallest
+    tops = () => [0, 38, 76];
+    expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap narrow icon small tight');
   });
 
   it('fits again when what it holds changes', () => {

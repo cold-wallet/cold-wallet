@@ -770,8 +770,7 @@ body {
 /* (their size changes at once: the fit is measured right after each step) */
 .alloc-tools button { transition-property: color, background-color, border-color, opacity; }
 .panel-lg__head[data-fit~="notitle"] .panel-lg__title { display: none; }
-.panel-lg__head[data-fit~="notitle"] .alloc-tools,
-.panel-lg__head[data-fit~="wrap"] .alloc-tools { margin-left: auto; }
+.panel-lg__head[data-fit~="notitle"] .alloc-tools { margin-left: auto; }
 .panel-lg__head[data-fit~="narrow"] .alloc-tools { gap: 6px; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs { gap: 2px; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs button { padding-inline: 8px; }
@@ -782,8 +781,11 @@ body {
 .panel-lg__head[data-fit~="tight"] .alloc-tools { gap: 4px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs { gap: 0; padding: 2px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs button { padding-inline: 5px; }
-.panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; row-gap: 8px; }
-.panel-lg__head[data-fit~="wrap"] .alloc-tools { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+/* on lines of its own: the periods beside the title where they fit there, the views (and Expand) under them,
+   at the right (see useHeadFit) */
+.panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
+.panel-lg__head[data-fit~="wrap"] .alloc-tools { display: contents; }
+.panel-lg__head[data-fit~="wrap"] .alloc-tools > .seg { margin-left: auto; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
@@ -1087,6 +1089,8 @@ body:has(.scrim) { overflow: hidden; }
 .fs__name, .fs__rest { overflow: hidden; text-overflow: ellipsis; }
 .fs__rest { flex: none; max-width: calc(100% - 5em); }
 .fs__tools { display: flex; align-items: center; gap: 12px; flex: none; }
+.fs__tools .seg { padding: 3px; }
+.fs__tools .seg button { padding: 5px 13px; font-size: 11.5px; }
 .fs__chart { flex: 1; min-height: 0; padding: 16px 24px; }
 /* a low window: the head and the edges leave the chart more of it */
 @media (max-height: 620px) {
@@ -1107,7 +1111,9 @@ body:has(.scrim) { overflow: hidden; }
 @media (max-width: 480px) {
   .fs__head { flex-wrap: wrap; row-gap: 8px; }
   .fs__close { order: 1; }
-  .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 12px; }
+  .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  /* (narrower buttons: the periods and the views on one line on most phones) */
+  .fs__tools .seg button { padding-inline: 6px; }
 }
 /* over the dashboard's sizes for its charts (also those for a phone on its side) */
 .fs__chart .dlabels .donut { width: 100%; max-width: none; }

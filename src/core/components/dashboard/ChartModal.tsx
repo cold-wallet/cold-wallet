@@ -117,11 +117,11 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
           </div>
           <div className="fs__tools">
             {withPeriods && periods && (
-              <ChangePeriods {...periods} className="seg" style={{ padding: 3 }} buttonStyle={{ padding: '5px 13px', fontSize: 11.5 }} />
+              <ChangePeriods {...periods} className="seg" />
             )}
-            <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>
+            <div className="seg" onMouseEnter={() => setHotKey(null)}>
               {views.map(([k, lbl]) => (
-                <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
+                <button key={k} className={view === k ? 'on' : ''} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
           </div>

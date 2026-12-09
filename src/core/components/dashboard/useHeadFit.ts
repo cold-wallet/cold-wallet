@@ -3,7 +3,8 @@
 //
 // What gives way first, a step at a time, until the line fits: the title, then the room inside the
 // buttons, then Expand's word (its icon stays), then the buttons' size and the room around them. Where even
-// that doesn't fit, the title comes back and the buttons go on lines of their own. Measured, as the widths come from
+// that doesn't fit, the title comes back and what doesn't fit beside it goes on the next line: two lines at
+// most where smaller buttons make them do (the title and the periods, then the views). Measured, as the widths come from
 // the font and the screen: again when the panel's size changes, a font loads, or `deps` change (what
 // the head holds).
 // In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
@@ -14,7 +15,9 @@ import { type RefObject, useLayoutEffect } from 'react';
 
 /** what is let go at each step, in the order tried */
 const STEPS = ['', 'notitle', 'notitle narrow', 'notitle narrow icon', 'notitle narrow icon small',
-  'notitle narrow icon small tight', 'wrap narrow icon'];
+  'notitle narrow icon small tight', 'wrap narrow icon', 'wrap narrow icon small', 'wrap narrow icon small tight'];
+/** lines on more than this many (the last step stays where none fits on so few) */
+const WRAP_LINES = 2;
 /** the same in a column */
 const COLUMN_STEPS = ['', 'grid', 'grid bare'];
 
@@ -22,6 +25,17 @@ const COLUMN_STEPS = ['', 'grid', 'grid bare'];
 const SIDE = '(min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape)';
 /** the panel no wider than this many times its height: the head goes above the donut */
 const TALL = 1.1;
+
+/** how many lines the head's parts stand on (those of a part laid out as its own: display: contents) */
+function lines(head: HTMLElement): number {
+  const parts = [...head.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? [...c.children] : [c]))
+    .map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => a.top - b.top);
+  let n = 0, bottom = -Infinity;
+  for (const r of parts) {
+    if (r.top >= bottom - 1) { n++; bottom = r.bottom; } else bottom = Math.max(bottom, r.bottom);
+  }
+  return n;
+}
 
 export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: unknown[]) {
   useLayoutEffect(() => {
@@ -38,7 +52,8 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const column = getComputedStyle(el).flexDirection === 'column';
       for (const step of column ? COLUMN_STEPS : STEPS) {
         el.dataset.fit = step;
-        if (column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5) break;
+        const fits = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
+        if (fits && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES)) break;
       }
     };
     fit();
