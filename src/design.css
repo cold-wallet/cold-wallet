@@ -277,12 +277,11 @@ body {
   .app:not(.m-classic) .allocation .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
   .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
   /* Where the column is too short for all it holds (the change view's title, five periods and three views:
-     220px), the periods two to a row; shorter still, no title, the column as wide as it was with it
-     (see useHeadFit). */
+     220px), the periods two to a row; shorter still, no title: it keeps the column as wide, without a line
+     of its own (see useHeadFit). */
   .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="grid"] .seg--periods { display: grid; grid-template-columns: 1fr 1fr; }
   .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="grid"] .seg--periods button:last-child { grid-column: 1 / span 2; }
-  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="bare"] { width: 62px; }
-  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="bare"] .panel-lg__title { display: none; }
+  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="bare"] .panel-lg__title { visibility: hidden; height: 0; overflow: hidden; }
   .app:not(.m-classic) .chartwrap,
   .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
   .app:not(.m-classic) .chartwrap { place-items: center; }
