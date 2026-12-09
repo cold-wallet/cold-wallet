@@ -33,13 +33,13 @@ const week: BalanceHistory = {
   points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
 };
 
-function Dashboard({ history = week, hidden = false, period = '24h', onChoose, held = assets }: {
-  history?: BalanceHistory | null; hidden?: boolean; period?: string; onChoose?: (p: string) => void; held?: AssetDTO[];
+function Dashboard({ history = week, hidden = false, period = '24h', onChoose, held = assets, view = 'change' }: {
+  history?: BalanceHistory | null; hidden?: boolean; period?: string; onChoose?: (p: string) => void; held?: AssetDTO[]; view?: string;
 }) {
   const [chosen, setChosen] = useState(period);
   return <AssetsDashboard props={{
     loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
-    firstPageChartView: 'change', setFirstPageChartView: () => undefined, hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
+    firstPageChartView: view, setFirstPageChartView: () => undefined, hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
     priceService: prices, pricePending: () => false,
     syncing: false, refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: USD, setTotalCurrency: () => undefined,
@@ -106,6 +106,19 @@ describe('the change view', () => {
     // (not in the treemap of the worth)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
     expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
+  });
+
+  it('can be turned to in the expanded view of the donut or the treemap', () => {
+    for (const view of ['pie', 'tree']) {
+      const { unmount } = render(<Dashboard view={view} />);
+      fireEvent.click(screen.getByTitle('Full breakdown'));
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Change' }));
+      expect(within(dialog).getByRole('group', { name: 'Change over' })).not.toBeNull();
+      expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 24 hours');
+      unmount();
+    }
   });
 
   it('says only the % while amounts are hidden', () => {

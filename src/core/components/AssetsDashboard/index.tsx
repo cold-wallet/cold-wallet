@@ -149,8 +149,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const changePending = updating && !settled;
     // Allocation's change view: each holding's part in the change of the total over its own period (the
     // nearest there is history for, as for the total), the tiles colored by it. Its %, without the sums,
-    // while amounts are hidden.
-    const allocChange = view === 'change' ? shownChange(changes, isChangePeriod(props.allocationPeriod) ? props.allocationPeriod : '24h') : null;
+    // while amounts are hidden. (Counted in the other views too: the expanded view can be turned to it.)
+    const inChange = view === 'change';
+    const allocChange = shownChange(changes, isChangePeriod(props.allocationPeriod) ? props.allocationPeriod : '24h');
     const allocSegs = useMemo(() => (allocChange && props.totalHistory
         ? changeSegs(chart.leafSegs, holdingChanges(allocChange.point, props.totalHistory, nowHeld, money.currency, unit))
         : chart.leafSegs), [allocChange, props.totalHistory, chart.leafSegs, nowHeld, money.currency, unit]);
@@ -161,7 +162,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         over,
     }), [over, money, unit]);
     const allocHead = useRef<HTMLDivElement>(null);
-    useHeadFit(allocHead, [view, allocChange?.rung.key, changes.length]);
+    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -539,10 +540,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     ) : (
                     <div className="chartwrap">
                         {view !== 'donut'
-                            ? <TreemapChart classes={classes} leafSegs={allocSegs} hot={hot} setHot={setHot} hidden={hidden} change={treemapChange} />
+                            ? <TreemapChart classes={classes} leafSegs={inChange ? allocSegs : chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden}
+                                            change={inChange ? treemapChange : undefined} />
                             : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
                         <div className="legend legend--holdings">
-                            {[...allocSegs].sort((a, b) => b.usd - a.usd).map((l) => {
+                            {[...(inChange ? allocSegs : chart.leafSegs)].sort((a, b) => b.usd - a.usd).map((l) => {
                                 const amt = amountDisplay(l.amount as string, l.scale as number, l.unitUsd as number | undefined);
                                 return (
                                     <div
@@ -559,7 +561,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
-                                        <span className="legend__pct num">{treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden).share : l.pct.toFixed(2) + '%'}</span>
+                                        <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );
                             })}
