@@ -31,7 +31,8 @@ export interface TreemapChange {
 export function changeTexts(delta: HoldingChange | undefined, change: TreemapChange, hidden: boolean): { sum: string; share: string; about: string } {
   if (!delta) return { sum: '', share: '—', about: 'change not known (no price then)' };
   const { dir, sum, pct } = shownAs(delta, change.fmt);
-  const signed = pct === null ? '' : SIGN[dir] + pct;
+  // ("<0.1%" as it is: "+<0.1%" reads oddly, and the tile's color says which way)
+  const signed = pct === null ? '' : pct.startsWith('<') ? pct : SIGN[dir] + pct;
   if (delta.isNew) return { sum: hidden ? '' : sum, share: 'new', about: 'new' + (hidden ? '' : ' · ' + sum) + ' over ' + change.over };
   if (hidden) return { sum: '', share: signed || '—', about: (signed || 'change') + ' over ' + change.over };
   return { sum: signed ? sum : '', share: signed || sum, about: sum + (signed ? ' · ' + signed : '') + ' over ' + change.over };
