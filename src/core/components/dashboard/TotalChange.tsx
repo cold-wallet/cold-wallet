@@ -7,7 +7,8 @@
 // says what the change is over instead ("3d", "3 days" in the menu). See history/totalChange.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PendingValue from './PendingValue';
-import { CHANGE_PERIODS, type ChangePeriod, compactSum, pctText, type TotalChange as Change } from '../../history/totalChange';
+import { CHANGE_PERIODS, type ChangePeriod, compactSum, type TotalChange as Change } from '../../history/totalChange';
+import { shownAs } from './changeText';
 
 const caret = <svg className="kpi__delta-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
 
@@ -16,22 +17,6 @@ const caret = <svg className="kpi__delta-caret" viewBox="0 0 24 24" fill="none" 
 let focusHandedOver = false;
 
 const ARROW = { up: '▲', down: '▼', flat: '' };
-const SIGN = { up: '+', down: '−', flat: '' };
-
-/** A change as shown: up, down, or none at all, its sum with its sign, and its %. One whose sum and % both
- *  round to nothing ("$0.00" or "<$0.01", and "0.0%") is none: grey, "$0.00" and "0.0%", no arrow. One
- *  too little for the sum but not for the % (a total of cents) keeps them: "<$0.01", "▲ 6.1%". */
-function shownAs(c: Change, fmt: (change: number) => string) {
-  const sum = fmt(Math.abs(c.change));
-  const none = (sum.startsWith('<') || !/[1-9]/.test(sum)) && (c.pct === null || Math.abs(c.pct) < 0.05);
-  const dir = none ? 'flat' as const : c.change > 0 ? 'up' as const : 'down' as const;
-  return {
-    dir,
-    // ("<$0.01" has no sign: the arrow says which way)
-    sum: none ? fmt(0) : (sum.startsWith('<') ? '' : SIGN[dir]) + sum,
-    pct: c.pct === null ? null : none ? pctText(0) : pctText(c.pct),
-  };
-}
 
 /** a long sum, shorter ("+₿17,687.6366776" as "+₿17.7K"), as the menu shows it */
 const menuSum = (sum: string) => (sum.length > 12 ? compactSum(sum, 1000) : sum);

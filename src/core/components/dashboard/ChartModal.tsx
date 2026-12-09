@@ -1,7 +1,8 @@
 // components/dashboard/ChartModal.tsx — the portfolio breakdown on the whole window (Expand): the
 // dashboard's donut (Holding → Currency → Type) with its holdings named around it, or its treemap
-// (Type → Holding). The charts say the balances themselves, so there is no list beside them; the line
-// under the title says what the pointer is on.
+// (Type → Holding), or the treemap colored by each holding's change (the change view, wherever there is a
+// change to show). The charts say the balances themselves, so there is no list beside them; the line
+// under the title says what the pointer is on (in the change view, its change rather than its share).
 import React, { useEffect, useRef, useState } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
@@ -12,6 +13,9 @@ import { donutRings } from './donutRings';
 import keepTabInside from '../../utils/keepTabInside';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
+import { changeTexts, type TreemapChange } from './changeText';
+import ChangePeriods from './ChangePeriods';
+import type { ChangePeriod, HoldingChange, TotalChange } from '../../history/totalChange';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 
 interface ChartModalProps {
@@ -21,6 +25,11 @@ interface ChartModalProps {
   typeSegs: ArcSeg[];
   curSegs: ArcSeg[];
   leafSegs: ArcSeg[];
+  /** the change view's tiles and how they say the change (see TreemapChart): wherever there is a change to show */
+  changeSegs?: ArcSeg[];
+  change?: TreemapChange;
+  /** the change view's periods, as the dashboard has them (see ChangePeriods) */
+  periods?: { changes: TotalChange[]; shown: TotalChange | null; onChoose: (period: ChangePeriod) => void };
   /** the holdings drawn plus those without a price yet (DonutChart's centre) */
   of?: number;
   chart: ViewMode;
@@ -28,21 +37,25 @@ interface ChartModalProps {
   onClose: () => void;
 }
 
-type ViewMode = 'donut' | 'tree';
+type ViewMode = 'change' | 'tree' | 'donut';
 
-const VIEWS = [['donut', 'Donut'], ['tree', 'Treemap']] as const;
+const VIEWS = [['change', 'Change'], ['tree', 'Treemap'], ['donut', 'Donut']] as const;
 const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
-export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, of, chart, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
   const money = useMoney();
-  const [view, setView] = useState<ViewMode>(chart);
+  const [chosen, setView] = useState<ViewMode>(chart);
+  // (the change view while there is one)
+  const view = chosen === 'change' && !(change && changeSegs) ? 'tree' : chosen;
+  const views = VIEWS.filter(([k]) => k !== 'change' || (change && changeSegs));
 
   // Only the key is kept: what it says is read from the current data, so the line under the title
   // follows a price update as the donut's centre does, and a slice that went away (it or its whole ring
   // is no longer drawn) goes back to the total. The treemap draws every holding, also one too small
   // for a slice.
-  const segs = view === 'donut' ? donutRings(typeSegs, curSegs, leafSegs).flatMap((r) => r.segs) : leafSegs;
+  const segs = view === 'donut' ? donutRings(typeSegs, curSegs, leafSegs).flatMap((r) => r.segs)
+    : view === 'change' && changeSegs ? changeSegs : leafSegs;
   const focus = hotKey === null ? undefined : segs.find((s) => s.key === hotKey);
   // a slice that went away under the pointer sends it no leave: forget its key, so it doesn't come back
   // with the slice (a price that is loading again) while the pointer is elsewhere
@@ -81,11 +94,12 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     return [s.label, holdings(leafSegs.filter(ofGroup).length)];
   };
   const [name, ...rest] = focus ? about(focus) : [];
+  const withPeriods = view === 'change' && !!periods && periods.changes.length > 0;
 
   return (
     <div className="scrim fs-scrim">
       <div className="fs" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="fs-title">
-        <div className="fs__head">
+        <div className={'fs__head' + (withPeriods ? ' fs__head--periods' : '')}>
           <div className="fs__what">
             <div className="fs__title" id="fs-title">Portfolio breakdown</div>
             <div className="fs__sub">
@@ -93,22 +107,27 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                 ? (
                   <div className="fs__focus">
                     <span className="fs__name">{name}</span>
-                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></span>
+                    <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {view === 'change' && change
+                      ? changeTexts(focus.delta as HoldingChange | undefined, change, hidden).about
+                      : focus.pct.toFixed(2) + '%'}</span></span>
                   </div>
                 )
-                : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}</>}
+                : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}{view === 'change' && change ? ' · change over ' + change.over : ''}</>}
             </div>
           </div>
           <div className="fs__tools">
-            <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>
-              {VIEWS.map(([k, lbl]) => (
-                <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
+            {withPeriods && periods && (
+              <ChangePeriods {...periods} className="seg" />
+            )}
+            <div className="seg" onMouseEnter={() => setHotKey(null)}>
+              {views.map(([k, lbl]) => (
+                <button key={k} className={view === k ? 'on' : ''} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
-            <button className="iconbtn" title="Close" onClick={onClose}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
           </div>
+          <button className="iconbtn fs__close" title="Close" onClick={onClose}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </div>
         <div className="fs__chart">
           {view === 'donut' ? (
@@ -119,7 +138,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
               )}
             </DonutLabels>
           ) : (
-            <TreemapChart detailed classes={classes} leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot} />
+            <TreemapChart detailed classes={classes} leafSegs={view === 'change' && changeSegs ? changeSegs : leafSegs} hidden={hidden}
+                          hot={hot} setHot={setHot} change={view === 'change' ? change : undefined} />
           )}
         </div>
       </div>

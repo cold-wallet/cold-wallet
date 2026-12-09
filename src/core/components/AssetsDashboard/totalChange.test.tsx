@@ -13,6 +13,8 @@ import TotalChange from '../dashboard/TotalChange';
 
 const DAY = 24 * 60 * 60_000;
 const rung = (key: string) => RUNGS.find((r) => r.key === key) as Rung;
+/** a point the change is counted from, where only its sums matter */
+const NO_POINT = { at: 0, amounts: new Map<string, number>(), prices: new Map<string, number>(), sources: [], complete: true };
 
 // $10 000 now: 0.1 BTC ($5 000) and 4 000 EUR ($5 000 at $1.25)
 const assets = [
@@ -132,14 +134,14 @@ describe('the change of the total', () => {
   });
 
   it('keeps the % of a total of cents, whose sum is too little to show: "<$0.01", "▲ 6.1%"', () => {
-    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, change: 0.003, pct: 6.1 };
+    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, point: NO_POINT, change: 0.003, pct: 6.1 };
     render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} />);
     expect(change().textContent).toBe('<$0.01▲ 6.1% · 24h');
     expect(change().className).toContain('kpi__delta--up');
   });
 
   it('shortens its sum where it has no room for it in full, and in the menu when it is long', () => {
-    const c = { period: '1y' as const, rung: rung('1y'), since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: 25.2 };
+    const c = { period: '1y' as const, rung: rung('1y'), since: Date.now() - 365 * DAY, point: NO_POINT, change: 19_888_039_740_997, pct: 25.2 };
     render(<TotalChange short changes={[c]} shown={c} onChoose={() => undefined} fmt={(n) => '₫' + n.toLocaleString('en-US')} />);
     expect(change().textContent).toBe('+₫19.9T▲ 25.2% · 1y');
     expect(change().querySelector('b')?.dataset.full).toBe('+₫19,888,039,740,997');
@@ -177,14 +179,14 @@ describe('the change of the total', () => {
 
   it('shortens a long sum in the menu where there is no %, too', () => {
     // (a wallet in debt a year ago: no % of it)
-    const c = { period: '1y' as const, rung: rung('1y'), since: Date.now() - 365 * DAY, change: 19_888_039_740_997, pct: null };
+    const c = { period: '1y' as const, rung: rung('1y'), since: Date.now() - 365 * DAY, point: NO_POINT, change: 19_888_039_740_997, pct: null };
     render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={(n) => '₫' + n.toLocaleString('en-US')} />);
     fireEvent.click(change());
     expect(item('1 year').textContent).toBe('1 year▲ +₫19.9T');
   });
 
   it('keeps the focus when choosing a period moves the change from beside the total to under it', () => {
-    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, change: 500, pct: 5.3 };
+    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, point: NO_POINT, change: 500, pct: 5.3 };
     const one = (line: boolean) => <TotalChange line={line} changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} />;
     // (two places, as on the dashboard: beside the total and under it)
     const Card = ({ line }: { line: boolean }) => <div><div className="top">{!line && one(false)}</div>{line && one(true)}</div>;
@@ -273,7 +275,7 @@ describe('the change of the total', () => {
   });
 
   it('closes its menu when it turns to dots, giving the focus back', () => {
-    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, change: 500, pct: 5.3 };
+    const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, point: NO_POINT, change: 500, pct: 5.3 };
     const one = (pending: boolean) => <TotalChange changes={[c]} shown={c} pending={pending} onChoose={() => undefined} fmt={usdMoney.fmt} />;
     const { rerender } = render(one(false));
     fireEvent.click(change());

@@ -48,6 +48,10 @@ export const isChangePeriod = (key: unknown): key is ChangePeriod => CHANGE_PERI
  *  (see TotalChange), then the change as it stands. */
 export const CHANGE_WAIT_MS = 5_000;
 
+/** How long Allocation's change view waits for the history to be read before the treemap takes its place
+ *  (a long one, decrypted on a slow phone, takes a while; one that can't be read never comes). */
+export const HISTORY_WAIT_MS = 15_000;
+
 export interface TotalChange {
     /** the period it stands for in the menu */
     period: ChangePeriod;
@@ -55,6 +59,8 @@ export interface TotalChange {
     rung: Rung;
     /** the time of the point it is counted from */
     since: number;
+    /** that point (each holding's part of the change is counted from it too, see holdingChanges) */
+    point: HistoryPoint;
     /** the total now less the total then, in the currency the sums are shown in */
     change: number;
     /** the change in % of the total then; null when that wasn't above zero */
@@ -115,11 +121,48 @@ export function totalChanges(history: BalanceHistory | null, held: HoldingNow[],
             if (!totals) continue;
             const {then} = totals;
             const change = totals.now - then;
-            changes.push({period: key, rung: RUNGS[rung], since: point.at, change, pct: then > 0 ? change / then * 100 : null});
+            changes.push({period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null});
             return;
         }
     });
     return changes;
+}
+
+/** A holding's part in a change of the total (see holdingChanges). */
+export interface HoldingChange {
+    /** its worth now less its worth then, in the currency the sums are shown in */
+    change: number;
+    /** the change in % of its worth then; null when it wasn't held then (or was worth nothing) */
+    pct: number | null;
+    /** not held then: all it is worth now is a gain */
+    isNew: boolean;
+}
+
+/** Each holding's part in the change of the total since `point`, by its id, counted as totalsOf counts the
+ *  total: its worth now (in `currency`, `unitNow` its price in dollars now) less its worth then. A holding
+ *  that wasn't there then (bought since, or its source connected since) has come since: all of it is a gain.
+ *  One without a price now, or then, has none: its change isn't known. One sold since has no tile, so isn't
+ *  here (it is in the change of the total). */
+export function holdingChanges(point: HistoryPoint, history: BalanceHistory, held: HoldingNow[], currency: CurrencyPick,
+                               unitNow: number): Map<string, HoldingChange> {
+    const out = new Map<string, HoldingChange>();
+    const unit = currency.kind === 'fiat' && currency.code === 'USD' ? 1 : point.prices.get(priceKey(currency.code, currency.kind));
+    if (!(unit !== undefined && isFinite(unit) && unit > 0 && isFinite(unitNow) && unitNow > 0)) return out;
+    held.forEach((h) => {
+        if (!h.priced || !isFinite(h.usd)) return;
+        const now = h.usd / unitNow;
+        const amount = point.amounts.get(h.id);
+        if (amount === undefined) {
+            out.set(h.id, {change: now, pct: null, isNew: true});
+            return;
+        }
+        const balance = history.balances.get(h.id);
+        const price = balance && point.prices.get(priceKey(balance.currency, balance.kind));
+        if (price === undefined || !isFinite(price) || !isFinite(amount)) return;
+        const then = amount * price / unit;
+        out.set(h.id, {change: now - then, pct: then > 0 ? (now - then) / then * 100 : null, isNew: false});
+    });
+    return out;
 }
 
 /** The period to show: the one chosen, or the nearest one there is history for (a shorter one first). */

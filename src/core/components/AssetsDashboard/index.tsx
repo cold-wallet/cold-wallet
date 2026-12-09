@@ -14,6 +14,9 @@ import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
 import useLingeringHover from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
+import { changeTexts, type TreemapChange } from "../dashboard/changeText";
+import useHeadFit from "../dashboard/useHeadFit";
+import ChangePeriods from "../dashboard/ChangePeriods";
 import HoldingRow from "../dashboard/HoldingRow";
 import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
@@ -22,7 +25,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { CHANGE_WAIT_MS, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, HISTORY_WAIT_MS, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -38,6 +41,7 @@ import {
     assetSlices,
     chartData,
     barSegments,
+    changeSegs,
     classNet,
     classSlices,
     heldClasses,
@@ -65,7 +69,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const fiatCard = useRef<HTMLDivElement>(null);
     const cryptoCard = useRef<HTMLDivElement>(null);
     const labels = useKpiLabels(totalCard, [fiatCard, cryptoCard]);
-    const view = props.firstPageChartView === 'tree' ? 'tree' : 'donut';
+    const savedView = props.firstPageChartView === 'change' ? 'change' : props.firstPageChartView === 'tree' ? 'tree' : 'donut';
 
     // every holding: manual + each connected integration (collected in ColdWallet)
     const allAssets: AssetDTO[] = props.allAssets;
@@ -125,6 +129,23 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     [valued]);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         [props.totalHistory, nowHeld, unit, money.currency]);
+    // The change view only where there is a change to show: not without history a day old, nor in a currency
+    // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
+    // history is still being read, dots in its place, for a while at most (it may not be read at all: no
+    // storage, or one saved by a newer version); each time it is read again (another wallet's), as long.
+    const [historyWaited, setHistoryWaited] = useState(false);
+    useEffect(() => {
+        if (props.totalHistory !== null) {
+            setHistoryWaited(false);
+            return;
+        }
+        if (historyWaited) return;
+        const t = setTimeout(() => setHistoryWaited(true), HISTORY_WAIT_MS);
+        return () => clearTimeout(t);
+    }, [props.totalHistory, historyWaited]);
+    const historyComing = props.totalHistory === null && !historyWaited;
+    const changeOffered = changes.length > 0 || (historyComing && savedView === 'change');
+    const view = savedView === 'change' && !changeOffered ? 'tree' : savedView;
     const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // (until each source has answered, its balances in and the prices come; not while one that has loaded
@@ -143,6 +164,22 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         return () => clearTimeout(t);
     }, [updating, settled]);
     const changePending = updating && !settled;
+    // Allocation's change view: each holding's part in the change of the total over its own period (the
+    // nearest there is history for, as for the total), the tiles colored by it. Its %, without the sums,
+    // while amounts are hidden. (Counted in the other views too: the expanded view can be turned to it.)
+    const inChange = view === 'change';
+    const allocChange = shownChange(changes, isChangePeriod(props.allocationPeriod) ? props.allocationPeriod : '24h');
+    const allocSegs = useMemo(() => (allocChange && props.totalHistory
+        ? changeSegs(chart.leafSegs, holdingChanges(allocChange.point, props.totalHistory, nowHeld, money.currency, unit))
+        : chart.leafSegs), [allocChange, props.totalHistory, chart.leafSegs, nowHeld, money.currency, unit]);
+    const over = allocChange?.rung.label;
+    const treemapChange = useMemo<TreemapChange | undefined>(() => (over === undefined ? undefined : {
+        // (cents where the sum is small: "+$0.42", not "+$0")
+        fmt: (c) => money.fmt(c * unit, { cents: Math.abs(c) < 10 }),
+        over,
+    }), [over, money, unit]);
+    const allocHead = useRef<HTMLDivElement>(null);
+    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered, chart.leafSegs.length > 0]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -232,6 +269,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     typeSegs={chart.typeSegs}
                     curSegs={chart.curSegs}
                     leafSegs={chart.leafSegs}
+                    changeSegs={treemapChange ? allocSegs : undefined}
+                    change={treemapChange}
+                    periods={{ changes, shown: allocChange, onChoose: props.setAllocationPeriod }}
                     of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
@@ -482,21 +522,28 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 
                 {/* .allocation: the place the panel stays in while it is sticky (a phone on its side) */}
                 <div className="allocation"><div className="panel-lg">
-                    <div className="panel-lg__head">
+                    <div className="panel-lg__head" ref={allocHead}>
                         <div className="panel-lg__title">Allocation</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div className="seg seg--xs">
-                                {(['donut', 'tree'] as const).map((k) => (
-                                    <button key={k} className={view === k ? 'on' : ''}
-                                        onClick={() => props.setFirstPageChartView(k === 'donut' ? 'pie' : 'tree')}>
-                                        {k === 'donut' ? 'Donut' : 'Treemap'}
+                        <div className="alloc-tools">
+                            {/* the change view's periods: those there is no history for yet can't be chosen; the one
+                                shown says what it is over where the history is shorter ("3d" for 7 days) */}
+                            {view === 'change' && changes.length > 0 && (
+                                <ChangePeriods changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
+                            )}
+                            <div className="seg seg--xs seg--views">
+                                {([['change', 'Change', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
+                                    .filter(([k]) => k !== 'change' || changeOffered).map(([k, label, saved]) => (
+                                    <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
+                                        title={k === 'change' ? 'The change of each holding' : undefined}
+                                        onClick={() => props.setFirstPageChartView(saved)}>
+                                        {label}
                                     </button>
                                 ))}
                             </div>
                             {/* nothing to draw (no holding has a price yet): nothing to expand either */}
                             {chart.leafSegs.length > 0 && <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
-                                Expand
+                                <span className="expandbtn__t">Expand</span>
                             </button>}
                         </div>
                     </div>
@@ -505,13 +552,17 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <div className="chart-pending" role="status">
                             {loadingCount ? <><PendingValue /><span>Prices loading</span></> : <span>No prices for these holdings</span>}
                         </div>
+                    ) : view === 'change' && !allocChange ? (
+                        /* the history still being read */
+                        <div className="chart-pending" role="status" aria-label="History loading"><PendingValue /></div>
                     ) : (
                     <div className="chartwrap">
-                        {view === 'tree'
-                            ? <TreemapChart classes={classes} leafSegs={chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden} />
+                        {view !== 'donut'
+                            ? <TreemapChart classes={classes} leafSegs={inChange ? allocSegs : chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden}
+                                            change={inChange ? treemapChange : undefined} />
                             : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
                         <div className="legend legend--holdings">
-                            {[...chart.leafSegs].sort((a, b) => b.usd - a.usd).map((l) => {
+                            {[...(inChange ? allocSegs : chart.leafSegs)].sort((a, b) => b.usd - a.usd).map((l) => {
                                 const amt = amountDisplay(l.amount as string, l.scale as number, l.unitUsd as number | undefined);
                                 return (
                                     <div
@@ -528,7 +579,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
-                                        <span className="legend__pct num">{l.pct.toFixed(2)}%</span>
+                                        <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );
                             })}

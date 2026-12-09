@@ -67,3 +67,16 @@ export function ringColors(usd: number[]): string[] {
   const all = Math.max(LEAST_STEPS, at);
   return places.map((x) => mix(SCALE, 1 - x / all));
 }
+
+/** The change view's ends: a gain, a loss, and none (a little lighter than the card, so a tile without a
+ *  change still shows as one). */
+export const HEAT = { gain: '#34d39a', loss: '#ef5e6b', none: '#1b2622' };
+
+/** A holding's color in the change view, by its change: `t` from -1 (the biggest loss) through 0 (none) to 1
+ *  (the biggest gain), the scale the same both ways (see AssetsDashboard). Taken a little towards the ends, so
+ *  that a small change still shows. */
+export function heatColor(t: number): string {
+  if (!isFinite(t) || t === 0) return HEAT.none;
+  const s = Math.min(1, Math.abs(t)) ** 0.7;
+  return mix([HEAT.none, t > 0 ? HEAT.gain : HEAT.loss], s);
+}

@@ -1,5 +1,5 @@
 import { BalanceHistory, HistoryPoint } from './balanceHistory';
-import { compactSum, type HoldingNow, pctText, shownChange, totalChanges, totalsOf } from './totalChange';
+import { compactSum, holdingChanges, type HoldingNow, pctText, shownChange, totalChanges, totalsOf } from './totalChange';
 import { USD } from '../ui/money';
 
 const HOUR = 60 * 60_000;
@@ -79,12 +79,39 @@ describe('the totals of now and of a point', () => {
   });
 });
 
+describe('each holding\'s part in the change', () => {
+  it('is its worth now less its worth then, in the currency asked for', () => {
+    const h = history(point(NOW - DAY, { btc: 40_000, eur: 1.2 }));
+    const parts = holdingChanges(h.points[0], h, HELD, USD, 1);
+    expect(parts.get('btc')).toEqual({ change: 10_000, pct: 25, isNew: false });
+    expect(parts.get('eur')?.change).toBeCloseTo(50);
+    // in euros, at the rate of then for then and of now for now
+    expect(holdingChanges(h.points[0], h, HELD, EUR, 1.25).get('btc')?.change).toBeCloseTo(50_000 / 1.25 - 40_000 / 1.2);
+  });
+
+  it('is all of it for a holding that wasn\'t there then, and unknown without a price then or now', () => {
+    const h = history(point(NOW - DAY));
+    const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }, { id: 'sol', source: 'binance', usd: 0, priced: false }];
+    const parts = holdingChanges(h.points[0], h, more, USD, 1);
+    expect(parts.get('eth')).toEqual({ change: 9_000, pct: null, isNew: true });
+    expect(parts.has('sol')).toBe(false);
+    const noEthPrice = { ...point(NOW - DAY), sources: ['manual', 'binance'] };
+    noEthPrice.amounts.set('eth', 3);
+    expect(holdingChanges(noEthPrice, h, more, USD, 1).has('eth')).toBe(false);
+  });
+
+  it('is none in a currency the point has no rate for', () => {
+    const h = history(point(NOW - DAY, { eurRate: false }));
+    expect(holdingChanges(h.points[0], h, HELD, EUR, 1.25).size).toBe(0);
+  });
+});
+
 describe('the change of the total', () => {
   it('is counted for each period there is history for, the shortest first', () => {
     const h = history(point(NOW - 7 * DAY, { btc: 40_000 }), point(NOW - DAY, { btc: 49_000 }));
     const changes = totalChanges(h, HELD, USD, 1, NOW);
     expect(changes.map((c) => c.period)).toEqual(['24h', '7d']);
-    expect(changes[0]).toEqual({ period: '24h', rung: { key: '24h', ms: DAY, label: '24 hours' }, since: NOW - DAY, change: 1_000, pct: 1_000 / 50_250 * 100 });
+    expect(changes[0]).toEqual({ period: '24h', rung: { key: '24h', ms: DAY, label: '24 hours' }, since: NOW - DAY, point: changes[0].point, change: 1_000, pct: 1_000 / 50_250 * 100 });
     expect(changes[1].change).toBe(10_000);
   });
 

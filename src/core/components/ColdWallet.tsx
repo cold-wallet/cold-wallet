@@ -49,6 +49,11 @@ import useStoredHistory from "../history/useStoredHistory";
 import {demoHistory} from "../utils/DemoAssetsGenerator/demoHistory";
 import {justLanded, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
+import {isChangePeriod} from "../history/totalChange";
+import {emptyHistory} from "../history/balanceHistory";
+
+/** the history of a wallet that keeps none on this device */
+const NO_HISTORY = emptyHistory();
 
 // read once, as the page starts
 const lockedBeforeUpdate = lockReasonBeforeUpdate();
@@ -359,16 +364,29 @@ export default function ColdWallet(
     const [selectedPageNumber, setSelectedPageNumber] = useState(0);
     // This device's display preferences: kept in the browser, not in the wallet or its backup.
     const preferences = properties.preferencesStorageFactory ?? properties.storageFactory;
-    // the Allocation chart: 'pie' (the donut) or 'tree' (the treemap)
-    const [firstPageChartView, setFirstPageChartView] = preferences.createStorage<string>("chartView", () => 'pie');
-
     // Representation-only privacy toggle: when on, all amounts/USD equivalents render as a
     // fixed mask. Persisted via the same storage abstraction as everything else (swappable
     // for native on mobile). Default off (amounts shown). Never touches userData/calculations.
     const [hideAmounts, setHideAmounts] = preferences.createStorage<boolean>("hideAmounts", () => false);
     const toggleHideAmounts = () => setHideAmounts((v) => !v);
-    // the period the change of the total is shown for ('24h', '7d'…, see totalChange)
-    const [changePeriod, setChangePeriod] = preferences.createStorage<string>("changePeriod", () => '24h');
+    // How the dashboard shows the wallet: the wallet's (in its backups too, see UserSettings). Where the
+    // wallet hasn't one yet, what this device kept before they moved there.
+    const [deviceChartView] = preferences.createStorage<string>("chartView", () => 'pie');
+    const [deviceChangePeriod] = preferences.createStorage<string>("changePeriod", () => '24h');
+    const savedView = userData.settings?.chartView ?? deviceChartView;
+    // Allocation's chart: 'change' (the treemap colored by the change), 'tree' (the treemap) or 'pie' (the donut)
+    const firstPageChartView = savedView === 'change' || savedView === 'tree' ? savedView : 'pie';
+    const savedPeriod = userData.settings?.changePeriod ?? deviceChangePeriod;
+    // the period the change of the total is shown for, and the change view's ('24h', '7d'…, see totalChange)
+    const changePeriod = isChangePeriod(savedPeriod) ? savedPeriod : '24h';
+    const savedAllocationPeriod = userData.settings?.allocationPeriod;
+    const allocationPeriod = isChangePeriod(savedAllocationPeriod) ? savedAllocationPeriod : '24h';
+    const setShownSetting = (key: 'chartView' | 'changePeriod' | 'allocationPeriod') => (value: string) => {
+        if (userData.settings?.[key] !== value) setUserData({...userData, settings: {...userData.settings, [key]: value}});
+    };
+    const setFirstPageChartView = setShownSetting('chartView');
+    const setChangePeriod = setShownSetting('changePeriod');
+    const setAllocationPeriod = setShownSetting('allocationPeriod');
     // the currency the sums are shown in: the wallet's (it goes into its backups too); one saved that
     // can't be shown any more is USD
     const savedTotalCurrency = userData.settings?.totalCurrency;
@@ -642,9 +660,12 @@ export default function ColdWallet(
         },
     });
     const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved);
-    // (the demo has no history of its own: a made-up one shows what the change of the total looks like)
-    const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now()) : storedHistory),
-        [isDemoMode, allAssets, priceService, storedHistory]);
+    // (the demo has no history of its own: a made-up one shows what the change of the total looks like; a
+    // wallet that keeps none on this device, with no storage or no key for it, an empty one rather than one
+    // still being read, so that nothing waits for it)
+    const keepsHistory = !!historyStore && cacheKeyWanted && !!historyKey;
+    const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now())
+        : keepsHistory ? storedHistory : NO_HISTORY), [isDemoMode, allAssets, priceService, storedHistory, keepsHistory]);
 
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
@@ -778,7 +799,7 @@ export default function ColdWallet(
         firstPageChartView, setFirstPageChartView,
         hideAmounts, toggleHideAmounts,
         totalCurrency, setTotalCurrency,
-        totalHistory, changePeriod, setChangePeriod,
+        totalHistory, changePeriod, setChangePeriod, allocationPeriod, setAllocationPeriod,
         importOrExportSettingRequested, setImportOrExportSettingRequested,
         importDataBuffer, setImportDataBuffer,
 

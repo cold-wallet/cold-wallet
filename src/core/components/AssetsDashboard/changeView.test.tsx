@@ -1,0 +1,169 @@
+import React, { useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import AssetsDashboard from './index';
+import type Props from '../Props';
+import AssetDTO, { AssetType } from '../../domain/AssetDTO';
+import UserData from '../../domain/UserData';
+import PriceService from '../../services/PriceService';
+import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
+import { USD } from '../../ui/money';
+import { HISTORY_WAIT_MS } from '../../history/totalChange';
+
+const DAY = 24 * 60 * 60_000;
+
+// $10 000 now: 0.1 BTC ($5 000) and 4 000 EUR ($5 000 at $1.25)
+const assets = [
+  new AssetDTO('a', 'BTC', '0.1', 'Bitcoin', 8, AssetType.crypto),
+  new AssetDTO('b', 'EUR', '4000', 'Savings', 2, AssetType.fiat),
+];
+const idle = {};
+const store = { current: () => idle, subscribe: () => () => undefined };
+const prices = new PriceService({ BTCUSDT: '50000', ETHUSDT: '2000' }, [], {}, {}, { USD: 1, EUR: 1.25 });
+
+const point = (ago: number, btc: number, eur = 1.25): HistoryPoint => ({
+  at: Date.now() - ago, complete: true, sources: ['manual'],
+  amounts: new Map([['a', 0.1], ['b', 4000]]),
+  prices: new Map([['crypto:BTC', btc], ['fiat:EUR', eur]]),
+});
+// a day ago: BTC at 45 000, the euro as now; a week ago: BTC at 60 000, the euro at 1.5
+const week: BalanceHistory = {
+  balances: new Map([
+    ['a', { currency: 'BTC', name: 'Bitcoin', kind: 'crypto', source: 'manual' }],
+    ['b', { currency: 'EUR', name: 'Savings', kind: 'fiat', source: 'manual' }],
+  ]),
+  points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
+};
+
+function Dashboard({ history = week, hidden = false, period = '24h', onChoose, held = assets, view = 'change' }: {
+  history?: BalanceHistory | null; hidden?: boolean; period?: string; onChoose?: (p: string) => void; held?: AssetDTO[]; view?: string;
+}) {
+  const [chosen, setChosen] = useState(period);
+  return <AssetsDashboard props={{
+    loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
+    firstPageChartView: view, setFirstPageChartView: () => undefined, hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
+    priceService: prices, pricePending: () => false,
+    syncing: false, refresh: { store, assetScope: () => null, metaMaskScan: null },
+    totalCurrency: USD, setTotalCurrency: () => undefined,
+    totalHistory: history, changePeriod: '24h', setChangePeriod: () => undefined,
+    allocationPeriod: chosen, setAllocationPeriod: (p: string) => { setChosen(p); onChoose?.(p); },
+  } as unknown as Props} />;
+}
+beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() { /* never resized here */ } unobserve() { /* */ } disconnect() { /* */ } });
+});
+afterAll(() => vi.unstubAllGlobals());
+
+const tile = (name: string) => [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')]
+  .find((t) => t.title.startsWith(name)) as HTMLElement;
+const periods = () => within(screen.getByRole('group', { name: 'Change over' })).getAllByRole('button') as HTMLButtonElement[];
+const GAIN = 'rgb(52, 211, 154)', LOSS = 'rgb(239, 94, 107)', NONE = 'rgb(27, 38, 34)';
+
+describe('the change view', () => {
+  it('colors each holding by its change over the period, and says it', () => {
+    render(<Dashboard />);
+    // BTC up $500, the biggest change: the full green; the euro as it was: none
+    expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · +$500 · +11.1% over 24 hours');
+    expect(tile('BTC Bitcoin').style.background).toBe(GAIN);
+    expect(tile('EUR Savings').title).toBe('EUR Savings · Cash / Manual · $0.00 · 0.0% over 24 hours');
+    expect(tile('EUR Savings').style.background).toBe(NONE);
+  });
+
+  it('has the periods to choose from, those without history yet not', () => {
+    const onChoose = vi.fn();
+    render(<Dashboard onChoose={onChoose} />);
+    expect(periods().map((b) => b.textContent + (b.disabled ? ' (none)' : ''))).toEqual(['24h', '7d', '30d (none)', '3m (none)', '1y (none)']);
+    expect(periods()[0].getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(periods()[1]);
+    expect(onChoose).toHaveBeenCalledWith('7d');
+    // both down $1 000 over the week: the biggest loss, the full red
+    expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · −$1,000 · −16.7% over 7 days');
+    expect(tile('EUR Savings').style.background).toBe(LOSS);
+  });
+
+  it('shows the nearest period there is history for, and what it is over where the history is shorter', () => {
+    render(<Dashboard period="1y" />);
+    expect(periods().find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent).toBe('7d');
+    const three: BalanceHistory = { ...week, points: [point(3 * DAY, 60_000, 1.5)] };
+    render(<Dashboard history={three} period="7d" />);
+    expect(screen.getAllByRole('group', { name: 'Change over' })[1].querySelector('.on')?.textContent).toBe('3d');
+  });
+
+  it('counts a holding come since as a gain of all it is worth', () => {
+    render(<Dashboard held={[...assets, new AssetDTO('c', 'ETH', '1', 'Ether', 8, AssetType.crypto)]} />);
+    expect(tile('ETH Ether').title).toBe('ETH Ether · Cash / Manual · new · +$2,000 over 24 hours');
+    expect(tile('ETH Ether').style.background).toBe(GAIN);
+  });
+
+  it('has its periods in the expanded view too, chosen for both', () => {
+    const onChoose = vi.fn();
+    render(<Dashboard onChoose={onChoose} />);
+    fireEvent.click(screen.getByTitle('Full breakdown'));
+    const dialog = screen.getByRole('dialog');
+    const inDialog = within(within(dialog).getByRole('group', { name: 'Change over' })).getAllByRole('button') as HTMLButtonElement[];
+    expect(inDialog.map((b) => b.textContent + (b.disabled ? ' (none)' : ''))).toEqual(['24h', '7d', '30d (none)', '3m (none)', '1y (none)']);
+    fireEvent.click(inDialog[1]);
+    expect(onChoose).toHaveBeenCalledWith('7d');
+    expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 7 days');
+    // the line under the title says the change of what the pointer is on, not its share
+    const btc = [...dialog.querySelectorAll<HTMLElement>('.tm-cell:not(.tm-probe)')].find((t) => t.title.startsWith('BTC Bitcoin')) as HTMLElement;
+    fireEvent.mouseEnter(btc);
+    // (BTC: $60 000 a week ago, $50 000 now)
+    expect(dialog.querySelector('.fs__focus')?.textContent).toMatch(/\$5,000\.00 · −\$1,000 · −16\.7% over 7 days$/);
+    expect(dialog.querySelector('.fs__focus')?.textContent).not.toContain('50.00%');
+    fireEvent.mouseLeave(btc);
+    // (not in the treemap of the worth)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
+    expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
+  });
+
+  it('can be turned to in the expanded view of the donut or the treemap', () => {
+    for (const view of ['pie', 'tree']) {
+      const { unmount } = render(<Dashboard view={view} />);
+      fireEvent.click(screen.getByTitle('Full breakdown'));
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Change' }));
+      expect(within(dialog).getByRole('group', { name: 'Change over' })).not.toBeNull();
+      expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 24 hours');
+      unmount();
+    }
+  });
+
+  it('says only the % while amounts are hidden', () => {
+    render(<Dashboard hidden />);
+    expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · +11.1% over 24 hours');
+  });
+
+  it('isn\'t offered without history a day old: the treemap in its place, the choice kept', () => {
+    render(<Dashboard history={{ ...week, points: [] }} />);
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+    expect(screen.queryByRole('group', { name: 'Change over' })).toBeNull();
+    const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
+    expect(tiles.length).toBe(2);
+    expect(tiles.some((t) => t.title.includes(' over '))).toBe(false);
+  });
+
+  it('waits for the history while it is read, a while at most, and as long each time it is read again', () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Dashboard history={null} />);
+      expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();
+      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      rerender(<Dashboard history={week} />);
+      expect(tile('BTC Bitcoin').title).toContain('over 24 hours');
+      // read again (another wallet's) and never read: the change view waits as long again, then the treemap
+      rerender(<Dashboard history={null} />);
+      expect(screen.getByRole('status', { name: 'History loading' })).not.toBeNull();
+      act(() => { vi.advanceTimersByTime(HISTORY_WAIT_MS - 1); });
+      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+      rerender(<Dashboard history={week} />);
+      expect(screen.getByRole('button', { name: 'Change' }).className).toBe('on');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

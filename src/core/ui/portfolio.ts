@@ -3,7 +3,8 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, rowName, type SourceMeta } from './visual';
-import { CLASS_COLORS, ringColors } from './palette';
+import { CLASS_COLORS, HEAT, heatColor, ringColors } from './palette';
+import type { HoldingChange } from '../history/totalChange';
 import { kindOf, type CurrencyKind } from '../domain/currencyKind';
 
 export interface Valued {
@@ -261,4 +262,19 @@ export function sourceBreakdown(v: Valued[], total: number): SourceBar[] {
   return Object.entries(by)
     .map(([key, { usd, s }]) => ({ key, usd, pct: total ? (usd / total) * 100 : 0, label: s.label, mark: s.mark, tint: s.tint, icon: s.icon }))
     .sort((a, b) => b.usd - a.usd);
+}
+
+/** The change view's tiles: the holdings' tiles, each colored by its change (see HoldingChange, by id) on a
+ *  scale the same both ways, its ends the biggest gain and the biggest loss: a loss half the biggest gain is
+ *  as red as a gain half of it is green. A holding new since is a gain of its whole worth: the full green,
+ *  and left out of the scale (one bought today would make every other change look like none). One whose
+ *  change isn't known is as one without a change. */
+export function changeSegs(leafSegs: ArcSeg[], parts: Map<string, HoldingChange>): ArcSeg[] {
+  const known = leafSegs.map((l) => parts.get(l.id as string)).filter((p): p is HoldingChange => !!p && !p.isNew && isFinite(p.change));
+  const most = Math.max(0, ...known.map((p) => Math.abs(p.change)));
+  return leafSegs.map((l) => {
+    const delta = parts.get(l.id as string);
+    const color = !delta ? HEAT.none : delta.isNew ? HEAT.gain : heatColor(most ? delta.change / most : 0);
+    return { ...l, color, delta };
+  });
 }

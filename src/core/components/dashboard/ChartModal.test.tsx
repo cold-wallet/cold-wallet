@@ -52,7 +52,7 @@ describe('ChartModal', () => {
     const { getByRole, getByTitle } = open(valued, 'donut');
     const donut = getByRole('button', { name: 'Donut' }), tree = getByRole('button', { name: 'Treemap' }), close = getByTitle('Close');
     const tab = (shiftKey = false) => { fireEvent.keyDown(document.activeElement as Element, { key: 'Tab', shiftKey }); return document.activeElement; };
-    expect([tab(), tab(), tab(), tab()]).toEqual([donut, tree, close, donut]);
+    expect([tab(), tab(), tab(), tab()]).toEqual([tree, donut, close, tree]);
     expect(tab(true)).toBe(close);
     getByRole('dialog').focus();
     expect(tab(true)).toBe(close);
