@@ -234,4 +234,10 @@ describe('ChartModal donut', () => {
       expect(lit(container)).toEqual(['EUR Bank', 'USD Bank', 'USD Cash']);
     });
   });
+  it('says what the small holdings\' tile is, and lists them on its tip, the line under the title not being room for them', () => {
+    const { container } = open([...valued, holding('c', 'EUR', '2', 2, 'Cash'), holding('d', 'UAH', '30', 1, 'Bank')], 'tree');
+    fireEvent.mouseOver(tile(container, 'Other fiat'));
+    expect(line(container)).toMatch(/^Other fiat · 2 holdings · \$3/);
+    expect([...container.querySelectorAll('.tm-tip li')].map((l) => l.textContent)).toEqual(['EUR Cash · Cash$2.00', 'UAH Bank · Bank$1.00']);
+  });
 });

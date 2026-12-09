@@ -86,7 +86,7 @@ describe('each holding\'s part in the change', () => {
   it('is its worth now less its worth then, in the currency asked for', () => {
     const h = history(point(NOW - DAY, { btc: 40_000, eur: 1.2 }));
     const parts = holdingChanges(h.points[0], h, HELD, USD, 1);
-    expect(parts.get('btc')).toEqual({ change: 10_000, pct: 25, isNew: false });
+    expect(parts.get('btc')).toEqual({ change: 10_000, pct: 25, isNew: false, then: 40_000 });
     expect(parts.get('eur')?.change).toBeCloseTo(50);
     // in euros, at the rate of then for then and of now for now
     expect(holdingChanges(h.points[0], h, HELD, EUR, 1.25).get('btc')?.change).toBeCloseTo(50_000 / 1.25 - 40_000 / 1.2);
@@ -96,7 +96,7 @@ describe('each holding\'s part in the change', () => {
     const h = history(point(NOW - DAY));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }, { id: 'sol', source: 'binance', usd: 0, priced: false }];
     const parts = holdingChanges(h.points[0], h, more, USD, 1);
-    expect(parts.get('eth')).toEqual({ change: 9_000, pct: null, isNew: true });
+    expect(parts.get('eth')).toEqual({ change: 9_000, pct: null, isNew: true, then: 0 });
     expect(parts.has('sol')).toBe(false);
     const noEthPrice = { ...point(NOW - DAY), sources: ['manual', 'binance'] };
     noEthPrice.amounts.set('eth', 3);

@@ -253,4 +253,29 @@ describe('the change view', () => {
       vi.useRealTimers();
     }
   });
+  describe('the small holdings of a type, one tile', () => {
+    // $10 and $8 of ether beside $10 000: 0.1% and 0.08%, one tile
+    const small = [...assets, new AssetDTO('c', 'ETH', '0.005', 'Hot wallet', 18, AssetType.crypto),
+      new AssetDTO('d', 'ETH', '0.004', 'Paper wallet', 18, AssetType.crypto)];
+    const row = (name: string) => [...document.querySelectorAll<HTMLElement>('.allocation .legend__item')].find((r) => r.textContent?.includes(name)) as HTMLElement;
+    const others = () => tile('Other crypto');
+
+    it('lights each of them in the list beside it while it is pointed at', () => {
+      render(<Dashboard view="tree" held={small} />);
+      fireEvent.mouseOver(others());
+      expect(row('Hot wallet').classList.contains('hot')).toBe(true);
+      expect(row('Paper wallet').classList.contains('hot')).toBe(true);
+      expect(row('Savings').classList.contains('hot')).toBe(false);
+    });
+
+    it('is lit by one of them pointed at in the list, in the heatmap too', () => {
+      render(<Dashboard view="tree" held={small} />);
+      fireEvent.mouseOver(row('Paper wallet'));
+      expect(others().classList.contains('hot')).toBe(true);
+      expect(document.querySelector('.allocation .tm-tip li.on')?.textContent).toMatch(/^ETH Paper wallet/);
+      fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
+      fireEvent.mouseOver(row('Hot wallet'));
+      expect(others().classList.contains('hot')).toBe(true);
+    });
+  });
 });

@@ -50,6 +50,7 @@ import {
     sidebarGroups,
     sourceBreakdown,
     totalUsd,
+    withOthers,
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
@@ -109,6 +110,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const nothingPriced = valued.length > 0 && notCounted === valued.length;
     const holdings = (n: number) => `${n} holding${n === 1 ? '' : 's'}`;
     const maxLeaf = Math.max(...chart.leafSegs.map((l) => l.usd), 1);
+    // The treemap's tile of the small holdings of a type (withOthers), by each of them: pointed at, it lights
+    // them all in the list; one of them pointed at in the list lights it.
+    const inOthers = useMemo(() => new Map(withOthers(chart.leafSegs)
+        .flatMap((s) => ((s.members as (typeof s)[] | undefined) ?? []).map((m) => [m.key, s.key] as const))), [chart.leafSegs]);
     const hidden = props.hideAmounts;
     // every sum in the currency picked for them (USD until there is a rate for it)
     const picked = props.totalCurrency ?? USD;
@@ -595,7 +600,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 return (
                                     <div
                                         key={l.id as string}
-                                        className={'legend__item' + (hot === l.key ? ' hot' : '')}
+                                        className={'legend__item' + (hot === l.key || (hot !== null && inOthers.get(l.key) === hot) ? ' hot' : '')}
                                         {...pointAt(setHot, l.key)}
                                     >
                                         <span className="legend__fill" style={{ width: (l.usd / maxLeaf) * 100 + '%', background: l.color }} />

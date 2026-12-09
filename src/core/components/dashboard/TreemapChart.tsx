@@ -18,7 +18,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarifyMin, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
-import { MAX_WIDENED_SHARE, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
+import { MAX_WIDENED_SHARE, withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
 import { outerCorners, tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
@@ -31,6 +31,10 @@ import { pointAt } from './useLingeringHover';
 const TIP_ROOM = 52;
 /** the least room between a tip and the treemap's edges, px */
 const TIP_MARGIN = 4;
+/** px: the height of a tip's two lines and its padding, and of a line of its list (see .tm-tip), a little
+ *  more than drawn: the list is cut to what the treemap's height has room for */
+const TIP_HEAD = 56;
+const TIP_ROW = 17;
 /** px: no tile narrower or shorter, where the room allows: a line of its colour between its 1.5px borders
  *  (which let some of it through), enough to be seen without making a tiny holding look like more */
 const MIN_SIDE = 4;
@@ -55,7 +59,12 @@ interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' 
   fullName?: string;
   /** its change, in the change view (none where it isn't known) */
   delta?: HoldingChange;
+  /** the holdings in it, where it is the small ones of a type together (withOthers) */
+  members?: ArcSeg[];
 }
+
+/** a line of an Others tile's tip: a holding in it, its colour, and its worth (its change, in the change view) */
+interface TipRow { key: string; name: string; value: string; color: string }
 
 /** px added to a measured text: the browser rounds the widths it lays out, and cuts a text that is a
  *  64th of a pixel wider than its tile */
@@ -122,6 +131,9 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   const { w: W, h: H } = size || FALLBACK;
   const pc = (v: number, t: number) => (v / t) * 100 + '%';
 
+  // the small holdings of a type as one tile (withOthers)
+  const shown = useMemo(() => withOthers(leafSegs), [leafSegs]);
+
   // Laid out and fitted once per change of the data, the box or the fonts, not on every hover.
   const { groups, tiles } = useMemo(() => {
     // a class or holding worth nothing gets no tile: a zero-size one would still draw its label, on
@@ -133,7 +145,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
     ) as GroupCell[];
     const cells: LeafCell[] = [];
     groups.forEach((g) => {
-      const items = leafSegs.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
+      const items = shown.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
       (squarifyMin(items, g.x, g.y, g.w, g.h, MIN_SIDE, MAX_WIDENED_SHARE) as LeafCell[]).forEach((s) => cells.push(s));
     });
 
@@ -147,6 +159,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
 
     const tiles = cells.map((c) => {
       const delta = change ? changeTexts(c.delta, change, hidden) : null;
+      if (c.members) return othersTile(c, delta);
       const share = delta ? delta.share : c.pct.toFixed(1) + '%';
       const name = c.fullName || c.label;
       // how much of its currency it holds: the change view's tile says its change in its place
@@ -172,22 +185,71 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       // neither its source nor how much of its currency it holds
       const tip = delta ? { name: named, about: [heldText, delta.about].filter(Boolean).join(' · ') }
         : told ? null : { name: named, about: [heldText, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · ') };
-      return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip };
+      return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip: tip && { ...tip, rows: undefined as TipRow[] | undefined } };
     });
+
+    /** The small holdings of a type together: its name, how many, their worth and share (their change
+     *  together, in the change view), and on its tip each of them, always: the tile can't list them. */
+    function othersTile(c: LeafCell, delta: ReturnType<typeof changeTexts> | null) {
+      const members = c.members ?? [];
+      const share = delta ? delta.share : c.pct.toFixed(1) + '%';
+      const amount = delta ? delta.sum : '';
+      const usd = detailed && !hidden ? money.fmt(c.usd, { cents: false }) : undefined;
+      const texts = { name: c.label, code: 'Others', share, amount: hidden ? undefined : amount, usd };
+      const fit: TileFit | null = !size || !probe
+        ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
+        : tileText(c.w, c.h, texts, probe.m, width);
+      const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
+      const count = members.length + ' holdings';
+      const about = delta ? [count, delta.about].join(' · ')
+        : [count, hidden ? '' : money.fmt(c.usd, { cents: c.usd < 10 }), c.pct.toFixed(2) + '%'].filter(Boolean).join(' · ');
+      // In the change view each says its own change, the ones that moved the most first: the tile is
+      // colored by their change together, which may be little where some gained and others lost.
+      const rows: TipRow[] = members.map((m) => {
+        const t = change ? changeTexts(m.delta as HoldingChange | undefined, change, hidden) : null;
+        return {
+          key: m.key, color: m.color,
+          name: String(m.fullName || m.label) + (m.srcLabel ? ' · ' + m.srcLabel : ''),
+          value: t ? (t.sum && t.sum !== t.share ? t.sum + ' · ' + t.share : t.share)
+            : hidden ? m.pct.toFixed(2) + '%' : money.fmt(m.usd, { cents: m.usd < 10 }),
+        };
+      });
+      if (change) {
+        const moved = (key: string) => Math.abs((members.find((m) => m.key === key)?.delta as HoldingChange | undefined)?.change ?? -1);
+        rows.sort((a, b) => moved(b.key) - moved(a.key));
+      }
+      const title = c.label + ' · ' + about + ': ' + rows.map((r) => r.name + ' ' + r.value).join(', ');
+      return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip: { name: c.label, about, rows } };
+    }
     return { groups, tiles };
-  }, [classes, leafSegs, size, probe, hidden, detailed, W, H, money, change]);
+  }, [classes, shown, size, probe, hidden, detailed, W, H, money, change]);
 
   // Only a key with a tile dims the others: not one of a tile that went away under the pointer, nor a
   // currency or type of the donut that was there a moment ago.
-  const hasHot = hot !== null && tiles.some((t) => t.c.key === hot);
-  // (the expanded view says it in the line under its title: no tip there to say it twice)
-  const hotTile = detailed ? undefined : tiles.find((t) => t.c.key === hot && t.tip);
+  // (the small holdings' tile also for one of them: the list beside the treemap points at it)
+  const isHot = (c: LeafCell) => hot !== null && (c.key === hot || !!c.members?.some((m) => m.key === hot));
+  const hasHot = tiles.some((t) => isHot(t.c));
+  // (the expanded view says it in the line under its title: no tip there to say it twice, but for the small
+  // holdings' list)
+  const hotTile = tiles.find((t) => isHot(t.c) && t.tip && (!detailed || t.c.members));
+  // Their list as long as the treemap has room for, the rest counted; the one pointed at in the list beside
+  // the treemap always in it, and marked.
+  const tipRows = (() => {
+    const rows = hotTile?.tip?.rows;
+    if (!rows) return null;
+    const most = Math.max(2, Math.floor((H - 2 * TIP_MARGIN - TIP_HEAD) / TIP_ROW));
+    if (rows.length <= most) return { rows, more: 0 };
+    const seen = rows.slice(0, most - 1);
+    const pointed = rows.findIndex((r) => r.key === hot);
+    if (pointed >= most - 1) seen[seen.length - 1] = rows[pointed];
+    return { rows: seen, more: rows.length - seen.length };
+  })();
   // The tip is placed in two steps, both before it is seen: its height is measured, which picks the side
   // of its tile it goes on (one that wraps is taller than TIP_ROOM); then it is moved back inside the
   // treemap where it would still stick out past an edge (a long one from a tile near the middle). Again
   // when it says something else, its tile moves, the treemap's size changes or a font loads.
   const tipBox = useRef<HTMLDivElement>(null);
-  const tipFor = hotTile?.tip ? [hotTile.c.key, hotTile.tip.name, hotTile.tip.about, hotTile.c.x, hotTile.c.y, hotTile.c.w, hotTile.c.h, W, H, fonts].join('|') : '';
+  const tipFor = hotTile?.tip ? [hotTile.c.key, hotTile.tip.name, hotTile.tip.about, tipRows ? tipRows.rows.map((r) => r.key + r.value).join() + hot : '', hotTile.c.x, hotTile.c.y, hotTile.c.w, hotTile.c.h, W, H, fonts].join('|') : '';
   const [tipPlace, setTipPlace] = useState({ tipFor: '', h: 0, dx: 0, dy: 0, settled: false });
   const place = tipPlace.tipFor === tipFor ? tipPlace : null;
   const { dx, dy } = place?.settled ? place : { dx: 0, dy: 0 };
@@ -224,7 +286,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       {tiles.map(({ c, share, amount, fit, line, title }) => (
         <div
           key={c.key}
-          className={'tm-cell' + (isLight(c.color) ? ' tm-cell--light' : '') + (hot === c.key ? ' hot' : '')}
+          className={'tm-cell' + (isLight(c.color) ? ' tm-cell--light' : '') + (isHot(c) ? ' hot' : '')}
           style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color, ...outerCorners(c, W, H) }}
           {...pointAt(setHot, c.key)}
           // what it is, for a screen reader: the tip beside it says it on the screen (a tooltip would say it twice)
@@ -246,6 +308,16 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
         <div ref={tipBox} className="tm-tip" aria-hidden="true" style={tipStyle(hotTile.c)}>
           <b>{hotTile.tip.name}</b>
           <span className="num">{hotTile.tip.about}</span>
+          {tipRows && (
+            <ul>
+              {tipRows.rows.map((r) => (
+                <li key={r.key} className={r.key === hot ? 'on' : undefined}>
+                  <i style={{ background: r.color }} /><span>{r.name}</span><span className="num">{r.value}</span>
+                </li>
+              ))}
+              {tipRows.more > 0 && <li className="tm-tip__more"><span>{'+' + tipRows.more + ' more'}</span></li>}
+            </ul>
+          )}
         </div>
       )}
       {/* the line between fiat and crypto; their shares are on the dashboard's cards, not repeated here */}

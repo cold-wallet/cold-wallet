@@ -336,11 +336,60 @@ export function sourceBreakdown(v: Valued[], total: number): SourceBar[] {
  *  and left out of the scale (one bought today would make every other change look like none). One whose
  *  change isn't known is as one without a change. */
 export function changeSegs(leafSegs: ArcSeg[], parts: Map<string, HoldingChange>): ArcSeg[] {
-  const known = leafSegs.map((l) => parts.get(l.id as string)).filter((p): p is HoldingChange => !!p && !p.isNew && isFinite(p.change));
-  const most = Math.max(0, ...known.map((p) => Math.abs(p.change)));
+  const most = mostChange(leafSegs.map((l) => parts.get(l.id as string)));
   return leafSegs.map((l) => {
     const delta = parts.get(l.id as string);
-    const color = !delta ? HEAT.none : delta.isNew ? HEAT.gain : heatColor(most ? delta.change / most : 0);
-    return { ...l, color, delta };
+    return { ...l, color: heatOf(delta, most), delta };
   });
 }
+
+/** the end of the change view's scale: the biggest change of those known, new holdings left out */
+const mostChange = (parts: (HoldingChange | undefined)[]) =>
+  Math.max(0, ...parts.filter((p): p is HoldingChange => !!p && !p.isNew && isFinite(p.change)).map((p) => Math.abs(p.change)));
+/** a tile's color in the change view, on that scale */
+const heatOf = (delta: HoldingChange | undefined, most: number) =>
+  !delta ? HEAT.none : delta.isNew ? HEAT.gain : heatColor(most ? delta.change / most : 0);
+
+/** Several holdings' changes as one, as the total's is counted: what they gained or lost together, in % of
+ *  what they were worth together then. Those whose change isn't known are left out; none known: none. */
+export function combinedChange(parts: (HoldingChange | undefined)[]): HoldingChange | undefined {
+  const known = parts.filter((p): p is HoldingChange => !!p);
+  if (!known.length) return undefined;
+  const change = known.reduce((s, p) => s + p.change, 0), then = known.reduce((s, p) => s + p.then, 0);
+  return { change, then, pct: then > 0 ? (change / then) * 100 : null, isNew: known.every((p) => p.isNew) };
+}
+
+/** A holding under this share of the total (%) has, with the others as small of its type, one tile of the
+ *  treemap: about 23px across on a phone, a tile that can still be tapped. By share, not by size: what is in
+ *  it doesn't change as the screen turns. */
+export const OTHERS_PCT = 0.5;
+
+/** The treemap's tiles: the holdings, those of a type under OTHERS_PCT, two or more, as one ("Other
+ *  crypto"; "Crypto" where there is no other), its `members` the holdings in it, the biggest first. In the
+ *  change view (the holdings have their `delta`) its change is theirs together (combinedChange), on the
+ *  holdings' scale. The donut has none: its currencies' ring needs each holding. */
+export function withOthers(leafSegs: ArcSeg[]): ArcSeg[] {
+  const heat = leafSegs.some((l) => 'delta' in l);
+  const most = heat ? mostChange(leafSegs.map((l) => l.delta as HoldingChange | undefined)) : 0;
+  const small = (l: ArcSeg) => l.usd > 0 && l.pct < OTHERS_PCT;
+  const out: ArcSeg[] = [];
+  [...new Set(leafSegs.map((l) => l.kind as string))].forEach((kind) => {
+    const of = leafSegs.filter((l) => l.kind === kind);
+    const members = of.filter(small).sort((a, b) => b.usd - a.usd);
+    if (members.length < 2) { out.push(...of); return; }
+    const kept = of.filter((l) => !small(l));
+    const type = kind === 'crypto' ? 'crypto' : 'fiat';
+    const label = kept.length ? 'Other ' + type : type === 'crypto' ? 'Crypto' : 'Fiat';
+    const usd = members.reduce((s, m) => s + m.usd, 0);
+    const delta = heat ? combinedChange(members.map((m) => m.delta as HoldingChange | undefined)) : undefined;
+    out.push(...kept, {
+      a0: 0, a1: 0, key: othersKey(kind), id: othersKey(kind), kind, label, fullName: label, usd,
+      pct: members.reduce((s, m) => s + m.pct, 0),
+      // (in the treemap, as its biggest holding: one of the light ones the small take)
+      color: heat ? heatOf(delta, most) : members[0].color,
+      members, ...(heat ? { delta } : {}),
+    });
+  });
+  return out;
+}
+export const othersKey = (kind: string) => 'others:' + kind;

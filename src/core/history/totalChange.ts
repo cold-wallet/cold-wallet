@@ -166,6 +166,9 @@ export interface HoldingChange {
     pct: number | null;
     /** not held then: all it is worth now is a gain */
     isNew: boolean;
+    /** its worth then, in the currency the sums are shown in (0 where it wasn't held then): several changes
+     *  add up to one (combinedChange) */
+    then: number;
 }
 
 /** Each holding's part in the change of the total since `point`, by its id, counted as totalsOf counts the
@@ -184,14 +187,14 @@ export function holdingChanges(point: HistoryPoint, history: BalanceHistory, hel
         const now = h.usd / unitNow;
         const amount = point.amounts.get(h.id);
         if (amount === undefined) {
-            out.set(h.id, {change: now, pct: null, isNew: true});
+            out.set(h.id, {change: now, pct: null, isNew: true, then: 0});
             return;
         }
         const balance = history.balances.get(h.id);
         const price = balance && point.prices.get(priceKey(balance.currency, balance.kind));
         if (price === undefined || !isFinite(price) || !isFinite(amount)) return;
         const then = amount * price / unit;
-        out.set(h.id, {change: now - then, pct: then > 0 ? (now - then) / then * 100 : null, isNew: false});
+        out.set(h.id, {change: now - then, pct: then > 0 ? (now - then) / then * 100 : null, isNew: false, then});
     });
     return out;
 }

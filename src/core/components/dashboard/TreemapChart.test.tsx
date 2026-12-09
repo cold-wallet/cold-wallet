@@ -203,4 +203,34 @@ describe('TreemapChart', () => {
       expect(container.querySelector('[aria-label*="$"]')).toBeNull();
     });
   });
+  describe('the small holdings of a type, as one tile', () => {
+    const dust = Array.from({ length: 30 }, (_, i) => seg('d' + i, 'T' + i, 0.4 - i / 100, '1', 'Token ' + i));
+    const draw = (hot: string | null, hidden = false) =>
+      render(<TreemapChart classes={classes} leafSegs={[...leafSegs, ...dust]} hot={hot} setHot={vi.fn()} hidden={hidden} />);
+    const rows = (c: HTMLElement) => [...c.querySelectorAll('.tm-tip li')].map((l) => l.textContent);
+
+    it('is pointed at as one, and lists them on its tip, as many as the treemap has room for', () => {
+      const { container } = draw('others:fiat');
+      expect(container.querySelectorAll('.tm-cell.hot')).toHaveLength(1);
+      expect(container.querySelector('.tm-tip b')?.textContent).toBe('Other fiat');
+      expect(container.querySelector('.tm-tip > span')?.textContent).toBe('30 holdings · $7.65 · 0.08%');
+      const listed = rows(container);
+      // (before it is measured the treemap is 500px tall: 24 of them, and how many more)
+      expect(listed).toHaveLength(25);
+      expect(listed[0]).toBe('Token 0 · Manual$0.40');
+      expect(listed[24]).toBe('+6 more');
+    });
+
+    it('is lit by one of them pointed at in the list beside the treemap, which is marked on its tip, there if it was cut', () => {
+      const { container } = draw('hold:d29');
+      expect(container.querySelector('.tm-cell.hot')?.getAttribute('aria-label')).toMatch(/^Other fiat · 30 holdings/);
+      expect(container.querySelector('.tm-tip li.on')?.textContent).toBe('Token 29 · Manual$0.11');
+    });
+
+    it('says their shares only while amounts are hidden', () => {
+      const { container } = draw('others:fiat', true);
+      expect(rows(container)[0]).toBe('Token 0 · Manual0.00%');
+      expect(container.querySelector('.tm-tip')?.textContent).not.toContain('$');
+    });
+  });
 });

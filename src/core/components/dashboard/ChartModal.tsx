@@ -16,7 +16,7 @@ import TreemapChart from './TreemapChart';
 import { changeTexts, type TreemapChange } from './changeText';
 import ChangePeriods from './ChangePeriods';
 import type { ChangePeriod, HoldingChange, TotalChange } from '../../history/totalChange';
-import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
+import { withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
 
 interface ChartModalProps {
   total: number;
@@ -53,9 +53,9 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   // Only the key is kept: what it says is read from the current data, so the line under the title
   // follows a price update as the donut's centre does, and a slice that went away (it or its whole ring
   // is no longer drawn) goes back to the total. The treemap draws every holding, also one too small
-  // for a slice.
+  // for a slice, but for the smallest of a type, which are one tile (withOthers).
   const segs = view === 'donut' ? donutRings(typeSegs, curSegs, leafSegs).flatMap((r) => r.segs)
-    : view === 'change' && changeSegs ? changeSegs : leafSegs;
+    : withOthers(view === 'change' && changeSegs ? changeSegs : leafSegs);
   const focus = hotKey === null ? undefined : segs.find((s) => s.key === hotKey);
   // a slice that went away under the pointer sends it no leave: forget its key, so it doesn't come back
   // with the slice (a price that is loading again) while the pointer is elsewhere
@@ -86,6 +86,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
 
   /** what the pointer is on: a holding's name, source and amount, or a group's name and how many holdings it has */
   const about = (s: ArcSeg): string[] => {
+    // (the small holdings of a type: who they are, its tip says)
+    if (Array.isArray(s.members)) return [s.label, holdings(s.members.length)];
     if (s.key.startsWith('hold:')) {
       const amount = amountString(amountDisplay(String(s.amount), Number(s.scale), s.unitUsd as number | undefined)) + '\u00A0' + s.label;
       return [String(s.fullName || s.label), String(s.srcLabel || ''), hidden ? '' : amount].filter(Boolean);

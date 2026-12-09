@@ -1,7 +1,8 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { assetSlices, barSegments, chartData, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, sliceDegrees, sumAmounts, totalUsd, valueAssets, type Valued } from './portfolio';
+import { assetSlices, barSegments, chartData, classNet, classSlices, combinedChange, displayScale, heldClasses, searchNames, sidebarGroups, sliceDegrees, sumAmounts, totalUsd, valueAssets, withOthers, type ArcSeg, type Valued } from './portfolio';
+import { HEAT } from './palette';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -240,4 +241,49 @@ describe('sliceDegrees', () => {
     expect(new Set(d.slice(5).map((x) => x.toFixed(9))).size).toBe(1);
   });
 
+});
+
+describe('withOthers', () => {
+  const leaf = (id: string, kind: 'fiat' | 'crypto', pct: number, extra: Partial<ArcSeg> = {}): ArcSeg =>
+    ({ a0: 0, a1: 0, key: 'hold:' + id, id, kind, label: id.toUpperCase(), usd: pct * 100, pct, color: '#' + id.padEnd(6, '0'), ...extra });
+
+  it('makes the holdings of a type under 0.5%, two or more, one tile, the biggest first', () => {
+    const tiles = withOthers([leaf('a', 'fiat', 60), leaf('b', 'fiat', 0.3), leaf('c', 'crypto', 39), leaf('d', 'crypto', 0.4), leaf('e', 'crypto', 0.2), leaf('f', 'crypto', 0.1)]);
+    // (one small fiat holding alone keeps its own tile)
+    expect(tiles.map((t) => t.key)).toEqual(['hold:a', 'hold:b', 'hold:c', 'others:crypto']);
+    const others = tiles[3];
+    expect(others.label).toBe('Other crypto');
+    expect(others.pct).toBeCloseTo(0.7, 9);
+    expect(others.usd).toBeCloseTo(70, 9);
+    expect((others.members as ArcSeg[]).map((m) => m.key)).toEqual(['hold:d', 'hold:e', 'hold:f']);
+    expect(others.color).toBe('#d00000');
+  });
+
+  it('names it by its type where there is no other of it', () => {
+    expect(withOthers([leaf('a', 'fiat', 99.6), leaf('b', 'crypto', 0.3), leaf('c', 'crypto', 0.1)])[1].label).toBe('Crypto');
+  });
+
+  it('gives it, in the change view, their change together, colored on the holdings\' scale', () => {
+    const d = (change: number, then: number) => ({ change, then, pct: then ? (change / then) * 100 : null, isNew: !then });
+    const tiles = withOthers([
+      leaf('a', 'fiat', 99, { delta: d(-100, 1_000) }),
+      leaf('b', 'fiat', 0.3, { delta: d(6, 20) }), leaf('c', 'fiat', 0.2, { delta: d(-2, 12) }), leaf('e', 'fiat', 0.1, { delta: undefined }),
+    ]);
+    expect(tiles[1].delta).toEqual({ change: 4, then: 32, pct: 12.5, isNew: false });
+    expect(tiles[1].color).not.toBe(HEAT.none);
+  });
+
+  it('is the holdings as they are where none is that small', () => {
+    const leaves = [leaf('a', 'fiat', 60), leaf('b', 'crypto', 40)];
+    expect(withOthers(leaves)).toEqual(leaves);
+  });
+});
+
+describe('combinedChange', () => {
+  it('adds up what is known: new ones a gain of their whole worth, no % where none was held then', () => {
+    expect(combinedChange([{ change: 10, then: 40, pct: 25, isNew: false }, { change: 5, then: 0, pct: null, isNew: true }, undefined]))
+      .toEqual({ change: 15, then: 40, pct: 37.5, isNew: false });
+    expect(combinedChange([{ change: 5, then: 0, pct: null, isNew: true }])).toEqual({ change: 5, then: 0, pct: null, isNew: true });
+    expect(combinedChange([undefined])).toBeUndefined();
+  });
 });
