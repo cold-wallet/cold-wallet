@@ -184,8 +184,11 @@ describe('display preferences', () => {
     integrationUserDataStorageFactory: integrationStore().factory,
     preferencesStorageFactory: prefs,
   }} />);
-  const chart = async () => [await screen.findByRole('button', { name: 'Heatmap' }), screen.getByRole('button', { name: 'Treemap' }),
-    screen.getByRole('button', { name: 'Donut' })].filter((b) => b.className === 'on').map((b) => b.textContent);
+  // (the heatmap: its periods in its button's place)
+  const chart = async () => (await screen.findByRole('button', { name: 'Treemap' })) && screen.queryByRole('group', { name: 'Change over' })
+    ? ['Heatmap']
+    : [screen.getByRole('button', { name: 'Heatmap' }), screen.getByRole('button', { name: 'Treemap' }),
+      screen.getByRole('button', { name: 'Donut' })].filter((b) => b.classList.contains('on')).map((b) => b.textContent);
   const settings = (wallet: { holder?: UserDataHolder }) =>
     cypherService.decrypt<UserData>((wallet.holder as UserDataHolder).encryptedData, DEFAULT_PIN_CODE).settings;
 

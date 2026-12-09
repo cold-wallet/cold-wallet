@@ -792,6 +792,7 @@ body {
 /* the change view's periods in the other views: only measured (see useHeadFit), where they are */
 .panel-lg__head:not([data-measure]) .seg--ghost { display: none; }
 .panel-lg__head[data-measure] .seg--ghost { visibility: hidden; }
+.panel-lg__head[data-measure] .seg__heatmap { display: none; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }

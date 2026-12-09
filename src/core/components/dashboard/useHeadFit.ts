@@ -58,8 +58,9 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       };
       const first = (steps: string[]) => steps.find(fits) ?? steps[steps.length - 1];
       // The views keep one size and place whichever is shown: the size they have beside the change view's
-      // periods. In the other views those are only measured (.seg--ghost), and the title stands in their
-      // place; where the periods go on a line of their own, the title and the views stay on one.
+      // periods, which stand in for its button there. In the other views those are only measured
+      // (.seg--ghost, the button left out), and the title and the button stand in their place; where the
+      // periods go on a line of their own, the title and the views stay on one.
       const ghost = !column && el.querySelector('.seg--ghost');
       let step: string;
       if (ghost) {

@@ -545,9 +545,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <ChangePeriods ghost className="seg seg--xs seg--ghost" changes={changes} shown={null} onChoose={() => undefined} />
                             )}
                             <div className="seg seg--xs seg--views">
+                                {/* Heatmap gives way to its periods while it is shown: they say it is, and which period
+                                    (the views beside them keep their size and place) */}
                                 {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
-                                    .filter(([k]) => k !== 'change' || changeOffered).map(([k, label, saved]) => (
-                                    <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
+                                    .filter(([k]) => k !== 'change' || (changeOffered && !(view === 'change' && changes.length > 0))).map(([k, label, saved]) => (
+                                    <button key={k} className={[view === k ? 'on' : '', k === 'change' ? 'seg__heatmap' : ''].filter(Boolean).join(' ')} aria-pressed={view === k}
                                         title={k === 'change' ? 'The change of each holding' : undefined}
                                         onClick={() => props.setFirstPageChartView(saved)}>
                                         {label}
