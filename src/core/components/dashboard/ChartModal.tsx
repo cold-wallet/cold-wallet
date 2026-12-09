@@ -1,6 +1,7 @@
 // components/dashboard/ChartModal.tsx — the portfolio breakdown on the whole window (Expand): the
 // dashboard's donut (Holding → Currency → Type) with its holdings named around it, or its treemap
-// (Type → Holding). The charts say the balances themselves, so there is no list beside them; the line
+// (Type → Holding), or the treemap colored by each holding's change (the change view, while the dashboard
+// shows it). The charts say the balances themselves, so there is no list beside them; the line
 // under the title says what the pointer is on.
 import React, { useEffect, useRef, useState } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
@@ -12,6 +13,7 @@ import { donutRings } from './donutRings';
 import keepTabInside from '../../utils/keepTabInside';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
+import type { TreemapChange } from './changeText';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 
 interface ChartModalProps {
@@ -21,6 +23,9 @@ interface ChartModalProps {
   typeSegs: ArcSeg[];
   curSegs: ArcSeg[];
   leafSegs: ArcSeg[];
+  /** the change view's tiles and how they say the change (see TreemapChart): only while the dashboard shows it */
+  changeSegs?: ArcSeg[];
+  change?: TreemapChange;
   /** the holdings drawn plus those without a price yet (DonutChart's centre) */
   of?: number;
   chart: ViewMode;
@@ -28,15 +33,18 @@ interface ChartModalProps {
   onClose: () => void;
 }
 
-type ViewMode = 'donut' | 'tree';
+type ViewMode = 'change' | 'tree' | 'donut';
 
-const VIEWS = [['donut', 'Donut'], ['tree', 'Treemap']] as const;
+const VIEWS = [['change', 'Change'], ['tree', 'Treemap'], ['donut', 'Donut']] as const;
 const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
-export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, of, chart, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, of, chart, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
   const money = useMoney();
-  const [view, setView] = useState<ViewMode>(chart);
+  const [chosen, setView] = useState<ViewMode>(chart);
+  // (the change view while there is one)
+  const view = chosen === 'change' && !(change && changeSegs) ? 'tree' : chosen;
+  const views = VIEWS.filter(([k]) => k !== 'change' || (change && changeSegs));
 
   // Only the key is kept: what it says is read from the current data, so the line under the title
   // follows a price update as the donut's centre does, and a slice that went away (it or its whole ring
@@ -96,12 +104,12 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                     <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {focus.pct.toFixed(2)}%</span></span>
                   </div>
                 )
-                : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}</>}
+                : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}{view === 'change' && change ? ' · change over ' + change.over : ''}</>}
             </div>
           </div>
           <div className="fs__tools">
             <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>
-              {VIEWS.map(([k, lbl]) => (
+              {views.map(([k, lbl]) => (
                 <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
@@ -119,7 +127,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
               )}
             </DonutLabels>
           ) : (
-            <TreemapChart detailed classes={classes} leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot} />
+            <TreemapChart detailed classes={classes} leafSegs={view === 'change' && changeSegs ? changeSegs : leafSegs} hidden={hidden}
+                          hot={hot} setHot={setHot} change={view === 'change' ? change : undefined} />
           )}
         </div>
       </div>

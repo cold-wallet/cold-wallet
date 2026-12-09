@@ -11,6 +11,9 @@
 // The expanded view's tiles (`detailed`) say the holding's worth too, and the low ones what fits on one line.
 // The fiat and crypto blocks are set apart by a line, without labels: their shares are on the cards
 // of the dashboard.
+// The change view (`change`) is the same treemap, its tiles colored by each holding's change over a
+// period (see changeSegs) and saying that change in place of the amount and the share: its sum and its %,
+// "new" for a holding that wasn't there then.
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarify, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
@@ -19,6 +22,9 @@ import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
 import { tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
+import type { HoldingChange } from '../../history/totalChange';
+import { changeTexts, type TreemapChange } from './changeText';
+
 
 interface TreemapChartProps {
   classes: ClassSlice[];
@@ -29,6 +35,8 @@ interface TreemapChartProps {
   hidden: boolean;
   /** tiles say the holding's worth as well, and low ones are labelled on one line (the expanded view) */
   detailed?: boolean;
+  /** the change view: the tiles (changeSegs) say each holding's change */
+  change?: TreemapChange;
 }
 
 interface GroupCell extends SquarifyCell { key: string; }
@@ -36,6 +44,8 @@ interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' 
   srcLabel?: string; amount?: string; scale?: number; unitUsd?: number;
   /** the holding's name, its currency in it once (holdingName) */
   fullName?: string;
+  /** its change, in the change view (none where it isn't known) */
+  delta?: HoldingChange;
 }
 
 /** px added to a measured text: the browser rounds the widths it lays out, and cuts a text that is a
@@ -68,7 +78,7 @@ function readProbe(cell: HTMLElement | null): Probe | null {
   };
 }
 
-export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, detailed = false }: TreemapChartProps) {
+export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, detailed = false, change }: TreemapChartProps) {
   const root = useRef<HTMLDivElement>(null);
   const money = useMoney();
   const probeCell = useRef<HTMLDivElement>(null);
@@ -122,9 +132,10 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
     };
 
     const tiles = cells.map((c) => {
-      const share = c.pct.toFixed(1) + '%';
+      const delta = change ? changeTexts(c.delta, change, hidden) : null;
+      const share = delta ? delta.share : c.pct.toFixed(1) + '%';
       const name = c.fullName || c.label;
-      const amount = c.amount && typeof c.scale === 'number'
+      const amount = delta ? delta.sum : c.amount && typeof c.scale === 'number'
         ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
       const usd = detailed && !hidden ? money.fmt(c.usd, { cents: false }) : undefined;
       const texts = { name, code: c.label, share, amount: hidden ? undefined : amount, usd };
@@ -134,13 +145,15 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
       // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
       // would only repeat it
-      const told = fit && fit.label === name && (fit.amount || hidden) && (!usd || fit.usd);
-      const title = told ? undefined : (hidden || !amount ? '' : amount + ' ' + c.label + ' · ') + (usd ? usd + ' · ' : '') + name
-        + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
+      const told = fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
+      const title = delta
+        ? name + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + delta.about
+        : told ? undefined : (hidden || !amount ? '' : amount + ' ' + c.label + ' · ') + (usd ? usd + ' · ' : '') + name
+          + (c.srcLabel ? ' · ' + c.srcLabel : '') + ' · ' + c.pct.toFixed(2) + '%';
       return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title };
     });
     return { groups, tiles };
-  }, [classes, leafSegs, size, probe, hidden, detailed, W, H, money]);
+  }, [classes, leafSegs, size, probe, hidden, detailed, W, H, money, change]);
 
   // Only a key with a tile dims the others: not one of a tile that went away under the pointer, nor a
   // currency or type of the donut that was there a moment ago.

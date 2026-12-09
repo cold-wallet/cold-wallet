@@ -46,6 +46,14 @@ export class UserSettings {
     /** The currency the dashboard's sums are shown in (see ui/money); none, or one this version can't
      *  show, is USD. Kept with the wallet, so a backup restored elsewhere shows them the same way. */
     totalCurrency?: CurrencyPick;
+
+    /** How the dashboard shows the wallet, kept with it like the currency: Allocation's chart ('change',
+     *  'tree' or 'pie', the donut), the period of the change of the total and of the change view's ('24h',
+     *  '7d'…, see totalChange). One this version doesn't know is the default; a period there is no history
+     *  for yet is shown as the nearest there is (see shownChange). */
+    chartView?: string;
+    changePeriod?: string;
+    allocationPeriod?: string;
 }
 
 export default class UserData {

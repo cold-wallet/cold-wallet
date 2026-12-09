@@ -171,8 +171,9 @@ export default interface Props {
 
     selectedPageNumber: number,
     setSelectedPageNumber: Dispatch<SetStateAction<number>>,
+    /** Allocation's chart: 'change', 'tree' or 'pie' (the donut); the wallet's setting (UserSettings.chartView) */
     firstPageChartView: string,
-    setFirstPageChartView: Dispatch<SetStateAction<string>>,
+    setFirstPageChartView: (view: string) => void,
     hideAmounts: boolean,
     toggleHideAmounts: () => void,
     /** the currency the dashboard's sums are shown in: the wallet's setting (UserSettings.totalCurrency),
@@ -181,9 +182,12 @@ export default interface Props {
     setTotalCurrency: (currency: CurrencyPick) => void,
     /** the wallet's balance history on this device (a made-up one in the demo); null until it is read */
     totalHistory: BalanceHistory | null,
-    /** the period the change of the total is shown for (see totalChange): this device's preference */
+    /** the period the change of the total is shown for (see totalChange): the wallet's setting */
     changePeriod: string,
-    setChangePeriod: Dispatch<SetStateAction<string>>,
+    setChangePeriod: (period: string) => void,
+    /** the period of Allocation's change view: the wallet's setting */
+    allocationPeriod: string,
+    setAllocationPeriod: (period: string) => void,
     importOrExportSettingRequested: string | null,
     setImportOrExportSettingRequested: Dispatch<SetStateAction<string | null>>,
     importDataBuffer: string | null,

@@ -259,11 +259,14 @@ body {
     grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: space-between;
     margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
   }
-  /* (the switch as wide as the title above it: its own width left out of the column's; a label that
-     doesn't fit, as in a font that didn't load, ends in "…" rather than run out of its button) */
+  /* (the switches as wide as the title above them: their own width left out of the column's; a label that
+     doesn't fit, as in a font that didn't load, ends in "…" rather than run out of its button). The change
+     view's periods above the views. The buttons a little lower than elsewhere: three of them in a column
+     leave the donut the room two did. */
   .app:not(.m-classic) .allocation .panel-lg__head > :last-child { contain: inline-size; }
-  .app:not(.m-classic) .allocation .seg { flex: 1; min-width: 0; flex-direction: column; border-radius: 16px; }
-  .app:not(.m-classic) .allocation .seg button { padding-inline: 2px; overflow: hidden; text-overflow: ellipsis; }
+  .app:not(.m-classic) .allocation .alloc-tools { flex-direction: column; align-items: stretch; gap: 6px; }
+  .app:not(.m-classic) .allocation .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
+  .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
   .app:not(.m-classic) .chartwrap,
   .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
   .app:not(.m-classic) .chartwrap { place-items: center; }
@@ -275,14 +278,48 @@ body {
     .app:not(.m-classic) .donut { width: min(100cqw, 100cqh); max-width: none; }
     .app:not(.m-classic) .treemap { height: 100%; }
     /* The donut under the column too: as tall as the panel (and no wider), or as big as keeps its circle 6px
-       clear of the title (68×18) and the switch (68×60) in the corners, from the left edge. That size is a
-       circle's (squares: (W − 68 − r)² + (H/2 − 60)² ≥ (r + 6)²); a line under it in the panel's width W and
-       height H, 5px short of it at most where the panel is 280–600 × 240–420. In the middle of the room
-       left of the column where it has more. */
+       clear of the title (68×18) and the switch (68×75) in the corners, from the left edge. That size is a
+       circle's (squares: (W − 68 − r)² + (H/2 − 75)² ≥ (r + 6)²); a line under it in the panel's width W and
+       height H, 2px short of it at most where the panel is 280–620 × 200–480 and wider than tall. In the
+       middle of the room left of the column where it has more. */
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; justify-items: start; }
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
-      --d: min(100cqh, 100cqw, 0.86 * 100cqw + 0.38 * 100cqh - 112px);
+      --d: min(100cqh, 100cqw, 0.96 * 100cqw + 0.23 * 100cqh - 109px);
       width: var(--d); margin: 0 0 0 max(0px, (100cqw - 80px - var(--d)) / 2);
+    }
+    /* A panel hardly wider than it is tall (data-shape, see useHeadFit): the title and the views on a line
+       above the donut, which is bigger so than beside the column. */
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .panel-lg__head {
+      grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; text-align: left;
+    }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .panel-lg__head > :last-child { contain: none; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .alloc-tools { flex-direction: row; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .seg { flex-direction: row; border-radius: 999px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .seg button { padding: 5px 9px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .chartwrap { grid-column: 1; grid-row: 2; justify-items: center; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .donut { width: min(100cqw, 100cqh); margin: 0; }
+  }
+}
+
+/* A tablet upright: the donut has room on both sides, so its title and switch stand in a column at its right,
+   as on a phone on its side, rather than on a line above it. The donut a little right of the middle of the
+   room the column leaves: halfway to the middle of the panel (in the room's own middle it looks pushed to
+   the left), and never nearer the column than 24px. (--col: the column and its gap.) */
+@media (min-width: 561px) and (max-width: 980px) and (orientation: portrait) {
+  @supports (width: 1cqw) {
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) { --col: 91px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .panel-lg__head {
+      grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-end; justify-content: space-between;
+      margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
+    }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .alloc-tools { flex-direction: column; align-items: stretch; }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .seg { flex-direction: column; border-radius: 16px; }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; grid-row: 1; container-type: inline-size; justify-items: start; }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
+      --d: min(var(--chart-h, 420px), 100cqw - var(--col) - 12px);
+      width: var(--d); max-width: none;
+      margin: 0 0 0 clamp(0px, (100cqw - var(--d)) / 2 - var(--col) / 4, 100cqw - var(--col) - 24px - var(--d));
     }
   }
 }
@@ -706,6 +743,31 @@ body {
 /* (Allocation's switch, a little smaller) */
 .seg--xs { padding: 3px; }
 .seg--xs button { padding: 5px 12px; font-size: 11.5px; }
+/* a period there is no history for yet */
+.seg button:disabled { opacity: .35; cursor: default; }
+.seg button:disabled:hover { color: var(--ink-3); }
+
+/* Allocation's head: its title, and its buttons (the change view's periods, the views, Expand). Where they
+   don't all fit on its line, what gives way, a step at a time (useHeadFit): the title, the room inside the
+   buttons, Expand's word, the buttons' size and the room around them; failing all that, the title comes
+   back and the buttons go on lines of their own. */
+.alloc-tools { display: flex; align-items: center; gap: 10px; }
+/* (their size changes at once: the fit is measured right after each step) */
+.alloc-tools button { transition-property: color, background-color, border-color, opacity; }
+.panel-lg__head[data-fit~="notitle"] .panel-lg__title { display: none; }
+.panel-lg__head[data-fit~="notitle"] .alloc-tools,
+.panel-lg__head[data-fit~="wrap"] .alloc-tools { margin-left: auto; }
+.panel-lg__head[data-fit~="narrow"] .alloc-tools { gap: 6px; }
+.panel-lg__head[data-fit~="narrow"] .seg--xs { gap: 2px; }
+.panel-lg__head[data-fit~="narrow"] .seg--xs button { padding-inline: 8px; }
+.panel-lg__head[data-fit~="icon"] .expandbtn { padding: 0 8px; }
+.panel-lg__head[data-fit~="icon"] .expandbtn__t { display: none; }
+.panel-lg__head[data-fit~="small"] .seg--xs button { padding-inline: 6px; font-size: 10.5px; }
+.panel-lg__head[data-fit~="tight"] .alloc-tools { gap: 4px; }
+.panel-lg__head[data-fit~="tight"] .seg--xs { gap: 0; padding: 2px; }
+.panel-lg__head[data-fit~="tight"] .seg--xs button { padding-inline: 5px; }
+.panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; row-gap: 8px; }
+.panel-lg__head[data-fit~="wrap"] .alloc-tools { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }

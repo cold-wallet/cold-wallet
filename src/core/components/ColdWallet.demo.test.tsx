@@ -102,9 +102,6 @@ describe('the demo page keeps to itself', () => {
     }} />);
     await waitFor(() => expect(prefs.storage.getItem('hideAmounts')).toBe('false'));
     expect(market.storage.getItem('hideAmounts')).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: 'Treemap' }));
-    await waitFor(() => expect(prefs.storage.getItem('chartView')).toBe('"tree"'));
-    expect(market.storage.getItem('chartView')).toBeNull();
   });
 
   it('the currency of the total is the wallet\'s: its backup takes it along; one that can\'t be shown is USD', async () => {
@@ -178,35 +175,49 @@ describe('the demo page keeps to itself', () => {
 });
 
 describe('display preferences', () => {
-  const open = (prefs: StorageFactory) => render(<ColdWallet startInDemoMode properties={{
+  const open = (prefs: StorageFactory, seen?: { holder?: UserDataHolder }) => render(<ColdWallet startInDemoMode properties={{
     storageFactory: inMemoryStorageFactory,
-    userDataStorageFactory: noWallet(),
+    userDataStorageFactory: noWallet(seen),
     integrationUserDataStorageFactory: integrationStore().factory,
     preferencesStorageFactory: prefs,
   }} />);
-  const chart = async () => [await screen.findByRole('button', { name: 'Donut' }), screen.getByRole('button', { name: 'Treemap' })]
-    .filter((b) => b.className === 'on').map((b) => b.textContent);
+  const chart = async () => [await screen.findByRole('button', { name: 'Change' }), screen.getByRole('button', { name: 'Treemap' }),
+    screen.getByRole('button', { name: 'Donut' })].filter((b) => b.className === 'on').map((b) => b.textContent);
+  const settings = (wallet: { holder?: UserDataHolder }) =>
+    cypherService.decrypt<UserData>((wallet.holder as UserDataHolder).encryptedData, DEFAULT_PIN_CODE).settings;
 
-  it('the chart and the hidden amounts are as they were left when the page opens again', async () => {
+  it('the hidden amounts are as they were left when the page opens again', async () => {
     const prefs = integrationStore();
     const first = open(prefs.factory);
-    expect(await chart()).toEqual(['Donut']);
-    fireEvent.click(screen.getByRole('button', { name: 'Treemap' }));
+    await chart();
     fireEvent.click(screen.getByTitle('Hide amounts'));
     first.unmount();
-
-    const second = open(prefs.factory);
-    expect(await chart()).toEqual(['Treemap']);
-    expect(screen.queryByTitle('Show amounts')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Donut' }));
-    second.unmount();
-
     open(prefs.factory);
-    expect(await chart()).toEqual(['Donut']);
+    await chart();
+    expect(screen.queryByTitle('Show amounts')).not.toBeNull();
   });
 
-  it('a saved chart this version doesn\'t know opens the donut', async () => {
+  it('the chart is the wallet\'s, not this device\'s: its backups take it along', async () => {
     const prefs = integrationStore();
+    const wallet: { holder?: UserDataHolder } = {};
+    open(prefs.factory, wallet);
+    expect(await chart()).toEqual(['Donut']);
+    fireEvent.click(screen.getByRole('button', { name: 'Treemap' }));
+    expect(await chart()).toEqual(['Treemap']);
+    await waitFor(() => expect(settings(wallet).chartView).toBe('tree'));
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(await chart()).toEqual(['Change']);
+    await waitFor(() => expect(settings(wallet).chartView).toBe('change'));
+    // (this device's stays what it was: the default)
+    expect(prefs.storage.getItem('chartView')).toBe('"pie"');
+  });
+
+  it('a wallet without a chart of its own opens the one this device kept before; one this version doesn\'t know, the donut', async () => {
+    const prefs = integrationStore();
+    prefs.storage.setItem('chartView', '"tree"');
+    const first = open(prefs.factory);
+    expect(await chart()).toEqual(['Treemap']);
+    first.unmount();
     prefs.storage.setItem('chartView', '"bars"');
     open(prefs.factory);
     expect(await chart()).toEqual(['Donut']);
