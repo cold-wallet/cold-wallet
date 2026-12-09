@@ -93,6 +93,21 @@ describe('the change view', () => {
     expect(tile('ETH Ether').style.background).toBe(GAIN);
   });
 
+  it('has its periods in the expanded view too, chosen for both', () => {
+    const onChoose = vi.fn();
+    render(<Dashboard onChoose={onChoose} />);
+    fireEvent.click(screen.getByTitle('Full breakdown'));
+    const dialog = screen.getByRole('dialog');
+    const inDialog = within(within(dialog).getByRole('group', { name: 'Change over' })).getAllByRole('button') as HTMLButtonElement[];
+    expect(inDialog.map((b) => b.textContent + (b.disabled ? ' (none)' : ''))).toEqual(['24h', '7d', '30d (none)', '3m (none)', '1y (none)']);
+    fireEvent.click(inDialog[1]);
+    expect(onChoose).toHaveBeenCalledWith('7d');
+    expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 7 days');
+    // (not in the treemap of the worth)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
+    expect(within(dialog).queryByRole('group', { name: 'Change over' })).toBeNull();
+  });
+
   it('says only the % while amounts are hidden', () => {
     render(<Dashboard hidden />);
     expect(tile('BTC Bitcoin').title).toBe('BTC Bitcoin · Cash / Manual · +11.1% over 24 hours');

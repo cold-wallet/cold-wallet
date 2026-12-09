@@ -14,6 +14,8 @@ import keepTabInside from '../../utils/keepTabInside';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
 import type { TreemapChange } from './changeText';
+import ChangePeriods from './ChangePeriods';
+import type { ChangePeriod, TotalChange } from '../../history/totalChange';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 
 interface ChartModalProps {
@@ -26,6 +28,8 @@ interface ChartModalProps {
   /** the change view's tiles and how they say the change (see TreemapChart): only while the dashboard shows it */
   changeSegs?: ArcSeg[];
   change?: TreemapChange;
+  /** the change view's periods, as the dashboard has them (see ChangePeriods) */
+  periods?: { changes: TotalChange[]; shown: TotalChange | null; onChoose: (period: ChangePeriod) => void };
   /** the holdings drawn plus those without a price yet (DonutChart's centre) */
   of?: number;
   chart: ViewMode;
@@ -38,7 +42,7 @@ type ViewMode = 'change' | 'tree' | 'donut';
 const VIEWS = [['change', 'Change'], ['tree', 'Treemap'], ['donut', 'Donut']] as const;
 const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
-export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, of, chart, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, of, chart, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
   const money = useMoney();
   const [chosen, setView] = useState<ViewMode>(chart);
@@ -108,6 +112,9 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
             </div>
           </div>
           <div className="fs__tools">
+            {view === 'change' && periods && periods.changes.length > 0 && (
+              <ChangePeriods {...periods} className="seg" style={{ padding: 3 }} buttonStyle={{ padding: '5px 13px', fontSize: 11.5 }} />
+            )}
             <div className="seg" style={{ padding: 3 }} onMouseEnter={() => setHotKey(null)}>
               {views.map(([k, lbl]) => (
                 <button key={k} className={view === k ? 'on' : ''} style={{ padding: '5px 13px', fontSize: 11.5 }} onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>

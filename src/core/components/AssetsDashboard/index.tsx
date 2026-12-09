@@ -16,6 +16,7 @@ import useLingeringHover from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
 import { changeTexts, type TreemapChange } from "../dashboard/changeText";
 import useHeadFit from "../dashboard/useHeadFit";
+import ChangePeriods from "../dashboard/ChangePeriods";
 import HoldingRow from "../dashboard/HoldingRow";
 import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
@@ -24,7 +25,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { CHANGE_PERIODS, CHANGE_WAIT_MS, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -252,6 +253,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     leafSegs={chart.leafSegs}
                     changeSegs={treemapChange ? allocSegs : undefined}
                     change={treemapChange}
+                    periods={{ changes, shown: allocChange, onChoose: props.setAllocationPeriod }}
                     of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
@@ -508,18 +510,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {/* the change view's periods: those there is no history for yet can't be chosen; the one
                                 shown says what it is over where the history is shorter ("3d" for 7 days) */}
                             {view === 'change' && changes.length > 0 && (
-                                <div className="seg seg--xs seg--periods" role="group" aria-label="Change over">
-                                    {CHANGE_PERIODS.map((p) => {
-                                        const on = allocChange?.period === p.key;
-                                        return (
-                                            <button key={p.key} className={on ? 'on' : ''} disabled={!changes.some((c) => c.period === p.key)}
-                                                title={'Change over ' + (on && allocChange ? allocChange.rung.label : p.label)}
-                                                aria-pressed={on} onClick={() => props.setAllocationPeriod(p.key)}>
-                                                {on && allocChange ? allocChange.rung.key : p.key}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                <ChangePeriods changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
                             )}
                             <div className="seg seg--xs seg--views">
                                 {([['change', 'Change', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const).map(([k, label, saved]) => (
