@@ -149,8 +149,12 @@ describe('the change view', () => {
     render(<Dashboard view="tree" />);
     const heatmap = screen.getByRole('button', { name: 'Heatmap' });
     heatmap.focus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     fireEvent.click(heatmap);
     expect(document.activeElement).toBe(within(screen.getByRole('group', { name: 'Heatmap over' })).getByRole('button', { pressed: true }));
+    // (without scrolling to it: the page may have been scrolled while the history was read)
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
     // the views a group of their own, as in the expanded view
     expect(screen.getAllByRole('group', { name: 'View' })).toHaveLength(1);
     fireEvent.click(screen.getByTitle('Full breakdown'));

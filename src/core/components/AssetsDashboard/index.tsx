@@ -197,7 +197,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         const period = allocHead.current?.querySelector<HTMLElement>('.seg--periods button[aria-pressed="true"]');
         if (!period) return;
         periodsTakeFocus.current = false;
-        if (!document.activeElement || document.activeElement === document.body) period.focus();
+        // (without scrolling to it: the page may have been scrolled while the history was read)
+        if (!document.activeElement || document.activeElement === document.body) period.focus({ preventScroll: true });
     }, [view, changes.length]);
     useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered, chart.leafSegs.length > 0]);
     const beside = change !== null && labels.change !== 'below';

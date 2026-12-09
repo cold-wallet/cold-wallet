@@ -102,7 +102,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     if (!periodsTakeFocus.current || !withPeriods) return;
     periodsTakeFocus.current = false;
     const period = box.current?.querySelector<HTMLElement>('[aria-label="Heatmap over"] button[aria-pressed="true"]');
-    if (period && (!document.activeElement || document.activeElement === document.body)) period.focus();
+    if (period && (!document.activeElement || document.activeElement === document.body)) period.focus({ preventScroll: true });
   }, [withPeriods]);
 
   return (
