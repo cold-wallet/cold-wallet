@@ -11,6 +11,7 @@ import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
 import { donutRings } from './donutRings';
 import { insideHole } from './donutLayout';
+import { pointAt } from './useLingeringHover';
 import { amountDisplay, amountString } from '../../ui/format';
 
 interface DonutChartProps {
@@ -124,8 +125,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
             stroke="var(--card)"
             strokeWidth={sep}
             strokeLinejoin="round"
-            onMouseEnter={() => setHot(s.key)}
-            onMouseLeave={() => setHot(null)}
+            {...pointAt(setHot, s.key)}
           />
         )))}
       </svg>

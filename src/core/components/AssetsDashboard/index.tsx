@@ -12,7 +12,7 @@ import LoadingView from "../dashboard/LoadingView";
 import ChartModal from "../dashboard/ChartModal";
 import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
-import useLingeringHover from "../dashboard/useLingeringHover";
+import useLingeringHover, { pointAt } from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
 import { changeTexts, type TreemapChange } from "../dashboard/changeText";
 import useHeadFit from "../dashboard/useHeadFit";
@@ -577,8 +577,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     <div
                                         key={l.id as string}
                                         className={'legend__item' + (hot === l.key ? ' hot' : '')}
-                                        onMouseEnter={() => setHot(l.key)}
-                                        onMouseLeave={() => setHot(null)}
+                                        {...pointAt(setHot, l.key)}
                                     >
                                         <span className="legend__fill" style={{ width: (l.usd / maxLeaf) * 100 + '%', background: l.color }} />
                                         <CoinChip className="legend__chip" code={l.code as string || ''} kind={l.kind as 'fiat' | 'crypto'} color={l.color} text={Array.from(assetSym(l.code as string || '')).slice(0, 3).join('')} />

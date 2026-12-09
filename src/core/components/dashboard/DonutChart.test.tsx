@@ -25,6 +25,19 @@ const seg = (key: string, a0: number, a1: number): ArcSeg =>
   ({ key, a0, a1, usd: a1 - a0, pct: (a1 - a0) / 3.6, color: '#2a5', label: key });
 
 describe('DonutChart focus', () => {
+  it('takes the focus at a phone\'s first tap after the lock screen went away from under the finger, and at a tap', () => {
+    const setHot = vi.fn();
+    const { container } = render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[seg('hold:a', 0, 180), seg('hold:b', 180, 360)]}
+                                             total={360} hot={null} setHot={setHot} count={2} hidden={false} />);
+    const arc = container.querySelectorAll('path.arc')[1];
+    // a mouseover "from" the page under what is gone, with no mouseout at it: React's mouseenter never comes
+    arc.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: container.querySelector('.donut') }));
+    expect(setHot).toHaveBeenLastCalledWith('hold:b');
+    setHot.mockClear();
+    fireEvent.click(arc);
+    expect(setHot).toHaveBeenLastCalledWith('hold:b');
+  });
+
   it('sets the focus on a slice and clears it on leaving (the owner of the focus delays the clear)', () => {
     const setHot = vi.fn();
     const { container } = render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[seg('hold:a', 0, 180), seg('hold:b', 180, 360)]}

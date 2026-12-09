@@ -24,6 +24,7 @@ import textWidth from './textWidth';
 import { outerCorners, tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
 import type { HoldingChange } from '../../history/totalChange';
 import { changeTexts, type TreemapChange } from './changeText';
+import { pointAt } from './useLingeringHover';
 
 
 /** the height a tile's tip needs above or under it, px; less on both sides: over the tile */
@@ -190,8 +191,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
           key={c.key}
           className={'tm-cell' + (isLight(c.color) ? ' tm-cell--light' : '') + (hot === c.key ? ' hot' : '')}
           style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color, ...outerCorners(c, W, H) }}
-          onMouseEnter={() => setHot(c.key)}
-          onMouseLeave={() => setHot(null)}
+          {...pointAt(setHot, c.key)}
           // what it is, for a screen reader: the tip beside it says it on the screen (a tooltip would say it twice)
           role={title ? 'img' : undefined}
           aria-label={title}

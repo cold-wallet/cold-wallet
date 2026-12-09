@@ -45,6 +45,18 @@ describe('TreemapChart', () => {
     expect(tip('hold:b', true)).toEqual(['UAH deposit · Manual', '3.00%']);
   });
 
+  it('takes the focus at a phone\'s first tap after the lock screen went away from under the finger, and at a tap', () => {
+    const setHot = vi.fn();
+    const { container } = render(<TreemapChart classes={classes} leafSegs={leafSegs} hot={null} setHot={setHot} hidden={false} />);
+    const tile = container.querySelector('.tm-cell:not(.tm-probe)') as HTMLElement;
+    // a mouseover "from" the page under what is gone, with no mouseout at it: React's mouseenter never comes
+    tile.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: container.querySelector('.treemap') }));
+    expect(setHot).toHaveBeenLastCalledWith('hold:a');
+    setHot.mockClear();
+    fireEvent.click(tile);
+    expect(setHot).toHaveBeenLastCalledWith('hold:a');
+  });
+
   it('names neither fiat nor crypto: their shares are on the cards', () => {
     const { container } = draw();
     expect(container.querySelector('.tm-group')).toBeTruthy();

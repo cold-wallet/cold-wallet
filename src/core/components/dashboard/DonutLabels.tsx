@@ -7,6 +7,7 @@ import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg } from '../../ui/portfolio';
 import { labelNumbers, layoutDonut, leastWidth, MIN_LABEL_PCT, type DonutLayout } from './donutLayout';
 import textWidth from './textWidth';
+import { pointAt } from './useLingeringHover';
 
 interface DonutLabelsProps {
   leafSegs: ArcSeg[];
@@ -102,8 +103,7 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
           key={l.seg.key}
           className={'dlabel' + (l.right ? ' dlabel--left' : '') + (lit(l.seg) ? ' hot' : '')}
           style={{ left: l.x, top: l.y, width: l.w }}
-          onMouseEnter={() => setHot(l.seg.key)}
-          onMouseLeave={() => setHot(null)}
+          {...pointAt(setHot, l.seg.key)}
         >
           <b title={nameOf(l.seg)}>{nameOf(l.seg)}</b>
           <span className="num">{l.numbers}</span>
