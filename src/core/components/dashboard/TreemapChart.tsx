@@ -18,7 +18,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarifyMin, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
-import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
+import { MAX_WIDENED_SHARE, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
 import { outerCorners, tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
@@ -126,14 +126,15 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   const { groups, tiles } = useMemo(() => {
     // a class or holding worth nothing gets no tile: a zero-size one would still draw its label, on
     // top of the others in a corner
-    // (none thinner than MIN_SIDE: a tiny one would be all border, hidden under its neighbours')
+    // (none thinner than MIN_SIDE: a tiny one would be all border, hidden under its neighbours'; those
+    // widened so take a tenth of the room at most, as the donut's slices do)
     const groups = squarifyMin(
-      classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, value: c.usd })), 0, 0, W, H, MIN_SIDE,
+      classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, value: c.usd })), 0, 0, W, H, MIN_SIDE, MAX_WIDENED_SHARE,
     ) as GroupCell[];
     const cells: LeafCell[] = [];
     groups.forEach((g) => {
       const items = leafSegs.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
-      (squarifyMin(items, g.x, g.y, g.w, g.h, MIN_SIDE) as LeafCell[]).forEach((s) => cells.push(s));
+      (squarifyMin(items, g.x, g.y, g.w, g.h, MIN_SIDE, MAX_WIDENED_SHARE) as LeafCell[]).forEach((s) => cells.push(s));
     });
 
     const widths = new Map<string, number>();

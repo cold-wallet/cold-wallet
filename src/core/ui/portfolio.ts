@@ -194,8 +194,11 @@ export function sumAmounts(amounts: string[]): string {
  *  all gap (the slices' separators are 2px), not seen at all; so, a line of its colour on a donut 240px wide
  *  and up, without making a tiny holding look like more. */
 export const MIN_SLICE_DEG = 1.5;
-/** the most of the circle the widened slices take together: many tiny ones each get less */
-const MAX_WIDENED_DEG = 30;
+/** The most of the chart that holdings drawn bigger than their share take together, the donut's and the
+ *  treemap's: many tiny ones each get less. So a real holding is never drawn more than a tenth smaller than
+ *  it is (60% as 54% at worst; at a fifth, 48%), and 24 tiny ones still keep their 1.5° each. */
+export const MAX_WIDENED_SHARE = 0.1;
+const MAX_WIDENED_DEG = 360 * MAX_WIDENED_SHARE;
 
 /** Each holding's slice in degrees: its share of 360°, and one too small to be seen as wide as
  *  MIN_SLICE_DEG, the room taken from the others by their shares. Among many tiny ones each gets less, so
@@ -217,6 +220,11 @@ export function sliceDegrees(usd: number[], total: number): number[] {
   };
   let min = MIN_SLICE_DEG;
   let at = fill(min);
+  // (so many tiny ones that not all of them can have MIN_SLICE_DEG: they share the cap from the start)
+  if (!at) {
+    min = MAX_WIDENED_DEG / sorted.filter((r) => r < MIN_SLICE_DEG).length;
+    at = fill(min);
+  }
   // fewer widened at a lower minimum: it stays where the cap first put it (no higher, no cycling)
   for (let round = 0; at && at.k * min > MAX_WIDENED_DEG + 1e-9 && round < 8; round++) {
     min = MAX_WIDENED_DEG / at.k;

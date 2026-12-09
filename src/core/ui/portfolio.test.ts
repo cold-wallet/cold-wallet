@@ -210,17 +210,24 @@ describe('sliceDegrees', () => {
     expect(d[0] / d[1]).toBeCloseTo(12_000 / 685, 9);
   });
 
-  it('gives many tiny ones 30° together at most', () => {
+  it('gives many tiny ones a tenth of the circle together at most', () => {
     const d = sliceDegrees([10_000, ...Array(40).fill(1)], 10_040);
-    expect(d[1]).toBeCloseTo(0.75, 9);
-    expect(d[0]).toBeCloseTo(330, 9);
+    expect(d[1]).toBeCloseTo(0.9, 9);
+    expect(d[0]).toBeCloseTo(324, 9);
+  });
+
+  it('widens them so even where there are too many for each to have 1.5°', () => {
+    // 250 tokens of $0.10 beside $10,000: 250 × 1.5° is more than the circle
+    const d = sliceDegrees([10_000, ...Array(250).fill(0.1)], 10_025);
+    expect(d[1]).toBeCloseTo(36 / 250, 9);
+    expect(d[0]).toBeCloseTo(324, 9);
   });
 
   it('never draws a holding wide enough as it is as thin as dust beside it', () => {
     // 1.53° each: wide enough; fifty $0.30 tokens beside them, 0.01° each
     const usd = [...Array(5).fill(1_800), ...Array(10).fill(40), ...Array(50).fill(0.3)];
     const d = sliceDegrees(usd, usd.reduce((s, u) => s + u, 0));
-    expect(d[20]).toBeCloseTo(0.5, 9);
+    expect(d[20]).toBeCloseTo(0.6, 9);
     expect(d[5]).toBeGreaterThan(1.4);
     // (scaled with the big ones, which give the dust its room)
     expect(d[5] / d[0]).toBeCloseTo(40 / 1_800, 9);
