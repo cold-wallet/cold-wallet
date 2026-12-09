@@ -21,7 +21,7 @@ import { useMoney } from './useMoney';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
-import { tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
+import { outerCorners, tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
 import type { HoldingChange } from '../../history/totalChange';
 import { changeTexts, type TreemapChange } from './changeText';
 
@@ -169,7 +169,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
         <div
           key={c.key}
           className={'tm-cell' + (isLight(c.color) ? ' tm-cell--light' : '') + (hot === c.key ? ' hot' : '')}
-          style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color }}
+          style={{ left: pc(c.x, W), top: pc(c.y, H), width: pc(c.w, W), height: pc(c.h, H), background: c.color, ...outerCorners(c, W, H) }}
           onMouseEnter={() => setHot(c.key)}
           onMouseLeave={() => setHot(null)}
           title={title}
@@ -189,7 +189,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
         <div
           key={'g' + g.key}
           className="tm-group"
-          style={{ left: pc(g.x, W), top: pc(g.y, H), width: pc(g.w, W), height: pc(g.h, H) }}
+          style={{ left: pc(g.x, W), top: pc(g.y, H), width: pc(g.w, W), height: pc(g.h, H), ...outerCorners(g, W, H) }}
         />
       ))}
     </div>

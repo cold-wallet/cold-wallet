@@ -1,5 +1,6 @@
 // dashboard/treemapFit.ts — what a treemap tile has room to say.
 import { wordIndexOf } from '../../ui/visual';
+import type { CSSProperties } from 'react';
 
 /** Sizes read from the page (a hidden tile), so the fit follows the CSS. */
 export interface TileMetrics {
@@ -85,4 +86,17 @@ export function tileLine(w: number, h: number, t: TileTexts, m: TileMetrics, wid
   return [[t.name, t.amount, t.usd, t.share], [t.name, t.usd, t.share], [t.name, t.share], [t.code, t.usd, t.share], [t.code, t.share], [t.code]]
     .map((parts) => parts.filter(Boolean).join(' · '))
     .find((line) => width(line, 'label') <= roomW) ?? null;
+}
+
+/** The round corners of a tile (or a group) at the chart's own corners, as round as the chart's (--tm-r):
+ *  its line follows the chart's edge there rather than being cut by it. The tiles inside stay square. */
+export function outerCorners(c: { x: number; y: number; w: number; h: number }, W: number, H: number): CSSProperties {
+  const left = c.x < 0.5, top = c.y < 0.5, right = c.x + c.w > W - 0.5, bottom = c.y + c.h > H - 0.5;
+  const r = 'var(--tm-r)';
+  return {
+    ...(top && left ? { borderTopLeftRadius: r } : {}),
+    ...(top && right ? { borderTopRightRadius: r } : {}),
+    ...(bottom && left ? { borderBottomLeftRadius: r } : {}),
+    ...(bottom && right ? { borderBottomRightRadius: r } : {}),
+  };
 }

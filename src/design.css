@@ -1058,7 +1058,9 @@ body:has(.scrim) { overflow: hidden; }
 .confirm__usd { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
 
 /* treemap chart */
-.treemap { position: relative; width: 100%; height: 100%; min-height: 312px; border-radius: var(--r-md); overflow: hidden; background: var(--bg); }
+/* (only the chart's own corners round, a little: the tiles and the groups in them round there as much, so
+   their lines follow the edge rather than being cut by it; inside, the tiles stay square, see outerCorners) */
+.treemap { --tm-r: 6px; position: relative; width: 100%; height: 100%; min-height: 312px; border-radius: var(--tm-r); overflow: hidden; background: var(--bg); }
 .tm-cell { position: absolute; border: 1.5px solid color-mix(in oklab, var(--bg) 55%, transparent); transition: opacity .15s; cursor: pointer; overflow: hidden; }
 /* as tall as the donut may be, so the card keeps its height when the view is switched (a phone's donut
    is about as tall as the 312px above) */
