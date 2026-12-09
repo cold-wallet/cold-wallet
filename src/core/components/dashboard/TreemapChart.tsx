@@ -15,7 +15,7 @@
 // period (see changeSegs) and saying that change in place of the amount and the share: its sum and its %,
 // "new" for a holding that wasn't there then.
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { squarify, type SquarifyCell } from '../../ui/geometry';
+import { squarifyMin, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
 import type { ArcSeg, ClassSlice } from '../../ui/portfolio';
@@ -31,6 +31,8 @@ import { pointAt } from './useLingeringHover';
 const TIP_ROOM = 52;
 /** the least room between a tip and the treemap's edges, px */
 const TIP_MARGIN = 4;
+/** px: no tile narrower or shorter (its 1.5px borders leave it 5px of colour), where the room allows */
+const MIN_SIDE = 8;
 
 interface TreemapChartProps {
   classes: ClassSlice[];
@@ -123,13 +125,14 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   const { groups, tiles } = useMemo(() => {
     // a class or holding worth nothing gets no tile: a zero-size one would still draw its label, on
     // top of the others in a corner
-    const groups = squarify(
-      classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, value: c.usd })), 0, 0, W, H,
+    // (none thinner than MIN_SIDE: a tiny one would be all border, hidden under its neighbours')
+    const groups = squarifyMin(
+      classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, value: c.usd })), 0, 0, W, H, MIN_SIDE,
     ) as GroupCell[];
     const cells: LeafCell[] = [];
     groups.forEach((g) => {
       const items = leafSegs.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
-      (squarify(items, g.x, g.y, g.w, g.h) as LeafCell[]).forEach((s) => cells.push(s));
+      (squarifyMin(items, g.x, g.y, g.w, g.h, MIN_SIDE) as LeafCell[]).forEach((s) => cells.push(s));
     });
 
     const widths = new Map<string, number>();

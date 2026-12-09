@@ -75,3 +75,26 @@ export function squarify(children: SquarifyInput[], x: number, y: number, w: num
   if (row.length) place(row);
   return out;
 }
+
+/**
+ * squarify, with no cell narrower or shorter than `min` px where the box has room for it: a holding worth
+ * a tiny share would otherwise be a sliver hidden under its neighbours' borders. Such a cell is laid out as
+ * if it were worth more (the area it would need at `min` across: as long as it is, or a `min` square),
+ * again for as long as one is still too thin, a few rounds at most. The cells keep their own values.
+ */
+export function squarifyMin(children: SquarifyInput[], x: number, y: number, w: number, h: number, min: number): SquarifyCell[] {
+  const values = children.map((c) => c.value);
+  let out = squarify(children, x, y, w, h);
+  for (let round = 0; round < 8 && Math.min(w, h) >= min; round++) {
+    let thin = false;
+    out.forEach((c, i) => {
+      const short = Math.min(c.w, c.h), long = Math.max(c.w, c.h);
+      if (short >= min - 0.01) return;
+      thin = true;
+      values[i] *= (min * Math.max(long, min)) / Math.max(c.w * c.h, 1e-9);
+    });
+    if (!thin) break;
+    out = squarify(children.map((c, i) => ({ ...c, value: values[i] })), x, y, w, h);
+  }
+  return out.map((c, i) => ({ ...c, value: children[i].value }));
+}
