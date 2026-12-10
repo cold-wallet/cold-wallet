@@ -216,12 +216,16 @@ body {
   .app:not(.m-classic):has(.cards) .statcard { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) * 0.3); }
   .app:not(.m-classic) .cards { grid-auto-rows: 1fr; }
   .app:not(.m-classic) .statcard { justify-content: center; }
-  /* From 400px tall, where the cards show their legend: a little taller (the total a little less, it had
-     room to spare), their lines spread evenly like the total's (the legend as far from the bar as from the
-     edge). Below, the total needs all the rest. */
+  /* From 400px tall, where the cards show their legend (440px with the labels above the amounts): a little
+     taller (the total a little less, it had room to spare), their lines spread evenly like the total's (the
+     legend as far from the bar as from the edge). Below, the total needs all the rest; so it does under
+     460px with its label above its amount (taller by that line, and from 440px its legend too). */
   @media (min-height: 400px) {
     .app:not(.m-classic):has(.cards) .statcard { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) * 0.32); }
     .app:not(.m-classic) .statcard { justify-content: space-evenly; }
+  }
+  @media (min-height: 400px) and (max-height: 459px) {
+    .app:not(.m-classic):has(.cards):has(.kpi--total.kpi--stack) .statcard { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) * 0.3); }
   }
   .app:not(.m-classic) .kpi__bar { margin-top: 10px; }
   @media (max-height: 399px) {
