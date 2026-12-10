@@ -153,6 +153,14 @@ describe('lock screen with a passkey', () => {
       usePasskey();
       await waitFor(() => expect(last()).toBe('newer'));
     });
+
+    it('...said as the update on its way, not an error, while it is', async () => {
+      const p = lock({ unlockWithPasskey: vi.fn(async () => { throw new NewerFormatError(); }), updating: true });
+      usePasskey();
+      await waitFor(() => expect(status()).toMatch(/Updating Cold Wallet…/));
+      expect(document.querySelector('.is-error')).toBeNull();
+      expect(p.unlockWithPasskey).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('asked for as the app opens', () => {

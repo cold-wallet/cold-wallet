@@ -82,6 +82,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     const checkNow = useRef<() => void>(() => undefined);
     // a newer version was found when the page couldn't be reloaded: the next chance doesn't wait
     const waiting = useRef(false);
+    // an update asked for now (checkNow) is on its way: being looked for, waited for, or reloading into
+    const [updating, setUpdating] = useState(false);
     const used = useRef(-Infinity);
     useEffect(() => {
         const onInput = () => { used.current = Date.now(); };
@@ -99,6 +101,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         const untouched = () => Date.now() - used.current > JUST_USED;
         const begin = () => {
             begun = true;
+            if (takeBack) setUpdating(false);
             takeBack?.();
             takeBack = null;
         };
@@ -124,7 +127,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         };
         const check = async (gap: number, byItself = false) => {
             if (asking) return; // `wanted` is taken up as it ends
-            if (!ready(byItself)) { wanted = false; return; }
+            if (!ready(byItself)) { wanted = false; setUpdating(false); return; }
             const left = wait(gap);
             if (left > 0) {
                 if (wanted && later === undefined) later = setTimeout(() => { later = undefined; void check(0, true); }, left);
@@ -136,20 +139,24 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
                 const build = await newerBuild();
                 checked.current = { at: Date.now(), failed: false };
                 waiting.current = false;
-                if (!build) return;
+                if (!build) { setUpdating(false); return; }
                 const reloadIn = reloadAfter - Date.now();
                 // into the version that saved the wallet: the lock screen after it says why it is shown again
                 const reason = now.current.screen() === 'newer' || now.current.newerShown() ? 'updated' : now.current.lockReason;
-                if (ready(byItself) && reloadIn <= 0) takeBack = reloadInto(build, reason, now.current.passkeyAsked());
-                else {
+                if (ready(byItself) && reloadIn <= 0) {
+                    takeBack = reloadInto(build, reason, now.current.passkeyAsked());
+                    if (!takeBack) setUpdating(false);
+                } else {
                     waiting.current = true;
                     if (reloadIn > 0) wanted = true; // tried again as soon as it may reload
+                    else setUpdating(false);
                 }
             } catch {
                 // offline (a phone just woken up often is), or it broke off: asked again a little later, also
                 // for a version found before (the next answer finds it again)
                 checked.current = { at: Date.now(), failed: true };
                 waiting.current = false;
+                setUpdating(false);
             } finally {
                 asking = false;
                 if (wanted) void check(0);
@@ -174,9 +181,10 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         window.addEventListener('focus', onShown);
         window.addEventListener('pageshow', onShown);
         const timer = setInterval(onTick, UPDATE_CHECK_EVERY);
-        checkNow.current = () => { wanted = true; void check(0); };
+        checkNow.current = () => { wanted = true; setUpdating(true); void check(0); };
         return () => {
             live = false;
+            setUpdating(false);
             clearTimeout(later);
             checkNow.current = () => undefined;
             begin(); // opened, or left for the start screen
@@ -190,6 +198,9 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     }, [locked, reloadAfter]); // reloadAfter: fixed as the page starts
 
     /** Asks the site now, where nothing is in the way (data saved by a newer version: the lock screen asks
-     *  for a reload): once the check on its way ends, or the pause after a failed try is over. */
-    return useRef({ checkNow: () => checkNow.current() }).current; // the same each time
+     *  for a reload): once the check on its way ends, or the pause after a failed try is over. The same
+     *  function each time. */
+    const [askNow] = useState(() => () => checkNow.current());
+    /** `updating`: what checkNow asked for is on its way (the lock screen says so in place of "reload") */
+    return { checkNow: askNow, updating };
 }

@@ -404,6 +404,39 @@ describe('useUpdate', () => {
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
+  it('says an update asked for is on its way: while it is looked for and reloaded into', async () => {
+    let answer: (b: number | null) => void = () => undefined;
+    newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    screen = 'newer';
+    const { result } = start();
+    expect(result.current.updating).toBe(false);
+    act(() => result.current.checkNow());
+    expect(result.current.updating).toBe(true);
+    await act(async () => answer(2));
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+    expect(result.current.updating).toBe(true); // the page is going
+    key('2'); // ...taken back
+    expect(takeBack).toHaveBeenCalledTimes(1);
+    expect(result.current.updating).toBe(false);
+  });
+
+  it('...and no more once it can\'t be: nothing newer on the site, the site out of reach, or something begun', async () => {
+    screen = 'newer';
+    const { result } = start();
+    newerBuild.mockResolvedValueOnce(null);
+    await act(async () => result.current.checkNow());
+    expect(result.current.updating).toBe(false);
+    away(UPDATE_RETRY_AFTER);
+    newerBuild.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => result.current.checkNow());
+    expect(result.current.updating).toBe(false);
+    screen = 'busy';
+    await act(async () => result.current.checkNow());
+    expect(result.current.updating).toBe(false);
+    expect(reloadInto).not.toHaveBeenCalled();
+    expect(result.current.checkNow).toBe(result.current.checkNow);
+  });
+
   it('a pass-phrase left under "saved by a newer version": the page after says it was updated', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });

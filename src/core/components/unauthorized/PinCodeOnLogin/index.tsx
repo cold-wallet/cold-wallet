@@ -60,6 +60,8 @@ const OTHER_METHOD_LINK: Record<UnlockMethod, string> = {
 const DEVICE_INTRO_PASSKEY = 'This browser no longer has the key that lets your PIN open this wallet. Use a passkey or your pass-phrase.';
 const DEVICE_INTRO_PASSKEY_ONLY = 'This browser no longer has the key that lets your PIN open this wallet. Use a passkey.';
 const passkeyIntro = () => `Use a passkey of this wallet: ${passkeyWays()}.`;
+/** in place of "saved by a newer version… reload", while the page loads that version to reload into it */
+const UPDATING = 'Updating Cold Wallet…';
 
 /** What to say when a passkey didn't open the wallet; `fallback`: the other way to try; `name`: the
  *  browser's name for what went wrong, when it failed in a way the wallet doesn't know. */
@@ -116,10 +118,12 @@ export default function PinCodeOnLogin(
             /** told what a reload would take away here (see below): an update reloads the page only
              *  when nothing would be lost; `newer`: it says the wallet was saved by a newer version */
             onState?: (state: LockScreenState, newer: boolean) => void,
+            /** the newer version asked for is being loaded, to reload into it: said in place of "reload" */
+            updating?: boolean,
         }
     }
 ) {
-    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onState } = props;
+    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onState, updating = false } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
     const hasPasskey = methods.includes('passkey') && !!checkPasskey && !!unlockWithPasskey && !!unlockWithPassPhrase;
@@ -178,6 +182,8 @@ export default function PinCodeOnLogin(
         : wrong || !!failed || !!phraseWrong || !!phraseFailed || !!passkeyFailed ? 'message'
         : 'pristine';
     useEffect(() => { onState?.(screenState, newer); }, [screenState, newer, onState]);
+    // "saved by a newer version" on the step shown, while the update it asks for is on its way
+    const quietNewer = updating && newerHere;
 
     function askPassPhrase(reason: PhraseReason, from: Step | null = null) {
         setPasskeyFailed(null);
@@ -400,9 +406,9 @@ export default function PinCodeOnLogin(
             status={checking ? 'Checking…'
                 : phraseWrong === 'wrong' ? 'Wrong pass-phrase. Try again.'
                 : phraseWrong === 'changed' ? 'The wallet was changed in another tab. Enter its pass-phrase again.'
-                : phraseFailed === 'newer' ? NEWER_VERSION_PIN_ERROR
+                : phraseFailed === 'newer' ? (quietNewer ? UPDATING : NEWER_VERSION_PIN_ERROR)
                 : phraseFailed ? BROWSER_PHRASE_ERROR : undefined}
-            statusError={(!!phraseWrong || !!phraseFailed) && !checking}
+            statusError={(!!phraseWrong || !!phraseFailed) && !checking && !quietNewer}
             onBack={phraseFrom === 'unlock' && pinUsable ? () => setStep('unlock')
                 : hasPasskey ? () => { setPasskeyFailed(null); setStep('passkey'); }
                 : pinUsable ? () => setStep('unlock') : undefined}
@@ -470,9 +476,9 @@ export default function PinCodeOnLogin(
             intro={!walletHasPin || pinUsable
                 ? (reasonIntro ? `${reasonIntro} ${passkeyIntro()}` : passkeyIntro())
                 : hasPassPhrase ? DEVICE_INTRO_PASSKEY : DEVICE_INTRO_PASSKEY_ONLY}
-            status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…'
+            status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : quietNewer ? UPDATING
                 : passkeyFailed ? passkeyFailureText(passkeyFailed, passkeyFallback, passkeyErrorName) : undefined}
-            statusError={!!passkeyFailed && !checking}
+            statusError={!!passkeyFailed && !checking && !quietNewer}
             // one block: on a short landscape screen the dialog's footer is one grid cell
             footer={<div className="pin-dialog__links">
                 {pinUsable && (
@@ -528,10 +534,10 @@ export default function PinCodeOnLogin(
                           busy={checking}
                           status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : wrong ? 'Wrong PIN. Try again.'
                               : passkeyFailed ? passkeyFailureText(passkeyFailed, 'use the PIN', passkeyErrorName)
-                              : failed === 'newer' ? NEWER_VERSION_PIN_ERROR
+                              : failed === 'newer' ? (quietNewer ? UPDATING : NEWER_VERSION_PIN_ERROR)
                               : failed === 'device' ? DEVICE_KEY_GONE
                               : failed ? (hasPassPhrase ? BROWSER_PIN_ERROR_OR_PHRASE : BROWSER_PIN_ERROR) : undefined}
-                          statusError={(wrong || !!failed || !!passkeyFailed) && !checking}
+                          statusError={(wrong || !!failed || !!passkeyFailed) && !checking && !quietNewer}
                           pin={entry}
                           setPin={(v) => { setEntry(v); if (v) { setWrong(false); setFailed(null); setPasskeyFailed(null); } }}
                           onAccept={acceptPinCode}

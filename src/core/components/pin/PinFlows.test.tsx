@@ -402,6 +402,20 @@ describe('lock screen', () => {
     expect(p.startOver).not.toHaveBeenCalled();
   });
 
+  it('data from a newer version, while the update is on its way: says so, not an error; "Wrong PIN" stays one', async () => {
+    const unlock = vi.fn(async () => false);
+    const { rerender } = render(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), updating: true }} />);
+    typePin('1111');
+    await waitFor(() => expect(status()).toMatch(/Wrong PIN/)); // not about the update
+    unlock.mockImplementation(async () => { throw new NewerFormatError(); });
+    typePin('2580');
+    await waitFor(() => expect(status()).toBe('Updating Cold Wallet…'));
+    expect(screen.getByRole('status').className).not.toMatch(/is-error/);
+    rerender(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), updating: false }} />); // couldn't be had
+    expect(status()).toMatch(/saved by a newer version.*Reload the page/);
+    expect(screen.getByRole('status').className).toMatch(/is-error/);
+  });
+
   it('says what a reload would take away: a digit, "Forgot PIN?", a message; data from a newer version wants one, on its step', async () => {
     const onState = vi.fn();
     const unlock = vi.fn(async () => false);

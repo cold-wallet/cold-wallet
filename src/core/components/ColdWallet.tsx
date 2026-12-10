@@ -472,7 +472,7 @@ export default function ColdWallet(
     // screen only, never in an open wallet (nor in a demo, which lives in the page).
     // (the lock screen says what a reload would take away there: a digit, the pass-phrase, a message)
     const lockScreen = useRef<{ state: LockScreenState, newer: boolean }>({ state: 'pristine', newer: false });
-    const update = useUpdate({
+    const {checkNow: updateNow, updating} = useUpdate({
         locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
         lockReason,
         nothingToLose: storedAsHere,
@@ -483,8 +483,8 @@ export default function ColdWallet(
     const onLockScreenState = useCallback((state: LockScreenState, newer: boolean) => {
         lockScreen.current = { state, newer };
         // saved by a newer version: the newer version is what the lock screen asks for
-        if (state === 'newer') update.checkNow();
-    }, [update]);
+        if (state === 'newer') updateNow();
+    }, [updateNow]);
 
     // Every real wallet must have a PIN: an older wallet created without one, or one restored from
     // a backup that had none, has to set it before the dashboard opens. The demo never needs one.
@@ -874,6 +874,7 @@ export default function ColdWallet(
                         // as the app opens, the passkey is asked for at once where this device keeps it itself
                         passkeyOnOpen: passkeysHere ? passkeyOnOpen : undefined,
                         onState: onLockScreenState,
+                        updating,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>

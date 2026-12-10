@@ -114,6 +114,18 @@ it('data saved by a newer version: the lock screen asks for the update at once',
   expect(told().newerShown?.()).toBe(true);
 });
 
+it('while the update it asks for is on its way, the lock screen says so in place of "reload"', async () => {
+  useUpdate.mockReturnValue({ checkNow, updating: true });
+  const sealed = await locked();
+  const envelope = JSON.parse(atob(sealed.encryptedData.slice('cw2.'.length)));
+  open(new UserDataHolder(sealed.pinCodeEncrypted, 'cw2.' + btoa(JSON.stringify({ ...envelope, kdf: { ...envelope.kdf, m: 512 * 1024 } })), false));
+  await screen.findByText('Enter PIN');
+  for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
+  fireEvent.click(screen.getByTitle('Confirm'));
+  expect(await screen.findByText('Updating Cold Wallet…')).toBeTruthy();
+  expect(screen.queryByText(/Reload the page/)).toBeNull();
+});
+
 it('after it, the lock screen says why the wallet was locked before', async () => {
   open(await locked());
   await screen.findByText(/Locked after 5 minutes/);
