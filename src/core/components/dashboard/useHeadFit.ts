@@ -52,6 +52,9 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
     const panel = el?.parentElement;
     if (!el || !panel) return;
     const fit = () => {
+      // (trying the steps moves what is under the head up and down: the browser keeps the page where it was
+      // by scrolling it, a little off each time; the page is put back where it was)
+      const scrolled = window.scrollY;
       const p = getComputedStyle(panel);
       const w = panel.clientWidth - (parseFloat(p.paddingLeft) || 0) - (parseFloat(p.paddingRight) || 0);
       const h = panel.clientHeight - (parseFloat(p.paddingTop) || 0) - (parseFloat(p.paddingBottom) || 0);
@@ -62,21 +65,47 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       // (in the History view, a button cut short to make room doesn't fit: its menu could be had instead; the
       // change view's head measured as it is everywhere else)
       const choice = !!el.querySelector('.kindmenu');
-      const cut = () => choice && !('measure' in el.dataset) && [...el.querySelectorAll<HTMLElement>('.seg--views button, .seg--kinds button, .kindmenu__label > .on')]
+      const cut = () => choice && !('measure' in el.dataset) && !('others' in el.dataset) && [...el.querySelectorAll<HTMLElement>('.seg--views button, .seg--kinds button, .kindmenu__label > .on')]
         .some((b) => b.getClientRects().length > 0 && b.scrollWidth > b.clientWidth + 1);
+      // (Expand stays beside the views, not alone at the start of the next line)
+      const views = el.querySelector('.seg--views'), expand = el.querySelector('.expandbtn');
+      const beside = () => {
+        if (column || !views || !expand || expand.getClientRects().length === 0) return true;
+        const v = views.getBoundingClientRect(), x = expand.getBoundingClientRect();
+        return Math.abs((v.top + v.bottom) / 2 - (x.top + x.bottom) / 2) < v.height / 2;
+      };
       const fits = (step: string) => {
         el.dataset.fit = step;
         const room = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
-        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES) && !cut();
+        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES) && beside() && !cut();
       };
       const first = (steps: string[]) => steps.find(fits) ?? steps[steps.length - 1];
       // The views keep one size and place whichever is shown: the size they have beside the change view's
       // periods, which stand in for its button there. In the other views those are only measured
       // (.seg--ghost, the button left out, and the History view's choice), and the title and the button
       // stand in their place; where the periods go on a line of their own, the title and the views stay on one.
+      // That size is one the other views can keep, on one line with the title or without it (they have a
+      // button more, Heatmap's, where the change view has its periods): both heads tried, in the change view
+      // (its Heatmap button there only measured) and in the others, so that they agree.
       const ghost = !column && el.querySelector('.seg--ghost');
+      const change = !column && !ghost && el.querySelector('.seg__heatmap[hidden]');
+      const strip = (s: string) => s.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap').join(' ');
+      const theyKeep = (t: string) => {
+        el.dataset.others = '';
+        const own = strip(t);
+        const keep = fits(own) || fits(('notitle ' + own).trim());
+        delete el.dataset.others;
+        return keep;
+      };
+      const asChange = (t: string) => {
+        if (ghost) el.dataset.measure = '';
+        const ok = fits(t);
+        delete el.dataset.measure;
+        return ok;
+      };
       let theirs = '';
-      if (ghost) {
+      if (ghost || change) theirs = STEPS.find((t) => asChange(t) && theyKeep(t)) ?? '';
+      if (ghost && !theirs) {
         el.dataset.measure = '';
         theirs = first(STEPS);
         delete el.dataset.measure;
@@ -87,8 +116,9 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const choose = (menu: boolean) => {
         const add = (s: string) => (menu ? (s + ' menu').trim() : s);
         if (column) return first(COLUMN_STEPS.map(add));
+        if (change && theirs) return theirs;
         if (!ghost) return first(STEPS.map(add));
-        const own = theirs.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap').join(' ');
+        const own = strip(theirs);
         // Where the title and the views don't fit on one line, the title goes: the views stay on the first
         // line, where the change view has them beside its title (a second line of the title alone would
         // move them down as the views are switched).
@@ -112,10 +142,10 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       // The periods on a line of their own make the head taller: the heatmap is as much shorter, so the card
       // keeps its height as the views are switched (see .treemap).
       const periods = [...el.querySelectorAll('.seg--periods, .seg--kinds, .kindmenu')].find((p) => p.getBoundingClientRect().width > 0);
-      const views = el.querySelector('.seg--views');
       const more = !column && step.startsWith('wrap') && periods && views
         ? periods.getBoundingClientRect().bottom - views.getBoundingClientRect().bottom : 0;
       if (more > 0) panel.style.setProperty('--head-more', more + 'px'); else panel.style.removeProperty('--head-more');
+      if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
     };
     fit();
     const fonts = document.fonts;

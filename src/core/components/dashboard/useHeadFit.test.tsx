@@ -157,12 +157,13 @@ describe("Allocation's head", () => {
   it("in the History view, has its choice as a menu where its buttons would make the views smaller than elsewhere", () => {
     // the change view (measured): all of it at the full size; here the buttons fit on one line only with
     // smaller views, the menu with views as big
-    needed = (fit) => (document.querySelector('[data-measure]') ? 380
+    // (the other views' head: all of it at the full size too)
+    needed = (fit) => (document.querySelector('[data-measure], [data-others]') ? 380
       : fit.includes('menu') || fit === 'notitle narrow' ? 380 : 900);
     tops = () => [0, 0, 0];
     expect(render(<Panel ghost menu />).getByTestId('head').dataset.fit).toBe('menu');
     // the buttons with views as big: the buttons
-    needed = (fit) => (document.querySelector('[data-measure]') ? 380 : fit === 'notitle' || fit.includes('menu') ? 380 : 900);
+    needed = (fit) => (document.querySelector('[data-measure], [data-others]') ? 380 : fit === 'notitle' || fit.includes('menu') ? 380 : 900);
     expect(render(<Panel ghost menu />).getAllByTestId('head')[1].dataset.fit).toBe('notitle');
   });
 
