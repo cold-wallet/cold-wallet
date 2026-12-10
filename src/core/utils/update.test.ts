@@ -114,6 +114,31 @@ describe('reloadInto', () => {
     expect(window.name).toBe('used by something else');
   });
 
+  it('opened any other way than by a reload: what the tab\'s name says is not ours, and is forgotten', () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    // the site open in this tab before, in an engine that keeps the name from one site to the next
+    window.name = 'cold-wallet-update:' + JSON.stringify({ updatedTo: '101', lockedBeforeUpdate: 'device', passkeyAskedBeforeUpdate: '1' });
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'navigate' } as PerformanceNavigationTiming]);
+    arrived({ build: 100, files: [] });
+    expect(window.name).toBe('');
+    expect(lockReasonBeforeUpdate()).toBeNull();
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
+    expect(reloadInto(101, null)).not.toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+    window.name = 'used by something else'; // not ours: left alone
+    arrived({ build: 100, files: [] });
+    expect(window.name).toBe('used by something else');
+  });
+
+  it('a build in the tab\'s name later than now is not one this tab was reloaded for; session storage is believed', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    const later = String(Math.floor(Date.now() / 1000) + 3600);
+    window.name = 'cold-wallet-update:' + JSON.stringify({ updatedTo: later });
+    expect(reloadInto(101, null)).not.toBeNull(); // not held back by it
+    sessionStorage.setItem('updatedTo', later); // a clock behind the site's: kept by this site
+    expect(reloadInto(102, null)).toBeNull();
+  });
+
   it('remembers it with session storage off', () => {
     const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('off'); });

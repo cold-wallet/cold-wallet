@@ -32,6 +32,19 @@ const PASSKEY_KEY = 'passkeyAskedBeforeUpdate';
 const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device', 'updated'];
 const NAME_PREFIX = 'cold-wallet-update:';
 
+/** How this page was opened: a reload of it, something else, or the browser doesn't say. */
+function navigation(): 'reload' | 'other' | 'unknown' {
+    try {
+        const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+        if (nav) return nav.type === 'reload' ? 'reload' : 'other';
+        const old = (performance as { navigation?: { type: number } }).navigation; // older engines
+        if (old) return old.type === 1 ? 'reload' : 'other';
+    } catch {
+        // not said
+    }
+    return 'unknown';
+}
+
 /** What the tab's name keeps; null where it is used for something else (left alone then). */
 function inName(): Record<string, string> | null {
     const name = window.name;
@@ -79,8 +92,19 @@ function keep(key: string, value: string | null) {
     keepInName(key, value);
 }
 
-/** The newest build this tab was reloaded for, as either place remembers it. */
-const triedBuild = () => Math.max(0, ...read(TRIED_KEY).map((v) => Number(v) || 0));
+/** The newest build this tab was reloaded for, as either place remembers it. A build is the time it was
+ *  made, in seconds: the name's saying a later one than now is taken for something it never kept (this
+ *  page's clock may be behind, but session storage, which only this site writes, still holds then). */
+function triedBuild(): number {
+    let kept = 0;
+    try {
+        kept = Number(sessionStorage.getItem(TRIED_KEY)) || 0;
+    } catch {
+        // not there
+    }
+    const named = Number(inName()?.[TRIED_KEY]) || 0;
+    return Math.max(0, kept, named <= Date.now() / 1000 ? named : 0);
+}
 
 /** Told once: read, then forgotten in both places. */
 function takeOut(key: string): string[] {
@@ -89,10 +113,16 @@ function takeOut(key: string): string[] {
     return found;
 }
 
-/** As the page starts: a reload that brought the version it was for (or a newer one) needs no record in
- *  the tab's name any more (session storage keeps it); one that brought an older one keeps it there, so
+/** As the page starts. The tab's name is ours only over a reload of this page: opened any other way, the
+ *  name may come from the site open in this tab before (an older engine keeps it from one site to the
+ *  next), and what it says is forgotten. A reload that brought the version it was for (or a newer one)
+ *  needs no record there any more (session storage keeps it); one that brought an older one keeps it, so
  *  it isn't repeated. The name goes with the tab to where it is taken next. */
 export function arrived(current: Version = here) {
+    if (navigation() === 'other') {
+        [TRIED_KEY, LOCK_KEY, PASSKEY_KEY].forEach((key) => keepInName(key, null));
+        return;
+    }
     if (!current.build) return;
     const named = Number(inName()?.[TRIED_KEY]) || 0;
     if (named && current.build >= named) keepInName(TRIED_KEY, null);
@@ -103,12 +133,7 @@ if (typeof document !== 'undefined') arrived();
  *  by hand, or one by an update whose record the browser lost. An update doesn't come too soon after it
  *  (see useUpdate): a reload that brings nothing new isn't repeated each time someone comes back. */
 export function reloadedUnremembered(): boolean {
-    try {
-        const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
-        return nav?.type === 'reload' && triedBuild() === 0;
-    } catch {
-        return false;
-    }
+    return navigation() === 'reload' && triedBuild() === 0;
 }
 
 const PAGE_TIMEOUT_MS = 10_000;
