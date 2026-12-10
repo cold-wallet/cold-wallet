@@ -1,13 +1,21 @@
 import React, { useState } from 'react';
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import useBackCloses from './useBackCloses';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import useBackCloses, { leave, stay } from './useBackCloses';
+import { back, depth, forward, settled, startOver } from './backTestKit';
 
-/** how many of this page's entries are above the one the page had (0: none of ours) */
-const depth = () => (window.history.state?.coldWalletLayer?.depth as number | undefined) ?? 0;
-const settled = () => act(() => new Promise((r) => setTimeout(r, 30)));
-const back = async () => { await act(async () => { window.history.back(); }); await settled(); };
-const forward = async () => { await act(async () => { window.history.forward(); }); await settled(); };
+/** the browser shows its entries (the Navigation API): here, `ahead` entries of this page just ahead */
+function showEntries(ahead: () => number) {
+  const nav = {
+    get currentEntry() { return { url: location.href, sameDocument: true, index: 0 }; },
+    entries: () => [{ url: location.href, sameDocument: true, index: 0 },
+      ...Array.from({ length: ahead() }, (_, i) => ({ url: location.href, sameDocument: true, index: i + 1 }))],
+  };
+  Object.defineProperty(window, 'navigation', { value: nav, configurable: true });
+  return () => { delete (window as unknown as { navigation?: unknown }).navigation; };
+}
+
+afterEach(startOver);
 
 function Win({ name, onClose, blocked, children }: { name: string; onClose: () => void; blocked?: boolean; children?: React.ReactNode }) {
   useBackCloses(onClose, blocked);
@@ -117,6 +125,69 @@ describe('useBackCloses', () => {
     await back();
     expect(screen.getByText('step 0')).toBeTruthy();
     expect(depth()).toBe(0);
+  });
+
+  it('a step still open after Back goes forward into the entry Back left, not one added (a browser skips added ones)', async () => {
+    function Steps() {
+      const [step, setStep] = useState(2);
+      useBackCloses(step > 0 && (() => setStep((s) => s - 1)));
+      return <p>step {step}</p>;
+    }
+    render(<Steps />);
+    await settled();
+    // (from here the browser shows one entry of ours ahead, as it has after Back)
+    const hide = showEntries(() => 1);
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      await back();
+      expect(screen.getByText('step 1')).toBeTruthy();
+      expect(depth()).toBe(1);
+      expect(push).not.toHaveBeenCalled();
+    } finally { push.mockRestore(); hide(); }
+  });
+
+  it('Back while it can\'t be left goes forward again into the entry, not one added', async () => {
+    render(<Page startOpen blocked />);
+    await settled();
+    const hide = showEntries(() => 1);
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      await back();
+      expect(screen.getByText('close outer')).toBeTruthy();
+      expect(depth()).toBe(1);
+      expect(push).not.toHaveBeenCalled();
+    } finally { push.mockRestore(); hide(); }
+  });
+
+  it('a page left with windows open goes back over their entries first (each would be a Back that loads it again)', async () => {
+    render(<Page startOpen startInner />);
+    await settled();
+    expect(depth()).toBe(2);
+    const load = vi.fn(() => expect(depth()).toBe(0));
+    await act(async () => { leave(load); });
+    expect(load).not.toHaveBeenCalled();
+    await settled();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('with nothing open the page is left at once', () => {
+    const load = vi.fn();
+    leave(load);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a load taken back: what is still open gets its entries again', async () => {
+    render(<Page startOpen />);
+    await settled();
+    const load = vi.fn();
+    await act(async () => { leave(load); });
+    await settled();
+    expect(depth()).toBe(0);
+    await act(async () => { stay(); });
+    await settled();
+    expect(depth()).toBe(1);
+    await back();
+    expect(screen.queryByText('close outer')).toBeNull();
   });
 
   it('one window closing as another opens: still one entry', async () => {
