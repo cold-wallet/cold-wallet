@@ -198,11 +198,11 @@ body {
   .app:not(.m-classic) .brand:has(.show-wait) .brand__mark,
   .app:not(.m-classic) .brand .show-wait svg { display: none; }
   .app:not(.m-classic) .kpi { padding: 10px 14px; }
-  .app:not(.m-classic) .kpi__leg { --leg-down: 0px; } /* (the cards' lines are spread evenly here) */
+  .app:not(.m-classic) .kpi__leg { --leg-down: 0px; } /* (the lines are spread evenly here, see below) */
   .app:not(.m-classic) .startpanel { padding: 16px 18px; }
 
   /* With the Fiat / Crypto cards, the column is as tall as Allocation beside it, top and bottom level: the
-     cards each at least 30% of its height (a little less than a third) or as tall as what they hold, the
+     cards each at least 30% of its height (a little less than a third; 32% from 400px tall) or as tall as what they hold, the
      total the rest (it holds more than a card: never less tall), the room it has over spread evenly
      around its lines. The total alone isn't stretched. On a screen under 400px tall (440px where the
      labels stand above the amounts) a card has one line under its amount: its bar, without the legend
@@ -216,6 +216,13 @@ body {
   .app:not(.m-classic):has(.cards) .statcard { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) * 0.3); }
   .app:not(.m-classic) .cards { grid-auto-rows: 1fr; }
   .app:not(.m-classic) .statcard { justify-content: center; }
+  /* From 400px tall, where the cards show their legend: a little taller (the total a little less, it had
+     room to spare), their lines spread evenly like the total's (the legend as far from the bar as from the
+     edge). Below, the total needs all the rest. */
+  @media (min-height: 400px) {
+    .app:not(.m-classic):has(.cards) .statcard { min-height: calc((var(--panel-h) - var(--brand-h) - 3 * var(--col-gap)) * 0.32); }
+    .app:not(.m-classic) .statcard { justify-content: space-evenly; }
+  }
   .app:not(.m-classic) .kpi__bar { margin-top: 10px; }
   @media (max-height: 399px) {
     .app:not(.m-classic) .kpi__leg:not(.kpi__leg--note, :has(.kpi__note)) { display: none; }
