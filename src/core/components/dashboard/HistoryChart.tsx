@@ -17,6 +17,8 @@ import { AMOUNT_MASK } from '../../ui/format';
 
 /** px: room above the chart, under it for the dates, and left of it */
 const PAD_TOP = 8, PAD_BOTTOM = 22, PAD_LEFT = 2;
+/** px: how far a date's notch reaches under the chart */
+const NOTCH = 4;
 /** px: between the chart and the sums at its right, and about one character of them (10.5px mono) */
 const AXIS_GAP = 8, CHAR = 6.4;
 /** px: the dates about this far apart at most */
@@ -184,7 +186,13 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
           const x = X(d.at);
           // (none cut off at an edge)
           const anchor = x - x0 < 24 ? 'start' : x1 - x < 24 ? 'end' : 'middle';
-          return <text key={d.at} className="hc-axis" x={x} y={size.h - 6} textAnchor={anchor}>{d.label}</text>;
+          // (a notch under the chart where the date is: the label beside it at an edge)
+          return (
+            <g key={d.at}>
+              <line className="hc-notch" x1={x} x2={x} y1={y1} y2={y1 + NOTCH} />
+              <text className="hc-axis" x={x} y={size.h - 6} textAnchor={anchor}>{d.label}</text>
+            </g>
+          );
         })}
         {pointer && (
           <g className="hc-cursor">

@@ -1152,6 +1152,7 @@ body:has(.scrim) { overflow: hidden; }
 .histchart.has-hover .hc-band.hot { opacity: 1; }
 .hc-grid { stroke: var(--line); }
 .hc-axis { fill: var(--ink-3); font-family: var(--mono); font-size: 10.5px; }
+.hc-notch { stroke: var(--ink-3); stroke-opacity: .6; }
 .hc-cursor line { stroke: var(--ink-3); stroke-dasharray: 3 3; }
 .hc-cursor circle { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
 /* its tip beside the line across it, on the side with more room; on a narrow chart across its top */
