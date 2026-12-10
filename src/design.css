@@ -97,12 +97,10 @@ body {
   /* bottom padding small: By source's own margin makes the gap, as between the other sections */
   .app:not(.m-classic) .list { flex: none; height: auto; overflow: visible; padding: 4px 0 4px; }
 
-  /* compact overview: drop the legend (redundant with the list below) and the
-     full-screen Expand breakdown (cramped on a phone; the list below covers detail) */
+  /* compact overview: drop the legend (redundant with the list below); Expand stays (see useHeadFit) */
   .app:not(.m-classic) .legend--holdings { display: none; }
   /* an empty portfolio: the overview's ways to start sit right above; no second empty state */
   .app:not(.m-classic) .emptylist--start { display: none; }
-  .app:not(.m-classic) .expandbtn { display: none; }
   .app:not(.m-classic) .chartwrap { grid-template-columns: 1fr; }
 
   /* keep search + Add reachable once you scroll into the list */
@@ -290,6 +288,8 @@ body {
   .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
   .app:not(.m-classic) .allocation .kindmenu__btn { width: 100%; padding: 3px 2px; border-radius: 16px; }
   .app:not(.m-classic) .allocation .kindmenu__list { left: auto; right: 0; }
+  /* Expand under the views, as wide, its icon alone (useHeadFit: "icon" in a column) */
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; }
   /* Where the column is too short for all it holds (the change view's title, five periods and three views:
      220px), the periods two to a row; shorter still, no title: it keeps the column as wide, without a line
      of its own (see useHeadFit). */
@@ -326,12 +326,13 @@ body {
       grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; text-align: left;
     }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head > :last-child { contain: none; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .alloc-tools { flex-direction: row; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .alloc-tools { flex-direction: row; align-items: center; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg { flex-direction: row; border-radius: 999px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg button { padding: 5px 9px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="narrow"] .seg button { padding-inline: 8px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="small"] .seg button { padding-inline: 6px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="tight"] .seg button { padding-inline: 5px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="snug"] .seg button { padding-inline: 3px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 2; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .chartwrap { justify-items: center; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .donut { width: min(100cqw, 100cqh); margin: 0; }
@@ -357,6 +358,7 @@ body {
     .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
     .app:not(.m-classic) .allocation > .panel-lg .kindmenu__btn { width: 100%; border-radius: 16px; }
     .app:not(.m-classic) .allocation > .panel-lg .kindmenu__list { left: auto; right: 0; }
+    .app:not(.m-classic) .allocation > .panel-lg .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; }
     .app:not(.m-classic) .allocation > .panel-lg :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 1; min-width: 0; }
     /* as tall as the donut would be (narrower than 420px where the panel is: 600px wide, 412) */
     .app:not(.m-classic) .allocation > .panel-lg .chartwrap:has(> .treemap) { container-type: inline-size; }
@@ -815,15 +817,27 @@ body {
 .panel-lg__head[data-fit~="tight"] .alloc-tools { gap: 4px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs { gap: 0; padding: 2px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs button { padding-inline: 5px; }
+.panel-lg__head[data-fit~="snug"] .alloc-tools { gap: 2px; }
+.panel-lg__head[data-fit~="snug"] .seg--xs { padding: 1px; }
+.panel-lg__head[data-fit~="snug"] .seg--xs button { padding-inline: 3px; }
+.panel-lg__head[data-fit~="snug"] .expandbtn { padding: 0 5px; }
 /* on lines of its own: the title and the views (and Expand) at the right, as in the other views, the
    periods under them (see useHeadFit) */
 .panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
+/* (the views and Expand as far apart as on one line) */
+.panel-lg__head[data-fit~="wrap"][data-fit~="narrow"] { column-gap: 6px; }
+.panel-lg__head[data-fit~="wrap"][data-fit~="tight"] { column-gap: 4px; }
+.panel-lg__head[data-fit~="wrap"][data-fit~="snug"] { column-gap: 2px; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools { display: contents; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools > .seg { margin-left: auto; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools > :is(.seg--periods, .seg--ghost, .seg--kinds, .kindmenu) { order: 1; margin-left: 0; }
 /* the change view's periods in the other views: only measured (see useHeadFit), where they are; the History
    view's choice left out then, as the change view has none */
 .panel-lg__head:not([data-measure]) .seg--ghost { display: none; }
+/* (the other views' head, tried in each: Heatmap's button where the change view leaves it out, no periods,
+   no choice of the History view) */
+.panel-lg__head[data-others] .seg__heatmap[hidden] { display: block; }
+.panel-lg__head[data-others] :is(.seg--periods, .seg--ghost, .seg--kinds, .kindmenu) { display: none !important; }
 .panel-lg__head[data-measure] .seg--ghost { visibility: hidden; }
 .panel-lg__head[data-measure] :is(.seg__heatmap, .seg--kinds, .kindmenu) { display: none; }
 /* The History view's choice of what it draws: its buttons, or where those would take a line more, one button

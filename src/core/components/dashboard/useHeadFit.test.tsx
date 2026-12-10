@@ -8,12 +8,14 @@ let needed: (fit: string) => number = () => 0;
 let panelSize = { w: 600, h: 300 };
 
 let tall: (fit: string) => number = () => 0;
+/** the card's height by the head's step */
+let cardTall: (fit: string) => number = () => 300;
 /** the top of each of the head's parts at a step (none: no parts) */
 let tops: (fit: string) => number[] = () => [];
 
-/** `ghost`: the change view's periods only measured (another view); `classes`: of the head's three parts;
- *  `menu`: the History view's choice, which can be a menu */
-function Panel({ dep = 0, column = false, ghost = false, classes = [], menu = false }: { dep?: number; column?: boolean; ghost?: boolean; classes?: string[]; menu?: boolean }) {
+/** `ghost`: the change view's periods only measured (another view); `change`: the change view, its Heatmap
+ *  button only measured; `classes`: of the head's three parts; `menu`: the History view's choice, which can be a menu */
+function Panel({ dep = 0, column = false, ghost = false, change = false, classes = [], menu = false }: { dep?: number; column?: boolean; ghost?: boolean; change?: boolean; classes?: string[]; menu?: boolean }) {
   const head = useRef<HTMLDivElement | null>(null);
   useHeadFit(head, [dep]);
   return (
@@ -22,6 +24,7 @@ function Panel({ dep = 0, column = false, ghost = false, classes = [], menu = fa
         if (!el) return;
         Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => panelSize.w });
         Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => panelSize.h });
+        el.getBoundingClientRect = () => new DOMRect(0, 0, panelSize.w, cardTall((el.firstElementChild as HTMLElement | null)?.dataset.fit ?? ''));
       }}>
       <div ref={(el) => {
         head.current = el;
@@ -33,6 +36,7 @@ function Panel({ dep = 0, column = false, ghost = false, classes = [], menu = fa
       }} data-testid="head" style={column ? { display: 'flex', flexDirection: 'column' } : undefined}>
         {ghost && <div className="seg--ghost" />}
         {menu && <div className="kindmenu" />}
+        {change && <button className="seg__heatmap" hidden />}
         {[0, 1, 2].map((i) => (
           <div key={i} className={classes[i]} ref={(el) => {
             if (!el) return;
@@ -40,6 +44,7 @@ function Panel({ dep = 0, column = false, ghost = false, classes = [], menu = fa
               const top = tops(el.parentElement?.dataset.fit ?? '')[i];
               return (top === undefined ? new DOMRect() : new DOMRect(0, top, 50, 30));
             };
+            el.getClientRects = () => (tops(el.parentElement?.dataset.fit ?? '')[i] === undefined ? [] : [el.getBoundingClientRect()]) as unknown as DOMRectList;
           }} />
         ))}
       </div>
@@ -50,7 +55,7 @@ function Panel({ dep = 0, column = false, ghost = false, classes = [], menu = fa
 const sideways = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches, media: q }));
 
 describe("Allocation's head", () => {
-  afterEach(() => { vi.unstubAllGlobals(); panelSize = { w: 600, h: 300 }; tops = () => []; });
+  afterEach(() => { vi.unstubAllGlobals(); panelSize = { w: 600, h: 300 }; tops = () => []; cardTall = () => 300; });
 
   it('lets go of what it needs to, a step at a time, until its line fits', () => {
     needed = (fit) => ({ '': 520, notitle: 450, 'notitle narrow': 390 } as Record<string, number>)[fit] ?? 380;
@@ -77,7 +82,7 @@ describe("Allocation's head", () => {
     expect(render(<Panel />).getByTestId('head').dataset.fit).toBe('wrap narrow icon small');
     // never on two: the smallest, without the title
     tops = () => [0, 38, 76];
-    expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap notitle narrow icon small tight');
+    expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap notitle narrow icon small tight snug');
   });
 
   it('on lines of its own, lets the title go rather than take a line of its own', () => {
@@ -127,14 +132,74 @@ describe("Allocation's head", () => {
   });
 
   it('in a column, keeps its title while it fits: the periods two to a row first', () => {
-    tall = (fit) => ({ '': 220, grid: 180 } as Record<string, number>)[fit] ?? 160;
+    // (Expand there its icon alone, whatever the step)
+    tall = (fit) => ({ icon: 220, 'icon grid': 180 } as Record<string, number>)[fit] ?? 160;
     const { getByTestId } = render(<Panel column />);
-    expect(getByTestId('head').dataset.fit).toBe('grid');
-    tall = (fit) => (fit === 'grid bare' ? 190 : 210);
+    expect(getByTestId('head').dataset.fit).toBe('icon grid');
+    tall = (fit) => (fit === 'icon grid bare' ? 190 : 210);
     const { getAllByTestId } = render(<Panel column />);
-    expect(getAllByTestId('head')[1].dataset.fit).toBe('grid bare');
+    expect(getAllByTestId('head')[1].dataset.fit).toBe('icon grid bare');
     tall = () => 200;
-    expect(render(<Panel column />).getAllByTestId('head')[2].dataset.fit).toBe('');
+    expect(render(<Panel column />).getAllByTestId('head')[2].dataset.fit).toBe('icon');
+  });
+
+  it('keeps Expand beside the views, not alone at the start of the next line', () => {
+    needed = () => 380;
+    // at the full size, Expand on the next line, under the views
+    tops = (fit) => (fit === '' ? [0, 0, 38] : [0, 0, 0]);
+    expect(render(<Panel classes={['', 'seg--views', 'expandbtn']} />).getByTestId('head').dataset.fit).toBe('notitle');
+  });
+
+  it('on the narrowest phones, keeps Expand beside the views with less room in and between the buttons', () => {
+    needed = () => 380;
+    // Expand under the views at every size but the snuggest
+    tops = (fit) => (fit.includes('snug') ? [0, 0, 0] : [0, 0, 38]);
+    expect(render(<Panel classes={['', 'seg--views', 'expandbtn']} />).getByTestId('head').dataset.fit).toBe('notitle narrow icon small tight snug');
+    // on lines of their own too: Expand beside the views, not at the start of the periods' line
+    needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
+    tops = (fit) => (fit.includes('snug') ? [38, 0, 0] : [38, 0, 38]);
+    expect(render(<Panel classes={['seg--periods', 'seg--views', 'expandbtn']} />).getAllByTestId('head')[1].dataset.fit).toBe('wrap notitle narrow icon small tight snug');
+  });
+
+  it('in the change view, sizes the views as the other views can keep them, with a button more', () => {
+    // the change view's own head: all of it at the full size; the other views' (Heatmap's button there, no
+    // periods): the views only narrower
+    needed = (fit) => (document.querySelector('[data-others]') ? (fit.includes('narrow') ? 380 : 900) : 380);
+    expect(render(<Panel change />).getByTestId('head').dataset.fit).toBe('notitle narrow');
+    // the other views: the same size, the title in the periods' place
+    needed = (fit) => (document.querySelector('[data-measure]') ? 380 : fit.includes('narrow') ? 380 : 900);
+    expect(render(<Panel ghost />).getAllByTestId('head')[1].dataset.fit).toBe('narrow');
+  });
+
+  describe('the page where it was', () => {
+    let y = 0;
+    const scrollTo = vi.fn((_x: number, to: number) => { y = to; });
+    const own = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    afterEach(() => {
+      if (own) Object.defineProperty(window, 'scrollY', own);
+      scrollTo.mockClear();
+    });
+    const scrolling = () => {
+      y = 500;
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+      vi.stubGlobal('scrollTo', scrollTo);
+      // each step tried, the browser keeping the page where it was, a little off each time
+      needed = (fit) => { y -= 1; return fit === '' ? 480 : 380; };
+    };
+
+    it('is put back after the steps are tried, where the card is as tall as it was', () => {
+      scrolling();
+      render(<Panel />);
+      expect(scrollTo).toHaveBeenLastCalledWith(0, 500);
+      expect(y).toBe(500);
+    });
+
+    it("is left to the browser where the card's height changed", () => {
+      scrolling();
+      cardTall = (fit) => (fit === 'notitle' ? 340 : 300);
+      render(<Panel />);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 
   it("in the History view, has its choice as a menu where its buttons would take a line more", () => {
@@ -157,12 +222,13 @@ describe("Allocation's head", () => {
   it("in the History view, has its choice as a menu where its buttons would make the views smaller than elsewhere", () => {
     // the change view (measured): all of it at the full size; here the buttons fit on one line only with
     // smaller views, the menu with views as big
-    needed = (fit) => (document.querySelector('[data-measure]') ? 380
+    // (the other views' head: all of it at the full size too)
+    needed = (fit) => (document.querySelector('[data-measure], [data-others]') ? 380
       : fit.includes('menu') || fit === 'notitle narrow' ? 380 : 900);
     tops = () => [0, 0, 0];
     expect(render(<Panel ghost menu />).getByTestId('head').dataset.fit).toBe('menu');
     // the buttons with views as big: the buttons
-    needed = (fit) => (document.querySelector('[data-measure]') ? 380 : fit === 'notitle' || fit.includes('menu') ? 380 : 900);
+    needed = (fit) => (document.querySelector('[data-measure], [data-others]') ? 380 : fit === 'notitle' || fit.includes('menu') ? 380 : 900);
     expect(render(<Panel ghost menu />).getAllByTestId('head')[1].dataset.fit).toBe('notitle');
   });
 
@@ -177,9 +243,9 @@ describe("Allocation's head", () => {
 
   it("in a column, has the History view's choice as a menu where its buttons don't fit", () => {
     tall = (fit) => (fit.includes('menu') ? 190 : 260);
-    expect(render(<Panel column menu />).getByTestId('head').dataset.fit).toBe('menu');
+    expect(render(<Panel column menu />).getByTestId('head').dataset.fit).toBe('icon menu');
     tall = () => 200;
-    expect(render(<Panel column menu />).getAllByTestId('head')[1].dataset.fit).toBe('');
+    expect(render(<Panel column menu />).getAllByTestId('head')[1].dataset.fit).toBe('icon');
   });
 
   it('on a phone on its side, goes above the donut where the panel is hardly wider than tall', () => {

@@ -234,7 +234,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         if (!period) return;
         periodsTakeFocus.current = false;
         // (without scrolling to it: the page may have been scrolled while the history was read)
-        if (!document.activeElement || document.activeElement === document.body) period.focus({ preventScroll: true });
+        // (the button pressed is hidden now, kept only to be measured)
+        const at = document.activeElement as HTMLElement | null;
+        if (!at || at === document.body || at.hidden) period.focus({ preventScroll: true });
     }, [view, changes.length]);
     // (each period says the span it is over, which grows with the history: "3w" turns into "30d", wider)
     // (and the History view's choice, which its menu's button says: "Currency" is wider than "Type")
@@ -600,9 +602,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             <div className="seg seg--xs seg--views" role="group" aria-label="View">
                                 {/* Heatmap gives way to its periods while it is shown: they say it is, and which period
                                     (the views beside them keep their size and place) */}
+                                {/* (where its periods are shown, Heatmap's button is there only to be measured: hidden) */}
                                 {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
-                                    .filter(([k]) => k !== 'change' || (changeOffered && !(view === 'change' && changes.length > 0))).map(([k, label, saved]) => (
+                                    .filter(([k]) => k !== 'change' || changeOffered).map(([k, label, saved]) => (
                                     <button key={k} className={[view === k ? 'on' : '', k === 'change' ? 'seg__heatmap' : ''].filter(Boolean).join(' ')} aria-pressed={view === k}
+                                        hidden={k === 'change' && view === 'change' && changes.length > 0}
                                         title={k === 'change' ? 'The change of each holding' : k === 'history' ? 'The worth over time' : undefined}
                                         onClick={(e) => { periodsTakeFocus.current = k === 'change' && document.activeElement === e.currentTarget; props.setFirstPageChartView(saved); }}>
                                         {label}

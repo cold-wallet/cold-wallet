@@ -180,7 +180,7 @@ describe('the change view', () => {
 
   it('has its periods in its button\'s place while it is shown, the other views beside them', () => {
     render(<Dashboard view="tree" />);
-    const views = () => [...document.querySelectorAll('.allocation .seg--views button')].map((b) => b.textContent);
+    const views = () => [...document.querySelectorAll('.allocation .seg--views button:not([hidden])')].map((b) => b.textContent);
     expect(views()).toEqual(['Heatmap', 'Treemap', 'Donut', 'History']);
     fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
     expect(views()).toEqual(['Treemap', 'Donut', 'History']);
