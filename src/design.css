@@ -288,9 +288,8 @@ body {
   .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
   .app:not(.m-classic) .allocation .kindmenu__btn { width: 100%; padding: 3px 2px; border-radius: 16px; }
   .app:not(.m-classic) .allocation .kindmenu__list { left: auto; right: 0; }
-  /* Expand under the views, as wide, its icon alone (its word still its name) */
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; position: relative; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .expandbtn__t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Expand under the views, as wide, its icon alone (useHeadFit: "icon" in a column) */
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; }
   /* Where the column is too short for all it holds (the change view's title, five periods and three views:
      220px), the periods two to a row; shorter still, no title: it keeps the column as wide, without a line
      of its own (see useHeadFit). */
@@ -358,8 +357,7 @@ body {
     .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
     .app:not(.m-classic) .allocation > .panel-lg .kindmenu__btn { width: 100%; border-radius: 16px; }
     .app:not(.m-classic) .allocation > .panel-lg .kindmenu__list { left: auto; right: 0; }
-    .app:not(.m-classic) .allocation > .panel-lg .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; position: relative; }
-    .app:not(.m-classic) .allocation > .panel-lg .expandbtn__t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .app:not(.m-classic) .allocation > .panel-lg .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; }
     .app:not(.m-classic) .allocation > .panel-lg :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 1; min-width: 0; }
     /* as tall as the donut would be (narrower than 420px where the panel is: 600px wide, 412) */
     .app:not(.m-classic) .allocation > .panel-lg .chartwrap:has(> .treemap) { container-type: inline-size; }

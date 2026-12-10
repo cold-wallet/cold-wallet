@@ -27,8 +27,8 @@ const STEPS = ['', 'notitle', 'notitle narrow', 'notitle narrow icon', 'notitle 
   'wrap notitle narrow icon', 'wrap notitle narrow icon small', 'wrap notitle narrow icon small tight'];
 /** lines on more than this many (the last step stays where none fits on so few) */
 const WRAP_LINES = 2;
-/** the same in a column */
-const COLUMN_STEPS = ['', 'grid', 'grid bare'];
+/** the same in a column (Expand as wide as the column, its icon alone in any case) */
+const COLUMN_STEPS = ['icon', 'icon grid', 'icon grid bare'];
 
 /** a phone on its side: the head stands in a column beside the chart (see design.css) */
 const SIDE = '(min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape)';
@@ -53,8 +53,10 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
     if (!el || !panel) return;
     const fit = () => {
       // (trying the steps moves what is under the head up and down: the browser keeps the page where it was
-      // by scrolling it, a little off each time; the page is put back where it was)
+      // by scrolling it, a little off each time; where the card ends as tall as it was, the page is put back
+      // where it was; where it doesn't, the browser's keeping of the page is the right one)
       const scrolled = window.scrollY;
+      const before = panel.getBoundingClientRect().height;
       const p = getComputedStyle(panel);
       const w = panel.clientWidth - (parseFloat(p.paddingLeft) || 0) - (parseFloat(p.paddingRight) || 0);
       const h = panel.clientHeight - (parseFloat(p.paddingTop) || 0) - (parseFloat(p.paddingBottom) || 0);
@@ -90,12 +92,16 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const ghost = !column && el.querySelector('.seg--ghost');
       const change = !column && !ghost && el.querySelector('.seg__heatmap[hidden]');
       const strip = (s: string) => s.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap').join(' ');
+      // (several steps are the same without the title and lines of their own: each tried once)
+      const keeps = new Map<string, boolean>();
       const theyKeep = (t: string) => {
-        el.dataset.others = '';
         const own = strip(t);
-        const keep = fits(own) || fits(('notitle ' + own).trim());
-        delete el.dataset.others;
-        return keep;
+        if (!keeps.has(own)) {
+          el.dataset.others = '';
+          keeps.set(own, fits(own) || fits(('notitle ' + own).trim()));
+          delete el.dataset.others;
+        }
+        return keeps.get(own);
       };
       const asChange = (t: string) => {
         if (ghost) el.dataset.measure = '';
@@ -145,7 +151,7 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const more = !column && step.startsWith('wrap') && periods && views
         ? periods.getBoundingClientRect().bottom - views.getBoundingClientRect().bottom : 0;
       if (more > 0) panel.style.setProperty('--head-more', more + 'px'); else panel.style.removeProperty('--head-more');
-      if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
+      if (window.scrollY !== scrolled && Math.abs(panel.getBoundingClientRect().height - before) < 0.5) window.scrollTo(window.scrollX, scrolled);
     };
     fit();
     const fonts = document.fonts;
