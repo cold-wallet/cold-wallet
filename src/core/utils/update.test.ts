@@ -1,4 +1,4 @@
-import { lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
+import { arrived, lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
 import { page } from './page';
 
 const html = (build: number | string | null, js: string, css = 'index-a.css') => `<!DOCTYPE html><html><head>
@@ -99,6 +99,19 @@ describe('reloadInto', () => {
     expect(passkeyAskedBeforeUpdate()).toBe(true);
     expect(reloadInto(101, null)).toBeNull();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('arrived on the version it was for: the tab\'s name forgets it (session storage keeps it); still older: kept', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    reloadInto(101, null);
+    arrived({ build: 100, files: [] }); // the reload brought the old one again
+    expect(window.name).toContain('101');
+    arrived({ build: 101, files: [] });
+    expect(window.name).toBe('');
+    expect(reloadInto(101, null)).toBeNull();
+    window.name = 'used by something else';
+    arrived({ build: 102, files: [] });
+    expect(window.name).toBe('used by something else');
   });
 
   it('remembers it with session storage off', () => {

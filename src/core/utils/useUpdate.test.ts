@@ -318,43 +318,73 @@ describe('useUpdate', () => {
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
-  it('a page reloaded with nothing remembered (by hand, or the browser lost the record) waits minutes', async () => {
+  it('a page reloaded with nothing remembered (by hand, or the browser lost the record): asks, reloads only minutes later', async () => {
     unremembered.mockReturnValue(true);
     start();
     away(RETURN_CHECK_GAP);
     await comeBack();
-    await leave();
-    away(UPDATE_CHECK_EVERY - RETURN_CHECK_GAP - 1);
-    await show();
-    expect(newerBuild).not.toHaveBeenCalled();
-    away(1);
-    await comeBack();
-    expect(reloadInto).toHaveBeenCalledTimes(1);
-  });
-
-  it('what was begun is forgotten as the page is left: what stays is the lock screen, as new', async () => {
-    start();
-    key('2');
-    key('Backspace');
-    away();
-    await comeBack();
-    expect(newerBuild).not.toHaveBeenCalled();
-    await leave();
-    expect(reloadInto).toHaveBeenCalledTimes(1);
-  });
-
-  it('a version found as someone began waits for the page to be left, with no minutes to wait', async () => {
-    let answer: (build: number) => void = () => undefined;
-    newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
-    start();
-    away();
-    await comeBack();
-    key('2'); // while its files load
-    await act(async () => answer(2));
+    expect(newerBuild).toHaveBeenCalledTimes(1); // found
     expect(reloadInto).not.toHaveBeenCalled();
-    key('Backspace');
-    await leave(); // a moment later
+    away(RETURN_CHECK_GAP);
+    await comeBack();
+    await leave();
+    expect(newerBuild).toHaveBeenCalledTimes(1); // known: not asked again meanwhile
+    away(UPDATE_CHECK_EVERY - 2 * RETURN_CHECK_GAP);
+    await show();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('...and then by itself, as soon as it may', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    unremembered.mockReturnValue(true);
+    start();
+    vi.advanceTimersByTime(RETURN_CHECK_GAP);
+    await comeBack(); // found
+    expect(reloadInto).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY - RETURN_CHECK_GAP); });
     expect(newerBuild).toHaveBeenCalledTimes(2);
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('asked for now while a check is on its way: done as it ends', async () => {
+    let answer: (build: number | null) => void = () => undefined;
+    newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    const { result } = start();
+    away();
+    await comeBack(); // on its way
+    screen = 'newer';
+    await act(async () => result.current.checkNow());
+    await act(async () => answer(null)); // asked before the version was out
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('asked for now right after a failed try: done once the pause is over', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    newerBuild.mockRejectedValueOnce(new Error('offline'));
+    const { result } = start();
+    away();
+    await comeBack(); // failed
+    screen = 'newer';
+    await act(async () => result.current.checkNow());
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(UPDATE_RETRY_AFTER); });
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pass-phrase left as it was tried goes only with the page left and untouched for minutes', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    screen = 'tried';
+    start();
+    away();
+    key('a');
+    await leave();
+    expect(newerBuild).not.toHaveBeenCalled(); // touched a moment ago
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY); });
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 });

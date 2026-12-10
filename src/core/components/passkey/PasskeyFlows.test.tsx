@@ -82,6 +82,25 @@ describe('lock screen with a passkey', () => {
       expect(last()).toBe('pristine');
     });
 
+    it('a pass-phrase left as it was tried is "tried"; edited again, "busy"', async () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passphrase'], hasPin: false }, checkPasskey: undefined, checkPassPhrase: vi.fn(async () => null) });
+      await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
+      enterPhrase('typo words');
+      await waitFor(() => expect(last()).toBe('tried'));
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'typo word' } });
+      expect(last()).toBe('busy');
+    });
+
+    it('data saved by a newer version wants a reload only once the pass-phrase typed is gone', async () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passphrase'], hasPin: false }, checkPasskey: undefined,
+        checkPassPhrase: vi.fn(async () => { throw new NewerFormatError(); }) });
+      await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
+      enterPhrase('my long pass phrase');
+      await waitFor(() => expect(screen.getByText(/saved by a newer version/)).toBeTruthy());
+      expect(last()).toBe('tried'); // not erased under their eyes
+      expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('my long pass phrase');
+    });
+
     it('the pass-phrase opened by a click is another step', () => {
       const last = states({});
       fireEvent.click(screen.getByText(/Use your pass-phrase/));

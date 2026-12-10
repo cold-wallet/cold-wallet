@@ -58,6 +58,17 @@ function read(key: string): string[] {
     return found;
 }
 
+function keepInName(key: string, value: string | null) {
+    try {
+        const kept = inName();
+        if (!kept || (value === null && !(key in kept))) return;
+        if (value === null) delete kept[key]; else kept[key] = value;
+        window.name = Object.keys(kept).length ? NAME_PREFIX + JSON.stringify(kept) : '';
+    } catch {
+        // session storage, then
+    }
+}
+
 /** Keeps `value` (or forgets it: null) in both places, as far as each can. */
 function keep(key: string, value: string | null) {
     try {
@@ -65,14 +76,7 @@ function keep(key: string, value: string | null) {
     } catch {
         // the tab's name, then
     }
-    try {
-        const kept = inName();
-        if (!kept) return;
-        if (value === null) delete kept[key]; else kept[key] = value;
-        window.name = Object.keys(kept).length ? NAME_PREFIX + JSON.stringify(kept) : '';
-    } catch {
-        // session storage, then
-    }
+    keepInName(key, value);
 }
 
 /** The newest build this tab was reloaded for, as either place remembers it. */
@@ -84,6 +88,16 @@ function takeOut(key: string): string[] {
     if (found.length) keep(key, null);
     return found;
 }
+
+/** As the page starts: a reload that brought the version it was for (or a newer one) needs no record in
+ *  the tab's name any more (session storage keeps it); one that brought an older one keeps it there, so
+ *  it isn't repeated. The name goes with the tab to where it is taken next. */
+export function arrived(current: Version = here) {
+    if (!current.build) return;
+    const named = Number(inName()?.[TRIED_KEY]) || 0;
+    if (named && current.build >= named) keepInName(TRIED_KEY, null);
+}
+if (typeof document !== 'undefined') arrived();
 
 /** This page was loaded by a reload, and no reload into a version is remembered in this tab: a reload
  *  by hand, or one by an update whose record the browser lost. An update doesn't come too soon after it

@@ -7,14 +7,16 @@
 // When it reloads: no passkey prompt is open, the wallet here is the stored one, and
 // - the page is hidden: nobody can see it or be typing in it (the best time: back, it is new already),
 //   with nothing typed or being checked on the lock screen (what was said about the last attempt may go:
-//   nobody is reading it), or
+//   nobody is reading it; a pass-phrase left as it was tried, once nobody has touched the page for
+//   minutes), or
 // - it is shown, the lock screen is as a reload would show it, and nothing was begun since it was shown
 //   (a digit of the PIN, the passkey button): what someone has begun is never interrupted. A newer version
 //   found then waits, its files loaded, for the next time the page is left.
-// - Data saved by a newer version (the lock screen says so, and to reload): at once, shown or not.
-// Never more than once for each version in a tab (see update.ts), and not soon after a reload this tab
-// can't remember: no reload can follow another for ever.
-import { useEffect, useRef } from 'react';
+// - Data saved by a newer version (the lock screen says so, and to reload): at once, shown or not, once
+//   nothing typed is left.
+// Never more than once for each version in a tab (see update.ts), and not within minutes of a reload
+// this tab can't remember (it asks, the reload waits): no reload can follow another for ever.
+import { useEffect, useRef, useState } from 'react';
 import { newerBuild, reloadedUnremembered, reloadInto } from './update';
 import { onPasskeyPrompt, passkeyPromptOpen } from '../services/passkey';
 import type { LockReason } from '../services/UserDataService';
@@ -45,11 +47,12 @@ function beginsSomething(e: Event): boolean {
 
 const isHidden = () => document.visibilityState === 'hidden';
 
-/** What a reload would take away on the lock screen: 'busy' — something typed (a digit, the pass-phrase),
- *  a step other than the one it opened on, an attempt being checked; 'message' — only what was said about
- *  the last attempt ("Wrong PIN"); 'pristine' — nothing; 'newer' — the wallet was saved by a newer version,
- *  which a reload brings. */
-export type LockScreenState = 'pristine' | 'message' | 'busy' | 'newer';
+/** What a reload would take away on the lock screen: 'busy' — something being typed (a digit, the
+ *  pass-phrase), a step other than the one it opened on, an attempt being checked; 'tried' — a pass-phrase
+ *  left in its field as it was tried (wrong, or not taken), there to fix a typo; 'message' — only what was
+ *  said about the last attempt ("Wrong PIN"); 'pristine' — nothing; 'newer' — the wallet was saved by a
+ *  newer version, which a reload brings, and nothing typed is left. */
+export type LockScreenState = 'pristine' | 'message' | 'tried' | 'busy' | 'newer';
 
 export default function useUpdate({ locked, lockReason, nothingToLose, screen = () => 'pristine', passkeyAsked = () => false }: {
     /** the lock screen is shown */
@@ -64,10 +67,12 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
 }) {
     const now = useRef({ lockReason, nothingToLose, screen, passkeyAsked });
     now.current = { lockReason, nothingToLose, screen, passkeyAsked };
-    // a page just loaded is the newest, for a moment; one reloaded with nothing remembered (by hand, or by
-    // an update the browser forgot), for minutes: if that reload brought nothing new, it isn't repeated
-    // at each return
-    const checked = useRef({ at: Date.now(), failed: false, atLeast: reloadedUnremembered() ? UPDATE_CHECK_EVERY : 0 });
+    // a page just loaded is the newest, for a moment
+    const [loadedAt] = useState(Date.now);
+    const checked = useRef({ at: loadedAt, failed: false });
+    // reloaded with nothing remembered (by hand, or by an update the browser forgot): it asks as usual,
+    // but doesn't reload before this; if that reload brought nothing new, it isn't repeated at each return
+    const [reloadAfter] = useState(() => reloadedUnremembered() ? loadedAt + UPDATE_CHECK_EVERY : 0);
     // asks now, where it may (see the lock screen's 'newer')
     const checkNow = useRef<() => void>(() => undefined);
     // a newer version was found when the page couldn't be reloaded: the next chance doesn't wait
@@ -82,8 +87,10 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     useEffect(() => {
         if (!locked) return;
         // begun: something was typed or pressed since the page was last shown (or since it locked)
-        let live = true, asking = false, begun = false;
+        // wanted: asked for now (checkNow), to be done once the check on its way ends, or the pause allows
+        let live = true, asking = false, begun = false, wanted = false;
         let takeBack: (() => void) | null = null; // while the page is being reloaded
+        let later: ReturnType<typeof setTimeout> | undefined;
         const begin = () => {
             begun = true;
             takeBack?.();
@@ -95,33 +102,47 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             const state = now.current.screen();
             return state === 'newer'
                 || (state === 'message' && isHidden())
+                || (state === 'tried' && isHidden() && Date.now() - used.current >= UPDATE_CHECK_EVERY)
                 || (state === 'pristine' && (isHidden() || !begun));
         };
-        const due = (gap: number) => {
-            const { at, failed, atLeast } = checked.current;
+        // how long until it may ask again (0: now)
+        const wait = (gap: number) => {
+            const { at, failed } = checked.current;
             const passed = Date.now() - at;
-            if (passed < 0) return true; // the clock was set back
-            if (passed < atLeast) return false;
-            if (waiting.current) return true;
-            return passed >= (failed ? Math.max(gap, UPDATE_RETRY_AFTER) : gap);
+            if (passed < 0) return 0; // the clock was set back
+            // a version found already: asked again right away, but not before it may reload
+            if (waiting.current) return Math.max(0, reloadAfter - Date.now());
+            return Math.max(0, (failed ? Math.max(gap, UPDATE_RETRY_AFTER) : gap) - passed);
         };
         const check = async (gap: number) => {
-            if (asking || !ready() || !due(gap)) return;
+            if (asking) return; // `wanted` is taken up as it ends
+            if (!ready()) { wanted = false; return; }
+            const left = wait(gap);
+            if (left > 0) {
+                if (wanted && later === undefined) later = setTimeout(() => { later = undefined; void check(0); }, left);
+                return;
+            }
+            wanted = false;
             asking = true;
             try {
                 const build = await newerBuild();
-                checked.current = { at: Date.now(), failed: false, atLeast: 0 };
+                checked.current = { at: Date.now(), failed: false };
                 waiting.current = false;
                 if (!build) return;
-                if (ready()) takeBack = reloadInto(build, now.current.lockReason, now.current.passkeyAsked());
-                else waiting.current = true;
+                const reloadIn = reloadAfter - Date.now();
+                if (ready() && reloadIn <= 0) takeBack = reloadInto(build, now.current.lockReason, now.current.passkeyAsked());
+                else {
+                    waiting.current = true;
+                    if (reloadIn > 0) wanted = true; // tried again as soon as it may reload
+                }
             } catch {
                 // offline (a phone just woken up often is), or it broke off: asked again a little later, also
                 // for a version found before (the next answer finds it again)
-                checked.current = { at: Date.now(), failed: true, atLeast: 0 };
+                checked.current = { at: Date.now(), failed: true };
                 waiting.current = false;
             } finally {
                 asking = false;
+                if (wanted) void check(0);
             }
         };
         const onShown = () => {
@@ -143,9 +164,10 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         window.addEventListener('focus', onShown);
         window.addEventListener('pageshow', onShown);
         const timer = setInterval(onTick, UPDATE_CHECK_EVERY);
-        checkNow.current = () => { void check(0); };
+        checkNow.current = () => { wanted = true; void check(0); };
         return () => {
             live = false;
+            clearTimeout(later);
             checkNow.current = () => undefined;
             begin(); // opened, or left for the start screen
             noPrompt();
@@ -155,9 +177,9 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             window.removeEventListener('focus', onShown);
             window.removeEventListener('pageshow', onShown);
         };
-    }, [locked]);
+    }, [locked, reloadAfter]); // reloadAfter: fixed as the page starts
 
     /** Asks the site now, where nothing is in the way (data saved by a newer version: the lock screen asks
-     *  for a reload). Still not sooner than a failed try allows. */
+     *  for a reload): once the check on its way ends, or the pause after a failed try is over. */
     return useRef({ checkNow: () => checkNow.current() }).current; // the same each time
 }

@@ -158,13 +158,16 @@ export default function PinCodeOnLogin(
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-    // What a reload would take away (see LockScreenState): a digit, the pass-phrase typed, another step
-    // than the one this opened on, an attempt being checked ('busy'); what was said about the last one
-    // ('message'); nothing ('pristine'). Data saved by a newer version: a reload is what it needs.
+    // What a reload would take away (see LockScreenState): a digit, the pass-phrase being typed, another
+    // step than the one this opened on, an attempt being checked ('busy'); a pass-phrase left as it was
+    // tried, wrong or not taken ('tried'); what was said about the last attempt ('message'); nothing
+    // ('pristine'). Data saved by a newer version: a reload is what it needs, once nothing typed is left.
     const newer = failed === 'newer' || phraseFailed === 'newer' || passkeyFailed === 'newer';
-    const screenState: LockScreenState = checking || passkeyWaiting ? 'busy'
+    const phraseLeft = step === 'phrase' && phraseTyped;
+    const screenState: LockScreenState = checking || passkeyWaiting || entry ? 'busy'
+        : phraseLeft ? (phraseWrong || phraseFailed ? 'tried' : 'busy')
         : newer ? 'newer'
-        : step !== opening || !!entry || (step === 'phrase' && phraseTyped) ? 'busy'
+        : step !== opening ? 'busy'
         : wrong || !!failed || !!phraseWrong || !!phraseFailed || !!passkeyFailed ? 'message'
         : 'pristine';
     useEffect(() => { onState?.(screenState); }, [screenState, onState]);
