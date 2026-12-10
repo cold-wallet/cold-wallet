@@ -151,6 +151,8 @@ describe('reloadInto', () => {
 
   it('carries why the wallet was locked over the reload, once', () => {
     vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    reloadInto(100, 'updated');
+    expect(lockReasonBeforeUpdate()).toBe('updated');
     reloadInto(101, 'idle');
     expect(lockReasonBeforeUpdate()).toBe('idle');
     expect(lockReasonBeforeUpdate()).toBeNull();

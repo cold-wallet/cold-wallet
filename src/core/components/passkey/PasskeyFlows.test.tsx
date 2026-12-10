@@ -101,6 +101,14 @@ describe('lock screen with a passkey', () => {
       expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('my long pass phrase');
     });
 
+    it('after a reload into the version that saved the wallet: says the app was updated, and asks for nothing by itself', async () => {
+      const open = { worthAsking: vi.fn(async () => true), claim: vi.fn(() => true), asked: vi.fn(() => false), cancelled: vi.fn() };
+      const p = lock({ lockReason: 'updated', passkeyOnOpen: open });
+      expect(screen.getByText(/^Cold Wallet was updated\. Use a passkey of this wallet/)).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(p.checkPasskey).not.toHaveBeenCalled();
+    });
+
     it('the pass-phrase opened by a click is another step', () => {
       const last = states({});
       fireEvent.click(screen.getByText(/Use your pass-phrase/));

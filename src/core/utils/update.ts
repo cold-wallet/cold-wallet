@@ -29,7 +29,7 @@ const here = typeof document === 'undefined' ? { build: 0, files: [] } : version
 const TRIED_KEY = 'updatedTo';
 const LOCK_KEY = 'lockedBeforeUpdate';
 const PASSKEY_KEY = 'passkeyAskedBeforeUpdate';
-const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device'];
+const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device', 'updated'];
 const NAME_PREFIX = 'cold-wallet-update:';
 
 /** What the tab's name keeps; null where it is used for something else (left alone then). */

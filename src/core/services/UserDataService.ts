@@ -199,7 +199,8 @@ function passkeysOf(holder: UserDataHolder): string[] {
 
 /** Why the wallet was locked while open: no activity, the user locked it, it changed in another tab,
  *  an older copy of the app in another tab saved it, or this browser's key for it disappeared. */
-export type LockReason = 'idle' | 'manual' | 'elsewhere' | 'outdated' | 'device';
+/** why the wallet is locked; 'updated': the page was reloaded into the newer version that saved it */
+export type LockReason = 'idle' | 'manual' | 'elsewhere' | 'outdated' | 'device' | 'updated';
 
 /** The passkey asked for as the app opens (see UserDataService's passkeyOnOpen). */
 export interface PasskeyOnOpen {

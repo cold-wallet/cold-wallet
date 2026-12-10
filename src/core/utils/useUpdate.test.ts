@@ -277,12 +277,12 @@ describe('useUpdate', () => {
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
-  it('data saved by a newer version: asks and reloads at once, shown, also after a PIN was typed', async () => {
+  it('data saved by a newer version: asks and reloads at once, shown, also after a PIN was typed; then says it was updated', async () => {
     const { result } = start(); // just loaded: no minutes to wait for this
     key('2');
     screen = 'newer';
     await act(async () => result.current.checkNow());
-    expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
+    expect(reloadInto).toHaveBeenCalledWith(2, 'updated', false);
   });
 
   it('asks now only where it may: not while something is typed, nor right after a failed try', async () => {
@@ -344,6 +344,22 @@ describe('useUpdate', () => {
     expect(reloadInto).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY - RETURN_CHECK_GAP); });
     expect(newerBuild).toHaveBeenCalledTimes(2);
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('...but not under the hands of someone who touched the shown page a moment ago', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    unremembered.mockReturnValue(true);
+    start();
+    vi.advanceTimersByTime(RETURN_CHECK_GAP);
+    await comeBack(); // found
+    vi.advanceTimersByTime(UPDATE_CHECK_EVERY - RETURN_CHECK_GAP - 1_000);
+    // a click next to everything (bringing the window forward): nothing begun, but someone is there
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    await act(async () => { vi.advanceTimersByTime(1_000); });
+    expect(reloadInto).not.toHaveBeenCalled();
+    await leave();
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 

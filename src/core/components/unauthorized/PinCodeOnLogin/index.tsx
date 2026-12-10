@@ -39,6 +39,7 @@ const LOCK_INTRO: Record<LockReason, string> = {
     elsewhere: 'The wallet was changed in another tab. Enter its current PIN to unlock.',
     outdated: 'An older copy of Cold Wallet in another tab saved this wallet. Reload or close that tab, then enter your PIN.',
     device: 'This browser no longer has the key that lets your PIN open this wallet. Use your pass-phrase.',
+    updated: 'Cold Wallet was updated. Enter your PIN again.',
 };
 
 /** The same, above the passkey (only what isn't "it is locked"). */
@@ -46,6 +47,7 @@ const LOCK_INTRO_PASSKEY: Partial<Record<LockReason, string>> = {
     idle: LOCK_INTRO.idle,
     elsewhere: 'The wallet was changed in another tab.',
     outdated: 'An older copy of Cold Wallet in another tab saved this wallet. Reload or close that tab, then unlock.',
+    updated: 'Cold Wallet was updated.',
 };
 
 /** The link that switches to each way of unlocking from another one. */

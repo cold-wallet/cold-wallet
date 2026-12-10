@@ -11,9 +11,10 @@
 //   minutes), or
 // - it is shown, the lock screen is as a reload would show it, and nothing was begun since it was shown
 //   (a digit of the PIN, the passkey button): what someone has begun is never interrupted. A newer version
-//   found then waits, its files loaded, for the next time the page is left.
+//   found then waits, its files loaded, for the next time the page is left. One that waited for its time
+//   (see below) and reloads by itself, at no event of the page, also waits for a page untouched a moment.
 // - Data saved by a newer version (the lock screen says so, and to reload): at once, shown or not, once
-//   nothing typed is left.
+//   nothing typed is left; the lock screen after it says the app was updated.
 // Never more than once for each version in a tab (see update.ts), and not within minutes of a reload
 // this tab can't remember (it asks, the reload waits): no reload can follow another for ever.
 import { useEffect, useRef, useState } from 'react';
@@ -91,19 +92,22 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         let live = true, asking = false, begun = false, wanted = false;
         let takeBack: (() => void) | null = null; // while the page is being reloaded
         let later: ReturnType<typeof setTimeout> | undefined;
+        const untouched = () => Date.now() - used.current > JUST_USED;
         const begin = () => {
             begun = true;
             takeBack?.();
             takeBack = null;
         };
         const onInput = (e: Event) => { if (beginsSomething(e)) begin(); };
-        const ready = () => {
+        // byItself: not at an event of the page (a return, the page left, the newer-version screen), but
+        // when a version waited for its time: shown, it isn't reloaded within moments of a touch either
+        const ready = (byItself = false) => {
             if (!live || passkeyPromptOpen() || !now.current.nothingToLose()) return false;
             const state = now.current.screen();
             return state === 'newer'
                 || (state === 'message' && isHidden())
                 || (state === 'tried' && isHidden() && Date.now() - used.current >= UPDATE_CHECK_EVERY)
-                || (state === 'pristine' && (isHidden() || !begun));
+                || (state === 'pristine' && (isHidden() || (!begun && (!byItself || untouched()))));
         };
         // how long until it may ask again (0: now)
         const wait = (gap: number) => {
@@ -114,12 +118,12 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             if (waiting.current) return Math.max(0, reloadAfter - Date.now());
             return Math.max(0, (failed ? Math.max(gap, UPDATE_RETRY_AFTER) : gap) - passed);
         };
-        const check = async (gap: number) => {
+        const check = async (gap: number, byItself = false) => {
             if (asking) return; // `wanted` is taken up as it ends
-            if (!ready()) { wanted = false; return; }
+            if (!ready(byItself)) { wanted = false; return; }
             const left = wait(gap);
             if (left > 0) {
-                if (wanted && later === undefined) later = setTimeout(() => { later = undefined; void check(0); }, left);
+                if (wanted && later === undefined) later = setTimeout(() => { later = undefined; void check(0, true); }, left);
                 return;
             }
             wanted = false;
@@ -130,7 +134,9 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
                 waiting.current = false;
                 if (!build) return;
                 const reloadIn = reloadAfter - Date.now();
-                if (ready() && reloadIn <= 0) takeBack = reloadInto(build, now.current.lockReason, now.current.passkeyAsked());
+                // into the version that saved the wallet: the lock screen after it says why it is shown again
+                const reason = now.current.screen() === 'newer' ? 'updated' : now.current.lockReason;
+                if (ready(byItself) && reloadIn <= 0) takeBack = reloadInto(build, reason, now.current.passkeyAsked());
                 else {
                     waiting.current = true;
                     if (reloadIn > 0) wanted = true; // tried again as soon as it may reload
@@ -155,8 +161,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             }
         };
         // nobody there for a while: the page hidden, or nobody touching it
-        const onTick = () => { if (isHidden() || Date.now() - used.current > JUST_USED) void check(UPDATE_CHECK_EVERY); };
-        if (Date.now() - used.current > JUST_USED) void check(UPDATE_CHECK_EVERY);
+        const onTick = () => { if (isHidden() || untouched()) void check(UPDATE_CHECK_EVERY); };
+        if (untouched()) void check(UPDATE_CHECK_EVERY);
         INPUT.forEach((e) => window.addEventListener(e, onInput, { passive: true, capture: true }));
         // it may be asked for without a click; what is done with it, the page isn't told
         const noPrompt = onPasskeyPrompt(begin);
