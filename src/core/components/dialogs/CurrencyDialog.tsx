@@ -8,6 +8,7 @@ import { SHOWN_COINS, SHOWN_FIAT, USD } from '../../ui/money';
 import { assetColor } from '../../ui/visual';
 import { CoinChip } from '../dashboard/AssetIcon';
 import keepTabInside from '../../utils/keepTabInside';
+import useBackCloses from '../../utils/useBackCloses';
 
 const COIN_NAMES: Record<string, string> = { BTC: 'Bitcoin', ETH: 'Ethereum' };
 const FIRST: CurrencyPick[] = [USD, { code: 'EUR', kind: 'fiat' }, { code: 'UAH', kind: 'fiat' }];
@@ -40,6 +41,7 @@ export default function CurrencyDialog({ current, held, hasRate, onPick, onClose
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  useBackCloses(onClose);
   const close = useRef(onClose);
   close.current = onClose;
   // once, on opening: the keyboard goes to the currency picked (not to the search, which would bring up

@@ -9,6 +9,7 @@ import { displayScale, isPriced, unitUsdOf } from '../../ui/portfolio';
 import { assetColor } from '../../ui/visual';
 import { CoinChip } from '../dashboard/AssetIcon';
 import PendingValue from '../dashboard/PendingValue';
+import useBackCloses from '../../utils/useBackCloses';
 
 export default function ConfirmDelete({ props }: { props: Props }) {
   const a = props.assetToDelete!;
@@ -23,6 +24,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
   function cancel() {
     props.stateReset();
   }
+  useBackCloses(cancel);
   function confirm() {
     const userDataNew = { ...props.userData };
     userDataNew.assets = userDataNew.assets.filter((x) => x.id !== a.id);

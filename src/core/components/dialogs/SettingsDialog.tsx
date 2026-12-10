@@ -25,6 +25,7 @@ import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
 import RealWalletNeeded from "./RealWalletNeeded";
+import useBackCloses from "../../utils/useBackCloses";
 
 /** In the demo: say that connecting `what` (an exchange, MetaMask, one's own keys) needs a wallet of
  *  one's own (see RealWalletNeeded). */
@@ -33,12 +34,16 @@ const AskRealWallet = createContext<(what: string) => void>(() => undefined);
 const GearIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" clipRule="evenodd" style={{ width: 15, height: 15 }}><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14.13 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.07.66-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.14.24.42.32.61.22l2.49-1c.52.39 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.19.1.47.02.61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" /></svg>
 );
-const Back = ({ onClick }: { onClick: () => void }) => (
-  <button className="backbtn" onClick={onClick}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M15 6l-6 6 6 6" /></svg>
-    Back
-  </button>
-);
+/** (Back, a phone's gesture or the browser's, goes where it does) */
+function Back({ onClick }: { onClick: () => void }) {
+  useBackCloses(onClick);
+  return (
+    <button className="backbtn" onClick={onClick}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M15 6l-6 6 6 6" /></svg>
+      Back
+    </button>
+  );
+}
 
 const PARTNERS = [
   { key: 'binance', name: 'Binance', mark: 'B', tint: '#e0a82e' },
@@ -56,6 +61,7 @@ const KEY_HELP: Record<string, { href: string; text: string }> = {
 
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
+  useBackCloses(close);
   const [realWanted, setRealWanted] = useState<string | null>(null);
   // the PIN note is scrolled into view once per save: not again on coming Back from an integration,
   // Export or Import (the main view mounts anew each time); changing the PIN again does it again

@@ -14,6 +14,7 @@ import {
 } from '../../utils/amount';
 import { assetColor } from '../../ui/visual';
 import { CoinChip } from '../dashboard/AssetIcon';
+import useBackCloses from '../../utils/useBackCloses';
 
 const POPULAR: CurrencyPick[] = [
   { code: 'USD', kind: 'fiat' }, { code: 'EUR', kind: 'fiat' }, { code: 'UAH', kind: 'fiat' },
@@ -73,6 +74,10 @@ export default function EditDialog({ props }: { props: Props }) {
   function close() {
     props.stateReset();
   }
+  // Back: from a new holding's details to the currencies (as Change), else closes. (The step first: what
+  // opens at once is put on top in the reverse order, see useBackCloses.)
+  useBackCloses(!editing && stage === 'details' && back);
+  useBackCloses(close);
   function pick(picked: CurrencyPick) {
     props.setNewAssetCurrency({ code: picked.code, kind: picked.kind });
     props.setShowCreateNewAssetWindow(false);
