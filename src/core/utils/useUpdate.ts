@@ -7,8 +7,8 @@
 // When it reloads: no passkey prompt is open, the wallet here is the stored one, and
 // - the page is hidden: nobody can see it or be typing in it (the best time: back, it is new already),
 //   with nothing typed or being checked on the lock screen (what was said about the last attempt may go:
-//   nobody is reading it; a pass-phrase left as it was tried, once nobody has touched the page for
-//   minutes), or
+//   nobody is reading it; a pass-phrase left as it was tried, or another step left with nothing typed,
+//   once nobody has touched the page for minutes), or
 // - it is shown, the lock screen is as a reload would show it, and nothing was begun since it was shown
 //   (a digit of the PIN, the passkey button): what someone has begun is never interrupted. A newer version
 //   found then waits, its files loaded, for the next time the page is left. One that waited for its time
@@ -49,11 +49,12 @@ function beginsSomething(e: Event): boolean {
 const isHidden = () => document.visibilityState === 'hidden';
 
 /** What a reload would take away on the lock screen: 'busy' — something being typed (a digit, the
- *  pass-phrase), a step other than the one it opened on, an attempt being checked; 'tried' — a pass-phrase
- *  left in its field as it was tried (wrong, or not taken), there to fix a typo; 'message' — only what was
- *  said about the last attempt ("Wrong PIN"); 'pristine' — nothing; 'newer' — the wallet was saved by a
- *  newer version, which a reload brings, and nothing typed is left. */
-export type LockScreenState = 'pristine' | 'message' | 'tried' | 'busy' | 'newer';
+ *  pass-phrase, a new PIN), an attempt being checked; 'left' — something left as it was, which someone may
+ *  come back to: a pass-phrase in its field as it was tried (wrong, or not taken), there to fix a typo, or
+ *  another step than the one it opened on (the PIN instead of the passkey, "Forgot PIN?") with nothing
+ *  typed there; 'message' — only what was said about the last attempt ("Wrong PIN"); 'pristine' — nothing;
+ *  'newer' — the wallet was saved by a newer version, which a reload brings, and nothing typed is left. */
+export type LockScreenState = 'pristine' | 'message' | 'left' | 'busy' | 'newer';
 
 export default function useUpdate({ locked, lockReason, nothingToLose, screen = () => 'pristine', newerShown = () => false, passkeyAsked = () => false }: {
     /** the lock screen is shown */
@@ -109,7 +110,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             const state = now.current.screen();
             return state === 'newer'
                 || (state === 'message' && isHidden())
-                || (state === 'tried' && isHidden() && Date.now() - used.current >= UPDATE_CHECK_EVERY)
+                || (state === 'left' && isHidden() && Date.now() - used.current >= UPDATE_CHECK_EVERY)
                 || (state === 'pristine' && (isHidden() || (!begun && (!byItself || untouched()))));
         };
         // how long until it may ask again (0: now)

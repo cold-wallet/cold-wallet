@@ -394,7 +394,7 @@ describe('useUpdate', () => {
   it('a pass-phrase left as it was tried goes only with the page left and untouched for minutes', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-    screen = 'tried';
+    screen = 'left';
     start();
     away();
     key('a');
@@ -407,7 +407,7 @@ describe('useUpdate', () => {
   it('a pass-phrase left under "saved by a newer version": the page after says it was updated', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-    renderHook(() => useUpdate({ locked: true, lockReason: 'manual', nothingToLose: () => true, screen: () => 'tried', newerShown: () => true }));
+    renderHook(() => useUpdate({ locked: true, lockReason: 'manual', nothingToLose: () => true, screen: () => 'left', newerShown: () => true }));
     away();
     await leave();
     expect(reloadInto).toHaveBeenCalledWith(2, 'updated', false);

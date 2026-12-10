@@ -402,7 +402,7 @@ describe('lock screen', () => {
     expect(p.startOver).not.toHaveBeenCalled();
   });
 
-  it('says what a reload would take away: a digit, another step, a message; data from a newer version wants one', async () => {
+  it('says what a reload would take away: a digit, another step left, a message; data from a newer version wants one', async () => {
     const onState = vi.fn();
     const unlock = vi.fn(async () => false);
     render(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), onState }} />);
@@ -413,7 +413,7 @@ describe('lock screen', () => {
     fireEvent.click(screen.getByTitle('Delete'));
     expect(last()).toBe('pristine');
     fireEvent.click(screen.getByText('Forgot PIN?'));
-    expect(last()).toBe('busy');
+    expect(last()).toBe('left');
     fireEvent.click(screen.getByText('Cancel'));
     expect(last()).toBe('pristine');
     typePin('1111');

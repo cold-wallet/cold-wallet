@@ -63,10 +63,20 @@ describe('lock screen with a passkey', () => {
       return () => onState.mock.calls[onState.mock.calls.length - 1][0];
     };
 
-    it('nothing on the passkey it opens on; the PIN chosen instead is another step', () => {
+    it('nothing on the passkey it opens on; the PIN chosen instead is another step, left as it is until a digit', () => {
       const last = states({});
       expect(last()).toBe('pristine');
       fireEvent.click(screen.getByText('Use the PIN instead'));
+      expect(last()).toBe('left');
+      fireEvent.click(screen.getByRole('button', { name: '2' }));
+      expect(last()).toBe('busy');
+    });
+
+    it('a new PIN after the pass-phrase was right: never taken away', async () => {
+      const last = states({});
+      fireEvent.click(screen.getByText(/Use your pass-phrase/));
+      enterPhrase();
+      await screen.findByText(/The pass-phrase was right/);
       expect(last()).toBe('busy');
     });
 
@@ -83,11 +93,11 @@ describe('lock screen with a passkey', () => {
       expect(last()).toBe('pristine');
     });
 
-    it('a pass-phrase left as it was tried is "tried"; edited again, "busy"', async () => {
+    it('a pass-phrase left as it was tried is "left"; edited again, "busy"', async () => {
       const last = states({ unlockOptions: { ...ALL, methods: ['passphrase'], hasPin: false }, checkPasskey: undefined, checkPassPhrase: vi.fn(async () => null) });
       await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
       enterPhrase('typo words');
-      await waitFor(() => expect(last()).toBe('tried'));
+      await waitFor(() => expect(last()).toBe('left'));
       fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'typo word' } });
       expect(last()).toBe('busy');
     });
@@ -98,8 +108,8 @@ describe('lock screen with a passkey', () => {
       await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
       enterPhrase('my long pass phrase');
       await waitFor(() => expect(screen.getByText(/saved by a newer version/)).toBeTruthy());
-      expect(last()).toBe('tried'); // not erased under their eyes
-      expect(onState).toHaveBeenLastCalledWith('tried', true); // reloaded later, the page after says why
+      expect(last()).toBe('left'); // not erased under their eyes
+      expect(onState).toHaveBeenLastCalledWith('left', true); // reloaded later, the page after says why
       expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('my long pass phrase');
     });
 
@@ -121,9 +131,11 @@ describe('lock screen with a passkey', () => {
       expect(p.checkPasskey).not.toHaveBeenCalled();
     });
 
-    it('the pass-phrase opened by a click is another step', () => {
+    it('the pass-phrase opened by a click is another step: left, until something is typed', () => {
       const last = states({});
       fireEvent.click(screen.getByText(/Use your pass-phrase/));
+      expect(last()).toBe('left');
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'r' } });
       expect(last()).toBe('busy');
     });
 
