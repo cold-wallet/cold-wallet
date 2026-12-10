@@ -327,17 +327,25 @@ body {
 /* A tablet upright: the donut has room on both sides, so its title and switch stand in a column at its right,
    as on a phone on its side, rather than on a line above it. The donut a little right of the middle of the
    room the column leaves: halfway to the middle of the panel (in the room's own middle it looks pushed to
-   the left), and never nearer the column than 24px. (--col: the column and its gap.) */
+   the left), and never nearer the column than 24px. (--col: the column and its gap.) The treemap and the
+   heatmap beside the same column, so that switching views the buttons stay where they are and the card as
+   tall. */
 @media (min-width: 561px) and (max-width: 980px) and (orientation: portrait) {
   @supports (width: 1cqw) {
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) { --col: 91px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .panel-lg__head {
-      grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-end; justify-content: space-between;
-      margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
+    /* (the column as wide in every view: the views' buttons too, whether Heatmap's or the periods are the
+       widest in it) */
+    .app:not(.m-classic) .allocation > .panel-lg { --col: 94px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head {
+      grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: space-between;
+      width: calc(var(--col) - 12px); margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
     }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .alloc-tools { flex-direction: column; align-items: stretch; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .seg { flex-direction: column; border-radius: 16px; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; grid-row: 1; container-type: inline-size; justify-items: start; }
+    .app:not(.m-classic) .allocation > .panel-lg .alloc-tools { flex-direction: column; align-items: stretch; }
+    .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
+    .app:not(.m-classic) .allocation > .panel-lg :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 1; min-width: 0; }
+    /* as tall as the donut would be (narrower than 420px where the panel is: 600px wide, 412) */
+    .app:not(.m-classic) .allocation > .panel-lg .chartwrap:has(> .treemap) { container-type: inline-size; }
+    .app:not(.m-classic) .allocation > .panel-lg .chartwrap > .treemap { min-height: min(var(--chart-h, 420px), 100cqw - 12px); }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; container-type: inline-size; justify-items: start; }
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
       --d: min(var(--chart-h, 420px), 100cqw - var(--col) - 12px);
       width: var(--d); max-width: none;
@@ -1084,6 +1092,15 @@ body:has(.scrim) { overflow: hidden; }
 /* as tall as the donut may be, so the card keeps its height when the view is switched (a phone's donut
    is about as tall as the 312px above) */
 @media (min-width: 561px) { .chartwrap > .treemap { min-height: var(--chart-h); } }
+/* An upright phone: as tall as its donut, which is as wide as the card (320px wide: 254px; 430: 364), not
+   312px whatever the width, so the card doesn't change its height as the views are switched; less the
+   periods' line where the head gives them one */
+@media (max-width: 560px) {
+  @supports (width: 1cqw) {
+    .app:not(.m-classic) .allocation .chartwrap { container-type: inline-size; }
+    .app:not(.m-classic) .allocation .chartwrap > .treemap { min-height: calc(min(100cqw, var(--chart-h, 420px)) - var(--head-more, 0px)); }
+  }
+}
 .treemap.has-hover .tm-cell { opacity: .38; }
 .treemap.has-hover .tm-cell.hot { opacity: 1; }
 .tm-cell__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }

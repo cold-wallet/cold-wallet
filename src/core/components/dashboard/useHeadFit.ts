@@ -5,7 +5,8 @@
 // buttons, then Expand's word (its icon stays), then the buttons' size and the room around them. Where even
 // that doesn't fit, the title comes back and the periods go on the next line: two lines at most where
 // smaller buttons make them do (the title and the views, then the periods). The views are sized so in every
-// view, by the change view's head: switching views, they neither move nor change size. Measured, as the widths come from
+// view, by the change view's head: switching views, they neither move nor change size (in the other views
+// the title goes where it would put them on a line of their own). Measured, as the widths come from
 // the font and the screen: again when the panel's size changes, a font loads, or `deps` change (what
 // the head holds).
 // In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
@@ -69,7 +70,11 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
         const theirs = first(STEPS);
         delete el.dataset.measure;
         const own = theirs.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap').join(' ');
-        step = fits(own) ? own : first(STEPS.slice(STEPS.indexOf(theirs)));
+        // Where the title and the views don't fit on one line, the title goes: the views stay on the first
+        // line, where the change view has them beside its title (a second line of the title alone would
+        // move them down as the views are switched).
+        const untitled = ('notitle ' + own).trim();
+        step = [own, untitled].find(fits) ?? first(STEPS.slice(STEPS.indexOf(theirs)));
       } else step = first(column ? COLUMN_STEPS : STEPS);
       el.dataset.fit = step;
       // The periods on a line of their own make the head taller: the heatmap is as much shorter, so the card

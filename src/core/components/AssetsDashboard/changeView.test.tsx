@@ -102,6 +102,18 @@ describe('the change view', () => {
     expect(screen.getAllByRole('group', { name: 'Heatmap over' })[1].querySelector('.on')?.textContent).toBe('3d');
   });
 
+  it('says on each period what it is over before it is chosen, and still after another one is', () => {
+    // 2 days of history: 7 days stands for 2
+    const two: BalanceHistory = { ...week, points: [point(2 * DAY, 60_000, 1.5), point(DAY, 45_000)] };
+    render(<Dashboard history={two} />);
+    expect(periods().map((b) => b.textContent)).toEqual(['24h', '2d', '30d', '3m', '1y']);
+    expect(periods()[1].title).toBe('Change over 2 days');
+    fireEvent.click(periods()[1]);
+    expect(periods().map((b) => b.textContent)).toEqual(['24h', '2d', '30d', '3m', '1y']);
+    fireEvent.click(periods()[0]);
+    expect(periods()[1].textContent).toBe('2d');
+  });
+
   it('counts a holding come since as a gain of all it is worth', () => {
     render(<Dashboard held={[...assets, new AssetDTO('c', 'ETH', '1', 'Ether', 8, AssetType.crypto)]} />);
     expect(tile('ETH Ether').getAttribute('aria-label')).toBe('ETH Ether · Cash / Manual · 1 ETH · new · +$2,000 over 24 hours');

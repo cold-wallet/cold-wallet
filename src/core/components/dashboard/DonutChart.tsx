@@ -10,7 +10,7 @@ import { arcPath } from '../../ui/geometry';
 import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
 import { donutRings } from './donutRings';
-import { insideHole } from './donutLayout';
+import { holeWidthAt, insideHole } from './donutLayout';
 import { pointAt } from './useLingeringHover';
 import { amountDisplay, amountString } from '../../ui/format';
 
@@ -35,6 +35,9 @@ interface DonutChartProps {
 export const SLICE_GAP = 2;
 const RING_GAP = 8;
 
+/** px: the source's name on top of the centre no narrower when cut to the hole ("CASH…"): narrower still,
+ *  a line under it goes instead */
+const MIN_LABEL = 32;
 /** the sum's length, so the CSS can shrink a long one to fit the hole (see .donut__c-val) */
 const lenStyle = (text: string) => ({ '--len': Math.max(text.length, 6) } as React.CSSProperties);
 
@@ -82,6 +85,9 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
 
   // Under the slice's sum: its amount, then its share, each only while it fits in the hole (a small donut,
   // a long amount): the share goes first, then the amount. Never cut: "1,234…" would read as less.
+  // What sticks out may be the source's name on top, where the hole is narrowest ("CASH / MANUAL"): it is
+  // cut to the hole's width there first, rather than let go of the amount for it (the name is only where
+  // the slice is from).
   const root = useRef<HTMLDivElement>(null);
   const centre = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -92,8 +98,8 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   const hole = (RINGS[RINGS.length - 1].rI - sep / 2) / (2 * edge);
   // (what is measured: the slice, every line of the centre, the donut's width, its fonts)
   const subject = hotInfo ? [hot, hotSub, money.mask(hotInfo.usd, hidden, { cents: false }), hotLine, hotInfo.pct.toFixed(2), width, fonts].join('|') : '';
-  const [fit, setFit] = useState({ subject: '', lines: 2 });
-  const lines = fit.subject === subject ? fit.lines : 2;
+  const [fit, setFit] = useState<{ subject: string; lines: number; label: number | null }>({ subject: '', lines: 2, label: null });
+  const { lines, label } = fit.subject === subject ? fit : { lines: 2, label: null };
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -109,11 +115,16 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // (once for each thing it says: `subject` holds all of it)
   useLayoutEffect(() => {
     const el = root.current, c = centre.current;
-    if (!subject || !el || !c || lines === 0) return;
+    if (!subject || !el || !c) return;
     const box = el.getBoundingClientRect();
     if (!box.width) return;
-    if (!insideHole(box, [...c.children].map((e) => e.getBoundingClientRect()), box.width * hole - 1)) setFit({ subject, lines: lines - 1 });
-  }, [subject, lines, hole]);
+    const rects = [...c.children].map((e) => e.getBoundingClientRect()), r = box.width * hole - 1;
+    if (insideHole(box, rects, r)) return;
+    const room = holeWidthAt(box, rects[0], r);
+    if (label === null && !insideHole(box, rects.slice(0, 1), r) && room >= MIN_LABEL) setFit({ subject, lines, label: room });
+    // (a line less: the lines left stand nearer the middle, where the name may need no cutting)
+    else if (lines > 0) setFit({ subject, lines: lines - 1, label: null });
+  }, [subject, lines, label, hole]);
 
   return (
     <div ref={root} className={'donut' + (hotInfo ? ' has-hover' : '')}>
@@ -135,7 +146,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
       <div ref={centre} className="donut__center">
         {hotInfo ? (
           <>
-            <div className="donut__c-label">{hotSub}</div>
+            <div className="donut__c-label" style={label === null ? undefined : { maxWidth: label, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hotSub}</div>
             <div className="donut__c-val num" style={lenStyle(money.mask(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={money.mask(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
             {lines >= 1 && <div className="donut__c-sub donut__c-amt num" style={lenStyle(hotLine)}>{hotLine}</div>}
             {lines >= 2 && <div className="donut__c-sub donut__c-pct num">{hotInfo.pct.toFixed(2)}%</div>}

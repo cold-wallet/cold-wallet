@@ -20,11 +20,14 @@ export default function ChangePeriods({ changes, shown, onChoose, className = 's
     <div className={className} role={ghost ? undefined : 'group'} aria-label={ghost ? undefined : 'Heatmap over'} aria-hidden={ghost || undefined}>
       {CHANGE_PERIODS.map((p) => {
         const on = shown?.period === p.key;
+        // each by what it is over: 7 days stands for 2 to 7, and is "2d" while the history is 2 days long,
+        // chosen or not (a button saying 7d that turns into 2d once tapped promised more than it had)
+        const rung = (on && shown ? shown : changes.find((c) => c.period === p.key))?.rung ?? p;
         return (
           <button key={p.key} className={on ? 'on' : ''} disabled={!changes.some((c) => c.period === p.key)}
-                  title={'Change over ' + (on && shown ? shown.rung.label : p.label)}
+                  title={'Change over ' + rung.label}
                   aria-pressed={ghost ? undefined : on} tabIndex={ghost ? -1 : undefined} onClick={ghost ? undefined : () => onChoose(p.key)}>
-            {on && shown ? shown.rung.key : p.key}
+            {rung.key}
           </button>
         );
       })}

@@ -91,6 +91,14 @@ describe("Allocation's head", () => {
     expect(render(<Panel ghost />).getByTestId('head').dataset.fit).toBe('narrow icon');
   });
 
+  it('in the other views, lets the title go where it would put the views on a line of their own', () => {
+    // the change view: the title and its two views on one line, the periods on the next; here the title and
+    // three views don't fit: the views as big, on the first line, without the title
+    needed = (fit) => (document.querySelector('[data-measure]') ? (fit.startsWith('wrap') ? 380 : 900)
+      : fit === 'notitle narrow icon' ? 390 : 900);
+    expect(render(<Panel ghost />).getByTestId('head').dataset.fit).toBe('notitle narrow icon');
+  });
+
   it('makes the heatmap shorter by the periods\' line of their own', () => {
     needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
     // the title and the views on the first line, the periods 8px under them

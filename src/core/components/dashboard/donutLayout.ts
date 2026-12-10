@@ -388,3 +388,11 @@ export function insideHole(donut: DOMRect, lines: DOMRect[], r: number): boolean
   const cx = donut.left + donut.width / 2, cy = donut.top + donut.height / 2;
   return lines.every((l) => [l.left, l.right].every((x) => [l.top, l.bottom].every((y) => Math.hypot(x - cx, y - cy) <= r)));
 }
+
+/** How wide the hole is, of radius `r` px around the donut's centre, all along the height of `line`: at its
+ *  edge farther from the centre (0 where that is out of the hole). */
+export function holeWidthAt(donut: DOMRect, line: DOMRect, r: number): number {
+  const cy = donut.top + donut.height / 2;
+  const dy = Math.max(Math.abs(line.top - cy), Math.abs(line.bottom - cy));
+  return dy >= r ? 0 : 2 * Math.sqrt(r * r - dy * dy);
+}

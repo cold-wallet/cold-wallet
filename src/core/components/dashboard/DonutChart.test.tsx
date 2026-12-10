@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import DonutChart from './DonutChart';
-import { insideHole } from './donutLayout';
+import { holeWidthAt, insideHole } from './donutLayout';
 import { donutRings } from './donutRings';
 import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
@@ -155,6 +155,31 @@ describe('DonutChart centre of a slice', () => {
     vi.restoreAllMocks();
     lay(['donut__c-amt']);
     expect(centre()).toEqual(['Currency', '$6,507']);
+  });
+  it('cuts the name on top to the hole\'s width there, where it is what sticks out, rather than leave out a line', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('donut')) return rect(0, 0, 300, 300);
+      // ("CASH / MANUAL": its corners out of the hole until it is cut)
+      if (this.classList.contains('donut__c-label')) return (this as HTMLElement).style.maxWidth ? rect(130, 125, 40, 10) : rect(90, 125, 120, 10);
+      return rect(140, 145, 20, 10);
+    });
+    const { container } = render(<DonutChart typeSegs={[]} curSegs={[cur, seg('cur:USD', 90, 360)]}
+      leafSegs={[{ ...seg('hold:a', 0, 90), cur: 'EUR' }, { ...seg('hold:b', 90, 200), cur: 'USD' }, { ...seg('hold:c', 200, 360), cur: 'USD' }]}
+      total={360} hot="cur:EUR" setHot={vi.fn()} count={3} hidden={false} />);
+    expect([...container.querySelectorAll('.donut__center > *')].map((e) => e.textContent)).toEqual(['Currency', '$6,507', '5,981.79\u00A0EUR', '20.99%']);
+    const label = container.querySelector('.donut__c-label') as HTMLElement;
+    expect(parseFloat(label.style.maxWidth)).toBeGreaterThan(32);
+    expect(label.style.textOverflow).toBe('ellipsis');
+  });
+  it('leaves out the lines under the name where even cut it wouldn\'t fit', () => {
+    lay(['donut__c-label']);
+    expect(centre()).toEqual(['Currency', '$6,507']);
+  });
+  it('tells how wide the hole is along a line', () => {
+    const box = rect(0, 0, 300, 300);
+    // its farther edge 40 px over the centre of a hole 50 px round: 2 × 30
+    expect(holeWidthAt(box, rect(0, 110, 300, 10), 50)).toBeCloseTo(60);
+    expect(holeWidthAt(box, rect(0, 90, 300, 10), 50)).toBe(0);
   });
   it('measures the lines again once a font has loaded (a Cyrillic name\'s, at its first hover)', () => {
     const fonts = new EventTarget();
