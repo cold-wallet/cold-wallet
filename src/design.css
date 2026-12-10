@@ -1129,7 +1129,10 @@ body:has(.scrim) { overflow: hidden; }
 .tm-tip li { display: contents; }
 .tm-tip li > i { width: 7px; height: 7px; border-radius: 2px; }
 .tm-tip li > span { white-space: nowrap; line-height: 16px; }
-.tm-tip li > span:nth-of-type(1) { overflow: hidden; text-overflow: ellipsis; }
+/* (the name and where it is held each cut by as much of its width, so that a cut name still says both:
+   "XLM S… · OKX", "XLM S… · Bina…") */
+.tm-tip li > span:nth-of-type(1) { display: flex; min-width: 0; }
+.tm-tip li > span:nth-of-type(1) > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; font-size: inherit; }
 .tm-tip li > span:nth-of-type(2) { text-align: right; }
 .tm-tip li.on > span { color: var(--ink); font-weight: 600; }
 .tm-tip li.tm-tip__more > span { grid-column: 1 / -1; color: var(--ink-3); }
@@ -1165,12 +1168,27 @@ body:has(.scrim) { overflow: hidden; }
   .fs__head--periods .fs__close { order: 1; }
   .fs__head--periods .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 12px; }
 }
+/* Where the views fit beside the title (wider than a phone upright), they stay there in the change view too
+   and only the periods go under it: switching views, the buttons don't move. (A line break before them:
+   the head's ::after.) */
+@media (min-width: 481px) and (max-width: 720px) {
+  .fs__head--periods .fs__tools { display: contents; }
+  .fs__head--periods .fs__close { order: 0; }
+  .fs__head--periods::after { content: ''; order: 2; flex-basis: 100%; }
+  .fs__head--periods .fs__tools > .seg:not(.fs__views) { order: 3; }
+}
 @media (max-width: 480px) {
   .fs__head { flex-wrap: wrap; row-gap: 8px; }
   .fs__close { order: 1; }
   .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
   /* (narrower buttons: the periods and the views on one line on most phones) */
   .fs__tools .seg button { padding-inline: 6px; }
+  /* The views at the right, with the periods or without them, and on the first line: switching views, they
+     don't move. The periods at the left, beside them where they fit, on a line under them where they don't
+     (from the right, the views first; the order read out stays as written). */
+  .fs__tools { flex-direction: row-reverse; }
+  .fs__tools > .fs__views { order: -1; }
+  .fs__tools > .seg:not(.fs__views) { margin-right: auto; }
 }
 /* over the dashboard's sizes for its charts (also those for a phone on its side) */
 .fs__chart .dlabels .donut { width: 100%; max-width: none; }

@@ -132,7 +132,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
             )}
             {/* a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
                 hasn't seen it leave (see pointAt) */}
-            <div className="seg" role="group" aria-label="View" onMouseOver={() => setHotKey(null)}>
+            <div className="seg fs__views" role="group" aria-label="View" onMouseOver={() => setHotKey(null)}>
               {/* (Heatmap gives way to its periods while it is shown, as on the dashboard) */}
               {views.filter(([k]) => !(k === 'change' && withPeriods)).map(([k, lbl]) => (
                 <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
