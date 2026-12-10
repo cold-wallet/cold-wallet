@@ -131,12 +131,21 @@ describe('lock screen with a passkey', () => {
       expect(p.checkPasskey).not.toHaveBeenCalled();
     });
 
-    it('the pass-phrase opened by a click is another step: left, until something is typed', () => {
+    it('the pass-phrase opened by a click: never taken away, even with nothing typed', () => {
       const last = states({});
       fireEvent.click(screen.getByText(/Use your pass-phrase/));
-      expect(last()).toBe('left');
-      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'r' } });
       expect(last()).toBe('busy');
+    });
+
+    it('"Forgot PIN?" over the PIN chosen instead: never taken away; back on the passkey it opened on, nothing is', () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passkey', 'pin'] } });
+      fireEvent.click(screen.getByText('Use the PIN instead'));
+      expect(last()).toBe('left');
+      fireEvent.click(screen.getByText('Forgot PIN?'));
+      expect(last()).toBe('busy');
+      fireEvent.click(screen.getByRole('button', { name: /Use a passkey/ }));
+      expect(screen.getByText('Unlock with a passkey')).toBeTruthy();
+      expect(last()).toBe('pristine');
     });
 
     it('a passkey that opens data saved by a newer version: a reload is wanted', async () => {

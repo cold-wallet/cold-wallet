@@ -402,7 +402,7 @@ describe('lock screen', () => {
     expect(p.startOver).not.toHaveBeenCalled();
   });
 
-  it('says what a reload would take away: a digit, another step left, a message; data from a newer version wants one', async () => {
+  it('says what a reload would take away: a digit, "Forgot PIN?", a message; data from a newer version wants one, on its step', async () => {
     const onState = vi.fn();
     const unlock = vi.fn(async () => false);
     render(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), onState }} />);
@@ -413,7 +413,7 @@ describe('lock screen', () => {
     fireEvent.click(screen.getByTitle('Delete'));
     expect(last()).toBe('pristine');
     fireEvent.click(screen.getByText('Forgot PIN?'));
-    expect(last()).toBe('left');
+    expect(last()).toBe('busy');
     fireEvent.click(screen.getByText('Cancel'));
     expect(last()).toBe('pristine');
     typePin('1111');
@@ -422,6 +422,11 @@ describe('lock screen', () => {
     unlock.mockImplementation(async () => { throw new NewerFormatError(); });
     typePin('2580');
     await waitFor(() => expect(status()).toMatch(/saved by a newer version/));
+    expect(last()).toBe('newer');
+    fireEvent.click(screen.getByText('Forgot PIN?')); // reading what it says: the message isn't shown there
+    expect(last()).toBe('busy');
+    expect(onState).toHaveBeenLastCalledWith('busy', true);
+    fireEvent.click(screen.getByText('Cancel'));
     expect(last()).toBe('newer');
     fireEvent.click(screen.getByRole('button', { name: '2' })); // typing again: not under their hands
     expect(last()).toBe('busy');
