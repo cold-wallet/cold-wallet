@@ -205,7 +205,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         // (without scrolling to it: the page may have been scrolled while the history was read)
         if (!document.activeElement || document.activeElement === document.body) period.focus({ preventScroll: true });
     }, [view, changes.length]);
-    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered, chart.leafSegs.length > 0]);
+    // (each period says the span it is over, which grows with the history: "3w" turns into "30d", wider)
+    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.map((c) => c.rung.key).join(), changeOffered, chart.leafSegs.length > 0]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {

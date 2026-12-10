@@ -360,8 +360,9 @@ export function combinedChange(parts: (HoldingChange | undefined)[]): HoldingCha
 }
 
 /** A holding under this share of the total (%) has, with the others as small of its type, one tile of the
- *  treemap: about 23px across on a phone, a tile that can still be tapped. By share, not by size: what is in
- *  it doesn't change as the screen turns. */
+ *  treemap, drawn no smaller than this share of it (laid out as the others are: a strip of it, 13 × 39 px on
+ *  a phone 390px wide, may be what it gets). By share, not by size: what is in it doesn't change as the
+ *  screen turns. */
 export const OTHERS_PCT = 0.5;
 
 /** The treemap's tiles: the holdings, those of a type under OTHERS_PCT, two or more, as one ("Other

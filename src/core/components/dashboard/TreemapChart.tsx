@@ -143,7 +143,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
     // (none thinner than MIN_SIDE: a tiny one would be all border, hidden under its neighbours'; those
     // widened so take a tenth of the room at most, as the donut's slices do)
     // The small holdings' tile drawn as big as one of OTHERS_PCT at least, though they may be worth less
-    // together (two of 0.2%): big enough to be seen and tapped, its room taken from the others by their
+    // together (two of 0.2%): no smaller than either one's threshold, its room taken from the others by their
     // shares (it says what they are worth: only its size is more)
     // (OTHERS_PCT of the treemap as drawn, which that makes bigger: the sum of all as drawn, found in a few
     // steps; each adds a hundredth of the last at most)
