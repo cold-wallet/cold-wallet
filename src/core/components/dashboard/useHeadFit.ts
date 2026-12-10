@@ -21,10 +21,12 @@
 // view (switching them, the buttons stay where they are).
 import { type RefObject, useLayoutEffect } from 'react';
 
-/** what is let go at each step, in the order tried */
+/** what is let go at each step, in the order tried ("snug", last: the narrowest phones, 280px, where Expand
+ *  fits beside the views only with less room inside the buttons and between them) */
 const STEPS = ['', 'notitle', 'notitle narrow', 'notitle narrow icon', 'notitle narrow icon small',
   'notitle narrow icon small tight', 'wrap narrow icon', 'wrap narrow icon small', 'wrap narrow icon small tight',
-  'wrap notitle narrow icon', 'wrap notitle narrow icon small', 'wrap notitle narrow icon small tight'];
+  'wrap notitle narrow icon', 'wrap notitle narrow icon small', 'wrap notitle narrow icon small tight',
+  'notitle narrow icon small tight snug', 'wrap notitle narrow icon small tight snug'];
 /** lines on more than this many (the last step stays where none fits on so few) */
 const WRAP_LINES = 2;
 /** the same in a column (Expand as wide as the column, its icon alone in any case) */
@@ -76,9 +78,18 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
         const v = views.getBoundingClientRect(), x = expand.getBoundingClientRect();
         return Math.abs((v.top + v.bottom) / 2 - (x.top + x.bottom) / 2) < v.height / 2;
       };
+      // (on one line, to the fraction of a pixel: on lines of their own, a line that much too long wraps, so
+      // that the two agree)
+      const over = () => {
+        const r = el.getBoundingClientRect();
+        if (!r.width) return false;
+        const right = r.right - (parseFloat(getComputedStyle(el).paddingRight) || 0);
+        return [...el.children].some((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.right > right + 0.01; });
+      };
       const fits = (step: string) => {
         el.dataset.fit = step;
-        const room = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
+        const room = column ? el.scrollHeight <= el.clientHeight + 0.5
+          : el.scrollWidth <= el.clientWidth + 0.5 && (step.startsWith('wrap') || !over());
         return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES) && beside() && !cut();
       };
       const first = (steps: string[]) => steps.find(fits) ?? steps[steps.length - 1];
@@ -148,8 +159,10 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       // The periods on a line of their own make the head taller: the heatmap is as much shorter, so the card
       // keeps its height as the views are switched (see .treemap).
       const periods = [...el.querySelectorAll('.seg--periods, .seg--kinds, .kindmenu')].find((p) => p.getBoundingClientRect().width > 0);
-      const more = !column && step.startsWith('wrap') && periods && views
-        ? periods.getBoundingClientRect().bottom - views.getBoundingClientRect().bottom : 0;
+      // (the first line as tall as the views or Expand beside them, whichever is taller)
+      const line = Math.max(views?.getBoundingClientRect().bottom ?? -Infinity,
+        expand && expand.getClientRects().length > 0 ? expand.getBoundingClientRect().bottom : -Infinity);
+      const more = !column && step.startsWith('wrap') && periods && views ? periods.getBoundingClientRect().bottom - line : 0;
       if (more > 0) panel.style.setProperty('--head-more', more + 'px'); else panel.style.removeProperty('--head-more');
       if (window.scrollY !== scrolled && Math.abs(panel.getBoundingClientRect().height - before) < 0.5) window.scrollTo(window.scrollX, scrolled);
     };

@@ -82,7 +82,7 @@ describe("Allocation's head", () => {
     expect(render(<Panel />).getByTestId('head').dataset.fit).toBe('wrap narrow icon small');
     // never on two: the smallest, without the title
     tops = () => [0, 38, 76];
-    expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap notitle narrow icon small tight');
+    expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap notitle narrow icon small tight snug');
   });
 
   it('on lines of its own, lets the title go rather than take a line of its own', () => {
@@ -148,6 +148,17 @@ describe("Allocation's head", () => {
     // at the full size, Expand on the next line, under the views
     tops = (fit) => (fit === '' ? [0, 0, 38] : [0, 0, 0]);
     expect(render(<Panel classes={['', 'seg--views', 'expandbtn']} />).getByTestId('head').dataset.fit).toBe('notitle');
+  });
+
+  it('on the narrowest phones, keeps Expand beside the views with less room in and between the buttons', () => {
+    needed = () => 380;
+    // Expand under the views at every size but the snuggest
+    tops = (fit) => (fit.includes('snug') ? [0, 0, 0] : [0, 0, 38]);
+    expect(render(<Panel classes={['', 'seg--views', 'expandbtn']} />).getByTestId('head').dataset.fit).toBe('notitle narrow icon small tight snug');
+    // on lines of their own too: Expand beside the views, not at the start of the periods' line
+    needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
+    tops = (fit) => (fit.includes('snug') ? [38, 0, 0] : [38, 0, 38]);
+    expect(render(<Panel classes={['seg--periods', 'seg--views', 'expandbtn']} />).getAllByTestId('head')[1].dataset.fit).toBe('wrap notitle narrow icon small tight snug');
   });
 
   it('in the change view, sizes the views as the other views can keep them, with a button more', () => {

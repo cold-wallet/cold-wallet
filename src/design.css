@@ -332,6 +332,7 @@ body {
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="narrow"] .seg button { padding-inline: 8px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="small"] .seg button { padding-inline: 6px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="tight"] .seg button { padding-inline: 5px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="snug"] .seg button { padding-inline: 3px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 2; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .chartwrap { justify-items: center; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .donut { width: min(100cqw, 100cqh); margin: 0; }
@@ -816,12 +817,17 @@ body {
 .panel-lg__head[data-fit~="tight"] .alloc-tools { gap: 4px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs { gap: 0; padding: 2px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs button { padding-inline: 5px; }
+.panel-lg__head[data-fit~="snug"] .alloc-tools { gap: 2px; }
+.panel-lg__head[data-fit~="snug"] .seg--xs { padding: 1px; }
+.panel-lg__head[data-fit~="snug"] .seg--xs button { padding-inline: 3px; }
+.panel-lg__head[data-fit~="snug"] .expandbtn { padding: 0 5px; }
 /* on lines of its own: the title and the views (and Expand) at the right, as in the other views, the
    periods under them (see useHeadFit) */
 .panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
 /* (the views and Expand as far apart as on one line) */
 .panel-lg__head[data-fit~="wrap"][data-fit~="narrow"] { column-gap: 6px; }
 .panel-lg__head[data-fit~="wrap"][data-fit~="tight"] { column-gap: 4px; }
+.panel-lg__head[data-fit~="wrap"][data-fit~="snug"] { column-gap: 2px; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools { display: contents; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools > .seg { margin-left: auto; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools > :is(.seg--periods, .seg--ghost, .seg--kinds, .kindmenu) { order: 1; margin-left: 0; }
