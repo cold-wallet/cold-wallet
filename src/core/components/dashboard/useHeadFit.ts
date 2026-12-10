@@ -11,7 +11,8 @@
 // the font and the screen: again when the panel's size changes, a font loads, or `deps` change (what
 // the head holds).
 // The History view's choice of what it draws stands where the periods do: as buttons, or, where those would
-// take a line more than one button would, as a button opening a menu ("menu"; see HistoryKinds).
+// make the views smaller than in the other views or take a line more than one button would, as a button
+// opening a menu ("menu"; see HistoryKinds).
 // In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
 // periods two to a row first, then no title (the column as wide as with it); the History view's choice as a
 // menu where its buttons don't fit even so.
@@ -58,10 +59,15 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
       el.dataset.fit = '';
       const column = getComputedStyle(el).flexDirection === 'column';
+      // (in the History view, a button cut short to make room doesn't fit: its menu could be had instead; the
+      // change view's head measured as it is everywhere else)
+      const choice = !!el.querySelector('.kindmenu');
+      const cut = () => choice && !('measure' in el.dataset) && [...el.querySelectorAll<HTMLElement>('.seg--views button, .seg--kinds button, .kindmenu__label > .on')]
+        .some((b) => b.getClientRects().length > 0 && b.scrollWidth > b.clientWidth + 1);
       const fits = (step: string) => {
         el.dataset.fit = step;
         const room = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
-        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES);
+        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES) && !cut();
       };
       const first = (steps: string[]) => steps.find(fits) ?? steps[steps.length - 1];
       // The views keep one size and place whichever is shown: the size they have beside the change view's
@@ -75,6 +81,9 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
         theirs = first(STEPS);
         delete el.dataset.measure;
       }
+      // (a step that makes the views smaller than the change view has them)
+      const kept = theirs.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap');
+      const smaller = (s: string) => s.split(' ').some((w) => w && !['notitle', 'wrap', 'menu', ...kept].includes(w));
       const choose = (menu: boolean) => {
         const add = (s: string) => (menu ? (s + ' menu').trim() : s);
         if (column) return first(COLUMN_STEPS.map(add));
@@ -84,15 +93,18 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
         // line, where the change view has them beside its title (a second line of the title alone would
         // move them down as the views are switched).
         const untitled = ('notitle ' + own).trim();
-        // (failing that, on lines of their own: the buttons no bigger than they are beside the periods)
+        // (failing that, on lines of their own: the buttons no bigger than they are beside the periods; in the
+        // History view as big where they can be, without the title rather than smaller)
         const words = own.split(' ').filter(Boolean);
         const later = STEPS.slice(STEPS.indexOf(theirs)).filter((s) => words.every((w) => s.split(' ').includes(w)));
+        if (choice) later.sort((a, b) => Number(smaller(a)) - Number(smaller(b)));
         return [own, untitled].map(add).find(fits) ?? first(later.map(add));
       };
       let step = choose(false);
-      // the History view's choice as a menu where its buttons cost a line more (or don't fit at all)
-      if (el.querySelector('.kindmenu')) {
-        const cost = (s: string) => (fits(s) ? 0 : 100) + (column ? 0 : lines(el));
+      // The History view's choice as a menu where its buttons would make the views smaller than they are in
+      // the other views, or cost a line more (or don't fit at all): the buttons where they cost no more.
+      if (choice) {
+        const cost = (s: string) => (fits(s) ? 0 : 1000) + (ghost && smaller(s) ? 100 : 0) + (column ? 0 : lines(el));
         const menu = choose(true);
         if (cost(menu) < cost(step)) step = menu;
       }

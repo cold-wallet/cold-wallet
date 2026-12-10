@@ -118,6 +118,29 @@ describe('the History view', () => {
     expect(allocation().querySelector('.hc-tip')).toBeNull();
   });
 
+  it('keeps its tip within the chart, beside the line where it has room there', () => {
+    let width = 300;
+    const offset = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('hc-tip') ? width : 0; });
+    try {
+      render(<Dashboard kind="type" />);
+      const svg = chart();
+      svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+      const left = () => parseFloat((allocation().querySelector('.hc-tip') as HTMLElement).style.left);
+      // at the right edge (now): at the line's left, all of it within the 600px
+      fireEvent.pointerMove(svg, { clientX: 598, clientY: 270, pointerType: 'mouse' });
+      expect(left() + width).toBeLessThanOrEqual(600 - 12);
+      // too wide for either side of the line a week ago: as far as it fits
+      width = 500;
+      fireEvent.pointerMove(svg, { clientX: 300, clientY: 270, pointerType: 'mouse' });
+      fireEvent.pointerMove(svg, { clientX: 301, clientY: 270, pointerType: 'mouse' });
+      expect(left()).toBeGreaterThanOrEqual(0);
+      expect(left() + width).toBeLessThanOrEqual(600);
+    } finally {
+      offset.mockRestore();
+    }
+  });
+
   it('is in the expanded view too, with its choice', () => {
     const onKind = vi.fn();
     render(<Dashboard kind="currency" onKind={onKind} />);
@@ -128,8 +151,28 @@ describe('the History view', () => {
     expect(within(dialog).getByText(/· since /)).toBeInTheDocument();
     fireEvent.click(within(within(dialog).getByRole('group', { name: 'History of' })).getByRole('button', { name: 'Holding' }));
     expect(onKind).toHaveBeenCalledWith('holding');
-    // (no menu there: its line has room for the buttons)
-    expect(within(dialog).queryByRole('button', { expanded: false })).toBeNull();
+    // the buttons where the title has room beside them
+    const head = dialog.querySelector('.fs__head') as HTMLElement;
+    expect(head.dataset.fit).toBe('');
+  });
+
+  it('in the expanded view, has its choice as a menu where its buttons would cut the title short', () => {
+    // the title cut short whatever is beside it (jsdom lays nothing out)
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('fs__title') ? 200 : 0; });
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('fs__title') ? 120 : 0; });
+    try {
+      render(<Dashboard kind="currency" />);
+      fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+      const dialog = screen.getByRole('dialog');
+      expect((dialog.querySelector('.fs__head') as HTMLElement).dataset.fit).toBe('menu');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Currency', expanded: false }));
+      expect(within(dialog).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual(['Total', 'By type', 'By currency', 'By holding']);
+    } finally {
+      scroll.mockRestore();
+      client.mockRestore();
+    }
   });
 
   it('hides the sums while amounts are hidden: the shape stays', () => {

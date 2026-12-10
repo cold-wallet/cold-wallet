@@ -124,10 +124,30 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     if (period && (!document.activeElement || document.activeElement === document.body)) period.focus({ preventScroll: true });
   }, [withPeriods]);
 
+  // The History view's choice as one button opening a menu where its buttons would cut the title short (beside
+  // it, as on a phone on its side): measured again as the window's size, a font or what it says change.
+  const head = useRef<HTMLDivElement>(null);
+  const kindKey = series && history ? history.kind : null;
+  useLayoutEffect(() => {
+    const el = head.current;
+    if (!el || !kindKey) return;
+    const fit = () => {
+      const title = el.querySelector<HTMLElement>('.fs__title');
+      el.dataset.fit = '';
+      if (title && title.scrollWidth > title.clientWidth + 0.5) el.dataset.fit = 'menu';
+    };
+    fit();
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', fit);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    return () => { fonts?.removeEventListener?.('loadingdone', fit); ro?.disconnect(); delete el.dataset.fit; };
+  }, [kindKey]);
+
   return (
     <div className="scrim fs-scrim">
       <div className="fs" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="fs-title">
-        <div className={'fs__head' + (withPeriods || series ? ' fs__head--periods' : '')}>
+        <div ref={head} className={'fs__head' + (withPeriods || series ? ' fs__head--periods' : '')}>
           <div className="fs__what">
             <div className="fs__title" id="fs-title">Portfolio breakdown</div>
             <div className="fs__sub">
@@ -147,7 +167,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
             {withPeriods && periods && (
               <ChangePeriods {...periods} className="seg" />
             )}
-            {series && history && <HistoryKinds kind={history.kind} onChoose={history.onKind} className="seg" menu={false} />}
+            {series && history && <HistoryKinds kind={history.kind} onChoose={history.onKind} className="seg seg--kinds" />}
             {/* a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
                 hasn't seen it leave (see pointAt) */}
             <div className="seg fs__views" role="group" aria-label="View" onMouseOver={() => setHotKey(null)}>

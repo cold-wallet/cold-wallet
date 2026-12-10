@@ -154,6 +154,27 @@ describe("Allocation's head", () => {
     expect(render(<Panel menu />).getAllByTestId('head')[1].dataset.fit).toBe('wrap narrow icon');
   });
 
+  it("in the History view, has its choice as a menu where its buttons would make the views smaller than elsewhere", () => {
+    // the change view (measured): all of it at the full size; here the buttons fit on one line only with
+    // smaller views, the menu with views as big
+    needed = (fit) => (document.querySelector('[data-measure]') ? 380
+      : fit.includes('menu') || fit === 'notitle narrow' ? 380 : 900);
+    tops = () => [0, 0, 0];
+    expect(render(<Panel ghost menu />).getByTestId('head').dataset.fit).toBe('menu');
+    // the buttons with views as big: the buttons
+    needed = (fit) => (document.querySelector('[data-measure]') ? 380 : fit === 'notitle' || fit.includes('menu') ? 380 : 900);
+    expect(render(<Panel ghost menu />).getAllByTestId('head')[1].dataset.fit).toBe('notitle');
+  });
+
+  it("in the History view, on lines of their own, lets the title go rather than make the views smaller", () => {
+    // the change view (measured): the title and its views on one line, the periods under them; here only
+    // lines of their own fit, the title and the views on one line only with smaller views
+    needed = (fit) => (document.querySelector('[data-measure]') ? (fit.startsWith('wrap') ? 380 : 900)
+      : fit.startsWith('wrap') ? 380 : 900);
+    tops = (fit) => (document.querySelector('[data-measure]') || fit.includes('notitle') || fit.includes('small') ? [0, 0, 38] : [0, 38, 76]);
+    expect(render(<Panel ghost menu />).getByTestId('head').dataset.fit).toBe('wrap notitle narrow icon');
+  });
+
   it("in a column, has the History view's choice as a menu where its buttons don't fit", () => {
     tall = (fit) => (fit.includes('menu') ? 190 : 260);
     expect(render(<Panel column menu />).getByTestId('head').dataset.fit).toBe('menu');

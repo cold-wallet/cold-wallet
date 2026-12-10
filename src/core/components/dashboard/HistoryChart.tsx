@@ -14,6 +14,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import type { HistoryKind, HistorySeries } from '../../history/historySeries';
 import { drawnPoints, pointTime, timeTicks, valueTicks } from './historyAxis';
 import { AMOUNT_MASK } from '../../ui/format';
+import { shades } from './historyShades';
 
 /** px: room above the chart, under it for the dates, and left of it */
 const PAD_TOP = 8, PAD_BOTTOM = 22, PAD_LEFT = 2;
@@ -23,9 +24,11 @@ const NOTCH = 4;
 const AXIS_GAP = 8, CHAR = 6.4;
 /** px: the dates about this far apart at most */
 const DATE_ROOM = 64;
-/** px: a chart narrower than this has its tip across its top (beside the line it would run off it) */
+/** px: a chart narrower than this has its tip across it (beside the line it would run off it): at its top,
+ *  or at its bottom where the line is in its upper half there */
 const WIDE_TIP = 440;
-
+/** px: between the tip and the line across the chart */
+const TIP_GAP = 12;
 interface HistoryChartProps {
   series: HistorySeries;
   kind: HistoryKind;
@@ -61,6 +64,13 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
   }, []);
   const gradient = useId();
   const [pointer, setPointer] = useState<{ i: number; layer: string | null } | null>(null);
+  // the tip's width, to keep it within the chart (measured as it is drawn, before it is seen)
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [tipW, setTipW] = useState(0);
+  useLayoutEffect(() => {
+    const w = tipRef.current?.offsetWidth ?? 0;
+    if (w && w !== tipW) setTipW(w);
+  }, [pointer, hidden, size.w, tipW]);
   // A finger lifted leaves the tip where it was (to read it), till a tap elsewhere; a mouse leaving takes it.
   const touched = useRef(false);
   useEffect(() => {
@@ -101,8 +111,10 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
       return band;
     }) : [];
     const dates = timeTicks(start, end, Math.max(1, Math.floor((x1 - x0) / DATE_ROOM)));
-    return { X, Y, x0, x1, y0, y1, ticks, labels, line, bands, dates, tops };
-  }, [times, totals, layers, stacked, size, hidden, fmt]);
+    // (a layer seen: a pixel thick somewhere)
+    const shade = shades(bands.map((b) => ({ key: b.key, seen: b.top.some((v, i) => Y(b.bottom[i]) - Y(v) >= 1) })), colorOf);
+    return { X, Y, x0, x1, y0, y1, ticks, labels, line, bands, dates, tops, shade };
+  }, [times, totals, layers, stacked, size, hidden, fmt, colorOf]);
 
   if (!draw) {
     return (
@@ -111,7 +123,7 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
       </div>
     );
   }
-  const { X, Y, x0, x1, y0, y1, ticks, labels, line, bands, dates, tops } = draw;
+  const { X, Y, x0, x1, y0, y1, ticks, labels, line, bands, dates, tops, shade } = draw;
 
   // the layer lit: pointed at here, or a row of the list (its own layer, or the one it is in)
   const lit = pointer?.layer ?? (hot && stacked ? (bands.some((b) => b.key === hot) ? hot : layerOf?.(hot)) ?? null : null);
@@ -142,13 +154,22 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     const band = pointer.layer ? bands.find((b) => b.key === pointer.layer) : undefined;
     const worth = band ? band.top[i] - band.bottom[i] : 0;
     const x = X(times[i]);
+    // Across a narrow chart: at its top, or at its bottom where the line is high there (not over it). Beside
+    // the line elsewhere: at its right where it fits there, else at its left, else as far as it fits.
+    const wide = size.w < WIDE_TIP;
+    const high = Y(stacked ? tops[i] : totals[i]) < (y0 + y1) / 2;
+    const left = x + TIP_GAP + tipW <= size.w ? x + TIP_GAP : x - TIP_GAP - tipW >= 0 ? x - TIP_GAP - tipW
+      : Math.max(0, Math.min(size.w - tipW, x - tipW / 2));
+    const place: React.CSSProperties = wide
+      ? (high ? { bottom: size.h - y1 + 4 } : { top: y0 })
+      : { left, top: y0, maxWidth: size.w };
     return (
-      <div className={'hc-tip' + (size.w < WIDE_TIP ? ' hc-tip--wide' : x > (x0 + x1) / 2 ? ' hc-tip--left' : '')} style={{ left: x, top: y0 }} role="status">
+      <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '')} style={place} role="status">
         <div className="hc-tip__when">{pointTime(times[i], now)}</div>
         <div className="hc-tip__row"><span>Total</span><b className="num">{hidden ? AMOUNT_MASK : fmt(totals[i])}</b></div>
         {band && (
           <div className="hc-tip__row">
-            <span><i className="dot" style={{ background: colorOf(band.key) }} />{nameOf(band.key)}</span>
+            <span><i className="dot" style={{ background: colorOf(band.key) }} /><span className="hc-tip__name">{nameOf(band.key)}</span></span>
             <b className="num">{hidden ? AMOUNT_MASK : fmt(worth)}{tops[i] > 0 && <small> · {(worth / tops[i] * 100).toFixed(1)}%</small>}</b>
           </div>
         )}
@@ -170,7 +191,7 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
           </linearGradient>
         </defs>
         {stacked
-          ? bands.map((b) => <path key={b.key} className={'hc-band' + (lit === b.key ? ' hot' : '')} d={b.d} fill={colorOf(b.key)} />)
+          ? bands.map((b) => <path key={b.key} className={'hc-band' + (shade.has(b.key) ? ' hc-band--' + shade.get(b.key) : '') + (lit === b.key ? ' hot' : '')} d={b.d} fill={colorOf(b.key)} />)
           : <>
               <path d={`${line(totals)} L${x1} ${y1} L${x0} ${y1} Z`} fill={`url(#${gradient})`} />
               <path className="hc-line" d={line(totals)} />

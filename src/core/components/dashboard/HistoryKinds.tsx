@@ -63,7 +63,13 @@ export default function HistoryKinds({ kind, onChoose, className = 'seg seg--xs 
         <div className="kindmenu">
           <button ref={button} type="button" className="kindmenu__btn" aria-haspopup="menu" aria-expanded={open}
                   title={chosen.title + ': choose what the history shows'} onClick={() => setOpen((o) => !o)}>
-            {chosen.label}
+            {/* (as wide whichever is chosen: all the labels in one place, only the chosen one seen, so that the
+                head fits the same whatever it says) */}
+            <span className="kindmenu__label">
+              {HISTORY_KINDS.map((k) => (
+                <span key={k.key} className={k.key === kind ? 'on' : undefined} aria-hidden={k.key !== kind || undefined}>{k.label}</span>
+              ))}
+            </span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </button>
           {open && (
