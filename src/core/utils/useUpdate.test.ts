@@ -437,6 +437,40 @@ describe('useUpdate', () => {
     expect(result.current.checkNow).toBe(result.current.checkNow);
   });
 
+  it('a version found that waits out the minutes after a reload by hand: not "updating" (a reload by hand brings it), reloaded later', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    unremembered.mockReturnValue(true);
+    const { result } = start();
+    vi.advanceTimersByTime(60_000);
+    screen = 'newer';
+    await act(async () => result.current.checkNow());
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    expect(result.current.updating).toBe(false);
+    await act(async () => result.current.checkNow()); // asked again: still waiting
+    expect(result.current.updating).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY - 60_000); });
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('asked for while a check that fails is out: still on its way through the pause, then reloaded', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    let fail: (e: Error) => void = () => undefined;
+    newerBuild.mockReturnValueOnce(new Promise((_, r) => { fail = r; }));
+    const { result } = start();
+    vi.advanceTimersByTime(UPDATE_CHECK_EVERY);
+    await comeBack(); // the return check, out
+    screen = 'newer';
+    act(() => result.current.checkNow());
+    await act(async () => fail(new Error('offline')));
+    expect(result.current.updating).toBe(true);
+    expect(reloadInto).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(UPDATE_RETRY_AFTER); });
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+    expect(result.current.updating).toBe(true);
+  });
+
   it('a pass-phrase left under "saved by a newer version": the page after says it was updated', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });

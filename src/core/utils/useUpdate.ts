@@ -82,7 +82,9 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     const checkNow = useRef<() => void>(() => undefined);
     // a newer version was found when the page couldn't be reloaded: the next chance doesn't wait
     const waiting = useRef(false);
-    // an update asked for now (checkNow) is on its way: being looked for, waited for, or reloading into
+    // an update asked for now (checkNow) is on its way: being looked for, asked again after a failed try,
+    // or reloading into. Not while a version found waits out the minutes after a reload this tab can't
+    // remember: a reload by hand brings it at once then (its files are loaded), so the screen says that.
     const [updating, setUpdating] = useState(false);
     const used = useRef(-Infinity);
     useEffect(() => {
@@ -131,6 +133,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             const left = wait(gap);
             if (left > 0) {
                 if (wanted && later === undefined) later = setTimeout(() => { later = undefined; void check(0, true); }, left);
+                if (waiting.current) setUpdating(false);
                 return;
             }
             wanted = false;
@@ -149,14 +152,14 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
                 } else {
                     waiting.current = true;
                     if (reloadIn > 0) wanted = true; // tried again as soon as it may reload
-                    else setUpdating(false);
+                    setUpdating(false);
                 }
             } catch {
                 // offline (a phone just woken up often is), or it broke off: asked again a little later, also
                 // for a version found before (the next answer finds it again)
                 checked.current = { at: Date.now(), failed: true };
                 waiting.current = false;
-                setUpdating(false);
+                if (!wanted) setUpdating(false); // asked for meanwhile: tried again after the pause, still on its way
             } finally {
                 asking = false;
                 if (wanted) void check(0);
