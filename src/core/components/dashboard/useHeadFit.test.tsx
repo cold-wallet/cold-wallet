@@ -11,8 +11,9 @@ let tall: (fit: string) => number = () => 0;
 /** the top of each of the head's parts at a step (none: no parts) */
 let tops: (fit: string) => number[] = () => [];
 
-/** `ghost`: the change view's periods only measured (another view); `classes`: of the head's three parts */
-function Panel({ dep = 0, column = false, ghost = false, classes = [] }: { dep?: number; column?: boolean; ghost?: boolean; classes?: string[] }) {
+/** `ghost`: the change view's periods only measured (another view); `classes`: of the head's three parts;
+ *  `menu`: the History view's choice, which can be a menu */
+function Panel({ dep = 0, column = false, ghost = false, classes = [], menu = false }: { dep?: number; column?: boolean; ghost?: boolean; classes?: string[]; menu?: boolean }) {
   const head = useRef<HTMLDivElement | null>(null);
   useHeadFit(head, [dep]);
   return (
@@ -31,6 +32,7 @@ function Panel({ dep = 0, column = false, ghost = false, classes = [] }: { dep?:
         Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => tall(el.dataset.fit ?? '') });
       }} data-testid="head" style={column ? { display: 'flex', flexDirection: 'column' } : undefined}>
         {ghost && <div className="seg--ghost" />}
+        {menu && <div className="kindmenu" />}
         {[0, 1, 2].map((i) => (
           <div key={i} className={classes[i]} ref={(el) => {
             if (!el) return;
@@ -73,9 +75,16 @@ describe("Allocation's head", () => {
     // the title and the views on one line only with smaller buttons: the periods under them
     tops = (fit) => (fit === 'wrap narrow icon' ? [0, 38, 76] : [4, 0, 38]);
     expect(render(<Panel />).getByTestId('head').dataset.fit).toBe('wrap narrow icon small');
-    // never on two: the smallest
+    // never on two: the smallest, without the title
     tops = () => [0, 38, 76];
-    expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap narrow icon small tight');
+    expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap notitle narrow icon small tight');
+  });
+
+  it('on lines of its own, lets the title go rather than take a line of its own', () => {
+    needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
+    // the title alone on the first line, whatever the size of the buttons; without it, the views and then the periods
+    tops = (fit) => (fit.includes('notitle') ? [undefined as unknown as number, 0, 38] : [0, 38, 76]);
+    expect(render(<Panel />).getByTestId('head').dataset.fit).toBe('wrap notitle narrow icon');
   });
 
   it('in the other views, sizes the views as the change view does beside its periods, the title in their place', () => {
@@ -126,6 +135,30 @@ describe("Allocation's head", () => {
     expect(getAllByTestId('head')[1].dataset.fit).toBe('grid bare');
     tall = () => 200;
     expect(render(<Panel column />).getAllByTestId('head')[2].dataset.fit).toBe('');
+  });
+
+  it("in the History view, has its choice as a menu where its buttons would take a line more", () => {
+    // the buttons fit only on lines of their own; one button saying the choice fits on one
+    needed = (fit) => (fit.includes('menu') || fit.startsWith('wrap') ? 380 : 900);
+    tops = (fit) => (fit.startsWith('wrap') ? [0, 0, 38] : [0, 0, 0]);
+    expect(render(<Panel menu />).getByTestId('head').dataset.fit).toBe('menu');
+  });
+
+  it("in the History view, keeps its choice's buttons where the menu would save no line", () => {
+    needed = (fit) => (fit.includes('menu') || fit === 'notitle' ? 380 : 900);
+    tops = () => [0, 0, 0];
+    expect(render(<Panel menu />).getByTestId('head').dataset.fit).toBe('notitle');
+    // two lines either way: the buttons
+    needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
+    tops = (fit) => (fit.startsWith('wrap') ? [0, 0, 38] : [0, 0, 0]);
+    expect(render(<Panel menu />).getAllByTestId('head')[1].dataset.fit).toBe('wrap narrow icon');
+  });
+
+  it("in a column, has the History view's choice as a menu where its buttons don't fit", () => {
+    tall = (fit) => (fit.includes('menu') ? 190 : 260);
+    expect(render(<Panel column menu />).getByTestId('head').dataset.fit).toBe('menu');
+    tall = () => 200;
+    expect(render(<Panel column menu />).getAllByTestId('head')[1].dataset.fit).toBe('');
   });
 
   it('on a phone on its side, goes above the donut where the panel is hardly wider than tall', () => {

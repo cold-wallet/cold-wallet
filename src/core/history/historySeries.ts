@@ -1,0 +1,177 @@
+// history/historySeries.ts — what Allocation's History view draws: the wallet's worth at each point of the
+// history and now, in the currency the sums are shown in, as one line (the total) or as layers that add up
+// to it: by type, by currency, or each holding on its own. The whole history, from its first point.
+//
+// A point is valued as the change of the total values one (see totalsOf): each balance at its price then,
+// in the currency at its rate then. A price a point lacks is the last one before it (a coin whose price
+// didn't come that once isn't drawn as sold for a moment); one never known before is none, the balance
+// worth nothing there. A point that lacks a source the points on both sides of it have (taken before that
+// source had loaded, see HistoryPoint.complete) is left out: it would draw a dip of all that source holds.
+import type {CurrencyKind, CurrencyPick} from "../domain/currencyKind";
+import {BalanceHistory, HistoryPoint, priceKey} from "./balanceHistory";
+
+export type HistoryKind = 'total' | 'type' | 'currency' | 'holding';
+
+/** the choices, as the switch says them (short: they share a line with the views) and as their tips do */
+export const HISTORY_KINDS: { key: HistoryKind; label: string; title: string }[] = [
+    {key: 'total', label: 'Total', title: 'The total'},
+    {key: 'type', label: 'Type', title: 'By type: fiat and crypto'},
+    {key: 'currency', label: 'Currency', title: 'By currency'},
+    {key: 'holding', label: 'Holding', title: 'Each holding'},
+];
+
+export const isHistoryKind = (key: unknown): key is HistoryKind => HISTORY_KINDS.some((k) => k.key === key);
+
+/** What a holding is now, as the dashboard values it (the last point: the total as the cards say it). */
+export interface HeldNow {
+    id: string;
+    code: string;
+    kind: CurrencyKind;
+    /** its name, as the list shows it */
+    name: string;
+    /** its worth in dollars; 0 without a price */
+    usd: number;
+    priced: boolean;
+}
+
+/** A layer: its key as the dashboard's charts name it ('type:fiat', 'cur:crypto:BTC', 'hold:<id>'), so it
+ *  takes its color and its focus from them, and its worth at each time. */
+export interface HistoryLayer {
+    key: string;
+    /** "Fiat", "BTC"; a holding's currency */
+    label: string;
+    /** a holding's name: as now, or as the history last saw it where it isn't held any more */
+    name?: string;
+    kind: CurrencyKind;
+    values: number[];
+}
+
+export interface HistorySeries {
+    /** oldest first, the last one now */
+    times: number[];
+    /** the total at each: all of it, a debt taking from it, as the total card counts it */
+    totals: number[];
+    /** for the kind asked for, the first at the bottom: fiat before crypto, then the most worth now first
+     *  (as the donut's rings are ordered); none for the total. A balance worth less than nothing takes
+     *  nothing from a layer (a layer can't be drawn below zero; the donut leaves it out too). */
+    layers: HistoryLayer[];
+}
+
+const isUsd = (c: CurrencyPick) => c.kind === 'fiat' && c.code === 'USD';
+const fine = (n: number | undefined): n is number => n !== undefined && isFinite(n);
+
+/** The key of the layer a balance of `currency` (as `kind`) with id `id` is in, for `kind` asked for. */
+function layerKey(by: HistoryKind, id: string, currency: string, kind: CurrencyKind): string {
+    if (by === 'type') return 'type:' + kind;
+    if (by === 'currency') return 'cur:' + kind + ':' + currency;
+    return 'hold:' + id;
+}
+
+/** The points worth drawing, at `now` or before it: see the head of the file. */
+function drawn(points: HistoryPoint[], now: number): HistoryPoint[] {
+    const past = points.filter((p) => p.at <= now);
+    return past.filter((p, i) => {
+        if (p.complete) return true;
+        const around = [past[i - 1], past[i + 1]].filter(Boolean) as HistoryPoint[];
+        if (!around.length) return true;
+        const has = new Set(p.sources);
+        const common = around[0].sources.filter((s) => around.every((q) => q.sources.includes(s)));
+        return common.every((s) => has.has(s));
+    });
+}
+
+/** The series of `history` and of now (`held`, `unitNow` the currency's price in dollars now), by `by`. */
+export function historySeries(history: BalanceHistory | null, held: HeldNow[], currency: CurrencyPick, unitNow: number,
+                              now: number, by: HistoryKind): HistorySeries {
+    const times: number[] = [];
+    const totals: number[] = [];
+    const rows: Map<string, number>[] = [];
+    const about = new Map<string, { label: string; name?: string; kind: CurrencyKind }>();
+    const describe = (currency: string, kind: CurrencyKind, name: string) => ({
+        label: by === 'type' ? kindLabel(kind) : currency, kind, ...(by === 'holding' ? {name} : {}),
+    });
+    const lastPrice = new Map<string, number>();
+    let lastUnit: number | undefined = isUsd(currency) ? 1 : undefined;
+    const add = (row: Map<string, number>, key: string, value: number) => row.set(key, (row.get(key) ?? 0) + Math.max(0, value));
+
+    if (history) {
+        for (const p of drawn(history.points, now)) {
+            p.prices.forEach((price, key) => { if (fine(price)) lastPrice.set(key, price); });
+            if (!isUsd(currency)) {
+                const unit = p.prices.get(priceKey(currency.code, currency.kind));
+                if (fine(unit) && unit > 0) lastUnit = unit;
+            }
+            // (no rate for the currency yet: nothing to say it in)
+            if (lastUnit === undefined) continue;
+            const row = new Map<string, number>();
+            let total = 0;
+            p.amounts.forEach((amount, id) => {
+                const balance = history.balances.get(id);
+                if (!balance || !isFinite(amount)) return;
+                const price = lastPrice.get(priceKey(balance.currency, balance.kind));
+                if (price === undefined) return;
+                const value = amount * price / (lastUnit as number);
+                total += value;
+                if (by === 'total') return;
+                const key = layerKey(by, id, balance.currency, balance.kind);
+                about.set(key, describe(balance.currency, balance.kind, balance.name));
+                add(row, key, value);
+            });
+            times.push(p.at);
+            totals.push(total);
+            rows.push(row);
+        }
+    }
+
+    // now, as the dashboard shows it (where there is a rate for the currency)
+    if (isFinite(unitNow) && unitNow > 0) {
+        const row = new Map<string, number>();
+        let total = 0;
+        held.forEach((h) => {
+            if (!h.priced || !isFinite(h.usd)) return;
+            const value = h.usd / unitNow;
+            total += value;
+            if (by === 'total') return;
+            const key = layerKey(by, h.id, h.code, h.kind);
+            // (named as now: a holding renamed, or one the history never saw)
+            about.set(key, describe(h.code, h.kind, h.name));
+            add(row, key, value);
+        });
+        // (a point of the history from the same moment gives way to it)
+        if (times.length && times[times.length - 1] >= now) { times.pop(); totals.pop(); rows.pop(); }
+        times.push(now);
+        totals.push(total);
+        rows.push(row);
+    }
+
+    const last = rows[rows.length - 1];
+    const most = (key: string) => Math.max(0, ...rows.map((r) => r.get(key) ?? 0));
+    // a currency's place: by all its holdings are worth now, then at their most (one sold since)
+    const currencyOf = (key: string) => key.startsWith('hold:') ? holdingCurrency(history, held, key.slice(5)) : key;
+    const groupWorth = new Map<string, [number, number]>();
+    if (by === 'holding') {
+        about.forEach((_, key) => {
+            const c = currencyOf(key);
+            const [n, m] = groupWorth.get(c) ?? [0, 0];
+            groupWorth.set(c, [n + (last?.get(key) ?? 0), m + most(key)]);
+        });
+    }
+    const worth = (key: string): [number, number] => (by === 'holding' ? groupWorth.get(currencyOf(key)) ?? [0, 0] : [last?.get(key) ?? 0, most(key)]);
+    const layers = [...about.entries()].sort(([a, x], [b, y]) =>
+        (+(x.kind === 'crypto') - +(y.kind === 'crypto'))
+        || (worth(b)[0] - worth(a)[0]) || (worth(b)[1] - worth(a)[1])
+        || (by === 'holding' ? currencyOf(a).localeCompare(currencyOf(b)) : 0)
+        || ((last?.get(b) ?? 0) - (last?.get(a) ?? 0)) || (most(b) - most(a)) || a.localeCompare(b))
+        .map(([key, d]) => ({key, ...d, values: rows.map((r) => r.get(key) ?? 0)}));
+    return {times, totals, layers};
+}
+
+const kindLabel = (kind: CurrencyKind) => (kind === 'fiat' ? 'Fiat' : 'Crypto');
+
+/** The currency layer key a holding is in: as held now, or as the history last saw it. */
+function holdingCurrency(history: BalanceHistory | null, held: HeldNow[], id: string): string {
+    const h = held.find((x) => x.id === id);
+    if (h) return 'cur:' + h.kind + ':' + h.code;
+    const b = history?.balances.get(id);
+    return b ? 'cur:' + b.kind + ':' + b.currency : '';
+}

@@ -50,6 +50,7 @@ import {demoHistory} from "../utils/DemoAssetsGenerator/demoHistory";
 import {justLanded, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
 import {isChangePeriod} from "../history/totalChange";
+import {isHistoryKind} from "../history/historySeries";
 import {emptyHistory} from "../history/balanceHistory";
 
 /** the history of a wallet that keeps none on this device */
@@ -381,19 +382,23 @@ export default function ColdWallet(
     const [deviceChartView] = preferences.createStorage<string>("chartView", () => 'pie');
     const [deviceChangePeriod] = preferences.createStorage<string>("changePeriod", () => '24h');
     const savedView = userData.settings?.chartView ?? deviceChartView;
-    // Allocation's chart: 'change' (the treemap colored by the change), 'tree' (the treemap) or 'pie' (the donut)
-    const firstPageChartView = savedView === 'change' || savedView === 'tree' ? savedView : 'pie';
+    // Allocation's chart: 'change' (the treemap colored by the change), 'tree' (the treemap), 'pie' (the donut)
+    // or 'history' (the worth over time)
+    const firstPageChartView = savedView === 'change' || savedView === 'tree' || savedView === 'history' ? savedView : 'pie';
     const savedPeriod = userData.settings?.changePeriod ?? deviceChangePeriod;
     // the period the change of the total is shown for, and the change view's ('24h', '7d'…, see totalChange)
     const changePeriod = isChangePeriod(savedPeriod) ? savedPeriod : '24h';
     const savedAllocationPeriod = userData.settings?.allocationPeriod;
     const allocationPeriod = isChangePeriod(savedAllocationPeriod) ? savedAllocationPeriod : '24h';
-    const setShownSetting = (key: 'chartView' | 'changePeriod' | 'allocationPeriod') => (value: string) => {
+    const savedHistoryKind = userData.settings?.historyKind;
+    const historyKind = isHistoryKind(savedHistoryKind) ? savedHistoryKind : 'total';
+    const setShownSetting = (key: 'chartView' | 'changePeriod' | 'allocationPeriod' | 'historyKind') => (value: string) => {
         if (userData.settings?.[key] !== value) setUserData({...userData, settings: {...userData.settings, [key]: value}});
     };
     const setFirstPageChartView = setShownSetting('chartView');
     const setChangePeriod = setShownSetting('changePeriod');
     const setAllocationPeriod = setShownSetting('allocationPeriod');
+    const setHistoryKind = setShownSetting('historyKind');
     // the currency the sums are shown in: the wallet's (it goes into its backups too); one saved that
     // can't be shown any more is USD
     const savedTotalCurrency = userData.settings?.totalCurrency;
@@ -821,7 +826,7 @@ export default function ColdWallet(
         firstPageChartView, setFirstPageChartView,
         hideAmounts, toggleHideAmounts,
         totalCurrency, setTotalCurrency,
-        totalHistory, changePeriod, setChangePeriod, allocationPeriod, setAllocationPeriod,
+        totalHistory, changePeriod, setChangePeriod, allocationPeriod, setAllocationPeriod, historyKind, setHistoryKind,
         importOrExportSettingRequested, setImportOrExportSettingRequested,
         importDataBuffer, setImportDataBuffer,
 
