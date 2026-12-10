@@ -1151,7 +1151,8 @@ body:has(.scrim) { overflow: hidden; }
 .histchart--empty { display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--ink-3); font-size: 13px; }
 .hc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .hc-end { fill: var(--accent); }
-.hc-band { stroke: var(--card); stroke-width: 1.5; stroke-linejoin: round; transition: opacity .15s; }
+/* (the edge between layers thin and see-through: a hint of a line, not a black one) */
+.hc-band { stroke: var(--card); stroke-width: 1; stroke-opacity: .45; stroke-linejoin: round; transition: opacity .15s; }
 /* (one about as light as the one under it: see HistoryChart, SHADE) */
 .hc-band--dark { filter: brightness(.8); }
 .hc-band--darker { filter: brightness(.64); }
