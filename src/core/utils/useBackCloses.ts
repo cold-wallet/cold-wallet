@@ -1,9 +1,9 @@
 // utils/useBackCloses.ts — Back (a phone's back gesture or button, the browser's Back) closes what is open
 // on top: a window, or a step of one that has a Back of its own, as its close or Back button would.
 //
-// Each of them adds one entry to the browser's history while it is open and takes it away again when it
-// closes, whichever way (its button, Escape, a tap beside it, Back), and before the page is left or
-// loaded again (see leave). So with nothing open the history holds none of them: Back leaves the page as
+// Each of them has one entry in the browser's history while it is open, and the page goes back over it
+// when it closes, whichever way (its button, Escape, a tap beside it, Back), and before the page is left
+// or loaded again (see leave). So with nothing open the page is on its own entry: Back leaves the page as
 // it always did, and Forward never opens again what was closed.
 //
 // An entry is added only on a tap (what opens a window or moves on a step), never on Back: a browser
@@ -12,8 +12,10 @@
 // the page. Where an entry is needed again after Back (a step gone back to one with a Back of its own,
 // Back while that is disabled), the one Back went back from is gone forward into again.
 //
-// (So an entry of a window closed stays ahead in the history, as entries do: the browser's Forward goes
-// into it, which opens nothing, and comes straight back.)
+// (So an entry of a window closed stays ahead in the history, as entries gone back over do, and the next
+// window opened goes into it. The browser's Forward goes into it too, which opens nothing, and comes
+// straight back. In these entries the browser doesn't put back where the page was scrolled: the page
+// under a window stays where it is.)
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -32,6 +34,13 @@ const layers: Layer[] = [];
 let opening: Layer[] = [];
 /** a move through the history of ours is under way */
 let moving = false;
+/** moves through the history seen (popstate) */
+let moved = 0;
+/** where the browser doesn't show its entries: how deep this page's entries go from here on, as far as
+ *  its own moves tell (0 once anything else adds an entry, which takes away those ahead) */
+let known = 0;
+/** going forward into entries of ours: where the page was scrolled, to stay there */
+let scrolled: { x: number; y: number } | null = null;
 let queued = false;
 /** the page is to be left (or loaded again) once its entries are gone back over */
 let leaving: (() => void) | null = null;
@@ -54,11 +63,24 @@ interface Nav { currentEntry: NavEntry | null; entries(): NavEntry[] }
 function ahead(): number {
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;
-  if (!nav || !here) return 0;
+  if (!nav || !here) return Math.max(0, known - depth());
   const all = nav.entries();
   let n = 0;
   for (let i = here.index + 1; i < all.length && all[i].sameDocument && all[i].url === here.url; i++) n++;
   return n;
+}
+
+/** the `n` entries just behind are this page's, moved to as within it (a browser that loads an earlier
+ *  load's entries anew would load the page again: not gone back over then) */
+function behindOwn(n: number): boolean {
+  const nav = (window as unknown as { navigation?: Nav }).navigation;
+  const here = nav?.currentEntry;
+  if (!nav || !here || here.index < n) return false;
+  const all = nav.entries();
+  for (let i = here.index - n; i < here.index; i++) {
+    if (!all[i]?.sameDocument || all[i].url !== here.url) return false;
+  }
+  return true;
 }
 
 /** as many entries as layers: one added (or gone forward into) for each layer opened, one gone back over
@@ -72,12 +94,17 @@ function settle() {
     const forward = Math.min(open - at, ahead());
     if (forward > 0) {
       moving = true;
+      scrolled = { x: window.scrollX, y: window.scrollY };
       window.history.go(forward);
       return;
     }
     for (let d = at + 1; d <= open; d++) {
       // (the router's own state kept: it is the same page)
-      window.history.pushState({ ...(window.history.state ?? {}), [KEY]: { depth: d } }, '');
+      ownPush({ ...(window.history.state ?? {}), [KEY]: { depth: d } });
+      // (in the window's entry the scroll isn't put back: going into it later, the page under it would
+      // jump to where it was then)
+      window.history.scrollRestoration = 'manual';
+      known = d;
     }
   } else if (open < at) {
     moving = true;
@@ -93,6 +120,14 @@ function soon() {
 }
 
 function onPop() {
+  moved++;
+  if (scrolled) {
+    // (an entry added before the browser was told not to put the scroll back there: put back here)
+    const { x, y } = scrolled;
+    scrolled = null;
+    window.history.scrollRestoration = 'manual';
+    if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
+  }
   if (moving) {
     moving = false;
     if (leaving) {
@@ -123,11 +158,20 @@ function onPop() {
   settle();
 }
 
+/** an entry of ours added; one added by anything else (the router) takes away those ahead */
+let ownPush: (state: unknown) => void = () => undefined;
 if (typeof window !== 'undefined') {
+  const push = window.history.pushState;
+  let ours = false;
+  ownPush = (state) => { ours = true; try { window.history.pushState(state, ''); } finally { ours = false; } };
+  window.history.pushState = function (...args: Parameters<History['pushState']>) {
+    if (!ours) known = 0;
+    return push.apply(this, args);
+  };
   window.addEventListener('popstate', onPop);
   // loaded again on an entry of a window (a reload while one was open): back over those entries, or
   // each would be a Back that does nothing
-  if (depth() > 0) soon();
+  if (depth() > 0 && behindOwn(depth())) soon();
 }
 
 /** Before the page is left or loaded again (`then`): back over its entries first, or each would cost a
@@ -141,9 +185,12 @@ export function leave(then: () => void) {
     moving = true;
     window.history.go(-at);
   }
-  // (should the browser not move: left all the same)
+  // (should the browser not move: left all the same, or, the load taken back meanwhile (stay), nothing
+  // waited for any more)
+  const seen = moved;
   setTimeout(() => {
-    if (leaving !== then) return;
+    if (moved === seen) moving = false;
+    if (leaving !== then) { if (moved === seen) soon(); return; }
     leaving = null;
     moving = false;
     then();
@@ -156,13 +203,16 @@ export function stay() {
   soon();
 }
 
-/** (tests: nothing open, no move under way) */
-export function forgetAll() {
+/** For tests only (backTestKit): nothing open, no move under way. Never in the app: what is open would
+ *  be left without its entries. */
+export function forgetAllForTests() {
   layers.length = 0;
   opening = [];
   moving = false;
   queued = false;
   leaving = null;
+  known = 0;
+  scrolled = null;
 }
 
 /** While `close` is given, Back calls it (and nothing under it) instead of leaving the page. `blocked`:

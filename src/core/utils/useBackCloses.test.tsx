@@ -4,12 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import useBackCloses, { leave, stay } from './useBackCloses';
 import { back, depth, forward, settled, startOver } from './backTestKit';
 
-/** the browser shows its entries (the Navigation API): here, `ahead` entries of this page just ahead */
-function showEntries(ahead: () => number) {
+/** the browser shows its entries (the Navigation API): here, `ahead` entries of this page just ahead,
+ *  then `other` of another page */
+function showEntries(ahead: () => number, other = 0) {
   const nav = {
     get currentEntry() { return { url: location.href, sameDocument: true, index: 0 }; },
     entries: () => [{ url: location.href, sameDocument: true, index: 0 },
-      ...Array.from({ length: ahead() }, (_, i) => ({ url: location.href, sameDocument: true, index: i + 1 }))],
+      ...Array.from({ length: ahead() }, (_, i) => ({ url: location.href, sameDocument: true, index: i + 1 })),
+      ...Array.from({ length: other }, (_, i) => ({ url: 'http://localhost/terms', sameDocument: false, index: ahead() + i + 1 }))],
   };
   Object.defineProperty(window, 'navigation', { value: nav, configurable: true });
   return () => { delete (window as unknown as { navigation?: unknown }).navigation; };
@@ -110,7 +112,7 @@ describe('useBackCloses', () => {
     expect(depth()).toBe(1);
   });
 
-  it('a step that is still open after Back (one with a Back of its own before it) gets its entry again', async () => {
+  it('a step that is still open after Back (one with a Back of its own before it) gets its entry again, gone forward into where the browser doesn\'t show its entries', async () => {
     function Steps() {
       const [step, setStep] = useState(2);
       useBackCloses(step > 0 && (() => setStep((s) => s - 1)));
@@ -119,7 +121,11 @@ describe('useBackCloses', () => {
     render(<Steps />);
     await settled();
     expect(depth()).toBe(1);
-    await back();
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      await back();
+      expect(push).not.toHaveBeenCalled();
+    } finally { push.mockRestore(); }
     expect(screen.getByText('step 1')).toBeTruthy();
     expect(depth()).toBe(1);
     await back();
@@ -157,6 +163,38 @@ describe('useBackCloses', () => {
       expect(depth()).toBe(1);
       expect(push).not.toHaveBeenCalled();
     } finally { push.mockRestore(); hide(); }
+  });
+
+  it('an entry ahead of another page (or loaded anew) isn\'t gone into: one is added', async () => {
+    render(<Page />);
+    await settled();
+    const hide = showEntries(() => 0, 1);
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      fireEvent.click(screen.getByText('open'));
+      await settled();
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(depth()).toBe(1);
+    } finally { push.mockRestore(); hide(); }
+  });
+
+  it('the router adding an entry takes away those ahead: not gone into then', async () => {
+    render(<Page />);
+    fireEvent.click(screen.getByText('open'));
+    await settled();
+    fireEvent.click(screen.getByText('close outer'));
+    await settled();
+    // (the router goes to another page and back: the window's entry ahead is gone)
+    window.history.pushState({ idx: 1 }, '', '/terms');
+    await back();
+    window.history.replaceState({ idx: 0 }, '', '/');
+    const go = vi.spyOn(window.history, 'go');
+    try {
+      fireEvent.click(screen.getByText('open'));
+      await settled();
+      expect(go).not.toHaveBeenCalledWith(1);
+      expect(depth()).toBe(1);
+    } finally { go.mockRestore(); }
   });
 
   it('a page left with windows open goes back over their entries first (each would be a Back that loads it again)', async () => {

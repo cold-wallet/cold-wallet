@@ -106,9 +106,15 @@ describe('Back in the windows', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('a pass-phrase step with no Back of its own leaves Back to what is under it', async () => {
-    render(<PassPhraseDialog title="Enter pass-phrase" />);
+  it('a pass-phrase step: Back goes where its Back does; one with no Back of its own takes no entry', async () => {
+    const onBack = vi.fn();
+    const { rerender } = render(<PassPhraseDialog title="Enter pass-phrase" />);
     await settled();
     expect(depth()).toBe(0);
+    rerender(<PassPhraseDialog title="Enter pass-phrase" onBack={onBack} />);
+    await settled();
+    expect(depth()).toBe(1);
+    await back();
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 });
