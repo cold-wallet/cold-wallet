@@ -18,7 +18,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarifyMin, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
-import { MAX_WIDENED_SHARE, withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
+import { MAX_WIDENED_SHARE, OTHERS_PCT, withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
 import { outerCorners, tileLine, tileText, withUsd, type TileFit, type TileMetrics } from './treemapFit';
@@ -142,12 +142,22 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
     // top of the others in a corner
     // (none thinner than MIN_SIDE: a tiny one would be all border, hidden under its neighbours'; those
     // widened so take a tenth of the room at most, as the donut's slices do)
+    // The small holdings' tile drawn as big as one of OTHERS_PCT at least, though they may be worth less
+    // together (two of 0.2%): big enough to be seen and tapped, its room taken from the others by their
+    // shares (it says what they are worth: only its size is more)
+    // (OTHERS_PCT of the treemap as drawn, which that makes bigger: the sum of all as drawn, found in a few
+    // steps; each adds a hundredth of the last at most)
+    let all = shown.reduce((s, l) => s + Math.max(l.usd, 0), 0);
+    const drawn = (l: ArcSeg) => (l.members ? Math.max(l.usd, (all * OTHERS_PCT) / 100) : l.usd);
+    for (let i = 0; i < 4; i++) all = shown.reduce((s, l) => s + Math.max(drawn(l), 0), 0);
     const groups = squarifyMin(
-      classes.filter((c) => c.usd > 0).map((c) => ({ key: c.key, value: c.usd })), 0, 0, W, H, MIN_SIDE, MAX_WIDENED_SHARE,
+      classes.filter((c) => c.usd > 0).map((c) => ({
+        key: c.key, value: c.usd + shown.reduce((s, l) => (l.kind === c.key && l.usd > 0 ? s + drawn(l) - l.usd : s), 0),
+      })), 0, 0, W, H, MIN_SIDE, MAX_WIDENED_SHARE,
     ) as GroupCell[];
     const cells: LeafCell[] = [];
     groups.forEach((g) => {
-      const items = shown.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: l.usd }));
+      const items = shown.filter((l) => l.kind === g.key && l.usd > 0).map((l) => ({ ...l, value: drawn(l) }));
       (squarifyMin(items, g.x, g.y, g.w, g.h, MIN_SIDE, MAX_WIDENED_SHARE) as LeafCell[]).forEach((s) => cells.push(s));
     });
 

@@ -230,6 +230,14 @@ describe('TreemapChart', () => {
       expect(container.querySelector('.tm-tip li.on')?.textContent).toBe('Token 29 · Manual$0.11');
     });
 
+    it('is drawn as big as 0.5% of the treemap at least, though they are worth 0.08% together', () => {
+      const { container } = draw(null);
+      const tile = container.querySelector('[aria-label^="Other fiat"]') as HTMLElement;
+      const area = (parseFloat(tile.style.width) * parseFloat(tile.style.height)) / 100;
+      expect(area).toBeGreaterThanOrEqual(0.499);
+      expect(area).toBeLessThan(0.6);
+    });
+
     it('says their shares only while amounts are hidden', () => {
       const { container } = draw('others:fiat', true);
       expect(rows(container)[0]).toBe('Token 0 · Manual0.00%');
