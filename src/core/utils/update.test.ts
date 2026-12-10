@@ -1,4 +1,4 @@
-import { lockReasonBeforeUpdate, newerBuild, reloadInto } from './update';
+import { lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadInto } from './update';
 import { page } from './page';
 
 const html = (build: number | string | null, js: string, css = 'index-a.css') => `<!DOCTYPE html><html><head>
@@ -110,5 +110,17 @@ describe('reloadInto', () => {
     expect(lockReasonBeforeUpdate()).toBeNull();
     sessionStorage.setItem('lockedBeforeUpdate', 'something else');
     expect(lockReasonBeforeUpdate()).toBeNull();
+  });
+
+  it('carries that the passkey was asked for by itself over the reload, once; taken back, not', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    vi.spyOn(page, 'stop').mockImplementation(() => undefined);
+    reloadInto(101, 'idle');
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
+    reloadInto(102, null, true);
+    expect(passkeyAskedBeforeUpdate()).toBe(true);
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
+    reloadInto(103, null, true)?.();
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
   });
 });

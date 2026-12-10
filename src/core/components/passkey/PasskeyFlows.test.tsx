@@ -62,7 +62,7 @@ describe('lock screen with a passkey', () => {
     // worth asking for (or not); asked for once per page load
     const onOpen = (worth: boolean) => {
       let claimed = false;
-      return { worthAsking: vi.fn(async () => worth), claim: vi.fn(() => !claimed && (claimed = true)), cancelled: vi.fn() };
+      return { worthAsking: vi.fn(async () => worth), claim: vi.fn(() => !claimed && (claimed = true)), asked: vi.fn(() => claimed), cancelled: vi.fn() };
     };
 
     it('shown again on the same page load (back from the start screen): not asked again', async () => {

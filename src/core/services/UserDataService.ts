@@ -208,12 +208,14 @@ export interface PasskeyOnOpen {
     worthAsking: () => Promise<boolean>;
     /** right before asking: false when it was asked for already (then it isn't) */
     claim: () => boolean;
+    /** it was asked for already on this page (or before an update reloaded it) */
+    asked: () => boolean;
     /** the prompt was cancelled (or the passkey is gone from this device, where the browser offers a
      *  phone or a key instead): not asked for by itself again until it is used here from the button */
     cancelled: () => void;
 }
 
-export default function UserDataService({storageFactory, demo = false, deviceKeys, lockedBefore = null}: {
+export default function UserDataService({storageFactory, demo = false, deviceKeys, lockedBefore = null, passkeyAskedBefore = false}: {
     storageFactory: UserDataStorageFactory,
     /** the demo page: every wallet written here is a demo one (a PIN or a pass-phrase set in the demo,
      *  a demo backup restored there), so it is never taken for a real one */
@@ -222,6 +224,8 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     deviceKeys?: DeviceKeyStore,
     /** why the wallet was locked before the page was reloaded by an update (see utils/update) */
     lockedBefore?: LockReason | null,
+    /** the lock screen asked for the passkey by itself before an update reloaded the page */
+    passkeyAskedBefore?: boolean,
 }) {
     // read when used: tests swap the default store
     const keyStore = useCallback(() => deviceKeys ?? deviceKeyStore(), [deviceKeys]);
@@ -598,8 +602,9 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         }
     };
 
-    // the lock screen asked for the passkey by itself already (once per page load)
-    const passkeyAskedOnOpen = useRef(false);
+    // the lock screen asked for the passkey by itself already (once per page load: one reloaded by an update
+    // goes on from the page before)
+    const passkeyAskedOnOpen = useRef(passkeyAskedBefore);
     /** As the app opens, the lock screen may ask for the passkey without a click: once per page load (a
      *  lock screen shown again doesn't), where one of the wallet's passkeys is kept by this device
      *  itself (Face ID, Touch ID, Windows Hello), not on a phone or a security key. */
@@ -614,6 +619,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
             passkeyAskedOnOpen.current = true;
             return true;
         },
+        asked: () => passkeyAskedOnOpen.current,
         cancelled: () => {
             const held = ownHolder.current;
             if (isV3(held.encryptedData)) notOnThisDevice(passkeyCandidates(held.encryptedData).map((c) => c.cred));

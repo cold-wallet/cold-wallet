@@ -396,6 +396,24 @@ describe('lock screen', () => {
     expect(screen.getByText('Enter PIN')).toBeTruthy();
     expect(p.startOver).not.toHaveBeenCalled();
   });
+
+  it('says whether it is as a reload would show it: not with a digit, "Forgot PIN?" or "Wrong PIN" on it', async () => {
+    const onPristine = vi.fn();
+    render(<PinCodeOnLogin props={{ unlock: vi.fn(async () => false), startOver: vi.fn(), onPristine }} />);
+    const last = () => onPristine.mock.calls[onPristine.mock.calls.length - 1][0];
+    expect(last()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(last()).toBe(false);
+    fireEvent.click(screen.getByTitle('Delete'));
+    expect(last()).toBe(true);
+    fireEvent.click(screen.getByText('Forgot PIN?'));
+    expect(last()).toBe(false);
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(last()).toBe(true);
+    typePin('1111');
+    await waitFor(() => expect(status()).toMatch(/Wrong PIN/));
+    expect(last()).toBe(false);
+  });
 });
 
 describe('start screen over a locked wallet', () => {

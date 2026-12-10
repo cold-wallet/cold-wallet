@@ -110,10 +110,13 @@ export default function PinCodeOnLogin(
              *  fingerprint, Windows Hello): it is asked for as the app opens, once per page load. None:
              *  only from the button. */
             passkeyOnOpen?: PasskeyOnOpen,
+            /** told whether this screen is as a reload would show it (see below): an update may reload
+             *  the page only then */
+            onPristine?: (pristine: boolean) => void,
         }
     }
 ) {
-    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen } = props;
+    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onPristine } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
     const hasPasskey = methods.includes('passkey') && !!checkPasskey && !!unlockWithPasskey && !!unlockWithPassPhrase;
@@ -148,6 +151,12 @@ export default function PinCodeOnLogin(
     const [passkeyErrorName, setPasskeyErrorName] = useState<string | null>(null);
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+    // As a reload would show it: the step it opens on, no digit, nothing said about an attempt, none being
+    // checked. Anything else (a digit, the pass-phrase, "Wrong PIN" being read) a reload would take away.
+    const pristine = step === (hasPasskey ? 'passkey' : 'unlock') && !entry && !checking && !passkeyWaiting
+        && !wrong && !failed && !phraseWrong && !phraseFailed && !passkeyFailed;
+    useEffect(() => { onPristine?.(pristine); }, [pristine, onPristine]);
 
     function askPassPhrase(reason: PhraseReason, from: Step | null = null) {
         setPasskeyFailed(null);

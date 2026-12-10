@@ -25,6 +25,7 @@ const here = typeof document === 'undefined' ? { build: 0, files: [] } : version
 // kept in this tab only, gone when it closes
 const TRIED_KEY = 'updatedTo';
 const LOCK_KEY = 'lockedBeforeUpdate';
+const PASSKEY_KEY = 'passkeyAskedBeforeUpdate';
 const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device'];
 
 /** The newest build this tab was reloaded for. Throws where that can't be read. */
@@ -62,10 +63,11 @@ export async function newerBuild(current: Version = here): Promise<number | null
 }
 
 /** Reload the page into `build`, unless this tab did so before or can't remember that it does (null).
- *  `lockReason`: why the wallet is locked, for the lock screen to say the same after it.
+ *  `lockReason`: why the wallet is locked, for the lock screen to say the same after it. `passkeyAsked`:
+ *  the lock screen asked for the passkey by itself already, so the reloaded one doesn't again.
  *  The page goes on until the site answers, seconds on a slow connection: what is returned takes the
  *  reload back, as if it was never tried. */
-export function reloadInto(build: number, lockReason: LockReason | null): (() => void) | null {
+export function reloadInto(build: number, lockReason: LockReason | null, passkeyAsked = false): (() => void) | null {
     let before: number;
     try {
         before = triedBuild();
@@ -73,6 +75,7 @@ export function reloadInto(build: number, lockReason: LockReason | null): (() =>
         sessionStorage.setItem(TRIED_KEY, String(build));
         if (triedBuild() !== build) return null;
         if (lockReason) sessionStorage.setItem(LOCK_KEY, lockReason);
+        if (passkeyAsked) sessionStorage.setItem(PASSKEY_KEY, '1');
     } catch {
         return null;
     }
@@ -82,6 +85,7 @@ export function reloadInto(build: number, lockReason: LockReason | null): (() =>
         try {
             sessionStorage.setItem(TRIED_KEY, String(before));
             sessionStorage.removeItem(LOCK_KEY);
+            sessionStorage.removeItem(PASSKEY_KEY);
         } catch {
             // not tried again in this tab, then
         }
@@ -96,5 +100,17 @@ export function lockReasonBeforeUpdate(): LockReason | null {
         return LOCK_REASONS.find((reason) => reason === kept) ?? null;
     } catch {
         return null;
+    }
+}
+
+/** Whether the lock screen asked for the passkey by itself before the page was reloaded by an update.
+ *  Told once. */
+export function passkeyAskedBeforeUpdate(): boolean {
+    try {
+        const kept = sessionStorage.getItem(PASSKEY_KEY) === '1';
+        sessionStorage.removeItem(PASSKEY_KEY);
+        return kept;
+    } catch {
+        return false;
     }
 }

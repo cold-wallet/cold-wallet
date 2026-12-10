@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import useUpdate, { UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER } from './useUpdate';
+import useUpdate, { RETURN_CHECK_GAP, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER } from './useUpdate';
 
 const { newerBuild, reloadInto, takeBack, promptOpen, prompted } = vi.hoisted(() => ({
   newerBuild: vi.fn(), reloadInto: vi.fn(), takeBack: vi.fn(), promptOpen: vi.fn(), prompted: new Set<() => void>(),
@@ -10,13 +10,27 @@ vi.mock('../services/passkey', () => ({
   onPasskeyPrompt: (f: () => void) => { prompted.add(f); return () => prompted.delete(f); },
 }));
 
-const start = (locked = true, nothingToLose = () => true) => renderHook(
-  (p: { locked: boolean }) => useUpdate({ locked: p.locked, lockReason: 'idle', nothingToLose }), { initialProps: { locked } });
+// the lock screen as a reload would show it (no digit, no pass-phrase, no message), or not
+let pristine = true;
+const start = (locked = true, nothingToLose = () => true, passkeyAsked = () => false) => renderHook(
+  (p: { locked: boolean }) => useUpdate({ locked: p.locked, lockReason: 'idle', nothingToLose, pristine: () => pristine, passkeyAsked }),
+  { initialProps: { locked } });
 const askPasskey = () => act(() => prompted.forEach((f) => f()));
 const away = (ms = UPDATE_CHECK_EVERY) => vi.setSystemTime(Date.now() + ms);
 const press = (type: string) => act(() => { document.querySelector('button')!.dispatchEvent(new Event(type, { bubbles: true })); });
 const key = (k: string, held: KeyboardEventInit = {}) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...held })); });
 const comeBack = () => act(async () => { window.dispatchEvent(new Event('focus')); });
+let visibility: { mockRestore: () => void } | null = null;
+/** the page is left (hidden), or shown again */
+const leave = () => act(async () => {
+  visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  document.dispatchEvent(new Event('visibilitychange'));
+});
+const show = () => act(async () => {
+  visibility?.mockRestore();
+  visibility = null;
+  document.dispatchEvent(new Event('visibilitychange'));
+});
 
 beforeEach(() => {
   document.body.innerHTML = '<p>Your portfolio is locked.</p><button><svg></svg>1</button>';
@@ -25,15 +39,20 @@ beforeEach(() => {
   reloadInto.mockReset().mockReturnValue(takeBack);
   takeBack.mockReset();
   promptOpen.mockReset().mockReturnValue(false);
+  pristine = true;
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  visibility?.mockRestore();
+  visibility = null;
+  vi.useRealTimers();
+});
 
 describe('useUpdate', () => {
   it('reloads into a newer version when someone comes back to the lock screen', async () => {
     start();
     away();
     await comeBack();
-    expect(reloadInto).toHaveBeenCalledWith(2, 'idle');
+    expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
   });
 
   it.each([
@@ -46,25 +65,66 @@ describe('useUpdate', () => {
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
-  it('does not ask as the page is left', async () => {
-    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  it('reloads as the page is left: nobody sees it, and back it is new already', async () => {
     start();
     away();
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    expect(newerBuild).not.toHaveBeenCalled();
-    visibility.mockRestore();
+    await leave();
+    expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
   });
 
-  it('asks the site only every few minutes, and leaves the page when it is the newest', async () => {
+  it('asks again each time someone comes back, but not for each event of one return', async () => {
     newerBuild.mockResolvedValue(null);
     start();
     await comeBack(); // just loaded
     expect(newerBuild).not.toHaveBeenCalled();
-    away();
+    away(RETURN_CHECK_GAP);
     await comeBack();
     await comeBack();
     expect(newerBuild).toHaveBeenCalledTimes(1);
+    away(RETURN_CHECK_GAP);
+    await comeBack();
+    expect(newerBuild).toHaveBeenCalledTimes(2);
     expect(reloadInto).not.toHaveBeenCalled();
+  });
+
+  it('back minutes after it asked as the wallet locked itself: asks again (a version out meanwhile)', async () => {
+    newerBuild.mockResolvedValueOnce(null);
+    const { rerender } = start(false);
+    away();
+    await act(async () => rerender({ locked: true })); // locked itself, nobody there: asked, nothing new
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    await leave();
+    away(3 * 60_000); // released meanwhile
+    await show();
+    expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
+  });
+
+  it('a page reloaded into a version asks again at the next return, not minutes later', async () => {
+    start(); // just reloaded into one
+    away(RETURN_CHECK_GAP);
+    await comeBack();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks by itself every few minutes while it stays locked with nobody there', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    newerBuild.mockResolvedValueOnce(null);
+    start();
+    await leave(); // just loaded: not yet
+    expect(newerBuild).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY); });
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    expect(reloadInto).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY); });
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells whether the passkey was asked for by itself, for the reloaded page', async () => {
+    start(true, () => true, () => true);
+    away();
+    await comeBack();
+    expect(reloadInto).toHaveBeenCalledWith(2, 'idle', true);
   });
 
   it('offline: asks again at a later return, not at each one', async () => {
@@ -194,5 +254,40 @@ describe('useUpdate', () => {
     away();
     await comeBack();
     expect(newerBuild).not.toHaveBeenCalled();
+  });
+
+  it('not while the lock screen shows a digit, the pass-phrase or a message: also with the page left', async () => {
+    pristine = false;
+    start();
+    away();
+    await comeBack();
+    await leave();
+    expect(newerBuild).not.toHaveBeenCalled();
+  });
+
+  it('what was begun is forgotten as the page is left: what stays is the lock screen, as new', async () => {
+    start();
+    key('2');
+    key('Backspace');
+    away();
+    await comeBack();
+    expect(newerBuild).not.toHaveBeenCalled();
+    await leave();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('a version found as someone began waits for the page to be left, with no minutes to wait', async () => {
+    let answer: (build: number) => void = () => undefined;
+    newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    start();
+    away();
+    await comeBack();
+    key('2'); // while its files load
+    await act(async () => answer(2));
+    expect(reloadInto).not.toHaveBeenCalled();
+    key('Backspace');
+    await leave(); // a moment later
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 });
