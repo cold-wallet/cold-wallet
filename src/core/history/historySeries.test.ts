@@ -1,0 +1,108 @@
+import { BalanceHistory, HistoryPoint } from './balanceHistory';
+import { type HeldNow, historySeries } from './historySeries';
+import { USD } from '../ui/money';
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+const NOW = Date.UTC(2026, 11, 8, 12);
+const EUR = { code: 'EUR', kind: 'fiat' as const };
+
+function point(at: number, { btc = 50_000, eth = 3_000, eur = 1.25, complete = true, sources = ['manual', 'binance'],
+                             amounts = { btc: 1, eth: 2, eur: 1000 } as Record<string, number> } = {}): HistoryPoint {
+  return {
+    at, complete, sources,
+    prices: new Map([['crypto:BTC', btc], ['crypto:ETH', eth], ['fiat:EUR', eur]]),
+    amounts: new Map(Object.entries(amounts)),
+  };
+}
+const history = (...points: HistoryPoint[]): BalanceHistory => ({
+  balances: new Map([
+    ['btc', { currency: 'BTC', name: 'Cold', kind: 'crypto', source: 'manual' }],
+    ['eth', { currency: 'ETH', name: 'Spot', kind: 'crypto', source: 'binance' }],
+    ['eur', { currency: 'EUR', name: 'Savings', kind: 'fiat', source: 'manual' }],
+  ]),
+  points,
+});
+/** now: 1 BTC at $60 000, 2 ETH at $3 000, 1 000 EUR at $1.25 */
+const HELD: HeldNow[] = [
+  { id: 'btc', code: 'BTC', kind: 'crypto', name: 'Cold', usd: 60_000, priced: true },
+  { id: 'eth', code: 'ETH', kind: 'crypto', name: 'Spot', usd: 6_000, priced: true },
+  { id: 'eur', code: 'EUR', kind: 'fiat', name: 'Savings', usd: 1_250, priced: true },
+];
+
+describe('the history drawn', () => {
+  it('is every point and now, oldest first: the total of each, in the currency shown', () => {
+    const s = historySeries(history(point(NOW - 2 * DAY), point(NOW - DAY, { btc: 55_000 })), HELD, USD, 1, NOW, 'total');
+    expect(s.times).toEqual([NOW - 2 * DAY, NOW - DAY, NOW]);
+    expect(s.totals).toEqual([57_250, 62_250, 67_250]);
+    expect(s.layers).toEqual([]);
+    // in euros: each at the rate of its own time
+    const e = historySeries(history(point(NOW - DAY, { eur: 1.1 })), HELD, EUR, 1.25, NOW, 'total');
+    expect(e.totals[0]).toBeCloseTo(56_000 / 1.1 + 1_000);
+    expect(e.totals[1]).toBeCloseTo(67_250 / 1.25);
+  });
+
+  it('is in layers that add up to the total: by type, by currency, each holding', () => {
+    const h = history(point(NOW - DAY));
+    const type = historySeries(h, HELD, USD, 1, NOW, 'type');
+    // fiat at the bottom, as the donut has it first
+    expect(type.layers.map((l) => [l.key, l.label, l.values])).toEqual([
+      ['type:fiat', 'Fiat', [1_250, 1_250]],
+      ['type:crypto', 'Crypto', [56_000, 66_000]],
+    ]);
+    const currency = historySeries(h, HELD, USD, 1, NOW, 'currency');
+    expect(currency.layers.map((l) => l.key)).toEqual(['cur:fiat:EUR', 'cur:crypto:BTC', 'cur:crypto:ETH']);
+    const holding = historySeries(h, HELD, USD, 1, NOW, 'holding');
+    expect(holding.layers.map((l) => [l.key, l.label, l.name])).toEqual([
+      ['hold:eur', 'EUR', 'Savings'], ['hold:btc', 'BTC', 'Cold'], ['hold:eth', 'ETH', 'Spot'],
+    ]);
+    holding.times.forEach((_, i) => expect(holding.layers.reduce((sum, l) => sum + l.values[i], 0)).toBeCloseTo(holding.totals[i]));
+  });
+
+  it('keeps a holding sold since: worth nothing now, named as the history last saw it', () => {
+    const h = history(point(NOW - DAY));
+    const s = historySeries(h, HELD.filter((x) => x.id !== 'eth'), USD, 1, NOW, 'holding');
+    const eth = s.layers.find((l) => l.key === 'hold:eth');
+    expect(eth).toMatchObject({ name: 'Spot', values: [6_000, 0] });
+  });
+
+  it('values a balance whose price a point lacks at the last price before it, or not at all', () => {
+    const lacking = point(NOW - DAY, { btc: 55_000 });
+    lacking.prices.delete('crypto:BTC');
+    const s = historySeries(history(point(NOW - 2 * DAY), lacking), HELD, USD, 1, NOW, 'total');
+    expect(s.totals[1]).toBe(57_250);
+    const first = historySeries(history(lacking), HELD, USD, 1, NOW, 'total');
+    expect(first.totals[0]).toBe(7_250);
+  });
+
+  it('leaves out a point that lacks a source the points around it have, not one that lacks only a price', () => {
+    const before = point(NOW - 3 * DAY);
+    const short = point(NOW - 2 * DAY, { complete: false, sources: ['manual'], amounts: { btc: 1, eur: 1000 } });
+    const after = point(NOW - DAY);
+    expect(historySeries(history(before, short, after), HELD, USD, 1, NOW, 'total').times)
+      .toEqual([NOW - 3 * DAY, NOW - DAY, NOW]);
+    const priceless = point(NOW - 2 * DAY, { complete: false });
+    expect(historySeries(history(before, priceless, after), HELD, USD, 1, NOW, 'total').times).toHaveLength(4);
+    // (one at either end: what is beside it is all there is to go by)
+    expect(historySeries(history(short, after), HELD, USD, 1, NOW, 'total').times).toEqual([NOW - DAY, NOW]);
+  });
+
+  it('starts where there is a rate for the currency, and leaves out what comes after now', () => {
+    const noRate = point(NOW - 2 * DAY);
+    noRate.prices.delete('fiat:EUR');
+    const s = historySeries(history(noRate, point(NOW - DAY), point(NOW + HOUR)), HELD, EUR, 1.25, NOW, 'total');
+    expect(s.times).toEqual([NOW - DAY, NOW]);
+  });
+
+  it('counts a debt in the total but in no layer', () => {
+    const held = [...HELD, { id: 'loan', code: 'USDT', kind: 'crypto' as const, name: 'Margin', usd: -10_000, priced: true }];
+    const s = historySeries(history(), held, USD, 1, NOW, 'type');
+    expect(s.totals).toEqual([57_250]);
+    expect(s.layers.find((l) => l.key === 'type:crypto')?.values).toEqual([66_000]);
+  });
+
+  it('is only the history where there is no rate for the currency now, and only now without a history', () => {
+    expect(historySeries(history(point(NOW - DAY)), HELD, EUR, NaN, NOW, 'total').times).toEqual([NOW - DAY]);
+    expect(historySeries(null, HELD, USD, 1, NOW, 'total')).toEqual({ times: [NOW], totals: [67_250], layers: [] });
+  });
+});

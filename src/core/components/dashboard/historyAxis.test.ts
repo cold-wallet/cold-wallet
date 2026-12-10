@@ -1,0 +1,67 @@
+import { drawnPoints, pointTime, timeTicks, valueTicks } from './historyAxis';
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+// (in the device's time, as the axis is)
+const at = (y: number, m: number, d: number, h = 0) => new Date(y, m, d, h).getTime();
+
+describe('the time axis', () => {
+  it('says hours over a day, the day at midnight', () => {
+    const ticks = timeTicks(at(2026, 11, 9, 13), at(2026, 11, 10, 13), 6);
+    expect(ticks.map((t) => t.label)).toEqual(['18:00', '10 Dec', '06:00', '12:00']);
+  });
+
+  it('says days over a month, from Mondays where a step is a week', () => {
+    expect(timeTicks(at(2026, 10, 10), at(2026, 11, 10), 6).map((t) => t.label)).toEqual(['16 Nov', '23 Nov', '30 Nov', '7 Dec']);
+    expect(timeTicks(at(2026, 11, 1), at(2026, 11, 8), 8).map((t) => t.label)).toEqual(
+      ['1 Dec', '2 Dec', '3 Dec', '4 Dec', '5 Dec', '6 Dec', '7 Dec', '8 Dec']);
+  });
+
+  it('says months over a year, January as its year', () => {
+    expect(timeTicks(at(2026, 0, 10), at(2026, 11, 10), 5).map((t) => t.label)).toEqual(['Apr', 'Jul', 'Oct']);
+    expect(timeTicks(at(2025, 9, 10), at(2026, 3, 10), 6).map((t) => t.label)).toEqual(['Nov', 'Dec', '2026', 'Feb', 'Mar', 'Apr']);
+  });
+
+  it('says years over years', () => {
+    expect(timeTicks(at(2019, 5, 1), at(2026, 11, 10), 5).map((t) => t.label)).toEqual(['2020', '2022', '2024', '2026']);
+  });
+
+  it('is empty without a span', () => {
+    expect(timeTicks(5, 5, 4)).toEqual([]);
+  });
+});
+
+describe('a point\'s time', () => {
+  it('has its hour in the last month, the day alone before', () => {
+    const now = at(2026, 11, 10, 12);
+    expect(pointTime(at(2026, 11, 9, 14), now)).toBe('9 Dec 2026, 14:00');
+    expect(pointTime(at(2026, 5, 9, 14), now)).toBe('9 Jun 2026');
+  });
+});
+
+describe('the value axis', () => {
+  it('has round steps covering the range', () => {
+    expect(valueTicks(0, 47_000)).toEqual([0, 20_000, 40_000, 60_000]);
+    expect(valueTicks(21_300, 46_800)).toEqual([20_000, 30_000, 40_000, 50_000]);
+    expect(valueTicks(0, 1)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+  });
+
+  it('opens a flat range around it', () => {
+    const t = valueTicks(100, 100);
+    expect(t[0]).toBeLessThanOrEqual(99);
+    expect(t[t.length - 1]).toBeGreaterThanOrEqual(101);
+    expect(valueTicks(0, 0).length).toBeGreaterThan(1);
+  });
+});
+
+describe('the points drawn', () => {
+  it('are one per stretch of pixels, the first and the last always', () => {
+    const times = Array.from({ length: 1000 }, (_, i) => i * HOUR);
+    const kept = drawnPoints(times, 200);
+    expect(kept[0]).toBe(0);
+    expect(kept[kept.length - 1]).toBe(999);
+    expect(kept.length).toBeLessThanOrEqual(102);
+    expect(kept.length).toBeGreaterThan(90);
+    expect(drawnPoints([0, DAY], 200)).toEqual([0, 1]);
+  });
+});

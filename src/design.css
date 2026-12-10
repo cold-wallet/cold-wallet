@@ -288,6 +288,8 @@ body {
   .app:not(.m-classic) .allocation .alloc-tools { flex-direction: column; align-items: stretch; gap: 6px; }
   .app:not(.m-classic) .allocation .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
   .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
+  .app:not(.m-classic) .allocation .kindmenu__btn { width: 100%; padding: 3px 2px; border-radius: 16px; }
+  .app:not(.m-classic) .allocation .kindmenu__list { left: auto; right: 0; }
   /* Where the column is too short for all it holds (the change view's title, five periods and three views:
      220px), the periods two to a row; shorter still, no title: it keeps the column as wide, without a line
      of its own (see useHeadFit). */
@@ -353,6 +355,8 @@ body {
     }
     .app:not(.m-classic) .allocation > .panel-lg .alloc-tools { flex-direction: column; align-items: stretch; }
     .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
+    .app:not(.m-classic) .allocation > .panel-lg .kindmenu__btn { width: 100%; border-radius: 16px; }
+    .app:not(.m-classic) .allocation > .panel-lg .kindmenu__list { left: auto; right: 0; }
     .app:not(.m-classic) .allocation > .panel-lg :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 1; min-width: 0; }
     /* as tall as the donut would be (narrower than 420px where the panel is: 600px wide, 412) */
     .app:not(.m-classic) .allocation > .panel-lg .chartwrap:has(> .treemap) { container-type: inline-size; }
@@ -816,11 +820,31 @@ body {
 .panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools { display: contents; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools > .seg { margin-left: auto; }
-.panel-lg__head[data-fit~="wrap"] .alloc-tools > :is(.seg--periods, .seg--ghost) { order: 1; margin-left: 0; }
-/* the change view's periods in the other views: only measured (see useHeadFit), where they are */
+.panel-lg__head[data-fit~="wrap"] .alloc-tools > :is(.seg--periods, .seg--ghost, .seg--kinds, .kindmenu) { order: 1; margin-left: 0; }
+/* the change view's periods in the other views: only measured (see useHeadFit), where they are; the History
+   view's choice left out then, as the change view has none */
 .panel-lg__head:not([data-measure]) .seg--ghost { display: none; }
 .panel-lg__head[data-measure] .seg--ghost { visibility: hidden; }
-.panel-lg__head[data-measure] .seg__heatmap { display: none; }
+.panel-lg__head[data-measure] :is(.seg__heatmap, .seg--kinds, .kindmenu) { display: none; }
+/* The History view's choice of what it draws: its buttons, or where those would take a line more, one button
+   saying the choice, opening them as a menu (useHeadFit, "menu"; see HistoryKinds) */
+.kindmenu { position: relative; display: none; flex: none; align-self: stretch; }
+.panel-lg__head[data-fit~="menu"] .kindmenu { display: flex; }
+.panel-lg__head[data-fit~="menu"] .seg--kinds { display: none; }
+.kindmenu__btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; padding: 0 9px 0 11px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink-2);
+  font-family: var(--ui); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: .15s;
+}
+.kindmenu__btn:hover { color: var(--ink); }
+.kindmenu__btn svg { width: 12px; height: 12px; flex: none; color: var(--ink-3); }
+/* (as wide as its longest label whichever is chosen: the head fits the same) */
+.kindmenu__label { display: inline-grid; justify-items: center; min-width: 0; }
+.kindmenu__label > span { grid-area: 1 / 1; visibility: hidden; overflow: hidden; text-overflow: ellipsis; }
+.kindmenu__label > .on { visibility: visible; }
+.panel-lg__head[data-fit~="small"] .kindmenu__btn { font-size: 10.5px; padding: 0 7px 0 9px; }
+/* (opening to the right: the button stands at the left of the switches; in a column at the right, to the left) */
+.kindmenu__list { min-width: 150px; left: -6px; right: auto; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
@@ -1119,6 +1143,39 @@ body:has(.scrim) { overflow: hidden; }
 }
 .treemap.has-hover .tm-cell { opacity: .38; }
 .treemap.has-hover .tm-cell.hot { opacity: 1; }
+
+/* History chart: where the treemap stands (.treemap: its size in every layout), drawn on the card itself. A
+   drag across it on a phone moves along it; up and down still scrolls the page. */
+.treemap.histchart { background: none; border-radius: 0; overflow: visible; touch-action: pan-y; }
+.histchart svg { position: absolute; inset: 0; display: block; overflow: visible; user-select: none; -webkit-user-select: none; }
+.histchart--empty { display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--ink-3); font-size: 13px; }
+.hc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hc-end { fill: var(--accent); }
+/* (the edge between layers thin and see-through: a hint of a line, not a black one) */
+.hc-band { stroke: var(--card); stroke-width: 1; stroke-opacity: .45; stroke-linejoin: round; transition: opacity .15s; }
+/* (one about as light as the one under it: see HistoryChart, SHADE) */
+.hc-band--dark { filter: brightness(.8); }
+.hc-band--darker { filter: brightness(.64); }
+.hc-band--light { filter: brightness(1.2); }
+.histchart.has-hover .hc-band { opacity: .38; }
+.histchart.has-hover .hc-band.hot { opacity: 1; }
+.hc-grid { stroke: var(--line); }
+.hc-axis { fill: var(--ink-3); font-family: var(--mono); font-size: 10.5px; }
+.hc-notch { stroke: var(--ink-3); stroke-opacity: .6; }
+.hc-cursor line { stroke: var(--ink-3); stroke-dasharray: 3 3; }
+.hc-cursor circle { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
+/* its tip beside the line across it, within the chart (HistoryChart places it); on a narrow chart across it.
+   A name too long for the line beside its sum has the sum under it, then ends in "…". */
+.hc-tip { position: absolute; z-index: 5; box-sizing: border-box; width: max-content; min-width: 160px; padding: 7px 10px; border-radius: 8px;
+  background: var(--card-hi); border: 1px solid var(--line-2); box-shadow: 0 10px 28px -10px #000; pointer-events: none;
+  font-size: 12px; line-height: 1.45; color: var(--ink); }
+.hc-tip--wide { left: 0; right: 0; width: auto; min-width: 0; }
+.hc-tip__when { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.hc-tip__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 14px; white-space: nowrap; }
+.hc-tip__row > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.hc-tip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hc-tip__row b { font-weight: 600; margin-left: auto; }
+.hc-tip__row small { color: var(--ink-3); font-weight: 400; }
 .tm-cell__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .tm-cell__in b { font-size: 12.5px; font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tm-cell__in span { font-size: 11px; font-family: var(--mono); opacity: .92; white-space: nowrap; }
@@ -1167,6 +1224,10 @@ body:has(.scrim) { overflow: hidden; }
 .fs__tools { display: flex; align-items: center; gap: 12px; flex: none; }
 .fs__tools .seg { padding: 3px; }
 .fs__tools .seg button { padding: 5px 13px; font-size: 11.5px; }
+/* the History view's choice: its buttons, or one opening a menu where they would cut the title short */
+.fs__head[data-fit~="menu"] .kindmenu { display: flex; }
+.fs__head[data-fit~="menu"] .seg--kinds { display: none; }
+.fs__tools .kindmenu__btn { min-height: 33px; padding: 0 11px 0 13px; }
 .fs__chart { flex: 1; min-height: 0; padding: 16px 24px; }
 /* a low window: the head and the edges leave the chart more of it */
 @media (max-height: 620px) {

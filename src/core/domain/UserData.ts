@@ -48,12 +48,14 @@ export class UserSettings {
     totalCurrency?: CurrencyPick;
 
     /** How the dashboard shows the wallet, kept with it like the currency: Allocation's chart ('change',
-     *  'tree' or 'pie', the donut), the period of the change of the total and of the change view's ('24h',
-     *  '7d'…, see totalChange). One this version doesn't know is the default; a period there is no history
-     *  for yet is shown as the nearest there is (see shownChange). */
+     *  'tree', 'pie', the donut, or 'history'), the period of the change of the total and of the change view's
+     *  ('24h', '7d'…, see totalChange), what the History view draws ('total', 'type', 'currency', 'holding',
+     *  see historySeries). One this version doesn't know is the default; a period there is no history for
+     *  yet is shown as the nearest there is (see shownChange). */
     chartView?: string;
     changePeriod?: string;
     allocationPeriod?: string;
+    historyKind?: string;
 }
 
 export default class UserData {

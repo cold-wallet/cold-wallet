@@ -4,13 +4,18 @@
 // What gives way first, a step at a time, until the line fits: the title, then the room inside the
 // buttons, then Expand's word (its icon stays), then the buttons' size and the room around them. Where even
 // that doesn't fit, the title comes back and the periods go on the next line: two lines at most where
-// smaller buttons make them do (the title and the views, then the periods). The views are sized so in every
+// smaller buttons make them do (the title and the views, then the periods); where the title and the views
+// don't fit on one line even so, the title goes rather than take a line of its own. The views are sized so in every
 // view, by the change view's head: switching views, they neither move nor change size (in the other views
 // the title goes where it would put them on a line of their own). Measured, as the widths come from
 // the font and the screen: again when the panel's size changes, a font loads, or `deps` change (what
 // the head holds).
+// The History view's choice of what it draws stands where the periods do: as buttons, or, where those would
+// make the views smaller than in the other views or take a line more than one button would, as a button
+// opening a menu ("menu"; see HistoryKinds).
 // In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
-// periods two to a row first, then no title (the column as wide as with it).
+// periods two to a row first, then no title (the column as wide as with it); the History view's choice as a
+// menu where its buttons don't fit even so.
 // It also says how a phone on its side lays the panel out (data-shape on it): where the panel is hardly
 // wider than it is tall, the head goes above the chart, which is then bigger than beside a column, in every
 // view (switching them, the buttons stay where they are).
@@ -18,7 +23,8 @@ import { type RefObject, useLayoutEffect } from 'react';
 
 /** what is let go at each step, in the order tried */
 const STEPS = ['', 'notitle', 'notitle narrow', 'notitle narrow icon', 'notitle narrow icon small',
-  'notitle narrow icon small tight', 'wrap narrow icon', 'wrap narrow icon small', 'wrap narrow icon small tight'];
+  'notitle narrow icon small tight', 'wrap narrow icon', 'wrap narrow icon small', 'wrap narrow icon small tight',
+  'wrap notitle narrow icon', 'wrap notitle narrow icon small', 'wrap notitle narrow icon small tight'];
 /** lines on more than this many (the last step stays where none fits on so few) */
 const WRAP_LINES = 2;
 /** the same in a column */
@@ -53,33 +59,60 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
       el.dataset.fit = '';
       const column = getComputedStyle(el).flexDirection === 'column';
+      // (in the History view, a button cut short to make room doesn't fit: its menu could be had instead; the
+      // change view's head measured as it is everywhere else)
+      const choice = !!el.querySelector('.kindmenu');
+      const cut = () => choice && !('measure' in el.dataset) && [...el.querySelectorAll<HTMLElement>('.seg--views button, .seg--kinds button, .kindmenu__label > .on')]
+        .some((b) => b.getClientRects().length > 0 && b.scrollWidth > b.clientWidth + 1);
       const fits = (step: string) => {
         el.dataset.fit = step;
         const room = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
-        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES);
+        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES) && !cut();
       };
       const first = (steps: string[]) => steps.find(fits) ?? steps[steps.length - 1];
       // The views keep one size and place whichever is shown: the size they have beside the change view's
       // periods, which stand in for its button there. In the other views those are only measured
-      // (.seg--ghost, the button left out), and the title and the button stand in their place; where the
-      // periods go on a line of their own, the title and the views stay on one.
+      // (.seg--ghost, the button left out, and the History view's choice), and the title and the button
+      // stand in their place; where the periods go on a line of their own, the title and the views stay on one.
       const ghost = !column && el.querySelector('.seg--ghost');
-      let step: string;
+      let theirs = '';
       if (ghost) {
         el.dataset.measure = '';
-        const theirs = first(STEPS);
+        theirs = first(STEPS);
         delete el.dataset.measure;
+      }
+      // (a step that makes the views smaller than the change view has them)
+      const kept = theirs.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap');
+      const smaller = (s: string) => s.split(' ').some((w) => w && !['notitle', 'wrap', 'menu', ...kept].includes(w));
+      const choose = (menu: boolean) => {
+        const add = (s: string) => (menu ? (s + ' menu').trim() : s);
+        if (column) return first(COLUMN_STEPS.map(add));
+        if (!ghost) return first(STEPS.map(add));
         const own = theirs.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap').join(' ');
         // Where the title and the views don't fit on one line, the title goes: the views stay on the first
         // line, where the change view has them beside its title (a second line of the title alone would
         // move them down as the views are switched).
         const untitled = ('notitle ' + own).trim();
-        step = [own, untitled].find(fits) ?? first(STEPS.slice(STEPS.indexOf(theirs)));
-      } else step = first(column ? COLUMN_STEPS : STEPS);
+        // (failing that, on lines of their own: the buttons no bigger than they are beside the periods; in the
+        // History view as big where they can be, without the title rather than smaller)
+        const words = own.split(' ').filter(Boolean);
+        const later = STEPS.slice(STEPS.indexOf(theirs)).filter((s) => words.every((w) => s.split(' ').includes(w)));
+        if (choice) later.sort((a, b) => Number(smaller(a)) - Number(smaller(b)));
+        return [own, untitled].map(add).find(fits) ?? first(later.map(add));
+      };
+      let step = choose(false);
+      // The History view's choice as a menu where its buttons would make the views smaller than they are in
+      // the other views, or cost a line more (or don't fit at all): the buttons where they cost no more.
+      if (choice) {
+        const cost = (s: string) => (fits(s) ? 0 : 1000) + (ghost && smaller(s) ? 100 : 0) + (column ? 0 : lines(el));
+        const menu = choose(true);
+        if (cost(menu) < cost(step)) step = menu;
+      }
       el.dataset.fit = step;
       // The periods on a line of their own make the head taller: the heatmap is as much shorter, so the card
       // keeps its height as the views are switched (see .treemap).
-      const periods = el.querySelector('.seg--periods'), views = el.querySelector('.seg--views');
+      const periods = [...el.querySelectorAll('.seg--periods, .seg--kinds, .kindmenu')].find((p) => p.getBoundingClientRect().width > 0);
+      const views = el.querySelector('.seg--views');
       const more = !column && step.startsWith('wrap') && periods && views
         ? periods.getBoundingClientRect().bottom - views.getBoundingClientRect().bottom : 0;
       if (more > 0) panel.style.setProperty('--head-more', more + 'px'); else panel.style.removeProperty('--head-more');

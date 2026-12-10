@@ -171,7 +171,7 @@ export default interface Props {
 
     selectedPageNumber: number,
     setSelectedPageNumber: Dispatch<SetStateAction<number>>,
-    /** Allocation's chart: 'change', 'tree' or 'pie' (the donut); the wallet's setting (UserSettings.chartView) */
+    /** Allocation's chart: 'change', 'tree', 'pie' (the donut) or 'history'; the wallet's setting (UserSettings.chartView) */
     firstPageChartView: string,
     setFirstPageChartView: (view: string) => void,
     hideAmounts: boolean,
@@ -189,6 +189,9 @@ export default interface Props {
     /** the period of Allocation's change view: the wallet's setting */
     allocationPeriod: string,
     setAllocationPeriod: (period: string) => void,
+    /** what the History view draws ('total', 'type', 'currency', 'holding', see historySeries): the wallet's setting */
+    historyKind: string,
+    setHistoryKind: (kind: string) => void,
     importOrExportSettingRequested: string | null,
     setImportOrExportSettingRequested: Dispatch<SetStateAction<string | null>>,
     importDataBuffer: string | null,

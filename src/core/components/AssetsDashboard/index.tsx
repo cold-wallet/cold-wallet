@@ -17,6 +17,8 @@ import TreemapChart from "../dashboard/TreemapChart";
 import { changeTexts, type TreemapChange } from "../dashboard/changeText";
 import useHeadFit from "../dashboard/useHeadFit";
 import ChangePeriods from "../dashboard/ChangePeriods";
+import HistoryChart from "../dashboard/HistoryChart";
+import HistoryKinds from "../dashboard/HistoryKinds";
 import HoldingRow from "../dashboard/HoldingRow";
 import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
@@ -25,7 +27,8 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { CHANGE_WAIT_MS, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, compactSum, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { historySeries, isHistoryKind } from "../../history/historySeries";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -34,7 +37,7 @@ import { makeMoney, USD } from "../../ui/money";
 import { MoneyContext } from "../dashboard/useMoney";
 import CurrencyDialog from "../dialogs/CurrencyDialog";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSource, assetSym, currencyFullName, shortenAddresses } from "../../ui/visual";
+import { assetSource, assetSym, currencyFullName, holdingName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -70,7 +73,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const fiatCard = useRef<HTMLDivElement>(null);
     const cryptoCard = useRef<HTMLDivElement>(null);
     const labels = useKpiLabels(totalCard, [fiatCard, cryptoCard]);
-    const savedView = props.firstPageChartView === 'change' ? 'change' : props.firstPageChartView === 'tree' ? 'tree' : 'donut';
+    const savedView = props.firstPageChartView === 'change' || props.firstPageChartView === 'tree' || props.firstPageChartView === 'history'
+        ? props.firstPageChartView : 'donut';
 
     // every holding: manual + each connected integration (collected in ColdWallet)
     const allAssets: AssetDTO[] = props.allAssets;
@@ -127,11 +131,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // as it was. (Each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a
     // fraction of a cent now has lost $300; one with no price now is left out of both sides, not counted as
     // sold, see totalsOf.)
-    const nowHeld = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending)
-        .map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })),
+    const allValued = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending),
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
+    const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })), [allValued]);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         [props.totalHistory, nowHeld, unit, money.currency]);
     // (a source left out of a change is named in its tooltip, see TotalChange: any of them, dust and all)
@@ -192,6 +196,33 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         fmt: (c) => money.fmt(c * unit, { cents: Math.abs(c) < 10 }),
         over,
     }), [over, money, unit]);
+    // Allocation's History view: the worth over the whole history, in the currency shown, as the total or in
+    // layers (see historySeries). (Counted for the expanded view too, which can be turned to it.)
+    const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
+    const inHistory = view === 'history';
+    const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
+        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced,
+    })), money.currency, unit, Date.now(), historyKind) : null), [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind]);
+    // a layer as the donut has it: its color, its name, the layer a holding (a row of the list) is in
+    const segOf = useMemo(() => new Map([...chart.typeSegs, ...chart.curSegs, ...chart.leafSegs].map((s) => [s.key, s])), [chart]);
+    const historyChart = useMemo(() => ({
+        colorOf: (key: string) => segOf.get(key)?.color ?? 'var(--line-2)',
+        nameOf: (key: string) => {
+            const seg = segOf.get(key), layer = series?.layers.find((l) => l.key === key);
+            if (key.startsWith('hold:')) {
+                const name = String(seg?.fullName ?? layer?.name ?? layer?.label ?? '');
+                return seg?.srcLabel ? `${name} · ${seg.srcLabel}` : name;
+            }
+            return seg?.label ?? layer?.label ?? '';
+        },
+        layerOf: (holding: string) => {
+            const leaf = segOf.get(holding);
+            if (!leaf || !holding.startsWith('hold:')) return undefined;
+            return historyKind === 'currency' ? 'cur:' + leaf.cur : historyKind === 'type' ? 'type:' + leaf.kind : holding;
+        },
+        // (a sum then, in the currency shown, said as the dashboard says sums: back in dollars at today's rate)
+        fmt: (value: number, short?: boolean) => (short ? compactSum(money.fmt(value * unit, { cents: false }), 1000) : money.fmt(value * unit)),
+    }), [segOf, series, historyKind, money, unit]);
     const allocHead = useRef<HTMLDivElement>(null);
     // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
     // period chosen, not on the page (where the next Tab would start from its top)
@@ -206,7 +237,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         if (!document.activeElement || document.activeElement === document.body) period.focus({ preventScroll: true });
     }, [view, changes.length]);
     // (each period says the span it is over, which grows with the history: "3w" turns into "30d", wider)
-    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.map((c) => c.rung.key).join(), changeOffered, chart.leafSegs.length > 0]);
+    // (and the History view's choice, which its menu's button says: "Currency" is wider than "Type")
+    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.map((c) => c.rung.key).join(), changeOffered, chart.leafSegs.length > 0, inHistory && historyKind]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -299,6 +331,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     changeSegs={treemapChange ? allocSegs : undefined}
                     change={treemapChange}
                     periods={{ changes, shown: allocChange, onChoose: props.setAllocationPeriod }}
+                    history={{ series, kind: historyKind, onKind: props.setHistoryKind, ...historyChart }}
                     of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
@@ -562,13 +595,15 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {view !== 'change' && changeOffered && changes.length > 0 && (
                                 <ChangePeriods ghost className="seg seg--xs seg--ghost" changes={changes} shown={null} onChoose={() => undefined} />
                             )}
+                            {/* the History view's: what it draws, where the change view has its periods */}
+                            {inHistory && <HistoryKinds kind={historyKind} onChoose={props.setHistoryKind} />}
                             <div className="seg seg--xs seg--views" role="group" aria-label="View">
                                 {/* Heatmap gives way to its periods while it is shown: they say it is, and which period
                                     (the views beside them keep their size and place) */}
-                                {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
+                                {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
                                     .filter(([k]) => k !== 'change' || (changeOffered && !(view === 'change' && changes.length > 0))).map(([k, label, saved]) => (
                                     <button key={k} className={[view === k ? 'on' : '', k === 'change' ? 'seg__heatmap' : ''].filter(Boolean).join(' ')} aria-pressed={view === k}
-                                        title={k === 'change' ? 'The change of each holding' : undefined}
+                                        title={k === 'change' ? 'The change of each holding' : k === 'history' ? 'The worth over time' : undefined}
                                         onClick={(e) => { periodsTakeFocus.current = k === 'change' && document.activeElement === e.currentTarget; props.setFirstPageChartView(saved); }}>
                                         {label}
                                     </button>
@@ -586,12 +621,14 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <div className="chart-pending" role="status">
                             {loadingCount ? <><PendingValue /><span>Prices loading</span></> : <span>No prices for these holdings</span>}
                         </div>
-                    ) : view === 'change' && !allocChange ? (
+                    ) : (view === 'change' && !allocChange) || (inHistory && props.totalHistory === null && historyComing) ? (
                         /* the history still being read */
                         <div className="chart-pending" role="status" aria-label="History loading"><PendingValue /></div>
                     ) : (
                     <div className="chartwrap">
-                        {view !== 'donut'
+                        {inHistory && series
+                            ? <HistoryChart series={series} kind={historyKind} hidden={hidden} hot={hot} setHot={setHot} now={series.times[series.times.length - 1] ?? Date.now()} {...historyChart} />
+                            : view !== 'donut'
                             ? <TreemapChart classes={classes} leafSegs={inChange ? allocSegs : chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden}
                                             change={inChange ? treemapChange : undefined} />
                             : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}

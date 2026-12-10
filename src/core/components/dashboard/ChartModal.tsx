@@ -1,8 +1,9 @@
 // components/dashboard/ChartModal.tsx — the portfolio breakdown on the whole window (Expand): the
 // dashboard's donut (Holding → Currency → Type) with its holdings named around it, or its treemap
 // (Type → Holding), or the treemap colored by each holding's change (the change view, wherever there is a
-// change to show). The charts say the balances themselves, so there is no list beside them; the line
-// under the title says what the pointer is on (in the change view, its change rather than its share).
+// change to show), or the worth over the whole history (the History view, see HistoryChart). The charts say
+// the balances themselves, so there is no list beside them; the line under the title says what the pointer
+// is on (in the change view, its change rather than its share).
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
@@ -15,8 +16,12 @@ import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
 import { changeTexts, type TreemapChange } from './changeText';
 import ChangePeriods from './ChangePeriods';
+import HistoryChart from './HistoryChart';
+import HistoryKinds from './HistoryKinds';
+import type { HistoryKind, HistorySeries } from '../../history/historySeries';
 import type { ChangePeriod, HoldingChange, TotalChange } from '../../history/totalChange';
 import { withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
+import { pointTime } from './historyAxis';
 
 interface ChartModalProps {
   total: number;
@@ -30,6 +35,16 @@ interface ChartModalProps {
   change?: TreemapChange;
   /** the change view's periods, as the dashboard has them (see ChangePeriods) */
   periods?: { changes: TotalChange[]; shown: TotalChange | null; onChoose: (period: ChangePeriod) => void };
+  /** the History view, as the dashboard has it: what it draws, and how (see HistoryChart) */
+  history?: {
+    series: HistorySeries | null;
+    kind: HistoryKind;
+    onKind: (kind: HistoryKind) => void;
+    colorOf: (key: string) => string;
+    nameOf: (key: string) => string;
+    layerOf: (holdingKey: string) => string | undefined;
+    fmt: (value: number, short?: boolean) => string;
+  };
   /** the holdings drawn plus those without a price yet (DonutChart's centre) */
   of?: number;
   chart: ViewMode;
@@ -37,25 +52,26 @@ interface ChartModalProps {
   onClose: () => void;
 }
 
-type ViewMode = 'change' | 'tree' | 'donut';
+type ViewMode = 'change' | 'tree' | 'donut' | 'history';
 
-const VIEWS = [['change', 'Heatmap'], ['tree', 'Treemap'], ['donut', 'Donut']] as const;
+const VIEWS = [['change', 'Heatmap'], ['tree', 'Treemap'], ['donut', 'Donut'], ['history', 'History']] as const;
 const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
-export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, of, chart, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, history, of, chart, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
   const money = useMoney();
   const [chosen, setView] = useState<ViewMode>(chart);
   // (the change view while there is one)
-  const view = chosen === 'change' && !(change && changeSegs) ? 'tree' : chosen;
-  const views = VIEWS.filter(([k]) => k !== 'change' || (change && changeSegs));
+  const view = (chosen === 'change' && !(change && changeSegs)) || (chosen === 'history' && !history) ? 'tree' : chosen;
+  const views = VIEWS.filter(([k]) => (k !== 'change' || (change && changeSegs)) && (k !== 'history' || history));
 
   // Only the key is kept: what it says is read from the current data, so the line under the title
   // follows a price update as the donut's centre does, and a slice that went away (it or its whole ring
   // is no longer drawn) goes back to the total. The treemap draws every holding, also one too small
   // for a slice, but for the smallest of a type, which are one tile (withOthers).
+  // (the History view: its holdings' layers, which say the holding as a tile does)
   const segs = view === 'donut' ? donutRings(typeSegs, curSegs, leafSegs).flatMap((r) => r.segs)
-    : withOthers(view === 'change' && changeSegs ? changeSegs : leafSegs);
+    : view === 'history' ? leafSegs : withOthers(view === 'change' && changeSegs ? changeSegs : leafSegs);
   const focus = hotKey === null ? undefined : segs.find((s) => s.key === hotKey);
   // a slice that went away under the pointer sends it no leave: forget its key, so it doesn't come back
   // with the slice (a price that is loading again) while the pointer is elsewhere
@@ -97,6 +113,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   };
   const [name, ...rest] = focus ? about(focus) : [];
   const withPeriods = view === 'change' && !!periods && periods.changes.length > 0;
+  const series = view === 'history' ? history?.series ?? null : null;
   // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
   // period chosen (as on the dashboard)
   const periodsTakeFocus = useRef(false);
@@ -107,10 +124,30 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     if (period && (!document.activeElement || document.activeElement === document.body)) period.focus({ preventScroll: true });
   }, [withPeriods]);
 
+  // The History view's choice as one button opening a menu where its buttons would cut the title short (beside
+  // it, as on a phone on its side): measured again as the window's size, a font or what it says change.
+  const head = useRef<HTMLDivElement>(null);
+  const kindKey = series && history ? history.kind : null;
+  useLayoutEffect(() => {
+    const el = head.current;
+    if (!el || !kindKey) return;
+    const fit = () => {
+      const title = el.querySelector<HTMLElement>('.fs__title');
+      el.dataset.fit = '';
+      if (title && title.scrollWidth > title.clientWidth + 0.5) el.dataset.fit = 'menu';
+    };
+    fit();
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', fit);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    return () => { fonts?.removeEventListener?.('loadingdone', fit); ro?.disconnect(); delete el.dataset.fit; };
+  }, [kindKey]);
+
   return (
     <div className="scrim fs-scrim">
       <div className="fs" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="fs-title">
-        <div className={'fs__head' + (withPeriods ? ' fs__head--periods' : '')}>
+        <div ref={head} className={'fs__head' + (withPeriods || series ? ' fs__head--periods' : '')}>
           <div className="fs__what">
             <div className="fs__title" id="fs-title">Portfolio breakdown</div>
             <div className="fs__sub">
@@ -123,13 +160,14 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                       : focus.pct.toFixed(2) + '%'}</span></span>
                   </div>
                 )
-                : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}{view === 'change' && change ? ' · change over ' + change.over : ''}</>}
+                : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}{view === 'change' && change ? ' · change over ' + change.over : ''}{series && series.times.length > 1 ? ' · since ' + pointTime(series.times[0], series.times[series.times.length - 1]) : ''}</>}
             </div>
           </div>
           <div className="fs__tools">
             {withPeriods && periods && (
               <ChangePeriods {...periods} className="seg" />
             )}
+            {series && history && <HistoryKinds kind={history.kind} onChoose={history.onKind} className="seg seg--kinds" />}
             {/* a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
                 hasn't seen it leave (see pointAt) */}
             <div className="seg fs__views" role="group" aria-label="View" onMouseOver={() => setHotKey(null)}>
@@ -145,7 +183,10 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
           </button>
         </div>
         <div className="fs__chart">
-          {view === 'donut' ? (
+          {series && history ? (
+            <HistoryChart series={series} kind={history.kind} colorOf={history.colorOf} nameOf={history.nameOf} layerOf={history.layerOf}
+                          fmt={history.fmt} hidden={hidden} hot={hot} setHot={setHot} now={series.times[series.times.length - 1] ?? Date.now()} />
+          ) : view === 'donut' ? (
             <DonutLabels leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot}>
               {(size) => (
                 <DonutChart typeSegs={typeSegs} curSegs={curSegs} leafSegs={leafSegs} total={total} hidden={hidden}
