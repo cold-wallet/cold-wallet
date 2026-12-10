@@ -181,6 +181,60 @@ export function assetSlices(v: Valued[], total: number): AssetSlice[] {
   return arr;
 }
 
+/** Amounts added up, to as many decimals as the most precise of them has: no float leftovers
+ *  ("7096.620000000001" for 3651.78 + 3444.84). */
+export function sumAmounts(amounts: string[]): string {
+  const sum = amounts.reduce((s, a) => s + Number(a), 0);
+  // (one in scientific notation, "1e-7": as it adds up)
+  if (amounts.some((a) => /e/i.test(a))) return String(sum);
+  return sum.toFixed(Math.min(20, Math.max(0, ...amounts.map((a) => (a.split('.')[1] ?? '').length))));
+}
+
+/** A slice is drawn at least this wide (degrees), where the others leave room for it: thinner, it would be
+ *  all gap (the slices' separators are 2px), not seen at all; so, a line of its colour on a donut 240px wide
+ *  and up, without making a tiny holding look like more. */
+export const MIN_SLICE_DEG = 1.5;
+/** The most of the chart that holdings drawn bigger than their share take together, the donut's and the
+ *  treemap's: many tiny ones each get less. So a real holding is never drawn more than a tenth smaller than
+ *  it is (60% as 54% at worst; at a fifth, 48%), and 24 tiny ones still keep their 1.5° each. */
+export const MAX_WIDENED_SHARE = 0.1;
+const MAX_WIDENED_DEG = 360 * MAX_WIDENED_SHARE;
+
+/** Each holding's slice in degrees: its share of 360°, and one too small to be seen as wide as
+ *  MIN_SLICE_DEG, the room taken from the others by their shares. Among many tiny ones each gets less, so
+ *  that they take MAX_WIDENED_DEG together at most; one that is wide enough as it is keeps its share (scaled
+ *  with the others), never drawn as thin as dust. Its own share (pct) and worth stay as they are; one worth
+ *  nothing takes no room. */
+export function sliceDegrees(usd: number[], total: number): number[] {
+  const raw = usd.map((u) => (total && u > 0 ? (u / total) * 360 : 0));
+  const sorted = raw.filter((r) => r > 0).sort((a, b) => a - b);
+  /** the scale of the slices wide enough, and how many are widened to `min` (the smallest ones) */
+  const fill = (min: number) => {
+    let rest = sorted.reduce((sum, r) => sum + r, 0);
+    for (let k = 0; k < sorted.length; k++) {
+      const scale = (360 - k * min) / rest;
+      if (sorted[k] * scale >= min) return { scale, k };
+      rest -= sorted[k];
+    }
+    return null;
+  };
+  let min = MIN_SLICE_DEG;
+  let at = fill(min);
+  // (so many tiny ones that not all of them can have MIN_SLICE_DEG: they share the cap from the start)
+  if (!at) {
+    min = MAX_WIDENED_DEG / sorted.filter((r) => r < MIN_SLICE_DEG).length;
+    at = fill(min);
+  }
+  // fewer widened at a lower minimum: it stays where the cap first put it (no higher, no cycling)
+  for (let round = 0; at && at.k * min > MAX_WIDENED_DEG + 1e-9 && round < 8; round++) {
+    min = MAX_WIDENED_DEG / at.k;
+    at = fill(min);
+  }
+  if (!at || !at.k) return raw;
+  const { scale } = at;
+  return raw.map((r) => (r > 0 ? Math.max(r * scale, min) : 0));
+}
+
 /** 3-level donut data: Type → Currency → Holding. */
 export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice[], total: number): ChartData {
   const classColor = Object.fromEntries(classes.map((c) => [c.key, c.color]));
@@ -188,10 +242,12 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
   const ordered = ringOrder(v, assets);
   const colors = ringColors(ordered.map((h) => h.usd));
 
+  // (a currency's or a type's slice spans its holdings': theirs widened, it is too)
+  const degrees = sliceDegrees(ordered.map((h) => h.usd), total);
   let acc = 0;
   const leafSegs: ArcSeg[] = ordered.map((h, i) => {
     const a0 = acc;
-    acc += (total ? h.usd / total : 0) * 360;
+    acc += degrees[i];
     const a1 = acc;
     return {
       a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: colors[i],
@@ -201,24 +257,34 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
     };
   });
 
-  const group = (keyFn: (l: ArcSeg) => string, mk: (l: ArcSeg) => Partial<ArcSeg>): ArcSeg[] => {
-    const segs: (ArcSeg & { _k: string })[] = [];
-    let cur: (ArcSeg & { _k: string }) | null = null;
+  type Group = ArcSeg & { _k: string; _leaves: ArcSeg[] };
+  const group = (keyFn: (l: ArcSeg) => string, mk: (l: ArcSeg) => Partial<ArcSeg>): Group[] => {
+    const segs: Group[] = [];
+    let cur: Group | null = null;
     leafSegs.forEach((l) => {
       const k = keyFn(l);
       if (!cur || cur._k !== k) {
-        cur = { _k: k, a0: l.a0, a1: l.a1, usd: 0, pct: 0, color: '#888', label: '', key: '', ...mk(l) } as ArcSeg & { _k: string };
+        cur = { _k: k, _leaves: [], a0: l.a0, a1: l.a1, usd: 0, pct: 0, color: '#888', label: '', key: '', ...mk(l) } as Group;
         segs.push(cur);
       }
-      const c = cur as ArcSeg & { _k: string };
+      const c = cur as Group;
       c.a1 = l.a1;
       c.usd += l.usd;
+      c._leaves.push(l);
     });
     return segs.map((s) => ({ ...s, pct: total ? (s.usd / total) * 100 : 0 }));
   };
+  // (the grouping's own fields go no further)
+  const done = ({ _k, _leaves, ...s }: Group): ArcSeg => { void _k; void _leaves; return s; };
 
-  const curSegs = group((l) => l.cur as string, (l) => ({ key: 'cur:' + l.cur, label: l.code as string, color: curColor[l.cur as string] || '#888' }));
-  const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] }));
+  // a currency's slice also says how much of it there is, in it (one holding's amount as it is)
+  const curSegs = group((l) => l.cur as string, (l) => ({ key: 'cur:' + l.cur, label: l.code as string, color: curColor[l.cur as string] || '#888' }))
+    .map((g) => ({
+      ...done(g),
+      amount: g._leaves.length === 1 ? g._leaves[0].amount : sumAmounts(g._leaves.map((l) => String(l.amount))),
+      scale: Math.max(...g._leaves.map((l) => Number(l.scale))), unitUsd: g._leaves[0].unitUsd,
+    }));
+  const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] })).map(done);
   return { leafSegs, curSegs, typeSegs };
 }
 
@@ -270,11 +336,61 @@ export function sourceBreakdown(v: Valued[], total: number): SourceBar[] {
  *  and left out of the scale (one bought today would make every other change look like none). One whose
  *  change isn't known is as one without a change. */
 export function changeSegs(leafSegs: ArcSeg[], parts: Map<string, HoldingChange>): ArcSeg[] {
-  const known = leafSegs.map((l) => parts.get(l.id as string)).filter((p): p is HoldingChange => !!p && !p.isNew && isFinite(p.change));
-  const most = Math.max(0, ...known.map((p) => Math.abs(p.change)));
+  const most = mostChange(leafSegs.map((l) => parts.get(l.id as string)));
   return leafSegs.map((l) => {
     const delta = parts.get(l.id as string);
-    const color = !delta ? HEAT.none : delta.isNew ? HEAT.gain : heatColor(most ? delta.change / most : 0);
-    return { ...l, color, delta };
+    return { ...l, color: heatOf(delta, most), delta };
   });
 }
+
+/** the end of the change view's scale: the biggest change of those known, new holdings left out */
+const mostChange = (parts: (HoldingChange | undefined)[]) =>
+  Math.max(0, ...parts.filter((p): p is HoldingChange => !!p && !p.isNew && isFinite(p.change)).map((p) => Math.abs(p.change)));
+/** a tile's color in the change view, on that scale */
+const heatOf = (delta: HoldingChange | undefined, most: number) =>
+  !delta ? HEAT.none : delta.isNew ? HEAT.gain : heatColor(most ? delta.change / most : 0);
+
+/** Several holdings' changes as one, as the total's is counted: what they gained or lost together, in % of
+ *  what they were worth together then. Those whose change isn't known are left out; none known: none. */
+export function combinedChange(parts: (HoldingChange | undefined)[]): HoldingChange | undefined {
+  const known = parts.filter((p): p is HoldingChange => !!p);
+  if (!known.length) return undefined;
+  const change = known.reduce((s, p) => s + p.change, 0), then = known.reduce((s, p) => s + p.then, 0);
+  return { change, then, pct: then > 0 ? (change / then) * 100 : null, isNew: known.every((p) => p.isNew) };
+}
+
+/** A holding under this share of the total (%) has, with the others as small of its type, one tile of the
+ *  treemap, drawn no smaller than this share of it (laid out as the others are: a strip of it, 13 × 39 px on
+ *  a phone 390px wide, may be what it gets). By share, not by size: what is in it doesn't change as the
+ *  screen turns. */
+export const OTHERS_PCT = 0.5;
+
+/** The treemap's tiles: the holdings, those of a type under OTHERS_PCT, two or more, as one ("Other
+ *  crypto"; "Crypto" where there is no other), its `members` the holdings in it, the biggest first. In the
+ *  change view (the holdings have their `delta`) its change is theirs together (combinedChange), on the
+ *  holdings' scale. The donut has none: its currencies' ring needs each holding. */
+export function withOthers(leafSegs: ArcSeg[]): ArcSeg[] {
+  const heat = leafSegs.some((l) => 'delta' in l);
+  const most = heat ? mostChange(leafSegs.map((l) => l.delta as HoldingChange | undefined)) : 0;
+  const small = (l: ArcSeg) => l.usd > 0 && l.pct < OTHERS_PCT;
+  const out: ArcSeg[] = [];
+  [...new Set(leafSegs.map((l) => l.kind as string))].forEach((kind) => {
+    const of = leafSegs.filter((l) => l.kind === kind);
+    const members = of.filter(small).sort((a, b) => b.usd - a.usd);
+    if (members.length < 2) { out.push(...of); return; }
+    const kept = of.filter((l) => !small(l));
+    const type = kind === 'crypto' ? 'crypto' : 'fiat';
+    const label = kept.length ? 'Other ' + type : type === 'crypto' ? 'Crypto' : 'Fiat';
+    const usd = members.reduce((s, m) => s + m.usd, 0);
+    const delta = heat ? combinedChange(members.map((m) => m.delta as HoldingChange | undefined)) : undefined;
+    out.push(...kept, {
+      a0: 0, a1: 0, key: othersKey(kind), id: othersKey(kind), kind, label, fullName: label, usd,
+      pct: members.reduce((s, m) => s + m.pct, 0),
+      // (in the treemap, as its biggest holding: one of the light ones the small take)
+      color: heat ? heatOf(delta, most) : members[0].color,
+      members, ...(heat ? { delta } : {}),
+    });
+  });
+  return out;
+}
+export const othersKey = (kind: string) => 'others:' + kind;

@@ -120,8 +120,9 @@ function route(rows: Row[], ys: number[], R: number, xs: number[], room: number)
 const degrees = (d: number) => (d * Math.PI) / 180;
 /** the middle of a slice, in degrees from the top; the only one is labelled at `alone` */
 const mid = (s: ArcSeg, alone: number) => (s.a1 - s.a0 > 359.9 ? alone : (s.a0 + s.a1) / 2);
+// (by the slice as drawn: a tiny one is drawn wider than its share, see sliceDegrees)
 const seenOn = (segs: ArcSeg[], d: number) =>
-  segs.filter((s) => s.pct >= MIN_LABEL_PCT && (s.pct / 100) * Math.PI * d - SLICE_GAP >= MIN_SEEN);
+  segs.filter((s) => s.pct >= MIN_LABEL_PCT && ((s.a1 - s.a0) / 360) * Math.PI * d - SLICE_GAP >= MIN_SEEN);
 /** drops the smallest of `rows` */
 const dropSmallest = (rows: Row[]) => {
   rows.splice(rows.reduce((min, p, i) => (p.seg.usd < rows[min].seg.usd ? i : min), 0), 1);
@@ -380,4 +381,18 @@ export function labelNumbers(amount: string, share: string, room: number, width:
   const tries = amount ? [amount + ' · ' + share, amount] : [];
   // `room` is computed: a hair under the width it was meant for is still that width
   return tries.find((t) => width(t) <= room + 0.01) ?? share;
+}
+
+/** Whether every line of the centre is inside the hole, of radius `r` px around the donut's centre. */
+export function insideHole(donut: DOMRect, lines: DOMRect[], r: number): boolean {
+  const cx = donut.left + donut.width / 2, cy = donut.top + donut.height / 2;
+  return lines.every((l) => [l.left, l.right].every((x) => [l.top, l.bottom].every((y) => Math.hypot(x - cx, y - cy) <= r)));
+}
+
+/** How wide the hole is, of radius `r` px around the donut's centre, all along the height of `line`: at its
+ *  edge farther from the centre (0 where that is out of the hole). */
+export function holeWidthAt(donut: DOMRect, line: DOMRect, r: number): number {
+  const cy = donut.top + donut.height / 2;
+  const dy = Math.max(Math.abs(line.top - cy), Math.abs(line.bottom - cy));
+  return dy >= r ? 0 : 2 * Math.sqrt(r * r - dy * dy);
 }

@@ -115,6 +115,18 @@ async function restoreWallet(historyKey?: string, db?: HistoryDb) {
 }
 /** as the app runs for `seconds` (what is loaded shows once each of these is over) */
 const run = async (seconds: number) => { for (let i = 0; i < seconds; i++) await pass(1_000); };
+/** the page's own setTimeout, kept before the tests fake it: a real wait, for work the fake clock doesn't run
+ *  (the browser's crypto) */
+const realSetTimeout = globalThis.setTimeout;
+/** Moves the clock on, in steps of a quarter of a second, each with a moment of real time for work done
+ *  outside it, until `done` or `ms` have gone by on the clock (a real moment moves it as much). */
+const runUntil = async (done: () => boolean, ms: number) => {
+  const end = Date.now() + ms;
+  while (!done() && Date.now() + 250 <= end) {
+    await pass(250);
+    await act(() => new Promise<void>((resolve) => { realSetTimeout(resolve, 20); }));
+  }
+};
 const pointsOf = async (store: HistoryStore, key: string) => (await store.read(key)).points;
 
 it('records the balances and prices of the open wallet, with a key kept in the wallet', async () => {
@@ -317,7 +329,7 @@ it('doesn\'t wait for a history that can\'t be read (no storage here): a saved c
   await run(2);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on'));
   expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
 });
 
 it('doesn\'t wait for the history of a key it has just made (a backup without one), but does once that has one', async () => {
@@ -326,7 +338,9 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   // what Allocation shows, each time it changes: the view on, and the dots while the history is read
   const seen: string[] = [];
   const note = () => {
-    const on = [...document.querySelectorAll('.allocation .seg--views button.on')].map((b) => b.textContent).join();
+    // (the heatmap: its periods in its button's place)
+    const on = document.querySelector('.allocation .seg--periods') ? 'Heatmap'
+      : [...document.querySelectorAll('.allocation .seg--views button.on')].map((b) => b.textContent).join();
     const s = (on || '-') + (document.querySelector('[aria-label="History loading"]') ? '+dots' : '');
     if (seen[seen.length - 1] !== s) seen.push(s);
   };
@@ -361,9 +375,10 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   await screen.findByText('Enter PIN');
   seen.length = 0;
   await unlock();
-  // (as long as reading it and the prices take, on a slow machine too: the treemap would come after 15 seconds)
-  for (let i = 0; i < 14 && seen.at(-1) !== 'Change'; i++) await run(1);
+  // (as long as reading it and the prices take, on a slow machine too, short of the 15 seconds after which the
+  // treemap would come; the reading and the decrypting given real time as well, which a loaded machine needs)
+  await runUntil(() => seen.at(-1) === 'Heatmap', 14_000);
   watch.disconnect();
   expect(seen).not.toContain('Treemap');
-  expect(seen.at(-1)).toBe('Change');
+  expect(seen.at(-1)).toBe('Heatmap');
 });

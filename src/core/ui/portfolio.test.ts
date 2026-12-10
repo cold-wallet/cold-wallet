@@ -1,7 +1,8 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { assetSlices, barSegments, chartData, classNet, classSlices, displayScale, heldClasses, searchNames, sidebarGroups, totalUsd, valueAssets, type Valued } from './portfolio';
+import { assetSlices, barSegments, chartData, classNet, classSlices, combinedChange, displayScale, heldClasses, searchNames, sidebarGroups, sliceDegrees, sumAmounts, totalUsd, valueAssets, withOthers, type ArcSeg, type Valued } from './portfolio';
+import { HEAT } from './palette';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
 const rate = (a: number, b: number, cross: number) => ({ currencyCodeA: a, currencyCodeB: b, rateCross: cross, rateBuy: cross, rateSell: cross } as MonobankCurrencyResponse);
@@ -183,5 +184,106 @@ describe('a coin whose ticker is a fiat code', () => {
     expect(slices.map((a) => [a.label, a.kind])).toEqual([['ALL', 'fiat'], ['ALL', 'crypto']]);
     const chart = chartData([cash, coin], slices, classSlices([cash, coin], total), total);
     expect(chart.curSegs.map((c) => c.key)).toEqual(['cur:fiat:ALL', 'cur:crypto:ALL']);
+  });
+});
+
+describe('sumAmounts', () => {
+  it('adds amounts up to the decimals they have, without float leftovers', () => {
+    expect(sumAmounts(['3651.78', '3444.84'])).toBe('7096.62');
+    expect(sumAmounts(['93.714', '74.406'])).toBe('168.120');
+    expect(sumAmounts(['5', '2.5'])).toBe('7.5');
+    expect(sumAmounts(['1e-7', '0.5'])).toBe('0.5000001');
+  });
+});
+
+describe('sliceDegrees', () => {
+  const sum = (d: number[]) => d.reduce((s, x) => s + x, 0);
+
+  it('is each holding’s share of 360° where every slice is wide enough', () => {
+    expect(sliceDegrees([300, 100, 100, 0], 500)).toEqual([216, 72, 72, 0]);
+  });
+
+  it('draws a holding too small to be seen 1.5° wide, taken from the others by their shares', () => {
+    // 100 EUR among $12,690: 0.86% would be 3.1°, drawn as it is; $5 would be 0.14°
+    const d = sliceDegrees([12_000, 685, 5], 12_690);
+    expect(d[2]).toBe(1.5);
+    expect(sum(d)).toBeCloseTo(360, 9);
+    expect(d[0] / d[1]).toBeCloseTo(12_000 / 685, 9);
+  });
+
+  it('gives many tiny ones a tenth of the circle together at most', () => {
+    const d = sliceDegrees([10_000, ...Array(40).fill(1)], 10_040);
+    expect(d[1]).toBeCloseTo(0.9, 9);
+    expect(d[0]).toBeCloseTo(324, 9);
+  });
+
+  it('widens them so even where there are too many for each to have 1.5°', () => {
+    // 250 tokens of $0.10 beside $10,000: 250 × 1.5° is more than the circle
+    const d = sliceDegrees([10_000, ...Array(250).fill(0.1)], 10_025);
+    expect(d[1]).toBeCloseTo(36 / 250, 9);
+    expect(d[0]).toBeCloseTo(324, 9);
+  });
+
+  it('never draws a holding wide enough as it is as thin as dust beside it', () => {
+    // 1.53° each: wide enough; fifty $0.30 tokens beside them, 0.01° each
+    const usd = [...Array(5).fill(1_800), ...Array(10).fill(40), ...Array(50).fill(0.3)];
+    const d = sliceDegrees(usd, usd.reduce((s, u) => s + u, 0));
+    expect(d[20]).toBeCloseTo(0.6, 9);
+    expect(d[5]).toBeGreaterThan(1.4);
+    // (scaled with the big ones, which give the dust its room)
+    expect(d[5] / d[0]).toBeCloseTo(40 / 1_800, 9);
+    expect(sum(d)).toBeCloseTo(360, 9);
+  });
+
+  it('draws equal holdings equally', () => {
+    const usd = [...Array(5).fill(1_800), ...Array(25).fill(40)];
+    const d = sliceDegrees(usd, usd.reduce((s, u) => s + u, 0));
+    expect(new Set(d.slice(5).map((x) => x.toFixed(9))).size).toBe(1);
+  });
+
+});
+
+describe('withOthers', () => {
+  const leaf = (id: string, kind: 'fiat' | 'crypto', pct: number, extra: Partial<ArcSeg> = {}): ArcSeg =>
+    ({ a0: 0, a1: 0, key: 'hold:' + id, id, kind, label: id.toUpperCase(), usd: pct * 100, pct, color: '#' + id.padEnd(6, '0'), ...extra });
+
+  it('makes the holdings of a type under 0.5%, two or more, one tile, the biggest first', () => {
+    const tiles = withOthers([leaf('a', 'fiat', 60), leaf('b', 'fiat', 0.3), leaf('c', 'crypto', 39), leaf('d', 'crypto', 0.4), leaf('e', 'crypto', 0.2), leaf('f', 'crypto', 0.1)]);
+    // (one small fiat holding alone keeps its own tile)
+    expect(tiles.map((t) => t.key)).toEqual(['hold:a', 'hold:b', 'hold:c', 'others:crypto']);
+    const others = tiles[3];
+    expect(others.label).toBe('Other crypto');
+    expect(others.pct).toBeCloseTo(0.7, 9);
+    expect(others.usd).toBeCloseTo(70, 9);
+    expect((others.members as ArcSeg[]).map((m) => m.key)).toEqual(['hold:d', 'hold:e', 'hold:f']);
+    expect(others.color).toBe('#d00000');
+  });
+
+  it('names it by its type where there is no other of it', () => {
+    expect(withOthers([leaf('a', 'fiat', 99.6), leaf('b', 'crypto', 0.3), leaf('c', 'crypto', 0.1)])[1].label).toBe('Crypto');
+  });
+
+  it('gives it, in the change view, their change together, colored on the holdings\' scale', () => {
+    const d = (change: number, then: number) => ({ change, then, pct: then ? (change / then) * 100 : null, isNew: !then });
+    const tiles = withOthers([
+      leaf('a', 'fiat', 99, { delta: d(-100, 1_000) }),
+      leaf('b', 'fiat', 0.3, { delta: d(6, 20) }), leaf('c', 'fiat', 0.2, { delta: d(-2, 12) }), leaf('e', 'fiat', 0.1, { delta: undefined }),
+    ]);
+    expect(tiles[1].delta).toEqual({ change: 4, then: 32, pct: 12.5, isNew: false });
+    expect(tiles[1].color).not.toBe(HEAT.none);
+  });
+
+  it('is the holdings as they are where none is that small', () => {
+    const leaves = [leaf('a', 'fiat', 60), leaf('b', 'crypto', 40)];
+    expect(withOthers(leaves)).toEqual(leaves);
+  });
+});
+
+describe('combinedChange', () => {
+  it('adds up what is known: new ones a gain of their whole worth, no % where none was held then', () => {
+    expect(combinedChange([{ change: 10, then: 40, pct: 25, isNew: false }, { change: 5, then: 0, pct: null, isNew: true }, undefined]))
+      .toEqual({ change: 15, then: 40, pct: 37.5, isNew: false });
+    expect(combinedChange([{ change: 5, then: 0, pct: null, isNew: true }])).toEqual({ change: 5, then: 0, pct: null, isNew: true });
+    expect(combinedChange([undefined])).toBeUndefined();
   });
 });

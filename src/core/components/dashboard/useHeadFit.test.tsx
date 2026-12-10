@@ -11,7 +11,8 @@ let tall: (fit: string) => number = () => 0;
 /** the top of each of the head's parts at a step (none: no parts) */
 let tops: (fit: string) => number[] = () => [];
 
-function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) {
+/** `ghost`: the change view's periods only measured (another view); `classes`: of the head's three parts */
+function Panel({ dep = 0, column = false, ghost = false, classes = [] }: { dep?: number; column?: boolean; ghost?: boolean; classes?: string[] }) {
   const head = useRef<HTMLDivElement | null>(null);
   useHeadFit(head, [dep]);
   return (
@@ -29,8 +30,9 @@ function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) 
         Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 200 });
         Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => tall(el.dataset.fit ?? '') });
       }} data-testid="head" style={column ? { display: 'flex', flexDirection: 'column' } : undefined}>
+        {ghost && <div className="seg--ghost" />}
         {[0, 1, 2].map((i) => (
-          <div key={i} ref={(el) => {
+          <div key={i} className={classes[i]} ref={(el) => {
             if (!el) return;
             el.getBoundingClientRect = () => {
               const top = tops(el.parentElement?.dataset.fit ?? '')[i];
@@ -68,12 +70,42 @@ describe("Allocation's head", () => {
 
   it('on lines of its own, takes smaller buttons where they keep it to two lines', () => {
     needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
-    // the title and the periods on one line only with smaller buttons: the views under them
+    // the title and the views on one line only with smaller buttons: the periods under them
     tops = (fit) => (fit === 'wrap narrow icon' ? [0, 38, 76] : [4, 0, 38]);
     expect(render(<Panel />).getByTestId('head').dataset.fit).toBe('wrap narrow icon small');
     // never on two: the smallest
     tops = () => [0, 38, 76];
     expect(render(<Panel />).getAllByTestId('head')[1].dataset.fit).toBe('wrap narrow icon small tight');
+  });
+
+  it('in the other views, sizes the views as the change view does beside its periods, the title in their place', () => {
+    // with the periods (measured), as in the "lets go" case above; with the title, the full size would fit
+    needed = (fit) => (document.querySelector('[data-measure]')
+      ? ({ '': 520, notitle: 450, 'notitle narrow': 390 } as Record<string, number>)[fit] ?? 380
+      : fit === '' ? 400 : 380);
+    expect(render(<Panel ghost />).getByTestId('head').dataset.fit).toBe('narrow');
+  });
+
+  it('in the other views, keeps the title and the views on one line where the change view gives its periods one of their own', () => {
+    needed = (fit) => (document.querySelector('[data-measure]') ? (fit.startsWith('wrap') ? 380 : 900) : fit === 'narrow icon' ? 390 : 900);
+    expect(render(<Panel ghost />).getByTestId('head').dataset.fit).toBe('narrow icon');
+  });
+
+  it('in the other views, lets the title go where it would put the views on a line of their own', () => {
+    // the change view: the title and its two views on one line, the periods on the next; here the title and
+    // three views don't fit: the views as big, on the first line, without the title
+    needed = (fit) => (document.querySelector('[data-measure]') ? (fit.startsWith('wrap') ? 380 : 900)
+      : fit === 'notitle narrow icon' ? 390 : 900);
+    expect(render(<Panel ghost />).getByTestId('head').dataset.fit).toBe('notitle narrow icon');
+  });
+
+  it('makes the heatmap shorter by the periods\' line of their own', () => {
+    needed = (fit) => (fit.startsWith('wrap') ? 380 : 900);
+    // the title and the views on the first line, the periods 8px under them
+    tops = () => [0, 38, 0];
+    const { getByTestId } = render(<Panel classes={['', 'seg--periods', 'seg--views']} />);
+    expect(getByTestId('head').dataset.fit).toBe('wrap narrow icon');
+    expect(getByTestId('panel').style.getPropertyValue('--head-more')).toBe('38px');
   });
 
   it('fits again when what it holds changes', () => {

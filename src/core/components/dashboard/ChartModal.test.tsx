@@ -24,7 +24,7 @@ const modal = (valued: Valued[], chart: 'donut' | 'tree', { hidden = false, of, 
 const open = (valued: Valued[], chart: 'donut' | 'tree', opts?: Opts) => render(modal(valued, chart, opts));
 /** the line under the title: what the pointer is on, or the total */
 const line = (container: HTMLElement) => container.querySelector('.fs__sub')?.textContent?.replace(/\u00A0/g, ' ');
-const tile = (container: HTMLElement, name: string) => container.querySelector(`.fs__chart [title*="${name}"]`) as HTMLElement;
+const tile = (container: HTMLElement, name: string) => container.querySelector(`.fs__chart [aria-label*="${name}"]`) as HTMLElement;
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -128,6 +128,18 @@ describe('ChartModal donut', () => {
     expect(line(container)).toMatch(/^USD Cash/);
   });
 
+  it('says the total again once the pointer is on the view switch, wherever it came from', () => {
+    const { container } = open(valued, 'donut');
+    const total = line(container);
+    fireEvent.mouseEnter(arcs(container)[1]);
+    expect(line(container)).toMatch(/^USD Bank/);
+    // a mouseover "from" a node React hasn't seen the pointer leave: no mouseenter comes
+    const seg = container.querySelector('.fs__tools > .seg') as Element;
+    expect(seg.textContent).toMatch(/Donut/);
+    act(() => { seg.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: container.querySelector('.fs__head') })); });
+    expect(line(container)).toBe(total);
+  });
+
   it('says what the hovered slice holds, and the total once the pointer leaves the slice', () => {
     const { container } = open(valued, 'donut');
     const svg = container.querySelector('.fs__chart svg') as Element;
@@ -158,7 +170,8 @@ describe('ChartModal donut', () => {
     // the cash grows to 1,900: USD is 2,200 of 3,400
     rerender(modal(valued.map((h) => (h.id === 'a' ? { ...h, usd: 1900 } : h)), 'donut'));
     expect(line(container)).toBe('USD · 2 holdings · $2,200.00 · 64.71%');
-    expect(container.querySelector('.fs__chart .donut__c-sub')?.textContent).toBe('USD · 64.71%');
+    // (how much USD there is stays as it was: only its price moved)
+    expect([...container.querySelectorAll('.fs__chart .donut__c-sub')].map((e) => e.textContent)).toEqual(['1,000\u00A0USD', '64.71%']);
   });
 
   it('says the total once the hovered slice goes away, and not that slice again when it comes back', () => {
@@ -220,5 +233,11 @@ describe('ChartModal donut', () => {
       fireEvent.mouseEnter(fiat);
       expect(lit(container)).toEqual(['EUR Bank', 'USD Bank', 'USD Cash']);
     });
+  });
+  it('says what the small holdings\' tile is, and lists them on its tip, the line under the title not being room for them', () => {
+    const { container } = open([...valued, holding('c', 'EUR', '2', 2, 'Cash'), holding('d', 'UAH', '30', 1, 'Bank')], 'tree');
+    fireEvent.mouseOver(tile(container, 'Other fiat'));
+    expect(line(container)).toMatch(/^Other fiat · 2 holdings · \$3/);
+    expect([...container.querySelectorAll('.tm-tip li')].map((l) => l.textContent)).toEqual(['EUR Cash · Cash$2.00', 'UAH Bank · Bank$1.00']);
   });
 });

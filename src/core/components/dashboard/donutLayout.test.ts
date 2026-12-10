@@ -59,6 +59,14 @@ describe('layoutDonut', () => {
     expect(layoutDonut(ring([900, 97, 3]), 1400, 320, 40, 200).labels).toHaveLength(2);
   });
 
+  it('judges a slice by how wide it is drawn: a tiny one drawn wider than its share gets its label', () => {
+    // 0.3% on a small donut, too thin as its share; drawn 3° wide (its neighbour giving it the room), it is seen
+    const segs = ring([900, 97, 3]);
+    segs[1] = { ...segs[1], a1: segs[1].a1 - 3 + segs[2].a1 - segs[2].a0 };
+    segs[2] = { ...segs[2], a0: segs[1].a1 };
+    expect(layoutDonut(segs, 1400, 320, 40, 200).labels).toHaveLength(3);
+  });
+
   it.each([
     ['small ones last', [20, 18, 12, 9, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 1, 1, 1, 0.8, 0.7, 0.6, 0.5, 0.4]],
     ['small ones on both sides', [40, ...Array(12).fill(1.2), 40, ...Array(12).fill(1.4)]],

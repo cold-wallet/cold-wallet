@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -12,7 +12,7 @@ import LoadingView from "../dashboard/LoadingView";
 import ChartModal from "../dashboard/ChartModal";
 import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
-import useLingeringHover from "../dashboard/useLingeringHover";
+import useLingeringHover, { pointAt } from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
 import { changeTexts, type TreemapChange } from "../dashboard/changeText";
 import useHeadFit from "../dashboard/useHeadFit";
@@ -50,6 +50,7 @@ import {
     sidebarGroups,
     sourceBreakdown,
     totalUsd,
+    withOthers,
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
@@ -109,6 +110,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const nothingPriced = valued.length > 0 && notCounted === valued.length;
     const holdings = (n: number) => `${n} holding${n === 1 ? '' : 's'}`;
     const maxLeaf = Math.max(...chart.leafSegs.map((l) => l.usd), 1);
+    // The treemap's tile of the small holdings of a type (withOthers), by each of them: pointed at, it lights
+    // them all in the list; one of them pointed at in the list lights it.
+    const inOthers = useMemo(() => new Map(withOthers(chart.leafSegs)
+        .flatMap((s) => ((s.members as (typeof s)[] | undefined) ?? []).map((m) => [m.key, s.key] as const))), [chart.leafSegs]);
     const hidden = props.hideAmounts;
     // every sum in the currency picked for them (USD until there is a rate for it)
     const picked = props.totalCurrency ?? USD;
@@ -188,7 +193,20 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         over,
     }), [over, money, unit]);
     const allocHead = useRef<HTMLDivElement>(null);
-    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.length, changeOffered, chart.leafSegs.length > 0]);
+    // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
+    // period chosen, not on the page (where the next Tab would start from its top)
+    const periodsTakeFocus = useRef(false);
+    useLayoutEffect(() => {
+        if (!periodsTakeFocus.current) return;
+        if (view !== 'change') { periodsTakeFocus.current = false; return; }
+        const period = allocHead.current?.querySelector<HTMLElement>('.seg--periods button[aria-pressed="true"]');
+        if (!period) return;
+        periodsTakeFocus.current = false;
+        // (without scrolling to it: the page may have been scrolled while the history was read)
+        if (!document.activeElement || document.activeElement === document.body) period.focus({ preventScroll: true });
+    }, [view, changes.length]);
+    // (each period says the span it is over, which grows with the history: "3w" turns into "30d", wider)
+    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.map((c) => c.rung.key).join(), changeOffered, chart.leafSegs.length > 0]);
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -539,12 +557,19 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {view === 'change' && changes.length > 0 && (
                                 <ChangePeriods changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
                             )}
-                            <div className="seg seg--xs seg--views">
-                                {([['change', 'Change', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
-                                    .filter(([k]) => k !== 'change' || changeOffered).map(([k, label, saved]) => (
-                                    <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
+                            {/* (in the other views, a copy only measured: the views keep the size and place they have
+                                beside the periods, see useHeadFit) */}
+                            {view !== 'change' && changeOffered && changes.length > 0 && (
+                                <ChangePeriods ghost className="seg seg--xs seg--ghost" changes={changes} shown={null} onChoose={() => undefined} />
+                            )}
+                            <div className="seg seg--xs seg--views" role="group" aria-label="View">
+                                {/* Heatmap gives way to its periods while it is shown: they say it is, and which period
+                                    (the views beside them keep their size and place) */}
+                                {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie']] as const)
+                                    .filter(([k]) => k !== 'change' || (changeOffered && !(view === 'change' && changes.length > 0))).map(([k, label, saved]) => (
+                                    <button key={k} className={[view === k ? 'on' : '', k === 'change' ? 'seg__heatmap' : ''].filter(Boolean).join(' ')} aria-pressed={view === k}
                                         title={k === 'change' ? 'The change of each holding' : undefined}
-                                        onClick={() => props.setFirstPageChartView(saved)}>
+                                        onClick={(e) => { periodsTakeFocus.current = k === 'change' && document.activeElement === e.currentTarget; props.setFirstPageChartView(saved); }}>
                                         {label}
                                     </button>
                                 ))}
@@ -576,9 +601,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 return (
                                     <div
                                         key={l.id as string}
-                                        className={'legend__item' + (hot === l.key ? ' hot' : '')}
-                                        onMouseEnter={() => setHot(l.key)}
-                                        onMouseLeave={() => setHot(null)}
+                                        className={'legend__item' + (hot === l.key || (hot !== null && inOthers.get(l.key) === hot) ? ' hot' : '')}
+                                        {...pointAt(setHot, l.key)}
                                     >
                                         <span className="legend__fill" style={{ width: (l.usd / maxLeaf) * 100 + '%', background: l.color }} />
                                         <CoinChip className="legend__chip" code={l.code as string || ''} kind={l.kind as 'fiat' | 'crypto'} color={l.color} text={Array.from(assetSym(l.code as string || '')).slice(0, 3).join('')} />

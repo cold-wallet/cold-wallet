@@ -3,14 +3,17 @@
 //
 // What gives way first, a step at a time, until the line fits: the title, then the room inside the
 // buttons, then Expand's word (its icon stays), then the buttons' size and the room around them. Where even
-// that doesn't fit, the title comes back and what doesn't fit beside it goes on the next line: two lines at
-// most where smaller buttons make them do (the title and the periods, then the views). Measured, as the widths come from
+// that doesn't fit, the title comes back and the periods go on the next line: two lines at most where
+// smaller buttons make them do (the title and the views, then the periods). The views are sized so in every
+// view, by the change view's head: switching views, they neither move nor change size (in the other views
+// the title goes where it would put them on a line of their own). Measured, as the widths come from
 // the font and the screen: again when the panel's size changes, a font loads, or `deps` change (what
 // the head holds).
 // In a column beside the chart, as a phone on its side has it, the same by its height: the change view's
 // periods two to a row first, then no title (the column as wide as with it).
-// It also says how a phone on its side lays the donut out (data-shape on the panel): where the panel is
-// hardly wider than it is tall, the head goes above the donut, which is then bigger than beside a column.
+// It also says how a phone on its side lays the panel out (data-shape on it): where the panel is hardly
+// wider than it is tall, the head goes above the chart, which is then bigger than beside a column, in every
+// view (switching them, the buttons stay where they are).
 import { type RefObject, useLayoutEffect } from 'react';
 
 /** what is let go at each step, in the order tried */
@@ -50,11 +53,36 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
       el.dataset.fit = '';
       const column = getComputedStyle(el).flexDirection === 'column';
-      for (const step of column ? COLUMN_STEPS : STEPS) {
+      const fits = (step: string) => {
         el.dataset.fit = step;
-        const fits = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
-        if (fits && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES)) break;
-      }
+        const room = column ? el.scrollHeight <= el.clientHeight + 0.5 : el.scrollWidth <= el.clientWidth + 0.5;
+        return room && (!step.startsWith('wrap') || lines(el) <= WRAP_LINES);
+      };
+      const first = (steps: string[]) => steps.find(fits) ?? steps[steps.length - 1];
+      // The views keep one size and place whichever is shown: the size they have beside the change view's
+      // periods, which stand in for its button there. In the other views those are only measured
+      // (.seg--ghost, the button left out), and the title and the button stand in their place; where the
+      // periods go on a line of their own, the title and the views stay on one.
+      const ghost = !column && el.querySelector('.seg--ghost');
+      let step: string;
+      if (ghost) {
+        el.dataset.measure = '';
+        const theirs = first(STEPS);
+        delete el.dataset.measure;
+        const own = theirs.split(' ').filter((w) => w !== 'notitle' && w !== 'wrap').join(' ');
+        // Where the title and the views don't fit on one line, the title goes: the views stay on the first
+        // line, where the change view has them beside its title (a second line of the title alone would
+        // move them down as the views are switched).
+        const untitled = ('notitle ' + own).trim();
+        step = [own, untitled].find(fits) ?? first(STEPS.slice(STEPS.indexOf(theirs)));
+      } else step = first(column ? COLUMN_STEPS : STEPS);
+      el.dataset.fit = step;
+      // The periods on a line of their own make the head taller: the heatmap is as much shorter, so the card
+      // keeps its height as the views are switched (see .treemap).
+      const periods = el.querySelector('.seg--periods'), views = el.querySelector('.seg--views');
+      const more = !column && step.startsWith('wrap') && periods && views
+        ? periods.getBoundingClientRect().bottom - views.getBoundingClientRect().bottom : 0;
+      if (more > 0) panel.style.setProperty('--head-more', more + 'px'); else panel.style.removeProperty('--head-more');
     };
     fit();
     const fonts = document.fonts;

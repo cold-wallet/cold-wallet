@@ -295,42 +295,57 @@ body {
     /* The donut under the column too: as tall as the panel (and no wider), or as big as keeps its circle 6px
        clear of the title (68×18) and the switch (68×75) in the corners, from the left edge. That size is a
        circle's (squares: (W − 68 − r)² + (H/2 − 75)² ≥ (r + 6)²); a line under it in the panel's width W and
-       height H, 2px short of it at most where the panel is 280–620 × 200–480 and wider than tall. In the
-       middle of the room left of the column where it has more. */
+       height H, 2px short of it at most where the panel is 280–620 × 200–480 and wider than tall. Where it has
+       more room, halfway between the middle of the room left of the column and the middle of the panel (in
+       the room's own middle it looks pushed to the left, as on a tablet upright), never nearer the column
+       than 12px. */
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; justify-items: start; }
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
       --d: min(100cqh, 100cqw, 0.96 * 100cqw + 0.23 * 100cqh - 109px);
-      width: var(--d); margin: 0 0 0 max(0px, (100cqw - 80px - var(--d)) / 2);
+      width: var(--d); margin: 0 0 0 clamp(0px, (100cqw - var(--d)) / 2 - 20px, 100cqw - 92px - var(--d));
     }
     /* A panel hardly wider than it is tall (data-shape, see useHeadFit): the title and the views on a line
-       above the donut, which is bigger so than beside the column. */
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .panel-lg__head {
+       above the chart, which is bigger so than beside the column. In every view, so that switching them the
+       buttons stay where they are; the buttons as small as that line needs (data-fit). */
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head {
       grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; text-align: left;
     }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .panel-lg__head > :last-child { contain: none; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .alloc-tools { flex-direction: row; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .seg { flex-direction: row; border-radius: 999px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .seg button { padding: 5px 9px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .chartwrap { grid-column: 1; grid-row: 2; justify-items: center; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"]:has(.donut) .donut { width: min(100cqw, 100cqh); margin: 0; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head > :last-child { contain: none; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .alloc-tools { flex-direction: row; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg { flex-direction: row; border-radius: 999px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg button { padding: 5px 9px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="narrow"] .seg button { padding-inline: 8px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="small"] .seg button { padding-inline: 6px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="tight"] .seg button { padding-inline: 5px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 2; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .chartwrap { justify-items: center; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .donut { width: min(100cqw, 100cqh); margin: 0; }
   }
 }
 
 /* A tablet upright: the donut has room on both sides, so its title and switch stand in a column at its right,
    as on a phone on its side, rather than on a line above it. The donut a little right of the middle of the
    room the column leaves: halfway to the middle of the panel (in the room's own middle it looks pushed to
-   the left), and never nearer the column than 24px. (--col: the column and its gap.) */
+   the left), and never nearer the column than 24px. (--col: the column and its gap.) The treemap and the
+   heatmap beside the same column, so that switching views the buttons stay where they are and the card as
+   tall. */
 @media (min-width: 561px) and (max-width: 980px) and (orientation: portrait) {
   @supports (width: 1cqw) {
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) { --col: 91px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .panel-lg__head {
-      grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-end; justify-content: space-between;
-      margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
+    /* (the column as wide in every view: the views' buttons too, whether Heatmap's or the periods are the
+       widest in it) */
+    .app:not(.m-classic) .allocation > .panel-lg { --col: 94px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head {
+      grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: space-between;
+      width: calc(var(--col) - 12px); margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
     }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .alloc-tools { flex-direction: column; align-items: stretch; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .seg { flex-direction: column; border-radius: 16px; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; grid-row: 1; container-type: inline-size; justify-items: start; }
+    .app:not(.m-classic) .allocation > .panel-lg .alloc-tools { flex-direction: column; align-items: stretch; }
+    .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
+    .app:not(.m-classic) .allocation > .panel-lg :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 1; min-width: 0; }
+    /* as tall as the donut would be (narrower than 420px where the panel is: 600px wide, 412) */
+    .app:not(.m-classic) .allocation > .panel-lg .chartwrap:has(> .treemap) { container-type: inline-size; }
+    .app:not(.m-classic) .allocation > .panel-lg .chartwrap > .treemap { min-height: min(var(--chart-h, 420px), 100cqw - 12px); }
+    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; container-type: inline-size; justify-items: start; }
     .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
       --d: min(var(--chart-h, 420px), 100cqw - var(--col) - 12px);
       width: var(--d); max-width: none;
@@ -781,11 +796,16 @@ body {
 .panel-lg__head[data-fit~="tight"] .alloc-tools { gap: 4px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs { gap: 0; padding: 2px; }
 .panel-lg__head[data-fit~="tight"] .seg--xs button { padding-inline: 5px; }
-/* on lines of its own: the periods beside the title where they fit there, the views (and Expand) under them,
-   at the right (see useHeadFit) */
+/* on lines of its own: the title and the views (and Expand) at the right, as in the other views, the
+   periods under them (see useHeadFit) */
 .panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools { display: contents; }
 .panel-lg__head[data-fit~="wrap"] .alloc-tools > .seg { margin-left: auto; }
+.panel-lg__head[data-fit~="wrap"] .alloc-tools > :is(.seg--periods, .seg--ghost) { order: 1; margin-left: 0; }
+/* the change view's periods in the other views: only measured (see useHeadFit), where they are */
+.panel-lg__head:not([data-measure]) .seg--ghost { display: none; }
+.panel-lg__head[data-measure] .seg--ghost { visibility: hidden; }
+.panel-lg__head[data-measure] .seg__heatmap { display: none; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
@@ -832,6 +852,8 @@ body {
 .donut.has-hover .arc { opacity: 0.25; }
 .donut.has-hover .arc.hot { opacity: 1; }
 .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+/* each line as wide as its words, so DonutChart can tell whether it is inside the hole */
+.donut__center > * { justify-self: center; }
 /* The words in the hole grow and shrink with the donut (cqw: % of its width), so they stay inside the
    hole on a small chart too (a phone on its side). The hole is 36% of the width; the sum also
    shrinks with its length (--len, set by DonutChart): a mono digit is about 0.6em wide. The px
@@ -840,8 +862,12 @@ body {
 .donut__c-label { font-size: 11px; font-size: clamp(7px, 3cqw, 12px); color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
 .donut__c-val { font-size: 25px; font-size: clamp(9px, min(6.9cqw, calc(52cqw / var(--len, 8))), 30px); font-weight: 600; margin-top: 3px; white-space: nowrap; }
 .donut__c-sub { font-size: 12px; font-size: clamp(7.5px, 3.3cqw, 13.5px); margin-top: 4px; color: var(--ink-2); white-space: nowrap; }
-/* a hovered holding's line ("TICKER · 12.3%") can be long: it stops at the hole's width */
+/* a hovered slice's amount ("1,214.10 EUR") shrinks with its length, as the sum does; it and its share
+   are never cut: DonutChart leaves out what doesn't fit in the hole */
 .donut__c-sub { justify-self: center; max-width: 32cqw; overflow: hidden; text-overflow: ellipsis; }
+.donut__c-amt { font-size: clamp(7.5px, min(3.3cqw, calc(52cqw / var(--len, 8))), 13.5px); }
+.donut__c-amt, .donut__c-pct { max-width: none; overflow: visible; }
+.donut__c-pct { margin-top: 1px; }
 
 .legend { display: flex; flex-direction: column; gap: 3px; }
 .legend--holdings { max-height: var(--chart-h, 420px); overflow-y: auto; padding-right: 3px; }
@@ -1060,11 +1086,21 @@ body:has(.scrim) { overflow: hidden; }
 /* treemap chart */
 /* (only the chart's own corners round, a little: the tiles and the groups in them round there as much, so
    their lines follow the edge rather than being cut by it; inside, the tiles stay square, see outerCorners) */
-.treemap { --tm-r: 6px; position: relative; width: 100%; height: 100%; min-height: 312px; border-radius: var(--tm-r); overflow: hidden; background: var(--bg); }
+/* (less the periods' line, where the head gives them one: the card as tall in every view, see useHeadFit) */
+.treemap { --tm-r: 6px; position: relative; width: 100%; height: 100%; min-height: calc(312px - var(--head-more, 0px)); border-radius: var(--tm-r); overflow: hidden; background: var(--bg); }
 .tm-cell { position: absolute; border: 1.5px solid color-mix(in oklab, var(--bg) 55%, transparent); transition: opacity .15s; cursor: pointer; overflow: hidden; }
 /* as tall as the donut may be, so the card keeps its height when the view is switched (a phone's donut
    is about as tall as the 312px above) */
 @media (min-width: 561px) { .chartwrap > .treemap { min-height: var(--chart-h); } }
+/* An upright phone: as tall as its donut, which is as wide as the card (320px wide: 254px; 430: 364), not
+   312px whatever the width, so the card doesn't change its height as the views are switched; less the
+   periods' line where the head gives them one */
+@media (max-width: 560px) {
+  @supports (width: 1cqw) {
+    .app:not(.m-classic) .allocation .chartwrap { container-type: inline-size; }
+    .app:not(.m-classic) .allocation .chartwrap > .treemap { min-height: calc(min(100cqw, var(--chart-h, 420px)) - var(--head-more, 0px)); }
+  }
+}
 .treemap.has-hover .tm-cell { opacity: .38; }
 .treemap.has-hover .tm-cell.hot { opacity: 1; }
 .tm-cell__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
@@ -1078,6 +1114,28 @@ body:has(.scrim) { overflow: hidden; }
 /* the hidden tile TreemapChart measures its labels on */
 .tm-probe { left: 0; top: 0; width: 200px; height: 100px; visibility: hidden; pointer-events: none; }
 .tm-group { position: absolute; border: 1px solid var(--bg); pointer-events: none; z-index: 3; }
+/* what a tile too small for its words is, beside it while it is pointed at or tapped (see TreemapChart) */
+/* As wide as its words (TreemapChart moves it back inside from an edge), never cut: words longer than
+   the treemap is wide go on to another line */
+.tm-tip { position: absolute; z-index: 4; box-sizing: border-box; width: max-content; max-width: calc(100% - 8px); padding: 6px 10px; border-radius: 8px;
+  background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 10px 28px -10px #000; pointer-events: none;
+  font-size: 12px; line-height: 1.35; color: var(--ink); text-align: left; }
+.tm-tip b, .tm-tip span { display: block; }
+.tm-tip b { font-weight: 600; }
+.tm-tip span { color: var(--ink-2); font-size: 11.5px; }
+/* the small holdings' tile: each of them, its colour, its name (cut where it is long: the worth never is)
+   and its worth or change */
+.tm-tip ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 6px; align-items: center; }
+.tm-tip li { display: contents; }
+.tm-tip li > i { width: 7px; height: 7px; border-radius: 2px; }
+.tm-tip li > span { white-space: nowrap; line-height: 16px; }
+/* (the name and where it is held each cut by as much of its width, so that a cut name still says both:
+   "XLM S… · OKX", "XLM S… · Bina…") */
+.tm-tip li > span:nth-of-type(1) { display: flex; min-width: 0; }
+.tm-tip li > span:nth-of-type(1) > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; font-size: inherit; }
+.tm-tip li > span:nth-of-type(2) { text-align: right; }
+.tm-tip li.on > span { color: var(--ink); font-weight: 600; }
+.tm-tip li.tm-tip__more > span { grid-column: 1 / -1; color: var(--ink-3); }
 
 /* the breakdown on the whole window (Expand) */
 .fs-scrim { place-items: stretch; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
@@ -1110,12 +1168,27 @@ body:has(.scrim) { overflow: hidden; }
   .fs__head--periods .fs__close { order: 1; }
   .fs__head--periods .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 12px; }
 }
+/* Where the views fit beside the title (wider than a phone upright), they stay there in the change view too
+   and only the periods go under it: switching views, the buttons don't move. (A line break before them:
+   the head's ::after.) */
+@media (min-width: 481px) and (max-width: 720px) {
+  .fs__head--periods .fs__tools { display: contents; }
+  .fs__head--periods .fs__close { order: 0; }
+  .fs__head--periods::after { content: ''; order: 2; flex-basis: 100%; }
+  .fs__head--periods .fs__tools > .seg:not(.fs__views) { order: 3; }
+}
 @media (max-width: 480px) {
   .fs__head { flex-wrap: wrap; row-gap: 8px; }
   .fs__close { order: 1; }
   .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
   /* (narrower buttons: the periods and the views on one line on most phones) */
   .fs__tools .seg button { padding-inline: 6px; }
+  /* The views at the right, with the periods or without them, and on the first line: switching views, they
+     don't move. The periods at the left, beside them where they fit, on a line under them where they don't
+     (from the right, the views first; the order read out stays as written). */
+  .fs__tools { flex-direction: row-reverse; }
+  .fs__tools > .fs__views { order: -1; }
+  .fs__tools > .seg:not(.fs__views) { margin-right: auto; }
 }
 /* over the dashboard's sizes for its charts (also those for a phone on its side) */
 .fs__chart .dlabels .donut { width: 100%; max-width: none; }
@@ -1126,6 +1199,7 @@ body:has(.scrim) { overflow: hidden; }
 .fs__chart .donut__c-label { font-size: clamp(7px, 3cqw, 15px); }
 .fs__chart .donut__c-val { font-size: clamp(9px, min(6.9cqw, calc(52cqw / var(--len, 8))), 46px); }
 .fs__chart .donut__c-sub { font-size: clamp(7.5px, 3.3cqw, 18px); }
+.fs__chart .donut__c-amt { font-size: clamp(7.5px, min(3.3cqw, calc(52cqw / var(--len, 8))), 18px); }
 
 /* its gaps are the view's own background, not the dashboard card's */
 .fs__chart .donut .arc { stroke: var(--panel-2); }

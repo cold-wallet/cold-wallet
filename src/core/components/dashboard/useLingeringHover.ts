@@ -10,6 +10,16 @@ import { useCallback, useEffect, useRef } from 'react';
 /** how long the focus stays after the pointer leaves: enough to cross the gap between two rings */
 export const LEAVE_MS = 120;
 
+/** The handlers that set the focus on what points at `key` (a slice, a tile, a legend row) and clear it.
+ *  Not onMouseEnter alone: React leaves it out where the pointer comes from something it hasn't seen it
+ *  leave, as a phone's first tap after the lock screen went away from under the finger (no mouseout at
+ *  what is gone, then a mouseover "from" the page under it): that tap set nothing. A mouseover sets it
+ *  whatever it came from, and a tap's click sets it in any case. */
+export function pointAt(setHot: (key: string | null) => void, key: string) {
+  const set = () => setHot(key);
+  return { onMouseEnter: set, onMouseOver: set, onClick: set, onMouseLeave: () => setHot(null) };
+}
+
 /** A setter for the hovered key: a key is set at once, null a moment later unless a key comes first. */
 export default function useLingeringHover(apply: (key: string | null) => void, ms = LEAVE_MS) {
   const latest = useRef(apply);

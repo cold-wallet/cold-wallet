@@ -25,12 +25,36 @@ describe('TreemapChart', () => {
     });
     it('names the amount in the tooltip, unless amounts are hidden', () => {
       const { container, unmount } = draw();
-      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+      expect(container.querySelector('[aria-label^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
       unmount();
       const hidden = draw(true);
-      expect(hidden.container.querySelector('[title^="UAH deposit · Manual"]')).toBeTruthy();
+      expect(hidden.container.querySelector('[aria-label^="UAH deposit · Manual"]')).toBeTruthy();
       expect(hidden.container.textContent).not.toContain('12,500');
     });
+  });
+
+  it('says beside a tile pointed at or tapped what it doesn\'t say itself, unless amounts are hidden', () => {
+    const tip = (hot: string | null, hidden = false) => {
+      const { container, unmount } = render(<TreemapChart classes={classes} leafSegs={leafSegs} hot={hot} setHot={vi.fn()} hidden={hidden} />);
+      const text = [...container.querySelectorAll('.tm-tip > *')].map((e) => e.textContent);
+      unmount();
+      return text;
+    };
+    expect(tip(null)).toEqual([]);
+    expect(tip('hold:b')).toEqual(['UAH deposit · Manual', '12,500.55\u00A0UAH · 3.00%']);
+    expect(tip('hold:b', true)).toEqual(['UAH deposit · Manual', '3.00%']);
+  });
+
+  it('takes the focus at a phone\'s first tap after the lock screen went away from under the finger, and at a tap', () => {
+    const setHot = vi.fn();
+    const { container } = render(<TreemapChart classes={classes} leafSegs={leafSegs} hot={null} setHot={setHot} hidden={false} />);
+    const tile = container.querySelector('.tm-cell:not(.tm-probe)') as HTMLElement;
+    // a mouseover "from" the page under what is gone, with no mouseout at it: React's mouseenter never comes
+    tile.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: container.querySelector('.treemap') }));
+    expect(setHot).toHaveBeenLastCalledWith('hold:a');
+    setHot.mockClear();
+    fireEvent.click(tile);
+    expect(setHot).toHaveBeenLastCalledWith('hold:a');
   });
 
   it('names neither fiat nor crypto: their shares are on the cards', () => {
@@ -76,6 +100,50 @@ describe('TreemapChart', () => {
         { font: '', measureText } as unknown as CanvasRenderingContext2D);
     });
 
+    it('keeps a tip inside the treemap: over the middle of a tile with no room above or under it, moved back from an edge', () => {
+      const rect = (left: number, width: number, height = 15, top = 0) =>
+        ({ left, width, height, right: left + width, top, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      // the tip, drawn first from the tile's right edge, would end 100 px past the treemap's
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('treemap')) return rect(0, 600, 300);
+        if (this.classList.contains('tm-tip')) return rect(500, 200, 40, 130);
+        return rect(0, 0);
+      });
+      render(<TreemapChart classes={classes} leafSegs={leafSegs} hot="hold:b" setHot={vi.fn()} hidden={false} />);
+      const tip = document.querySelector('.tm-tip') as HTMLElement;
+      // UAH is as tall as the treemap
+      expect(tip.style.top).toBe('50%');
+      expect(tip.style.transform).toBe('translate(-104px, 0px) translateY(-50%)');
+    });
+
+    it('puts a tip on the side of its tile it fits on by its height, over the middle where neither has room', () => {
+      // half the treemap, then two quarters on top of each other: the lower one has 150 px above it (and a
+      // name longer than it is wide: it has a tip)
+      const segs = [seg('a', 'USD', 5_000, '5000', 'USD cash'), seg('b', 'EUR', 2_500, '2500', 'EUR cash'), seg('c', 'UAH', 2_500, '100000', 'UAH deposit kept at a savings bank in another city for a while')];
+      const placed = (tipHeight: number) => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+          const rect = (width: number, height: number, top = 0) =>
+            ({ left: 0, width, height, right: width, top, bottom: top + height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+          if (this.classList.contains('treemap')) return rect(600, 300);
+          if (this.classList.contains('tm-tip')) return rect(100, tipHeight, 20);
+          return rect(0, lineHeight);
+        });
+        const { container, unmount } = render(<TreemapChart classes={classes} leafSegs={segs} hot="hold:c" setHot={vi.fn()} hidden={false} />);
+        const tip = container.querySelector('.tm-tip') as HTMLElement;
+        const at = { top: tip.style.top, bottom: tip.style.bottom };
+        unmount();
+        return at;
+      };
+      expect(placed(40).bottom).not.toBe('');
+      // one that wraps onto more lines is taller than the 150 px above
+      expect(placed(200)).toEqual({ top: '75%', bottom: '' });
+    });
+
+    it('has no tip in the expanded view: the line under its title says it', () => {
+      render(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot="hold:b" setHot={vi.fn()} hidden={false} />);
+      expect(document.querySelector('.tm-tip')).toBeNull();
+    });
+
     it('measures its texts again once a font has loaded', () => {
       const fonts = new EventTarget();
       Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
@@ -114,9 +182,12 @@ describe('TreemapChart', () => {
       expect(screen.queryByText('12,500.55')).toBeNull();
     });
     it('gives no tooltip to a tile that shows its amount, and keeps it on the others', () => {
-      const { container } = draw();
-      expect(screen.getByText('9,700').closest('.tm-cell')?.getAttribute('title')).toBeNull();
-      expect(container.querySelector('[title^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+      const { container, rerender } = draw();
+      expect(screen.getByText('9,700').closest('.tm-cell')?.getAttribute('aria-label')).toBeNull();
+      expect(container.querySelector('[aria-label^="12,500.55 UAH · UAH deposit · Manual"]')).toBeTruthy();
+      // nor a tip beside it while it is pointed at
+      rerender(<TreemapChart classes={classes} leafSegs={leafSegs} hot="hold:a" setHot={vi.fn()} hidden={false} />);
+      expect(container.querySelector('.tm-tip')).toBeNull();
     });
     it('shows no amount while amounts are hidden', () => {
       draw(true);
@@ -126,10 +197,51 @@ describe('TreemapChart', () => {
     it('says the worth too in the expanded view, unless amounts are hidden', () => {
       const { container, rerender } = render(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden={false} />);
       expect(screen.getByText('$9,700 · 97.0%')).toBeTruthy();
-      expect(container.querySelector('[title^="12,500.55 UAH · $300 · UAH deposit"]')).toBeTruthy();
+      expect(container.querySelector('[aria-label^="12,500.55 UAH · $300 · UAH deposit"]')).toBeTruthy();
       rerender(<TreemapChart detailed classes={classes} leafSegs={leafSegs} hot={null} setHot={vi.fn()} hidden />);
       expect(container.textContent).not.toContain('$');
-      expect(container.querySelector('[title*="$"]')).toBeNull();
+      expect(container.querySelector('[aria-label*="$"]')).toBeNull();
+    });
+  });
+  describe('the small holdings of a type, as one tile', () => {
+    const dust = Array.from({ length: 30 }, (_, i) => seg('d' + i, 'T' + i, 0.4 - i / 100, '1', 'Token ' + i));
+    const draw = (hot: string | null, hidden = false) =>
+      render(<TreemapChart classes={classes} leafSegs={[...leafSegs, ...dust]} hot={hot} setHot={vi.fn()} hidden={hidden} />);
+    const rows = (c: HTMLElement) => [...c.querySelectorAll('.tm-tip li')].map((l) => l.textContent);
+
+    it('is pointed at as one, and lists them on its tip, as many as the treemap has room for', () => {
+      const { container } = draw('others:fiat');
+      expect(container.querySelectorAll('.tm-cell.hot')).toHaveLength(1);
+      expect(container.querySelector('.tm-tip b')?.textContent).toBe('Other fiat');
+      expect(container.querySelector('.tm-tip > span')?.textContent).toBe('30 holdings · $7.65 · 0.08%');
+      const listed = rows(container);
+      // (before it is measured the treemap is 500px tall: 24 of them, and how many more)
+      expect(listed).toHaveLength(25);
+      expect(listed[0]).toBe('Token 0 · Manual$0.40');
+      expect(listed[24]).toBe('+6 more');
+      // (a screen reader hears the first ten, and how many more)
+      expect(container.querySelector('.tm-cell.hot')?.getAttribute('aria-label'))
+        .toMatch(/^Other fiat · 30 holdings · \$7\.65 · 0\.08%: Token 0 · Manual \$0\.40, .*Token 9 · Manual \$0\.31, and 20 more$/);
+    });
+
+    it('is lit by one of them pointed at in the list beside the treemap, which is marked on its tip, there if it was cut', () => {
+      const { container } = draw('hold:d29');
+      expect(container.querySelector('.tm-cell.hot')?.getAttribute('aria-label')).toMatch(/^Other fiat · 30 holdings/);
+      expect(container.querySelector('.tm-tip li.on')?.textContent).toBe('Token 29 · Manual$0.11');
+    });
+
+    it('is drawn as big as 0.5% of the treemap at least, though they are worth 0.08% together', () => {
+      const { container } = draw(null);
+      const tile = container.querySelector('[aria-label^="Other fiat"]') as HTMLElement;
+      const area = (parseFloat(tile.style.width) * parseFloat(tile.style.height)) / 100;
+      expect(area).toBeGreaterThanOrEqual(0.499);
+      expect(area).toBeLessThan(0.6);
+    });
+
+    it('says their shares only while amounts are hidden', () => {
+      const { container } = draw('others:fiat', true);
+      expect(rows(container)[0]).toBe('Token 0 · Manual0.00%');
+      expect(container.querySelector('.tm-tip')?.textContent).not.toContain('$');
     });
   });
 });

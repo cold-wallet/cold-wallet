@@ -75,3 +75,41 @@ export function squarify(children: SquarifyInput[], x: number, y: number, w: num
   if (row.length) place(row);
   return out;
 }
+
+/**
+ * squarify, with no cell narrower or shorter than `min` px where the box has room for it: a holding worth
+ * a tiny share would otherwise be a sliver hidden under its neighbours' borders. Such a cell is laid out as
+ * if it were worth more (the area it would need at `min` across: as long as it is, or a `min` square),
+ * again for as long as one is still too thin, a few rounds at most. The cells laid out bigger than their
+ * values take `maxShare` of the box together at most (many tiny ones each get less): the others are never
+ * drawn more than that much smaller. The cells keep their own values.
+ */
+export function squarifyMin(children: SquarifyInput[], x: number, y: number, w: number, h: number, min: number, maxShare = 1): SquarifyCell[] {
+  const own = children.map((c) => c.value);
+  const values = own.slice();
+  const sum = (pick: (i: number) => boolean, of: number[]) => of.reduce((s, v, i) => (pick(i) ? s + v : s), 0);
+  let out = squarify(children, x, y, w, h);
+  for (let round = 0; round < 8 && Math.min(w, h) >= min; round++) {
+    const before = values.slice();
+    out.forEach((c, i) => {
+      const short = Math.min(c.w, c.h), long = Math.max(c.w, c.h);
+      if (short >= min - 0.01) return;
+      values[i] *= (min * Math.max(long, min)) / Math.max(c.w * c.h, 1e-9);
+    });
+    if (maxShare < 1) {
+      // what the widened ones may take, the others being as they are: maxShare of all, or no less than
+      // they are worth
+      const widened = (i: number) => values[i] > own[i];
+      const wide = sum(widened, values), wideOwn = sum(widened, own), rest = sum((i) => !widened(i), values);
+      const room = Math.max((maxShare * rest) / (1 - maxShare), wideOwn);
+      if (wide > room) {
+        const f = (room - wideOwn) / (wide - wideOwn);
+        values.forEach((v, i) => { if (widened(i)) values[i] = own[i] + (v - own[i]) * f; });
+      }
+    }
+    // (none too thin, or none can be widened more)
+    if (values.every((v, i) => Math.abs(v - before[i]) <= 1e-9 * Math.max(v, 1e-12))) break;
+    out = squarify(children.map((c, i) => ({ ...c, value: values[i] })), x, y, w, h);
+  }
+  return out.map((c, i) => ({ ...c, value: children[i].value }));
+}
