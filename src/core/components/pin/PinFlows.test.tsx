@@ -397,22 +397,29 @@ describe('lock screen', () => {
     expect(p.startOver).not.toHaveBeenCalled();
   });
 
-  it('says whether it is as a reload would show it: not with a digit, "Forgot PIN?" or "Wrong PIN" on it', async () => {
-    const onPristine = vi.fn();
-    render(<PinCodeOnLogin props={{ unlock: vi.fn(async () => false), startOver: vi.fn(), onPristine }} />);
-    const last = () => onPristine.mock.calls[onPristine.mock.calls.length - 1][0];
-    expect(last()).toBe(true);
+  it('says what a reload would take away: a digit, another step, a message; data from a newer version wants one', async () => {
+    const onState = vi.fn();
+    const unlock = vi.fn(async () => false);
+    render(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), onState }} />);
+    const last = () => onState.mock.calls[onState.mock.calls.length - 1][0];
+    expect(last()).toBe('pristine');
     fireEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(last()).toBe(false);
+    expect(last()).toBe('busy');
     fireEvent.click(screen.getByTitle('Delete'));
-    expect(last()).toBe(true);
+    expect(last()).toBe('pristine');
     fireEvent.click(screen.getByText('Forgot PIN?'));
-    expect(last()).toBe(false);
+    expect(last()).toBe('busy');
     fireEvent.click(screen.getByText('Cancel'));
-    expect(last()).toBe(true);
+    expect(last()).toBe('pristine');
     typePin('1111');
     await waitFor(() => expect(status()).toMatch(/Wrong PIN/));
-    expect(last()).toBe(false);
+    expect(last()).toBe('message');
+    unlock.mockImplementation(async () => { throw new NewerFormatError(); });
+    typePin('2580');
+    await waitFor(() => expect(status()).toMatch(/saved by a newer version/));
+    expect(last()).toBe('newer');
+    fireEvent.click(screen.getByRole('button', { name: '2' })); // typing again: not under their hands
+    expect(last()).toBe('busy');
   });
 });
 

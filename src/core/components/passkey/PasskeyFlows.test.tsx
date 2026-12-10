@@ -55,6 +55,46 @@ describe('lock screen with a passkey', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   };
 
+  describe('what a reload would take away (for an update)', () => {
+    const states = (over: Record<string, unknown>) => {
+      const onState = vi.fn();
+      lock({ onState, ...over });
+      return () => onState.mock.calls[onState.mock.calls.length - 1][0];
+    };
+
+    it('nothing on the passkey it opens on; the PIN chosen instead is another step', () => {
+      const last = states({});
+      expect(last()).toBe('pristine');
+      fireEvent.click(screen.getByText('Use the PIN instead'));
+      expect(last()).toBe('busy');
+    });
+
+    it.each([
+      ['a wallet without a PIN whose passkey this browser cannot use', { methods: ['passphrase'], hasPin: false }],
+      ['a PIN this browser has lost the key of', { methods: ['passphrase'], deviceKeyMissing: true }],
+    ])('nothing on the pass-phrase it opened on by itself (%s), until something is typed', async (_, o) => {
+      const last = states({ unlockOptions: { ...ALL, ...o }, checkPasskey: undefined });
+      await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
+      expect(last()).toBe('pristine');
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'r' } });
+      expect(last()).toBe('busy');
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: '' } });
+      expect(last()).toBe('pristine');
+    });
+
+    it('the pass-phrase opened by a click is another step', () => {
+      const last = states({});
+      fireEvent.click(screen.getByText(/Use your pass-phrase/));
+      expect(last()).toBe('busy');
+    });
+
+    it('a passkey that opens data saved by a newer version: a reload is wanted', async () => {
+      const last = states({ unlockWithPasskey: vi.fn(async () => { throw new NewerFormatError(); }) });
+      usePasskey();
+      await waitFor(() => expect(last()).toBe('newer'));
+    });
+  });
+
   describe('asked for as the app opens', () => {
     let focused: { mockReturnValue: (v: boolean) => unknown; mockRestore: () => void };
     beforeEach(() => { focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true); });

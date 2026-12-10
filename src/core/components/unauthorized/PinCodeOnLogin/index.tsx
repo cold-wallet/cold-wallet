@@ -19,6 +19,7 @@ import { DeviceKeyMissingError, type UnlockMethod } from "../../../services/KeyV
 import { PasskeyCancelledError, PasskeyPrfUnsupportedError, type PasskeyCandidate } from "../../../services/passkey";
 import type { LockReason, PassPhraseCheck, PasskeyCheck, PasskeyOnOpen, UnlockOptions } from "../../../services/UserDataService";
 import { AUTO_LOCK_AFTER } from "../../../utils/useIdleLock";
+import type { LockScreenState } from "../../../utils/useUpdate";
 import VaultEmblem from "../../vault/VaultEmblem";
 import PassPhraseDialog from "../../passphrase/PassPhraseDialog";
 import { PasskeyIcon } from "../../passkey/PasskeyIcon";
@@ -110,13 +111,13 @@ export default function PinCodeOnLogin(
              *  fingerprint, Windows Hello): it is asked for as the app opens, once per page load. None:
              *  only from the button. */
             passkeyOnOpen?: PasskeyOnOpen,
-            /** told whether this screen is as a reload would show it (see below): an update may reload
-             *  the page only then */
-            onPristine?: (pristine: boolean) => void,
+            /** told what a reload would take away here (see below): an update reloads the page only
+             *  when nothing would be lost */
+            onState?: (state: LockScreenState) => void,
         }
     }
 ) {
-    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onPristine } = props;
+    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onState } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
     const hasPasskey = methods.includes('passkey') && !!checkPasskey && !!unlockWithPasskey && !!unlockWithPassPhrase;
@@ -128,6 +129,9 @@ export default function PinCodeOnLogin(
 
     // the passkey first, where this browser can use one
     const [step, setStep] = useState<Step>(hasPasskey ? 'passkey' : 'unlock');
+    // the step this screen settled on by itself (as the browser's answers came, or the PIN turned out
+    // unusable here), not by a click: what a reload would open on
+    const [opening, setOpening] = useState<Step>(step);
     const [phraseReason, setPhraseReason] = useState<PhraseReason>('forgot');
     // where Back on the pass-phrase returns to (the step it was opened from)
     const [phraseFrom, setPhraseFrom] = useState<Step | null>(null);
@@ -149,14 +153,21 @@ export default function PinCodeOnLogin(
     const [passkeyFailed, setPasskeyFailed] = useState<PasskeyFailure | null>(null);
     // the browser's name for how its passkey prompt failed, with a 'browser' failure
     const [passkeyErrorName, setPasskeyErrorName] = useState<string | null>(null);
+    // something is typed into the pass-phrase
+    const [phraseTyped, setPhraseTyped] = useState(false);
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-    // As a reload would show it: the step it opens on, no digit, nothing said about an attempt, none being
-    // checked. Anything else (a digit, the pass-phrase, "Wrong PIN" being read) a reload would take away.
-    const pristine = step === (hasPasskey ? 'passkey' : 'unlock') && !entry && !checking && !passkeyWaiting
-        && !wrong && !failed && !phraseWrong && !phraseFailed && !passkeyFailed;
-    useEffect(() => { onPristine?.(pristine); }, [pristine, onPristine]);
+    // What a reload would take away (see LockScreenState): a digit, the pass-phrase typed, another step
+    // than the one this opened on, an attempt being checked ('busy'); what was said about the last one
+    // ('message'); nothing ('pristine'). Data saved by a newer version: a reload is what it needs.
+    const newer = failed === 'newer' || phraseFailed === 'newer' || passkeyFailed === 'newer';
+    const screenState: LockScreenState = checking || passkeyWaiting ? 'busy'
+        : newer ? 'newer'
+        : step !== opening || !!entry || (step === 'phrase' && phraseTyped) ? 'busy'
+        : wrong || !!failed || !!phraseWrong || !!phraseFailed || !!passkeyFailed ? 'message'
+        : 'pristine';
+    useEffect(() => { onState?.(screenState); }, [screenState, onState]);
 
     function askPassPhrase(reason: PhraseReason, from: Step | null = null) {
         setPasskeyFailed(null);
@@ -165,20 +176,22 @@ export default function PinCodeOnLogin(
         setPhraseWrong(null);
         setPhraseFailed(null);
         setEntry(null);
+        setPhraseTyped(false);
         setStep('phrase');
     }
 
-    /** This browser can't use the PIN (any more): a passkey where there is one, else the pass-phrase. */
+    /** This browser can't use the PIN (any more): a passkey where there is one, else the pass-phrase.
+     *  What a reload would open on now too. */
     function pinUnusable() {
-        if (hasPasskey) { setPasskeyFailed(null); setStep('passkey'); }
-        else if (hasPassPhrase) askPassPhrase('device');
+        if (hasPasskey) { setPasskeyFailed(null); setStep('passkey'); setOpening('passkey'); }
+        else if (hasPassPhrase) { askPassPhrase('device'); setOpening('phrase'); }
     }
 
     // The passkey turned out unusable here (the browser said so after all): the PIN, or the pass-phrase.
     useEffect(() => {
         if (step !== 'passkey' || hasPasskey) return;
-        if (hasPassPhrase && !pinUsable) askPassPhrase(walletHasPin ? 'device' : 'passkey');
-        else setStep('unlock');
+        if (hasPassPhrase && !pinUsable) { askPassPhrase(walletHasPin ? 'device' : 'passkey'); setOpening('phrase'); }
+        else { setStep('unlock'); setOpening('unlock'); }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, hasPasskey]);
     // A passkey that became usable after this opened (the browser's answer came later): it comes first.
@@ -186,7 +199,7 @@ export default function PinCodeOnLogin(
     useEffect(() => {
         if (!hasPasskey || passkeySeen.current) return;
         passkeySeen.current = true;
-        if (step === 'unlock' && !checking && !entry) { setPasskeyFailed(null); setStep('passkey'); }
+        if (step === 'unlock' && !checking && !entry) { setPasskeyFailed(null); setStep('passkey'); setOpening('passkey'); }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hasPasskey]);
     // Opened (not locked by itself, by Lock or from another tab, where nobody may be there or it would
@@ -221,7 +234,7 @@ export default function PinCodeOnLogin(
     }, [hasPasskey]);
     // A wallet without a PIN whose passkey can't be used here: the pass-phrase, where it has one.
     useEffect(() => {
-        if (step === 'unlock' && !walletHasPin && !hasPasskey && hasPassPhrase && !methods.includes('pin')) askPassPhrase('passkey');
+        if (step === 'unlock' && !walletHasPin && !hasPasskey && hasPassPhrase && !methods.includes('pin')) { askPassPhrase('passkey'); setOpening('phrase'); }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, walletHasPin, hasPasskey, hasPassPhrase]);
 
@@ -386,6 +399,7 @@ export default function PinCodeOnLogin(
             submitLabel="Continue"
             kind={unlockOptions?.phraseKind ?? null}
             onEdit={() => { setPhraseWrong(null); setPhraseFailed(null); }}
+            onTyped={setPhraseTyped}
             onSubmit={(p) => { setPhraseWrong(null); setPhraseFailed(null); void acceptPassPhrase(p); }}
             footer={
                 <button className="pin-reset" disabled={checking} onClick={() => forgot('phrase')}>

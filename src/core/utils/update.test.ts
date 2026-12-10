@@ -1,4 +1,4 @@
-import { lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadInto } from './update';
+import { lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
 import { page } from './page';
 
 const html = (build: number | string | null, js: string, css = 'index-a.css') => `<!DOCTYPE html><html><head>
@@ -18,7 +18,7 @@ function site(startPage: string, { ok = true, file = () => true }: { ok?: boolea
   return () => asked.mock.calls.map(([url]) => url);
 }
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => { sessionStorage.clear(); window.name = ''; });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('newerBuild', () => {
@@ -80,13 +80,46 @@ describe('reloadInto', () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
-  it('never reloads when this tab cannot remember it', () => {
+  it('never reloads when this tab cannot remember it in either place', () => {
     const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    window.name = 'used by something else'; // left alone
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
     expect(reloadInto(101, 'idle')).toBeNull();
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined);
     expect(reloadInto(101, 'idle')).toBeNull();
     expect(reload).not.toHaveBeenCalled();
+    expect(window.name).toBe('used by something else');
+  });
+
+  it('remembers it in the tab\'s name too: session storage lost over the reload, still not again', () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    expect(reloadInto(101, 'idle', true)).not.toBeNull();
+    sessionStorage.clear(); // an in-app browser that doesn't keep it over a reload
+    expect(lockReasonBeforeUpdate()).toBe('idle');
+    expect(passkeyAskedBeforeUpdate()).toBe(true);
+    expect(reloadInto(101, null)).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers it with session storage off', () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('off'); });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('off'); });
+    expect(reloadInto(101, 'idle')).not.toBeNull();
+    expect(reloadInto(101, 'idle')).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a page reloaded with nothing remembered from one an update reloaded', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'reload' } as PerformanceNavigationTiming]);
+    expect(reloadedUnremembered()).toBe(true);
+    reloadInto(101, null);
+    expect(reloadedUnremembered()).toBe(false);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'navigate' } as PerformanceNavigationTiming]);
+    sessionStorage.clear();
+    window.name = '';
+    expect(reloadedUnremembered()).toBe(false);
   });
 
   it('can be taken back while the site has not answered: as if it was never tried', () => {

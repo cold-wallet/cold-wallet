@@ -10,7 +10,7 @@ import useVault from "./vault/useVault";
 import OkxLoader from "../integrations/okx/OkxLoader";
 import UserDataService from "../services/UserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
-import useUpdate from "../utils/useUpdate";
+import useUpdate, {type LockScreenState} from "../utils/useUpdate";
 import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
 import UserData from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
@@ -470,16 +470,20 @@ export default function ColdWallet(
 
     // A page left open gets the newer version of the app when someone comes back to it: on the lock
     // screen only, never in an open wallet (nor in a demo, which lives in the page).
-    // (the lock screen says whether it is as a reload would show it: no digit, no pass-phrase, no message)
-    const lockScreenPristine = useRef(true);
-    const onLockScreenPristine = useCallback((pristine: boolean) => { lockScreenPristine.current = pristine; }, []);
-    useUpdate({
+    // (the lock screen says what a reload would take away there: a digit, the pass-phrase, a message)
+    const lockScreen = useRef<LockScreenState>('pristine');
+    const update = useUpdate({
         locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
         lockReason,
         nothingToLose: storedAsHere,
-        pristine: () => lockScreenPristine.current,
+        screen: () => lockScreen.current,
         passkeyAsked: passkeyOnOpen.asked,
     });
+    const onLockScreenState = useCallback((state: LockScreenState) => {
+        lockScreen.current = state;
+        // saved by a newer version: the newer version is what the lock screen asks for
+        if (state === 'newer') update.checkNow();
+    }, [update]);
 
     // Every real wallet must have a PIN: an older wallet created without one, or one restored from
     // a backup that had none, has to set it before the dashboard opens. The demo never needs one.
@@ -868,7 +872,7 @@ export default function ColdWallet(
                         unlockWithPasskey: (check) => vault.openWith(() => unlockWithPasskey(check)),
                         // as the app opens, the passkey is asked for at once where this device keeps it itself
                         passkeyOnOpen: passkeysHere ? passkeyOnOpen : undefined,
-                        onPristine: onLockScreenPristine,
+                        onState: onLockScreenState,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>

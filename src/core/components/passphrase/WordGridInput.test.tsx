@@ -18,6 +18,15 @@ describe('WordGridInput', () => {
     PHRASE.forEach((w) => expect(WORDS).toContain(w));
   });
 
+  it('says whether anything is typed in any field', () => {
+    const onEdit = vi.fn();
+    render(<WordGridInput onSubmit={vi.fn()} onEdit={onEdit} />);
+    fireEvent.change(field(2), { target: { value: 'lurk' } });
+    expect(onEdit).toHaveBeenLastCalledWith(true);
+    fireEvent.change(field(2), { target: { value: '' } });
+    expect(onEdit).toHaveBeenLastCalledWith(false);
+  });
+
   it('goes on to the next word with Space or Enter, and back with Backspace in an empty field', () => {
     grid();
     expect(document.activeElement).toBe(field(1));

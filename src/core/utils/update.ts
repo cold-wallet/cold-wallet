@@ -22,14 +22,80 @@ function versionOf(doc: Document): Version {
 // read as the page starts: parts loaded later add files of their own
 const here = typeof document === 'undefined' ? { build: 0, files: [] } : versionOf(document);
 
-// kept in this tab only, gone when it closes
+// What a reload is to remember, kept in this tab only (gone when it closes), in two places: the tab's
+// session storage, and the tab's name (window.name stays over a reload of the same site and isn't
+// storage at all). The one a browser loses (session storage off, cleared, or not kept over a reload by an
+// in-app browser) the other still holds: a reload that doesn't bring the newer version is never repeated.
 const TRIED_KEY = 'updatedTo';
 const LOCK_KEY = 'lockedBeforeUpdate';
 const PASSKEY_KEY = 'passkeyAskedBeforeUpdate';
 const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device'];
+const NAME_PREFIX = 'cold-wallet-update:';
 
-/** The newest build this tab was reloaded for. Throws where that can't be read. */
-const triedBuild = () => Number(sessionStorage.getItem(TRIED_KEY)) || 0;
+/** What the tab's name keeps; null where it is used for something else (left alone then). */
+function inName(): Record<string, string> | null {
+    const name = window.name;
+    if (name === '') return {};
+    if (!name.startsWith(NAME_PREFIX)) return null;
+    try {
+        const kept: unknown = JSON.parse(name.slice(NAME_PREFIX.length));
+        return kept && typeof kept === 'object' ? kept as Record<string, string> : null;
+    } catch {
+        return null;
+    }
+}
+
+function read(key: string): string[] {
+    const found: string[] = [];
+    try {
+        const v = sessionStorage.getItem(key);
+        if (v !== null) found.push(v);
+    } catch {
+        // not there
+    }
+    const v = inName()?.[key];
+    if (typeof v === 'string') found.push(v);
+    return found;
+}
+
+/** Keeps `value` (or forgets it: null) in both places, as far as each can. */
+function keep(key: string, value: string | null) {
+    try {
+        if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
+    } catch {
+        // the tab's name, then
+    }
+    try {
+        const kept = inName();
+        if (!kept) return;
+        if (value === null) delete kept[key]; else kept[key] = value;
+        window.name = Object.keys(kept).length ? NAME_PREFIX + JSON.stringify(kept) : '';
+    } catch {
+        // session storage, then
+    }
+}
+
+/** The newest build this tab was reloaded for, as either place remembers it. */
+const triedBuild = () => Math.max(0, ...read(TRIED_KEY).map((v) => Number(v) || 0));
+
+/** Told once: read, then forgotten in both places. */
+function takeOut(key: string): string[] {
+    const found = read(key);
+    if (found.length) keep(key, null);
+    return found;
+}
+
+/** This page was loaded by a reload, and no reload into a version is remembered in this tab: a reload
+ *  by hand, or one by an update whose record the browser lost. An update doesn't come too soon after it
+ *  (see useUpdate): a reload that brings nothing new isn't repeated each time someone comes back. */
+export function reloadedUnremembered(): boolean {
+    try {
+        const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+        return nav?.type === 'reload' && triedBuild() === 0;
+    } catch {
+        return false;
+    }
+}
 
 const PAGE_TIMEOUT_MS = 10_000;
 const FILES_TIMEOUT_MS = 60_000;
@@ -68,49 +134,30 @@ export async function newerBuild(current: Version = here): Promise<number | null
  *  The page goes on until the site answers, seconds on a slow connection: what is returned takes the
  *  reload back, as if it was never tried. */
 export function reloadInto(build: number, lockReason: LockReason | null, passkeyAsked = false): (() => void) | null {
-    let before: number;
-    try {
-        before = triedBuild();
-        if (build <= before) return null;
-        sessionStorage.setItem(TRIED_KEY, String(build));
-        if (triedBuild() !== build) return null;
-        if (lockReason) sessionStorage.setItem(LOCK_KEY, lockReason);
-        if (passkeyAsked) sessionStorage.setItem(PASSKEY_KEY, '1');
-    } catch {
-        return null;
-    }
+    const before = triedBuild();
+    if (build <= before) return null;
+    keep(TRIED_KEY, String(build));
+    // neither place could keep it: a reload that doesn't help would be repeated
+    if (triedBuild() !== build) return null;
+    keep(LOCK_KEY, lockReason);
+    keep(PASSKEY_KEY, passkeyAsked ? '1' : null);
     page.reload();
     return () => {
         page.stop();
-        try {
-            sessionStorage.setItem(TRIED_KEY, String(before));
-            sessionStorage.removeItem(LOCK_KEY);
-            sessionStorage.removeItem(PASSKEY_KEY);
-        } catch {
-            // not tried again in this tab, then
-        }
+        keep(TRIED_KEY, before ? String(before) : null);
+        keep(LOCK_KEY, null);
+        keep(PASSKEY_KEY, null);
     };
 }
 
 /** Why the wallet was locked before this page was reloaded by an update; null otherwise. Told once. */
 export function lockReasonBeforeUpdate(): LockReason | null {
-    try {
-        const kept = sessionStorage.getItem(LOCK_KEY);
-        if (kept !== null) sessionStorage.removeItem(LOCK_KEY);
-        return LOCK_REASONS.find((reason) => reason === kept) ?? null;
-    } catch {
-        return null;
-    }
+    const kept = takeOut(LOCK_KEY);
+    return LOCK_REASONS.find((reason) => kept.includes(reason)) ?? null;
 }
 
 /** Whether the lock screen asked for the passkey by itself before the page was reloaded by an update.
  *  Told once. */
 export function passkeyAskedBeforeUpdate(): boolean {
-    try {
-        const kept = sessionStorage.getItem(PASSKEY_KEY) === '1';
-        sessionStorage.removeItem(PASSKEY_KEY);
-        return kept;
-    } catch {
-        return false;
-    }
+    return takeOut(PASSKEY_KEY).includes('1');
 }

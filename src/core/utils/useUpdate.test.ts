@@ -1,19 +1,20 @@
 import { act, renderHook } from '@testing-library/react';
-import useUpdate, { RETURN_CHECK_GAP, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER } from './useUpdate';
+import useUpdate, { RETURN_CHECK_GAP, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, type LockScreenState } from './useUpdate';
 
-const { newerBuild, reloadInto, takeBack, promptOpen, prompted } = vi.hoisted(() => ({
+const { newerBuild, reloadInto, takeBack, promptOpen, prompted, unremembered } = vi.hoisted(() => ({
   newerBuild: vi.fn(), reloadInto: vi.fn(), takeBack: vi.fn(), promptOpen: vi.fn(), prompted: new Set<() => void>(),
+  unremembered: vi.fn(),
 }));
-vi.mock('./update', () => ({ newerBuild, reloadInto }));
+vi.mock('./update', () => ({ newerBuild, reloadInto, reloadedUnremembered: unremembered }));
 vi.mock('../services/passkey', () => ({
   passkeyPromptOpen: promptOpen,
   onPasskeyPrompt: (f: () => void) => { prompted.add(f); return () => prompted.delete(f); },
 }));
 
-// the lock screen as a reload would show it (no digit, no pass-phrase, no message), or not
-let pristine = true;
+// what a reload would take away on the lock screen
+let screen: LockScreenState = 'pristine';
 const start = (locked = true, nothingToLose = () => true, passkeyAsked = () => false) => renderHook(
-  (p: { locked: boolean }) => useUpdate({ locked: p.locked, lockReason: 'idle', nothingToLose, pristine: () => pristine, passkeyAsked }),
+  (p: { locked: boolean }) => useUpdate({ locked: p.locked, lockReason: 'idle', nothingToLose, screen: () => screen, passkeyAsked }),
   { initialProps: { locked } });
 const askPasskey = () => act(() => prompted.forEach((f) => f()));
 const away = (ms = UPDATE_CHECK_EVERY) => vi.setSystemTime(Date.now() + ms);
@@ -39,7 +40,8 @@ beforeEach(() => {
   reloadInto.mockReset().mockReturnValue(takeBack);
   takeBack.mockReset();
   promptOpen.mockReset().mockReturnValue(false);
-  pristine = true;
+  unremembered.mockReset().mockReturnValue(false);
+  screen = 'pristine';
 });
 afterEach(() => {
   visibility?.mockRestore();
@@ -256,13 +258,78 @@ describe('useUpdate', () => {
     expect(newerBuild).not.toHaveBeenCalled();
   });
 
-  it('not while the lock screen shows a digit, the pass-phrase or a message: also with the page left', async () => {
-    pristine = false;
+  it('never while something is typed or checked on the lock screen: also with the page left', async () => {
+    screen = 'busy';
     start();
     away();
     await comeBack();
     await leave();
     expect(newerBuild).not.toHaveBeenCalled();
+  });
+
+  it('what was said about the last attempt ("Wrong PIN") stays while shown; left, it goes', async () => {
+    screen = 'message';
+    start();
+    away();
+    await comeBack();
+    expect(newerBuild).not.toHaveBeenCalled();
+    await leave();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('data saved by a newer version: asks and reloads at once, shown, also after a PIN was typed', async () => {
+    const { result } = start(); // just loaded: no minutes to wait for this
+    key('2');
+    screen = 'newer';
+    await act(async () => result.current.checkNow());
+    expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
+  });
+
+  it('asks now only where it may: not while something is typed, nor right after a failed try', async () => {
+    newerBuild.mockRejectedValueOnce(new Error('offline'));
+    const { result } = start();
+    await act(async () => result.current.checkNow()); // screen 'pristine', nothing begun: asked
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    screen = 'newer';
+    await act(async () => result.current.checkNow());
+    expect(newerBuild).toHaveBeenCalledTimes(1); // failed a moment ago
+    away(UPDATE_RETRY_AFTER);
+    screen = 'busy';
+    await act(async () => result.current.checkNow());
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it('a version found earlier is asked for again as before after a failed try, not at each event', async () => {
+    let answer: (build: number) => void = () => undefined;
+    newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; })).mockRejectedValueOnce(new Error('offline'));
+    start();
+    away();
+    await comeBack();
+    key('2'); // while its files load
+    await act(async () => answer(2)); // found: waits
+    key('Backspace');
+    await leave(); // asked again for it: offline
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    await show();
+    await leave();
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    away(UPDATE_RETRY_AFTER);
+    await show();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page reloaded with nothing remembered (by hand, or the browser lost the record) waits minutes', async () => {
+    unremembered.mockReturnValue(true);
+    start();
+    away(RETURN_CHECK_GAP);
+    await comeBack();
+    await leave();
+    away(UPDATE_CHECK_EVERY - RETURN_CHECK_GAP - 1);
+    await show();
+    expect(newerBuild).not.toHaveBeenCalled();
+    away(1);
+    await comeBack();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
   it('what was begun is forgotten as the page is left: what stays is the lock screen, as new', async () => {
