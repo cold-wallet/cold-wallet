@@ -1,4 +1,4 @@
-import { lockReasonBeforeUpdate, newerBuild, reloadInto } from './update';
+import { arrived, lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
 import { page } from './page';
 
 const html = (build: number | string | null, js: string, css = 'index-a.css') => `<!DOCTYPE html><html><head>
@@ -18,7 +18,7 @@ function site(startPage: string, { ok = true, file = () => true }: { ok?: boolea
   return () => asked.mock.calls.map(([url]) => url);
 }
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => { sessionStorage.clear(); window.name = ''; });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('newerBuild', () => {
@@ -80,13 +80,84 @@ describe('reloadInto', () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
-  it('never reloads when this tab cannot remember it', () => {
+  it('never reloads when this tab cannot remember it in either place', () => {
     const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    window.name = 'used by something else'; // left alone
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
     expect(reloadInto(101, 'idle')).toBeNull();
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined);
     expect(reloadInto(101, 'idle')).toBeNull();
     expect(reload).not.toHaveBeenCalled();
+    expect(window.name).toBe('used by something else');
+  });
+
+  it('remembers it in the tab\'s name too: session storage lost over the reload, still not again', () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    expect(reloadInto(101, 'idle', true)).not.toBeNull();
+    sessionStorage.clear(); // an in-app browser that doesn't keep it over a reload
+    expect(lockReasonBeforeUpdate()).toBe('idle');
+    expect(passkeyAskedBeforeUpdate()).toBe(true);
+    expect(reloadInto(101, null)).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('arrived on the version it was for: the tab\'s name forgets it (session storage keeps it); still older: kept', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    reloadInto(101, null);
+    arrived({ build: 100, files: [] }); // the reload brought the old one again
+    expect(window.name).toContain('101');
+    arrived({ build: 101, files: [] });
+    expect(window.name).toBe('');
+    expect(reloadInto(101, null)).toBeNull();
+    window.name = 'used by something else';
+    arrived({ build: 102, files: [] });
+    expect(window.name).toBe('used by something else');
+  });
+
+  it('opened any other way than by a reload: what the tab\'s name says is not ours, and is forgotten', () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    // the site open in this tab before, in an engine that keeps the name from one site to the next
+    window.name = 'cold-wallet-update:' + JSON.stringify({ updatedTo: '101', lockedBeforeUpdate: 'device', passkeyAskedBeforeUpdate: '1' });
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'navigate' } as PerformanceNavigationTiming]);
+    arrived({ build: 100, files: [] });
+    expect(window.name).toBe('');
+    expect(lockReasonBeforeUpdate()).toBeNull();
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
+    expect(reloadInto(101, null)).not.toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+    window.name = 'used by something else'; // not ours: left alone
+    arrived({ build: 100, files: [] });
+    expect(window.name).toBe('used by something else');
+  });
+
+  it('a build in the tab\'s name later than now is not one this tab was reloaded for; session storage is believed', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    const later = String(Math.floor(Date.now() / 1000) + 3600);
+    window.name = 'cold-wallet-update:' + JSON.stringify({ updatedTo: later });
+    expect(reloadInto(101, null)).not.toBeNull(); // not held back by it
+    sessionStorage.setItem('updatedTo', later); // a clock behind the site's: kept by this site
+    expect(reloadInto(102, null)).toBeNull();
+  });
+
+  it('remembers it with session storage off', () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('off'); });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('off'); });
+    expect(reloadInto(101, 'idle')).not.toBeNull();
+    expect(reloadInto(101, 'idle')).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a page reloaded with nothing remembered from one an update reloaded', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'reload' } as PerformanceNavigationTiming]);
+    expect(reloadedUnremembered()).toBe(true);
+    reloadInto(101, null);
+    expect(reloadedUnremembered()).toBe(false);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'navigate' } as PerformanceNavigationTiming]);
+    sessionStorage.clear();
+    window.name = '';
+    expect(reloadedUnremembered()).toBe(false);
   });
 
   it('can be taken back while the site has not answered: as if it was never tried', () => {
@@ -105,10 +176,24 @@ describe('reloadInto', () => {
 
   it('carries why the wallet was locked over the reload, once', () => {
     vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    reloadInto(100, 'updated');
+    expect(lockReasonBeforeUpdate()).toBe('updated');
     reloadInto(101, 'idle');
     expect(lockReasonBeforeUpdate()).toBe('idle');
     expect(lockReasonBeforeUpdate()).toBeNull();
     sessionStorage.setItem('lockedBeforeUpdate', 'something else');
     expect(lockReasonBeforeUpdate()).toBeNull();
+  });
+
+  it('carries that the passkey was asked for by itself over the reload, once; taken back, not', () => {
+    vi.spyOn(page, 'reload').mockImplementation(() => undefined);
+    vi.spyOn(page, 'stop').mockImplementation(() => undefined);
+    reloadInto(101, 'idle');
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
+    reloadInto(102, null, true);
+    expect(passkeyAskedBeforeUpdate()).toBe(true);
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
+    reloadInto(103, null, true)?.();
+    expect(passkeyAskedBeforeUpdate()).toBe(false);
   });
 });

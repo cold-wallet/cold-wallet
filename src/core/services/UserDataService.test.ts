@@ -704,9 +704,21 @@ describe('UserDataService with a passkey', () => {
       act(() => svc().lock());
       expect(await onOpen(svc)).toBe(true);
       expect(await onOpen(svc)).toBe(true); // not used up by asking whether it is worth it
+      expect(svc().passkeyOnOpen.asked()).toBe(false);
       expect(svc().passkeyOnOpen.claim()).toBe(true);
+      expect(svc().passkeyOnOpen.asked()).toBe(true);
       expect(svc().passkeyOnOpen.claim()).toBe(false); // e.g. back from the start screen
       expect(await onOpen(svc)).toBe(false);
+    });
+
+    it('a page an update reloaded goes on from the one before: asked for there, not again', async () => {
+      const storage = memoryStorage(await sealed('2580'));
+      const { result } = renderHook(() => UserDataService({ storageFactory: storage.factory, passkeyAskedBefore: true }));
+      expect(result.current.passkeyOnOpen.asked()).toBe(true);
+      expect(result.current.passkeyOnOpen.claim()).toBe(false);
+      let yes = true;
+      await act(async () => { yes = await result.current.passkeyOnOpen.worthAsking(); });
+      expect(yes).toBe(false);
     });
 
     it('cancelled when asked for by itself: not asked for so on the next load until used from the button', async () => {

@@ -22,8 +22,8 @@ export default function WordGridInput({ count = GENERATED_WORDS, onSubmit, busy 
   /** the last try was wrong: the fields are marked */
   invalid?: boolean;
   autoFocus?: boolean;
-  /** a word changed (the caller clears its "wrong" message) */
-  onEdit?: () => void;
+  /** a word changed (the caller clears its "wrong" message); `typed`: any field has something in it */
+  onEdit?: (typed: boolean) => void;
 }) {
   const [words, setWords] = useState<string[]>(() => Array.from({ length: count }, () => ''));
   const [focused, setFocused] = useState<number | null>(null);
@@ -44,7 +44,7 @@ export default function WordGridInput({ count = GENERATED_WORDS, onSubmit, busy 
 
   function update(next: string[]) {
     setWords(next);
-    onEdit?.();
+    onEdit?.(next.some(Boolean));
   }
 
   /** Put `parts` into the fields from `from` on, then go to the first empty field after them. */

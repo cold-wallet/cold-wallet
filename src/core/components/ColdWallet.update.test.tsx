@@ -12,12 +12,12 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 vi.unmock('./ColdWallet');
 
 // records what each render told it: whether an update may reload the page now
-const { useUpdate } = vi.hoisted(() => {
+const { useUpdate, checkNow } = vi.hoisted(() => {
   sessionStorage.setItem('lockedBeforeUpdate', 'idle'); // this page was just reloaded by an update
-  return { useUpdate: vi.fn() };
+  return { useUpdate: vi.fn(), checkNow: vi.fn() };
 });
 vi.mock('../utils/useUpdate', () => ({ default: useUpdate }));
-const told = () => useUpdate.mock.lastCall?.[0] as { locked: boolean; lockReason: string | null; nothingToLose: () => boolean };
+const told = () => useUpdate.mock.lastCall?.[0] as { locked: boolean; lockReason: string | null; nothingToLose: () => boolean; screen?: () => string; newerShown?: () => boolean };
 const mayReload = () => told().locked;
 
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
@@ -37,7 +37,8 @@ const locked = async () => sealUserDataHolder(new UserData('u1', new UserSetting
 const noWallet = () => initUserDataHolder(new UserData(), true);
 
 beforeEach(() => {
-  useUpdate.mockReset();
+  useUpdate.mockReset().mockReturnValue({ checkNow });
+  checkNow.mockReset();
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
   vi.stubGlobal('ResizeObserver', class { observe() { /* nothing to measure */ } unobserve() { /* nothing */ } disconnect() { /* nothing */ } });
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
@@ -95,6 +96,34 @@ describe('an update may reload the page', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(useUpdate.mock.calls.some(([p]) => p.locked)).toBe(false);
   });
+});
+
+it('data saved by a newer version: the lock screen asks for the update at once', async () => {
+  const sealed = await locked();
+  // the same wallet, its key made the way only a newer version takes (stronger Argon2 parameters)
+  const envelope = JSON.parse(atob(sealed.encryptedData.slice('cw2.'.length)));
+  const newer = 'cw2.' + btoa(JSON.stringify({ ...envelope, kdf: { ...envelope.kdf, m: 512 * 1024 } }));
+  open(new UserDataHolder(sealed.pinCodeEncrypted, newer, false));
+  await screen.findByText('Enter PIN');
+  expect(checkNow).not.toHaveBeenCalled();
+  for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
+  fireEvent.click(screen.getByTitle('Confirm'));
+  await screen.findByText(/saved by a newer version/);
+  expect(checkNow).toHaveBeenCalledTimes(1);
+  expect(told().screen?.()).toBe('newer');
+  expect(told().newerShown?.()).toBe(true);
+});
+
+it('while the update it asks for is on its way, the lock screen says so in place of "reload"', async () => {
+  useUpdate.mockReturnValue({ checkNow, updating: true });
+  const sealed = await locked();
+  const envelope = JSON.parse(atob(sealed.encryptedData.slice('cw2.'.length)));
+  open(new UserDataHolder(sealed.pinCodeEncrypted, 'cw2.' + btoa(JSON.stringify({ ...envelope, kdf: { ...envelope.kdf, m: 512 * 1024 } })), false));
+  await screen.findByText('Enter PIN');
+  for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
+  fireEvent.click(screen.getByTitle('Confirm'));
+  expect(await screen.findByText('Updating Cold Wallet…')).toBeTruthy();
+  expect(screen.queryByText(/Reload the page/)).toBeNull();
 });
 
 it('after it, the lock screen says why the wallet was locked before', async () => {

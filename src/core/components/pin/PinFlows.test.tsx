@@ -354,6 +354,11 @@ describe('lock screen', () => {
     expect(screen.getByText(/Locked after 5 minutes without activity/)).toBeTruthy();
   });
 
+  it('after a reload into the version that saved the wallet: says the app was updated', () => {
+    render(<PinCodeOnLogin props={{ unlock: vi.fn(), startOver: vi.fn(), lockReason: 'updated' }} />);
+    expect(screen.getByText('Cold Wallet was updated. Enter your PIN.')).toBeTruthy();
+  });
+
   it('tells a wallet from a newer version apart from a wrong PIN', async () => {
     const p = { unlock: vi.fn(async () => { throw new NewerFormatError(); }), startOver: vi.fn() };
     render(<PinCodeOnLogin props={p} />);
@@ -395,6 +400,50 @@ describe('lock screen', () => {
     fireEvent.click(screen.getByText('Cancel'));
     expect(screen.getByText('Enter PIN')).toBeTruthy();
     expect(p.startOver).not.toHaveBeenCalled();
+  });
+
+  it('data from a newer version, while the update is on its way: says so, not an error; "Wrong PIN" stays one', async () => {
+    const unlock = vi.fn(async () => false);
+    const { rerender } = render(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), updating: true }} />);
+    typePin('1111');
+    await waitFor(() => expect(status()).toMatch(/Wrong PIN/)); // not about the update
+    unlock.mockImplementation(async () => { throw new NewerFormatError(); });
+    typePin('2580');
+    await waitFor(() => expect(status()).toBe('Updating Cold Wallet…'));
+    expect(screen.getByRole('status').className).not.toMatch(/is-error/);
+    rerender(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), updating: false }} />); // couldn't be had
+    expect(status()).toMatch(/saved by a newer version.*Reload the page/);
+    expect(screen.getByRole('status').className).toMatch(/is-error/);
+  });
+
+  it('says what a reload would take away: a digit, "Forgot PIN?", a message; data from a newer version wants one, on its step', async () => {
+    const onState = vi.fn();
+    const unlock = vi.fn(async () => false);
+    render(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), onState }} />);
+    const last = () => onState.mock.calls[onState.mock.calls.length - 1][0];
+    expect(last()).toBe('pristine');
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(last()).toBe('busy');
+    fireEvent.click(screen.getByTitle('Delete'));
+    expect(last()).toBe('pristine');
+    fireEvent.click(screen.getByText('Forgot PIN?'));
+    expect(last()).toBe('busy');
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(last()).toBe('pristine');
+    typePin('1111');
+    await waitFor(() => expect(status()).toMatch(/Wrong PIN/));
+    expect(last()).toBe('message');
+    unlock.mockImplementation(async () => { throw new NewerFormatError(); });
+    typePin('2580');
+    await waitFor(() => expect(status()).toMatch(/saved by a newer version/));
+    expect(last()).toBe('newer');
+    fireEvent.click(screen.getByText('Forgot PIN?')); // reading what it says: the message isn't shown there
+    expect(last()).toBe('busy');
+    expect(onState).toHaveBeenLastCalledWith('busy', true);
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(last()).toBe('newer');
+    fireEvent.click(screen.getByRole('button', { name: '2' })); // typing again: not under their hands
+    expect(last()).toBe('busy');
   });
 });
 

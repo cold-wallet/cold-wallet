@@ -22,13 +22,119 @@ function versionOf(doc: Document): Version {
 // read as the page starts: parts loaded later add files of their own
 const here = typeof document === 'undefined' ? { build: 0, files: [] } : versionOf(document);
 
-// kept in this tab only, gone when it closes
+// What a reload is to remember, kept in this tab only (gone when it closes), in two places: the tab's
+// session storage, and the tab's name (window.name stays over a reload of the same site and isn't
+// storage at all). The one a browser loses (session storage off, cleared, or not kept over a reload by an
+// in-app browser) the other still holds: a reload that doesn't bring the newer version is never repeated.
 const TRIED_KEY = 'updatedTo';
 const LOCK_KEY = 'lockedBeforeUpdate';
-const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device'];
+const PASSKEY_KEY = 'passkeyAskedBeforeUpdate';
+const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device', 'updated'];
+const NAME_PREFIX = 'cold-wallet-update:';
 
-/** The newest build this tab was reloaded for. Throws where that can't be read. */
-const triedBuild = () => Number(sessionStorage.getItem(TRIED_KEY)) || 0;
+/** How this page was opened: a reload of it, something else, or the browser doesn't say. */
+function navigation(): 'reload' | 'other' | 'unknown' {
+    try {
+        const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+        if (nav) return nav.type === 'reload' ? 'reload' : 'other';
+        const old = (performance as { navigation?: { type: number } }).navigation; // older engines
+        if (old) return old.type === 1 ? 'reload' : 'other';
+    } catch {
+        // not said
+    }
+    return 'unknown';
+}
+
+/** What the tab's name keeps; null where it is used for something else (left alone then). */
+function inName(): Record<string, string> | null {
+    const name = window.name;
+    if (name === '') return {};
+    if (!name.startsWith(NAME_PREFIX)) return null;
+    try {
+        const kept: unknown = JSON.parse(name.slice(NAME_PREFIX.length));
+        return kept && typeof kept === 'object' ? kept as Record<string, string> : null;
+    } catch {
+        return null;
+    }
+}
+
+function read(key: string): string[] {
+    const found: string[] = [];
+    try {
+        const v = sessionStorage.getItem(key);
+        if (v !== null) found.push(v);
+    } catch {
+        // not there
+    }
+    const v = inName()?.[key];
+    if (typeof v === 'string') found.push(v);
+    return found;
+}
+
+function keepInName(key: string, value: string | null) {
+    try {
+        const kept = inName();
+        if (!kept || (value === null && !(key in kept))) return;
+        if (value === null) delete kept[key]; else kept[key] = value;
+        window.name = Object.keys(kept).length ? NAME_PREFIX + JSON.stringify(kept) : '';
+    } catch {
+        // session storage, then
+    }
+}
+
+/** Keeps `value` (or forgets it: null) in both places, as far as each can. */
+function keep(key: string, value: string | null) {
+    try {
+        if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
+    } catch {
+        // the tab's name, then
+    }
+    keepInName(key, value);
+}
+
+/** The newest build this tab was reloaded for, as either place remembers it. A build is the time it was
+ *  made, in seconds: the name's saying a later one than now is taken for something it never kept (this
+ *  page's clock may be behind, but session storage, which only this site writes, still holds then). */
+function triedBuild(): number {
+    let kept = 0;
+    try {
+        kept = Number(sessionStorage.getItem(TRIED_KEY)) || 0;
+    } catch {
+        // not there
+    }
+    const named = Number(inName()?.[TRIED_KEY]) || 0;
+    return Math.max(0, kept, named <= Date.now() / 1000 ? named : 0);
+}
+
+/** Told once: read, then forgotten in both places. */
+function takeOut(key: string): string[] {
+    const found = read(key);
+    if (found.length) keep(key, null);
+    return found;
+}
+
+/** As the page starts. The tab's name is ours only over a reload of this page: opened any other way, the
+ *  name may come from the site open in this tab before (an older engine keeps it from one site to the
+ *  next), and what it says is forgotten. A reload that brought the version it was for (or a newer one)
+ *  needs no record there any more (session storage keeps it); one that brought an older one keeps it, so
+ *  it isn't repeated. The name goes with the tab to where it is taken next. */
+export function arrived(current: Version = here) {
+    if (navigation() === 'other') {
+        [TRIED_KEY, LOCK_KEY, PASSKEY_KEY].forEach((key) => keepInName(key, null));
+        return;
+    }
+    if (!current.build) return;
+    const named = Number(inName()?.[TRIED_KEY]) || 0;
+    if (named && current.build >= named) keepInName(TRIED_KEY, null);
+}
+if (typeof document !== 'undefined') arrived();
+
+/** This page was loaded by a reload, and no reload into a version is remembered in this tab: a reload
+ *  by hand, or one by an update whose record the browser lost. An update doesn't come too soon after it
+ *  (see useUpdate): a reload that brings nothing new isn't repeated each time someone comes back. */
+export function reloadedUnremembered(): boolean {
+    return navigation() === 'reload' && triedBuild() === 0;
+}
 
 const PAGE_TIMEOUT_MS = 10_000;
 const FILES_TIMEOUT_MS = 60_000;
@@ -62,39 +168,35 @@ export async function newerBuild(current: Version = here): Promise<number | null
 }
 
 /** Reload the page into `build`, unless this tab did so before or can't remember that it does (null).
- *  `lockReason`: why the wallet is locked, for the lock screen to say the same after it.
+ *  `lockReason`: why the wallet is locked, for the lock screen to say the same after it. `passkeyAsked`:
+ *  the lock screen asked for the passkey by itself already, so the reloaded one doesn't again.
  *  The page goes on until the site answers, seconds on a slow connection: what is returned takes the
  *  reload back, as if it was never tried. */
-export function reloadInto(build: number, lockReason: LockReason | null): (() => void) | null {
-    let before: number;
-    try {
-        before = triedBuild();
-        if (build <= before) return null;
-        sessionStorage.setItem(TRIED_KEY, String(build));
-        if (triedBuild() !== build) return null;
-        if (lockReason) sessionStorage.setItem(LOCK_KEY, lockReason);
-    } catch {
-        return null;
-    }
+export function reloadInto(build: number, lockReason: LockReason | null, passkeyAsked = false): (() => void) | null {
+    const before = triedBuild();
+    if (build <= before) return null;
+    keep(TRIED_KEY, String(build));
+    // neither place could keep it: a reload that doesn't help would be repeated
+    if (triedBuild() !== build) return null;
+    keep(LOCK_KEY, lockReason);
+    keep(PASSKEY_KEY, passkeyAsked ? '1' : null);
     page.reload();
     return () => {
         page.stop();
-        try {
-            sessionStorage.setItem(TRIED_KEY, String(before));
-            sessionStorage.removeItem(LOCK_KEY);
-        } catch {
-            // not tried again in this tab, then
-        }
+        keep(TRIED_KEY, before ? String(before) : null);
+        keep(LOCK_KEY, null);
+        keep(PASSKEY_KEY, null);
     };
 }
 
 /** Why the wallet was locked before this page was reloaded by an update; null otherwise. Told once. */
 export function lockReasonBeforeUpdate(): LockReason | null {
-    try {
-        const kept = sessionStorage.getItem(LOCK_KEY);
-        if (kept !== null) sessionStorage.removeItem(LOCK_KEY);
-        return LOCK_REASONS.find((reason) => reason === kept) ?? null;
-    } catch {
-        return null;
-    }
+    const kept = takeOut(LOCK_KEY);
+    return LOCK_REASONS.find((reason) => kept.includes(reason)) ?? null;
+}
+
+/** Whether the lock screen asked for the passkey by itself before the page was reloaded by an update.
+ *  Told once. */
+export function passkeyAskedBeforeUpdate(): boolean {
+    return takeOut(PASSKEY_KEY).includes('1');
 }

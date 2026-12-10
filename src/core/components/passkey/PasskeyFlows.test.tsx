@@ -55,6 +55,123 @@ describe('lock screen with a passkey', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   };
 
+  describe('what a reload would take away (for an update)', () => {
+    const onState = vi.fn();
+    const states = (over: Record<string, unknown>) => {
+      onState.mockClear();
+      lock({ onState, ...over });
+      return () => onState.mock.calls[onState.mock.calls.length - 1][0];
+    };
+
+    it('nothing on the passkey it opens on; the PIN chosen instead is another step, left as it is until a digit', () => {
+      const last = states({});
+      expect(last()).toBe('pristine');
+      fireEvent.click(screen.getByText('Use the PIN instead'));
+      expect(last()).toBe('left');
+      fireEvent.click(screen.getByRole('button', { name: '2' }));
+      expect(last()).toBe('busy');
+    });
+
+    it('a new PIN after the pass-phrase was right: never taken away', async () => {
+      const last = states({});
+      fireEvent.click(screen.getByText(/Use your pass-phrase/));
+      enterPhrase();
+      await screen.findByText(/The pass-phrase was right/);
+      expect(last()).toBe('busy');
+    });
+
+    it.each([
+      ['a wallet without a PIN whose passkey this browser cannot use', { methods: ['passphrase'], hasPin: false }],
+      ['a PIN this browser has lost the key of', { methods: ['passphrase'], deviceKeyMissing: true }],
+    ])('nothing on the pass-phrase it opened on by itself (%s), until something is typed', async (_, o) => {
+      const last = states({ unlockOptions: { ...ALL, ...o }, checkPasskey: undefined });
+      await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
+      expect(last()).toBe('pristine');
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'r' } });
+      expect(last()).toBe('busy');
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: '' } });
+      expect(last()).toBe('pristine');
+    });
+
+    it('a pass-phrase left as it was tried is "left"; edited again, "busy"', async () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passphrase'], hasPin: false }, checkPasskey: undefined, checkPassPhrase: vi.fn(async () => null) });
+      await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
+      enterPhrase('typo words');
+      await waitFor(() => expect(last()).toBe('left'));
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'typo word' } });
+      expect(last()).toBe('busy');
+    });
+
+    it('data saved by a newer version wants a reload only once the pass-phrase typed is gone', async () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passphrase'], hasPin: false }, checkPasskey: undefined,
+        checkPassPhrase: vi.fn(async () => { throw new NewerFormatError(); }) });
+      await waitFor(() => expect(screen.getByLabelText('Pass-phrase')).toBeTruthy());
+      enterPhrase('my long pass phrase');
+      await waitFor(() => expect(screen.getByText(/saved by a newer version/)).toBeTruthy());
+      expect(last()).toBe('left'); // not erased under their eyes
+      expect(onState).toHaveBeenLastCalledWith('left', true); // reloaded later, the page after says why
+      expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('my long pass phrase');
+    });
+
+    it('a pass-phrase typed in the line is still there behind the words', async () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passphrase'], hasPin: false, phraseKind: 'generated' }, checkPasskey: undefined });
+      fireEvent.click(await screen.findByText('Type it as one line instead'));
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'lurk' } });
+      fireEvent.click(screen.getByText('Enter it word by word'));
+      expect(last()).toBe('busy');
+      fireEvent.click(screen.getByText('Type it as one line instead'));
+      expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('lurk');
+    });
+
+    it('after a reload into the version that saved the wallet: says the app was updated, and asks for nothing by itself', async () => {
+      const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      const open = () => ({ worthAsking: vi.fn(async () => true), claim: vi.fn(() => true), asked: vi.fn(() => false), cancelled: vi.fn() });
+      try {
+        // the same page opened as it starts: asked for by itself
+        const opened = lock({ passkeyOnOpen: open() });
+        await waitFor(() => expect(opened.checkPasskey).toHaveBeenCalledTimes(1));
+        cleanup();
+        const p = lock({ lockReason: 'updated', passkeyOnOpen: open() });
+        expect(screen.getByText(/^Cold Wallet was updated\. Use a passkey of this wallet/)).toBeTruthy();
+        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        expect(p.checkPasskey).not.toHaveBeenCalled();
+      } finally {
+        focused.mockRestore();
+      }
+    });
+
+    it('the pass-phrase opened by a click: never taken away, even with nothing typed', () => {
+      const last = states({});
+      fireEvent.click(screen.getByText(/Use your pass-phrase/));
+      expect(last()).toBe('busy');
+    });
+
+    it('"Forgot PIN?" over the PIN chosen instead: never taken away; back on the passkey it opened on, nothing is', () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passkey', 'pin'] } });
+      fireEvent.click(screen.getByText('Use the PIN instead'));
+      expect(last()).toBe('left');
+      fireEvent.click(screen.getByText('Forgot PIN?'));
+      expect(last()).toBe('busy');
+      fireEvent.click(screen.getByRole('button', { name: /Use a passkey/ }));
+      expect(screen.getByText('Unlock with a passkey')).toBeTruthy();
+      expect(last()).toBe('pristine');
+    });
+
+    it('a passkey that opens data saved by a newer version: a reload is wanted', async () => {
+      const last = states({ unlockWithPasskey: vi.fn(async () => { throw new NewerFormatError(); }) });
+      usePasskey();
+      await waitFor(() => expect(last()).toBe('newer'));
+    });
+
+    it('...said as the update on its way, not an error, while it is', async () => {
+      const p = lock({ unlockWithPasskey: vi.fn(async () => { throw new NewerFormatError(); }), updating: true });
+      usePasskey();
+      await waitFor(() => expect(status()).toMatch(/Updating Cold Wallet…/));
+      expect(document.querySelector('.is-error')).toBeNull();
+      expect(p.unlockWithPasskey).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('asked for as the app opens', () => {
     let focused: { mockReturnValue: (v: boolean) => unknown; mockRestore: () => void };
     beforeEach(() => { focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true); });
@@ -62,7 +179,7 @@ describe('lock screen with a passkey', () => {
     // worth asking for (or not); asked for once per page load
     const onOpen = (worth: boolean) => {
       let claimed = false;
-      return { worthAsking: vi.fn(async () => worth), claim: vi.fn(() => !claimed && (claimed = true)), cancelled: vi.fn() };
+      return { worthAsking: vi.fn(async () => worth), claim: vi.fn(() => !claimed && (claimed = true)), asked: vi.fn(() => claimed), cancelled: vi.fn() };
     };
 
     it('shown again on the same page load (back from the start screen): not asked again', async () => {

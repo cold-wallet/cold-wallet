@@ -411,7 +411,8 @@ describe("the wallet's balances on this device", () => {
     await showLockedWithCache(storage);
     await enterPin('2580');
     await waitFor(() => expect(storage.getItem('ccxtUserData')).toMatch(/^cwc1\./));
-    expect(storage.getItem('ccxtUserData')).not.toMatch(/SOL|kraken/);
+    // as JSON would have them: base64 has no quotes, so random ciphertext never matches by chance
+    expect(storage.getItem('ccxtUserData')).not.toMatch(/"SOL"|"kraken"/);
 
     // unreachable now: what shows after unlocking comes from the saved copy
     ccxtLoad.mockResolvedValue(ApiResponse.fail(0, 'offline'));

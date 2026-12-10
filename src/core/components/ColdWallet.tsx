@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import BinanceLoader from "./../integrations/binance/BinanceLoader";
 import MonobankLoader from "./../integrations/monobank/MonobankLoader";
 import NotLoggedIn from "./unauthorized/NotLoggedIn";
@@ -10,8 +10,8 @@ import useVault from "./vault/useVault";
 import OkxLoader from "../integrations/okx/OkxLoader";
 import UserDataService from "../services/UserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
-import useUpdate from "../utils/useUpdate";
-import {lockReasonBeforeUpdate} from "../utils/update";
+import useUpdate, {type LockScreenState} from "../utils/useUpdate";
+import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
 import UserData from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
 import CoinGeckoRatesLoader from "../integrations/coingecko/CoinGeckoRatesLoader";
@@ -57,6 +57,7 @@ const NO_HISTORY = emptyHistory();
 
 // read once, as the page starts
 const lockedBeforeUpdate = lockReasonBeforeUpdate();
+const passkeyAskedBefore = passkeyAskedBeforeUpdate();
 
 export default function ColdWallet(
     {properties, startInDemoMode = false}: {
@@ -100,6 +101,7 @@ export default function ColdWallet(
         demo: startInDemoMode,
         deviceKeys: properties.deviceKeys,
         lockedBefore: startInDemoMode ? null : lockedBeforeUpdate,
+        passkeyAskedBefore: !startInDemoMode && passkeyAskedBefore,
     });
 
     // The wallet's balances and addresses are saved encrypted with its own cache key, kept inside its
@@ -468,11 +470,21 @@ export default function ColdWallet(
 
     // A page left open gets the newer version of the app when someone comes back to it: on the lock
     // screen only, never in an open wallet (nor in a demo, which lives in the page).
-    useUpdate({
+    // (the lock screen says what a reload would take away there: a digit, the pass-phrase, a message)
+    const lockScreen = useRef<{ state: LockScreenState, newer: boolean }>({ state: 'pristine', newer: false });
+    const {checkNow: updateNow, updating} = useUpdate({
         locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
         lockReason,
         nothingToLose: storedAsHere,
+        screen: () => lockScreen.current.state,
+        newerShown: () => lockScreen.current.newer,
+        passkeyAsked: passkeyOnOpen.asked,
     });
+    const onLockScreenState = useCallback((state: LockScreenState, newer: boolean) => {
+        lockScreen.current = { state, newer };
+        // saved by a newer version: the newer version is what the lock screen asks for
+        if (state === 'newer') updateNow();
+    }, [updateNow]);
 
     // Every real wallet must have a PIN: an older wallet created without one, or one restored from
     // a backup that had none, has to set it before the dashboard opens. The demo never needs one.
@@ -861,6 +873,8 @@ export default function ColdWallet(
                         unlockWithPasskey: (check) => vault.openWith(() => unlockWithPasskey(check)),
                         // as the app opens, the passkey is asked for at once where this device keeps it itself
                         passkeyOnOpen: passkeysHere ? passkeyOnOpen : undefined,
+                        onState: onLockScreenState,
+                        updating,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>
