@@ -403,4 +403,13 @@ describe('useUpdate', () => {
     await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY); });
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
+
+  it('a pass-phrase left under "saved by a newer version": the page after says it was updated', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    renderHook(() => useUpdate({ locked: true, lockReason: 'manual', nothingToLose: () => true, screen: () => 'tried', newerShown: () => true }));
+    away();
+    await leave();
+    expect(reloadInto).toHaveBeenCalledWith(2, 'updated', false);
+  });
 });

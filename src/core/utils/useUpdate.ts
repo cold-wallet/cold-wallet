@@ -55,7 +55,7 @@ const isHidden = () => document.visibilityState === 'hidden';
  *  newer version, which a reload brings, and nothing typed is left. */
 export type LockScreenState = 'pristine' | 'message' | 'tried' | 'busy' | 'newer';
 
-export default function useUpdate({ locked, lockReason, nothingToLose, screen = () => 'pristine', passkeyAsked = () => false }: {
+export default function useUpdate({ locked, lockReason, nothingToLose, screen = () => 'pristine', newerShown = () => false, passkeyAsked = () => false }: {
     /** the lock screen is shown */
     locked: boolean;
     lockReason: LockReason | null;
@@ -63,11 +63,14 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     nothingToLose: () => boolean;
     /** asked right before reloading: what a reload would take away on the lock screen */
     screen?: () => LockScreenState;
+    /** the lock screen says the wallet was saved by a newer version (also under a pass-phrase left as
+     *  it was tried): the page after the reload says it was updated */
+    newerShown?: () => boolean;
     /** the passkey was asked for by itself on this page already: the reloaded page doesn't again */
     passkeyAsked?: () => boolean;
 }) {
-    const now = useRef({ lockReason, nothingToLose, screen, passkeyAsked });
-    now.current = { lockReason, nothingToLose, screen, passkeyAsked };
+    const now = useRef({ lockReason, nothingToLose, screen, newerShown, passkeyAsked });
+    now.current = { lockReason, nothingToLose, screen, newerShown, passkeyAsked };
     // a page just loaded is the newest, for a moment
     const [loadedAt] = useState(Date.now);
     const checked = useRef({ at: loadedAt, failed: false });
@@ -135,7 +138,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
                 if (!build) return;
                 const reloadIn = reloadAfter - Date.now();
                 // into the version that saved the wallet: the lock screen after it says why it is shown again
-                const reason = now.current.screen() === 'newer' ? 'updated' : now.current.lockReason;
+                const reason = now.current.screen() === 'newer' || now.current.newerShown() ? 'updated' : now.current.lockReason;
                 if (ready(byItself) && reloadIn <= 0) takeBack = reloadInto(build, reason, now.current.passkeyAsked());
                 else {
                     waiting.current = true;

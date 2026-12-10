@@ -17,7 +17,7 @@ const { useUpdate, checkNow } = vi.hoisted(() => {
   return { useUpdate: vi.fn(), checkNow: vi.fn() };
 });
 vi.mock('../utils/useUpdate', () => ({ default: useUpdate }));
-const told = () => useUpdate.mock.lastCall?.[0] as { locked: boolean; lockReason: string | null; nothingToLose: () => boolean; screen?: () => string };
+const told = () => useUpdate.mock.lastCall?.[0] as { locked: boolean; lockReason: string | null; nothingToLose: () => boolean; screen?: () => string; newerShown?: () => boolean };
 const mayReload = () => told().locked;
 
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
@@ -111,6 +111,7 @@ it('data saved by a newer version: the lock screen asks for the update at once',
   await screen.findByText(/saved by a newer version/);
   expect(checkNow).toHaveBeenCalledTimes(1);
   expect(told().screen?.()).toBe('newer');
+  expect(told().newerShown?.()).toBe(true);
 });
 
 it('after it, the lock screen says why the wallet was locked before', async () => {

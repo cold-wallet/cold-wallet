@@ -56,8 +56,9 @@ describe('lock screen with a passkey', () => {
   };
 
   describe('what a reload would take away (for an update)', () => {
+    const onState = vi.fn();
     const states = (over: Record<string, unknown>) => {
-      const onState = vi.fn();
+      onState.mockClear();
       lock({ onState, ...over });
       return () => onState.mock.calls[onState.mock.calls.length - 1][0];
     };
@@ -98,7 +99,18 @@ describe('lock screen with a passkey', () => {
       enterPhrase('my long pass phrase');
       await waitFor(() => expect(screen.getByText(/saved by a newer version/)).toBeTruthy());
       expect(last()).toBe('tried'); // not erased under their eyes
+      expect(onState).toHaveBeenLastCalledWith('tried', true); // reloaded later, the page after says why
       expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('my long pass phrase');
+    });
+
+    it('a pass-phrase typed in the line is still there behind the words', async () => {
+      const last = states({ unlockOptions: { ...ALL, methods: ['passphrase'], hasPin: false, phraseKind: 'generated' }, checkPasskey: undefined });
+      fireEvent.click(await screen.findByText('Type it as one line instead'));
+      fireEvent.change(screen.getByLabelText('Pass-phrase'), { target: { value: 'lurk' } });
+      fireEvent.click(screen.getByText('Enter it word by word'));
+      expect(last()).toBe('busy');
+      fireEvent.click(screen.getByText('Type it as one line instead'));
+      expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('lurk');
     });
 
     it('after a reload into the version that saved the wallet: says the app was updated, and asks for nothing by itself', async () => {

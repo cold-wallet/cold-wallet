@@ -356,7 +356,7 @@ describe('lock screen', () => {
 
   it('after a reload into the version that saved the wallet: says the app was updated', () => {
     render(<PinCodeOnLogin props={{ unlock: vi.fn(), startOver: vi.fn(), lockReason: 'updated' }} />);
-    expect(screen.getByText('Cold Wallet was updated. Enter your PIN again.')).toBeTruthy();
+    expect(screen.getByText('Cold Wallet was updated. Enter your PIN.')).toBeTruthy();
   });
 
   it('tells a wallet from a newer version apart from a wrong PIN', async () => {

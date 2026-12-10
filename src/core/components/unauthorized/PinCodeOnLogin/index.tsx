@@ -39,7 +39,7 @@ const LOCK_INTRO: Record<LockReason, string> = {
     elsewhere: 'The wallet was changed in another tab. Enter its current PIN to unlock.',
     outdated: 'An older copy of Cold Wallet in another tab saved this wallet. Reload or close that tab, then enter your PIN.',
     device: 'This browser no longer has the key that lets your PIN open this wallet. Use your pass-phrase.',
-    updated: 'Cold Wallet was updated. Enter your PIN again.',
+    updated: 'Cold Wallet was updated. Enter your PIN.',
 };
 
 /** The same, above the passkey (only what isn't "it is locked"). */
@@ -114,8 +114,8 @@ export default function PinCodeOnLogin(
              *  only from the button. */
             passkeyOnOpen?: PasskeyOnOpen,
             /** told what a reload would take away here (see below): an update reloads the page only
-             *  when nothing would be lost */
-            onState?: (state: LockScreenState) => void,
+             *  when nothing would be lost; `newer`: it says the wallet was saved by a newer version */
+            onState?: (state: LockScreenState, newer: boolean) => void,
         }
     }
 ) {
@@ -172,7 +172,7 @@ export default function PinCodeOnLogin(
         : step !== opening ? 'busy'
         : wrong || !!failed || !!phraseWrong || !!phraseFailed || !!passkeyFailed ? 'message'
         : 'pristine';
-    useEffect(() => { onState?.(screenState); }, [screenState, onState]);
+    useEffect(() => { onState?.(screenState, newer); }, [screenState, newer, onState]);
 
     function askPassPhrase(reason: PhraseReason, from: Step | null = null) {
         setPasskeyFailed(null);

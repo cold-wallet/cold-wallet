@@ -33,9 +33,9 @@ export default function PassPhraseEntry({ title, intro, status, statusError, ste
   const picked = useRef(false);
   useEffect(() => { if (!picked.current) setByWord(kind === 'generated'); }, [kind]);
   const [phrase, setPhrase] = useState('');
-  // the words' fields start empty each time they are shown
+  // the words' fields start empty each time they are shown; the line keeps its text behind them
   const [wordsTyped, setWordsTyped] = useState(false);
-  const typed = byWord ? wordsTyped : phrase.length > 0;
+  const typed = wordsTyped || phrase.length > 0;
   useEffect(() => { onTyped?.(typed); }, [typed, onTyped]);
   useEffect(() => { if (!byWord) setWordsTyped(false); }, [byWord]);
   const ready = !busy && phrase.trim().length > 0;

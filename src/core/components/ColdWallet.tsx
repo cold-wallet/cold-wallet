@@ -471,16 +471,17 @@ export default function ColdWallet(
     // A page left open gets the newer version of the app when someone comes back to it: on the lock
     // screen only, never in an open wallet (nor in a demo, which lives in the page).
     // (the lock screen says what a reload would take away there: a digit, the pass-phrase, a message)
-    const lockScreen = useRef<LockScreenState>('pristine');
+    const lockScreen = useRef<{ state: LockScreenState, newer: boolean }>({ state: 'pristine', newer: false });
     const update = useUpdate({
         locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
         lockReason,
         nothingToLose: storedAsHere,
-        screen: () => lockScreen.current,
+        screen: () => lockScreen.current.state,
+        newerShown: () => lockScreen.current.newer,
         passkeyAsked: passkeyOnOpen.asked,
     });
-    const onLockScreenState = useCallback((state: LockScreenState) => {
-        lockScreen.current = state;
+    const onLockScreenState = useCallback((state: LockScreenState, newer: boolean) => {
+        lockScreen.current = { state, newer };
         // saved by a newer version: the newer version is what the lock screen asks for
         if (state === 'newer') update.checkNow();
     }, [update]);
