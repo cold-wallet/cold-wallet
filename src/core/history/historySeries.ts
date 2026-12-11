@@ -61,6 +61,9 @@ export interface HistorySeries {
     recorded: number;
     /** for each of those, the sources of now it lacks: it was taken before they had loaded (not complete) */
     lacks: string[][];
+    /** for each of those, how many points would be drawn without it: those next to it may then be dips, or
+     *  no longer be (see the head of the file) */
+    leftAfter: number[];
 }
 
 const isUsd = (c: CurrencyPick) => c.kind === 'fiat' && c.code === 'USD';
@@ -73,17 +76,26 @@ function layerKey(by: HistoryKind, id: string, currency: string, kind: CurrencyK
     return 'hold:' + id;
 }
 
-/** The points worth drawing, at `now` or before it: see the head of the file. */
-function drawn(points: HistoryPoint[], now: number): HistoryPoint[] {
+/** Whether `p` is worth drawing between `before` and `after` (either may be none): see the head of the file. */
+function worthDrawing(p: HistoryPoint | undefined, before: HistoryPoint | undefined, after: HistoryPoint | undefined): boolean {
+    if (!p) return false;
+    if (p.complete) return true;
+    const around = [before, after].filter(Boolean) as HistoryPoint[];
+    if (!around.length) return true;
+    const has = new Set(p.sources);
+    const common = around[0].sources.filter((s) => around.every((q) => q.sources.includes(s)));
+    return common.every((s) => has.has(s));
+}
+
+/** The points at `now` or before it, and which of them are worth drawing. */
+function drawnOf(points: HistoryPoint[], now: number): { past: HistoryPoint[]; drawn: boolean[] } {
     const past = points.filter((p) => p.at <= now);
-    return past.filter((p, i) => {
-        if (p.complete) return true;
-        const around = [past[i - 1], past[i + 1]].filter(Boolean) as HistoryPoint[];
-        if (!around.length) return true;
-        const has = new Set(p.sources);
-        const common = around[0].sources.filter((s) => around.every((q) => q.sources.includes(s)));
-        return common.every((s) => has.has(s));
-    });
+    return {past, drawn: past.map((p, i) => worthDrawing(p, past[i - 1], past[i + 1]))};
+}
+
+/** How many points of `history` the History view draws at `now` (it is offered from 2 on). */
+export function historyPointsDrawn(history: BalanceHistory | null, now: number): number {
+    return history ? drawnOf(history.points, now).drawn.filter(Boolean).length : 0;
 }
 
 /** The series of `history` and of now (`held`, `unitNow` the currency's price in dollars now), by `by`. */
@@ -93,6 +105,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
     const totals: number[] = [];
     const rows: Map<string, number>[] = [];
     const lacks: string[][] = [];
+    const leftAfter: number[] = [];
     const sourcesNow = [...new Set(held.filter((h) => h.priced && h.source).map((h) => h.source as string))];
     const about = new Map<string, { label: string; name?: string; kind: CurrencyKind }>();
     const describe = (currency: string, kind: CurrencyKind, name: string) => ({
@@ -103,7 +116,15 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
     const add = (row: Map<string, number>, key: string, value: number) => row.set(key, (row.get(key) ?? 0) + Math.max(0, value));
 
     if (history) {
-        for (const p of drawn(history.points, now)) {
+        const {past, drawn} = drawnOf(history.points, now);
+        const count = drawn.filter(Boolean).length;
+        // (without the one at i, the one before it is between the two around them, and so is the one after)
+        const without = (i: number) => count - 1
+            - +!!drawn[i - 1] + +worthDrawing(past[i - 1], past[i - 2], past[i + 1])
+            - +!!drawn[i + 1] + +worthDrawing(past[i + 1], past[i - 1], past[i + 2]);
+        for (let i = 0; i < past.length; i++) {
+            if (!drawn[i]) continue;
+            const p = past[i];
             p.prices.forEach((price, key) => { if (fine(price)) lastPrice.set(key, price); });
             if (!isUsd(currency)) {
                 const unit = p.prices.get(priceKey(currency.code, currency.kind));
@@ -129,6 +150,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             totals.push(total);
             rows.push(row);
             lacks.push(p.complete ? [] : sourcesNow.filter((s) => !p.sources.includes(s)));
+            leftAfter.push(without(i));
         }
     }
     let recorded = times.length;
@@ -148,7 +170,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             add(row, key, value);
         });
         // (a point of the history from the same moment gives way to it)
-        if (times.length && times[times.length - 1] >= now) { times.pop(); totals.pop(); rows.pop(); lacks.pop(); recorded--; }
+        if (times.length && times[times.length - 1] >= now) { times.pop(); totals.pop(); rows.pop(); lacks.pop(); leftAfter.pop(); recorded--; }
         times.push(now);
         totals.push(total);
         rows.push(row);
@@ -173,7 +195,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
         || (by === 'holding' ? currencyOf(a).localeCompare(currencyOf(b)) : 0)
         || ((last?.get(b) ?? 0) - (last?.get(a) ?? 0)) || (most(b) - most(a)) || a.localeCompare(b))
         .map(([key, d]) => ({key, ...d, values: rows.map((r) => r.get(key) ?? 0)}));
-    return {times, totals, layers, recorded, lacks};
+    return {times, totals, layers, recorded, lacks, leftAfter};
 }
 
 const kindLabel = (kind: CurrencyKind) => (kind === 'fiat' ? 'Fiat' : 'Crypto');

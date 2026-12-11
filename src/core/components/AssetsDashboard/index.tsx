@@ -28,7 +28,7 @@ import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
 import { CHANGE_WAIT_MS, compactSum, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
-import { historySeries, isHistoryKind } from "../../history/historySeries";
+import { historyPointsDrawn, historySeries, isHistoryKind } from "../../history/historySeries";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -181,7 +181,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // there may be nothing to compare until the prices come, see totalChanges)
     const changeOffered = changes.length > 0 || savedView === 'change'
         && (historyComing || (changePending && historyReaches(props.totalHistory, Date.now(), money.currency)));
-    const view = savedView === 'change' && !changeOffered ? 'tree' : savedView;
+    // The History view only where there are 2 points of the history to draw a line between (now aside); the
+    // choice kept for when there are. While the history is read, as it was chosen.
+    const historyDrawn = useMemo(() => historyPointsDrawn(props.totalHistory, Date.now()), [props.totalHistory]);
+    const historyOffered = historyDrawn >= 2 || (savedView === 'history' && historyComing);
+    const view = (savedView === 'change' && !changeOffered) || (savedView === 'history' && !historyOffered) ? 'tree' : savedView;
     const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // Allocation's change view: each holding's part in the change of the total over its own period (the
@@ -340,7 +344,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     changeSegs={treemapChange ? allocSegs : undefined}
                     change={treemapChange}
                     periods={{ changes, shown: allocChange, onChoose: props.setAllocationPeriod }}
-                    history={{ series, kind: historyKind, onKind: props.setHistoryKind, ...historyChart }}
+                    history={historyOffered ? { series, kind: historyKind, onKind: props.setHistoryKind, ...historyChart } : undefined}
                     of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
@@ -616,7 +620,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     (the views beside them keep their size and place) */}
                                 {/* (where its periods are shown, Heatmap's button is there only to be measured: hidden) */}
                                 {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
-                                    .filter(([k]) => k !== 'change' || changeOffered).map(([k, label, saved]) => (
+                                    .filter(([k]) => (k !== 'change' || changeOffered) && (k !== 'history' || historyOffered)).map(([k, label, saved]) => (
                                     <button key={k} className={[view === k ? 'on' : '', k === 'change' ? 'seg__heatmap' : ''].filter(Boolean).join(' ')} aria-pressed={view === k}
                                         hidden={k === 'change' && view === 'change' && changes.length > 0}
                                         title={k === 'change' ? 'The change of each holding' : k === 'history' ? 'The worth over time' : undefined}

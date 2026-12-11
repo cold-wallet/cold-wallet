@@ -6,8 +6,8 @@
 // Pointed at (or touched, and dragged along), a line across it at the nearest point and a tip with when that
 // was and the total then; over a layer, that layer too, lit, and its worth and share then. Clicked (or
 // touched), the point stays chosen: the tip stays where it is as the mouse moves on, to be reached, and offers
-// to delete that point of the history (see onDelete), till a click or a touch elsewhere, or Escape. Not where
-// two points or fewer would be left: the chart would say little. A holding's layer
+// to delete that point of the history (see onDelete), till a click or a touch elsewhere, or Escape. Only where
+// more than two points are drawn, and two at least would be left (the History view is offered from two). A holding's layer
 // lights its row in the list beside it, as the treemap's tiles do, and a row pointed at lights its layer (or
 // the layer of its currency or type).
 //
@@ -32,7 +32,7 @@ const DATE_ROOM = 64;
 const WIDE_TIP = 440;
 /** px: between the tip and the line across the chart */
 const TIP_GAP = 12;
-/** a point may be deleted only where more than this many are drawn */
+/** a point may be deleted only where more than this many are drawn, and this many would be left */
 const KEEP_POINTS = 2;
 interface HistoryChartProps {
   series: HistorySeries;
@@ -199,8 +199,10 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     const place: React.CSSProperties = wide
       ? (high ? { bottom: size.h - y1 + 4 } : { top: y0 })
       : { left, top: y0, maxWidth: size.w };
-    // (only a point of the history, not now; and not where two or fewer would be left)
-    const deletable = pinned && !!onDelete && i < series.recorded && series.recorded > KEEP_POINTS;
+    // (only a point of the history, not now; only where more than two are drawn, and two at least would be
+    // left: those next to it may be dips without it)
+    const deletable = pinned && !!onDelete && i < series.recorded && series.recorded > KEEP_POINTS
+      && (series.leftAfter[i] ?? 0) >= KEEP_POINTS;
     const lacks = i < series.recorded ? series.lacks[i] ?? [] : [];
     return (
       <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '') + (pinned ? ' hc-tip--pinned' : '')} style={place} role="status">

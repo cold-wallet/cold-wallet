@@ -1,5 +1,5 @@
 import { BalanceHistory, HistoryPoint } from './balanceHistory';
-import { type HeldNow, historySeries } from './historySeries';
+import { type HeldNow, historyPointsDrawn, historySeries } from './historySeries';
 import { USD } from '../ui/money';
 
 const HOUR = 60 * 60_000;
@@ -108,6 +108,29 @@ describe('the history drawn', () => {
     expect(historySeries(history(point(NOW - DAY)), held, EUR, NaN, NOW, 'total').recorded).toBe(1);
   });
 
+  it('says how many points would be drawn without each: one next to it may become a dip, or stop being one', () => {
+    const lacking = { complete: false, sources: ['manual'] };
+    // A and B were taken before Binance had loaded; C after: B is drawn, as A lacks Binance too
+    const s = historySeries(history(point(NOW - 3 * DAY, lacking), point(NOW - 2 * DAY, lacking), point(NOW - DAY)), HELD, USD, 1, NOW, 'total');
+    expect(s.recorded).toBe(3);
+    // without A, B is a dip beside C, and without B so is A: 1 left either way; without C, 2 (lacking the same)
+    expect(s.leftAfter).toEqual([1, 1, 2]);
+    // a dip between two others is no point drawn, nor is it beside either of them alone: 1 left without one
+    const d = historySeries(history(point(NOW - 3 * DAY), point(NOW - 2 * DAY, lacking), point(NOW - DAY)), HELD, USD, 1, NOW, 'total');
+    expect(d.times).toHaveLength(3);
+    expect(d.leftAfter).toEqual([1, 1]);
+    // every mix of 5 points, some lacking Binance: as many as are drawn of the others
+    for (let mix = 0; mix < 32; mix++) {
+      const points = [0, 1, 2, 3, 4].map((k) => point(NOW - (5 - k) * DAY, mix & (1 << k) ? lacking : {}));
+      const m = historySeries(history(...points), HELD, USD, 1, NOW, 'total');
+      const drawn = points.filter((p) => m.times.includes(p.at));
+      expect(m.leftAfter).toEqual(drawn.map((p) => historyPointsDrawn(history(...points.filter((q) => q !== p)), NOW)));
+    }
+    expect(historyPointsDrawn(history(point(NOW - 3 * DAY), point(NOW - 2 * DAY, lacking), point(NOW - DAY)), NOW)).toBe(2);
+    expect(historyPointsDrawn(history(point(NOW - DAY), point(NOW + DAY)), NOW)).toBe(1);
+    expect(historyPointsDrawn(null, NOW)).toBe(0);
+  });
+
   it('counts a debt in the total but in no layer', () => {
     const held = [...HELD, { id: 'loan', code: 'USDT', kind: 'crypto' as const, name: 'Margin', usd: -10_000, priced: true }];
     const s = historySeries(history(), held, USD, 1, NOW, 'type');
@@ -117,6 +140,6 @@ describe('the history drawn', () => {
 
   it('is only the history where there is no rate for the currency now, and only now without a history', () => {
     expect(historySeries(history(point(NOW - DAY)), HELD, EUR, NaN, NOW, 'total').times).toEqual([NOW - DAY]);
-    expect(historySeries(null, HELD, USD, 1, NOW, 'total')).toEqual({ times: [NOW], totals: [67_250], layers: [], recorded: 0, lacks: [] });
+    expect(historySeries(null, HELD, USD, 1, NOW, 'total')).toEqual({ times: [NOW], totals: [67_250], layers: [], recorded: 0, lacks: [], leftAfter: [] });
   });
 });

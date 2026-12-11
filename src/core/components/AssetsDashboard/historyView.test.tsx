@@ -182,9 +182,26 @@ describe('the History view', () => {
     expect([...allocation().querySelectorAll('.hc-axis')].some((t) => t.textContent?.includes('$'))).toBe(false);
   });
 
-  it('says the history starts now where there is none yet, and waits while it is read', () => {
-    render(<Dashboard history={{ balances: new Map(), points: [] }} />);
-    expect(screen.getByText(/The history starts now/)).toBeInTheDocument();
+  it('is offered only from 2 points of the history: before, the treemap in its place, the choice kept', () => {
+    const views = () => within(allocation()).getByRole('group', { name: 'View' });
+    for (const points of [[], [month.points[0]]]) {
+      const { unmount } = render(<Dashboard history={{ ...month, points }} />);
+      expect(within(views()).queryByRole('button', { name: 'History' })).toBeNull();
+      expect(within(views()).getByRole('button', { name: 'Treemap' })).toHaveAttribute('aria-pressed', 'true');
+      expect(allocation().querySelector('.histchart')).toBeNull();
+      // nor in the expanded view
+      fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+      expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'History' })).toBeNull();
+      unmount();
+    }
+    // a dip between two others isn't drawn: 2 points
+    const dip = { ...point(20 * DAY, 35_000), complete: false, sources: [] };
+    render(<Dashboard history={{ ...month, points: [month.points[0], dip, month.points[1]] }} />);
+    expect(within(views()).getByRole('button', { name: 'History' })).toHaveAttribute('aria-pressed', 'true');
+    cleanup();
+    // (a point and a dip: 1)
+    render(<Dashboard history={{ ...month, points: [month.points[0], dip] }} />);
+    expect(within(views()).queryByRole('button', { name: 'History' })).toBeNull();
   });
 
   it('shows dots while the history is still being read', () => {
@@ -242,7 +259,16 @@ describe('a point of the History view', () => {
     expect(deleteButton()).toBeNull();
   });
 
-  it('offers no delete where two points or fewer would be left, nor where the history can\'t be changed', () => {
+  it('offers no delete where fewer than two points would be drawn without it', () => {
+    // B lacks Binance as A does, C has it: without A (or B), the other one is a dip beside C
+    const lacking = (p: HistoryPoint): HistoryPoint => ({ ...p, complete: false, sources: [] });
+    const { svg } = setUp({ history: { ...three, points: [lacking(three.points[0]), lacking(three.points[1]), three.points[2]] } });
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(tip()).not.toBeNull();
+    expect(deleteButton()).toBeNull();
+  });
+
+  it('offers no delete where two points or fewer are drawn, nor where the history can\'t be changed', () => {
     const { svg } = setUp({ history: month });
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
     expect(tip()).not.toBeNull();
