@@ -184,6 +184,25 @@ describe('recording the history', () => {
     expect(add).toHaveBeenCalledTimes(4);
   });
 
+  it('takes the price that came in place of one a point took from an earlier point as a fuller point', async () => {
+    const borrowing = (): Snapshot => {
+      const s = snapshot(false, ['manual'], 1);
+      s.point.borrowed = ['crypto:C0'];
+      return s;
+    };
+    take.mockImplementation((_now, waited) => waited ? borrowing() : null);
+    hook();
+    await pass(FIRST_POINT_AFTER);
+    expect(add).toHaveBeenCalledTimes(1);
+    // the same one again: not
+    await pass(5_000);
+    expect(add).toHaveBeenCalledTimes(1);
+    // its price came: as many prices, but one more of this visit
+    take.mockImplementation(() => snapshot(false, ['manual'], 1));
+    await pass(5_000);
+    expect(add).toHaveBeenCalledTimes(2);
+  });
+
   it('waits again when a backup takes the place of the open wallet', async () => {
     const { rerender, props } = hook();
     await pass(2 * FIRST_POINT_AFTER);

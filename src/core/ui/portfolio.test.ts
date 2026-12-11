@@ -1,7 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import MonobankCurrencyResponse from '../integrations/monobank/MonobankCurrencyResponse';
-import { assetSlices, barSegments, chartData, classNet, classSlices, combinedChange, displayScale, heldClasses, searchNames, sidebarGroups, sliceDegrees, sumAmounts, totalUsd, valueAssets, withOthers, type ArcSeg, type Valued } from './portfolio';
+import { assetSlices, barSegments, changeSegs, chartData, classNet, classSlices, combinedChange, displayScale, heldClasses, searchNames, sidebarGroups, sliceDegrees, sumAmounts, totalUsd, valueAssets, withOthers, type ArcSeg, type Valued } from './portfolio';
 import { HEAT } from './palette';
 
 const asset = (currency: string, amount: string, type: AssetType) => new AssetDTO(currency, currency, amount, currency, 8, type);
@@ -271,6 +271,16 @@ describe('withOthers', () => {
     ]);
     expect(tiles[1].delta).toEqual({ change: 4, then: 32, pct: 12.5, isNew: false });
     expect(tiles[1].color).not.toBe(HEAT.none);
+  });
+
+  it('says, in the change view, that their change isn\'t known as their source hadn\'t loaded then; where only some, neither reason', () => {
+    const leaves = [leaf('a', 'fiat', 99.5), leaf('b', 'crypto', 0.3), leaf('c', 'crypto', 0.2)];
+    const segs = changeSegs(leaves, new Map(), new Set(['b', 'c']));
+    expect(segs.map((l) => !!l.notLoaded)).toEqual([false, true, true]);
+    expect(withOthers(segs)[1].notLoaded).toBe(true);
+    // one of them had no price then: neither reason alone
+    expect(withOthers(changeSegs(leaves, new Map(), new Set(['b'])))[1].notLoaded).toBe('some');
+    expect(withOthers(changeSegs(leaves, new Map()))[1].notLoaded).toBeUndefined();
   });
 
   it('is the holdings as they are where none is that small', () => {

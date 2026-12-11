@@ -15,7 +15,7 @@ import keepTabInside from '../../utils/keepTabInside';
 import useBackCloses from '../../utils/useBackCloses';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
-import { changeTexts, type TreemapChange } from './changeText';
+import { changeTexts, type NotLoaded, type TreemapChange } from './changeText';
 import ChangePeriods from './ChangePeriods';
 import HistoryChart from './HistoryChart';
 import HistoryKinds from './HistoryKinds';
@@ -158,7 +158,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                   <div className="fs__focus">
                     <span className="fs__name">{name}</span>
                     <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {view === 'change' && change
-                      ? changeTexts(focus.delta as HoldingChange | undefined, change, hidden).about
+                      ? changeTexts(focus.delta as HoldingChange | undefined, change, hidden, focus.notLoaded as NotLoaded | undefined).about
                       : focus.pct.toFixed(2) + '%'}</span></span>
                   </div>
                 )

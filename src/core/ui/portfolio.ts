@@ -334,12 +334,13 @@ export function sourceBreakdown(v: Valued[], total: number): SourceBar[] {
  *  scale the same both ways, its ends the biggest gain and the biggest loss: a loss half the biggest gain is
  *  as red as a gain half of it is green. A holding new since is a gain of its whole worth: the full green,
  *  and left out of the scale (one bought today would make every other change look like none). One whose
- *  change isn't known is as one without a change. */
-export function changeSegs(leafSegs: ArcSeg[], parts: Map<string, HoldingChange>): ArcSeg[] {
+ *  change isn't known is as one without a change; one of a source the point lacks (`notLoaded`, by id) is
+ *  marked so (`notLoaded`), to say so. */
+export function changeSegs(leafSegs: ArcSeg[], parts: Map<string, HoldingChange>, notLoaded: Set<string> = new Set()): ArcSeg[] {
   const most = mostChange(leafSegs.map((l) => parts.get(l.id as string)));
   return leafSegs.map((l) => {
     const delta = parts.get(l.id as string);
-    return { ...l, color: heatOf(delta, most), delta };
+    return { ...l, color: heatOf(delta, most), delta, ...(!delta && notLoaded.has(l.id as string) ? { notLoaded: true } : {}) };
   });
 }
 
@@ -383,12 +384,15 @@ export function withOthers(leafSegs: ArcSeg[]): ArcSeg[] {
     const label = kept.length ? 'Other ' + type : type === 'crypto' ? 'Crypto' : 'Fiat';
     const usd = members.reduce((s, m) => s + m.usd, 0);
     const delta = heat ? combinedChange(members.map((m) => m.delta as HoldingChange | undefined)) : undefined;
+    // (none known: their source hadn't loaded then, or some of them for that and the others for no price)
+    const notLoaded = heat && !delta && members.some((m) => m.notLoaded)
+        ? members.every((m) => m.notLoaded) || 'some' : false;
     out.push(...kept, {
       a0: 0, a1: 0, key: othersKey(kind), id: othersKey(kind), kind, label, fullName: label, usd,
       pct: members.reduce((s, m) => s + m.pct, 0),
       // (in the treemap, as its biggest holding: one of the light ones the small take)
       color: heat ? heatOf(delta, most) : members[0].color,
-      members, ...(heat ? { delta } : {}),
+      members, ...(heat ? { delta } : {}), ...(notLoaded ? { notLoaded } : {}),
     });
   });
   return out;

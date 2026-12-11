@@ -193,7 +193,7 @@ describe('the change of the total', () => {
     expect(totalChanges(h, HELD, USD, 1, NOW)[0].pct).toBeNull();
   });
 
-  it('takes a point that leaves nothing out before a nearer one that does, and the one leaving out fewest where all do', () => {
+  it('takes a point of a shorter rung where the nearer one leaves out a source worth 5% or more, not for less; where all leave something out, the one that counts the most', () => {
     // 7 days ago: taken before the exchange had loaded; 6 days ago: complete, the exchange in it (3 ETH)
     const balancesOf = history().balances;
     const early = { ...point(NOW - 7 * DAY, { complete: false }), sources: ['manual'] };
@@ -203,11 +203,60 @@ describe('the change of the total', () => {
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
     expect(totalChanges({ balances: balancesOf, points: [early, full] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.change, c.without]))
       .toEqual([['6d', 10_000, []]]);
-    // only points that leave something out: the one leaving out fewest, though farther
+    // the exchange worth under 5% of the whole: 7 days, without it
+    const less = [...HELD, { id: 'eth', source: 'binance', usd: 1_500, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [early, full] }, less, USD, 1, NOW).map((c) => [c.rung.key, c.without]))
+      .toEqual([['7d', ['binance']]]);
+    // only points that leave something out: the one counting the most of what there is now, though farther
     const kraken = [...more, { id: 'k', source: 'ccxt:kraken', usd: 100, priced: true }];
     const lacksOne = { ...point(NOW - 6 * DAY, { complete: false }), sources: ['manual', 'binance'] };
     expect(totalChanges({ balances: balancesOf, points: [early, lacksOne] }, kraken, USD, 1, NOW).map((c) => [c.rung.key, c.without]))
       .toEqual([['6d', ['ccxt:kraken']]]);
+  });
+
+  it('takes the point that has a price for more of what there is now before a nearer one, but not for a speck of dust', () => {
+    // 4 days ago, the history's first point: the ETH (on Binance) had no price yet; 3.6 days ago it had
+    const balancesOf = history().balances;
+    const first = { ...point(NOW - 4 * DAY, { complete: false }), sources: ['manual', 'binance'] };
+    first.amounts.set('eth', 3);
+    const later = { ...point(NOW - 3.6 * DAY, { btc: 40_000, complete: false }), sources: ['manual', 'binance'] };
+    later.amounts.set('eth', 3);
+    later.prices.set('crypto:ETH', 3_000);
+    const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [first, later] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.since, c.change]))
+      .toEqual([['4d', NOW - 3.6 * DAY, 10_000]]);
+    // what had no price then is a speck of the whole: the nearer one to the period's start, as before
+    const speck = [...HELD, { id: 'eth', source: 'binance', usd: 20, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [first, later] }, speck, USD, 1, NOW).map((c) => c.since))
+      .toEqual([NOW - 4 * DAY]);
+  });
+
+  it('counts a debt left out as much missing as a coin: a point without the card isn\'t taken before a complete one', () => {
+    const balancesOf = new Map([...history().balances, ['card', { currency: 'UAH', name: 'Card', kind: 'fiat' as const, source: 'monobank' }]]);
+    const full = { ...point(NOW - DAY), sources: ['manual', 'monobank'] };
+    full.amounts.set('card', -40_000);
+    full.prices.set('fiat:UAH', 0.025);
+    const noCard = point(NOW - DAY + HOUR, { complete: false });
+    const withCard = [...HELD, { id: 'card', source: 'monobank', usd: -1_000, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [full, noCard] }, withCard, USD, 1, NOW).map((c) => [c.since, c.without]))
+      .toEqual([[NOW - DAY, []]]);
+  });
+
+  it('keeps to the rung nearest the period unless a shorter one counts much more of what there is now (5%)', () => {
+    // a coin priced only lately: no older point has a price for it
+    const balancesOf = new Map([...history().balances, ['tok', { currency: 'TOK', name: 'Token', kind: 'crypto' as const, source: 'manual' }]]);
+    const at = (days: number, priced: boolean) => {
+      const p = point(NOW - days * DAY);
+      p.amounts.set('tok', 1);
+      if (priced) p.prices.set('crypto:TOK', 1);
+      return p;
+    };
+    const tok = (usd: number) => [...HELD, { id: 'tok', source: 'manual', usd, priced: true }];
+    const points = [at(7, false), at(5, false), at(2, true)];
+    // worth 2% of the whole: 7 days, without it
+    expect(totalChanges({ balances: balancesOf, points }, tok(1_050), USD, 1, NOW).map((c) => c.rung.key)).toEqual(['7d']);
+    // worth 10%: the 2 days that have it
+    expect(totalChanges({ balances: balancesOf, points }, tok(5_700), USD, 1, NOW).map((c) => c.rung.key)).toEqual(['2d']);
   });
 
   it('says which sources it leaves out', () => {

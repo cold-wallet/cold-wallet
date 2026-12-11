@@ -28,6 +28,9 @@ export interface HistoryPoint {
      *  again yet, or they couldn't be (the point isn't complete then). Points before there was this have none
      *  such: a source not read again isn't in them. */
     kept?: string[];
+    /** Those of `prices` that are as a point a little earlier had them (see lastKnownPrices): none had come
+     *  on this visit yet (the point isn't complete then). Never taken again from this one. */
+    borrowed?: string[];
     /** every source switched on is in it, with every price; one with something missing never takes the
      *  place of a complete one */
     complete: boolean;
@@ -184,6 +187,9 @@ interface Packed {
      *  (A build from before it reads the rest as it is, and saves it without: those points still aren't
      *  complete.) */
     k?: string;
+    /** the prices as an earlier point had them (see HistoryPoint.borrowed), joined with a space; only where
+     *  there are some. (A build from before it reads the rest as it is, and saves it without.) */
+    o?: string;
 }
 
 const namesIn = (points: HistoryPoint[], of: (p: HistoryPoint) => Map<string, number>) =>
@@ -208,6 +214,7 @@ export function packHistory({balances, points}: BalanceHistory): Uint8Array {
     };
     if (points.some((p) => p.unsure)) packed.u = pack(points, (p) => p.unsure ? '1' : undefined);
     if (points.some((p) => p.kept?.length)) packed.k = pack(points, (p) => p.kept?.join(' ') || undefined);
+    if (points.some((p) => p.borrowed?.length)) packed.o = pack(points, (p) => p.borrowed?.join(' ') || undefined);
     return deflateSync(new TextEncoder().encode(JSON.stringify(packed)));
 }
 
@@ -233,5 +240,6 @@ export function unpackHistory(bytes: Uint8Array): BalanceHistory {
     if (packed.c) unpack(packed.c, points.length, (n, value) => { points[n].complete = value === '1'; });
     if (packed.u) unpack(packed.u, points.length, (n, value) => { if (value === '1') points[n].unsure = true; });
     if (packed.k) unpack(packed.k, points.length, (n, value) => { points[n].kept = value.split(' '); });
+    if (packed.o) unpack(packed.o, points.length, (n, value) => { points[n].borrowed = value.split(' '); });
     return {balances, points};
 }

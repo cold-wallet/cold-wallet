@@ -119,25 +119,99 @@ export function historyReaches(history: BalanceHistory | null, now: number, curr
     return !!history && history.points.some((p) => p.at <= now && rungAt(now - p.at) >= 0 && (usd || p.prices.has(key)));
 }
 
+/** Each point's balances that had no price then, by point (found once for each history read). */
+const unpricedOf = new WeakMap<BalanceHistory, Map<HistoryPoint, string[]>>();
+function unpricedIn(history: BalanceHistory): Map<HistoryPoint, string[]> {
+    let found = unpricedOf.get(history);
+    if (found) return found;
+    found = new Map();
+    for (const point of history.points) {
+        const ids: string[] = [];
+        point.amounts.forEach((amount, id) => {
+            const balance = history.balances.get(id);
+            if (!balance || !isFinite(amount)) return;
+            const price = point.prices.get(priceKey(balance.currency, balance.kind));
+            if (price === undefined || !isFinite(price)) ids.push(id);
+        });
+        if (ids.length) found.set(point, ids);
+    }
+    unpricedOf.set(history, found);
+    return found;
+}
+
+/** How much of what there is now a point counts, in thousandths (dust doesn't count): the worth of every
+ *  priced holding, debts too (a card in credit left out is as much missing as a coin), less those of a
+ *  source it lacks (see leftOut) and those that had no price then (see totalsOf). A few additions a point:
+ *  the change is counted again at every price. */
+function coverage(held: HoldingNow[]): (point: HistoryPoint, unpriced: string[] | undefined) => { covered: number; without: number } {
+    const worth = new Map<string, number>();
+    const bySource = new Map<string, number>();
+    let all = 0;
+    const sources = new Map<string, string>();
+    held.forEach((h) => {
+        if (!h.priced || !isFinite(h.usd)) return;
+        const abs = Math.abs(h.usd);
+        worth.set(h.id, (worth.get(h.id) ?? 0) + abs);
+        bySource.set(h.source, (bySource.get(h.source) ?? 0) + abs);
+        sources.set(h.id, h.source);
+        all += abs;
+    });
+    return (point, unpriced) => {
+        let missing = 0;
+        let without = 0;
+        const lacks = new Set<string>();
+        if (!point.complete) {
+            const has = new Set(point.sources);
+            bySource.forEach((sum, source) => {
+                if (has.has(source)) return;
+                lacks.add(source);
+                missing += sum;
+                without++;
+            });
+        }
+        unpriced?.forEach((id) => {
+            const source = sources.get(id);
+            if (source !== undefined && !lacks.has(source)) missing += worth.get(id) ?? 0;
+        });
+        return {covered: all > 0 ? Math.round((all - missing) / all * 1000) : 0, without};
+    };
+}
+
+/** How far a point may count less of what there is now (in thousandths) and still be taken for being of a
+ *  rung nearer the period: 5%. A holding no older point had a price for (a coin only lately priced) doesn't
+ *  shorten "1 year" to "4 months". */
+const RUNG_BEFORE_COVERAGE = 50;
+
 /** The change of the total over each period there is history for, the shortest first, in `currency`:
- *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder that leaves no source
- *  out (see leftOut): one of the rung nearest the period first; in a rung a complete one, then one at a
- *  server's time, then the one nearer the period's start. Only where there is none such, one that does, the
- *  fewest left out first. A point from the future (a clock that was ahead) is left out. */
+ *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder: of the rung nearest
+ *  the period among those whose points count nearly the most of what there is now (see coverage,
+ *  RUNG_BEFORE_COVERAGE); in it the one that counts the most, then the one leaving out the fewest sources
+ *  (see leftOut), then a complete one, then one at a server's time, then the one nearer the period's start.
+ *  (An early point may lack a source or prices: a later one of its rung is taken.) A point from the future
+ *  (a clock that was ahead) is left out. */
 export function totalChanges(history: BalanceHistory | null, held: HoldingNow[], currency: CurrencyPick, unitNow: number,
                              now: number): TotalChange[] {
     if (!history || !(isFinite(unitNow) && unitNow > 0)) return [];
-    const aged = history.points.filter((p) => p.at <= now).map((point) => ({point, rung: rungAt(now - point.at)}));
+    const usd = currency.kind === 'fiat' && currency.code === 'USD';
+    const rateKey = priceKey(currency.code, currency.kind);
+    const unpriced = unpricedIn(history);
+    const countOf = coverage(held);
+    // (one with no rate for the currency can't be counted from)
+    const aged = history.points.filter((p) => p.at <= now && (usd || p.prices.has(rateKey)))
+        .map((point) => ({point, rung: rungAt(now - point.at), ...countOf(point, unpriced.get(point))}));
     const changes: TotalChange[] = [];
     let first = 0;
     CHANGE_PERIODS.forEach(({key, ms}) => {
         const last = RUNGS.findIndex((r) => r.key === key);
         const target = now - ms;
-        const near = aged.filter((a) => a.rung >= first && a.rung <= last).sort((a, b) =>
-            (b.rung - a.rung) || (+b.point.complete - +a.point.complete) || (+!b.point.unsure - +!a.point.unsure)
-            || (Math.abs(a.point.at - target) - Math.abs(b.point.at - target)));
+        const near = aged.filter((a) => a.rung >= first && a.rung <= last);
         first = last + 1;
-        let fallback: TotalChange | null = null;
+        const most = Math.max(...near.map((a) => a.covered));
+        const off = (p: HistoryPoint) => Math.abs(p.at - target);
+        near.sort((a, b) => (+(b.covered >= most - RUNG_BEFORE_COVERAGE) - +(a.covered >= most - RUNG_BEFORE_COVERAGE))
+            || (b.rung - a.rung) || (b.covered - a.covered) || (a.without - b.without)
+            || (+b.point.complete - +a.point.complete) || (+!b.point.unsure - +!a.point.unsure)
+            || (off(a.point) - off(b.point)));
         for (const {point, rung} of near) {
             const totals = totalsOf(point, history, held, currency, unitNow);
             if (!totals) continue;
@@ -146,14 +220,9 @@ export function totalChanges(history: BalanceHistory | null, held: HoldingNow[],
             // not a change of 0%
             if (then === 0 && totals.now === 0) continue;
             const change = totals.now - then;
-            const counted = {period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null, without};
-            if (!without.length) {
-                changes.push(counted);
-                return;
-            }
-            if (!fallback || without.length < fallback.without.length) fallback = counted;
+            changes.push({period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null, without});
+            return;
         }
-        if (fallback) changes.push(fallback);
     });
     return changes;
 }

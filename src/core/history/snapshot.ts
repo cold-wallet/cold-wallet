@@ -10,7 +10,7 @@ import {isPriced} from "../ui/portfolio";
 import {assetSource} from "../ui/visual";
 import {SHOWN_COINS, SHOWN_FIAT} from "../ui/money";
 import {isUnder, RefreshStatus, stateOf} from "../refresh/refreshState";
-import {HistoryBalance, HistoryPoint, priceKey} from "./balanceHistory";
+import {BalanceHistory, HistoryBalance, HistoryPoint, priceKey} from "./balanceHistory";
 
 /** The balances of a source that is switched on. */
 export interface SourceState {
@@ -107,6 +107,28 @@ export function rateCurrencies(monobank: { [currency: string]: unknown } | null 
     return {...monobank, ...(coinGeckoLately ? coinGecko : {})};
 }
 
+/** A price older than this isn't taken from the history for a point (see lastKnownPrices): a price of hours
+ *  ago is near enough, one of days ago would be a change that never happened. */
+export const LAST_KNOWN_MS = 6 * 60 * 60_000;
+
+/** The prices of the last LAST_KNOWN_MS before `at`, by priceKey, each as the newest point that had it of
+ *  its own (one a point took from an earlier one isn't taken again: it would never grow old). For a point
+ *  taken before they come on this visit: a short visit on a phone, a source that is slow to answer. */
+export function lastKnownPrices(history: BalanceHistory | null, at: number): Map<string, number> {
+    const known = new Map<string, number>();
+    if (!history) return known;
+    for (let i = history.points.length - 1; i >= 0; i--) {
+        const p = history.points[i];
+        if (p.at > at) continue;
+        if (at - p.at >= LAST_KNOWN_MS) break;
+        const borrowed = new Set(p.borrowed ?? []);
+        p.prices.forEach((price, key) => {
+            if (!known.has(key) && !borrowed.has(key) && isFinite(price)) known.set(key, price);
+        });
+    }
+    return known;
+}
+
 /** A MetaMask token worth less than this, or one nobody has a price for, isn't recorded: most are sent by
  *  someone to be noticed, and there can be hundreds. */
 const DUST_USD = 0.01;
@@ -118,8 +140,12 @@ export interface SnapshotInput {
     assets: AssetDTO[];
     /** the integrations switched on */
     sources: SourceState[];
-    /** the prices that loaded lately: only these are recorded */
+    /** the prices that loaded lately: these are recorded */
     fresh: PriceService;
+    /** for one that hasn't loaded lately, as a point of the last few hours had it (see lastKnownPrices), by
+     *  priceKey: recorded in its place, the point not complete then (a fuller one takes its place as the
+     *  prices come) */
+    lastKnown?: Map<string, number>;
     /** some prices did */
     anyFresh: boolean;
     /** the prices the dashboard shows: maybe also some saved on an earlier visit */
@@ -176,22 +202,31 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     COIN_RATES.forEach((currency) => rate(currency, 'crypto'));
     RATES.filter((c) => s.rates[c]).forEach((currency) => rate(currency, 'fiat'));
     const prices = new Map<string, number>();
+    const borrowed: string[] = [];
     wanted.forEach(({currency, kind, isHeld}, key) => {
         const price = priceIn(s.fresh, currency, kind);
         if (price !== undefined) {
             prices.set(key, price);
             return;
         }
-        // a price of an earlier visit isn't recorded, but says that there is one to wait for
-        // (one only for the rates isn't asked for: it never comes)
+        // a price of an earlier visit isn't one of now, but says that there is one to wait for (one only
+        // for the rates isn't asked for: it never comes); meanwhile it is recorded as the history had it
+        // lately, if it had (see lastKnownPrices)
         const coming = isPriced(currency, s.shown, kind) || (isHeld && s.pricePending(currency));
         if (coming) settled = false;
         if (coming || (isHeld && s.mayHavePrice(currency))) complete = false;
+        const known = s.lastKnown?.get(key);
+        if (known !== undefined) {
+            prices.set(key, known);
+            borrowed.push(key);
+            complete = false;
+        }
     });
     if (!settled && !s.waited) return null;
 
     const point: HistoryPoint = {at: s.at, amounts: new Map(), prices, sources: [...known, ...kept], complete};
     if (kept.length) point.kept = kept;
+    if (borrowed.length) point.borrowed = borrowed;
     const balances = new Map<string, HistoryBalance>();
     held.forEach(({asset, amount, source}) => {
         // (two balances with one id: an exchange that lists a coin twice)

@@ -13,4 +13,10 @@ describe('a tile of the change view', () => {
     expect(changeTexts({ change: 3, pct: 0.03, isNew: false, then: 10_000 }, change, false).share).toBe('<0.1%');
     expect(changeTexts({ change: -3, pct: -0.03, isNew: false, then: 10_000 }, change, true).share).toBe('<0.1%');
   });
+
+  it('says why a change isn\'t known: its source hadn\'t loaded then, or it had no price then', () => {
+    expect(changeTexts(undefined, change, false)).toEqual({ sum: '', share: '—', about: 'change not known (no price then)' });
+    expect(changeTexts(undefined, change, false, true).about).toBe('change not known (not loaded then)');
+    expect(changeTexts(undefined, change, false, 'some').about).toBe('change not known');
+  });
 });
