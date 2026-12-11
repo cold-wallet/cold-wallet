@@ -183,6 +183,29 @@ describe('the History view', () => {
     expect([...allocation().querySelectorAll('.hc-axis')].some((t) => t.textContent?.includes('$'))).toBe(false);
   });
 
+  it('chosen in the expanded view, is the dashboard\'s view once it is closed, and kept; so is any other', () => {
+    const onView = vi.fn();
+    render(<Dashboard view="tree" onView={onView} />);
+    const views = () => within(allocation()).getByRole('group', { name: 'View' });
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    const expanded = screen.getByRole('dialog');
+    fireEvent.click(within(expanded).getByRole('button', { name: 'History' }));
+    expect(onView).toHaveBeenLastCalledWith('history');
+    expect(within(expanded).getByRole('button', { name: 'History' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(expanded).getByTitle('Close'));
+    expect(within(views()).getByRole('button', { name: 'History' })).toHaveAttribute('aria-pressed', 'true');
+    expect(allocation().querySelector('.histchart')).not.toBeNull();
+    // the donut, as the dashboard keeps it ('pie'); opened again, the expanded view shows what was chosen
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Donut' }));
+    expect(onView).toHaveBeenLastCalledWith('pie');
+    fireEvent.click(within(screen.getByRole('dialog')).getByTitle('Close'));
+    expect(within(views()).getByRole('button', { name: 'Donut' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(views()).getByRole('button', { name: 'History' }));
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'History' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('is offered only from 2 points of the history: before, the treemap in its place, the choice kept', () => {
     const views = () => within(allocation()).getByRole('group', { name: 'View' });
     for (const points of [[], [month.points[0]]]) {
