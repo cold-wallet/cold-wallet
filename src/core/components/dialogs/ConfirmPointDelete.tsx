@@ -27,6 +27,8 @@ export default function ConfirmPointDelete({ when, total, onDelete, onClose }: C
   const latest = useRef({ busy, onClose });
   useEffect(() => { latest.current = { busy, onClose }; });
   useEffect(() => {
+    // (focus to Cancel; on closing, back where it was, where that is still there)
+    const opener = document.activeElement as HTMLElement | null;
     box.current?.querySelector<HTMLElement>('.btn')?.focus();
     // (before the expanded view's own, on the window: what is on top has the keys)
     const onKey = (e: KeyboardEvent) => {
@@ -34,10 +36,18 @@ export default function ConfirmPointDelete({ when, total, onDelete, onClose }: C
         e.preventDefault();
         e.stopPropagation();
         if (!latest.current.busy) latest.current.onClose();
-      } else if (keepTabInside(e, box.current)) e.stopPropagation();
+      } else if (e.key === 'Tab') {
+        // (its own buttons, even while both are off as it is deleted: not those under it)
+        e.preventDefault();
+        e.stopPropagation();
+        keepTabInside(e, box.current);
+      }
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
   function confirm() {
     setBusy(true);

@@ -255,6 +255,13 @@ describe('a point of the History view', () => {
     expect(tip()).toBeNull();
   });
 
+  it('is chosen by the main button only, not by one opening the page\'s menu', () => {
+    const { svg } = setUp();
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', button: 2, buttons: 2 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse', button: 2 });
+    expect(tip()).toBeNull();
+  });
+
   it('chooses none with a touch the page takes to scroll', () => {
     const { svg } = setUp();
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'touch', buttons: 1 });
@@ -366,7 +373,9 @@ describe('a point of the History view', () => {
     svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
     fireEvent.pointerUp(svg, { pointerType: 'mouse' });
-    fireEvent.click(within(expanded).getByRole('button', { name: 'Delete this point' }));
+    const offer = within(expanded).getByRole('button', { name: 'Delete this point' });
+    offer.focus();
+    fireEvent.click(offer);
     const confirm = screen.getByRole('dialog', { name: 'Delete this point?' });
     const [cancel, del] = within(confirm).getAllByRole('button');
     // (Cancel first: Enter on its own deletes nothing)
@@ -378,6 +387,28 @@ describe('a point of the History view', () => {
     fireEvent.keyDown(cancel, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
     expect(screen.getByRole('dialog')).toBe(expanded);
+    // the focus back where it was
+    expect(document.activeElement).toBe(offer);
+  });
+
+  it('keeps Tab while the point is being deleted, its buttons off: not to the expanded view under it', async () => {
+    let done: () => void = () => undefined;
+    setUp({ onDelete: () => new Promise<void>((resolve) => { done = resolve; }) });
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    const expanded = screen.getByRole('dialog');
+    const svg = expanded.querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
+    fireEvent.click(within(expanded).getByRole('button', { name: 'Delete this point' }));
+    const confirm = screen.getByRole('dialog', { name: 'Delete this point?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    expect(within(confirm).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    const before = document.activeElement;
+    expect(fireEvent.keyDown(before ?? document.body, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(before);
+    await act(async () => { done(); });
+    expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
   });
 
   it('closes on Back', async () => {

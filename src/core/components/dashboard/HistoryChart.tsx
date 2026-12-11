@@ -7,7 +7,7 @@
 // was and the total then; over a layer, that layer too, lit, and its worth and share then. Clicked (or
 // touched, the finger moved along it, then lifted), the point stays chosen: the tip stays where it is as the
 // mouse moves on, to be reached, and offers to delete that point of the history (see onDelete) once the press
-// is over, till a click or a touch elsewhere (on the tip, but for its button, is on the chart under it). Only
+// is over, till a click or a touch elsewhere (one on the tip, missing its button, changes nothing). Only
 // where more than two points are drawn, and two at least would be left (the History view is offered from
 // two). A touch the page takes to scroll chooses none. A holding's layer lights its row in the list beside it, as the treemap's
 // tiles do, and a row pointed at lights its layer (or the layer of its currency or type).
@@ -170,6 +170,8 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     // (a point chosen stays as the mouse moves on; a press drags it along)
     if (pinned && e.type === 'pointermove' && e.buttons === 0) return;
+    // (only the main button chooses: not one opening the page's menu)
+    if (e.type === 'pointerdown' && e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.type === 'pointerdown') {
       setPinned(true);
       setPressed(true);
