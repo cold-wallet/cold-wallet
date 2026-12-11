@@ -158,7 +158,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                   <div className="fs__focus">
                     <span className="fs__name">{name}</span>
                     <span className="fs__rest">{'\u00A0· ' + rest.map((t) => t + ' · ').join('')}<span className="num">{money.mask(focus.usd, hidden)} · {view === 'change' && change
-                      ? changeTexts(focus.delta as HoldingChange | undefined, change, hidden).about
+                      ? changeTexts(focus.delta as HoldingChange | undefined, change, hidden, !!focus.notLoaded).about
                       : focus.pct.toFixed(2) + '%'}</span></span>
                   </div>
                 )

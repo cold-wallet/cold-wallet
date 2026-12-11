@@ -188,7 +188,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const inChange = view === 'change';
     const allocChange = shownChange(changes, isChangePeriod(props.allocationPeriod) ? props.allocationPeriod : '24h');
     const allocSegs = useMemo(() => (allocChange && props.totalHistory
-        ? changeSegs(chart.leafSegs, holdingChanges(allocChange.point, props.totalHistory, nowHeld, money.currency, unit))
+        ? changeSegs(chart.leafSegs, holdingChanges(allocChange.point, props.totalHistory, nowHeld, money.currency, unit),
+            new Set(nowHeld.filter((h) => allocChange.without.includes(h.source)).map((h) => h.id)))
         : chart.leafSegs), [allocChange, props.totalHistory, chart.leafSegs, nowHeld, money.currency, unit]);
     const over = allocChange?.rung.label;
     const treemapChange = useMemo<TreemapChange | undefined>(() => (over === undefined ? undefined : {
@@ -653,7 +654,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
-                                        <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden).share : l.pct.toFixed(2) + '%'}</span>
+                                        <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, !!l.notLoaded).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );
                             })}

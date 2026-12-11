@@ -59,6 +59,8 @@ interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' 
   fullName?: string;
   /** its change, in the change view (none where it isn't known) */
   delta?: HoldingChange;
+  /** its change isn't known as its source hadn't loaded then (changeSegs) */
+  notLoaded?: boolean;
   /** the holdings in it, where it is the small ones of a type together (withOthers) */
   members?: ArcSeg[];
 }
@@ -172,7 +174,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
     };
 
     const tiles = cells.map((c) => {
-      const delta = change ? changeTexts(c.delta, change, hidden) : null;
+      const delta = change ? changeTexts(c.delta, change, hidden, !!c.notLoaded) : null;
       if (c.members) return othersTile(c, delta);
       const share = delta ? delta.share : c.pct.toFixed(1) + '%';
       const name = c.fullName || c.label;
@@ -220,7 +222,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       // In the change view each says its own change, the ones that moved the most first: the tile is
       // colored by their change together, which may be little where some gained and others lost.
       const rows: TipRow[] = members.map((m) => {
-        const t = change ? changeTexts(m.delta as HoldingChange | undefined, change, hidden) : null;
+        const t = change ? changeTexts(m.delta as HoldingChange | undefined, change, hidden, !!m.notLoaded) : null;
         return {
           key: m.key, color: m.color,
           name: String(m.fullName || m.label), src: m.srcLabel ? ' · ' + m.srcLabel : '',

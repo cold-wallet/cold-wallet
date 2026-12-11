@@ -27,9 +27,11 @@ export interface TreemapChange {
 }
 
 /** What a tile of the change view says in place of its amount and its share: the change's sum, and its %
- *  ("new" for a holding that wasn't there then; the sum alone where there is no %). */
-export function changeTexts(delta: HoldingChange | undefined, change: TreemapChange, hidden: boolean): { sum: string; share: string; about: string } {
-  if (!delta) return { sum: '', share: '—', about: 'change not known (no price then)' };
+ *  ("new" for a holding that wasn't there then; the sum alone where there is no %). One whose change isn't
+ *  known says why: its source hadn't loaded when the point was taken (`notLoaded`), or it had no price then. */
+export function changeTexts(delta: HoldingChange | undefined, change: TreemapChange, hidden: boolean,
+                            notLoaded = false): { sum: string; share: string; about: string } {
+  if (!delta) return { sum: '', share: '—', about: notLoaded ? 'change not known (not loaded then)' : 'change not known (no price then)' };
   const { dir, sum, pct } = shownAs(delta, change.fmt);
   // ("<0.1%" as it is: "+<0.1%" reads oddly, and the tile's color says which way)
   const signed = pct === null ? '' : pct.startsWith('<') ? pct : SIGN[dir] + pct;
