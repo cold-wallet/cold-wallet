@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
@@ -262,6 +262,27 @@ describe('a point of the History view', () => {
     expect(tip()).toBeNull();
   });
 
+  it('read with a pen hovering, goes as the pen leaves, as with a mouse', () => {
+    const { svg } = setUp();
+    fireEvent.pointerMove(svg, { clientX: 2, clientY: 150, pointerType: 'pen' });
+    expect(tip()).not.toBeNull();
+    fireEvent.pointerLeave(svg, { pointerType: 'pen' });
+    expect(tip()).toBeNull();
+  });
+
+  it('lets go of the holding it lit once it is gone (deleted)', async () => {
+    const { rerender } = render(<Dashboard history={three} kind="holding" onDelete={() => Promise.resolve()} />);
+    const svg = chart();
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 250, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
+    expect(allocation().querySelector('.histchart')).toHaveClass('has-hover');
+    rerender(<Dashboard history={{ ...three, points: three.points.slice(1) }} kind="holding" onDelete={() => Promise.resolve()} />);
+    expect(tip()).toBeNull();
+    // (a moment after, as a hover leaving: see useLingeringHover)
+    await waitFor(() => expect(allocation().querySelector('.histchart')).not.toHaveClass('has-hover'));
+  });
+
   it('chooses none with a touch the page takes to scroll', () => {
     const { svg } = setUp();
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'touch', buttons: 1 });
@@ -343,6 +364,16 @@ describe('a point of the History view', () => {
     expect(allocation().querySelector('.hc-tip__when')?.textContent).not.toContain('without');
   });
 
+  it('names a source that lacks it by its name, one that holds nothing now too', () => {
+    // (OKX connected, empty now: two points in a row before it loaded, then one with it)
+    const before = (p: HistoryPoint): HistoryPoint => ({ ...p, complete: false });
+    const withOkx = (p: HistoryPoint): HistoryPoint => ({ ...p, sources: ['manual', 'okx'] });
+    const { svg } = setUp({ history: { ...three, points: [before(three.points[0]), before(three.points[1]), withOkx(three.points[2])] } });
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
+    expect(allocation().querySelector('.hc-tip__when')?.textContent).toMatch(/ · without OKX$/);
+  });
+
   it('is deleted once that is confirmed: when it was and the total then are said; Cancel keeps it', async () => {
     const { svg, onDelete } = setUp();
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
@@ -352,9 +383,13 @@ describe('a point of the History view', () => {
     expect(dialog.textContent).toContain('total $8,000.00');
     expect(dialog.textContent).toMatch(/every holding in it/);
     expect(dialog.textContent).toMatch(/can't be undone/);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    // (pressed as a finger or a mouse presses it: the point stays chosen, to be deleted after all)
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    fireEvent.pointerDown(cancel, { pointerType: 'touch' });
+    fireEvent.click(cancel);
     expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
     expect(onDelete).not.toHaveBeenCalled();
+    expect(deleteButton()).not.toBeNull();
 
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
     fireEvent.pointerUp(svg, { pointerType: 'mouse' });

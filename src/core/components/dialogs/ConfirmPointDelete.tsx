@@ -58,7 +58,8 @@ export default function ConfirmPointDelete({ when, total, onDelete, onClose }: C
     });
   }
   return (
-    <div className="scrim" onClick={busy ? undefined : onClose}>
+    // (scrim--point: the chart keeps its point chosen as this is pressed, see HistoryChart)
+    <div className="scrim scrim--point" onClick={busy ? undefined : onClose}>
       <div ref={box} className="dialog confirm" style={{ width: 380 }} onClick={(e) => e.stopPropagation()} role="dialog"
            aria-modal="true" aria-labelledby="point-delete-title">
         <div className="confirm__ico">

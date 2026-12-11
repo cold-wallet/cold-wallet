@@ -83,7 +83,7 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     if (w && w !== tipW) setTipW(w);
   }, [pointer, hidden, size.w, tipW]);
   // A point clicked or touched stays chosen: the tip stays, to be read and reached, till a click or a touch
-  // elsewhere (Escape is the expanded view's: it closes it). A mouse merely passing over it, leaving, takes it.
+  // elsewhere (Escape is the expanded view's: it closes it). A mouse (or a pen) merely passing over it, leaving, takes it.
   const [pinned, setPinned] = useState(false);
   // (pressed: the mouse button or the finger still down, the point still being chosen: nothing to delete yet)
   const [pressed, setPressed] = useState(false);
@@ -105,7 +105,8 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
   useEffect(() => {
     if (!pinned) return;
     const away = (e: PointerEvent) => {
-      if (box.current?.contains(e.target as Node)) return;
+      // (nor in the confirmation asked from its tip: Cancel comes back to the point chosen)
+      if (box.current?.contains(e.target as Node) || (e.target as Element | null)?.closest?.('.scrim--point')) return;
       setPinned(false);
       setPointer(null);
       setHot(null);
@@ -122,8 +123,9 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     if (pointer && found !== null && found < 0) {
       setPinned(false);
       setPointer(null);
+      setHot(null);
     }
-  }, [pointer, found]);
+  }, [pointer, found, setHot]);
   const { times, totals, layers } = series;
   const stacked = kind !== 'total' && layers.length > 0;
   const draw = useMemo(() => {
@@ -193,7 +195,8 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
   const onLeave = (e: React.PointerEvent) => {
     // (a touch the page took to scroll: no point chosen by it)
     if (e.type === 'pointercancel') { letGo(); return; }
-    if (pinned || e.pointerType !== 'mouse') return;
+    // (a pen hovering leaves as a mouse does; a finger, which can't hover, chose it)
+    if (pinned || e.pointerType === 'touch') return;
     setPointer(null);
     setHot(null);
   };

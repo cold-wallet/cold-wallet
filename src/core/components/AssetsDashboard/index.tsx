@@ -39,7 +39,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSource, assetSym, currencyFullName, holdingName, shortenAddresses } from "../../ui/visual";
+import { assetSource, assetSym, currencyFullName, holdingName, shortenAddresses, sourceLabel } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -229,7 +229,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         },
         // (a sum then, in the currency shown, said as the dashboard says sums: back in dollars at today's rate)
         fmt: (value: number, short?: boolean) => (short ? compactSum(money.fmt(value * unit, { cents: false }), 1000) : money.fmt(value * unit)),
-        sourceName: (key: string) => sourceNames.get(key) ?? key,
+        // (also one that holds nothing now: connected, empty)
+        sourceName: (key: string) => sourceNames.get(key) ?? sourceLabel(key),
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
     }), [segOf, series, historyKind, money, unit, sourceNames, props.deleteHistoryPoint]);
