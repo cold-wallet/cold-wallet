@@ -22,6 +22,7 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
+import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, uniqueAddresses, wasSearched} from "./scanQueue";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
  *  from its saved contract, or — for a balance saved before contracts were kept — by looking its
@@ -184,6 +185,9 @@ export default function MetaMaskLoader(
     /** false in the demo: the MetaMask extension is never asked anything (not even which account is
      *  connected), and no site permission is given to it */
     providerAllowed = true,
+    /** keep these accounts with the wallet's MetaMask addresses (they go into its backups): the
+     *  accounts MetaMask gives this site that the wallet hasn't kept yet */
+    keepAccounts?: (accounts: string[]) => void,
 ) {
 
     const [metaMaskSettingsEnabled, setMetaMaskSettingsEnabled] = useState(
@@ -251,7 +255,8 @@ export default function MetaMaskLoader(
     }
 
     const handleConnect = async () => {
-        if (!providerAllowed) return
+        // (a device without MetaMask: nothing to connect, the addresses kept with the wallet are searched)
+        if (!providerAllowed || !window.ethereum) return
         setIsConnecting(true)
         await window.ethereum
             .request({
@@ -344,18 +349,12 @@ export default function MetaMaskLoader(
         setMetaMaskUserData
     ] = storageFactory.createStorage<MetaMaskAccount>("metamaskUserData", () => ({} as MetaMaskAccount));
 
-    // Persisted scan progress so we don't re-scan the whole list on every mount.
-    //   sig         — identifies the wallet (accounts); a change forces a fresh sweep. NOT tied to
-    //                 the token-universe size: the CoinGecko directory drifts day-to-day, and tying
-    //                 the cursor to its length would silently discard a half-finished sweep on reload.
-    //   index       — sweep cursor into `options`; 0 between sweeps, >0 mid-sweep (resumes on reload)
-    //   completedAt — set ONLY when the cursor reached the end of a full pass; gates the cooldown
-    //   updatedAt   — timestamp of the last tick; a mid-sweep older than the cooldown is too stale to
-    //                 resume (its head data has aged out) so we start over instead
-    //   searched    — a full pass for these accounts was done at some time (also during the next one)
-    const [scanState, setScanState] = storageFactory.createStorage<{ sig: string; index: number; completedAt: number; updatedAt: number; searched?: boolean }>(
-        "metamaskScan", () => ({sig: '', index: 0, completedAt: 0, updatedAt: 0})
-    );
+    // Persisted scan progress so we don't re-scan the whole list on every mount: one per address, by
+    // address (see scanQueue for its fields). NOT tied to the token-universe size: the CoinGecko
+    // directory drifts day-to-day, and tying the cursor to its length would silently discard a
+    // half-finished sweep on reload. Saved before each address had its own: one over all of them.
+    const [savedScans, setScanState] = storageFactory.createStorage<unknown>("metamaskScan", () => ({}));
+    const scanStates = useMemo(() => readScanStates(savedScans), [savedScans]);
     const scanPauseUntil = useRef(0); // RPC backoff after a whole-batch failure
     const scanning = useRef(false);   // prevent overlapping ticks when a batch runs > REQUEST_DELAY_MS
 
@@ -604,13 +603,32 @@ export default function MetaMaskLoader(
 
     useRetry(tracker, METAMASK, keys => void loadBalances(keys.map(assetIdOfScope), false));
 
-    const options = useMemo<BalanceRequest[]>(() => {
-        // wait for the CoinGecko token directory — it supplies the contract addresses to scan
-        if (!wallet || !wallet.accounts?.length || !coinGeckoCurrencies) {
+    // The addresses searched: those kept with the wallet (in its backups too, so a wallet opened on a
+    // device without MetaMask goes on), and those MetaMask gives this site now.
+    const keptAccounts = userData.settings?.metaMask?.accounts;
+    const scanAccounts = useMemo(
+        () => uniqueAddresses([...Object.keys(keptAccounts || {}), ...(wallet?.accounts || [])]),
+        [keptAccounts, wallet]);
+
+    // MetaMask's accounts are kept with the wallet as they come (connecting, another account given to
+    // the site), while it is open and MetaMask is on in it. Only added: an account MetaMask doesn't give
+    // now (it gives one, or none while it is locked) stays.
+    const metaMaskKept = !!userData.settings?.metaMask?.enabled;
+    useEffect(() => {
+        if (!keepAccounts || !loadingUserDataAllowed || !metaMaskKept || !wallet?.accounts?.length) return;
+        const kept = new Set(Object.keys(keptAccounts || {}).map(a => a.toLowerCase()));
+        const added = uniqueAddresses(wallet.accounts).filter(a => !kept.has(a.toLowerCase()));
+        if (added.length) keepAccounts(added);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wallet, keptAccounts, metaMaskKept, loadingUserDataAllowed]);
+
+    // The tokens searched for, the same for every address (its own address is put in when searched):
+    // wait for the CoinGecko token directory — it supplies the contract addresses to scan.
+    const tokenList = useMemo<BalanceRequest[]>(() => {
+        if (!coinGeckoCurrencies) {
             return []
         }
-        return wallet.accounts.map(account => getAllOptions(account))
-            .reduce((a, b) => a.concat(b), [])
+        return getAllOptions('')
             .sort((a, b) => {
                 if (a.symbol === "ETH") return -1
                 if (b.symbol === "ETH") return 1
@@ -618,34 +636,32 @@ export default function MetaMaskLoader(
                 const numberB = (erc20top100.indexOf(b.symbol) + 1) || 100;
                 return (numberA - numberB) || -1
             })
-    }, [wallet, coinGeckoCurrencies, coinGeckoTokens])
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [coinGeckoCurrencies, coinGeckoTokens])
+    const optionsCache = useRef<{ list: BalanceRequest[], address: string, options: BalanceRequest[] } | null>(null);
+    const optionsFor = (address: string): BalanceRequest[] => {
+        const cached = optionsCache.current;
+        if (cached && cached.list === tokenList && cached.address === address) return cached.options;
+        const options = tokenList.map(o => ({...o, address: address as `0x${string}`}));
+        optionsCache.current = {list: tokenList, address, options};
+        return options;
+    };
 
-    // One sweep slice per tick. Resumes from the persisted cursor, backs off on RPC failure,
-    // and stays idle once a full pass completed recently (no full re-scan on every mount).
+    // One sweep slice per tick, of one address at a time. Resumes from the persisted cursor, backs off
+    // on RPC failure, and leaves an address alone once a full pass of it completed recently (no full
+    // re-scan on every mount).
     const scanTick = async () => {
         if (scanning.current) return;
-        if (!wallet?.accounts?.length || !metaMaskSettingsEnabled || !options.length || !loadingUserDataAllowed) return;
+        if (!scanAccounts.length || !metaMaskSettingsEnabled || !tokenList.length || !loadingUserDataAllowed) return;
         if (Date.now() < scanPauseUntil.current) return;
 
-        const now = Date.now();
-        const sig = wallet.accounts.join(',');  // the wallet identifies the scan
-        const st = scanState;
-        const sameWallet = st.sig === sig;
-
-        // Cooldown: a *full* pass finished recently for this wallet → stay completely idle.
-        // `completedAt` is only ever stamped when the cursor reached the end (see below), so the
-        // cooldown can never engage on a partial scan.
-        if (sameWallet && st.completedAt && now - st.completedAt < SCAN_INTERVAL_MS) return;
-
-        // Where to start: resume a half-finished sweep ONLY when it's the same wallet, still
-        // mid-list, and recent (last tick < cooldown ago — older means its head data has aged out,
-        // so we start fresh). Anything else (new wallet, completed-but-cooldown-expired, stale
-        // partial, cursor past a now-shorter list) restarts the sweep from the top.
-        let index = 0;
-        if (sameWallet && !st.completedAt && st.index > 0 && st.index < options.length
-            && now - st.updatedAt < SCAN_INTERVAL_MS) {
-            index = st.index;
-        }
+        // Which address and where: a half-finished sweep is resumed ONLY when still mid-list and recent
+        // (last tick < cooldown ago — older means its head data has aged out); one whose full pass
+        // finished less than the cooldown ago rests (see nextScan).
+        const next = nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS);
+        if (!next) return;
+        const {address, index} = next;
+        const options = optionsFor(address);
 
         scanning.current = true;
         try {
@@ -654,7 +670,7 @@ export default function MetaMaskLoader(
             const complete = nextIndex >= options.length;
             // The last batch of a pass also re-checks balances kept by their saved contract that the
             // search no longer covers, so they don't freeze (see keptOutsideSearch).
-            const extra = complete ? keptOutsideSearch(latestData.current, options) : [];
+            const extra = complete ? keptOutsideSearch(balancesOf(latestData.current, address), options) : [];
             const results = await fetchAllBalances([...slice, ...extra]);
             // Applied to the latest balances, not a copy from when this batch started: a token
             // refreshed by hand meanwhile keeps its new amount.
@@ -662,28 +678,26 @@ export default function MetaMaskLoader(
                 // errored/skipped answers (null) keep their rows; confirmed zeros drop them
                 const next = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
                 const changed = applyBalances(next, results);
-                // a whole pass for this wallet is done: drop balances it no longer covers and that
-                // can't be checked any other way (see withoutUncheckable). Not while the contracts of
-                // the coins the directory leaves out are missing (not loaded yet, or the browser
+                // a whole pass of this address is done: drop its balances the pass no longer covers and
+                // that can't be checked any other way (see withoutUncheckable). Not while the contracts
+                // of the coins the directory leaves out are missing (not loaded yet, or the browser
                 // couldn't keep them): a balance saved without its contract may be checkable there.
                 const cleaned = complete && coinGeckoTokens
-                    ? withoutUncheckable(next, options, coinGeckoCurrencies, coinGeckoTokens) : null;
-                const out = cleaned || (changed ? next : prev);
+                    ? withoutUncheckable(balancesOf(next, address), options, coinGeckoCurrencies, coinGeckoTokens) : null;
+                if (cleaned) {
+                    Object.keys(balancesOf(next, address)).forEach(k => delete next[k]);
+                    Object.assign(next, cleaned);
+                }
+                const out = cleaned || changed ? next : prev;
                 latestData.current = out;
                 return out;
             });
 
-            const stamp = Date.now();
+            setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now()));
             if (complete) {
-                // cursor walked the whole list → cooldown starts now
-                setScanState({sig, index: 0, completedAt: stamp, updatedAt: stamp, searched: true});
-                console.log(`metamask scan complete: ${options.length} tokens — idle for ${SCAN_INTERVAL_MS / 60000}m`);
-            } else {
-                if (index === 0) console.log(`metamask scan: sweeping ${options.length} tokens`);
-                setScanState({
-                    sig, index: nextIndex, completedAt: 0, updatedAt: stamp,
-                    searched: sameWallet && (!!st.searched || !!st.completedAt),
-                });
+                console.log(`metamask scan complete: ${options.length} tokens of ${address} — idle for ${SCAN_INTERVAL_MS / 60000}m`);
+            } else if (index === 0) {
+                console.log(`metamask scan: sweeping ${options.length} tokens of ${address}`);
             }
             if (batchSize < BATCH_SIZE) {
                 setBatchSize(b => Math.min(BATCH_SIZE, b * 2));
@@ -702,7 +716,7 @@ export default function MetaMaskLoader(
 
     useInterval(
         () => { scanTick().catch(e => console.warn(e)); },
-        (wallet?.accounts?.length && metaMaskSettingsEnabled && loadingUserDataAllowed) ? REQUEST_DELAY_MS : null
+        (scanAccounts.length && metaMaskSettingsEnabled && loadingUserDataAllowed) ? REQUEST_DELAY_MS : null
     );
 
     // Holdings that can be re-fetched on their own: the token's contract was saved with it, or is in
@@ -734,7 +748,7 @@ export default function MetaMaskLoader(
     // The tokens already found are read again once the wallet opens, then every now and then: a whole
     // search takes longer than most visits. Not before one has been done (it reads them as it goes);
     // what failed is left to its retry.
-    const searched = !!scanState.searched || !!scanState.completedAt;
+    const searched = Object.values(scanStates).some(wasSearched);
     const readKnown = () => {
         const status = tracker.current();
         const now = Date.now();
@@ -755,21 +769,21 @@ export default function MetaMaskLoader(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [assetIds]);
 
-    // The token search: null when idle (finished recently, switched off, wallet locked).
-    const scanSig = wallet?.accounts?.join(',') || '';
-    const scanActive = !isDemoMode && loadingUserDataAllowed && !!metaMaskSettingsEnabled && !!scanSig && options.length > 0
-        && !(scanState.sig === scanSig && scanState.completedAt && Date.now() - scanState.completedAt < SCAN_INTERVAL_MS);
-    const metaMaskScan: MetaMaskScanProgress | null = scanActive ? {
-        done: scanState.sig === scanSig && !scanState.completedAt ? Math.min(scanState.index, options.length) : 0,
-        total: options.length,
+    // The token search: null when idle (every address finished recently, switched off, wallet locked);
+    // else how far the address being searched is.
+    const upNext = !isDemoMode && loadingUserDataAllowed && !!metaMaskSettingsEnabled && tokenList.length > 0
+        ? nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS) : null;
+    const metaMaskScan: MetaMaskScanProgress | null = upNext ? {
+        done: Math.min(upNext.index, tokenList.length),
+        total: tokenList.length,
     } : null;
 
     // For the history: whether the balances are all there are.
     const metaMaskState: MetaMaskState = {
         ready: !!binanceCurrencies && !!coinGeckoCurrencies,
-        // every token of these accounts (without MetaMask at hand: of those it had); before the first
-        // pass is done some are still missing
-        searched: searched && (!scanSig || scanState.sig === scanSig),
+        // every token of the addresses was looked for; before the first pass of each is done some are
+        // still missing
+        searched: scanAccounts.length > 0 && scanAccounts.every(a => wasSearched(scanOf(scanStates, a))),
         tokens: [...refreshableIds].map(metaMaskScope),
         unchecked: (metaMaskAssets || []).map((a) => a.id).filter((id) => !refreshableIds.has(id)),
     };
@@ -777,7 +791,7 @@ export default function MetaMaskLoader(
     // Forget the cached balances and scan progress (a new wallet replaced the old one).
     const clearMetaMaskData = () => {
         setMetaMaskUserData({} as MetaMaskAccount);
-        setScanState({sig: '', index: 0, completedAt: 0, updatedAt: 0});
+        setScanState({});
     };
 
     return {

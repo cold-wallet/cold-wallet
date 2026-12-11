@@ -318,6 +318,14 @@ export default function ColdWallet(
     const [currentIntegrationApiPassword, setCurrentIntegrationApiPassword] = useState<string | null>(null);
     const [currentIntegrationApiAdditionalSetting, setCurrentIntegrationApiAdditionalSetting] = useState<string | null>(null);
 
+    // MetaMask's accounts as it gives them to this site, kept with the wallet's MetaMask addresses: in its
+    // backups, so a wallet opened on a device without MetaMask goes on searching them (see MetaMaskLoader)
+    const keepMetaMaskAccounts = (accounts: string[]) => {
+        const metaMask = userData.settings.metaMask;
+        const kept = {...(metaMask?.accounts || {})};
+        accounts.forEach((account) => { kept[account] = {}; });
+        setUserData({...userData, settings: {...userData.settings, metaMask: {...metaMask, accounts: kept}}});
+    };
     const {
         clearMetaMaskData,
         metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
@@ -333,7 +341,7 @@ export default function ColdWallet(
         metaMaskHasProvider,
         metaMaskIsConnecting,
         metaMaskHandleConnect,
-    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode)
+    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts)
 
     // every holding the dashboard shows: manual + each integration that is switched on
     const allAssets = useMemo(() => collectHoldings({

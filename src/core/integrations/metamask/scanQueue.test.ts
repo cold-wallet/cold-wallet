@@ -1,0 +1,77 @@
+import { afterBatch, balancesOf, nextScan, readScanStates, uniqueAddresses, wasSearched } from './scanQueue';
+
+const A = '0x00000000000000000000000000000000000000a1';
+const B = '0x00000000000000000000000000000000000000b2';
+const REST = 30 * 60_000;
+const NOW = 1_800_000_000_000;
+
+describe('the saved token searches', () => {
+  it('saved as one search of one address: it goes on as that address\'s', () => {
+    expect(readScanStates({ sig: A, index: 600, completedAt: 0, updatedAt: NOW - 1_000 }))
+      .toEqual({ [A]: { index: 600, completedAt: 0, updatedAt: NOW - 1_000, searched: false } });
+  });
+
+  it('saved as one search of several: each was searched when it was, none goes on from its place', () => {
+    expect(readScanStates({ sig: `${A},${B.toUpperCase()}`, index: 600, completedAt: 0, updatedAt: NOW, searched: true }))
+      .toEqual({
+        [A]: { index: 0, completedAt: 0, updatedAt: NOW, searched: true },
+        [B]: { index: 0, completedAt: 0, updatedAt: NOW, searched: true },
+      });
+  });
+
+  it('none, or not one: nothing', () => {
+    expect(readScanStates(null)).toEqual({});
+    expect(readScanStates('x')).toEqual({});
+    expect(readScanStates({ sig: '', index: 0, completedAt: 0, updatedAt: 0 })).toEqual({});
+  });
+});
+
+describe('the address searched next', () => {
+  it('one half done lately first, from where it was', () => {
+    const states = { [B]: { index: 300, completedAt: 0, updatedAt: NOW - 1_000 } };
+    expect(nextScan(states, [A, B], 1000, NOW, REST)).toEqual({ address: B, index: 300 });
+  });
+
+  it('a half-done search too old, or past the end of the list, starts over', () => {
+    expect(nextScan({ [A]: { index: 300, completedAt: 0, updatedAt: NOW - REST } }, [A], 1000, NOW, REST)).toEqual({ address: A, index: 0 });
+    expect(nextScan({ [A]: { index: 1200, completedAt: 0, updatedAt: NOW } }, [A], 1000, NOW, REST)).toEqual({ address: A, index: 0 });
+  });
+
+  it('then the first that doesn\'t rest; none while they all do', () => {
+    const doneA = { [A]: { index: 0, completedAt: NOW - 60_000, updatedAt: NOW - 60_000, searched: true } };
+    expect(nextScan(doneA, [A, B], 1000, NOW, REST)).toEqual({ address: B, index: 0 });
+    const both = { ...doneA, [B]: { index: 0, completedAt: NOW - 60_000, updatedAt: NOW - 60_000 } };
+    expect(nextScan(both, [A, B], 1000, NOW, REST)).toBeNull();
+    expect(nextScan(both, [A, B], 1000, NOW + REST, REST)).toEqual({ address: A, index: 0 });
+  });
+
+  it('the same address in another case is the same search', () => {
+    const states = { [A]: { index: 0, completedAt: NOW, updatedAt: NOW } };
+    expect(nextScan(states, [A.toUpperCase()], 1000, NOW, REST)).toBeNull();
+  });
+});
+
+describe('after a batch', () => {
+  it('moves the address on, and keeps that it was searched before', () => {
+    const states = { [A]: { index: 0, completedAt: NOW - REST, updatedAt: NOW - REST, searched: true } };
+    expect(afterBatch(states, A, 300, false, NOW)[A]).toEqual({ index: 300, completedAt: 0, updatedAt: NOW, searched: true });
+  });
+
+  it('at the end of the list: searched, resting from now; the others stay as they were', () => {
+    const other = { index: 5, completedAt: 0, updatedAt: 1 };
+    expect(afterBatch({ [B]: other }, A, 1000, true, NOW)).toEqual({
+      [A]: { index: 0, completedAt: NOW, updatedAt: NOW, searched: true },
+      [B]: other,
+    });
+    expect(wasSearched(afterBatch({}, A, 1000, true, NOW)[A])).toBe(true);
+  });
+});
+
+it('the balances of one address, whatever its case', () => {
+  const data = { [A.toUpperCase()]: { ETH: {} }, [B]: { USDC: {} } } as never;
+  expect(Object.keys(balancesOf(data, A))).toEqual([A.toUpperCase()]);
+});
+
+it('addresses without repeats, in their order', () => {
+  expect(uniqueAddresses([A, B, A.toUpperCase(), ''])).toEqual([A, B]);
+});
