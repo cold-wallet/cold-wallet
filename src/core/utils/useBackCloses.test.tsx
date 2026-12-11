@@ -197,6 +197,56 @@ describe('useBackCloses', () => {
     } finally { go.mockRestore(); }
   });
 
+  // (where the browser doesn't show its entries, the page counts those ahead from its own moves)
+  async function openAndClose() {
+    fireEvent.click(screen.getByText('open'));
+    await settled();
+    fireEvent.click(screen.getByText('close outer'));
+    await settled();
+    expect(depth()).toBe(0);
+  }
+  async function opensWithItsOwnEntry() {
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      fireEvent.click(screen.getByText('open'));
+      await settled();
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(depth()).toBe(1);
+    } finally { push.mockRestore(); }
+    await back();
+    expect(screen.queryByText('close outer')).toBeNull();
+  }
+
+  it('back from another page as it was left (the back-forward cache): those ahead aren\'t counted on', async () => {
+    render(<Page />);
+    await openAndClose();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await opensWithItsOwnEntry();
+  });
+
+  it('a link within the page (#…) takes away those ahead: not counted on', async () => {
+    render(<Page />);
+    await openAndClose();
+    window.dispatchEvent(new Event('hashchange'));
+    await opensWithItsOwnEntry();
+  });
+
+  it('gone forward where there turns out to be nothing: an entry is added after all', async () => {
+    render(<Page />);
+    await openAndClose();
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    try {
+      fireEvent.click(screen.getByText('open'));
+      await settled();
+      expect(go).toHaveBeenCalledWith(1);
+      expect(depth()).toBe(0);
+      await act(() => new Promise((r) => setTimeout(r, 450)));
+      expect(depth()).toBe(1);
+    } finally { go.mockRestore(); }
+    await back();
+    expect(screen.queryByText('close outer')).toBeNull();
+  });
+
   it('a page left with windows open goes back over their entries first (each would be a Back that loads it again)', async () => {
     render(<Page startOpen startInner />);
     await settled();

@@ -16,14 +16,18 @@ function showEntries(n: number, sameDocument: boolean) {
   Object.defineProperty(window, 'navigation', { value: nav, configurable: true });
 }
 
+/** (each test loads its own copy of the module, which stops listening after it) */
+let loaded: { unloadForTests(): void } | null = null;
 async function loadOnWindowEntry(n: number) {
   for (let d = 1; d <= n; d++) window.history.pushState({ coldWalletLayer: { depth: d } }, '');
   vi.resetModules();
-  await import('./useBackCloses');
+  loaded = await import('./useBackCloses');
   await wait();
 }
 
 afterEach(async () => {
+  loaded?.unloadForTests();
+  loaded = null;
   delete (window as unknown as { navigation?: unknown }).navigation;
   for (let i = 0; i < 5 && depth() > 0; i++) { window.history.back(); await wait(); }
 });
@@ -32,6 +36,11 @@ describe('loaded on an entry of a window', () => {
   it('goes back over the windows\' entries when the browser moves to them as within the page', async () => {
     showEntries(2, true);
     await loadOnWindowEntry(2);
+    expect(depth()).toBe(0);
+  });
+
+  it('goes back over them where the browser doesn\'t show its entries (Chrome and Firefox move to them within the page)', async () => {
+    await loadOnWindowEntry(1);
     expect(depth()).toBe(0);
   });
 

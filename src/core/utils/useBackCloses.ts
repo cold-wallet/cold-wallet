@@ -39,8 +39,6 @@ let moved = 0;
 /** where the browser doesn't show its entries: how deep this page's entries go from here on, as far as
  *  its own moves tell (0 once anything else adds an entry, which takes away those ahead) */
 let known = 0;
-/** going forward into entries of ours: where the page was scrolled, to stay there */
-let scrolled: { x: number; y: number } | null = null;
 let queued = false;
 /** the page is to be left (or loaded again) once its entries are gone back over */
 let leaving: (() => void) | null = null;
@@ -71,11 +69,13 @@ function ahead(): number {
 }
 
 /** the `n` entries just behind are this page's, moved to as within it (a browser that loads an earlier
- *  load's entries anew would load the page again: not gone back over then) */
+ *  load's entries anew would load the page again: not gone back over then). Where the browser doesn't
+ *  show its entries, taken as so: Chrome and Firefox both move to them within the page. */
 function behindOwn(n: number): boolean {
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;
-  if (!nav || !here || here.index < n) return false;
+  if (!nav || !here) return true;
+  if (here.index < n) return false;
   const all = nav.entries();
   for (let i = here.index - n; i < here.index; i++) {
     if (!all[i]?.sameDocument || all[i].url !== here.url) return false;
@@ -94,8 +94,15 @@ function settle() {
     const forward = Math.min(open - at, ahead());
     if (forward > 0) {
       moving = true;
-      scrolled = { x: window.scrollX, y: window.scrollY };
+      const seen = moved;
       window.history.go(forward);
+      // (nothing there after all, the browser not moving: entries are added instead)
+      setTimeout(() => {
+        if (moved !== seen || !moving || leaving) return;
+        moving = false;
+        known = 0;
+        settle();
+      }, 400);
       return;
     }
     for (let d = at + 1; d <= open; d++) {
@@ -121,13 +128,6 @@ function soon() {
 
 function onPop() {
   moved++;
-  if (scrolled) {
-    // (an entry added before the browser was told not to put the scroll back there: put back here)
-    const { x, y } = scrolled;
-    scrolled = null;
-    window.history.scrollRestoration = 'manual';
-    if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
-  }
   if (moving) {
     moving = false;
     if (leaving) {
@@ -160,6 +160,7 @@ function onPop() {
 
 /** an entry of ours added; one added by anything else (the router) takes away those ahead */
 let ownPush: (state: unknown) => void = () => undefined;
+let unload = () => undefined as void;
 if (typeof window !== 'undefined') {
   const push = window.history.pushState;
   let ours = false;
@@ -169,6 +170,18 @@ if (typeof window !== 'undefined') {
     return push.apply(this, args);
   };
   window.addEventListener('popstate', onPop);
+  // entries ahead taken away other than by pushState: a link within the page (#…), or the page left and
+  // come back to as it was (the back-forward cache) after a page gone to from it
+  const unknown = () => { known = 0; };
+  const shown = (e: PageTransitionEvent) => { if (e.persisted) known = 0; };
+  window.addEventListener('hashchange', unknown);
+  window.addEventListener('pageshow', shown);
+  unload = () => {
+    window.removeEventListener('popstate', onPop);
+    window.removeEventListener('hashchange', unknown);
+    window.removeEventListener('pageshow', shown);
+    window.history.pushState = push;
+  };
   // loaded again on an entry of a window (a reload while one was open): back over those entries, or
   // each would be a Back that does nothing
   if (depth() > 0 && behindOwn(depth())) soon();
@@ -185,12 +198,10 @@ export function leave(then: () => void) {
     moving = true;
     window.history.go(-at);
   }
-  // (should the browser not move: left all the same, or, the load taken back meanwhile (stay), nothing
-  // waited for any more)
-  const seen = moved;
+  // (should the browser not move: left all the same. A load taken back meanwhile (stay) still ends its
+  // move: window.stop() doesn't stop one, in Chrome or Firefox)
   setTimeout(() => {
-    if (moved === seen) moving = false;
-    if (leaving !== then) { if (moved === seen) soon(); return; }
+    if (leaving !== then) return;
     leaving = null;
     moving = false;
     then();
@@ -212,8 +223,10 @@ export function forgetAllForTests() {
   queued = false;
   leaving = null;
   known = 0;
-  scrolled = null;
 }
+
+/** For tests only that load this module anew: this copy stops listening and leaves pushState as it was. */
+export function unloadForTests() { unload(); }
 
 /** While `close` is given, Back calls it (and nothing under it) instead of leaving the page. `blocked`:
  *  Back does nothing for now. Of two in one component, the inner one (a step of a window) is called
