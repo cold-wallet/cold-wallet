@@ -31,7 +31,7 @@ interface Recorded {
     settled: boolean;
     /** how many sources it holds as they are now (not kept as last read, see HistoryPoint.kept) */
     sources: number;
-    /** how many prices */
+    /** how many prices came on this visit (not taken from an earlier point, see HistoryPoint.borrowed) */
     prices: number;
     /** the balances entered by hand, as they were */
     manual: unknown;
@@ -89,14 +89,15 @@ export default function useBalanceHistory({serverTime, store, historyKey, open, 
         }
         const snapshot = take(Date.now(), passed - openedAt.current >= FIRST_POINT_AFTER, at);
         if (!snapshot) return;
-        const {settled, point: {sources: all, kept, prices}} = snapshot;
+        const {settled, point: {sources: all, kept, prices: allPrices, borrowed}} = snapshot;
         const sources = all.length - (kept?.length ?? 0);
-        // (only a fuller one: one more source read again or price, or nothing more on its way)
-        if (before && !changed && !before.failed && !settled && sources <= before.sources && prices.size <= before.prices) {
+        const prices = allPrices.size - (borrowed?.length ?? 0);
+        // (only a fuller one: one more source read again or price come, or nothing more on its way)
+        if (before && !changed && !before.failed && !settled && sources <= before.sources && prices <= before.prices) {
             before.at = passed;
             return;
         }
-        const recorded: Recorded = {slot, settled, sources, prices: prices.size, manual, unsure: !sure, at: passed};
+        const recorded: Recorded = {slot, settled, sources, prices, manual, unsure: !sure, at: passed};
         last.current = recorded;
         saving.current = true;
         const point = sure ? snapshot.point : {...snapshot.point, unsure: true};

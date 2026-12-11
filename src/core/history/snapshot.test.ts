@@ -7,8 +7,8 @@ import PriceService from '../services/PriceService';
 import { historySources, scopeHolds } from './historySources';
 import { AccountInfo } from '../integrations/binance/binanceApiClient';
 import { OkxAccount } from '../integrations/okx/okxApiClient';
-import { priceKey } from './balanceHistory';
-import { justLanded, loadedLately, metaMaskState, MetaMaskState, rateCurrencies, type Snapshot, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
+import { type HistoryPoint, priceKey } from './balanceHistory';
+import { justLanded, lastKnownPrices, LAST_KNOWN_MS, loadedLately, metaMaskState, MetaMaskState, rateCurrencies, type Snapshot, SnapshotInput, sourceState, takeSnapshot } from './snapshot';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const coin = (id: string, currency: string, amount: string, source: 'manual' | 'binance' | 'metamask' = 'manual') =>
@@ -111,6 +111,20 @@ describe('when there is enough to record', () => {
     expect(takeSnapshot(input({ assets: [coin('a', 'NEW', '1')], pricePending: (c) => c === 'NEW' }))).toBeNull();
   });
 
+  it('takes a price that hasn\'t come yet as a point of the last few hours had it, in a point that is not complete', () => {
+    const none = new PriceService({}, rates, {}, {});
+    const late = takeSnapshot(input({ fresh: none, waited: true, lastKnown: new Map([['crypto:BTC', 59_000]]) }))!;
+    expect(late.point.prices.get('crypto:BTC')).toBe(59_000);
+    expect(late.point.borrowed).toEqual(['crypto:BTC']);
+    expect(late.point.complete).toBe(false);
+    expect(late.settled).toBe(false);
+    // one that has come is as it is now, and nothing is taken
+    const now = takeSnapshot(input({ lastKnown: new Map([['crypto:BTC', 59_000]]) }))!;
+    expect(now.point.prices.get('crypto:BTC')).toBe(60_000);
+    expect(now.point.borrowed).toBeUndefined();
+    expect(now.point.complete).toBe(true);
+  });
+
   it('keeps a MetaMask token whose price has not come: left out, it would look sold', () => {
     const tokens = { assets: [coin('t', 'TKN', '5000', 'metamask')], sources: [{ key: 'metamask', known: true, settled: true }] };
     expect(takeSnapshot(input({ ...tokens, pricePending: () => true, mayHavePrice: () => true }))).toBeNull();
@@ -184,6 +198,23 @@ describe('when there is enough to record', () => {
 
 const failed = (status: RefreshStatus, scope: string, kind: FailKind) => fail(begin(status, [scope], NOW, false), scope, NOW, 'x', kind);
 const loaded = (status: RefreshStatus, scope: string) => succeed(begin(status, [scope], NOW, false), scope, NOW);
+
+describe('the prices known lately', () => {
+  const at = (ago: number, prices: [string, number][], borrowed?: string[]): HistoryPoint =>
+    ({ at: NOW - ago, amounts: new Map(), prices: new Map(prices), sources: ['manual'], complete: false, borrowed });
+
+  it('are each as the newest point of the last few hours had it of its own', () => {
+    const history = { balances: new Map(), points: [
+      at(LAST_KNOWN_MS + 1000, [['crypto:XAUT', 2_000]]),
+      at(3 * 3_600_000, [['crypto:BTC', 58_000], ['crypto:ETH', 2_900]]),
+      at(3_600_000, [['crypto:BTC', 59_000], ['crypto:ETH', 1]], ['crypto:ETH']),
+      at(-60_000, [['crypto:BTC', 1]]),
+    ] };
+    // not one too old, nor one taken from an earlier point (it would never grow old), nor one "in the future"
+    expect([...lastKnownPrices(history, NOW)].sort()).toEqual([['crypto:BTC', 59_000], ['crypto:ETH', 2_900]]);
+    expect(lastKnownPrices(null, NOW).size).toBe(0);
+  });
+});
 
 describe('what is known of a source', () => {
   const MIN = 60_000;

@@ -47,11 +47,11 @@ import type {ServerTime} from "../history/historyClock";
 import useBalanceHistory from "../history/useBalanceHistory";
 import useStoredHistory from "../history/useStoredHistory";
 import {demoHistory} from "../utils/DemoAssetsGenerator/demoHistory";
-import {justLanded, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
+import {justLanded, lastKnownPrices, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from "../history/snapshot";
 import {historySources, scopeHolds} from "../history/historySources";
 import {isChangePeriod} from "../history/totalChange";
 import {isHistoryKind} from "../history/historySeries";
-import {emptyHistory} from "../history/balanceHistory";
+import {type BalanceHistory, emptyHistory} from "../history/balanceHistory";
 
 /** the history of a wallet that keeps none on this device */
 const NO_HISTORY = emptyHistory();
@@ -646,6 +646,9 @@ export default function ColdWallet(
         || (heldCoins.has(currency.toUpperCase()) && coinGeckoPricePending(currency));
 
     // ----- history -----
+    // (the history as last read: a price that hasn't come yet on this visit is recorded as it had it lately,
+    // see lastKnownPrices)
+    const historyRead = useRef<BalanceHistory | null>(null);
     const pointsSaved = useBalanceHistory({
         serverTime: properties.serverTime,
         store: historyStore,
@@ -676,12 +679,14 @@ export default function ColdWallet(
                     (fresh('coingecko-rates') && savedCoinGeckoRates) || {},
                 ),
                 anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
+                lastKnown: lastKnownPrices(historyRead.current, at),
                 shown: priceService,
                 rates: rateCurrencies(monobankCurrencies, savedCoinGeckoRates, fresh('coingecko-rates')),
             });
         },
     });
     const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved);
+    useEffect(() => { historyRead.current = storedHistory; }, [storedHistory]);
     // once read, a new key's history is as any other's: it grows, and is read again after an unlock
     useEffect(() => { if (storedHistory && newHistoryKey !== null) setNewHistoryKey(null); }, [storedHistory, newHistoryKey]);
     // (the demo has no history of its own: a made-up one shows what the change of the total looks like; a
