@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
@@ -34,9 +34,9 @@ const month: BalanceHistory = {
   points: [point(30 * DAY, 30_000), point(7 * DAY, 40_000)],
 };
 
-function Dashboard({ history = month, hidden = false, kind = 'total', view = 'history', onView, onKind }: {
+function Dashboard({ history = month, hidden = false, kind = 'total', view = 'history', onView, onKind, onDelete }: {
   history?: BalanceHistory | null; hidden?: boolean; kind?: string; view?: string;
-  onView?: (v: string) => void; onKind?: (k: string) => void;
+  onView?: (v: string) => void; onKind?: (k: string) => void; onDelete?: (at: number) => Promise<void>;
 }) {
   const [shown, setShown] = useState(view);
   const [chosen, setChosen] = useState(kind);
@@ -47,7 +47,7 @@ function Dashboard({ history = month, hidden = false, kind = 'total', view = 'hi
     priceService: prices, pricePending: () => false,
     syncing: false, refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: USD, setTotalCurrency: () => undefined,
-    totalHistory: history, changePeriod: '24h', setChangePeriod: () => undefined,
+    totalHistory: history, deleteHistoryPoint: onDelete, changePeriod: '24h', setChangePeriod: () => undefined,
     allocationPeriod: '24h', setAllocationPeriod: () => undefined,
     historyKind: chosen, setHistoryKind: (k: string) => { setChosen(k); onKind?.(k); },
   } as unknown as Props} />;
@@ -197,5 +197,131 @@ describe('the History view', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a point of the History view', () => {
+  // three points: a month ago ($8 000), two weeks ago ($8 500, MetaMask not loaded yet), a week ago ($9 000)
+  const three: BalanceHistory = {
+    ...month,
+    points: [month.points[0], { ...point(14 * DAY, 35_000), complete: false }, month.points[1]],
+  };
+  const first = three.points[0].at;
+  const tip = () => allocation().querySelector('.hc-tip') as HTMLElement | null;
+  const deleteButton = () => (tip() ? within(tip() as HTMLElement).queryByRole('button', { name: 'Delete this point' }) : null);
+  const setUp = (props: Parameters<typeof Dashboard>[0] = {}) => {
+    const onDelete = vi.fn(() => Promise.resolve());
+    render(<Dashboard history={three} onDelete={onDelete} {...props} />);
+    const svg = chart();
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+    return { svg, onDelete };
+  };
+
+  it('pointed at, only reads; clicked, stays where it is as the mouse moves on, and offers to delete it', () => {
+    const { svg } = setUp();
+    fireEvent.pointerMove(svg, { clientX: 2, clientY: 150, pointerType: 'mouse' });
+    expect(deleteButton()).toBeNull();
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(deleteButton()).not.toBeNull();
+    // the mouse on its way to the button, over the other points, and out of the chart: the tip stays
+    fireEvent.pointerMove(svg, { clientX: 400, clientY: 150, pointerType: 'mouse' });
+    fireEvent.pointerLeave(svg, { pointerType: 'mouse' });
+    expect(tip()?.textContent).toContain('Total$8,000.00');
+    // another point clicked: chosen instead
+    fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(tip()?.textContent).toContain('Total$10,000.00');
+    // Escape lets it go
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(tip()).toBeNull();
+  });
+
+  it('offers no delete for now, which is no point of the history', () => {
+    const { svg } = setUp();
+    fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(tip()).not.toBeNull();
+    expect(deleteButton()).toBeNull();
+  });
+
+  it('offers no delete where two points or fewer would be left, nor where the history can\'t be changed', () => {
+    const { svg } = setUp({ history: month });
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(tip()).not.toBeNull();
+    expect(deleteButton()).toBeNull();
+    cleanup();
+    const demo = setUp({ onDelete: undefined });
+    fireEvent.pointerDown(demo.svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(tip()).not.toBeNull();
+    expect(deleteButton()).toBeNull();
+  });
+
+  it('touched, stays after the finger lifts, till a touch elsewhere', () => {
+    const { svg } = setUp();
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'touch', buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 2, clientY: 150, pointerType: 'touch' });
+    fireEvent.pointerLeave(svg, { pointerType: 'touch' });
+    expect(deleteButton()).not.toBeNull();
+    fireEvent.pointerDown(tip() as HTMLElement, { pointerType: 'touch' });
+    expect(deleteButton()).not.toBeNull();
+    fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+    expect(tip()).toBeNull();
+  });
+
+  it('says which sources of now a point taken before they had loaded lacks', () => {
+    // (a dip, one lacking what those around it have, isn't drawn at all: here none of them had it)
+    const before = (p: HistoryPoint): HistoryPoint => ({ ...p, complete: false, sources: [] });
+    const { svg } = setUp({ history: { ...three, points: three.points.map(before) } });
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(allocation().querySelector('.hc-tip__when')?.textContent).toMatch(/ · without Cash \/ Manual$/);
+    fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    expect(allocation().querySelector('.hc-tip__when')?.textContent).not.toContain('without');
+  });
+
+  it('is deleted once that is confirmed: when it was and the total then are said; Cancel keeps it', async () => {
+    const { svg, onDelete } = setUp();
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.click(deleteButton() as HTMLElement);
+    let dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
+    expect(dialog.textContent).toContain('total $8,000.00');
+    expect(dialog.textContent).toMatch(/every holding in it/);
+    expect(dialog.textContent).toMatch(/can't be undone/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.click(deleteButton() as HTMLElement);
+    dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
+    expect(onDelete).toHaveBeenCalledWith(first);
+    expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
+  });
+
+  it('says so where it couldn\'t be deleted, and stays open to try again', async () => {
+    const onDelete = vi.fn(() => Promise.reject(new Error('busy')));
+    const { svg } = setUp({ onDelete });
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.click(deleteButton() as HTMLElement);
+    const dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
+    expect(dialog.textContent).toContain("It couldn't be deleted. Try again.");
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
+  });
+
+  it('doesn\'t say the total while amounts are hidden', () => {
+    const { svg } = setUp({ hidden: true });
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.click(deleteButton() as HTMLElement);
+    expect(screen.getByRole('dialog', { name: 'Delete this point?' }).textContent).not.toMatch(/total|\$/);
+  });
+
+  it('can be deleted in the expanded view too', () => {
+    setUp();
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    const expanded = screen.getByRole('dialog');
+    const svg = expanded.querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.click(within(expanded).getByRole('button', { name: 'Delete this point' }));
+    expect(screen.getByRole('dialog', { name: 'Delete this point?' })).toBeInTheDocument();
   });
 });

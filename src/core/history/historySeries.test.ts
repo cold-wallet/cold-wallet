@@ -94,6 +94,20 @@ describe('the history drawn', () => {
     expect(s.times).toEqual([NOW - DAY, NOW]);
   });
 
+  it('says which of its times are points of the history, and what sources of now each taken before them lacks', () => {
+    const held = HELD.map((h) => ({ ...h, source: h.id === 'eth' ? 'binance' : 'manual' }));
+    const early = { complete: false, sources: ['manual'] };
+    const s = historySeries(history(point(NOW - 3 * DAY, early), point(NOW - 2 * DAY, early), point(NOW - DAY)), held, USD, 1, NOW, 'total');
+    expect(s.recorded).toBe(3);
+    expect(s.times).toHaveLength(4);
+    expect(s.lacks).toEqual([['binance'], ['binance'], []]);
+    // a point at now gives way to now: not one of them
+    const at = historySeries(history(point(NOW - DAY), point(NOW)), held, USD, 1, NOW, 'total');
+    expect([at.recorded, at.times.length, at.lacks.length]).toEqual([1, 2, 1]);
+    // no rate now: all of them are
+    expect(historySeries(history(point(NOW - DAY)), held, EUR, NaN, NOW, 'total').recorded).toBe(1);
+  });
+
   it('counts a debt in the total but in no layer', () => {
     const held = [...HELD, { id: 'loan', code: 'USDT', kind: 'crypto' as const, name: 'Margin', usd: -10_000, priced: true }];
     const s = historySeries(history(), held, USD, 1, NOW, 'type');
@@ -103,6 +117,6 @@ describe('the history drawn', () => {
 
   it('is only the history where there is no rate for the currency now, and only now without a history', () => {
     expect(historySeries(history(point(NOW - DAY)), HELD, EUR, NaN, NOW, 'total').times).toEqual([NOW - DAY]);
-    expect(historySeries(null, HELD, USD, 1, NOW, 'total')).toEqual({ times: [NOW], totals: [67_250], layers: [] });
+    expect(historySeries(null, HELD, USD, 1, NOW, 'total')).toEqual({ times: [NOW], totals: [67_250], layers: [], recorded: 0, lacks: [] });
   });
 });

@@ -4,7 +4,10 @@
 // from zero, each in the color the donut gives it, the first at the bottom.
 //
 // Pointed at (or touched, and dragged along), a line across it at the nearest point and a tip with when that
-// was and the total then; over a layer, that layer too, lit, and its worth and share then. A holding's layer
+// was and the total then; over a layer, that layer too, lit, and its worth and share then. Clicked (or
+// touched), the point stays chosen: the tip stays where it is as the mouse moves on, to be reached, and offers
+// to delete that point of the history (see onDelete), till a click or a touch elsewhere, or Escape. Not where
+// two points or fewer would be left: the chart would say little. A holding's layer
 // lights its row in the list beside it, as the treemap's tiles do, and a row pointed at lights its layer (or
 // the layer of its currency or type).
 //
@@ -29,6 +32,8 @@ const DATE_ROOM = 64;
 const WIDE_TIP = 440;
 /** px: between the tip and the line across the chart */
 const TIP_GAP = 12;
+/** a point may be deleted only where more than this many are drawn */
+const KEEP_POINTS = 2;
 interface HistoryChartProps {
   series: HistorySeries;
   kind: HistoryKind;
@@ -45,9 +50,14 @@ interface HistoryChartProps {
   layerOf?: (holdingKey: string) => string | undefined;
   /** what is shown: the time of the last point (now) */
   now: number;
+  /** a source's name ('metamask' → "MetaMask"), for a point that lacks it */
+  sourceName?: (key: string) => string;
+  /** asks to delete the point of the history at `at` (its total then, as the tip says it); none where the
+   *  history can't be changed (the demo's) */
+  onDelete?: (at: number, total: string) => void;
 }
 
-export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidden, hot, setHot, layerOf, now }: HistoryChartProps) {
+export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidden, hot, setHot, layerOf, now, sourceName, onDelete }: HistoryChartProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 600, h: 300 });
   useLayoutEffect(() => {
@@ -71,20 +81,41 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     const w = tipRef.current?.offsetWidth ?? 0;
     if (w && w !== tipW) setTipW(w);
   }, [pointer, hidden, size.w, tipW]);
-  // A finger lifted leaves the tip where it was (to read it), till a tap elsewhere; a mouse leaving takes it.
-  const touched = useRef(false);
+  // A point clicked or touched stays chosen: the tip stays, to be read and reached, till a click or a touch
+  // elsewhere, or Escape. A mouse merely passing over it, leaving, takes it.
+  const [pinned, setPinned] = useState(false);
   useEffect(() => {
-    if (!pointer || !touched.current) return;
-    const away = (e: PointerEvent) => {
-      if (box.current?.contains(e.target as Node)) return;
-      touched.current = false;
+    if (!pinned) return;
+    const letGo = () => {
+      setPinned(false);
       setPointer(null);
       setHot(null);
     };
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) letGo();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') letGo();
+    };
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
-  }, [pointer, setHot]);
-
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [pinned, setHot]);
+  // The point chosen stays the same point as the series is counted again (at every price): found again by
+  // its time; gone (deleted), let go. (Now is always the last, at a time of its own each time.)
+  const chosenAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!pointer) return;
+    const at = chosenAt.current;
+    const i = at === null ? series.times.length - 1 : series.times.indexOf(at);
+    if (i < 0) {
+      setPinned(false);
+      setPointer(null);
+    } else if (i !== pointer.i) setPointer({ ...pointer, i });
+  }, [series]); // eslint-disable-line react-hooks/exhaustive-deps
   const { times, totals, layers } = series;
   const stacked = kind !== 'total' && layers.length > 0;
   const draw = useMemo(() => {
@@ -129,7 +160,9 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
   const lit = pointer?.layer ?? (hot && stacked ? (bands.some((b) => b.key === hot) ? hot : layerOf?.(hot)) ?? null : null);
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    touched.current = e.pointerType !== 'mouse';
+    // (a point chosen stays as the mouse moves on; a press drags it along)
+    if (pinned && e.type === 'pointermove' && e.buttons === 0) return;
+    if (e.type === 'pointerdown') setPinned(true);
     const r = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     // the nearest point in time
@@ -140,18 +173,21 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     // the layer under it
     const v = (y1 - y) / (y1 - y0) * (ticks[ticks.length - 1] - ticks[0]) + ticks[0];
     const band = stacked && y >= y0 && y <= y1 ? bands.find((b) => v >= b.bottom[i] && v < b.top[i] && b.top[i] > b.bottom[i]) : undefined;
+    chosenAt.current = i < series.recorded ? times[i] : null;
     setPointer({ i, layer: band?.key ?? null });
     if (band?.key.startsWith('hold:')) setHot(band.key); else if (hot !== null) setHot(null);
   };
   const onLeave = (e: React.PointerEvent) => {
-    if (e.pointerType !== 'mouse' && e.type !== 'pointercancel') return;
+    if (pinned || (e.pointerType !== 'mouse' && e.type !== 'pointercancel')) return;
     setPointer(null);
     setHot(null);
   };
 
-  const tip = pointer && (() => {
-    const i = pointer.i;
-    const band = pointer.layer ? bands.find((b) => b.key === pointer.layer) : undefined;
+  // (one counted before a point was deleted may be past the end, for a moment)
+  const point = pointer && pointer.i < times.length ? pointer : null;
+  const tip = point && (() => {
+    const i = point.i;
+    const band = point.layer ? bands.find((b) => b.key === point.layer) : undefined;
     const worth = band ? band.top[i] - band.bottom[i] : 0;
     const x = X(times[i]);
     // Across a narrow chart: at its top, or at its bottom where the line is high there (not over it). Beside
@@ -163,15 +199,24 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     const place: React.CSSProperties = wide
       ? (high ? { bottom: size.h - y1 + 4 } : { top: y0 })
       : { left, top: y0, maxWidth: size.w };
+    // (only a point of the history, not now; and not where two or fewer would be left)
+    const deletable = pinned && !!onDelete && i < series.recorded && series.recorded > KEEP_POINTS;
+    const lacks = i < series.recorded ? series.lacks[i] ?? [] : [];
     return (
-      <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '')} style={place} role="status">
-        <div className="hc-tip__when">{pointTime(times[i], now)}</div>
+      <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '') + (pinned ? ' hc-tip--pinned' : '')} style={place} role="status">
+        <div className="hc-tip__when">{pointTime(times[i], now)}{lacks.length > 0 && ' · without ' + lacks.map((s) => sourceName?.(s) ?? s).join(', ')}</div>
         <div className="hc-tip__row"><span>Total</span><b className="num">{hidden ? AMOUNT_MASK : fmt(totals[i])}</b></div>
         {band && (
           <div className="hc-tip__row">
             <span><i className="dot" style={{ background: colorOf(band.key) }} /><span className="hc-tip__name">{nameOf(band.key)}</span></span>
             <b className="num">{hidden ? AMOUNT_MASK : fmt(worth)}{tops[i] > 0 && <small> · {(worth / tops[i] * 100).toFixed(1)}%</small>}</b>
           </div>
+        )}
+        {deletable && (
+          <button type="button" className="hc-tip__delete" onClick={() => onDelete?.(times[i], hidden ? '' : fmt(totals[i]))}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
+            Delete this point
+          </button>
         )}
       </div>
     );
@@ -215,10 +260,10 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
             </g>
           );
         })}
-        {pointer && (
+        {point && (
           <g className="hc-cursor">
-            <line x1={X(times[pointer.i])} x2={X(times[pointer.i])} y1={y0} y2={y1} />
-            <circle cx={X(times[pointer.i])} cy={Y(stacked ? tops[pointer.i] : totals[pointer.i])} r={3.5} />
+            <line x1={X(times[point.i])} x2={X(times[point.i])} y1={y0} y2={y1} />
+            <circle cx={X(times[point.i])} cy={Y(stacked ? tops[point.i] : totals[point.i])} r={3.5} />
           </g>
         )}
       </svg>

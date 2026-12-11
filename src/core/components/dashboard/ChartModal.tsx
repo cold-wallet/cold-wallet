@@ -45,6 +45,8 @@ interface ChartModalProps {
     nameOf: (key: string) => string;
     layerOf: (holdingKey: string) => string | undefined;
     fmt: (value: number, short?: boolean) => string;
+    sourceName?: (key: string) => string;
+    onDelete?: (at: number, total: string) => void;
   };
   /** the holdings drawn plus those without a price yet (DonutChart's centre) */
   of?: number;
@@ -187,7 +189,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
         <div className="fs__chart">
           {series && history ? (
             <HistoryChart series={series} kind={history.kind} colorOf={history.colorOf} nameOf={history.nameOf} layerOf={history.layerOf}
-                          fmt={history.fmt} hidden={hidden} hot={hot} setHot={setHot} now={series.times[series.times.length - 1] ?? Date.now()} />
+                          fmt={history.fmt} hidden={hidden} hot={hot} setHot={setHot} now={series.times[series.times.length - 1] ?? Date.now()}
+                          sourceName={history.sourceName} onDelete={history.onDelete} />
           ) : view === 'donut' ? (
             <DonutLabels leafSegs={leafSegs} hidden={hidden} hot={hot} setHot={setHot}>
               {(size) => (

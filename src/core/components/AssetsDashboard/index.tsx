@@ -36,6 +36,8 @@ import { AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
 import { makeMoney, USD } from "../../ui/money";
 import { MoneyContext } from "../dashboard/useMoney";
 import CurrencyDialog from "../dialogs/CurrencyDialog";
+import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
+import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
 import { assetSource, assetSym, currencyFullName, holdingName, shortenAddresses } from "../../ui/visual";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
@@ -202,7 +204,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
-        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced,
+        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: h.source.key,
     })), money.currency, unit, Date.now(), historyKind) : null), [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind]);
     // a layer as the donut has it: its color, its name, the layer a holding (a row of the list) is in
     const segOf = useMemo(() => new Map([...chart.typeSegs, ...chart.curSegs, ...chart.leafSegs].map((s) => [s.key, s])), [chart]);
@@ -223,7 +225,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         },
         // (a sum then, in the currency shown, said as the dashboard says sums: back in dollars at today's rate)
         fmt: (value: number, short?: boolean) => (short ? compactSum(money.fmt(value * unit, { cents: false }), 1000) : money.fmt(value * unit)),
-    }), [segOf, series, historyKind, money, unit]);
+        sourceName: (key: string) => sourceNames.get(key) ?? key,
+        // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
+        onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
+    }), [segOf, series, historyKind, money, unit, sourceNames, props.deleteHistoryPoint]);
+    const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
     // period chosen, not on the page (where the next Tab would start from its top)
@@ -338,6 +344,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
+            ) : null}
+            {pointToDelete && props.deleteHistoryPoint ? (
+                <ConfirmPointDelete when={pointTime(pointToDelete.at, Date.now())} total={pointToDelete.total}
+                                    onDelete={() => (props.deleteHistoryPoint as (at: number) => Promise<void>)(pointToDelete.at)}
+                                    onClose={() => setPointToDelete(null)} />
             ) : null}
 
             {/* ===== Sidebar ===== */}

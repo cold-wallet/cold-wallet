@@ -328,7 +328,7 @@ it('records nothing in a demo', async () => {
     storageFactory: inMemoryStorageFactory, userDataStorageFactory: inMemoryUserDataStorageFactory,
     integrationUserDataStorageFactory: inMemoryStorageFactory,
     // (App gives a demo none)
-    historyStore: { add, read: vi.fn() },
+    historyStore: { add, read: vi.fn(), remove: vi.fn() },
   }} />);
   await screen.findByTitle('Settings');
   await pass(90_000);

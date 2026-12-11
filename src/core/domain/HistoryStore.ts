@@ -8,6 +8,9 @@ export interface HistoryStore {
      *  One at the device's time (`unsure`) thins nothing, as the device's clock may be ahead. */
     add(historyKey: string, point: HistoryPoint, balances: Map<string, HistoryBalance>): Promise<void>;
 
+    /** Take away the point recorded at `at` (ms, as the point has it). Rejects when it can't be saved. */
+    remove(historyKey: string, at: number): Promise<void>;
+
     /** Everything recorded with this key, oldest first. */
     read(historyKey: string): Promise<BalanceHistory>;
 }

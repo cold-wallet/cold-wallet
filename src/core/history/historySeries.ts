@@ -32,6 +32,8 @@ export interface HeldNow {
     /** its worth in dollars; 0 without a price */
     usd: number;
     priced: boolean;
+    /** its source, as in assetSource ('manual', 'metamask'…): which a point lacks is said of it */
+    source?: string;
 }
 
 /** A layer: its key as the dashboard's charts name it ('type:fiat', 'cur:crypto:BTC', 'hold:<id>'), so it
@@ -55,6 +57,10 @@ export interface HistorySeries {
      *  (as the donut's rings are ordered); none for the total. A balance worth less than nothing takes
      *  nothing from a layer (a layer can't be drawn below zero; the donut leaves it out too). */
     layers: HistoryLayer[];
+    /** how many of `times`, from the first, are points of the history (the rest: now) */
+    recorded: number;
+    /** for each of those, the sources of now it lacks: it was taken before they had loaded (not complete) */
+    lacks: string[][];
 }
 
 const isUsd = (c: CurrencyPick) => c.kind === 'fiat' && c.code === 'USD';
@@ -86,6 +92,8 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
     const times: number[] = [];
     const totals: number[] = [];
     const rows: Map<string, number>[] = [];
+    const lacks: string[][] = [];
+    const sourcesNow = [...new Set(held.filter((h) => h.priced && h.source).map((h) => h.source as string))];
     const about = new Map<string, { label: string; name?: string; kind: CurrencyKind }>();
     const describe = (currency: string, kind: CurrencyKind, name: string) => ({
         label: by === 'type' ? kindLabel(kind) : currency, kind, ...(by === 'holding' ? {name} : {}),
@@ -120,8 +128,10 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             times.push(p.at);
             totals.push(total);
             rows.push(row);
+            lacks.push(p.complete ? [] : sourcesNow.filter((s) => !p.sources.includes(s)));
         }
     }
+    let recorded = times.length;
 
     // now, as the dashboard shows it (where there is a rate for the currency)
     if (isFinite(unitNow) && unitNow > 0) {
@@ -138,7 +148,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             add(row, key, value);
         });
         // (a point of the history from the same moment gives way to it)
-        if (times.length && times[times.length - 1] >= now) { times.pop(); totals.pop(); rows.pop(); }
+        if (times.length && times[times.length - 1] >= now) { times.pop(); totals.pop(); rows.pop(); lacks.pop(); recorded--; }
         times.push(now);
         totals.push(total);
         rows.push(row);
@@ -163,7 +173,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
         || (by === 'holding' ? currencyOf(a).localeCompare(currencyOf(b)) : 0)
         || ((last?.get(b) ?? 0) - (last?.get(a) ?? 0)) || (most(b) - most(a)) || a.localeCompare(b))
         .map(([key, d]) => ({key, ...d, values: rows.map((r) => r.get(key) ?? 0)}));
-    return {times, totals, layers};
+    return {times, totals, layers, recorded, lacks};
 }
 
 const kindLabel = (kind: CurrencyKind) => (kind === 'fiat' ? 'Fiat' : 'Crypto');

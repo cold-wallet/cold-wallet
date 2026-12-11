@@ -685,7 +685,9 @@ export default function ColdWallet(
             });
         },
     });
-    const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved);
+    // (a point deleted from the History view: read again, as after a point saved)
+    const [pointsDeleted, setPointsDeleted] = useState(0);
+    const storedHistory = useStoredHistory(historyStore, cacheKeyWanted ? historyKey : null, pointsSaved + pointsDeleted);
     useEffect(() => { historyRead.current = storedHistory; }, [storedHistory]);
     // once read, a new key's history is as any other's: it grows, and is read again after an unlock
     useEffect(() => { if (storedHistory && newHistoryKey !== null) setNewHistoryKey(null); }, [storedHistory, newHistoryKey]);
@@ -698,6 +700,11 @@ export default function ColdWallet(
     const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now())
         : keepsHistory ? storedHistory ?? (keyIsNew ? NO_HISTORY : null) : NO_HISTORY),
         [isDemoMode, allAssets, priceService, storedHistory, keepsHistory, keyIsNew]);
+    // (none for the demo's made-up history)
+    const deleteHistoryPoint = !isDemoMode && keepsHistory && historyStore && historyKey ? async (at: number) => {
+        await historyStore.remove(historyKey, at);
+        setPointsDeleted((n) => n + 1);
+    } : undefined;
 
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([
@@ -831,7 +838,7 @@ export default function ColdWallet(
         firstPageChartView, setFirstPageChartView,
         hideAmounts, toggleHideAmounts,
         totalCurrency, setTotalCurrency,
-        totalHistory, changePeriod, setChangePeriod, allocationPeriod, setAllocationPeriod, historyKind, setHistoryKind,
+        totalHistory, deleteHistoryPoint, changePeriod, setChangePeriod, allocationPeriod, setAllocationPeriod, historyKind, setHistoryKind,
         importOrExportSettingRequested, setImportOrExportSettingRequested,
         importDataBuffer, setImportDataBuffer,
 
