@@ -1,7 +1,7 @@
 // The open wallet records its history (see core/history): with the balances and prices on screen, with a
 // key of its own, and never in the demo.
 import React, { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import { POINT_EVERY } from '../history/balanceHistory';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
@@ -260,6 +260,56 @@ it('keeps a complete point when the wallet opens again in those minutes without 
   expect(first.sources).toEqual(['manual', 'ccxt:kraken']);
 });
 
+it('draws a point on the History view as it is recorded, while it is looked at', async () => {
+  const db = memoryHistoryDb();
+  const key = newCacheKey();
+  const DAY = 86_400_000;
+  const balance = { currency: 'BTC', name: 'Trezor', kind: 'crypto' as const, source: 'manual' };
+  for (const d of [2, 1]) {
+    await createHistoryStore(db).add(key, { at: Date.now() - d * DAY, amounts: new Map([['mine', 0.5]]), prices: new Map([['crypto:BTC', 50_000]]),
+      sources: ['manual'], complete: true }, new Map([['mine', balance]]));
+  }
+  const { historyStore } = await restoreWallet(key, db);
+  fireEvent.click(await screen.findByRole('button', { name: 'History' }));
+  const vertices = () => (document.querySelector('.allocation .hc-line')?.getAttribute('d')?.match(/[ML]/g) ?? []).length;
+  // the two points and now
+  await waitFor(() => expect(vertices()).toBe(3));
+  await run(15);
+  await waitFor(async () => expect(await pointsOf(historyStore, key)).toHaveLength(3));
+  // the one just recorded, beside now, without anything being done
+  await waitFor(() => expect(vertices()).toBe(4));
+});
+
+it('deletes a point of its history from the History view, and draws the history without it', async () => {
+  const db = memoryHistoryDb();
+  const key = newCacheKey();
+  const DAY = 86_400_000;
+  const balance = { currency: 'BTC', name: 'Trezor', kind: 'crypto' as const, source: 'manual' };
+  const at = [3, 2, 1].map((d) => Date.now() - d * DAY);
+  for (const [k, t] of at.entries()) {
+    await createHistoryStore(db).add(key, { at: t, amounts: new Map([['mine', 0.5]]), prices: new Map([['crypto:BTC', [50_000, 20_000, 55_000][k]]]),
+      sources: ['manual'], complete: true }, new Map([['mine', balance]]));
+  }
+  const { historyStore } = await restoreWallet(key, db);
+  fireEvent.click(await screen.findByRole('button', { name: 'History' }));
+  const svg = await waitFor(() => document.querySelector('.allocation .histchart svg') as SVGSVGElement & HTMLElement);
+  svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+  // the dip two days ago ($10 000): a third of the way from the first point to now
+  const x = 600 * (at[1] - at[0]) / (Date.now() - at[0]);
+  fireEvent.pointerDown(svg, { clientX: x, clientY: 150, pointerType: 'mouse', buttons: 1 });
+  fireEvent.pointerUp(svg, { pointerType: 'mouse' });
+  expect(document.querySelector('.hc-tip')?.textContent).toContain('$10,000.00');
+  fireEvent.click(screen.getByRole('button', { name: 'Delete this point' }));
+  const confirm = screen.getByRole('dialog', { name: 'Delete this point?' });
+  await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' })); });
+  await waitFor(async () => expect((await pointsOf(historyStore, key)).map((p) => p.at)).toEqual([at[0], at[2]]));
+  // read again: the dip is gone from the chart
+  await waitFor(() => {
+    fireEvent.pointerMove(svg, { clientX: x, clientY: 150, pointerType: 'mouse' });
+    expect(document.querySelector('.hc-tip')?.textContent).not.toContain('$10,000.00');
+  });
+});
+
 describe('a wallet restored on a device without its history', () => {
   it('opens as usual, keeps its key, and records from then on', async () => {
     const fromBackup = newCacheKey();
@@ -328,7 +378,7 @@ it('records nothing in a demo', async () => {
     storageFactory: inMemoryStorageFactory, userDataStorageFactory: inMemoryUserDataStorageFactory,
     integrationUserDataStorageFactory: inMemoryStorageFactory,
     // (App gives a demo none)
-    historyStore: { add, read: vi.fn() },
+    historyStore: { add, read: vi.fn(), remove: vi.fn() },
   }} />);
   await screen.findByTitle('Settings');
   await pass(90_000);

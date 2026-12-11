@@ -57,6 +57,32 @@ describe('the history of a wallet', () => {
     expect(await times(store, key)).toEqual([NOW]); // the copy can't be opened as another month
   });
 
+  it('takes away the point asked for, and only it; one not there changes nothing', async () => {
+    const store = createHistoryStore(memoryHistoryDb());
+    const [key, other] = [newCacheKey(), newCacheKey()];
+    const at = [NOW - 40 * DAY, NOW - 5 * DAY, NOW - 30 * MIN, NOW];
+    for (const t of at) await store.add(key, point(t), balances);
+    await store.add(other, point(NOW - 5 * DAY), balances);
+    await store.remove(key, NOW - 5 * DAY);
+    expect(await times(store, key)).toEqual([NOW - 40 * DAY, NOW - 30 * MIN, NOW]);
+    expect(await times(store, other)).toEqual([NOW - 5 * DAY]);
+    await store.remove(key, NOW - 6 * DAY);
+    await store.remove(key, NOW - 400 * DAY);
+    expect(await times(store, key)).toEqual([NOW - 40 * DAY, NOW - 30 * MIN, NOW]);
+    // the last of its month too
+    await store.remove(key, NOW - 40 * DAY);
+    expect(await times(store, key)).toEqual([NOW - 30 * MIN, NOW]);
+  });
+
+  it('takes a point away while another tab saves one', async () => {
+    const db = memoryHistoryDb();
+    const [here, there] = [createHistoryStore(db), createHistoryStore(db)];
+    const key = newCacheKey();
+    await here.add(key, point(NOW - 60 * MIN), balances);
+    await Promise.all([here.remove(key, NOW - 60 * MIN), there.add(key, point(NOW), balances)]);
+    expect(await times(here, key)).toEqual([NOW]);
+  });
+
   it('keeps the points of two tabs saving at once', async () => {
     const db = memoryHistoryDb();
     const tabs = [createHistoryStore(db), createHistoryStore(db), createHistoryStore(db)];

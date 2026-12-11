@@ -15,17 +15,22 @@ export interface SourceMeta {
   badge?: string | null;
 }
 
+const SOURCE_LABELS: Record<string, string> = { binance: 'Binance', okx: 'OKX', monobank: 'Monobank', metamask: 'MetaMask', manual: 'Cash / Manual' };
+/** A source's name by its key, as assetSource gives it ('ccxt:kraken' → "kraken"): also for one no holding
+ *  comes from now. */
+export const sourceLabel = (key: string): string => SOURCE_LABELS[key] ?? (key.startsWith('ccxt:') ? key.slice(5) : key);
+
 /** Which funding source a holding came from (derived from the AssetDTO origin flags). */
 export function assetSource(a: AssetDTO): SourceMeta {
-  if (a.isBinanceAsset) return { key: 'binance', label: 'Binance', mark: 'B', tint: '#e0a82e', icon: sourceIconUrl('binance') };
-  if (a.isOkxAsset) return { key: 'okx', label: 'OKX', mark: 'X', tint: '#c9ccd1', icon: sourceIconUrl('okx') };
-  if (a.isMonobankAsset) return { key: 'monobank', label: 'Monobank', mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
-  if (a.isMetaMaskAsset) return { key: 'metamask', label: 'MetaMask', mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
+  if (a.isBinanceAsset) return { key: 'binance', label: SOURCE_LABELS.binance, mark: 'B', tint: '#e0a82e', icon: sourceIconUrl('binance') };
+  if (a.isOkxAsset) return { key: 'okx', label: SOURCE_LABELS.okx, mark: 'X', tint: '#c9ccd1', icon: sourceIconUrl('okx') };
+  if (a.isMonobankAsset) return { key: 'monobank', label: SOURCE_LABELS.monobank, mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
+  if (a.isMetaMaskAsset) return { key: 'metamask', label: SOURCE_LABELS.metamask, mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
   if (a.isCcxtAsset) {
     const n = a.ccxtExchangeName || 'CCXT';
     return { key: 'ccxt:' + n, label: n, mark: (n[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(n) };
   }
-  return { key: 'manual', label: 'Cash / Manual', mark: '$', tint: '#8a94a6', icon: null };
+  return { key: 'manual', label: SOURCE_LABELS.manual, mark: '$', tint: '#8a94a6', icon: null };
 }
 
 /** True for hand-entered holdings (editable/deletable); integration assets are synced/locked. */

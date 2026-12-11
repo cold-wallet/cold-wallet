@@ -8,7 +8,7 @@ const historyOf = (n: number): BalanceHistory => ({ ...emptyHistory(), points: A
 })) });
 
 function storeOf(read: (key: string) => Promise<BalanceHistory>): HistoryStore {
-  return { add: vi.fn(), read: vi.fn(read) };
+  return { add: vi.fn(), read: vi.fn(read), remove: vi.fn() };
 }
 
 describe('the history shown', () => {

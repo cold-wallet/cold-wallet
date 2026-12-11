@@ -128,6 +128,19 @@ export function createHistoryStore(db: HistoryDb = browserHistoryDb()): HistoryS
             await tidy(keys, point.at).catch((e) => console.warn('history: could not tidy up', e));
         },
 
+        async remove(historyKey: string, at: number) {
+            const keys = await keysFrom(historyKey);
+            const month = monthOf(at);
+            for (let tries = 1; ; tries++) {
+                const record = await db.read(keys.wallet, month);
+                const before = record && await open(keys, month, record);
+                if (!record || !before || !before.points.some((p) => p.at === at)) return;
+                const history = {...before, points: before.points.filter((p) => p.at !== at)};
+                if (await db.replace(keys.wallet, month, await seal(keys, month, history, record.thinnedAt), record.rev)) return;
+                if (tries === TRIES) throw new Error('history: another tab keeps saving it');
+            }
+        },
+
         async read(historyKey: string): Promise<BalanceHistory> {
             const keys = await keysFrom(historyKey);
             const all = emptyHistory();

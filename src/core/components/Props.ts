@@ -183,6 +183,9 @@ export default interface Props {
     /** the wallet's balance history on this device (a made-up one in the demo); null until it is read, empty
      *  where none is kept here or it can't be read */
     totalHistory: BalanceHistory | null,
+    /** deletes the point of the history at `at` (from the History view); none in the demo, or where no history
+     *  is kept here */
+    deleteHistoryPoint?: (at: number) => Promise<void>,
     /** the period the change of the total is shown for (see totalChange): the wallet's setting */
     changePeriod: string,
     setChangePeriod: (period: string) => void,
