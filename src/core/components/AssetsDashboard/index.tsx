@@ -14,7 +14,7 @@ import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
 import useLingeringHover, { pointAt } from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
-import { changeTexts, type TreemapChange } from "../dashboard/changeText";
+import { changeTexts, type NotLoaded, type TreemapChange } from "../dashboard/changeText";
 import useHeadFit from "../dashboard/useHeadFit";
 import ChangePeriods from "../dashboard/ChangePeriods";
 import HistoryChart from "../dashboard/HistoryChart";
@@ -654,7 +654,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
-                                        <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, !!l.notLoaded).share : l.pct.toFixed(2) + '%'}</span>
+                                        <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, l.notLoaded as NotLoaded | undefined).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );
                             })}

@@ -273,13 +273,14 @@ describe('withOthers', () => {
     expect(tiles[1].color).not.toBe(HEAT.none);
   });
 
-  it('says, in the change view, that their change isn\'t known as their source hadn\'t loaded then, only where that is so of all', () => {
+  it('says, in the change view, that their change isn\'t known as their source hadn\'t loaded then; where only some, neither reason', () => {
     const leaves = [leaf('a', 'fiat', 99.5), leaf('b', 'crypto', 0.3), leaf('c', 'crypto', 0.2)];
     const segs = changeSegs(leaves, new Map(), new Set(['b', 'c']));
     expect(segs.map((l) => !!l.notLoaded)).toEqual([false, true, true]);
     expect(withOthers(segs)[1].notLoaded).toBe(true);
-    // one of them had no price then: not for that reason alone
-    expect(withOthers(changeSegs(leaves, new Map(), new Set(['b'])))[1].notLoaded).toBeUndefined();
+    // one of them had no price then: neither reason alone
+    expect(withOthers(changeSegs(leaves, new Map(), new Set(['b'])))[1].notLoaded).toBe('some');
+    expect(withOthers(changeSegs(leaves, new Map()))[1].notLoaded).toBeUndefined();
   });
 
   it('is the holdings as they are where none is that small', () => {

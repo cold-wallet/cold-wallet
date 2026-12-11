@@ -26,12 +26,22 @@ export interface TreemapChange {
   over: string;
 }
 
+/** Why a tile's change isn't known: its source hadn't loaded when the point was taken (true), or it had no
+ *  price then (false); 'some': the small holdings' tile, some of them for each reason. */
+export type NotLoaded = boolean | 'some';
+const UNKNOWN = {
+  true: 'change not known (not loaded then)',
+  false: 'change not known (no price then)',
+  some: 'change not known',
+};
+
 /** What a tile of the change view says in place of its amount and its share: the change's sum, and its %
  *  ("new" for a holding that wasn't there then; the sum alone where there is no %). One whose change isn't
- *  known says why: its source hadn't loaded when the point was taken (`notLoaded`), or it had no price then. */
+ *  known says why: its source hadn't loaded when the point was taken (`notLoaded`), or it had no price then;
+ *  the small holdings' tile, where some are of each, neither. */
 export function changeTexts(delta: HoldingChange | undefined, change: TreemapChange, hidden: boolean,
-                            notLoaded = false): { sum: string; share: string; about: string } {
-  if (!delta) return { sum: '', share: '—', about: notLoaded ? 'change not known (not loaded then)' : 'change not known (no price then)' };
+                            notLoaded: NotLoaded = false): { sum: string; share: string; about: string } {
+  if (!delta) return { sum: '', share: '—', about: UNKNOWN[String(notLoaded) as keyof typeof UNKNOWN] };
   const { dir, sum, pct } = shownAs(delta, change.fmt);
   // ("<0.1%" as it is: "+<0.1%" reads oddly, and the tile's color says which way)
   const signed = pct === null ? '' : pct.startsWith('<') ? pct : SIGN[dir] + pct;

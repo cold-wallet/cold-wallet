@@ -209,8 +209,9 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
             prices.set(key, price);
             return;
         }
-        // a price of an earlier visit isn't recorded, but says that there is one to wait for
-        // (one only for the rates isn't asked for: it never comes)
+        // a price of an earlier visit isn't one of now, but says that there is one to wait for (one only
+        // for the rates isn't asked for: it never comes); meanwhile it is recorded as the history had it
+        // lately, if it had (see lastKnownPrices)
         const coming = isPriced(currency, s.shown, kind) || (isHeld && s.pricePending(currency));
         if (coming) settled = false;
         if (coming || (isHeld && s.mayHavePrice(currency))) complete = false;

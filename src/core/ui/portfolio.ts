@@ -384,14 +384,15 @@ export function withOthers(leafSegs: ArcSeg[]): ArcSeg[] {
     const label = kept.length ? 'Other ' + type : type === 'crypto' ? 'Crypto' : 'Fiat';
     const usd = members.reduce((s, m) => s + m.usd, 0);
     const delta = heat ? combinedChange(members.map((m) => m.delta as HoldingChange | undefined)) : undefined;
-    // (none known, and all for the same reason: their source hadn't loaded then)
-    const notLoaded = heat && !delta && members.every((m) => m.notLoaded);
+    // (none known: their source hadn't loaded then, or some of them for that and the others for no price)
+    const notLoaded = heat && !delta && members.some((m) => m.notLoaded)
+        ? members.every((m) => m.notLoaded) || 'some' : false;
     out.push(...kept, {
       a0: 0, a1: 0, key: othersKey(kind), id: othersKey(kind), kind, label, fullName: label, usd,
       pct: members.reduce((s, m) => s + m.pct, 0),
       // (in the treemap, as its biggest holding: one of the light ones the small take)
       color: heat ? heatOf(delta, most) : members[0].color,
-      members, ...(heat ? { delta } : {}), ...(notLoaded ? { notLoaded: true } : {}),
+      members, ...(heat ? { delta } : {}), ...(notLoaded ? { notLoaded } : {}),
     });
   });
   return out;

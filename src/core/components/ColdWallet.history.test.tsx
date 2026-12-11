@@ -143,6 +143,21 @@ it('records the balances and prices of the open wallet, with a key kept in the w
   expect(balances.get('kraken_SOL SPOT')).toMatchObject({ source: 'ccxt:kraken', currency: 'SOL' });
 });
 
+it('records a price that has stopped coming as the point before had it, marked as such', async () => {
+  const { historyStore, key } = await openWallet();
+  await run(15);
+  await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(1));
+  // Binance stops answering: its prices aren't of now after 15 minutes; in the next quarter hour
+  vi.mocked(binanceApiClient.fetchBinancePrices).mockResolvedValue(ApiResponse.fail(0, 'offline') as never);
+  await pass(POINT_EVERY);
+  await run(40);
+  await waitFor(async () => expect(await pointsOf(historyStore, await key())).toHaveLength(2));
+  const [, later] = await pointsOf(historyStore, await key());
+  expect(later.prices.get('crypto:SOL')).toBe(150);
+  expect(later.borrowed).toContain('crypto:SOL');
+  expect(later.complete).toBe(false);
+});
+
 describe("a point's time", () => {
   it("is the site's, not the device's clock", async () => {
     const AHEAD = 3 * 3_600_000; // the device's clock is three hours behind

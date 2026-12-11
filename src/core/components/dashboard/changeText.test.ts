@@ -17,5 +17,6 @@ describe('a tile of the change view', () => {
   it('says why a change isn\'t known: its source hadn\'t loaded then, or it had no price then', () => {
     expect(changeTexts(undefined, change, false)).toEqual({ sum: '', share: '—', about: 'change not known (no price then)' });
     expect(changeTexts(undefined, change, false, true).about).toBe('change not known (not loaded then)');
+    expect(changeTexts(undefined, change, false, 'some').about).toBe('change not known');
   });
 });
