@@ -260,6 +260,26 @@ it('keeps a complete point when the wallet opens again in those minutes without 
   expect(first.sources).toEqual(['manual', 'ccxt:kraken']);
 });
 
+it('draws a point on the History view as it is recorded, while it is looked at', async () => {
+  const db = memoryHistoryDb();
+  const key = newCacheKey();
+  const DAY = 86_400_000;
+  const balance = { currency: 'BTC', name: 'Trezor', kind: 'crypto' as const, source: 'manual' };
+  for (const d of [2, 1]) {
+    await createHistoryStore(db).add(key, { at: Date.now() - d * DAY, amounts: new Map([['mine', 0.5]]), prices: new Map([['crypto:BTC', 50_000]]),
+      sources: ['manual'], complete: true }, new Map([['mine', balance]]));
+  }
+  const { historyStore } = await restoreWallet(key, db);
+  fireEvent.click(await screen.findByRole('button', { name: 'History' }));
+  const vertices = () => (document.querySelector('.allocation .hc-line')?.getAttribute('d')?.match(/[ML]/g) ?? []).length;
+  // the two points and now
+  await waitFor(() => expect(vertices()).toBe(3));
+  await run(15);
+  await waitFor(async () => expect(await pointsOf(historyStore, key)).toHaveLength(3));
+  // the one just recorded, beside now, without anything being done
+  await waitFor(() => expect(vertices()).toBe(4));
+});
+
 it('deletes a point of its history from the History view, and draws the history without it', async () => {
   const db = memoryHistoryDb();
   const key = newCacheKey();
@@ -277,6 +297,7 @@ it('deletes a point of its history from the History view, and draws the history 
   // the dip two days ago ($10 000): a third of the way from the first point to now
   const x = 600 * (at[1] - at[0]) / (Date.now() - at[0]);
   fireEvent.pointerDown(svg, { clientX: x, clientY: 150, pointerType: 'mouse', buttons: 1 });
+  fireEvent.pointerUp(svg, { pointerType: 'mouse' });
   expect(document.querySelector('.hc-tip')?.textContent).toContain('$10,000.00');
   fireEvent.click(screen.getByRole('button', { name: 'Delete this point' }));
   const confirm = screen.getByRole('dialog', { name: 'Delete this point?' });

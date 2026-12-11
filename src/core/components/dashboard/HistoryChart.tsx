@@ -5,10 +5,11 @@
 //
 // Pointed at (or touched, and dragged along), a line across it at the nearest point and a tip with when that
 // was and the total then; over a layer, that layer too, lit, and its worth and share then. Clicked (or
-// touched), the point stays chosen: the tip stays where it is as the mouse moves on, to be reached, and offers
-// to delete that point of the history (see onDelete), till a click or a touch elsewhere. Only where more than
-// two points are drawn, and two at least would be left (the History view is offered from two). A touch the
-// page takes to scroll chooses none. A holding's layer lights its row in the list beside it, as the treemap's
+// touched, the finger moved along it, then lifted), the point stays chosen: the tip stays where it is as the
+// mouse moves on, to be reached, and offers to delete that point of the history (see onDelete) once the press
+// is over, till a click or a touch elsewhere (on the tip, but for its button, is on the chart under it). Only
+// where more than two points are drawn, and two at least would be left (the History view is offered from
+// two). A touch the page takes to scroll chooses none. A holding's layer lights its row in the list beside it, as the treemap's
 // tiles do, and a row pointed at lights its layer (or the layer of its currency or type).
 //
 // It stands where the treemap does (.treemap: the same size in every layout), drawn in its own pixels.
@@ -84,6 +85,18 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
   // A point clicked or touched stays chosen: the tip stays, to be read and reached, till a click or a touch
   // elsewhere (Escape is the expanded view's: it closes it). A mouse merely passing over it, leaving, takes it.
   const [pinned, setPinned] = useState(false);
+  // (pressed: the mouse button or the finger still down, the point still being chosen: nothing to delete yet)
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (!pressed) return;
+    const up = () => setPressed(false);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+    return () => {
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+    };
+  }, [pressed]);
   const letGo = () => {
     setPinned(false);
     setPointer(null);
@@ -157,7 +170,10 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     // (a point chosen stays as the mouse moves on; a press drags it along)
     if (pinned && e.type === 'pointermove' && e.buttons === 0) return;
-    if (e.type === 'pointerdown') setPinned(true);
+    if (e.type === 'pointerdown') {
+      setPinned(true);
+      setPressed(true);
+    }
     const r = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     // the nearest point in time
@@ -197,7 +213,7 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
       : { left, top: y0, maxWidth: size.w };
     // (only a point of the history, not now; only where more than two are drawn, and two at least would be
     // left: those next to it may be dips without it)
-    const deletable = pinned && !!onDelete && i < series.recorded && series.recorded > KEEP_POINTS
+    const deletable = pinned && !pressed && !!onDelete && i < series.recorded && series.recorded > KEEP_POINTS
       && (series.leftAfter[i] ?? 0) >= KEEP_POINTS;
     const lacks = i < series.recorded ? series.lacks[i] ?? [] : [];
     return (

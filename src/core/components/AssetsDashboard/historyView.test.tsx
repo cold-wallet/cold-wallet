@@ -240,6 +240,7 @@ describe('a point of the History view', () => {
     fireEvent.pointerMove(svg, { clientX: 2, clientY: 150, pointerType: 'mouse' });
     expect(deleteButton()).toBeNull();
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(deleteButton()).not.toBeNull();
     // the mouse on its way to the button, over the other points, and out of the chart: the tip stays
     fireEvent.pointerMove(svg, { clientX: 400, clientY: 150, pointerType: 'mouse' });
@@ -247,6 +248,7 @@ describe('a point of the History view', () => {
     expect(tip()?.textContent).toContain('Total$8,000.00');
     // another point clicked: chosen instead
     fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(tip()?.textContent).toContain('Total$10,000.00');
     // a click elsewhere lets it go
     fireEvent.pointerDown(document.body, { pointerType: 'mouse' });
@@ -266,6 +268,7 @@ describe('a point of the History view', () => {
     const svg = screen.getByRole('dialog').querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
     svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -273,6 +276,7 @@ describe('a point of the History view', () => {
   it('offers no delete for now, which is no point of the history', () => {
     const { svg } = setUp();
     fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(tip()).not.toBeNull();
     expect(deleteButton()).toBeNull();
   });
@@ -282,6 +286,7 @@ describe('a point of the History view', () => {
     const lacking = (p: HistoryPoint): HistoryPoint => ({ ...p, complete: false, sources: [] });
     const { svg } = setUp({ history: { ...three, points: [lacking(three.points[0]), lacking(three.points[1]), three.points[2]] } });
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(tip()).not.toBeNull();
     expect(deleteButton()).toBeNull();
   });
@@ -289,20 +294,29 @@ describe('a point of the History view', () => {
   it('offers no delete where two points or fewer are drawn, nor where the history can\'t be changed', () => {
     const { svg } = setUp({ history: month });
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(tip()).not.toBeNull();
     expect(deleteButton()).toBeNull();
     cleanup();
     const demo = setUp({ onDelete: undefined });
     fireEvent.pointerDown(demo.svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(demo.svg, { pointerType: 'mouse' });
     expect(tip()).not.toBeNull();
     expect(deleteButton()).toBeNull();
   });
 
-  it('touched, stays after the finger lifts, till a touch elsewhere', () => {
+  it('follows a finger moved along it; lifted, stays at the point it was on and only then offers to delete it, till a touch elsewhere', () => {
     const { svg } = setUp();
-    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'touch', buttons: 1 });
+    fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'touch', buttons: 1 });
+    expect(tip()?.textContent).toContain('Total$10,000.00');
+    // along to the first point: the tip with it, nothing to delete while the finger is down
+    fireEvent.pointerMove(svg, { clientX: 300, clientY: 150, pointerType: 'touch', buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 2, clientY: 150, pointerType: 'touch', buttons: 1 });
+    expect(tip()?.textContent).toContain('Total$8,000.00');
+    expect(deleteButton()).toBeNull();
     fireEvent.pointerUp(svg, { clientX: 2, clientY: 150, pointerType: 'touch' });
     fireEvent.pointerLeave(svg, { pointerType: 'touch' });
+    expect(tip()?.textContent).toContain('Total$8,000.00');
     expect(deleteButton()).not.toBeNull();
     fireEvent.pointerDown(tip() as HTMLElement, { pointerType: 'touch' });
     expect(deleteButton()).not.toBeNull();
@@ -315,14 +329,17 @@ describe('a point of the History view', () => {
     const before = (p: HistoryPoint): HistoryPoint => ({ ...p, complete: false, sources: [] });
     const { svg } = setUp({ history: { ...three, points: three.points.map(before) } });
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(allocation().querySelector('.hc-tip__when')?.textContent).toMatch(/ · without Cash \/ Manual$/);
     fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(allocation().querySelector('.hc-tip__when')?.textContent).not.toContain('without');
   });
 
   it('is deleted once that is confirmed: when it was and the total then are said; Cancel keeps it', async () => {
     const { svg, onDelete } = setUp();
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.click(deleteButton() as HTMLElement);
     let dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
     expect(dialog.textContent).toContain('total $8,000.00');
@@ -333,6 +350,7 @@ describe('a point of the History view', () => {
     expect(onDelete).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.click(deleteButton() as HTMLElement);
     dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
@@ -347,6 +365,7 @@ describe('a point of the History view', () => {
     const svg = expanded.querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
     svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.click(within(expanded).getByRole('button', { name: 'Delete this point' }));
     const confirm = screen.getByRole('dialog', { name: 'Delete this point?' });
     const [cancel, del] = within(confirm).getAllByRole('button');
@@ -365,6 +384,7 @@ describe('a point of the History view', () => {
     try {
       const { svg } = setUp();
       fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+      fireEvent.pointerUp(svg, { pointerType: 'mouse' });
       fireEvent.click(deleteButton() as HTMLElement);
       await settled();
       expect(screen.getByRole('dialog', { name: 'Delete this point?' })).toBeInTheDocument();
@@ -379,6 +399,7 @@ describe('a point of the History view', () => {
     const onDelete = vi.fn(() => Promise.reject(new NewerHistoryError('newer')));
     const { svg } = setUp({ onDelete });
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.click(deleteButton() as HTMLElement);
     const dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
@@ -390,6 +411,7 @@ describe('a point of the History view', () => {
     const onDelete = vi.fn(() => Promise.reject(new Error('busy')));
     const { svg } = setUp({ onDelete });
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.click(deleteButton() as HTMLElement);
     const dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
@@ -400,6 +422,7 @@ describe('a point of the History view', () => {
   it('doesn\'t say the total while amounts are hidden', () => {
     const { svg } = setUp({ hidden: true });
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.click(deleteButton() as HTMLElement);
     expect(screen.getByRole('dialog', { name: 'Delete this point?' }).textContent).not.toMatch(/total|\$/);
   });
@@ -411,6 +434,7 @@ describe('a point of the History view', () => {
     const svg = expanded.querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
     svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     fireEvent.click(within(expanded).getByRole('button', { name: 'Delete this point' }));
     expect(screen.getByRole('dialog', { name: 'Delete this point?' })).toBeInTheDocument();
   });
