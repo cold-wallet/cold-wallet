@@ -227,6 +227,34 @@ describe('the change of the total', () => {
       .toEqual([NOW - 4 * DAY]);
   });
 
+  it('counts a debt left out as much missing as a coin: a point without the card isn\'t taken before a complete one', () => {
+    const balancesOf = new Map([...history().balances, ['card', { currency: 'UAH', name: 'Card', kind: 'fiat' as const, source: 'monobank' }]]);
+    const full = { ...point(NOW - DAY), sources: ['manual', 'monobank'] };
+    full.amounts.set('card', -40_000);
+    full.prices.set('fiat:UAH', 0.025);
+    const noCard = point(NOW - DAY + HOUR, { complete: false });
+    const withCard = [...HELD, { id: 'card', source: 'monobank', usd: -1_000, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [full, noCard] }, withCard, USD, 1, NOW).map((c) => [c.since, c.without]))
+      .toEqual([[NOW - DAY, []]]);
+  });
+
+  it('keeps to the rung nearest the period unless a shorter one counts much more of what there is now (5%)', () => {
+    // a coin priced only lately: no older point has a price for it
+    const balancesOf = new Map([...history().balances, ['tok', { currency: 'TOK', name: 'Token', kind: 'crypto' as const, source: 'manual' }]]);
+    const at = (days: number, priced: boolean) => {
+      const p = point(NOW - days * DAY);
+      p.amounts.set('tok', 1);
+      if (priced) p.prices.set('crypto:TOK', 1);
+      return p;
+    };
+    const tok = (usd: number) => [...HELD, { id: 'tok', source: 'manual', usd, priced: true }];
+    const points = [at(7, false), at(5, false), at(2, true)];
+    // worth 2% of the whole: 7 days, without it
+    expect(totalChanges({ balances: balancesOf, points }, tok(1_050), USD, 1, NOW).map((c) => c.rung.key)).toEqual(['7d']);
+    // worth 10%: the 2 days that have it
+    expect(totalChanges({ balances: balancesOf, points }, tok(5_700), USD, 1, NOW).map((c) => c.rung.key)).toEqual(['2d']);
+  });
+
   it('says which sources it leaves out', () => {
     const h = history(point(NOW - DAY, { btc: 40_000, complete: false }));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
