@@ -242,6 +242,10 @@ describe('a point of the History view', () => {
     fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
     fireEvent.pointerUp(svg, { pointerType: 'mouse' });
     expect(deleteButton()).not.toBeNull();
+    // (what it says read out, clicked too; its button not)
+    const said = within(tip() as HTMLElement).getByRole('status');
+    expect(said.textContent).toContain('Total$8,000.00');
+    expect(said).not.toContainElement(deleteButton());
     // the mouse on its way to the button, over the other points, and out of the chart: the tip stays
     fireEvent.pointerMove(svg, { clientX: 400, clientY: 150, pointerType: 'mouse' });
     fireEvent.pointerLeave(svg, { pointerType: 'mouse' });

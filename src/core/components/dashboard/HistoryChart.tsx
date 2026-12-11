@@ -222,20 +222,21 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
       && (series.leftAfter[i] ?? 0) >= KEEP_POINTS;
     const lacks = i < series.recorded ? series.lacks[i] ?? [] : [];
     return (
-      // (no live region while it holds a button: it is what was chosen, not news)
-      <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '') + (pinned ? ' hc-tip--pinned' : '')} style={place}
-           role={pinned ? undefined : 'status'}>
-        <div className="hc-tip__when">
-          {pointTime(times[i], now)}
-          {lacks.length > 0 && <span className="hc-tip__lacks"> · without {lacks.map((s) => sourceName?.(s) ?? s).join(', ')}</span>}
-        </div>
-        <div className="hc-tip__row"><span>Total</span><b className="num">{hidden ? AMOUNT_MASK : fmt(totals[i])}</b></div>
-        {band && (
-          <div className="hc-tip__row">
-            <span><i className="dot" style={{ background: colorOf(band.key) }} /><span className="hc-tip__name">{nameOf(band.key)}</span></span>
-            <b className="num">{hidden ? AMOUNT_MASK : fmt(worth)}{tops[i] > 0 && <small> · {(worth / tops[i] * 100).toFixed(1)}%</small>}</b>
+      <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '') + (pinned ? ' hc-tip--pinned' : '')} style={place}>
+        {/* (what it says is read out, clicked or tapped too; its button, under it, isn't news) */}
+        <div role="status">
+          <div className="hc-tip__when">
+            {pointTime(times[i], now)}
+            {lacks.length > 0 && <span className="hc-tip__lacks"> · without {lacks.map((s) => sourceName?.(s) ?? s).join(', ')}</span>}
           </div>
-        )}
+          <div className="hc-tip__row"><span>Total</span><b className="num">{hidden ? AMOUNT_MASK : fmt(totals[i])}</b></div>
+          {band && (
+            <div className="hc-tip__row">
+              <span><i className="dot" style={{ background: colorOf(band.key) }} /><span className="hc-tip__name">{nameOf(band.key)}</span></span>
+              <b className="num">{hidden ? AMOUNT_MASK : fmt(worth)}{tops[i] > 0 && <small> · {(worth / tops[i] * 100).toFixed(1)}%</small>}</b>
+            </div>
+          )}
+        </div>
         {deletable && (
           <button type="button" className="hc-tip__delete" onClick={() => onDelete?.(times[i], hidden ? '' : fmt(totals[i]))}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
