@@ -197,6 +197,50 @@ describe('useBackCloses', () => {
     } finally { go.mockRestore(); }
   });
 
+  it('a window opened again with a tap gets an entry of its own at once (before it is drawn), not the one left ahead', async () => {
+    render(<Page />);
+    fireEvent.pointerDown(screen.getByText('open'));
+    fireEvent.click(screen.getByText('open'));
+    await settled();
+    fireEvent.click(screen.getByText('close outer'));
+    await settled();
+    const hide = showEntries(() => 1);
+    const push = vi.spyOn(window.history, 'pushState');
+    const go = vi.spyOn(window.history, 'go');
+    try {
+      fireEvent.pointerDown(screen.getByText('open'));
+      fireEvent.click(screen.getByText('open'));
+      await settled();
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(go).not.toHaveBeenCalledWith(1);
+      expect(depth()).toBe(1);
+    } finally { push.mockRestore(); go.mockRestore(); hide(); }
+    await back();
+    expect(screen.queryByText('close outer')).toBeNull();
+  });
+
+  it('a tap before Back doesn\'t count: a step still open after Back goes forward into its entry, none added', async () => {
+    function Steps() {
+      const [step, setStep] = useState(0);
+      useBackCloses(step > 0 && (() => setStep((s) => s - 1)));
+      return <button onClick={() => setStep((s) => s + 1)}>step {step}</button>;
+    }
+    render(<Steps />);
+    fireEvent.pointerDown(screen.getByText('step 0'));
+    fireEvent.click(screen.getByText('step 0'));
+    fireEvent.click(screen.getByText('step 1'));
+    await settled();
+    expect(depth()).toBe(1);
+    const hide = showEntries(() => (depth() === 0 ? 1 : 0));
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      await back();
+      expect(screen.getByText('step 1')).toBeTruthy();
+      expect(push).not.toHaveBeenCalled();
+      expect(depth()).toBe(1);
+    } finally { push.mockRestore(); hide(); }
+  });
+
   // (where the browser doesn't show its entries, the page counts those ahead from its own moves)
   async function openAndClose() {
     fireEvent.click(screen.getByText('open'));

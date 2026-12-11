@@ -6,16 +6,18 @@
 // or loaded again (see leave). So with nothing open the page is on its own entry: Back leaves the page as
 // it always did, and Forward never opens again what was closed.
 //
-// An entry is added only on a tap (what opens a window or moves on a step), never on Back: a browser
+// An entry is added only after a tap (what opens a window or moves on a step), never on Back: a browser
 // skips with its Back button the entries a page adds without a tap since its last move through the history
 // (Chrome's "history manipulation intervention"), which here would be all of them, so Back would leave
-// the page. Where an entry is needed again after Back (a step gone back to one with a Back of its own,
-// Back while that is disabled), the one Back went back from is gone forward into again.
+// the page. Where an entry is needed again with no tap since (a step gone back to one with a Back of its
+// own, Back while that is disabled), the one Back went back from is gone forward into again. After a tap
+// one is added, at once, before the window is drawn: the browser keeps a picture of the page's entry as it
+// leaves it (a swipe back shows it), and a move forward would leave it only once the window is drawn.
 //
-// (So an entry of a window closed stays ahead in the history, as entries gone back over do, and the next
-// window opened goes into it. The browser's Forward goes into it too, which opens nothing, and comes
-// straight back. In these entries the browser doesn't put back where the page was scrolled: the page
-// under a window stays where it is.)
+// (So an entry of a window closed stays ahead in the history, as entries gone back over do, until another
+// is added. The browser's Forward goes into it, which opens nothing, and comes straight back. In these
+// entries the browser doesn't put back where the page was scrolled: the page under a window stays where
+// it is.)
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -39,6 +41,8 @@ let moved = 0;
 /** where the browser doesn't show its entries: how deep this page's entries go from here on, as far as
  *  its own moves tell (0 once anything else adds an entry, which takes away those ahead) */
 let known = 0;
+/** touched or typed into since the last move through the history: an entry added now counts */
+let tapped = false;
 let queued = false;
 /** the page is to be left (or loaded again) once its entries are gone back over */
 let leaving: (() => void) | null = null;
@@ -56,8 +60,8 @@ function depth(): number {
 interface NavEntry { url: string | null; sameDocument: boolean; index: number }
 interface Nav { currentEntry: NavEntry | null; entries(): NavEntry[] }
 
-/** how many entries of this page are just ahead (gone back from): an entry Back went back over is gone
- *  into again rather than one added. 0 where the browser doesn't show its entries. */
+/** how many entries of this page are just ahead (gone back from), to go into again rather than add one.
+ *  Where the browser doesn't show its entries, as many as the page's own moves tell (`known`). */
 function ahead(): number {
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;
@@ -91,7 +95,8 @@ function settle() {
   if (moving || leaving) return;
   const at = depth(), open = layers.length;
   if (open > at) {
-    const forward = Math.min(open - at, ahead());
+    // (after a tap: added, see the top)
+    const forward = tapped && activated() ? 0 : Math.min(open - at, ahead());
     if (forward > 0) {
       moving = true;
       const seen = moved;
@@ -119,6 +124,12 @@ function settle() {
   }
 }
 
+/** a tap that the browser still counts (where it tells: not used up by a pop-up, nor too long ago) */
+function activated(): boolean {
+  const ua = (navigator as unknown as { userActivation?: { isActive: boolean } }).userActivation;
+  return ua ? ua.isActive : true;
+}
+
 /** once, after whatever else opens or closes at the same time (a window closing as another opens) */
 function soon() {
   if (queued) return;
@@ -128,6 +139,8 @@ function soon() {
 
 function onPop() {
   moved++;
+  // (a tap before a move through the history doesn't count for entries added after it)
+  tapped = false;
   if (moving) {
     moving = false;
     if (leaving) {
@@ -176,10 +189,13 @@ if (typeof window !== 'undefined') {
   const shown = (e: PageTransitionEvent) => { if (e.persisted) known = 0; };
   window.addEventListener('hashchange', unknown);
   window.addEventListener('pageshow', shown);
+  const tap = () => { tapped = true; };
+  for (const e of ['pointerdown', 'pointerup', 'keydown'] as const) window.addEventListener(e, tap, { capture: true, passive: true });
   unload = () => {
     window.removeEventListener('popstate', onPop);
     window.removeEventListener('hashchange', unknown);
     window.removeEventListener('pageshow', shown);
+    for (const e of ['pointerdown', 'pointerup', 'keydown'] as const) window.removeEventListener(e, tap, { capture: true });
     window.history.pushState = push;
   };
   // loaded again on an entry of a window (a reload while one was open): back over those entries, or
@@ -223,6 +239,7 @@ export function forgetAllForTests() {
   queued = false;
   leaving = null;
   known = 0;
+  tapped = false;
 }
 
 /** For tests only that load this module anew: this copy stops listening and leaves pushState as it was. */
