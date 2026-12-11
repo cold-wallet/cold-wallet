@@ -337,7 +337,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 <ChartModal
                     total={chartTotal}
                     hidden={hidden}
-                    chart={view}
+                    // (the choice, not the view it gives way to here: the expanded view shows what it can of it;
+                    // chosen there, it is the dashboard's, kept)
+                    chart={savedView}
+                    onView={(v) => props.setFirstPageChartView(v === 'donut' ? 'pie' : v)}
                     classes={classes}
                     typeSegs={chart.typeSegs}
                     curSegs={chart.curSegs}

@@ -3,7 +3,8 @@
 // (Type → Holding), or the treemap colored by each holding's change (the change view, wherever there is a
 // change to show), or the worth over the whole history (the History view, see HistoryChart). The charts say
 // the balances themselves, so there is no list beside them; the line under the title says what the pointer
-// is on (in the change view, its change rather than its share).
+// is on (in the change view, its change rather than its share). The view is the dashboard's own choice
+// (onView): chosen here, it is the one the dashboard shows, and keeps, once this is closed.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
@@ -50,20 +51,25 @@ interface ChartModalProps {
   };
   /** the holdings drawn plus those without a price yet (DonutChart's centre) */
   of?: number;
+  /** the view chosen (as on the dashboard; one that has nothing to show here gives way to the treemap) */
   chart: ViewMode;
+  /** the view chosen here: the dashboard's choice from then on; without it, this one's own */
+  onView?: (view: ViewMode) => void;
   hidden: boolean;
   onClose: () => void;
 }
 
-type ViewMode = 'change' | 'tree' | 'donut' | 'history';
+export type ViewMode = 'change' | 'tree' | 'donut' | 'history';
 
 const VIEWS = [['change', 'Heatmap'], ['tree', 'Treemap'], ['donut', 'Donut'], ['history', 'History']] as const;
 const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
-export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, history, of, chart, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, history, of, chart, onView, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
   const money = useMoney();
-  const [chosen, setView] = useState<ViewMode>(chart);
+  const [own, setOwn] = useState<ViewMode>(chart);
+  const chosen = onView ? chart : own;
+  const setView = onView ?? setOwn;
   // (the change view while there is one)
   const view = (chosen === 'change' && !(change && changeSegs)) || (chosen === 'history' && !history) ? 'tree' : chosen;
   const views = VIEWS.filter(([k]) => (k !== 'change' || (change && changeSegs)) && (k !== 'history' || history));
