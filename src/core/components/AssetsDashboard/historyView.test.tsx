@@ -5,7 +5,8 @@ import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import UserData from '../../domain/UserData';
 import PriceService from '../../services/PriceService';
-import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory';
+import { type BalanceHistory, type HistoryPoint, NewerHistoryError } from '../../history/balanceHistory';
+import { back, settled, startOver } from '../../utils/backTestKit';
 import { USD } from '../../ui/money';
 import { HISTORY_WAIT_MS } from '../../history/totalChange';
 
@@ -247,9 +248,26 @@ describe('a point of the History view', () => {
     // another point clicked: chosen instead
     fireEvent.pointerDown(svg, { clientX: 598, clientY: 150, pointerType: 'mouse', buttons: 1 });
     expect(tip()?.textContent).toContain('Total$10,000.00');
-    // Escape lets it go
-    fireEvent.keyDown(document, { key: 'Escape' });
+    // a click elsewhere lets it go
+    fireEvent.pointerDown(document.body, { pointerType: 'mouse' });
     expect(tip()).toBeNull();
+  });
+
+  it('chooses none with a touch the page takes to scroll', () => {
+    const { svg } = setUp();
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'touch', buttons: 1 });
+    fireEvent.pointerCancel(svg, { pointerType: 'touch' });
+    expect(tip()).toBeNull();
+  });
+
+  it('leaves Escape to the expanded view: it closes it, a point chosen or not', () => {
+    setUp();
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    const svg = screen.getByRole('dialog').querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('offers no delete for now, which is no point of the history', () => {
@@ -320,6 +338,52 @@ describe('a point of the History view', () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
     expect(onDelete).toHaveBeenCalledWith(first);
     expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
+  });
+
+  it('over the expanded view, has the keys: Escape closes it only, Tab goes round its own buttons', () => {
+    setUp();
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    const expanded = screen.getByRole('dialog');
+    const svg = expanded.querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.click(within(expanded).getByRole('button', { name: 'Delete this point' }));
+    const confirm = screen.getByRole('dialog', { name: 'Delete this point?' });
+    const [cancel, del] = within(confirm).getAllByRole('button');
+    // (Cancel first: Enter on its own deletes nothing)
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.keyDown(cancel, { key: 'Tab' });
+    expect(document.activeElement).toBe(del);
+    fireEvent.keyDown(del, { key: 'Tab' });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.keyDown(cancel, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
+    expect(screen.getByRole('dialog')).toBe(expanded);
+  });
+
+  it('closes on Back', async () => {
+    try {
+      const { svg } = setUp();
+      fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+      fireEvent.click(deleteButton() as HTMLElement);
+      await settled();
+      expect(screen.getByRole('dialog', { name: 'Delete this point?' })).toBeInTheDocument();
+      await back();
+      expect(screen.queryByRole('dialog', { name: 'Delete this point?' })).toBeNull();
+    } finally {
+      await startOver();
+    }
+  });
+
+  it('says why where a newer version of the app saved it: trying again won\'t do', async () => {
+    const onDelete = vi.fn(() => Promise.reject(new NewerHistoryError('newer')));
+    const { svg } = setUp({ onDelete });
+    fireEvent.pointerDown(svg, { clientX: 2, clientY: 150, pointerType: 'mouse', buttons: 1 });
+    fireEvent.click(deleteButton() as HTMLElement);
+    const dialog = screen.getByRole('dialog', { name: 'Delete this point?' });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
+    expect(dialog.textContent).toContain('a newer version of the app saved this part of the history');
+    expect(dialog.textContent).not.toContain('Try again');
   });
 
   it('says so where it couldn\'t be deleted, and stays open to try again', async () => {

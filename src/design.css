@@ -1190,6 +1190,8 @@ body:has(.scrim) { overflow: hidden; }
 .hc-tip__delete svg { position: static; width: 14px; height: 14px; flex: none; }
 .hc-tip__delete:hover, .hc-tip__delete:focus-visible { text-decoration: underline; outline: none; }
 .hc-tip__when { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+/* (the sources a point missed: a long list goes on to more lines, within the chart) */
+.hc-tip__lacks { white-space: normal; overflow-wrap: anywhere; }
 .hc-tip__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 14px; white-space: nowrap; }
 .hc-tip__row > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .hc-tip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

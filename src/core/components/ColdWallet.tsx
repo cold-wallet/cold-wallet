@@ -700,11 +700,15 @@ export default function ColdWallet(
     const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now())
         : keepsHistory ? storedHistory ?? (keyIsNew ? NO_HISTORY : null) : NO_HISTORY),
         [isDemoMode, allAssets, priceService, storedHistory, keepsHistory, keyIsNew]);
-    // (none for the demo's made-up history)
-    const deleteHistoryPoint = !isDemoMode && keepsHistory && historyStore && historyKey ? async (at: number) => {
+    // (none for the demo's made-up history; the same one while nothing it needs changes: what the History view
+    // draws is kept by it)
+    const canDeletePoint = !isDemoMode && keepsHistory;
+    const deletePoint = useCallback(async (at: number) => {
+        if (!historyStore || !historyKey) return;
         await historyStore.remove(historyKey, at);
         setPointsDeleted((n) => n + 1);
-    } : undefined;
+    }, [historyStore, historyKey]);
+    const deleteHistoryPoint = canDeletePoint ? deletePoint : undefined;
 
     // ----- manual refresh -----
     const refreshPrices = () => Promise.all([

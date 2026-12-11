@@ -6,10 +6,10 @@
 // Pointed at (or touched, and dragged along), a line across it at the nearest point and a tip with when that
 // was and the total then; over a layer, that layer too, lit, and its worth and share then. Clicked (or
 // touched), the point stays chosen: the tip stays where it is as the mouse moves on, to be reached, and offers
-// to delete that point of the history (see onDelete), till a click or a touch elsewhere, or Escape. Only where
-// more than two points are drawn, and two at least would be left (the History view is offered from two). A holding's layer
-// lights its row in the list beside it, as the treemap's tiles do, and a row pointed at lights its layer (or
-// the layer of its currency or type).
+// to delete that point of the history (see onDelete), till a click or a touch elsewhere. Only where more than
+// two points are drawn, and two at least would be left (the History view is offered from two). A touch the
+// page takes to scroll chooses none. A holding's layer lights its row in the list beside it, as the treemap's
+// tiles do, and a row pointed at lights its layer (or the layer of its currency or type).
 //
 // It stands where the treemap does (.treemap: the same size in every layout), drawn in its own pixels.
 // Until the box is measured (the first frame, test DOMs) it is drawn as 600×300.
@@ -82,40 +82,35 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     if (w && w !== tipW) setTipW(w);
   }, [pointer, hidden, size.w, tipW]);
   // A point clicked or touched stays chosen: the tip stays, to be read and reached, till a click or a touch
-  // elsewhere, or Escape. A mouse merely passing over it, leaving, takes it.
+  // elsewhere (Escape is the expanded view's: it closes it). A mouse merely passing over it, leaving, takes it.
   const [pinned, setPinned] = useState(false);
+  const letGo = () => {
+    setPinned(false);
+    setPointer(null);
+    setHot(null);
+  };
   useEffect(() => {
     if (!pinned) return;
-    const letGo = () => {
+    const away = (e: PointerEvent) => {
+      if (box.current?.contains(e.target as Node)) return;
       setPinned(false);
       setPointer(null);
       setHot(null);
     };
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) letGo();
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') letGo();
-    };
     document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', escape);
-    };
+    return () => document.removeEventListener('pointerdown', away);
   }, [pinned, setHot]);
-  // The point chosen stays the same point as the series is counted again (at every price): found again by
-  // its time; gone (deleted), let go. (Now is always the last, at a time of its own each time.)
+  // The point chosen is the same point as the series is counted again (at every price, a point saved or
+  // deleted): found by its time as it is drawn; gone (deleted), let go. (Now is always the last, at a time of
+  // its own each time.)
   const chosenAt = useRef<number | null>(null);
+  const found = pointer && (chosenAt.current === null ? series.times.length - 1 : series.times.indexOf(chosenAt.current));
   useEffect(() => {
-    if (!pointer) return;
-    const at = chosenAt.current;
-    const i = at === null ? series.times.length - 1 : series.times.indexOf(at);
-    if (i < 0) {
+    if (pointer && found !== null && found < 0) {
       setPinned(false);
       setPointer(null);
-    } else if (i !== pointer.i) setPointer({ ...pointer, i });
-  }, [series]); // eslint-disable-line react-hooks/exhaustive-deps
+    }
+  }, [pointer, found]);
   const { times, totals, layers } = series;
   const stacked = kind !== 'total' && layers.length > 0;
   const draw = useMemo(() => {
@@ -178,13 +173,14 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     if (band?.key.startsWith('hold:')) setHot(band.key); else if (hot !== null) setHot(null);
   };
   const onLeave = (e: React.PointerEvent) => {
-    if (pinned || (e.pointerType !== 'mouse' && e.type !== 'pointercancel')) return;
+    // (a touch the page took to scroll: no point chosen by it)
+    if (e.type === 'pointercancel') { letGo(); return; }
+    if (pinned || e.pointerType !== 'mouse') return;
     setPointer(null);
     setHot(null);
   };
 
-  // (one counted before a point was deleted may be past the end, for a moment)
-  const point = pointer && pointer.i < times.length ? pointer : null;
+  const point = pointer && found !== null && found >= 0 ? { ...pointer, i: found } : null;
   const tip = point && (() => {
     const i = point.i;
     const band = point.layer ? bands.find((b) => b.key === point.layer) : undefined;
@@ -205,8 +201,13 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
       && (series.leftAfter[i] ?? 0) >= KEEP_POINTS;
     const lacks = i < series.recorded ? series.lacks[i] ?? [] : [];
     return (
-      <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '') + (pinned ? ' hc-tip--pinned' : '')} style={place} role="status">
-        <div className="hc-tip__when">{pointTime(times[i], now)}{lacks.length > 0 && ' · without ' + lacks.map((s) => sourceName?.(s) ?? s).join(', ')}</div>
+      // (no live region while it holds a button: it is what was chosen, not news)
+      <div ref={tipRef} className={'hc-tip' + (wide ? ' hc-tip--wide' : '') + (pinned ? ' hc-tip--pinned' : '')} style={place}
+           role={pinned ? undefined : 'status'}>
+        <div className="hc-tip__when">
+          {pointTime(times[i], now)}
+          {lacks.length > 0 && <span className="hc-tip__lacks"> · without {lacks.map((s) => sourceName?.(s) ?? s).join(', ')}</span>}
+        </div>
         <div className="hc-tip__row"><span>Total</span><b className="num">{hidden ? AMOUNT_MASK : fmt(totals[i])}</b></div>
         {band && (
           <div className="hc-tip__row">

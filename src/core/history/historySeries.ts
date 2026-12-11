@@ -87,15 +87,24 @@ function worthDrawing(p: HistoryPoint | undefined, before: HistoryPoint | undefi
     return common.every((s) => has.has(s));
 }
 
-/** The points at `now` or before it, and which of them are worth drawing. */
-function drawnOf(points: HistoryPoint[], now: number): { past: HistoryPoint[]; drawn: boolean[] } {
-    const past = points.filter((p) => p.at <= now);
-    return {past, drawn: past.map((p, i) => worthDrawing(p, past[i - 1], past[i + 1]))};
+/** Which of `past` are worth drawing, and the first of those with a rate for `currency` (-1: none): the
+ *  series starts there (before it, nothing to say a sum in), and draws those worth it from there on. */
+function drawnOf(past: HistoryPoint[], currency: CurrencyPick): { drawn: boolean[]; first: number } {
+    const drawn = past.map((p, i) => worthDrawing(p, past[i - 1], past[i + 1]));
+    const key = priceKey(currency.code, currency.kind);
+    const rated = (p: HistoryPoint) => isUsd(currency) || (fine(p.prices.get(key)) && (p.prices.get(key) as number) > 0);
+    return {drawn, first: past.findIndex((p, i) => drawn[i] && rated(p))};
 }
 
-/** How many points of `history` the History view draws at `now` (it is offered from 2 on). */
-export function historyPointsDrawn(history: BalanceHistory | null, now: number): number {
-    return history ? drawnOf(history.points, now).drawn.filter(Boolean).length : 0;
+/** How many of `past` are drawn, in `currency`. */
+function drawnCount(past: HistoryPoint[], currency: CurrencyPick): number {
+    const {drawn, first} = drawnOf(past, currency);
+    return first < 0 ? 0 : drawn.slice(first).filter(Boolean).length;
+}
+
+/** How many points of `history` the History view draws at `now`, in `currency` (it is offered from 2 on). */
+export function historyPointsDrawn(history: BalanceHistory | null, now: number, currency: CurrencyPick): number {
+    return history ? drawnCount(history.points.filter((p) => p.at <= now), currency) : 0;
 }
 
 /** The series of `history` and of now (`held`, `unitNow` the currency's price in dollars now), by `by`. */
@@ -116,12 +125,24 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
     const add = (row: Map<string, number>, key: string, value: number) => row.set(key, (row.get(key) ?? 0) + Math.max(0, value));
 
     if (history) {
-        const {past, drawn} = drawnOf(history.points, now);
-        const count = drawn.filter(Boolean).length;
-        // (without the one at i, the one before it is between the two around them, and so is the one after)
-        const without = (i: number) => count - 1
-            - +!!drawn[i - 1] + +worthDrawing(past[i - 1], past[i - 2], past[i + 1])
-            - +!!drawn[i + 1] + +worthDrawing(past[i + 1], past[i - 1], past[i + 2]);
+        const past = history.points.filter((p) => p.at <= now);
+        const {drawn, first} = drawnOf(past, currency);
+        const count = first < 0 ? 0 : drawn.slice(first).filter(Boolean).length;
+        // Without the one at i, the one before it is between the two around them, and so is the one after;
+        // the rest are as they were. Where the first drawn could change (i is it, or next to it), counted again.
+        const without = (i: number) => (i <= first + 1
+            ? drawnCount([...past.slice(0, i), ...past.slice(i + 1)], currency)
+            : count - 1
+                - +!!drawn[i - 1] + +worthDrawing(past[i - 1], past[i - 2], past[i + 1])
+                - +!!drawn[i + 1] + +worthDrawing(past[i + 1], past[i - 1], past[i + 2]));
+        // the sources a point missed are those the next complete one has (they were in the wallet then: not one
+        // added since); with none after it, those of now
+        const nextComplete: (HistoryPoint | undefined)[] = [];
+        let next: HistoryPoint | undefined;
+        for (let i = past.length - 1; i >= 0; i--) {
+            nextComplete[i] = next;
+            if (past[i].complete) next = past[i];
+        }
         for (let i = 0; i < past.length; i++) {
             if (!drawn[i]) continue;
             const p = past[i];
@@ -149,7 +170,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             times.push(p.at);
             totals.push(total);
             rows.push(row);
-            lacks.push(p.complete ? [] : sourcesNow.filter((s) => !p.sources.includes(s)));
+            lacks.push(p.complete ? [] : (nextComplete[i]?.sources ?? sourcesNow).filter((s) => !p.sources.includes(s)));
             leftAfter.push(without(i));
         }
     }

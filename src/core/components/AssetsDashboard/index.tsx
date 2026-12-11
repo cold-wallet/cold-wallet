@@ -181,9 +181,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // there may be nothing to compare until the prices come, see totalChanges)
     const changeOffered = changes.length > 0 || savedView === 'change'
         && (historyComing || (changePending && historyReaches(props.totalHistory, Date.now(), money.currency)));
-    // The History view only where there are 2 points of the history to draw a line between (now aside); the
-    // choice kept for when there are. While the history is read, as it was chosen.
-    const historyDrawn = useMemo(() => historyPointsDrawn(props.totalHistory, Date.now()), [props.totalHistory]);
+    // The History view only where there are 2 points of the history to draw a line between, in the currency
+    // shown (now aside); the choice kept for when there are. While the history is read, as it was chosen.
+    const historyDrawn = useMemo(() => historyPointsDrawn(props.totalHistory, Date.now(), money.currency), [props.totalHistory, money.currency]);
     const historyOffered = historyDrawn >= 2 || (savedView === 'history' && historyComing);
     const view = (savedView === 'change' && !changeOffered) || (savedView === 'history' && !historyOffered) ? 'tree' : savedView;
     const change = hidden || empty || nothingPriced
