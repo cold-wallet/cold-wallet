@@ -25,6 +25,7 @@ import PassPhraseDialog from "../../passphrase/PassPhraseDialog";
 import { PasskeyIcon } from "../../passkey/PasskeyIcon";
 import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
 import { browserErrorName, passkeyBrowserErrorText, passkeyBrowsers, passkeyWays } from "../../passkey/passkeyText";
+import useBackCloses from '../../../utils/useBackCloses';
 
 type Step = 'unlock' | 'passkey' | 'phrase' | 'new-pin' | 'forgot';
 /** why the pass-phrase is asked for: the PIN was forgotten, this browser can't use it any more, or
@@ -390,6 +391,8 @@ export default function PinCodeOnLogin(
         setForgotFrom(from);
         setStep('forgot');
     }
+    // Back on "Forgot …?" goes where its Cancel does
+    useBackCloses(step === 'forgot' && (() => setStep(forgotFrom)));
 
     if (step === 'phrase') {
         return <PassPhraseEntry

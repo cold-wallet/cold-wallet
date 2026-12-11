@@ -12,6 +12,7 @@ import DonutChart from './DonutChart';
 import DonutLabels from './DonutLabels';
 import { donutRings } from './donutRings';
 import keepTabInside from '../../utils/keepTabInside';
+import useBackCloses from '../../utils/useBackCloses';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
 import { changeTexts, type TreemapChange } from './changeText';
@@ -85,6 +86,7 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   // button under it again, keeps Tab on its own buttons (the page under it isn't seen), and gives it
   // back on closing.
   const box = useRef<HTMLDivElement>(null);
+  useBackCloses(onClose);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {

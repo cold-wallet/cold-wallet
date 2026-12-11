@@ -6,10 +6,12 @@
 import React, { useEffect, useRef } from 'react';
 import { page } from '../../utils/page';
 import keepTabInside from '../../utils/keepTabInside';
+import useBackCloses from '../../utils/useBackCloses';
 
 export default function RealWalletNeeded({ what, onStay }: { what: string; onStay: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
+  useBackCloses(onStay);
   const close = useRef(onStay);
   close.current = onStay;
   // once, on opening: the page re-renders often (prices), and focus must not jump back meanwhile

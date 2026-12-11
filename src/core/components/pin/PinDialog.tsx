@@ -7,6 +7,7 @@ import { PinIcon } from './PinIcon';
 import { PhraseIcon } from '../passphrase/PhraseIcon';
 import { PasskeyIcon } from '../passkey/PasskeyIcon';
 import { warmUpKeyDerivation } from '../../services/PinVault';
+import useBackCloses from '../../utils/useBackCloses';
 
 interface PinDialogProps {
   title: string;
@@ -36,6 +37,8 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
   // (e.g. the import token textarea).
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.focus(); }, []);
+  // Back goes where its Back button does (not while that is disabled)
+  useBackCloses(onBack, busy);
   // every PIN screen ends in a PIN check: get it ready while the PIN is typed, so the first check
   // after a page load isn't slower than the rest
   useEffect(() => { void warmUpKeyDerivation(); }, []);

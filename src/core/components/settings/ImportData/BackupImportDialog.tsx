@@ -5,6 +5,7 @@ import React, { type ReactNode } from "react";
 import Props from "../../Props";
 import { useBackupImport } from "./useBackupImport";
 import BackupImportFields from "./BackupImportFields";
+import useBackCloses from "../../../utils/useBackCloses";
 
 interface BackupImportDialogProps {
     props: Props;
@@ -18,6 +19,7 @@ interface BackupImportDialogProps {
 export default function BackupImportDialog({ props, title, intro, submitLabel, onCancel, onImported }: BackupImportDialogProps) {
     const state = useBackupImport(props, onImported);
     const { text, setText } = state;
+    useBackCloses(onCancel);
 
     async function paste() {
         try {

@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { warmUpKeyDerivation } from '../../services/PinVault';
 import { PhraseIcon } from './PhraseIcon';
+import useBackCloses from '../../utils/useBackCloses';
 
 interface PassPhraseDialogProps {
   title: string;
@@ -31,6 +32,8 @@ interface PassPhraseDialogProps {
 
 export default function PassPhraseDialog({ title, intro, status, statusError, step, onBack, busy = false, mark, bare = false, shake = 0, warmUp = false, footer, children }: PassPhraseDialogProps) {
   const box = useRef<HTMLDivElement>(null);
+  // Back goes where its Back button does (not while that is disabled)
+  useBackCloses(onBack, busy);
   useEffect(() => { if (warmUp) void warmUpKeyDerivation(); }, [warmUp]);
   const shown = useRef(shake);
   useEffect(() => {
