@@ -120,24 +120,25 @@ export function historyReaches(history: BalanceHistory | null, now: number, curr
 }
 
 /** The change of the total over each period there is history for, the shortest first, in `currency`:
- *  `unitNow` is its price in dollars now. Each from a point of its stretch of the ladder that leaves no source
- *  out (see leftOut): one of the rung nearest the period first; in a rung a complete one, then one at a
- *  server's time, then the one nearer the period's start. Only where there is none such, one that does, the
- *  fewest left out first. A point from the future (a clock that was ahead) is left out. */
+ *  `unitNow` is its price in dollars now. Each from the point of its stretch of the ladder that counts the
+ *  most of what there is now: no source left out (see leftOut) and the fewest holdings without a price then
+ *  (an early point may lack both); among those alike, one of the rung nearest the period first, then a
+ *  complete one, then one at a server's time, then the one nearer the period's start. A point from the future
+ *  (a clock that was ahead) is left out. */
 export function totalChanges(history: BalanceHistory | null, held: HoldingNow[], currency: CurrencyPick, unitNow: number,
                              now: number): TotalChange[] {
     if (!history || !(isFinite(unitNow) && unitNow > 0)) return [];
     const aged = history.points.filter((p) => p.at <= now).map((point) => ({point, rung: rungAt(now - point.at)}));
+    // what there is now, in dollars: what a point's count of it is measured against
+    const worthNow = held.reduce((sum, h) => sum + (h.priced && isFinite(h.usd) ? h.usd : 0), 0);
     const changes: TotalChange[] = [];
     let first = 0;
     CHANGE_PERIODS.forEach(({key, ms}) => {
         const last = RUNGS.findIndex((r) => r.key === key);
         const target = now - ms;
-        const near = aged.filter((a) => a.rung >= first && a.rung <= last).sort((a, b) =>
-            (b.rung - a.rung) || (+b.point.complete - +a.point.complete) || (+!b.point.unsure - +!a.point.unsure)
-            || (Math.abs(a.point.at - target) - Math.abs(b.point.at - target)));
+        const near = aged.filter((a) => a.rung >= first && a.rung <= last);
         first = last + 1;
-        let fallback: TotalChange | null = null;
+        let best: { counted: TotalChange; covered: number; out: number; rung: number; complete: boolean; sure: boolean; off: number } | null = null;
         for (const {point, rung} of near) {
             const totals = totalsOf(point, history, held, currency, unitNow);
             if (!totals) continue;
@@ -147,13 +148,14 @@ export function totalChanges(history: BalanceHistory | null, held: HoldingNow[],
             if (then === 0 && totals.now === 0) continue;
             const change = totals.now - then;
             const counted = {period: key, rung: RUNGS[rung], since: point.at, point, change, pct: then > 0 ? change / then * 100 : null, without};
-            if (!without.length) {
-                changes.push(counted);
-                return;
-            }
-            if (!fallback || without.length < fallback.without.length) fallback = counted;
+            // how much of what there is now it counts, to a thousandth: a speck of dust left out doesn't
+            // outweigh the rest
+            const covered = worthNow > 0 ? Math.round(totals.now * unitNow / worthNow * 1000) : 0;
+            const c = {counted, covered, out: without.length, rung, complete: point.complete, sure: !point.unsure, off: Math.abs(point.at - target)};
+            if (!best || (c.covered - best.covered || best.out - c.out || c.rung - best.rung
+                || +c.complete - +best.complete || +c.sure - +best.sure || best.off - c.off) > 0) best = c;
         }
-        if (fallback) changes.push(fallback);
+        if (best) changes.push(best.counted);
     });
     return changes;
 }

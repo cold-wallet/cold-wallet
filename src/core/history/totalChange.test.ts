@@ -210,6 +210,23 @@ describe('the change of the total', () => {
       .toEqual([['6d', ['ccxt:kraken']]]);
   });
 
+  it('takes the point that has a price for more of what there is now before a nearer one, but not for a speck of dust', () => {
+    // 4 days ago, the history's first point: the ETH (on Binance) had no price yet; 3.6 days ago it had
+    const balancesOf = history().balances;
+    const first = { ...point(NOW - 4 * DAY, { complete: false }), sources: ['manual', 'binance'] };
+    first.amounts.set('eth', 3);
+    const later = { ...point(NOW - 3.6 * DAY, { btc: 40_000, complete: false }), sources: ['manual', 'binance'] };
+    later.amounts.set('eth', 3);
+    later.prices.set('crypto:ETH', 3_000);
+    const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [first, later] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.since, c.change]))
+      .toEqual([['4d', NOW - 3.6 * DAY, 10_000]]);
+    // what had no price then is a speck of the whole: the nearer one to the period's start, as before
+    const speck = [...HELD, { id: 'eth', source: 'binance', usd: 20, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [first, later] }, speck, USD, 1, NOW).map((c) => c.since))
+      .toEqual([NOW - 4 * DAY]);
+  });
+
   it('says which sources it leaves out', () => {
     const h = history(point(NOW - DAY, { btc: 40_000, complete: false }));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
