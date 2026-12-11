@@ -56,8 +56,8 @@ function depth(): number {
 interface NavEntry { url: string | null; sameDocument: boolean; index: number }
 interface Nav { currentEntry: NavEntry | null; entries(): NavEntry[] }
 
-/** how many entries of this page are just ahead (gone back from): an entry Back went back over is gone
- *  into again rather than one added. 0 where the browser doesn't show its entries. */
+/** how many entries of this page are just ahead (gone back from), to go into again rather than add one.
+ *  Where the browser doesn't show its entries, as many as the page's own moves tell (`known`). */
 function ahead(): number {
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;

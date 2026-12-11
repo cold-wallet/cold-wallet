@@ -62,7 +62,7 @@ describe('useBackCloses', () => {
     expect(depth()).toBe(0);
   });
 
-  it('closed by its own button, the window takes its entry away: Back and Forward then open nothing', async () => {
+  it('closed by its own button, the page goes back over the window\'s entry: Back and Forward then open nothing', async () => {
     const onClose = vi.fn();
     render(<Page onClose={onClose} />);
     fireEvent.click(screen.getByText('open'));
