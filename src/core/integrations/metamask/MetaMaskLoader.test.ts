@@ -581,6 +581,16 @@ describe('the addresses kept with the wallet', () => {
       expect(result.current.metaMaskGiven).toEqual([]);
     });
 
+    it('MetaMask failing before it can be asked, what it gave last time no longer counts, and what it gives later does', async () => {
+      const { result } = counted(true, { answer: [], lastGiven: [WALLET], open: true });
+      // (asked once it is found, a moment later: it throws, not even a failed request)
+      const on = vi.fn();
+      Object.assign((window as unknown as { ethereum: object }).ethereum, { request: () => { throw new Error('starting'); }, on });
+      await waitFor(() => expect(result.current.metaMaskGiven).toEqual([]));
+      expect(on).toHaveBeenCalledWith('accountsChanged', expect.any(Function));
+      expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(false);
+    });
+
     it('the balances kept of an address not on the list are neither shown nor read again', async () => {
       const { result } = counted(false);
       await settledOpening(result);

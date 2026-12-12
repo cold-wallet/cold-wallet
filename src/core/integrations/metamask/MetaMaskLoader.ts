@@ -242,20 +242,23 @@ export default function MetaMaskLoader(
             if (!providerAllowed) return
             const provider = await detectEthereumProvider({silent: true})
             setHasProvider(Boolean(provider))
-
-            if (provider) {
-                // (one that fails, MetaMask busy with another request, is as none given: those it gives
-                // later come with accountsChanged, followed all the same)
-                const accounts = await window.ethereum.request({method: 'eth_accounts'}).catch(() => [])
-                refreshAccounts(accounts)
-                window.ethereum.on('accountsChanged', refreshAccounts)
-                window.ethereum.on("chainChanged", refreshChain)
-            } else {
-                setAnswered(true)
-            }
+            const ethereum = window.ethereum
+            if (!provider || !ethereum) return
+            // followed first: whatever the first ask comes to, the accounts it gives later come in
+            ethereum.on('accountsChanged', refreshAccounts)
+            ethereum.on("chainChanged", refreshChain)
+            // (one that fails, MetaMask busy with another request, is as none given)
+            const accounts = await Promise.resolve()
+                .then(() => ethereum.request({method: 'eth_accounts'}))
+                .catch(() => [])
+            refreshAccounts(accounts)
         }
 
-        getProvider().catch(e => console.warn('metamask: could not ask for its accounts', e))
+        getProvider()
+            .catch(e => console.warn('metamask: could not ask for its accounts', e))
+            // however it went (none on this device, none allowed here, a failure), MetaMask has had its say:
+            // what it gave last time no longer stands in for it
+            .finally(() => setAnswered(true))
 
         return () => {
             window.ethereum?.removeListener('accountsChanged', refreshAccounts)
