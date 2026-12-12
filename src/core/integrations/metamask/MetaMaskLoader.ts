@@ -681,28 +681,28 @@ export default function MetaMaskLoader(
             // refreshed by hand meanwhile keeps its new amount.
             setMetaMaskUserData(prev => {
                 // errored/skipped answers (null) keep their rows; confirmed zeros drop them
-                const next = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
-                const changed = applyBalances(next, results);
+                const updated = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
+                const changed = applyBalances(updated, results);
                 // a whole pass of this address is done: drop its balances the pass no longer covers and
                 // that can't be checked any other way (see withoutUncheckable). Not while the contracts
                 // of the coins the directory leaves out are missing (not loaded yet, or the browser
                 // couldn't keep them): a balance saved without its contract may be checkable there.
                 const cleaned = complete && coinGeckoTokens
-                    ? withoutUncheckable(balancesOf(next, address), options, coinGeckoCurrencies, coinGeckoTokens) : null;
+                    ? withoutUncheckable(balancesOf(updated, address), options, coinGeckoCurrencies, coinGeckoTokens) : null;
                 if (cleaned) {
-                    Object.keys(balancesOf(next, address)).forEach(k => delete next[k]);
-                    Object.assign(next, cleaned);
+                    Object.keys(balancesOf(updated, address)).forEach(k => delete updated[k]);
+                    Object.assign(updated, cleaned);
                 }
-                const out = cleaned || changed ? next : prev;
+                const out = cleaned || changed ? updated : prev;
                 latestData.current = out;
                 return out;
             });
 
             setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now()));
             if (complete) {
-                console.log(`metamask scan complete: ${options.length} tokens of ${address} — idle for ${SCAN_INTERVAL_MS / 60000}m`);
+                console.log(`metamask scan complete: ${options.length} tokens — idle for ${SCAN_INTERVAL_MS / 60000}m`);
             } else if (index === 0) {
-                console.log(`metamask scan: sweeping ${options.length} tokens of ${address}`);
+                console.log(`metamask scan: sweeping ${options.length} tokens`);
             }
             if (batchSize < BATCH_SIZE) {
                 setBatchSize(b => Math.min(BATCH_SIZE, b * 2));
