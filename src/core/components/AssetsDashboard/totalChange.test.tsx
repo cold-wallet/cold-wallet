@@ -10,6 +10,7 @@ import type { BalanceHistory, HistoryPoint } from '../../history/balanceHistory'
 import { USD, usdMoney } from '../../ui/money';
 import { CHANGE_WAIT_MS, type Rung, RUNGS } from '../../history/totalChange';
 import TotalChange from '../dashboard/TotalChange';
+import { back, depth, settled, startOver } from '../../utils/backTestKit';
 
 const DAY = 24 * 60 * 60_000;
 const rung = (key: string) => RUNGS.find((r) => r.key === key) as Rung;
@@ -105,6 +106,21 @@ describe('the change of the total', () => {
     fireEvent.keyDown(menu(), { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(change());
+  });
+
+  it('closes its menu on Back, not the page: the focus back on it', async () => {
+    try {
+      render(<Dashboard />);
+      fireEvent.click(change());
+      await settled();
+      expect(depth()).toBe(1);
+      await back();
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(change());
+      expect(depth()).toBe(0);
+    } finally {
+      await startOver();
+    }
   });
 
   it('is in the currency the sums are shown in, at its rate of then', () => {

@@ -7,6 +7,7 @@
 // says what the change is over instead ("3d", "3 days" in the menu). See history/totalChange.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PendingValue from './PendingValue';
+import useBackCloses from '../../utils/useBackCloses';
 import { CHANGE_PERIODS, type ChangePeriod, compactSum, type TotalChange as Change } from '../../history/totalChange';
 import { shownAs } from './changeText';
 
@@ -63,6 +64,8 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     setOpen(false);
     if (focus) button.current?.focus();
   };
+  // Back closes it, as it does what is open on top (not the page)
+  useBackCloses(open && (() => close(true)));
   // (as it leaves, its DOM is still on the page: whether the focus is in it can be told; the one taking
   // its place comes in the same commit, right after)
   const box = useRef<HTMLDivElement>(null);
@@ -114,7 +117,9 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     e.preventDefault();
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]:not([disabled])') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
-    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    const down = e.key === 'ArrowDown';
+    // (from none of them: the first going down, the last going up)
+    items[at < 0 ? (down ? 0 : items.length - 1) : (at + (down ? 1 : -1) + items.length) % items.length]?.focus();
   };
 
   return (<div ref={box} className={'kpi__delta-box' + (line ? ' kpi__delta-box--line' : '')}>

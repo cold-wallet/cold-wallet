@@ -5,7 +5,7 @@
 // the balances themselves, so there is no list beside them; the line under the title says what the pointer
 // is on (in the change view, its change rather than its share). The view is the dashboard's own choice
 // (onView): chosen here, it is the one the dashboard shows, and keeps, once this is closed.
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
 import RollingNumber from './RollingNumber';
@@ -20,6 +20,9 @@ import { changeTexts, type NotLoaded, type TreemapChange } from './changeText';
 import ChangePeriods from './ChangePeriods';
 import HistoryChart from './HistoryChart';
 import HistoryKinds from './HistoryKinds';
+import { ChoiceGhost } from './ChoiceMenu';
+import { KIND_CHOICES, periodChoices } from './viewChoices';
+import useMedia from '../../utils/useMedia';
 import type { HistoryKind, HistorySeries } from '../../history/historySeries';
 import type { ChangePeriod, HoldingChange, TotalChange } from '../../history/totalChange';
 import { withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
@@ -101,7 +104,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     const opener = document.activeElement as HTMLElement | null;
     box.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); close.current(); } else keepTabInside(e, box.current);
+      // (not where what is open in it, a menu, took it: that closes alone)
+      if (e.key === 'Escape') { if (!e.defaultPrevented) { e.preventDefault(); close.current(); } } else keepTabInside(e, box.current);
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -124,41 +128,25 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   const [name, ...rest] = focus ? about(focus) : [];
   const withPeriods = view === 'change' && !!periods && periods.changes.length > 0;
   const series = view === 'history' ? history?.series ?? null : null;
-  // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
-  // period chosen (as on the dashboard)
-  const periodsTakeFocus = useRef(false);
-  useLayoutEffect(() => {
-    if (!periodsTakeFocus.current || !withPeriods) return;
-    periodsTakeFocus.current = false;
-    const period = box.current?.querySelector<HTMLElement>('[aria-label="Heatmap over"] button[aria-pressed="true"]');
-    if (period && (!document.activeElement || document.activeElement === document.body)) period.focus({ preventScroll: true });
-  }, [withPeriods]);
-
-  // The History view's choice as one button opening a menu where its buttons would cut the title short (beside
-  // it, as on a phone on its side): measured again as the window's size, a font or what it says change.
-  const head = useRef<HTMLDivElement>(null);
-  const kindKey = series && history ? history.kind : null;
-  useLayoutEffect(() => {
-    const el = head.current;
-    if (!el || !kindKey) return;
-    const fit = () => {
-      const title = el.querySelector<HTMLElement>('.fs__title');
-      el.dataset.fit = '';
-      if (title && title.scrollWidth > title.clientWidth + 0.5) el.dataset.fit = 'menu';
-    };
-    fit();
-    const fonts = document.fonts;
-    fonts?.addEventListener?.('loadingdone', fit);
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
-    ro?.observe(el);
-    return () => { fonts?.removeEventListener?.('loadingdone', fit); ro?.disconnect(); delete el.dataset.fit; };
-  }, [kindKey]);
-
+  // The view's own choice in a place as wide as the widest of those offered (ChoiceGhost): where it stands
+  // beside the views, they stay where they are and as big, whichever view is shown.
+  const choiceLabels = [...(periods && periods.changes.length > 0 ? periodChoices(periods.changes, periods.shown).map((c) => c.label) : []),
+    ...(history ? KIND_CHOICES.map((c) => c.label) : [])];
+  const choice = withPeriods && periods ? <ChangePeriods {...periods} />
+    : series && history ? <HistoryKinds kind={history.kind} onChoose={history.onKind} /> : null;
+  // Where the head stands on lines of its own (see design.css), Close is beside the title, before the choice
+  // and the views: read in that order too (the same button moved, not another: the focus stays on it)
+  const narrow = useMedia('(max-width: 720px)');
+  const closeBtn = (
+    <button key="close" className="iconbtn fs__close" title="Close" onClick={onClose}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  );
   return (
     <div className="scrim fs-scrim">
       <div className="fs" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="fs-title">
-        <div ref={head} className={'fs__head' + (withPeriods || series ? ' fs__head--periods' : '')}>
-          <div className="fs__what">
+        <div className="fs__head">
+          {[<div key="what" className="fs__what">
             <div className="fs__title" id="fs-title">Portfolio breakdown</div>
             <div className="fs__sub">
               {focus
@@ -172,25 +160,26 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                 )
                 : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}{view === 'change' && change ? ' · change over ' + change.over : ''}{series && series.times.length > 1 ? ' · since ' + pointTime(series.times[0], series.times[series.times.length - 1]) : ''}</>}
             </div>
-          </div>
-          <div className="fs__tools">
-            {withPeriods && periods && (
-              <ChangePeriods {...periods} className="seg" />
+          </div>,
+          narrow && closeBtn,
+          <div key="tools" className="fs__tools">
+            {/* the view's own choice, as on the dashboard */}
+            {choiceLabels.length > 0 && (
+              <div className={'fs__choice' + (choice ? '' : ' fs__choice--none')}>
+                <ChoiceGhost labels={choiceLabels} />
+                {choice}
+              </div>
             )}
-            {series && history && <HistoryKinds kind={history.kind} onChoose={history.onKind} className="seg seg--kinds" />}
             {/* a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
                 hasn't seen it leave (see pointAt) */}
             <div className="seg fs__views" role="group" aria-label="View" onMouseOver={() => setHotKey(null)}>
-              {/* (Heatmap gives way to its periods while it is shown, as on the dashboard) */}
-              {views.filter(([k]) => !(k === 'change' && withPeriods)).map(([k, lbl]) => (
+              {views.map(([k, lbl]) => (
                 <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
-                        onClick={(e) => { periodsTakeFocus.current = k === 'change' && document.activeElement === e.currentTarget; setView(k); setHotKey(null); }}>{lbl}</button>
+                        onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
-          </div>
-          <button className="iconbtn fs__close" title="Close" onClick={onClose}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
+          </div>,
+          !narrow && closeBtn]}
         </div>
         <div className="fs__chart">
           {series && history ? (

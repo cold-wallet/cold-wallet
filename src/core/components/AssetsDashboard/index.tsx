@@ -1,6 +1,6 @@
 import './index.css';
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -19,6 +19,8 @@ import useHeadFit from "../dashboard/useHeadFit";
 import ChangePeriods from "../dashboard/ChangePeriods";
 import HistoryChart from "../dashboard/HistoryChart";
 import HistoryKinds from "../dashboard/HistoryKinds";
+import { ChoiceGhost } from "../dashboard/ChoiceMenu";
+import { KIND_CHOICES, periodChoices } from "../dashboard/viewChoices";
 import HoldingRow from "../dashboard/HoldingRow";
 import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
@@ -236,23 +238,17 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     }), [segOf, series, historyKind, money, unit, sourceNames, props.deleteHistoryPoint]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
-    // Heatmap's button goes once its periods are shown: one pressed from the keyboard leaves the focus with the
-    // period chosen, not on the page (where the next Tab would start from its top)
-    const periodsTakeFocus = useRef(false);
-    useLayoutEffect(() => {
-        if (!periodsTakeFocus.current) return;
-        if (view !== 'change') { periodsTakeFocus.current = false; return; }
-        const period = allocHead.current?.querySelector<HTMLElement>('.seg--periods button[aria-pressed="true"]');
-        if (!period) return;
-        periodsTakeFocus.current = false;
-        // (without scrolling to it: the page may have been scrolled while the history was read)
-        // (the button pressed is hidden now, kept only to be measured)
-        const at = document.activeElement as HTMLElement | null;
-        if (!at || at === document.body || at.hidden) period.focus({ preventScroll: true });
-    }, [view, changes.length]);
+    // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)
+    const choiceLabels = [...(changeOffered ? periodChoices(changes, allocChange).map((c) => c.label) : []),
+        ...(historyOffered ? KIND_CHOICES.map((c) => c.label) : [])];
     // (each period says the span it is over, which grows with the history: "3w" turns into "30d", wider)
-    // (and the History view's choice, which its menu's button says: "Currency" is wider than "Type")
-    useHeadFit(allocHead, [view, inChange && allocChange?.rung.key, changes.map((c) => c.rung.key).join(), changeOffered, chart.leafSegs.length > 0, inHistory && historyKind]);
+    const headLayout = useHeadFit(allocHead, [view, choiceLabels.join(), changeOffered, historyOffered, changes.length > 0, chart.leafSegs.length > 0]);
+    // nothing to draw (no holding has a price yet): nothing to expand either
+    const expand = chart.leafSegs.length > 0 && (
+        <button key="expand" className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown" aria-label="Expand">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+        </button>
+    );
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -605,40 +601,31 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 {/* .allocation: the place the panel stays in while it is sticky (a phone on its side) */}
                 <div className="allocation"><div className="panel-lg">
                     <div className="panel-lg__head" ref={allocHead}>
-                        <div className="panel-lg__title">Allocation</div>
-                        <div className="alloc-tools">
-                            {/* the change view's periods: those there is no history for yet can't be chosen; the one
-                                shown says what it is over where the history is shorter ("3d" for 7 days) */}
-                            {view === 'change' && changes.length > 0 && (
-                                <ChangePeriods changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
-                            )}
-                            {/* (in the other views, a copy only measured: the views keep the size and place they have
-                                beside the periods, see useHeadFit) */}
-                            {view !== 'change' && changeOffered && changes.length > 0 && (
-                                <ChangePeriods ghost className="seg seg--xs seg--ghost" changes={changes} shown={null} onChoose={() => undefined} />
-                            )}
-                            {/* the History view's: what it draws, where the change view has its periods */}
-                            {inHistory && <HistoryKinds kind={historyKind} onChoose={props.setHistoryKind} />}
-                            <div className="seg seg--xs seg--views" role="group" aria-label="View">
-                                {/* Heatmap gives way to its periods while it is shown: they say it is, and which period
-                                    (the views beside them keep their size and place) */}
-                                {/* (where its periods are shown, Heatmap's button is there only to be measured: hidden) */}
-                                {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
-                                    .filter(([k]) => (k !== 'change' || changeOffered) && (k !== 'history' || historyOffered)).map(([k, label, saved]) => (
-                                    <button key={k} className={[view === k ? 'on' : '', k === 'change' ? 'seg__heatmap' : ''].filter(Boolean).join(' ')} aria-pressed={view === k}
-                                        hidden={k === 'change' && view === 'change' && changes.length > 0}
-                                        title={k === 'change' ? 'The change of each holding' : k === 'history' ? 'The worth over time' : undefined}
-                                        onClick={(e) => { periodsTakeFocus.current = k === 'change' && document.activeElement === e.currentTarget; props.setFirstPageChartView(saved); }}>
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                            {/* nothing to draw (no holding has a price yet): nothing to expand either */}
-                            {chart.leafSegs.length > 0 && <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
-                                <span className="expandbtn__t">Expand</span>
-                            </button>}
-                        </div>
+                        {/* (one list, each part by its key: Expand moved as the head's layout changes, not made
+                            anew, so the focus on it, or to come back to it from the expanded view, stays) */}
+                        {[<div key="title" className="panel-lg__title">Allocation</div>,
+                        /* Expand where it is read in the order it is seen: at the top of a column, beside the choice
+                           on the first of two lines, after the views on one (see useHeadFit) */
+                        headLayout === 'column' && expand,
+                        /* the view's own choice: the heatmap's period (those there is no history for yet can't be
+                           chosen), what the History view draws */
+                        view === 'change' && changes.length > 0 && (
+                            <ChangePeriods key="periods" changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
+                        ),
+                        inHistory && <HistoryKinds key="kinds" kind={historyKind} onChoose={props.setHistoryKind} />,
+                        choiceLabels.length > 0 && <ChoiceGhost key="ghost" labels={choiceLabels} />,
+                        headLayout === 'two' && expand,
+                        <div key="views" className="seg seg--xs seg--views" role="group" aria-label="View">
+                            {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
+                                .filter(([k]) => (k !== 'change' || changeOffered) && (k !== 'history' || historyOffered)).map(([k, label, saved]) => (
+                                <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
+                                    title={k === 'change' ? 'The change of each holding' : k === 'history' ? 'The worth over time' : undefined}
+                                    onClick={() => props.setFirstPageChartView(saved)}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>,
+                        headLayout === 'row' && expand]}
                     </div>
                     {chart.leafSegs.length === 0 && notCounted > 0 ? (
                         /* holdings, but none priced yet: not an empty "$0" chart */
