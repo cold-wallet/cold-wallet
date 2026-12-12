@@ -347,8 +347,7 @@ export default function ColdWallet(
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts)
     // An address MetaMask doesn't give (here, or with MetaMask not on this device) taken off the wallet,
     // its balances and token search with it. With the last one gone MetaMask has nothing to read: it goes
-    // off, as it would not go on (see SettingsDialog), the switch in its settings too (on there and not
-    // saved yet, Save would keep it on)
+    // off, as it would not go on (see SettingsDialog), the switch in its settings too
     const removeMetaMaskAddress = (address: string) => {
         const metaMask = userData.settings.metaMask;
         if (!metaMask) return;

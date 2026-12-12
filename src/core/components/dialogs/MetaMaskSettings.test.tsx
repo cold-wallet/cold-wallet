@@ -5,6 +5,7 @@ import React from 'react';
 import { render, fireEvent, screen, act, within } from '@testing-library/react';
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
+import { back, settled, startOver } from '../../utils/backTestKit';
 
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
@@ -209,6 +210,35 @@ describe('the addresses kept with MetaMask', () => {
     rerender(<SettingsDialog props={propsFor('metamask', { metaMaskHasProvider: true }, { [A]: {}, [B]: {} })} />);
     expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
     expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
+  });
+
+  it('kept, the keyboard goes back to its own button, though the click didn\'t focus it (Safari)', async () => {
+    await startOver();
+    settings('metamask', {}, { [A]: {}, [B]: {} });
+    const own = () => screen.getByRole('button', { name: 'Remove ' + B });
+    const ask = () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      fireEvent.click(own()); // (a click focuses nothing here, as in Safari)
+      expect(document.activeElement).toBe(within(screen.getByRole('dialog', { name: 'Remove address?' })).getByRole('button', { name: 'Cancel' }));
+    };
+    ask();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove address?' })).getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(own());
+    ask();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).toBe(own());
+    ask();
+    const scrim = (screen.getByRole('dialog', { name: 'Remove address?' }).parentElement as HTMLElement);
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
+    expect(document.activeElement).toBe(own());
+    // Back too: a moment later, from the page's history
+    await settled();
+    ask();
+    await settled();
+    await back();
+    expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
+    expect(document.activeElement).toBe(own());
   });
 
   const removeThrough = (address: string) => {
