@@ -1456,21 +1456,26 @@ body:has(.scrim) { overflow: hidden; }
 .wallet-card__ico svg { width: 24px; height: 24px; }
 .wallet-card__main { min-width: 0; flex: 1; }
 .wallet-card__label { font-size: 11px; color: var(--ink-3); letter-spacing: .04em; }
-.wallet-card__addr { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-/* several addresses: each a row of its own, the full width of the card, with a line between them and the
-   same height whatever is at its end (a button, the MetaMask mark); the row under the pointer is lit, and
-   the one to be removed (its button pointed at, or asked about) is tinted: plain which button is whose, on a
-   phone too */
-.wallet-card:has(.wallet-card__addr + .wallet-card__addr) { overflow: hidden; padding-bottom: 6px; }
-.wallet-card__addr:has(~ .wallet-card__addr), .wallet-card__addr + .wallet-card__addr {
+/* each address a row of its own, one as several: the full width of the card, with a line between them and
+   the same height whatever is at its end (a button, the MetaMask mark). Where there is a pointer, the row
+   under it is lit, and the row whose trash button it is on is tinted; the one asked about is tinted on any
+   screen. Plain which button is whose, on a phone too (where a tap leaves no hover behind to stay lit) */
+.wallet-card:has(.wallet-card__addr) { overflow: hidden; padding-bottom: 6px; }
+.wallet-card__addr {
+  display: flex; align-items: center; gap: 8px;
   min-height: 46px; margin: 0 -16px; padding: 4px 16px; transition: background .12s;
 }
-.wallet-card__label + .wallet-card__addr:has(~ .wallet-card__addr) { margin-top: 6px; }
+.wallet-card__label + .wallet-card__addr { margin-top: 6px; }
 .wallet-card__addr + .wallet-card__addr { border-top: 1px solid var(--line); }
-.wallet-card__addr:has(~ .wallet-card__addr):hover, .wallet-card__addr + .wallet-card__addr:hover { background: var(--card-hi); }
-.wallet-card__addr:has(.wallet-card__rm:hover), .wallet-card__addr:has(.wallet-card__rm.on) {
-  background: color-mix(in oklab, var(--danger) 9%, transparent);
+@media (hover: hover) {
+  .wallet-card__addr:hover { background: var(--card-hi); }
+  .wallet-card__addr:has(.wallet-card__rm:hover) { background: color-mix(in oklab, var(--danger) 9%, transparent); }
+  .copybtn.wallet-card__rm:hover { color: var(--danger); border-color: var(--danger); }
 }
+@media (hover: none) {
+  .copybtn.wallet-card__rm:hover { color: var(--ink-3); border-color: var(--line-2); }
+}
+.wallet-card__addr:has(.wallet-card__rm.on) { background: color-mix(in oklab, var(--danger) 9%, transparent); }
 .wallet-card__addr code { font-family: var(--mono); font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wallet-card__addr code { flex: 1; min-width: 0; }
 .scan-row { align-items: center; }
@@ -1478,7 +1483,8 @@ body:has(.scrim) { overflow: hidden; }
 .scan-row__btn { flex: none; height: 30px; padding: 0 12px; font-size: 12.5px; }
 .scan-row__pct { flex: none; font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
 .wallet-card__src { flex: none; font-size: 11px; font-weight: 600; color: #e2761b; padding: 2px 7px; border-radius: 6px; background: color-mix(in oklab, #e2761b 14%, transparent); }
-.copybtn.wallet-card__rm:hover, .copybtn.wallet-card__rm.on { color: var(--danger); border-color: var(--danger); }
+/* (after .copybtn's own, and after hover: none above) */
+.copybtn.wallet-card__rm.on { color: var(--danger); border-color: var(--danger); }
 .copybtn { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 1px solid var(--line-2); background: var(--card-hi); color: var(--ink-3); cursor: pointer; display: grid; place-items: center; transition: .12s; }
 .copybtn:hover { color: var(--accent); border-color: var(--accent); }
 .copybtn svg { width: 14px; height: 14px; }

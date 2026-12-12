@@ -151,6 +151,40 @@ describe('the addresses kept with MetaMask', () => {
     expect(screen.getByRole('button', { name: 'Remove ' + A })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove ' + B })).toBeTruthy();
   });
+
+  it('the question goes when MetaMask starts giving the address meanwhile, and isn\'t back after', () => {
+    const props = propsFor('metamask', { metaMaskHasProvider: true }, { [A]: {}, [B]: {} });
+    const { rerender } = render(<SettingsDialog props={props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
+    expect(screen.getByRole('dialog', { name: 'Remove address?' })).toBeTruthy();
+
+    rerender(<SettingsDialog props={propsFor('metamask', { metaMaskHasProvider: true, metaMaskWallet: { accounts: [B] } }, { [A]: {}, [B]: {} })} />);
+    expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
+    expect(screen.getAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(1);
+
+    rerender(<SettingsDialog props={propsFor('metamask', { metaMaskHasProvider: true }, { [A]: {}, [B]: {} })} />);
+    expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
+    expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
+  });
+
+  const removeThrough = (address: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ' + address }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove address?' })).getByRole('button', { name: 'Remove' }));
+  };
+
+  it('removed, the keyboard goes on from the next address, the one before at the end, or Back', () => {
+    const C = '0x00000000000000000000000000000000000000c3';
+    const { unmount } = render(<SettingsDialog props={propsFor('metamask', {}, { [A]: {}, [B]: {}, [C]: {} })} />);
+    removeThrough(A);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove ' + B }));
+    removeThrough(C);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove ' + B }));
+    unmount();
+
+    settings('metamask', {}, { [A]: {} });
+    removeThrough(A);
+    expect((document.activeElement as HTMLElement).classList.contains('backbtn')).toBe(true);
+  });
 });
 
 describe('searching all the tokens', () => {

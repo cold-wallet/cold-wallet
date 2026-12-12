@@ -566,10 +566,33 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   // an address MetaMask gives here is its: it goes with MetaMask. One it doesn't give (here, or with
   // MetaMask not on this device) can be taken off the wallet, asked first in a window of its own
   const inMetaMask = (a: string) => (props.metaMaskWallet?.accounts || []).some((m) => sameAddress(m, a));
+  const removable = (a: string) => !demo && !inMetaMask(a) && mmAddrs.includes(a);
   const [removing, setRemoving] = useState<string | null>(null);
+  // asked only while it can still be removed: MetaMask may start giving it (or it may go) meanwhile, and
+  // then the question is gone, not just hidden (it isn't back when MetaMask stops giving it again)
+  const asking = removing && removable(removing) ? removing : null;
+  useEffect(() => { if (removing && !asking) setRemoving(null); }, [removing, asking]);
+  // removed: the keyboard goes on from the next address that can be removed (the one before, at the end),
+  // or from Back when there is none, not from the page under the Settings window
+  const panel = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<string | null>(null);
+  useEffect(() => {
+    const next = focusAfter.current;
+    if (next === null) return;
+    focusAfter.current = null;
+    const button = next ? panel.current?.querySelector<HTMLElement>(`[aria-label="Remove ${next}"]`) : null;
+    (button || panel.current?.querySelector<HTMLElement>('.backbtn'))?.focus();
+  });
+  const remove = (address: string) => {
+    const others = mmAddrs.filter(removable);
+    const at = others.indexOf(address);
+    focusAfter.current = others[at + 1] || others[at - 1] || '';
+    setRemoving(null);
+    props.removeMetaMaskAddress(address);
+  };
 
   return (
-    <div className="dlg__body">
+    <div className="dlg__body" ref={panel}>
       {askingPinFor && (
         <ShowKeysPin props={props} title={title}
                      onCancel={() => setAskingPinFor(null)}
@@ -619,7 +642,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                       {inMetaMask(a) ? <span className="wallet-card__src">MetaMask</span>
                         : demo ? null
                         : (
-                          <button className={'copybtn wallet-card__rm' + (removing === a ? ' on' : '')} title="Remove this address"
+                          <button className={'copybtn wallet-card__rm' + (asking === a ? ' on' : '')} title="Remove this address"
                                   aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
                           </button>
@@ -627,9 +650,8 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                     </div>
                   ))}
                 </div>
-                {removing && (
-                  <ConfirmAddressRemove address={removing} onCancel={() => setRemoving(null)}
-                                        onRemove={() => { setRemoving(null); props.removeMetaMaskAddress(removing); }} />
+                {asking && (
+                  <ConfirmAddressRemove address={asking} onCancel={() => setRemoving(null)} onRemove={() => remove(asking)} />
                 )}
               </div>
             )}
