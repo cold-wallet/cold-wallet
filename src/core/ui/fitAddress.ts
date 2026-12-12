@@ -7,7 +7,7 @@ export const TAIL = 6;
 /** how much smaller the font may be to show the whole address, rather than cut it */
 export const SHRINK = 0.9;
 /** the characters always seen at the start of a cut address ("0x" and some) */
-const HEAD_MIN = 4;
+export const HEAD_MIN = 4;
 
 export type Fit = { scale: number } | { head: number };
 
@@ -18,4 +18,18 @@ export function fitAddress(length: number, full: number, room: number): Fit {
   if (full * SHRINK <= room) return { scale: Math.floor((room / full) * 1000) / 1000 };
   const cells = Math.floor(room / (full / length)); // the characters that fit, "…" one of them
   return { head: Math.max(HEAD_MIN, cells - 1 - TAIL) };
+}
+
+/** the address cut to `head` characters, "…" and its last TAIL */
+export const cutAddress = (address: string, head: number): string => `${address.slice(0, head)}…${address.slice(-TAIL)}`;
+
+/** As fitAddress, for `address` measured by `width` (a text's px in the font): and where it is cut, its
+ *  start shortened while it doesn't fit. "…" is one character wide in a monospaced font as a rule, but
+ *  drawn from another font it may be wider: the end is never cut off. */
+export function fitText(address: string, width: (text: string) => number, room: number): Fit {
+  const fit = fitAddress(address.length, width(address), room);
+  if (!('head' in fit)) return fit;
+  let head = fit.head;
+  while (head > HEAD_MIN && width(cutAddress(address, head)) > room) head--;
+  return { head };
 }

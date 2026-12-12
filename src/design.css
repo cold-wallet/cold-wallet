@@ -1479,21 +1479,27 @@ body:has(.scrim) { overflow: hidden; }
 /* the address: as much as fits (see AddressCopy), and a tap copies it; where there is a pointer, the copy
    mark shows just after it under the pointer, away from the trash button (its place kept, so the address
    doesn't move) */
-.addr-copy {
-  position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; align-self: stretch;
+.addr-copy { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+.addr-copy__btn {
+  flex: 1; width: 100%; min-width: 0; display: flex; align-items: center; gap: 6px;
   padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
 }
-.addr-copy code { flex: 0 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; color: var(--ink); overflow: hidden; white-space: nowrap; }
-.addr-copy.yes code, .addr-copy.failed code { visibility: hidden; }
-.addr-copy__said { position: absolute; left: 0; top: 50%; transform: translateY(-50%); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.addr-copy.yes .addr-copy__said { color: var(--accent); }
-.addr-copy.failed .addr-copy__said { color: var(--danger); }
+.addr-copy__btn code { flex: 0 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; color: var(--ink); overflow: hidden; white-space: nowrap; }
+.addr-copy.yes .addr-copy__btn code { visibility: hidden; }
+/* what happened: "Copied" over the address for a moment; not copied, under the whole address (empty: not seen) */
+.addr-copy__said { position: absolute; left: 0; top: 50%; transform: translateY(-50%); font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--accent); pointer-events: none; }
+.addr-copy.failed .addr-copy__said { position: static; transform: none; margin: 2px 0 4px; font-size: 11.5px; font-weight: 500; white-space: normal; color: var(--danger); }
+/* not copied: the whole address, on two lines where it needs them, to select and copy by hand */
+.addr-copy__whole {
+  margin-top: 4px; font-family: var(--mono); font-size: 13px; line-height: 1.45; color: var(--ink); word-break: break-all; outline: none;
+  -webkit-user-select: all; user-select: all; cursor: text;
+}
 .addr-copy__ico { display: none; flex: none; width: 14px; height: 14px; color: var(--ink-3); opacity: 0; transition: opacity .12s; }
 .addr-copy__ico svg { width: 14px; height: 14px; display: block; }
 @media (hover: hover) {
   .addr-copy__ico { display: block; }
-  .addr-copy:hover .addr-copy__ico, .addr-copy:focus-visible .addr-copy__ico { opacity: 1; }
-  .addr-copy:hover code { color: var(--accent); }
+  .addr-copy__btn:hover .addr-copy__ico, .addr-copy__btn:focus-visible .addr-copy__ico { opacity: 1; }
+  .addr-copy__btn:hover code { color: var(--accent); }
 }
 .scan-row { align-items: center; }
 .scan-row__txt { flex: 1; min-width: 0; }
