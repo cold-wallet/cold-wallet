@@ -51,14 +51,14 @@ interface HistoryChartProps {
   layerOf?: (holdingKey: string) => string | undefined;
   /** what is shown: the time of the last point (now) */
   now: number;
-  /** a source's name ('metamask' → "MetaMask"), for a point that lacks it */
-  sourceName?: (key: string) => string;
+  /** the names of sources ('binance' → "Binance", see sourceNames), for a point that lacks them */
+  sourceNames?: (keys: string[]) => string[];
   /** asks to delete the point of the history at `at` (its total then, as the tip says it); none where the
    *  history can't be changed (the demo's) */
   onDelete?: (at: number, total: string) => void;
 }
 
-export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidden, hot, setHot, layerOf, now, sourceName, onDelete }: HistoryChartProps) {
+export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidden, hot, setHot, layerOf, now, sourceNames, onDelete }: HistoryChartProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 600, h: 300 });
   useLayoutEffect(() => {
@@ -228,7 +228,7 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
         <div role="status">
           <div className="hc-tip__when">
             {pointTime(times[i], now)}
-            {lacks.length > 0 && <span className="hc-tip__lacks"> · without {lacks.map((s) => sourceName?.(s) ?? s).join(', ')}</span>}
+            {lacks.length > 0 && <span className="hc-tip__lacks"> · without {(sourceNames?.(lacks) ?? lacks).join(', ')}</span>}
           </div>
           <div className="hc-tip__row"><span>Total</span><b className="num">{hidden ? AMOUNT_MASK : fmt(totals[i])}</b></div>
           {band && (

@@ -55,9 +55,16 @@ function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, la
     errors.filter(loudRetry).slice(0, 3).forEach(e => {
         lines.push(`${label(e.key)} failed: ${e.message} · ${when(e)}`);
     });
-    errors.filter(e => e.kind === 'retry' && e.quiet).slice(0, 3).forEach(e => {
-        lines.push(`${source(e.key)}${e.message} · ${when(e)}`);
+    // (these don't say which part it is: many tokens of a network that doesn't answer are one line, with the
+    // first retry)
+    const quiet = new Map<string, KeyedError>();
+    const next = (e: KeyedError) => retryAt(stateOf(status, e.key), refreshMinGap(e.key), refreshRetryDelays(e.key));
+    errors.filter(e => e.kind === 'retry' && e.quiet).forEach(e => {
+        const said = `${source(e.key)}${e.message}`;
+        const other = quiet.get(said);
+        if (!other || next(e) < next(other)) quiet.set(said, e);
     });
+    [...quiet].slice(0, 3).forEach(([said, e]) => lines.push(`${said} · ${when(e)}`));
     errors.filter(e => e.kind === 'fatal').slice(0, 3).forEach(e => {
         lines.push(`${label(e.key)}: ${e.message} · check this connection in Settings`);
     });
@@ -86,8 +93,9 @@ function updatedLine(status: RefreshStatus, keys: string[], now: number): string
 /** The header button: everything. It spins for the connected sources and for prices the user is
  *  waiting for (the first load, a click), not for the quiet price polls every few seconds. Failed
  *  prices don't colour it: the dashboard already says which holdings lack a price or may be
- *  outdated, and there is nothing to do about them. */
-export function headerView(status: RefreshStatus, now: number): ButtonView {
+ *  outdated, and there is nothing to do about them. `sourceOf`: what the dashboard calls the source of a
+ *  scope (MetaMask's addresses are "MetaMask" there, see sourceNames). */
+export function headerView(status: RefreshStatus, now: number, sourceOf: (key: string) => string = sourceLabelOf): ButtonView {
     const entries = Object.entries(status);
     // a quiet retry waiting for its turn spins only its own source's button (the tooltip still says it)
     const spinning = entries.some(([k, s]) => isMarket(k)
@@ -95,8 +103,8 @@ export function headerView(status: RefreshStatus, now: number): ButtonView {
         : isActive(s) && !(s.running === 0 && s.error?.quiet));
     const errors = errorsUnder(status, '').filter(e => !isMarket(e.key) && e.kind !== 'unavailable');
     const lines: string[] = [spinning && !errors.some(loudRetry) ? 'Updating…' : 'Refresh all'];
-    lines.push(...errorLines(status, errors, now, (k) => `${sourceLabelOf(k)} · ${scopeLabel(k)}`,
-        (k) => `${sourceLabelOf(k)}: `));
+    lines.push(...errorLines(status, errors, now, (k) => `${sourceOf(k)} · ${scopeLabel(k)}`,
+        (k) => `${sourceOf(k)}: `));
     const newest = Math.max(0, ...entries.map(([, s]) => s.lastSuccessAt));
     if (newest) lines.push(`Updated ${ago(newest, now)}`);
     return {spinning, tone: toneOf(errors), blockedUntil: 0, title: lines.join('\n')};

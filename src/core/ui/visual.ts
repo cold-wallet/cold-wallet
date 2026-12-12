@@ -48,11 +48,6 @@ export function historySource(a: AssetDTO): string {
   return a.address ? addressSourceKey(a.address) : assetSource(a).key;
 }
 
-/** What that source is called (an address: its name, or shortened). */
-export function historySourceLabel(a: AssetDTO): string {
-  return a.address ? a.addressName || shortAddress(a.address) : assetSource(a).label;
-}
-
 /** True for hand-entered holdings (editable/deletable); integration assets are synced/locked. */
 export function isManual(a: AssetDTO): boolean {
   return !a.isBinanceAsset && !a.isOkxAsset && !a.isMonobankAsset && !isAddressAsset(a) && !a.isCcxtAsset;

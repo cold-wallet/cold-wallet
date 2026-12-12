@@ -42,9 +42,10 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSource, assetSym, currencyFullName, historySource, historySourceLabel, holdingName, shortenAddresses, sourceLabel } from "../../ui/visual";
-import { walletAddresses } from "../../integrations/metamask/walletAddresses";
-import { isAddressSource } from "../../refresh/scopeKeys";
+import { assetSym, currencyFullName, historySource, holdingName, shortenAddresses } from "../../ui/visual";
+import { sourceNames } from "../../ui/sourceNames";
+import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
+import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -150,12 +151,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [props.totalHistory, nowHeld, unit, money.currency, pointsDue]);
-    // (a source left out of a change is named in its tooltip, see TotalChange: any of them, dust and all)
-    const sourceNames = useMemo(() => new Map(allAssets.flatMap((a) => {
-        const source = assetSource(a);
-        return [[source.key, source.label], [historySource(a), historySourceLabel(a)]];
-    })), [allAssets]);
-    const sourceName = (key: string) => sourceNames.get(key) ?? key;
+    // What the tooltips call a source (one that failed to load, or is left out of a change or of a point of
+    // the history): as the list does, dust and all; also one that holds nothing now (connected, empty).
+    const ofMetaMask = (props.refresh.scopesOf?.(METAMASK) ?? []).join(' ');
+    const names = useMemo(() => sourceNames(ofMetaMask.split(' '),
+        new Map(trackedAddresses(props.userData.settings).flatMap((a) => (a.name ? [[addressSourceKey(a.address), a.name] as const] : []))),
+        allAssets), [ofMetaMask, props.userData.settings, allAssets]);
     // The change view only where there is a change to show: not without history a day old, nor in a currency
     // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
     // history is still being read, dots in its place, for a while at most (it may not be read at all: no
@@ -242,11 +243,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         },
         // (a sum then, in the currency shown, said as the dashboard says sums: back in dollars at today's rate)
         fmt: (value: number, short?: boolean) => (short ? compactSum(money.fmt(value * unit, { cents: false }), 1000) : money.fmt(value * unit)),
-        // (also one that holds nothing now: connected, empty)
-        sourceName: (key: string) => sourceNames.get(key) ?? sourceLabel(key),
+        sourceNames: names.ofSources,
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
-    }), [segOf, series, historyKind, money, unit, sourceNames, props.deleteHistoryPoint]);
+    }), [segOf, series, historyKind, money, unit, names, props.deleteHistoryPoint]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)
@@ -390,7 +390,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 className="iconbtn refresh"
                                 label="Refresh all"
                                 store={props.refresh.store}
-                                view={headerView}
+                                view={(status, now) => headerView(status, now, names.ofScope)}
                                 onClick={props.refresh.refreshAll}
                             />
                         )}
@@ -433,11 +433,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     there, hidden, beside: measured for where it would go, see useKpiLabels) */}
                                 <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
                                 {change && beside && <TotalChange changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
-                                                        short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} sourceName={sourceName} />}
+                                                        short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} sourceNames={names.ofSources} />}
                             </div>
                             {/* (no room beside the total without shrinking it below the others: a line under it) */}
                             {change && !beside && <TotalChange line changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
-                                                               fmt={(c) => money.fmt(c * unit)} sourceName={sourceName} />}
+                                                               fmt={(c) => money.fmt(c * unit)} sourceNames={names.ofSources} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>
                                 <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>

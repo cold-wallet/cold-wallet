@@ -46,6 +46,21 @@ describe('the wallet\'s addresses', () => {
   });
 });
 
+describe('an entry a newer version made', () => {
+  const bitcoin = { network: 'bitcoin', address: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', name: 'BTC', addedAt: 1 };
+  // (another network whose addresses look the same)
+  const other = { network: 'other', address: A, addedAt: 2 };
+  const s = settings({ addresses: [bitcoin, { network: 'evm', address: MIXED_A, addedAt: 3, color: 'red' }, other] as never });
+
+  it('of another network isn\'t read here, and stays as it is when the list changes', () => {
+    expect(walletAddresses(s)).toEqual([A]);
+    expect(withAddresses(s, [B], 7).addresses).toEqual([
+      bitcoin, { network: 'evm', address: A, addedAt: 3, color: 'red' }, other, { network: 'evm', address: B, addedAt: 7 },
+    ]);
+    expect(withoutTrackedAddress(s, A).addresses).toEqual([bitcoin, other]);
+  });
+});
+
 describe('the addresses MetaMask counts', () => {
   it('are those it gives here, while it is on', () => {
     expect([...metaMaskAddresses(true, [MIXED_A, 'nope'])]).toEqual([A]);

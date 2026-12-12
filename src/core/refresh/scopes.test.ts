@@ -204,6 +204,21 @@ describe('what the buttons show', () => {
     expect(sourceView(s, 'binance', T + 800).title).toMatch(/Not available: COIN-M futures/);
   });
 
+  it('calls a source what the dashboard does, and says once what many of its tokens failed of', () => {
+    const scope = (n: number) => `address:0xa/metamask T${n} Polygon 0xa`;
+    const failed = (quiet: boolean) => [1, 2, 3, 4].reduce((s, n) =>
+      fail(begin(s, [scope(n)], T, false), scope(n), T + n * 1_000, 'The network did not answer', 'retry', quiet), {});
+    const named = () => 'MetaMask';
+    // (quiet: no token is named, so one line, with the first retry)
+    expect(headerView(failed(true), T + 4_000, named).title.split('\n').slice(1))
+      .toEqual(['MetaMask: The network did not answer · retrying in 12 s']);
+    expect(sourceView(failed(true), 'address:0xa', T + 4_000).title.split('\n').slice(1))
+      .toEqual(['The network did not answer · retrying in 12 s']);
+    // (after a click each is named)
+    expect(headerView(failed(false), T + 4_000, named).title.split('\n').slice(1)).toEqual([4, 3, 2].map((n) =>
+      expect.stringContaining(`MetaMask · T${n} on Polygon failed: The network did not answer`)));
+  });
+
   it('failed Monobank exchange rates say when they are retried: after two quick retries, in 5 minutes', () => {
     let s = {};
     [0, 60_000, 120_000].forEach((at) => {

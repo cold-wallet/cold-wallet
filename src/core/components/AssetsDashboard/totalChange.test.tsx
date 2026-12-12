@@ -156,9 +156,21 @@ describe('the change of the total', () => {
     expect(change().className).toContain('kpi__delta--up');
   });
 
+  it('calls MetaMask\'s address MetaMask in its tooltip and in that of the refresh button, as the list does', () => {
+    const address = '0x00000000000000000000000000000000000000ab';
+    const usdc = Object.assign(new AssetDTO(`metamask USDC Polygon ${address}`, 'BTC', '0.1', `USDC Polygon ${address}`, 8,
+      AssetType.crypto, false, false, false, false, null, true), { address });
+    const missing: BalanceHistory = { ...year, points: [{ ...point(DAY, 45_000), complete: false }] };
+    const failed = storeOf({ [`address:${address}/${usdc.id}`]: { running: 0, loud: false, lastAttemptAt: Date.now(), lastAttemptManual: true,
+      lastSuccessAt: 1, failures: 1, error: { at: Date.now(), message: 'The network did not answer', kind: 'retry' } } });
+    render(<Dashboard history={missing} held={[...assets, usdc]} status={failed} />);
+    expect(change().title).toMatch(/, without MetaMask \(not loaded then\)/);
+    expect(screen.getByRole('button', { name: 'Refresh all' }).title).toMatch(/\nMetaMask · USDC on Polygon failed: The network did not answer/);
+  });
+
   it('names, in its tooltip only, a source it leaves out (not loaded then)', () => {
     const c = { period: '24h' as const, rung: rung('24h'), since: Date.now() - DAY, point: NO_POINT, change: 500, pct: 5.3, without: ['binance'] };
-    render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} sourceName={(k) => (k === 'binance' ? 'Binance' : k)} />);
+    render(<TotalChange changes={[c]} shown={c} onChoose={() => undefined} fmt={usdMoney.fmt} sourceNames={(keys) => keys.map((k) => (k === 'binance' ? 'Binance' : k))} />);
     expect(change().title).toMatch(/, without Binance \(not loaded then\): choose the period$/);
     expect(change().textContent).toBe('+$500.00▲ 5.3% · 24h');
     fireEvent.click(change());
