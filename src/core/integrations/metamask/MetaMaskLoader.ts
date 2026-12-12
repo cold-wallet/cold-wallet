@@ -19,7 +19,7 @@ import {CoinGeckoTokenIndex, indexedToken, isNativeCoin, sameAsset} from "../coi
 import coinGeckoApi from "../coingecko/apiClient";
 import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
-import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
+import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
 import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
@@ -426,19 +426,25 @@ export default function MetaMaskLoader(
     const sourceOf = (address: string) => inMetaMask.has(address.toLowerCase()) ? METAMASK : addressSourceKey(address);
     const reading = scanAccounts.length > 0;
     /** a holding's refresh scope: under its address (its id ends with it), whichever source counts it, so
-     *  that it never changes; the demo's samples, under MetaMask */
-    const scopeOf = (assetId: string) => isDemoMode ? metaMaskScope(assetId)
+     *  that it never changes; the demo's samples of MetaMask's have no address, and are under MetaMask */
+    const scopeOf = (assetId: string) => isDemoMode && !assetId.startsWith('metamask ') ? metaMaskScope(assetId)
         : addressScope(addressSourceKey(assetId.slice(assetId.lastIndexOf(' ') + 1)), assetId);
 
     // a demo session gets one sample set of tokens when it opens (see BinanceLoader), not a new one
     // whenever the market list or the settings change
     const [demoAssets, setDemoAssets] = useState<AssetDTO[]>([]);
-    useEffect(() => { setDemoAssets(isDemoMode ? createDemoMetamaskAssets() : []); }, [isDemoMode]);
+    useEffect(() => {
+        setDemoAssets(isDemoMode ? [...createDemoMetamaskAssets(), ...keptAccounts.flatMap(createDemoAddressAssets)] : []);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isDemoMode]);
 
     const metaMaskAssets = useMemo(() => {
         if (isDemoMode) {
-            // (a sample of MetaMask's, which the demo can switch off)
-            return metaMaskKept ? demoAssets : []
+            // (a sample of MetaMask's, which the demo can switch off, and of an address's own, which can be
+            // renamed and taken off)
+            return demoAssets.filter(a => a.address ? names.has(a.address) : metaMaskKept)
+                .map(a => a.address ? Object.assign(new AssetDTO(a.id, a.currency, a.amount, a.name, a.decimalScale, a.type),
+                    {address: a.address, addressName: addressLabel(a.address, names.get(a.address))}) : a);
         }
         if (!binanceCurrencies || !reading) {
             return []
@@ -839,7 +845,7 @@ export default function MetaMaskLoader(
      *  source (MetaMask's, or an address's own), or of all of them. */
     const refreshMetaMaskKnown = (sourceKey?: string): Promise<void> => {
         const ids = (metaMaskAssets || [])
-            .filter(a => !sourceKey || isDemoMode || (a.address && sourceOf(a.address) === sourceKey))
+            .filter(a => !sourceKey || (a.address ? sourceOf(a.address) : METAMASK) === sourceKey)
             .map(a => a.id).filter(metaMaskRefreshable);
         const plan = planManual(tracker.current(), ids.map(scopeOf), Date.now());
         tracker.pulse(plan.fresh);
@@ -892,7 +898,8 @@ export default function MetaMaskLoader(
             && (!!binanceCurrencies || !Object.keys(balancesOf(metaMaskUserData, a)).length)),
     });
     const addressSources: AddressSource[] = isDemoMode
-        ? (metaMaskKept ? [{key: METAMASK, state: historyState([], metaMaskAssets || [])}] : [])
+        ? [...new Set((metaMaskAssets || []).map(a => a.address ? addressSourceKey(a.address) : METAMASK))].map(key =>
+            ({key, state: historyState([], (metaMaskAssets || []).filter(a => (a.address ? addressSourceKey(a.address) : METAMASK) === key))}))
         : scanAccounts.map(a => ({key: addressSourceKey(a), state: historyState([a], (metaMaskAssets || []).filter(h => h.address === a))}));
 
     // On the dashboard the addresses MetaMask gives here are MetaMask's (one source), each other one its
@@ -902,6 +909,13 @@ export default function MetaMaskLoader(
     const scopesOf = (sourceKey: string): string[] => isDemoMode ? [sourceKey] : accountsOf(sourceKey).map(addressSourceKey);
     /** how far the search of a source's tokens is; null when none is going on */
     const searchOfSource = (sourceKey: string) => searchOf(accountsOf(sourceKey));
+    /** how far the search of one address's tokens is, whichever source it is counted under */
+    const searchOfAddress = (address: string) => searchOf(scanAccounts.filter(a => a === address.toLowerCase()));
+    /** the same for a source never searched before (an address just added): nothing is known of it yet */
+    const firstSearchOf = (sourceKey: string) => {
+        const accounts = accountsOf(sourceKey);
+        return accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts);
+    };
 
     // Forget the cached balances and scan progress (a new wallet replaced the old one). The answers still
     // on their way for the old one's addresses don't land in the new one (those it has too are read again,
@@ -913,7 +927,7 @@ export default function MetaMaskLoader(
     };
 
     // Search all the tokens of every address again, from their start, without waiting for the day's rest
-    // to end (asked for in MetaMask's settings).
+    // to end (asked for in Settings → Addresses).
     const searchAllMetaMaskTokens = () => {
         setScanState((prev: unknown) => searchAllAgain(readScanStates(prev), scanAccounts));
     };
@@ -938,6 +952,8 @@ export default function MetaMaskLoader(
         addressSources,
         scopesOf,
         searchOfSource,
+        searchOfAddress,
+        firstSearchOf,
         metaMaskWallet: wallet,
         /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it
          *  gives, or until it answers, those it gave last time */

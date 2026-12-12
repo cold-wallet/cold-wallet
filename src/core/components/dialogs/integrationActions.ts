@@ -9,6 +9,7 @@ import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
+import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { walletAddresses } from '../../integrations/metamask/walletAddresses';
 
 /** True when an integration already has saved credentials, so a quick toggle is meaningful. */
@@ -30,6 +31,17 @@ export function isConfigured(props: Props, key: string): boolean {
 export function keptMetaMaskAddresses(props: Props): string[] {
   return props.demoPage ? Object.keys(props.userData.settings.metaMask?.accounts || {})
     : walletAddresses(props.userData.settings);
+}
+
+/** The accounts MetaMask gives here, as the dashboard counts them (until it answers on this visit, those it
+ *  gave last time). */
+export const givenHere = (props: Props): string[] => props.metaMaskGiven ?? props.metaMaskWallet?.accounts ?? [];
+
+/** The wallet's addresses MetaMask counts here: those it gives on this device, while it is on. */
+export function metaMaskGives(props: Props): string[] {
+  if (!props.metaMaskSettingsEnabled) return [];
+  const given = givenHere(props);
+  return keptMetaMaskAddresses(props).filter((a) => given.some((m) => sameAddress(m, a)));
 }
 
 /** Set the temporary (pending) enabled flag that drives the switch UI. */

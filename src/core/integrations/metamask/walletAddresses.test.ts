@@ -1,5 +1,5 @@
 import { UserSettings } from '../../domain/UserData';
-import { addressLabel, metaMaskAddresses, trackedAddresses, walletAddresses, withAddresses, withoutTrackedAddress } from './walletAddresses';
+import { addressLabel, metaMaskAddresses, trackedAddresses, walletAddresses, withAddresses, withNamedAddress, withoutTrackedAddress } from './walletAddresses';
 
 const A = '0x00000000000000000000000000000000000000aa';
 const B = '0x00000000000000000000000000000000000000bb';
@@ -34,6 +34,17 @@ describe('the wallet\'s addresses', () => {
     expect(s.metaMask.accounts).toEqual({});
     expect(s.metaMask.enabled).toBe(true); // (the rest of MetaMask's settings as they were)
     expect(walletAddresses(s)).toEqual([A, B]);
+  });
+
+  it('are given a name, put on the list by it if they aren\'t there; the name changed or taken away, the rest stays', () => {
+    const other = { network: 'solana', address: 'SoLAddr', addedAt: 3 } as never;
+    let s = withNamedAddress(settings({ addresses: [other, { network: 'evm', address: A, addedAt: 5, note: 'x' } as never] }), MIXED_A, 'Main', 9);
+    s = withNamedAddress(s, B, 'Cold', 9);
+    expect(s.addresses).toEqual([other, { network: 'evm', address: A, addedAt: 5, note: 'x', name: 'Main' },
+      { network: 'evm', address: B, addedAt: 9, name: 'Cold' }]);
+    s = withNamedAddress(s, A, null, 9);
+    expect(s.addresses?.[1]).toEqual({ network: 'evm', address: A, addedAt: 5, note: 'x' });
+    expect(withNamedAddress(older(A), A, 'Old one', 9).addresses).toEqual([{ network: 'evm', address: A, addedAt: 0, name: 'Old one' }]);
   });
 
   it('let one go, in any case, wherever it was kept', () => {

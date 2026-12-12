@@ -82,6 +82,22 @@ export function createDemoMetamaskAssets() {
     })
 }
 
+/** The demo's own address, tracked beside MetaMask's (no one's: a made-up one). */
+export const DEMO_ADDRESS = "0xc01dc01dc01dc01dc01dc01dc01dc01dc01dc01d";
+
+/** The tokens of an address, with the ids real ones have (see MetaMaskLoader). */
+export function createDemoAddressAssets(address: string) {
+    const chain = names(DEMO_CHAINS);
+    const currencies = Array.from(new Set(Array.from({length: 1 + Math.random() * 3}, () => getRandomCryptoCurrency())));
+    return currencies.map((currency) => {
+        const name = `${currency} ${chain()}`;
+        const asset = new AssetDTO(`metamask ${name} ${address}`, currency, getRandomAmount(currency, AssetType.crypto).toString(),
+            name, 8, AssetType.crypto);
+        asset.address = address;
+        return asset;
+    });
+}
+
 export function createDemoMonobankAssets() {
     const length = 1 + Math.random() * 5;
     const jar = names(DEMO_JARS);
@@ -182,7 +198,7 @@ function getRandomAmount(currency: string, type: AssetType = AssetType.crypto): 
 }
 
 export function createDemoUserSettings() {
-    return new UserSettings(
+    const settings = new UserSettings(
         true,
         null,
         true,
@@ -212,5 +228,7 @@ export function createDemoUserSettings() {
             } as MetaMaskAccount,
         } as MetaMaskIntegrationSettingsData
     );
+    settings.addresses = [{network: 'evm', address: DEMO_ADDRESS, name: 'Savings wallet', addedAt: 0}];
+    return settings;
 }
 

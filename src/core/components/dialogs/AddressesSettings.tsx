@@ -1,0 +1,185 @@
+// components/dialogs/AddressesSettings.tsx — Settings → Addresses: every address the wallet tracks, one list.
+// Those MetaMask gives on this device are marked as its: they can be given a name, but not taken off (they go
+// with MetaMask). Each says what it holds, or how far the search of its tokens is. All is saved at once.
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type Props from '../Props';
+import type { TrackedAddress } from '../../domain/UserData';
+import { sameAddress } from '../../integrations/metamask/scanQueue';
+import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
+import { makeMoney, USD } from '../../ui/money';
+import { totalUsd, valueAssets } from '../../ui/portfolio';
+import { shortAddress } from '../../ui/visual';
+import AddressCopy from './AddressCopy';
+import AddressForm from './AddressForm';
+import AskRealWallet from './AskRealWallet';
+import ConfirmAddressRemove from './ConfirmAddressRemove';
+import { metaMaskGives } from './integrationActions';
+import Back from './SettingsBack';
+
+/** every network's page of an address in one place */
+const explorerUrl = (address: string) => `https://blockscan.com/address/${address}`;
+const percent = (p: { done: number; total: number }) => Math.floor(p.done * 100 / p.total);
+
+export const AddressesIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <path d="M3 7a2 2 0 0 1 2-2h12v4M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V11a2 2 0 0 0-2-2H5a2 2 0 0 1-2-2z" /><path d="M16.5 14h.01" />
+  </svg>
+);
+
+export default function AddressesSettings({ props }: { props: Props }) {
+  const askReal = useContext(AskRealWallet);
+  const demo = props.demoPage;
+  const tracked = trackedAddresses(props.userData.settings);
+  const given = metaMaskGives(props);
+  const inMetaMask = (a: string) => given.some((m) => sameAddress(m, a));
+  const called = (a: TrackedAddress) => a.name || shortAddress(a.address);
+
+  /** 'add', or the address whose name is changed */
+  const [form, setForm] = useState<string | null>(null);
+  /** the address whose buttons show under it */
+  const [open, setOpen] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const removable = (a: string) => tracked.some((t) => t.address === a) && !inMetaMask(a);
+  // asked only while it can still be removed: MetaMask may start giving it (or it may go) meanwhile, and then
+  // the question is gone, not just hidden (it isn't back when MetaMask stops giving it again)
+  const asking = removing && removable(removing) ? removing : null;
+
+  // Where the keyboard goes as a form or the question closes, or an address goes: not to the page under the
+  // Settings window. (Nor by what was focused before: a click doesn't focus a button in Safari.)
+  const panel = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<string | null>(null);
+  const moreOf = (a: string) => `[data-more="${a}"]`;
+  const near = (address: string) => {
+    const at = tracked.findIndex((t) => t.address === address);
+    const next = tracked[at + 1] ?? tracked[at - 1];
+    return next ? moreOf(next.address) : '[data-add]';
+  };
+  useEffect(() => {
+    if (removing && !asking) {
+      focusAfter.current = moreOf(removing);
+      setRemoving(null);
+    }
+  }, [removing, asking]);
+  useEffect(() => {
+    const next = focusAfter.current;
+    if (next === null) return;
+    focusAfter.current = null;
+    (panel.current?.querySelector<HTMLElement>(next) || panel.current?.querySelector<HTMLElement>('.backbtn'))?.focus();
+  });
+
+  // what each holds, as the dashboard counts it
+  const hideDust = props.userData.settings.metaMask?.hideSmallAssets !== false;
+  const { allAssets, priceService, pricePending } = props;
+  const valued = useMemo(() => valueAssets((allAssets ?? []).filter((a) => a.address), priceService, hideDust, pricePending),
+    // pricePending is a new function each render; what it answers changes with the prices
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allAssets, priceService, hideDust]);
+  const money = useMemo(() => makeMoney(props.totalCurrency ?? USD, priceService), [props.totalCurrency, priceService]);
+
+  const setHideDust = (v: boolean) => {
+    const settings = props.userData.settings;
+    props.setUserData({ ...props.userData, settings: { ...settings, metaMask: { ...settings.metaMask, hideSmallAssets: v } } });
+  };
+
+  const renaming = form && form !== 'add' ? tracked.find((t) => t.address === form) : undefined;
+  if (form === 'add' || renaming) {
+    const close = () => { focusAfter.current = renaming ? moreOf(renaming.address) : '[data-add]'; setForm(null); };
+    return (
+      <div className="dlg__body" ref={panel} key="form">
+        <div className="cfg-head">
+          <Back onClick={close} />
+          <div className="cfg-title"><b>{renaming ? 'Name of the address' : 'Add address'}</b></div>
+        </div>
+        <AddressForm tracked={tracked} renaming={renaming} onCancel={close}
+                     onSave={(address, name) => { props.saveAddress(address, name); setOpen(null); close(); }} />
+      </div>
+    );
+  }
+
+  const scanAll = props.refresh.metaMaskScan;
+  return (
+    <div className="dlg__body" ref={panel} key="list">
+      <div className="cfg-head">
+        <Back onClick={() => props.setIntegrationWindowNameSelected(null)} />
+        <div className="cfg-title"><b>Addresses</b></div>
+        <button className="btn btn--p addr-add" data-add onClick={() => { if (demo) askReal('an address of your own'); else setForm('add'); }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Add
+        </button>
+      </div>
+      <p className="data-desc">{tracked.length
+        ? 'Balances are read from public nodes. Nothing is signed, no keys are needed.'
+        : 'Follow a wallet by its address: its tokens show up on the dashboard and update by themselves. Nothing is signed, no keys are needed.'}</p>
+
+      {tracked.length > 0 && (
+        <ul className="addr-list">
+          {tracked.map((t) => {
+            const a = t.address;
+            const own = valued.filter((v) => v.asset.address === a);
+            const scan = props.refresh.scanOfAddress?.(a);
+            const searching = scan && scan.total ? percent(scan) : null;
+            const unpriced = own.filter((v) => !v.priced).length;
+            const isOpen = open === a;
+            return (
+              <li className={'addr-row' + (isOpen ? ' is-open' : '')} key={a}>
+                <div className="addr-row__main">
+                  {(t.name || inMetaMask(a)) && (
+                    <div className="addr-row__head">
+                      {t.name && <span className="addr-row__name">{t.name}</span>}
+                      {inMetaMask(a) && <span className="wallet-card__src">MetaMask</span>}
+                    </div>
+                  )}
+                  <AddressCopy address={a} />
+                </div>
+                <div className="addr-row__worth">
+                  {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : money.mask(totalUsd(own), props.hideAmounts)}</b>}
+                  <small>{searching !== null ? `searching ${searching}%`
+                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}` : 'no tokens found'}</small>
+                </div>
+                <button className="copybtn addr-row__more" data-more={a} aria-expanded={isOpen} title="More"
+                        aria-label={`More for ${called(t)}`} onClick={() => setOpen(isOpen ? null : a)}>
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
+                </button>
+                {searching !== null && <div className="addr-row__bar" aria-hidden="true"><i style={{ width: `${searching}%` }} /></div>}
+                {isOpen && (
+                  <div className="addr-row__acts">
+                    <button className="btn row__btn" onClick={() => setForm(a)}>{t.name ? 'Rename' : 'Name it'}</button>
+                    {!demo && <a className="btn row__btn" href={explorerUrl(a)} target="_blank" rel="noopener noreferrer">Explorer</a>}
+                    {inMetaMask(a)
+                      ? <small className="addr-row__why">It comes from MetaMask, and goes with it.</small>
+                      : <button className="btn row__btn row__btn--del" aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>Remove</button>}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {asking && (
+        <ConfirmAddressRemove address={asking}
+                              onCancel={() => { focusAfter.current = `[aria-label="Remove ${asking}"]`; setRemoving(null); }}
+                              onRemove={() => { focusAfter.current = near(asking); setRemoving(null); setOpen(null); props.removeMetaMaskAddress(asking); }} />
+      )}
+
+      {tracked.length > 0 && !demo && (
+        <div className="cfg-note scan-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <span className="scan-row__txt">Popular tokens are searched every 30 minutes, all tokens once a day.</span>
+          {scanAll && scanAll.total
+            ? <span className="scan-row__pct">{percent(scanAll)}%</span>
+            : <button className="btn scan-row__btn" onClick={props.searchAllMetaMaskTokens}>Search all now</button>}
+        </div>
+      )}
+      {tracked.length > 0 && (
+        <div className="enable-row addr-dust">
+          <button className={'switch' + (hideDust ? ' on' : '')} title={hideDust ? 'Showing only ≥ $0.01' : 'Showing all'}
+                  aria-label="Hide small balances" aria-pressed={hideDust} onClick={() => setHideDust(!hideDust)} />
+          <div className="enable-row__txt">
+            <b>Hide small balances</b>
+            <small>Don’t show address balances worth less than $0.01</small>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

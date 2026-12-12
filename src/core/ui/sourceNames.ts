@@ -10,7 +10,8 @@ export interface SourceNames {
   /** the source a refresh scope belongs to ("MetaMask", "Kraken") */
   ofScope: (scope: string) => string;
   /** a part of a source, in the tooltip of that source's own button ("USDC on Polygon"); which of MetaMask's
-   *  addresses it is of, where several hold something ("0x1234…abcd · USDC on Polygon") */
+   *  addresses it is of, where several hold something, by the name it was given or itself ("Main · USDC on
+   *  Polygon", "0x1234…abcd · USDC on Polygon") */
   ofPart: (scope: string) => string;
   /** the sources of the history, each once; all of MetaMask's addresses together are "MetaMask" */
   ofSources: (keys: string[]) => string[];
@@ -24,11 +25,12 @@ export function sourceNames(metaMask: string[], names: ReadonlyMap<string, strin
   // (those that hold something: one that doesn't isn't mistaken for another)
   const holding = new Set(assets.flatMap((a) => (a.isMetaMaskAsset && a.address ? [addressSourceKey(a.address)] : [])));
   holding.forEach((key) => given.add(key));
+  const addressName = (key: string) => names.get(key) ?? shortAddress(key.slice(ADDRESS_SOURCE.length));
   // (`plain`: there is no need to say which of MetaMask's addresses it is)
   const name = (key: string, plain: boolean): string => {
     if (!isAddressSource(key)) return sourceLabel(key);
     if (!given.has(key)) return names.get(key) ?? sourceLabel(key);
-    return sourceLabel(METAMASK) + (plain ? '' : ' ' + shortAddress(key.slice(ADDRESS_SOURCE.length)));
+    return sourceLabel(METAMASK) + (plain ? '' : ' ' + addressName(key));
   };
   return {
     ofScope: (scope) => {
@@ -37,7 +39,7 @@ export function sourceNames(metaMask: string[], names: ReadonlyMap<string, strin
     },
     ofPart: (scope) => {
       const source = scope.split('/')[0];
-      return (holding.size > 1 && given.has(source) ? sourceLabel(source) + ' · ' : '') + scopeLabel(scope);
+      return (holding.size > 1 && given.has(source) ? addressName(source) + ' · ' : '') + scopeLabel(scope);
     },
     ofSources: (keys) => {
       // (one that holds nothing missing alone isn't all of MetaMask: what the others hold is there)

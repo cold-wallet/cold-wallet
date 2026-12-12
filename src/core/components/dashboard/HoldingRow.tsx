@@ -17,7 +17,7 @@ import { useMoney } from './useMoney';
 import AmountText from './AmountText';
 import PendingValue from './PendingValue';
 import RollingNumber from './RollingNumber';
-import { rowName } from '../../ui/visual';
+import { nameWithAddress, rowName } from '../../ui/visual';
 import { CoinChip, SourceMark } from './AssetIcon';
 import type { Valued } from '../../ui/portfolio';
 
@@ -60,7 +60,7 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
         <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />
       </CoinChip>
       <div className="row__main">
-        <span className="row__name">{rowName(a.name, h.code, fullName)}</span>
+        <span className="row__name">{rowName(nameWithAddress(a, true), h.code, fullName)}</span>
         {(h.manual || refresh) && (
           <div className="row__actions">
             {h.manual ? (

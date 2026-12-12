@@ -65,6 +65,18 @@ export function withAddresses(settings: UserSettings, added: string[], now: numb
     return withList(settings, [...list, ...more]);
 }
 
+/** The settings with this address on the list, called `name` (none: by itself). One on it already, only renamed. */
+export function withNamedAddress(settings: UserSettings, address: string, name: string | null, now: number): UserSettings {
+    const list = savedList(withAddresses(settings, [address], now));
+    const one = address.toLowerCase();
+    return withList(settings, list.map((a) => {
+        if (isOther(a) || a.address !== one) return a;
+        const {name: _was, ...rest} = a;
+        void _was;
+        return name ? {...rest, name} : rest;
+    }));
+}
+
 /** The settings without this address. */
 export function withoutTrackedAddress(settings: UserSettings, address: string): UserSettings {
     const gone = address.toLowerCase();

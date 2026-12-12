@@ -26,6 +26,9 @@ export const sourceLabel = (key: string): string => SOURCE_LABELS[key]
 export const shortAddress = (address: string): string =>
   address.length > 14 ? address.slice(0, 6) + '…' + address.slice(-4) : address;
 
+/** the mark of an address's own source */
+export const ADDRESS_MARK = { mark: '◇', tint: '#7d8fb3' };
+
 /** Which funding source a holding came from (derived from the AssetDTO origin flags). */
 export function assetSource(a: AssetDTO): SourceMeta {
   if (a.isBinanceAsset) return { key: 'binance', label: SOURCE_LABELS.binance, mark: 'B', tint: '#e0a82e', icon: sourceIconUrl('binance') };
@@ -33,7 +36,7 @@ export function assetSource(a: AssetDTO): SourceMeta {
   if (a.isMonobankAsset) return { key: 'monobank', label: SOURCE_LABELS.monobank, mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
   if (a.isMetaMaskAsset) return { key: 'metamask', label: SOURCE_LABELS.metamask, mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
   // an address of its own (not counted under MetaMask): a source of its own, called by its name
-  if (a.address) return { key: addressSourceKey(a.address), label: a.addressName || shortAddress(a.address), mark: '◇', tint: '#7d8fb3', icon: null };
+  if (a.address) return { key: addressSourceKey(a.address), label: a.addressName || shortAddress(a.address), ...ADDRESS_MARK, icon: null };
   if (a.isCcxtAsset) {
     const n = a.ccxtExchangeName || 'CCXT';
     return { key: 'ccxt:' + n, label: n, mark: (n[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(n) };
@@ -121,6 +124,17 @@ export const isLongCode = (code: string) => Array.from(code).length > LONG_CODE;
  *  ("BTC-cold", "BTC: cold") or standing on its own ("USDT - savings"). A mark that starts the
  *  user's own text (".NET course", "/repairs") stays. */
 const AFTER_CODE = /^(?:[-–—·:|/,](?!\s)|\s*[-–—·:|/,](?:\s+|$))?\s*/u;
+
+/** A holding's name with the address it is on called as the user calls it ("ETH Base 0x…" → "ETH Base Main").
+ *  `grouped`: shown under, or beside, the source's own name, which says it already ("ETH Base"). */
+export function nameWithAddress(a: AssetDTO, grouped = false): string {
+  const { address, addressName } = a;
+  const at = address ? a.name.toLowerCase().indexOf(address.toLowerCase()) : -1;
+  if (!address || at < 0) return a.name;
+  const called = grouped && !a.isMetaMaskAsset ? ''
+    : addressName && addressName !== shortAddress(address) ? addressName : a.name.slice(at, at + address.length);
+  return (a.name.slice(0, at) + called + a.name.slice(at + address.length)).trim();
+}
 
 /** The name a holding's row shows: its name without the currency every source puts in front
  *  ("UAH fop" → "fop", "USDC Base 0x…" → "Base 0x…"), since the amount beside it carries the

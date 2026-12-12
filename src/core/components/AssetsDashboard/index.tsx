@@ -42,7 +42,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingName, shortenAddresses } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingName, nameWithAddress, shortAddress, shortenAddresses, ADDRESS_MARK } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
@@ -87,7 +87,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // every holding: manual + each connected integration (collected in ColdWallet)
     const allAssets: AssetDTO[] = props.allAssets;
 
-    // Hide sub-cent MetaMask dust unless the user turned it off in MetaMask settings (default ON).
+    // Hide sub-cent MetaMask dust unless the user turned it off in Settings → Addresses (default ON).
     const hideMmDust = props.userData.settings.metaMask?.hideSmallAssets !== false;
     const valued = useMemo(() => valueAssets(allAssets, props.priceService, hideMmDust, props.pricePending),
         // pricePending is a new function each render; what it answers changes with these
@@ -106,6 +106,14 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // the currency's full name ("Bitcoin"), which a row shows for a holding named only by its code
     const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
     const groups = useMemo(() => sidebarGroups(valued, q, (h) => searchNames(h, coins)), [valued, q, coins]);
+    // Addresses just added, whose tokens are being looked for for the first time: nothing of them is here yet
+    const found = new Set(valued.map((h) => h.source.key));
+    const awaited = trackedAddresses(props.userData.settings).flatMap((a) => {
+        const key = addressSourceKey(a.address);
+        const label = a.name || shortAddress(a.address);
+        const progress = found.has(key) ? null : props.refresh.firstScanOf?.(key);
+        return progress && label.toLowerCase().includes(q.toLowerCase()) ? [{ key, label, progress }] : [];
+    });
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
@@ -220,7 +228,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
-        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
+        id: h.id, code: h.code, kind: h.kind, name: holdingName(nameWithAddress(h.asset, true), h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind, pointsDue]);
@@ -542,7 +550,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             ))}
                         </div>
                     ))}
-                    {groups.length === 0 && (
+                    {awaited.map((a) => (
+                        <div className="group" key={a.key}>
+                            <div className="group__head">
+                                <SourceMark className="group__chip" icon={null} mark={ADDRESS_MARK.mark} tint={ADDRESS_MARK.tint} />
+                                <span className="group__name">{a.label}</span>
+                            </div>
+                            <ScanLine label="Searching tokens" progress={a.progress} />
+                        </div>
+                    ))}
+                    {groups.length === 0 && awaited.length === 0 && (
                         // an empty portfolio: the ways to start are in the overview, so this only says where
                         // holdings will appear (and is left out where the overview sits right above it)
                         <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
@@ -552,7 +569,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             </div>
                             {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
                             {/* holdings exist, but all of them are hidden as MetaMask dust */}
-                            {!empty && !q && <div className="emptylist__s">To see them, turn off “Hide small balances” in the MetaMask settings.</div>}
+                            {!empty && !q && <div className="emptylist__s">To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
                         </div>
                     )}
                 </div>
@@ -574,7 +591,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </div>
 
                 {empty ? (
-                    <StartPanel sourcesOn={anySourceOn} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} searching={awaited.length > 0} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {
@@ -710,9 +727,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 }
 
 /** The overview of an empty portfolio: the ways to add what you hold, as on the start screen. */
-function StartPanel({ sourcesOn, store, onAdd, onConnect, onImport }: {
+function StartPanel({ sourcesOn, searching, store, onAdd, onConnect, onImport }: {
     /** a source is switched on */
     sourcesOn: boolean;
+    /** the tokens of an address just added are being looked for, for the first time */
+    searching: boolean;
     /** what is loading right now: a switched-on source may still be bringing its balances */
     store: RefreshStore;
     onAdd: () => void;
@@ -722,6 +741,8 @@ function StartPanel({ sourcesOn, store, onAdd, onConnect, onImport }: {
     const loading = headerView(useRefreshStatus(store), Date.now()).spinning;
     const [title, sub] = !sourcesOn
         ? ['Start your portfolio', 'Add what you hold: by hand, from an exchange or wallet, or from a backup.']
+        : searching
+            ? ['Looking for tokens…', 'What the address holds will show up here as it is found, the popular tokens first. You can also add what you hold another way.']
         : loading
             ? ['Syncing your sources…', 'Balances from your connected sources are on their way. You can also add what you hold another way.']
             : ['No balances yet', 'Your connected sources report no balances. Add what you hold another way, or check them in Settings.'];

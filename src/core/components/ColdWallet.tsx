@@ -52,7 +52,7 @@ import {historySources, scopeHolds} from "../history/historySources";
 import {isChangePeriod} from "../history/totalChange";
 import {isHistoryKind} from "../history/historySeries";
 import {type BalanceHistory, emptyHistory} from "../history/balanceHistory";
-import {withAddresses, withoutTrackedAddress} from "../integrations/metamask/walletAddresses";
+import {withAddresses, withNamedAddress, withoutTrackedAddress} from "../integrations/metamask/walletAddresses";
 
 /** the history of a wallet that keeps none on this device */
 const NO_HISTORY = emptyHistory();
@@ -337,6 +337,8 @@ export default function ColdWallet(
         addressSources,
         scopesOf,
         searchOfSource,
+        searchOfAddress,
+        firstSearchOf,
         metaMaskWallet,
         metaMaskGiven,
         metaMaskIsError,
@@ -345,6 +347,10 @@ export default function ColdWallet(
         metaMaskIsConnecting,
         metaMaskHandleConnect,
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts)
+    // an address put on the wallet's list by hand, or one on it (MetaMask's too) given a name
+    const saveAddress = (address: string, name: string | null) => {
+        setUserData({...userData, settings: withNamedAddress(userData.settings, address, name, Date.now())});
+    };
     // An address MetaMask doesn't give (here, or with MetaMask not on this device) taken off the wallet,
     // its balances and token search with it. MetaMask stays as it was: on, it goes on with the addresses
     // it gives here.
@@ -775,6 +781,8 @@ export default function ColdWallet(
         refreshAsset,
         metaMaskScan,
         scanOf: searchOfSource,
+        scanOfAddress: searchOfAddress,
+        firstScanOf: firstSearchOf,
         scopesOf: (sourceKey: string) => (sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };
 
@@ -855,7 +863,7 @@ export default function ColdWallet(
         metaMaskIsError,
         metaMaskErrorMessage,
         metaMaskHandleConnect,
-        removeMetaMaskAddress,
+        saveAddress, removeMetaMaskAddress,
         searchAllMetaMaskTokens,
 
         loadMonobankUserData, loadBinanceUserData, loadOkxUserData, loaded, syncing,

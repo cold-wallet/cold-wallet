@@ -44,6 +44,10 @@ export interface RefreshControls {
     metaMaskScan: MetaMaskScanProgress | null;
     /** the token search of one source's addresses (MetaMask's, an address's own), while it runs */
     scanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
+    /** the token search of one address, MetaMask's or its own, while it runs */
+    scanOfAddress?: (address: string) => MetaMaskScanProgress | null;
+    /** the first token search of a source (an address just added), while it runs */
+    firstScanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
     /** the refresh scopes a source's button shows, where it isn't simply its key: MetaMask's are those of
      *  the addresses it gives here (undefined: its key) */
     scopesOf?: (sourceKey: string) => string[] | undefined;
@@ -178,6 +182,8 @@ export default interface Props {
     metaMaskErrorMessage: string | null,
     /** true when MetaMask gave its accounts */
     metaMaskHandleConnect: () => Promise<boolean>,
+    /** put an address on the wallet's list, or rename one on it; `name`: none, it is called by itself */
+    saveAddress: (address: string, name: string | null) => void,
     /** take an address that MetaMask doesn't give off the wallet */
     removeMetaMaskAddress: (address: string) => void,
     /** search all the tokens of MetaMask's addresses now, not waiting for the day's rest to end */
