@@ -4,7 +4,6 @@ import UserData from "../../domain/UserData";
 import {AddressBalanceResult, MetaMaskAccount, MetaMaskWallet} from "./MetaMaskWallet";
 import {getPublicClient, readContracts} from "@wagmi/core";
 import {wagmiConfig} from '../../../wagmiConfig';
-import erc20top100 from "./../../../resources/erc20top100_2023.json"
 import useInterval from "../../utils/useInterval";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
@@ -22,7 +21,8 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {searchOrder} from "./searchOrder";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
  *  from its saved contract, or — for a balance saved before contracts were kept — by looking its
@@ -627,22 +627,18 @@ export default function MetaMaskLoader(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [wallet, keptAccounts, metaMaskKept, loadingUserDataAllowed]);
 
-    // The tokens searched for, the same for every address (its own address is put in when searched):
-    // wait for the CoinGecko token directory — it supplies the contract addresses to scan.
-    const tokenList = useMemo<BalanceRequest[]>(() => {
-        if (!coinGeckoCurrencies) {
-            return []
+    // The tokens searched for, the same for every address (its own address is put in when searched), the
+    // popular ones first (see searchOrder): wait for the CoinGecko token directory — it supplies the
+    // contract addresses to scan — and for Binance's coins, which say which are popular (and without
+    // which the balances aren't shown). The order is fixed once both are here: a search's place in it
+    // is kept.
+    const {list: tokenList, popular: popularTokens} = useMemo(() => {
+        if (!coinGeckoCurrencies || !binanceCurrencies) {
+            return {list: [] as BalanceRequest[], popular: 0}
         }
-        return getAllOptions('')
-            .sort((a, b) => {
-                if (a.symbol === "ETH") return -1
-                if (b.symbol === "ETH") return 1
-                const numberA = (erc20top100.indexOf(a.symbol) + 1) || 100;
-                const numberB = (erc20top100.indexOf(b.symbol) + 1) || 100;
-                return (numberA - numberB) || -1
-            })
+        return searchOrder(getAllOptions(''), new Set(Object.keys(binanceCurrencies)))
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [coinGeckoCurrencies, coinGeckoTokens])
+    }, [coinGeckoCurrencies, coinGeckoTokens, binanceCurrencies])
     const optionsCache = useRef<{ list: BalanceRequest[], address: string, options: BalanceRequest[] } | null>(null);
     const optionsFor = (address: string): BalanceRequest[] => {
         const cached = optionsCache.current;
@@ -663,7 +659,7 @@ export default function MetaMaskLoader(
         // Which address and where: a half-finished sweep is resumed ONLY when still mid-list and recent
         // (last tick < cooldown ago — older means its head data has aged out); one whose full pass
         // finished less than the cooldown ago rests (see nextScan).
-        const next = nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS);
+        const next = nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, popularTokens);
         if (!next) return;
         const {address, index} = next;
         const options = optionsFor(address);
@@ -775,13 +771,9 @@ export default function MetaMaskLoader(
     }, [assetIds]);
 
     // The token search: null when idle (every address finished recently, switched off, wallet locked);
-    // else how far the address being searched is.
-    const upNext = !isDemoMode && loadingUserDataAllowed && !!metaMaskSettingsEnabled && tokenList.length > 0
-        ? nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS) : null;
-    const metaMaskScan: MetaMaskScanProgress | null = upNext ? {
-        done: Math.min(upNext.index, tokenList.length),
-        total: tokenList.length,
-    } : null;
+    // else how far the search of all the addresses is.
+    const metaMaskScan: MetaMaskScanProgress | null = !isDemoMode && loadingUserDataAllowed && !!metaMaskSettingsEnabled
+        ? scanProgress(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS) : null;
 
     // For the history: whether the balances are all there are.
     const metaMaskState: MetaMaskState = {

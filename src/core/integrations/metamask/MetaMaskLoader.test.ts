@@ -463,8 +463,9 @@ describe('the addresses kept with the wallet', () => {
     user.settings.metaMask.accounts = { [WALLET]: {}, [OTHER]: {} };
     const { result } = renderHook(() => MetaMaskLoader(false, true, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
-    // the old address rests; the new one is searched from the start
-    expect(result.current.metaMaskScan).toMatchObject({ done: 0 });
+    // the old address rests (its tokens count as searched); the new one is searched from the start
+    const scan = result.current.metaMaskScan!;
+    expect(scan.done * 2).toBe(scan.total);
     expect(result.current.metaMaskState.searched).toBe(false);
   });
 

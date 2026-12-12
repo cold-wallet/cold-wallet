@@ -45,19 +45,43 @@ export const scanOf = (states: ScanStates, address: string): AddressScan | undef
 /** A whole search of the address was done at some time. */
 export const wasSearched = (scan: AddressScan | undefined) => !!scan && (!!scan.searched || !!scan.completedAt);
 
-/** The address searched next, and where in its list of `length` tokens: one half done lately first, so
- *  it finishes; then the first that isn't resting (a search ended less than `restMs` ago). Null when
- *  they all rest. */
+/** The address searched next, and where in its list of `length` tokens, the first `popular` of them the
+ *  ones a wallet most likely holds (see searchOrder):
+ *  - one in its popular tokens (half done lately) goes on;
+ *  - then one not started (new, or its rest is over): its popular tokens come before the others' rest;
+ *  - then one half done lately goes on, so it finishes.
+ *  Null when they all rest (a search ended less than `restMs` ago). Half done but not lately: its start
+ *  has aged out, it starts over. */
 export function nextScan(
-    states: ScanStates, addresses: string[], length: number, now: number, restMs: number,
+    states: ScanStates, addresses: string[], length: number, now: number, restMs: number, popular = length,
 ): { address: string, index: number } | null {
-    const resumable = (s?: AddressScan) => !!s && !s.completedAt && s.index > 0 && s.index < length
+    const resumable = (s?: AddressScan): s is AddressScan => !!s && !s.completedAt && s.index > 0 && s.index < length
         && now - s.updatedAt < restMs;
     const resting = (s?: AddressScan) => !!s && !!s.completedAt && now - s.completedAt < restMs;
-    const half = addresses.find((a) => resumable(scanOf(states, a)));
-    if (half) return {address: half, index: scanOf(states, half)!.index};
-    const due = addresses.find((a) => !resting(scanOf(states, a)));
-    return due ? {address: due, index: 0} : null;
+    const goOn = (inPopular: boolean) => {
+        const address = addresses.find((a) => {
+            const s = scanOf(states, a);
+            return resumable(s) && (s.index < popular) === inPopular;
+        });
+        return address ? {address, index: scanOf(states, address)?.index || 0} : null;
+    };
+    const fresh = addresses.find((a) => !resting(scanOf(states, a)) && !resumable(scanOf(states, a)));
+    return goOn(true) || (fresh ? {address: fresh, index: 0} : null) || goOn(false);
+}
+
+/** How far the search of all the addresses is, while one goes (null when they all rest): an address
+ *  resting counts as searched, one half done lately as far as it is. */
+export function scanProgress(
+    states: ScanStates, addresses: string[], length: number, now: number, restMs: number,
+): { done: number, total: number } | null {
+    if (!addresses.length || !length || !nextScan(states, addresses, length, now, restMs)) return null;
+    const done = addresses.reduce((sum, a) => {
+        const s = scanOf(states, a);
+        if (s?.completedAt && now - s.completedAt < restMs) return sum + length;
+        if (s && !s.completedAt && s.index > 0 && s.index < length && now - s.updatedAt < restMs) return sum + s.index;
+        return sum;
+    }, 0);
+    return {done, total: addresses.length * length};
 }
 
 /** The searches after a batch of the address's: at `index` now, or at the end of its list. */
