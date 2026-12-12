@@ -27,6 +27,7 @@ import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
 import RealWalletNeeded from "./RealWalletNeeded";
 import ConfirmAddressRemove from "./ConfirmAddressRemove";
+import AddressCopy from "./AddressCopy";
 import useBackCloses from "../../utils/useBackCloses";
 
 /** In the demo: say that connecting `what` (an exchange, MetaMask, one's own keys) needs a wallet of
@@ -652,7 +653,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                   <div className="wallet-card__label">{mmAddrs.length > 1 ? 'Addresses' : 'Address'}</div>
                   {mmAddrs.map((a) => (
                     <div className="wallet-card__addr" key={a}>
-                      <code title={a}>{a.slice(0, 14)}…{a.slice(-6)}</code>
+                      <AddressCopy address={a} />
                       {inMetaMask(a) ? <span className="wallet-card__src">MetaMask</span>
                         : demo ? null
                         : (
