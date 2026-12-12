@@ -71,23 +71,38 @@ export default function AddressCopy({ address }: { address: string }) {
     alive.current = true;
     return () => { alive.current = false; clearTimeout(reset.current); };
   }, []);
+  // copied again while "Copied" shows: it is taken away for a moment and said again, or a screen reader,
+  // seeing nothing change, wouldn't say it (and the eye sees it was done again)
+  const [again, setAgain] = useState(false);
+  const shown = useRef(copied);
+  shown.current = copied;
+  const blink = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(blink.current), []);
   async function copy() {
     clearTimeout(reset.current);
+    const was = shown.current;
     const done = await copyText(address);
     if (!alive.current) return;
     setCopied(done ? 'yes' : 'failed');
-    if (done) reset.current = setTimeout(() => { if (alive.current) setCopied(null); }, 1600);
+    if (!done) return;
+    if (was === 'yes') {
+      clearTimeout(blink.current);
+      setAgain(true);
+      blink.current = setTimeout(() => { if (alive.current) setAgain(false); }, 150);
+    }
+    reset.current = setTimeout(() => { if (alive.current) setCopied(null); }, 1600);
   }
 
   // not copied: the whole address, selected (where the browser allows it), with the keyboard on it, until
-  // a tap or a press elsewhere, or the keyboard goes elsewhere
+  // a tap or a press elsewhere, or the keyboard goes elsewhere on the page (not another window or app
+  // taken meanwhile: the page then loses the focus too, and the address is still here on coming back)
   useEffect(() => {
     const el = whole.current;
     if (!byHand || !el) return;
     el.focus({ preventScroll: true });
     window.getSelection()?.selectAllChildren(el);
     const away = (e: Event) => { if (!el.contains(e.target as Node)) setCopied(null); };
-    const left = () => setCopied(null);
+    const left = () => { if (document.hasFocus()) setCopied(null); };
     document.addEventListener('pointerdown', away, true);
     el.addEventListener('blur', left);
     return () => { document.removeEventListener('pointerdown', away, true); el.removeEventListener('blur', left); };
@@ -109,7 +124,7 @@ export default function AddressCopy({ address }: { address: string }) {
       )}
       {/* there from the start, so what is put in it is read out */}
       <span className="addr-copy__said" role="status">
-        {copied === 'yes' ? '✓ Copied' : byHand ? 'Couldn’t copy: select it and copy' : ''}
+        {copied === 'yes' ? (again ? '' : '✓ Copied') : byHand ? 'Couldn’t copy: select it and copy' : ''}
       </span>
     </div>
   );

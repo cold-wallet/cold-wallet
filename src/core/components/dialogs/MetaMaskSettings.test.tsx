@@ -129,6 +129,20 @@ describe('switching MetaMask on', () => {
     expect(saved.settings.chartView).toBe('donut');
   });
 
+  it('not saved when MetaMask answers after the view is gone (Back, or Settings closed): what changed since stays', async () => {
+    for (const where of ['metamask', null]) {
+      let give: (ok: boolean) => void = () => undefined;
+      const connect = vi.fn(() => new Promise<boolean>((r) => { give = r; }));
+      const props = propsFor(where, { metaMaskHasProvider: true, metaMaskHandleConnect: connect }, { [A]: {} });
+      const { unmount } = render(<SettingsDialog props={props} />);
+      fireEvent.click(where ? panelSwitch() : listSwitch());
+      unmount();
+      await act(async () => { give(true); await Promise.resolve(); await Promise.resolve(); });
+      expect(calls(props.setUserData)).toHaveLength(0);
+      expect(props.setMetaMaskSettingsEnabled).not.toHaveBeenCalled();
+    }
+  });
+
   it('a kept key that isn\'t an address (an edited backup) is no address: nothing to read', async () => {
     const props = settings('metamask', {}, { hello: {} });
     expect(screen.queryByText(/hello/)).toBeNull();

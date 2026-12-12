@@ -164,14 +164,29 @@ function toggleIntegration(props: Props, key: string, on: boolean): void {
  *  is only where there is something to read (see metaMaskReadable). Saved over the wallet as it is then:
  *  MetaMask's window may have stayed open a while, and what changed meanwhile stays. In the demo it is a
  *  sample: nothing to connect. */
-function switchMetaMask(latest: { current: Props }, on: boolean): void {
+function switchMetaMask(latest: Latest, on: boolean): void {
   const props = latest.current;
   const save = () => {
     setTempEnabled(latest.current, 'metamask', !on);
     persistEnabled(latest.current, 'metamask', !on);
   };
   if (on || props.demoPage) { save(); return; }
-  metaMaskReadable(props).then((ok) => { if (ok) save(); });
+  // (the view gone meanwhile, Back or Settings closed: its props are as they were then, and saving over
+  // them would undo what changed since. Left off: switched on again, it is asked again)
+  metaMaskReadable(props).then((ok) => { if (ok && latest.open) save(); });
+}
+
+/** the props a view has now, for what is done after a wait, and whether it is still open */
+interface Latest { current: Props; open: boolean }
+function useLatest(props: Props): Latest {
+  const latest = useRef<Latest>({ current: props, open: true });
+  latest.current.current = props;
+  useEffect(() => {
+    const now = latest.current;
+    now.open = true;
+    return () => { now.open = false; };
+  }, []);
+  return latest.current;
 }
 
 /** Whether MetaMask, switched on, has something to read: MetaMask, where it is on this device, is asked
@@ -225,8 +240,7 @@ function revertIntegrationTemp(props: Props, name: string): void {
 }
 
 function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
-  const latest = useRef(props); // the latest props, for what is done after a wait
-  latest.current = props;
+  const latest = useLatest(props); // the latest props, for what is done after a wait
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
@@ -506,8 +520,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   // (MetaMask has nothing pending: all of it is saved at once, so Back only goes back)
   const isMM = name === 'metamask';
   const cancel = () => { if (!isMM) revertIntegrationTemp(props, name); props.setIntegrationWindowNameSelected(null); };
-  const latest = useRef(props); // the latest props, for what is done after a wait
-  latest.current = props;
+  const latest = useLatest(props); // the latest props, for what is done after a wait
   const s = props.userData.settings;
   const demo = props.demoPage;
   const askReal = useContext(AskRealWallet);

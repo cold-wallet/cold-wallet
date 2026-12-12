@@ -21,10 +21,11 @@ function copyBySelection(text: string): boolean {
   if (typeof document.execCommand !== 'function') return false;
   const field = document.createElement('textarea');
   field.value = text;
-  // read-only: a phone shows no keyboard for it; fixed and see-through: the page doesn't move
+  // read-only: a phone shows no keyboard for it; fixed and see-through: the page doesn't move; 16px: iOS
+  // doesn't zoom into a field it focuses
   field.setAttribute('readonly', '');
   field.setAttribute('aria-hidden', 'true');
-  Object.assign(field.style, { position: 'fixed', top: '0', left: '0', opacity: '0', pointerEvents: 'none' });
+  Object.assign(field.style, { position: 'fixed', top: '0', left: '0', opacity: '0', pointerEvents: 'none', fontSize: '16px' });
   field.style.setProperty('user-select', 'text');
   field.style.setProperty('-webkit-user-select', 'text');
   // where the keyboard was (what copied), to go back there
@@ -36,7 +37,11 @@ function copyBySelection(text: string): boolean {
     field.focus({ preventScroll: true });
     field.select();
     field.setSelectionRange(0, text.length);
-    done = document.execCommand('copy');
+    // only what is selected is copied, and the browser says "copied" all the same where nothing is (the
+    // field didn't take the focus or the selection): then the clipboard is left as it was, and the
+    // clipboard API is the way
+    const selected = document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === text.length;
+    done = selected && document.execCommand('copy');
   } catch { /* not supported */ }
   field.remove();
   if (was && was.isConnected) was.focus({ preventScroll: true });

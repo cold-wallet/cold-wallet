@@ -42,6 +42,44 @@ describe('copying an address', () => {
     expect(said()).toBe('');
   });
 
+  it('copied again while it shows: said again (taken away for a moment, so it is a change)', async () => {
+    vi.useFakeTimers();
+    execCommand(true);
+    render(<AddressCopy address={A} />);
+    await tap();
+    expect(said()).toBe('✓ Copied');
+    act(() => { vi.advanceTimersByTime(1000); });
+    await tap();
+    expect(said()).toBe('');
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(said()).toBe('✓ Copied');
+    act(() => { vi.advanceTimersByTime(1000); }); // (shown its full time from the second copy)
+    expect(said()).toBe('✓ Copied');
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(said()).toBe('');
+  });
+
+  it('doesn\'t say "copied" where the field took no selection: the clipboard is the way then', async () => {
+    const copied = execCommand(true); // (a browser says so all the same)
+    vi.spyOn(HTMLTextAreaElement.prototype, 'select').mockImplementation(() => undefined);
+    vi.spyOn(HTMLTextAreaElement.prototype, 'setSelectionRange').mockImplementation(() => undefined);
+    const writeText = vi.fn(async () => undefined);
+    clipboard(writeText);
+    render(<AddressCopy address={A} />);
+    await tap();
+    expect(copied).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenCalledWith(A);
+    expect(said()).toBe('✓ Copied');
+  });
+
+  it('the copy field is 16px, so iOS doesn\'t zoom into it', async () => {
+    let size = '';
+    execCommand(true).mockImplementation(() => { size = (document.querySelector('textarea') as HTMLElement).style.fontSize; return true; });
+    render(<AddressCopy address={A} />);
+    await tap();
+    expect(size).toBe('16px');
+  });
+
   it('copies by the clipboard where the old way doesn\'t work', async () => {
     execCommand(false);
     const writeText = vi.fn(async () => undefined);
@@ -65,6 +103,11 @@ describe('copying an address', () => {
 
     fireEvent.pointerDown(whole); // selecting it keeps it
     expect(document.querySelector('.addr-copy__whole')).not.toBeNull();
+    // another window or app taken meanwhile: it is still here on coming back
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    fireEvent.blur(whole);
+    expect(document.querySelector('.addr-copy__whole')).not.toBeNull();
+    focused.mockRestore();
     fireEvent.pointerDown(screen.getByText('elsewhere'));
     expect(document.querySelector('.addr-copy__whole')).toBeNull();
     expect(screen.getByRole('button', { name: 'Copy address ' + A })).toBeTruthy();
