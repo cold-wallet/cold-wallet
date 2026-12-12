@@ -31,11 +31,11 @@ function sinceText(c: Change): string {
 }
 
 /** the sources left out of it, said quietly, in its tooltip only: ", without Binance (not loaded then)" */
-function withoutText(c: Change, sourceName: (key: string) => string): string {
-  return c.without.length ? `, without ${c.without.map(sourceName).join(', ')} (not loaded then)` : '';
+function withoutText(c: Change, sourceNames: (keys: string[]) => string[]): string {
+  return c.without.length ? `, without ${sourceNames(c.without).join(', ')} (not loaded then)` : '';
 }
 
-export default function TotalChange({ changes, shown, onChoose, fmt, line = false, short = false, pending = false, sourceName = (key) => key }: {
+export default function TotalChange({ changes, shown, onChoose, fmt, line = false, short = false, pending = false, sourceNames = (keys) => keys }: {
   /** the change over each period there is history for */
   changes: Change[];
   /** the one shown */
@@ -49,8 +49,8 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
   short?: boolean;
   /** a source or a price is still loading: dots for the sum, until the total has settled */
   pending?: boolean;
-  /** a source's name, by its key ('binance': "Binance") */
-  sourceName?: (key: string) => string;
+  /** the names of sources, by their keys ('binance': "Binance"), see sourceNames */
+  sourceNames?: (keys: string[]) => string[];
 }) {
   const [open, setOpen] = useState(false);
   // (up where there is no room under it)
@@ -132,7 +132,7 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
         </button>
       : <button ref={button} type="button" className={'kpi__delta kpi__delta--' + dir}
               aria-haspopup="menu" aria-expanded={open}
-              title={`Change in ${rung.label}, since ${sinceText(shown)}${withoutText(shown, sourceName)}: choose the period`}
+              title={`Change in ${rung.label}, since ${sinceText(shown)}${withoutText(shown, sourceNames)}: choose the period`}
               aria-label={`${dir === 'down' ? 'Down' : dir === 'up' ? 'Up' : 'No change'} ${sum.replace(/^[+−]/, '')}${pct ? `, ${pct}` : ''} in ${rung.label}: choose the period`}
               onClick={() => setOpen((o) => !o)}>
           {/* (its width in full is what decides where it goes: see useKpiLabels) */}
@@ -150,7 +150,7 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
           }
           const v = shownAs(c, fmt);
           return <button key={p.key} type="button" role="menuitemradio" aria-checked={c.period === shown.period}
-                         title={`Since ${sinceText(c)}${withoutText(c, sourceName)}`}
+                         title={`Since ${sinceText(c)}${withoutText(c, sourceNames)}`}
                          onClick={() => { onChoose(p.key); close(true); }}>
             {c.rung.label}
             {/* the sum too: small changes are all "<0.1%" */}

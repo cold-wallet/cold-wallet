@@ -34,13 +34,19 @@ export interface RefreshControls {
     store: RefreshStore;
     /** prices and every connected source */
     refreshAll: () => void;
-    /** one source, by its dashboard key ("binance", "okx", "monobank", "metamask", "ccxt:<exchange>") */
+    /** one source, by its dashboard key ("binance", "okx", "monobank", "metamask", "ccxt:<exchange>",
+     *  "address:<0x…>") */
     refreshSource: (sourceKey: string) => void;
     /** the scope a holding's own refresh button loads (null: its source loads everything at once) */
     assetScope: (asset: AssetDTO) => string | null;
     refreshAsset: (asset: AssetDTO) => void;
-    /** the MetaMask token search, while it runs */
+    /** the token search of all the addresses, while it runs */
     metaMaskScan: MetaMaskScanProgress | null;
+    /** the token search of one source's addresses (MetaMask's, an address's own), while it runs */
+    scanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
+    /** the refresh scopes a source's button shows, where it isn't simply its key: MetaMask's are those of
+     *  the addresses it gives here (undefined: its key) */
+    scopesOf?: (sourceKey: string) => string[] | undefined;
 }
 
 export default interface Props {
@@ -163,6 +169,9 @@ export default interface Props {
     metaMaskAssets: AssetDTO[],
     refreshMetaMaskAsset: (assetId: string) => Promise<boolean>,
     metaMaskWallet: MetaMaskWallet,
+    /** the accounts counted under MetaMask on this visit, as the dashboard counts them (those it gives, or
+     *  until it answers, those it gave last time); without it, those of metaMaskWallet */
+    metaMaskGiven?: string[],
     metaMaskHasProvider: boolean,
     metaMaskIsConnecting: boolean,
     metaMaskIsError: boolean,

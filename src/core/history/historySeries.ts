@@ -8,7 +8,7 @@
 // worth nothing there. A point that lacks a source the points on both sides of it have (taken before that
 // source had loaded, see HistoryPoint.complete) is left out: it would draw a dip of all that source holds.
 import type {CurrencyKind, CurrencyPick} from "../domain/currencyKind";
-import {BalanceHistory, HistoryPoint, priceKey} from "./balanceHistory";
+import {BalanceHistory, HistoryPoint, pointSources, priceKey} from "./balanceHistory";
 
 export type HistoryKind = 'total' | 'type' | 'currency' | 'holding';
 
@@ -32,7 +32,7 @@ export interface HeldNow {
     /** its worth in dollars; 0 without a price */
     usd: number;
     priced: boolean;
-    /** its source, as in assetSource ('manual', 'metamask'…): which a point lacks is said of it */
+    /** its source, as in historySource ('manual', 'address:0x…'…): which a point lacks is said of it */
     source?: string;
 }
 
@@ -82,8 +82,11 @@ function worthDrawing(p: HistoryPoint | undefined, before: HistoryPoint | undefi
     if (p.complete) return true;
     const around = [before, after].filter(Boolean) as HistoryPoint[];
     if (!around.length) return true;
-    const has = new Set(p.sources);
-    const common = around[0].sources.filter((s) => around.every((q) => q.sources.includes(s)));
+    const has = pointSources(p.sources);
+    // (those of either side that both have: an address of the one after is in one before saved under
+    // MetaMask, which read them all, see pointSources)
+    const common = [...new Set(around.flatMap((q) => q.sources))]
+        .filter((s) => around.every((q) => pointSources(q.sources).has(s)));
     return common.every((s) => has.has(s));
 }
 
@@ -170,7 +173,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             times.push(p.at);
             totals.push(total);
             rows.push(row);
-            lacks.push(p.complete ? [] : (nextComplete[i]?.sources ?? sourcesNow).filter((s) => !p.sources.includes(s)));
+            lacks.push(p.complete ? [] : (nextComplete[i]?.sources ?? sourcesNow).filter((s) => !pointSources(p.sources).has(s)));
             leftAfter.push(without(i));
         }
     }

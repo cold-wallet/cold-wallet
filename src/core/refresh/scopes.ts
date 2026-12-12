@@ -2,15 +2,17 @@
 // limits the buttons respect. Only sources whose API can load part of an account get a per-holding
 // button: Binance (a section), OKX (one coin of the trading account, or the sub-account) and
 // MetaMask (one token). Monobank and the ccxt exchanges load everything in one request.
-import AssetDTO from "../domain/AssetDTO";
+import AssetDTO, {isAddressAsset} from "../domain/AssetDTO";
 import {AccountInfo, BINANCE_SECTION_LABELS, BinanceSection, binanceSectionOf} from "../integrations/binance/binanceApiClient";
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {
-    BINANCE, binanceLimits, binanceScope, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
+    ADDRESS_SOURCE, addressScope, addressSourceKey, assetIdOfAddressScope, BINANCE, binanceLimits, binanceScope,
+    isAddressScope, isAddressSource, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
     MONOBANK_RATES, MONOBANK_RETRY_DELAYS_MS,
     OKX, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS, COINGECKO_RATES,
 } from "./scopeKeys";
 import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
+import {shortAddress} from "../ui/visual";
 
 /** The scope a holding's own refresh button loads (null: its source has no per-holding refresh). */
 export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo | null,
@@ -24,8 +26,9 @@ export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo 
         if (!part) return null;
         return part.part === 'spot' ? okxCoinScope(part.ccy) : OKX_SUB;
     }
-    if (asset.isMetaMaskAsset) return metaMaskRefreshable(asset.id) ? metaMaskScope(asset.id) : null;
-    return null;
+    if (!isAddressAsset(asset) || !metaMaskRefreshable(asset.id)) return null;
+    // under its address, whichever source counts it (the demo's samples have none: MetaMask's)
+    return asset.address ? addressScope(addressSourceKey(asset.address), asset.id) : metaMaskScope(asset.id);
 }
 
 /** At most one request per this many ms (0: no limit). */
@@ -52,6 +55,9 @@ export function sourceLabelOf(key: string): string {
         const name = key.slice(5);
         return name.charAt(0).toUpperCase() + name.slice(1);
     }
+    // an address's own: "0x1234…abcd"
+    const source = key.split('/')[0];
+    if (isAddressSource(source)) return shortAddress(source.slice(ADDRESS_SOURCE.length));
     return SOURCE_LABELS[key.split('/')[0]] || key;
 }
 
@@ -75,9 +81,9 @@ export function scopeLabel(key: string): string {
     if (key === OKX_SPOT) return 'Trading account';
     if (key === OKX_SUB) return 'Sub-account';
     if (key.startsWith(OKX_SPOT + '/')) return key.slice(OKX_SPOT.length + 1);
-    if (key.startsWith(METAMASK + '/')) {
+    if (isAddressScope(key)) {
         // "metamask <SYMBOL> <chain> <address>": chain names can have spaces ("BNB Smart Chain")
-        const words = key.slice(METAMASK.length + 1).split(' ');
+        const words = assetIdOfAddressScope(key).split(' ');
         const symbol = words[1];
         const chain = words.slice(2, -1).join(' ');
         return symbol && chain ? `${symbol} on ${chain}` : sourceLabelOf(key);

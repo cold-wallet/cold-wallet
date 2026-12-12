@@ -44,6 +44,15 @@ describe('which part a holding refresh loads', () => {
     expect(assetRefreshScope(monobank, null)).toBeNull();
     expect(assetRefreshScope(kraken, null)).toBeNull();
   });
+
+  it('an address of its own (not counted under MetaMask): the token, under the address\'s source', () => {
+    const own = Object.assign(new AssetDTO('metamask USDC base 0xabc', 'USDC', '3', 'USDC', 6, AssetType.crypto), { address: '0xabc' });
+    expect(assetRefreshScope(own, null)).toBe('address:0xabc/metamask USDC base 0xabc');
+    expect(assetRefreshScope(own, null, () => false)).toBeNull();
+    // counted under MetaMask, the same: its refresh state never moves
+    own.isMetaMaskAsset = true;
+    expect(assetRefreshScope(own, null)).toBe('address:0xabc/metamask USDC base 0xabc');
+  });
 });
 
 describe('names and limits', () => {
@@ -54,6 +63,12 @@ describe('names and limits', () => {
     expect(scopeLabel('metamask/metamask USDC base 0xabc')).toBe('USDC on base');
     expect(scopeLabel('metamask/metamask USDC BNB Smart Chain 0xabc')).toBe('USDC on BNB Smart Chain');
     expect(sourceLabelOf('ccxt:kraken')).toBe('Kraken');
+    // an address of its own: its tokens as MetaMask's are, the address shortened
+    const own = 'address:0x00000000000000000000000000000000000000ab/metamask USDC Base 0x00000000000000000000000000000000000000ab';
+    expect(scopeLabel(own)).toBe('USDC on Base');
+    expect(sourceLabelOf(own)).toBe('0x0000…00ab');
+    expect(sourceLabelOf('address:0x00000000000000000000000000000000000000ab')).toBe('0x0000…00ab');
+    expect(sourceLabelOf('metamask/metamask USDC base 0xabc')).toBe('MetaMask');
     expect(sourceLabelOf('prices/okx')).toBe('Prices');
   });
 
@@ -116,6 +131,20 @@ describe('what the buttons show', () => {
     expect(sourceView(s, 'monobank', T + 60_000).blockedUntil).toBe(0);
   });
 
+  it('MetaMask\'s shows the addresses it gives here, each under its own; an address\'s own, its own', () => {
+    const a = 'address:0xa/metamask ETH Ethereum 0xa';
+    const b = 'address:0xb/metamask ETH Ethereum 0xb';
+    const s = fail(begin(begin({}, [a], T, false), [b], T, true), b, T + 100, 'timeout', 'retry');
+    expect(sourceView(s, 'metamask', T + 200, ['address:0xa']).spinning).toBe(true);
+    expect(sourceView(s, 'metamask', T + 200, ['address:0xa']).tone).toBe('idle');
+    expect(sourceView(s, 'address:0xb', T + 200).tone).toBe('warn');
+    expect(sourceView(s, 'address:0xb', T + 200).title).toMatch(/^Refresh 0xb/);
+    // called as the dashboard calls it: by its name
+    expect(sourceView(s, 'address:0xb', T + 200, undefined, 'Main').title).toMatch(/^Refresh Main\n/);
+    // MetaMask locked: none of them is its
+    expect(sourceView(s, 'metamask', T + 200, []).spinning).toBe(false);
+  });
+
   it('Binance never waits as a whole: its core sections can always load', () => {
     let s = succeed(begin({}, ['binance/spot', 'binance/savingsFlexible'], T, true), 'binance/spot', T);
     s = succeed(s, 'binance/savingsFlexible', T);
@@ -173,6 +202,21 @@ describe('what the buttons show', () => {
     s = fail(begin(s, ['binance/futuresCoinM'], T, false), 'binance/futuresCoinM', T + 700, 'No permission', 'unavailable');
     expect(headerView(s, T + 800).title).not.toMatch(/Not available/);
     expect(sourceView(s, 'binance', T + 800).title).toMatch(/Not available: COIN-M futures/);
+  });
+
+  it('calls a source what the dashboard does, and says once what many of its tokens failed of', () => {
+    const scope = (n: number) => `address:0xa/metamask T${n} Polygon 0xa`;
+    const failed = (quiet: boolean) => [1, 2, 3, 4].reduce((s, n) =>
+      fail(begin(s, [scope(n)], T, false), scope(n), T + n * 1_000, 'The network did not answer', 'retry', quiet), {});
+    const named = () => 'MetaMask';
+    // (quiet: no token is named, so one line, with the first retry)
+    expect(headerView(failed(true), T + 4_000, named).title.split('\n').slice(1))
+      .toEqual(['MetaMask: The network did not answer · retrying in 12 s']);
+    expect(sourceView(failed(true), 'address:0xa', T + 4_000).title.split('\n').slice(1))
+      .toEqual(['The network did not answer · retrying in 12 s']);
+    // (after a click each is named)
+    expect(headerView(failed(false), T + 4_000, named).title.split('\n').slice(1)).toEqual([4, 3, 2].map((n) =>
+      expect.stringContaining(`MetaMask · T${n} on Polygon failed: The network did not answer`)));
   });
 
   it('failed Monobank exchange rates say when they are retried: after two quick retries, in 5 minutes', () => {

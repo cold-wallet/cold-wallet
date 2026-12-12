@@ -1,6 +1,6 @@
 // ui/portfolio.ts — pure selectors deriving the new dashboard's view models from
 // the real AssetDTO[] + PriceService (USD via priceService.usdOf, by each holding's type). No mechanics here.
-import AssetDTO, { AssetType } from '../domain/AssetDTO';
+import AssetDTO, { AssetType, isAddressAsset } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
 import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, HEAT, heatColor, ringColors } from './palette';
@@ -111,7 +111,7 @@ export function valueAssets(
     };
   });
   return hideMetaMaskDust
-    ? valued.filter((v) => !(v.asset.isMetaMaskAsset && (v.priced ? v.usd < 0.01 : !v.pending)))
+    ? valued.filter((v) => !(isAddressAsset(v.asset) && (v.priced ? v.usd < 0.01 : !v.pending)))
     : valued;
 }
 

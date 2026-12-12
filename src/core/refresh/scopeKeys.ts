@@ -43,6 +43,20 @@ export const METAMASK = 'metamask';
 /** A MetaMask holding's refresh scope (one token on one chain for one address). */
 export const metaMaskScope = (assetId: string) => `${METAMASK}/${assetId}`;
 
+/** An address as a source: its key in the history (MetaMask's too, see historySource) and on the dashboard
+ *  where MetaMask doesn't count it, and the scope its holdings' refresh scopes are under, always. */
+export const ADDRESS_SOURCE = 'address:';
+export const addressSourceKey = (address: string) => ADDRESS_SOURCE + address.toLowerCase();
+export const isAddressSource = (key: string) => key.startsWith(ADDRESS_SOURCE) && !key.includes('/');
+/** A holding read from an address's tokens: its refresh scope, under its address (addressSourceKey),
+ *  whichever source counts it on the dashboard (the demo's samples: metaMaskScope). */
+export const addressScope = (source: string, assetId: string) => `${source}/${assetId}`;
+/** The refresh scope of a holding read from an address's tokens, MetaMask's or an address's own. */
+export const isAddressScope = (key: string) =>
+    key.startsWith(METAMASK + '/') || (key.startsWith(ADDRESS_SOURCE) && key.includes('/'));
+/** The holding such a scope is of. */
+export const assetIdOfAddressScope = (key: string) => key.slice(key.indexOf('/') + 1);
+
 /** An exchange's refresh scope: the same key as its source on the dashboard. */
 export const ccxtScope = (exchange: string) => `ccxt:${exchange}`;
 

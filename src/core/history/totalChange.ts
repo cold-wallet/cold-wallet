@@ -6,7 +6,7 @@
 // While the history is shorter than a period, the change is over what there is (3 days for 7, 2 months for
 // 3): each period stands for the rungs of a ladder up to it (see RUNGS), said by the one counted from.
 import type {CurrencyPick} from "../domain/currencyKind";
-import {BalanceHistory, HistoryPoint, priceKey} from "./balanceHistory";
+import {BalanceHistory, HistoryPoint, pointSources, priceKey} from "./balanceHistory";
 
 const DAY = 24 * 60 * 60_000;
 
@@ -79,7 +79,7 @@ export interface HoldingNow { id: string; source: string; usd: number; priced: b
  *  complete, and they aren't in it; a complete one without a source is from before it was connected). */
 function leftOut(point: HistoryPoint, held: HoldingNow[]): Set<string> {
     if (point.complete) return new Set();
-    const sources = new Set(point.sources);
+    const sources = pointSources(point.sources);
     return new Set(held.filter((h) => h.priced && !sources.has(h.source)).map((h) => h.source));
 }
 
@@ -161,7 +161,7 @@ function coverage(held: HoldingNow[]): (point: HistoryPoint, unpriced: string[] 
         let without = 0;
         const lacks = new Set<string>();
         if (!point.complete) {
-            const has = new Set(point.sources);
+            const has = pointSources(point.sources);
             bySource.forEach((sum, source) => {
                 if (has.has(source)) return;
                 lacks.add(source);

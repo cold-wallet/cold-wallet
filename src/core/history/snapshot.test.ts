@@ -273,13 +273,14 @@ describe('what is known of a source', () => {
 describe('the sources of a wallet', () => {
   const settings = (more: Partial<UserSettings>) => Object.assign(new UserSettings(), more);
   const sources = (more: Partial<Parameters<typeof historySources>[0]>) =>
-    historySources({ status: {}, settings: settings({}), metaMask: null, now: NOW, ...more });
+    historySources({ status: {}, settings: settings({}), now: NOW, ...more });
   const on = { binanceIntegrationEnabled: true, okxIntegrationEnabled: true, monobankIntegrationEnabled: true };
   const keys = {
     binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's', monobankIntegrationToken: 't',
     okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p',
   };
   const metaMask = (more: Partial<MetaMaskState> = {}): MetaMaskState => ({ ready: true, searched: true, tokens: ['metamask/eth', 'metamask/pol'], ...more });
+  const mm = (more: Partial<MetaMaskState> = {}) => [{ key: 'metamask', state: metaMask(more) }];
 
   it('are those switched on that have their keys', () => {
     expect(sources({})).toEqual([]);
@@ -287,7 +288,7 @@ describe('the sources of a wallet', () => {
     const all = settings({
       ...on, ...keys, integrations: { kraken: { enabled: true }, bybit: { enabled: false } } as unknown as UserSettings['integrations'],
     });
-    expect(sources({ settings: all, metaMask: metaMask() }).map((s) => s.key)).toEqual(['binance', 'okx', 'monobank', 'ccxt:kraken', 'metamask']);
+    expect(sources({ settings: all, addresses: mm() }).map((s) => s.key)).toEqual(['binance', 'okx', 'monobank', 'ccxt:kraken', 'metamask']);
     expect(sources({ settings: settings({ ...on, ...keys }) }).map((s) => s.settled)).toEqual([false, false, false]);
   });
 
@@ -316,7 +317,7 @@ describe('the sources of a wallet', () => {
   });
 
   describe('MetaMask', () => {
-    const of = (m: Partial<MetaMaskState>, status: RefreshStatus = {}, later = 0) => sources({ metaMask: metaMask(m), status, now: NOW + later })[0];
+    const of = (m: Partial<MetaMaskState>, status: RefreshStatus = {}, later = 0) => sources({ addresses: mm(m), status, now: NOW + later })[0];
     const both = loaded(loaded({}, 'metamask/eth'), 'metamask/pol');
     it('is known once the tokens found were read again', () => {
       expect(of({})).toMatchObject({ known: false, settled: false });
@@ -327,7 +328,7 @@ describe('the sources of a wallet', () => {
     });
     it('doesn\'t wait for a search, which takes minutes, not even the first: what it has found, read again, is known', () => {
       // (what it finds later comes in a later point, as bought since)
-      expect(sources({ metaMask: metaMask({ searched: false, tokens: [] }) })).toEqual([]);
+      expect(sources({ addresses: mm({ searched: false, tokens: [] }) })).toEqual([]);
       expect(of({ searched: false }, both)).toMatchObject({ known: true, settled: true });
       expect(of({ ready: false }, both)).toMatchObject({ known: false, settled: false });
     });
@@ -340,8 +341,43 @@ describe('the sources of a wallet', () => {
       expect(of({}, failed(loaded({}, 'metamask/eth'), 'metamask/pol', 'retry'))).toMatchObject({ known: true, settled: false });
       expect(of({}, failed(failed({}, 'metamask/eth', 'retry'), 'metamask/pol', 'retry'))).toMatchObject({ known: false, settled: false });
     });
+    it('is a source for each address, known on its own', () => {
+      const own = (address: string, tokens: string[]) => ({ key: `address:${address}`, state: metaMask({ tokens }) });
+      const list = sources({
+        addresses: [own('0xa', ['address:0xa/eth']), own('0xb', ['address:0xb/eth'])],
+        status: loaded({}, 'address:0xa/eth'),
+      });
+      expect(list.map((s) => [s.key, s.known])).toEqual([['address:0xa', true], ['address:0xb', false]]);
+    });
+
+    it('holds a balance MetaMask counts under its address, and the point is complete with it read again', () => {
+      // (read from address 0xA…, which MetaMask gives here: on the dashboard it is MetaMask's)
+      const mine = coin('m', 'ETH', '2', 'metamask');
+      mine.address = '0x00000000000000000000000000000000000000a1';
+      const key = `address:${mine.address}`;
+      const scope = `${key}/m`;
+      const point = (status: RefreshStatus) => takeSnapshot(input({
+        waited: true, assets: [mine], sources: historySources({ status, settings: settings({}), now: NOW, addresses: [{ key, state: metaMask({ tokens: [scope] }) }] }),
+      }))!.point;
+      expect(point(loaded({}, scope))).toMatchObject({ sources: ['manual', key], complete: true });
+      // not read again yet (a point taken after waiting for it): as it was last read, and not complete
+      expect(point({})).toMatchObject({ sources: ['manual', key], kept: [key], complete: false });
+    });
+    it('is in the point though it holds nothing, or only dust, and can\'t be read now: as it was last read', () => {
+      const dust = Object.assign(coin('d', 'BTC', '0.00000001', 'metamask'), { address: '0xd' });
+      const point = (more: Partial<MetaMaskState>, assets = [coin('a', 'BTC', '0.5')]) => takeSnapshot(input({
+        waited: true, assets, sources: sources({ addresses: [{ key: 'address:0xd', state: metaMask({ tokens: [], ...more }) }] }),
+      }))!.point;
+      // (the coin list isn't here yet)
+      expect(point({ ready: false, asRead: true })).toMatchObject({ sources: ['manual', 'address:0xd'], kept: ['address:0xd'], complete: false });
+      // (its network doesn't answer)
+      expect(point({ asRead: true, tokens: ['address:0xd/d'] }, [dust])).toMatchObject({ sources: ['manual', 'address:0xd'], complete: false });
+      // what it holds isn't known: never searched, or not shown
+      expect(point({ ready: false })).toMatchObject({ sources: ['manual'], complete: false });
+      expect(point({})).toMatchObject({ sources: ['manual', 'address:0xd'], complete: true });
+    });
     it('is no source where it was never connected', () => {
-      expect(sources({ metaMask: metaMask({ searched: false, tokens: [] }) })).toEqual([]);
+      expect(sources({ addresses: mm({ searched: false, tokens: [] }) })).toEqual([]);
     });
   });
 });

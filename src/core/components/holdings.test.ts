@@ -34,7 +34,7 @@ describe('ccxt holdings', () => {
     const all = collectHoldings({
       userData: user({ kraken: integration(false), bybit: integration(true) }),
       binanceUserData: null, okxUserData: null, monobankUserData: null,
-      metaMaskSettingsEnabled: false, metaMaskAssets: null,
+      metaMaskAssets: null,
       ccxtUserData: saved,
     });
     expect(all.map((a) => a.currency)).toEqual(['EUR', 'ETH', 'SOL']);
@@ -61,12 +61,12 @@ describe('anyHoldingExists', () => {
     const on = empty(); on.settings.integrations = { kraken: integration(true) };
     expect(exists(on, { kraken: [] })).toBe(false);
   });
-  it('counts MetaMask\'s balances while it is switched on: a wallet may hold nothing else', () => {
+  it('counts the addresses\' balances, MetaMask on or off (off, they are the addresses\' own): a wallet may hold nothing else', () => {
     const eth = [new AssetDTO('metamask ETH Ethereum 0xa1', 'ETH', '1', 'Ethereum 0xa1', 8, AssetType.crypto)];
     const on = empty(); on.settings.metaMask = { ...on.settings.metaMask, enabled: true };
     const off = empty(); off.settings.metaMask = { ...off.settings.metaMask, enabled: false };
     expect(anyHoldingExists(on, null, null, null, {}, eth)).toBe(true);
     expect(anyHoldingExists(on, null, null, null, {}, [])).toBe(false);
-    expect(anyHoldingExists(off, null, null, null, {}, eth)).toBe(false);
+    expect(anyHoldingExists(off, null, null, null, {}, eth)).toBe(true);
   });
 });

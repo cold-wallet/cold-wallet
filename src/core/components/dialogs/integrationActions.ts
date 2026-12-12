@@ -9,7 +9,7 @@ import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
-import { uniqueAddresses } from '../../integrations/metamask/scanQueue';
+import { walletAddresses } from '../../integrations/metamask/walletAddresses';
 
 /** True when an integration already has saved credentials, so a quick toggle is meaningful. */
 export function isConfigured(props: Props, key: string): boolean {
@@ -18,17 +18,18 @@ export function isConfigured(props: Props, key: string): boolean {
     case 'binance': return !!(s.binanceIntegrationApiKey && s.binanceIntegrationApiSecret);
     case 'okx': return !!(s.okxIntegrationApiKey && s.okxIntegrationApiSecret && s.okxIntegrationPassPhrase);
     case 'monobank': return !!s.monobankIntegrationToken;
-    // a wallet connection, not inputs: set up once a wallet has been connected
-    case 'metamask': return keptMetaMaskAddresses(props).length > 0;
+    // a wallet connection, not inputs: set up once a wallet has been connected, and only where MetaMask is
+    // (elsewhere it can't go on: its row opens its settings, which say so)
+    case 'metamask': return !!props.metaMaskHasProvider && keptMetaMaskAddresses(props).length > 0;
     default: { const c = s.integrations && s.integrations[key]; return !!(c && c.apiKey && c.apiSecret); }
   }
 }
 
-/** The MetaMask addresses kept with the wallet: only addresses, as they are searched (its settings may
+/** The wallet's addresses (see walletAddresses): only addresses, as they are searched (its settings may
  *  come from an edited backup). The demo's is a sample, shown as it is. */
 export function keptMetaMaskAddresses(props: Props): string[] {
-  const kept = Object.keys(props.userData.settings.metaMask?.accounts || {});
-  return props.demoPage ? kept : uniqueAddresses(kept);
+  return props.demoPage ? Object.keys(props.userData.settings.metaMask?.accounts || {})
+    : walletAddresses(props.userData.settings);
 }
 
 /** Set the temporary (pending) enabled flag that drives the switch UI. */

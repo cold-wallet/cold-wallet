@@ -13,6 +13,7 @@ import {
     stateOf,
 } from "./refreshState";
 import {refreshMinGap, refreshRetryDelays, scopeLabel, sourceLabelOf} from "./scopes";
+import {isAddressScope} from "./scopeKeys";
 
 export interface ButtonView {
     /** something it covers is loading, or failed and will be retried */
@@ -54,9 +55,16 @@ function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, la
     errors.filter(loudRetry).slice(0, 3).forEach(e => {
         lines.push(`${label(e.key)} failed: ${e.message} · ${when(e)}`);
     });
-    errors.filter(e => e.kind === 'retry' && e.quiet).slice(0, 3).forEach(e => {
-        lines.push(`${source(e.key)}${e.message} · ${when(e)}`);
+    // (these don't say which part it is: many tokens of a network that doesn't answer are one line, with the
+    // first retry)
+    const quiet = new Map<string, KeyedError>();
+    const next = (e: KeyedError) => retryAt(stateOf(status, e.key), refreshMinGap(e.key), refreshRetryDelays(e.key));
+    errors.filter(e => e.kind === 'retry' && e.quiet).forEach(e => {
+        const said = `${source(e.key)}${e.message}`;
+        const other = quiet.get(said);
+        if (!other || next(e) < next(other)) quiet.set(said, e);
     });
+    [...quiet].slice(0, 3).forEach(([said, e]) => lines.push(`${said} · ${when(e)}`));
     errors.filter(e => e.kind === 'fatal').slice(0, 3).forEach(e => {
         lines.push(`${label(e.key)}: ${e.message} · check this connection in Settings`);
     });
@@ -73,20 +81,21 @@ const isMarket = (key: string) => key.startsWith('prices/');
 
 /** "Updated just now", plus the part that lags when it is over a minute behind the rest
  *  ("· Locked Simple Earn 4 min ago"), so a source refreshed a moment ago doesn't read as stale. */
-function updatedLine(status: RefreshStatus, keys: string[], now: number): string | null {
+function updatedLine(status: RefreshStatus, keys: string[], now: number, label: (key: string) => string): string | null {
     const loaded = keys.map(k => [k, stateOf(status, k).lastSuccessAt] as const).filter(([, at]) => at > 0);
     if (!loaded.length) return null;
     const newest = Math.max(...loaded.map(([, at]) => at));
     const [oldestKey, oldest] = loaded.reduce((a, b) => (b[1] < a[1] ? b : a));
-    const lag = newest - oldest > 60_000 && keys.length > 1 ? ` · ${scopeLabel(oldestKey)} ${ago(oldest, now)}` : '';
+    const lag = newest - oldest > 60_000 && keys.length > 1 ? ` · ${label(oldestKey)} ${ago(oldest, now)}` : '';
     return `Updated ${ago(newest, now)}${lag}`;
 }
 
 /** The header button: everything. It spins for the connected sources and for prices the user is
  *  waiting for (the first load, a click), not for the quiet price polls every few seconds. Failed
  *  prices don't colour it: the dashboard already says which holdings lack a price or may be
- *  outdated, and there is nothing to do about them. */
-export function headerView(status: RefreshStatus, now: number): ButtonView {
+ *  outdated, and there is nothing to do about them. `sourceOf`: what the dashboard calls the source of a
+ *  scope (MetaMask's addresses are "MetaMask" there, see sourceNames). */
+export function headerView(status: RefreshStatus, now: number, sourceOf: (key: string) => string = sourceLabelOf): ButtonView {
     const entries = Object.entries(status);
     // a quiet retry waiting for its turn spins only its own source's button (the tooltip still says it)
     const spinning = entries.some(([k, s]) => isMarket(k)
@@ -94,8 +103,8 @@ export function headerView(status: RefreshStatus, now: number): ButtonView {
         : isActive(s) && !(s.running === 0 && s.error?.quiet));
     const errors = errorsUnder(status, '').filter(e => !isMarket(e.key) && e.kind !== 'unavailable');
     const lines: string[] = [spinning && !errors.some(loudRetry) ? 'Updating…' : 'Refresh all'];
-    lines.push(...errorLines(status, errors, now, (k) => `${sourceLabelOf(k)} · ${scopeLabel(k)}`,
-        (k) => `${sourceLabelOf(k)}: `));
+    lines.push(...errorLines(status, errors, now, (k) => `${sourceOf(k)} · ${scopeLabel(k)}`,
+        (k) => `${sourceOf(k)}: `));
     const newest = Math.max(0, ...entries.map(([, s]) => s.lastSuccessAt));
     if (newest) lines.push(`Updated ${ago(newest, now)}`);
     return {spinning, tone: toneOf(errors), blockedUntil: 0, title: lines.join('\n')};
@@ -109,13 +118,16 @@ export function balancesComing(status: RefreshStatus): boolean {
     return Object.entries(status).some(([k, s]) => !isMarket(k) && s.lastSuccessAt === 0 && s.running > 0 && s.failures === 0);
 }
 
-/** The button of a whole source ("binance", "ccxt:kraken"). */
-export function sourceView(status: RefreshStatus, prefix: string, now: number): ButtonView {
+/** The button of a whole source ("binance", "ccxt:kraken"). Its refresh state is under its key, or under
+ *  `parts` where it is made of others' (MetaMask: the addresses it gives here, each under its own). `name`:
+ *  as the dashboard calls it (an address, by its name), where that isn't by its key. `label`: what
+ *  its parts are called (MetaMask's, of several addresses: see sourceNames). */
+export function sourceView(status: RefreshStatus, prefix: string, now: number, parts: string[] = [prefix],
+                           name = sourceLabelOf(prefix), label: (key: string) => string = scopeLabel): ButtonView {
     if (prefix === '') return headerView(status, now);
-    const keys = Object.keys(status).filter(k => isUnder(k, prefix));
-    const spinning = activeUnder(status, prefix);
-    const errors = errorsUnder(status, prefix);
-    const name = sourceLabelOf(prefix);
+    const keys = Object.keys(status).filter(k => parts.some(p => isUnder(k, p)));
+    const spinning = parts.some(p => activeUnder(status, p));
+    const errors = parts.flatMap(p => errorsUnder(status, p)).sort((a, b) => b.at - a.at);
     // a source waits out its rate limit only when every part of it does (Monobank: its only part)
     const waits = keys.map(k => blockedUntil(stateOf(status, k), now, refreshMinGap(k)));
     const blocked = keys.length > 0 && waits.every(w => w > 0) ? Math.min(...waits) : 0;
@@ -124,8 +136,8 @@ export function sourceView(status: RefreshStatus, prefix: string, now: number): 
     if (blocked) lines.push(`${name} allows one update per minute · available in ${seconds(blocked - now)}`);
     else if (spinning && !errors.some(loudRetry)) lines.push(`Updating ${name}…`);
     else lines.push(`Refresh ${name}`);
-    lines.push(...errorLines(status, errors, now, scopeLabel));
-    const updated = updatedLine(status, keys, now);
+    lines.push(...errorLines(status, errors, now, label));
+    const updated = updatedLine(status, keys, now, label);
     if (updated) lines.push(updated);
     return {spinning, tone: toneOf(errors), blockedUntil: blocked, title: lines.join('\n')};
 }
@@ -140,7 +152,7 @@ export function assetView(status: RefreshStatus, scope: string, now: number): Bu
     const lines: string[] = [];
     if (blocked) lines.push(`${scopeLabel(scope)} can be updated once a minute · available in ${seconds(blocked - now)}`);
     else if (spinning && !errors.some(loudRetry)) lines.push('Updating…');
-    else lines.push(scope.split('/').length > 2 || scope.startsWith('metamask/') ? 'Refresh balance' : `Refresh ${scopeLabel(scope)}`);
+    else lines.push(scope.split('/').length > 2 || isAddressScope(scope) ? 'Refresh balance' : `Refresh ${scopeLabel(scope)}`);
     lines.push(...errorLines(status, errors, now, scopeLabel));
     if (last) lines.push(`Updated ${ago(last, now)}`);
     return {spinning, tone: toneOf(errors), blockedUntil: blocked, title: lines.join('\n')};

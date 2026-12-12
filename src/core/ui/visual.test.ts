@@ -1,4 +1,5 @@
-import { assetSym, currencyFullName, glyphWidth, holdingName, isLongCode, rowName, wordIndexOf } from './visual';
+import { assetSource, assetSym, currencyFullName, glyphWidth, historySource, holdingName, isLongCode, isManual, rowName, sourceLabel, wordIndexOf } from './visual';
+import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
   it('keeps short tickers as they are, punctuation included', () => {
@@ -109,5 +110,28 @@ describe('isLongCode', () => {
     expect(isLongCode('USDCARBITRUM')).toBe(true);
     expect(isLongCode('USDC.E')).toBe(false);
     expect(isLongCode('ABCDEFGHIJ')).toBe(false);
+  });
+});
+
+describe('the source of a balance read from an address', () => {
+  const A = '0x00000000000000000000000000000000000000ab';
+  const read = (metaMask: boolean, addressName?: string) => Object.assign(
+    new AssetDTO(`metamask ETH Ethereum ${A}`, 'ETH', '1', `ETH Ethereum ${A}`, 8, AssetType.crypto, false, false, false, false, null, metaMask),
+    { address: A, addressName });
+  it('is MetaMask where MetaMask counts it, else the address, by its name or shortened', () => {
+    expect(assetSource(read(true, 'Main'))).toMatchObject({ key: 'metamask', label: 'MetaMask' });
+    expect(assetSource(read(false, 'Main'))).toMatchObject({ key: `address:${A}`, label: 'Main', icon: null });
+    expect(assetSource(read(false))).toMatchObject({ key: `address:${A}`, label: '0x0000…00ab' });
+    expect(sourceLabel(`address:${A}`)).toBe('0x0000…00ab');
+  });
+  it('is the address in the history, MetaMask\'s too: nothing there moves when MetaMask is locked or off', () => {
+    expect(historySource(read(true))).toBe(`address:${A}`);
+    expect(historySource(read(false))).toBe(`address:${A}`);
+    const cash = new AssetDTO('c1', 'USD', '5', 'Cash', 2, AssetType.fiat);
+    expect(historySource(cash)).toBe('manual');
+  });
+  it('is never Cash / Manual', () => {
+    expect(isManual(read(false))).toBe(false);
+    expect(isManual(read(true))).toBe(false);
   });
 });

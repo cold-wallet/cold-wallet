@@ -42,7 +42,10 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSource, assetSym, currencyFullName, holdingName, shortenAddresses, sourceLabel } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingName, shortenAddresses } from "../../ui/visual";
+import { sourceNames } from "../../ui/sourceNames";
+import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
+import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -112,7 +115,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // that is switched on may still be syncing, so the header keeps its refresh button then.
     const empty = !props.anyAssetExist;
     const anySourceOn = props.binanceSettingsEnabled || props.okxSettingsEnabled || props.monobankSettingsEnabled
-        || props.metaMaskSettingsEnabled || props.enabledCcxtIntegrations.size > 0;
+        || props.metaMaskSettingsEnabled || props.enabledCcxtIntegrations.size > 0
+        || walletAddresses(props.userData.settings).length > 0;
     const loadingCount = valued.filter((h) => h.pending).length;
     const noPriceCount = valued.filter((h) => !h.priced && !h.pending).length;
     const notCounted = loadingCount + noPriceCount;
@@ -140,18 +144,19 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
-    const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })), [allValued]);
+    // (each in its source in the history: an address's own, MetaMask's too, see historySource)
+    const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: historySource(h.asset), usd: h.usd, priced: h.priced })), [allValued]);
     // (counted again once a point recorded a moment ahead of this device's clock has come, see usePointsDue)
     const pointsDue = usePointsDue(props.totalHistory);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [props.totalHistory, nowHeld, unit, money.currency, pointsDue]);
-    // (a source left out of a change is named in its tooltip, see TotalChange: any of them, dust and all)
-    const sourceNames = useMemo(() => new Map(allAssets.map((a) => {
-        const source = assetSource(a);
-        return [source.key, source.label];
-    })), [allAssets]);
-    const sourceName = (key: string) => sourceNames.get(key) ?? key;
+    // What the tooltips call a source (one that failed to load, or is left out of a change or of a point of
+    // the history): as the list does, dust and all; also one that holds nothing now (connected, empty).
+    const ofMetaMask = (props.refresh.scopesOf?.(METAMASK) ?? []).join(' ');
+    const names = useMemo(() => sourceNames(ofMetaMask.split(' '),
+        new Map(trackedAddresses(props.userData.settings).flatMap((a) => (a.name ? [[addressSourceKey(a.address), a.name] as const] : []))),
+        allAssets), [ofMetaMask, props.userData.settings, allAssets]);
     // The change view only where there is a change to show: not without history a day old, nor in a currency
     // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
     // history is still being read, dots in its place, for a while at most (it may not be read at all: no
@@ -215,7 +220,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
-        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: h.source.key,
+        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind, pointsDue]);
@@ -238,11 +243,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         },
         // (a sum then, in the currency shown, said as the dashboard says sums: back in dollars at today's rate)
         fmt: (value: number, short?: boolean) => (short ? compactSum(money.fmt(value * unit, { cents: false }), 1000) : money.fmt(value * unit)),
-        // (also one that holds nothing now: connected, empty)
-        sourceName: (key: string) => sourceNames.get(key) ?? sourceLabel(key),
+        sourceNames: names.ofSources,
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
-    }), [segOf, series, historyKind, money, unit, sourceNames, props.deleteHistoryPoint]);
+    }), [segOf, series, historyKind, money, unit, names, props.deleteHistoryPoint]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)
@@ -386,7 +390,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 className="iconbtn refresh"
                                 label="Refresh all"
                                 store={props.refresh.store}
-                                view={headerView}
+                                view={(status, now) => headerView(status, now, names.ofScope)}
                                 onClick={props.refresh.refreshAll}
                             />
                         )}
@@ -429,11 +433,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     there, hidden, beside: measured for where it would go, see useKpiLabels) */}
                                 <span className={'kpi__lbl' + (beside && labels.total !== 'stack' ? ' kpi__lbl--off' : '')} data-full="Total balance" data-short="Total">{labels.total === 'short' ? 'Total' : 'Total balance'}</span>
                                 {change && beside && <TotalChange changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
-                                                        short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} sourceName={sourceName} />}
+                                                        short={labels.change === 'short'} fmt={(c) => money.fmt(c * unit)} sourceNames={names.ofSources} />}
                             </div>
                             {/* (no room beside the total without shrinking it below the others: a line under it) */}
                             {change && !beside && <TotalChange line changes={changes} shown={change} pending={changePending} onChoose={props.setChangePeriod}
-                                                               fmt={(c) => money.fmt(c * unit)} sourceName={sourceName} />}
+                                                               fmt={(c) => money.fmt(c * unit)} sourceNames={names.ofSources} />}
                             {/* an empty portfolio: the amount alone (an empty bar would read as loading) */}
                             {empty ? null : single ? (<>
                                 <div className={'kpi__bar' + (single.usd > 0 ? '' : ' kpi__bar--empty')}>
@@ -498,7 +502,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         className="act act--sm refresh group__refresh"
                                         label={'Refresh ' + g.label}
                                         store={props.refresh.store}
-                                        view={(status, now) => sourceView(status, g.k, now)}
+                                        // (an address by its name; the others as the refresh tooltips call them: "Kraken")
+                                        view={(status, now) => sourceView(status, g.k, now, props.refresh.scopesOf?.(g.k), isAddressSource(g.k) ? g.label : undefined, names.ofPart)}
                                         onClick={() => props.refresh.refreshSource(g.k)}
                                     />
                                 )}
@@ -517,9 +522,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {noteFor === g.k && g.unpriced > 0 && g.unpriced < g.items.length && (
                                 <div className="group__note">{holdings(g.unpriced)} not counted in the total: {g.pending ? 'price loading' : 'no price'}</div>
                             )}
-                            {g.k === 'metamask' && props.refresh.metaMaskScan && (
-                                <ScanLine label="Searching tokens" progress={props.refresh.metaMaskScan} />
-                            )}
+                            {(() => {
+                                // the search of the tokens of its addresses (MetaMask's, an address's own)
+                                const scan = props.refresh.scanOf?.(g.k);
+                                return scan ? <ScanLine label="Searching tokens" progress={scan} /> : null;
+                            })()}
                             {g.items.map((h) => (
                                 <HoldingRow
                                     key={h.id}
