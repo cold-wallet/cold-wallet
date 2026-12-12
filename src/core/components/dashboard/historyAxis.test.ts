@@ -57,14 +57,32 @@ describe('the value axis', () => {
 });
 
 describe('the points drawn', () => {
-  it('are one per stretch of pixels, the first and the last always', () => {
-    const times = Array.from({ length: 1000 }, (_, i) => i * HOUR);
-    const kept = drawnPoints(times, 200);
+  it('are a few per stretch of pixels, the first and the last always', () => {
+    const times = Array.from({ length: 10_000 }, (_, i) => i * HOUR);
+    const kept = drawnPoints(times, times.map((_, i) => Math.sin(i * 7)), 200);
     expect(kept[0]).toBe(0);
-    expect(kept[kept.length - 1]).toBe(999);
-    expect(kept.length).toBeLessThanOrEqual(102);
-    expect(kept.length).toBeGreaterThan(90);
-    expect(drawnPoints([0, DAY], 200)).toEqual([0, 1]);
+    expect(kept[kept.length - 1]).toBe(9999);
+    expect(kept.length).toBeLessThanOrEqual(402);
+    expect(kept).toEqual([...new Set(kept)].sort((a, b) => a - b));
+    expect(drawnPoints([0, DAY], [1, 2], 200)).toEqual([0, 1]);
+  });
+
+  it('keep a point right before another one: the line goes through it, not past it', () => {
+    // (the last two points and now within two pixels, the total fallen between them)
+    const times = [0, 50, 99.2, 99.6, 100].map((t) => t * HOUR);
+    expect(drawnPoints(times, [300, 250, 240, 100, 90], 200)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('leave none out beside the line: each is between the lowest and the highest drawn in its stretch', () => {
+    const times = Array.from({ length: 3000 }, (_, i) => i * HOUR);
+    const values = times.map((_, i) => Math.sin(i * 7) * 100 + (i % 97 === 0 ? 500 : 0));
+    const kept = drawnPoints(times, values, 200);
+    const stretch = (i: number) => Math.floor(i / 2999 * 100);
+    for (let i = 1; i < 2999; i++) {
+      const drawn = kept.filter((k) => k > 0 && k < 2999 && stretch(k) === stretch(i)).map((k) => values[k]);
+      expect(values[i]).toBeGreaterThanOrEqual(Math.min(...drawn));
+      expect(values[i]).toBeLessThanOrEqual(Math.max(...drawn));
+    }
   });
 });
 

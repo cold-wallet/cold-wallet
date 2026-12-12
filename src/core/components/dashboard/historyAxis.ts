@@ -125,19 +125,27 @@ export function axisLabels(ticks: number[], fmt: (value: number, short?: boolean
   return full.every((l) => zeros.test(l)) ? full.map((l) => l.replace(zeros, '')) : full;
 }
 
-/** Which points to draw: no more than one per `px` pixels of `width` (the last of each such stretch, the
- *  first and the last of all always), for times from `times[0]` to the last. */
-export function drawnPoints(times: number[], width: number, px = 2): number[] {
-  if (times.length <= 2) return times.map((_, i) => i);
-  const start = times[0], span = times[times.length - 1] - start || 1;
+/** Which points to draw, for times from `times[0]` to the last: of each stretch of `px` pixels of `width` the
+ *  first, the last, and those where `values` (the line's) is lowest and highest; the first and the last of all
+ *  always. So the line goes as high and as low as the points do, and one left out is still on it: a point
+ *  pointed at is never beside the line. */
+export function drawnPoints(times: number[], values: number[], width: number, px = 2): number[] {
+  const n = times.length;
+  if (n <= 2) return times.map((_, i) => i);
+  const start = times[0], span = times[n - 1] - start || 1;
   const buckets = Math.max(1, Math.floor(width / px));
+  const bucketOf = (i: number) => Math.floor((times[i] - start) / span * buckets);
   const kept: number[] = [0];
-  let lastBucket = -1;
-  for (let i = 1; i < times.length - 1; i++) {
-    const b = Math.floor((times[i] - start) / span * buckets);
-    if (b === lastBucket) kept[kept.length - 1] = i;
-    else { kept.push(i); lastBucket = b; }
+  for (let from = 1; from < n - 1;) {
+    const bucket = bucketOf(from);
+    let low = from, high = from, to = from;
+    for (; to < n - 1 && bucketOf(to) === bucket; to++) {
+      if (values[to] < values[low]) low = to;
+      if (values[to] > values[high]) high = to;
+    }
+    kept.push(...[...new Set([from, low, high, to - 1])].sort((a, b) => a - b));
+    from = to;
   }
-  kept.push(times.length - 1);
+  kept.push(n - 1);
   return kept;
 }

@@ -142,7 +142,7 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     const start = times[0], end = times[n - 1];
     const X = (t: number) => x0 + (x1 - x0) * (t - start) / (end - start || 1);
     const Y = (v: number) => y1 - (y1 - y0) * (v - min) / (max - min || 1);
-    const kept = drawnPoints(times, x1 - x0);
+    const kept = drawnPoints(times, tops, x1 - x0);
     const line = (vals: number[]) => kept.map((i, k) => (k ? 'L' : 'M') + X(times[i]).toFixed(1) + ' ' + Y(vals[i]).toFixed(1)).join(' ');
     let bottoms = times.map(() => 0);
     const bands = stacked ? layers.map((l) => {
