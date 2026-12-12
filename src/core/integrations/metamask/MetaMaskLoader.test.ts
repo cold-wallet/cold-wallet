@@ -520,6 +520,23 @@ describe('the addresses kept with the wallet', () => {
     expect(connected).toBe(expected);
   });
 
+  it('all the tokens are searched again when asked, not waiting for the day to pass', () => {
+    const storage = new InMemoryStorage();
+    const now = Date.now();
+    storage.setItem('metamaskScan', JSON.stringify({ [WALLET]: { index: 0, completedAt: now - 60_000, popularAt: now - 60_000, updatedAt: now - 60_000, searched: true } }));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.enabled = true;
+    user.settings.metaMask.accounts = { [WALLET]: {} };
+    const { result } = renderHook(() => MetaMaskLoader(false, true, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
+    expect(result.current.metaMaskScan).toBeNull();
+    act(() => result.current.searchAllMetaMaskTokens());
+    expect(result.current.metaMaskScan).toMatchObject({ done: 0 });
+    // it was searched before: the history still has all its balances
+    expect(result.current.metaMaskState.searched).toBe(true);
+  });
+
   it('an address taken off the wallet takes its balances and its search with it', async () => {
     const storage = new InMemoryStorage();
     const eth = { ETH: { 1: { address: OTHER, chainId: 1, symbol: 'ETH', decimals: 18, value: '1', formatted: '1' } } };

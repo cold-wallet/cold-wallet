@@ -171,6 +171,8 @@ export default interface Props {
     metaMaskHandleConnect: () => Promise<boolean>,
     /** take an address that MetaMask doesn't give off the wallet */
     removeMetaMaskAddress: (address: string) => void,
+    /** search all the tokens of MetaMask's addresses now, not waiting for the day's rest to end */
+    searchAllMetaMaskTokens: () => void,
 
     selectedPageNumber: number,
     setSelectedPageNumber: Dispatch<SetStateAction<number>>,

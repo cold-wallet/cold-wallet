@@ -21,7 +21,7 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
@@ -148,7 +148,8 @@ export interface BalanceRequest {
 const BATCH_SIZE = 300;
 const REQUEST_DELAY_MS = 2000;
 const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (rate limit etc.)
-const SCAN_INTERVAL_MS = 30 * 60_000;  // re-sweep the full list at most this often (no re-scan per mount)
+const SCAN_INTERVAL_MS = 30 * 60_000;  // the popular tokens are searched again this often (no re-scan per mount)
+const FULL_SCAN_INTERVAL_MS = 24 * 60 * 60_000; // all of them (the long tail too) this often, or when asked
 const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read again this often
 
 // Scan only chains we can and should query: configured in wagmi AND live mainnets.
@@ -649,26 +650,28 @@ export default function MetaMaskLoader(
     };
 
     // One sweep slice per tick, of one address at a time. Resumes from the persisted cursor, backs off
-    // on RPC failure, and leaves an address alone once a full pass of it completed recently (no full
-    // re-scan on every mount).
+    // on RPC failure, and leaves an address alone while it rests: its popular tokens are searched again
+    // after half an hour, all of them after a day (no re-scan on every mount).
     const scanTick = async () => {
         if (scanning.current) return;
         if (!scanAccounts.length || !metaMaskSettingsEnabled || !tokenList.length || !loadingUserDataAllowed) return;
         if (Date.now() < scanPauseUntil.current) return;
 
-        // Which address and where: a half-finished sweep is resumed ONLY when still mid-list and recent
-        // (last tick < cooldown ago — older means its head data has aged out); one whose full pass
-        // finished less than the cooldown ago rests (see nextScan).
-        const next = nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, popularTokens);
+        // Which address, where and up to where: a half-finished sweep is resumed ONLY when still mid-list
+        // and recent (last tick < half an hour ago — older means its head data has aged out); see nextScan.
+        const next = nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS,
+            popularTokens, FULL_SCAN_INTERVAL_MS);
         if (!next) return;
-        const {address, index} = next;
+        const {address, index, until} = next;
         const options = optionsFor(address);
 
         scanning.current = true;
         try {
-            const slice = options.slice(index, index + (batchSize === 2 ? 1 : batchSize));
+            const slice = options.slice(index, Math.min(until, index + (batchSize === 2 ? 1 : batchSize)));
             const nextIndex = index + slice.length;
             const complete = nextIndex >= options.length;
+            // a search of the popular tokens alone ends at the end of them
+            const ended = complete || nextIndex >= until;
             // The last batch of a pass also re-checks balances kept by their saved contract that the
             // search no longer covers, so they don't freeze (see keptOutsideSearch).
             const extra = complete ? keptOutsideSearch(balancesOf(latestData.current, address), options) : [];
@@ -694,11 +697,11 @@ export default function MetaMaskLoader(
                 return out;
             });
 
-            setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now()));
+            setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended));
             if (complete) {
-                console.log(`metamask scan complete: ${options.length} tokens — idle for ${SCAN_INTERVAL_MS / 60000}m`);
+                console.log(`metamask scan complete: ${options.length} tokens`);
             } else if (index === 0) {
-                console.log(`metamask scan: sweeping ${options.length} tokens`);
+                console.log(`metamask scan: sweeping ${until} of ${options.length} tokens`);
             }
             if (batchSize < BATCH_SIZE) {
                 setBatchSize(b => Math.min(BATCH_SIZE, b * 2));
@@ -773,7 +776,7 @@ export default function MetaMaskLoader(
     // The token search: null when idle (every address finished recently, switched off, wallet locked);
     // else how far the search of all the addresses is.
     const metaMaskScan: MetaMaskScanProgress | null = !isDemoMode && loadingUserDataAllowed && !!metaMaskSettingsEnabled
-        ? scanProgress(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS) : null;
+        ? scanProgress(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, FULL_SCAN_INTERVAL_MS) : null;
 
     // For the history: whether the balances are all there are.
     const metaMaskState: MetaMaskState = {
@@ -791,6 +794,12 @@ export default function MetaMaskLoader(
         setScanState({});
     };
 
+    // Search all the tokens of every address again, from their start, without waiting for the day's rest
+    // to end (asked for in MetaMask's settings).
+    const searchAllMetaMaskTokens = () => {
+        setScanState((prev: unknown) => searchAllAgain(readScanStates(prev), scanAccounts));
+    };
+
     // Forget one address's cached balances and token search (it was taken off the wallet).
     const forgetMetaMaskAddress = (address: string) => {
         setMetaMaskUserData(prev => withoutAddress(prev || {}, address) as MetaMaskAccount);
@@ -800,6 +809,7 @@ export default function MetaMaskLoader(
     return {
         clearMetaMaskData,
         forgetMetaMaskAddress,
+        searchAllMetaMaskTokens,
         metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,

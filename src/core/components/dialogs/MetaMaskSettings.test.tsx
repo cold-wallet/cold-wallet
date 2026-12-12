@@ -26,6 +26,7 @@ function settings(name: string | null, over: Record<string, unknown> = {}, accou
     refresh: {},
     metaMaskHandleConnect: vi.fn(async () => false),
     removeMetaMaskAddress: vi.fn(),
+    searchAllMetaMaskTokens: vi.fn(),
     setUserData: vi.fn(),
     setMetaMaskSettingsEnabled: vi.fn(),
     ...over,
@@ -117,5 +118,24 @@ describe('the addresses kept with MetaMask', () => {
     expect(screen.queryByText('MetaMask', { selector: '.wallet-card__src' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove ' + A })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove ' + B })).toBeTruthy();
+  });
+});
+
+describe('searching all the tokens', () => {
+  it('can be asked for while MetaMask is on', () => {
+    const props = settings('metamask', { metaMaskSettingsEnabled: true }, { [A]: {} });
+    fireEvent.click(screen.getByRole('button', { name: 'Search all now' }));
+    expect(props.searchAllMetaMaskTokens).toHaveBeenCalled();
+  });
+
+  it('shows how far it is instead while one goes', () => {
+    settings('metamask', { metaMaskSettingsEnabled: true, refresh: { metaMaskScan: { done: 250, total: 1000 } } }, { [A]: {} });
+    expect(screen.queryByRole('button', { name: 'Search all now' })).toBeNull();
+    expect(screen.getByText('25%')).toBeTruthy();
+  });
+
+  it('can\'t be asked for while MetaMask is off', () => {
+    settings('metamask', {}, { [A]: {} });
+    expect((screen.getByRole('button', { name: 'Search all now' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

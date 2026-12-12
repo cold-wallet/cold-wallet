@@ -1,14 +1,18 @@
 // integrations/metamask/scanQueue.ts — which of the wallet's addresses has its tokens searched next.
 // Each address has its own search, saved on this device: a new address doesn't send the others' back to
 // the start, and the addresses are searched one at a time (the public nodes are asked less at once).
+// The popular tokens (the head of the list, see searchOrder) are searched often; all of them, the long
+// tail too, seldom (or when asked).
 import {MetaMaskAccount} from "./MetaMaskWallet";
 
 /** What is saved of the token search of one address. */
 export interface AddressScan {
     /** where the search is in the address's list of tokens; 0 between searches */
     index: number;
-    /** set only when a search reached the end of the list: the address rests from then */
+    /** when a search last reached the end of the list (0: never, or a whole one was asked for) */
     completedAt: number;
+    /** when a search of the popular tokens last ended (one of all of them ends there too) */
+    popularAt?: number;
     /** the last batch: a half-done search older than the rest starts over (its start has aged out) */
     updatedAt: number;
     /** a whole search was done at some time (also while the next one goes) */
@@ -45,53 +49,86 @@ export const scanOf = (states: ScanStates, address: string): AddressScan | undef
 /** A whole search of the address was done at some time. */
 export const wasSearched = (scan: AddressScan | undefined) => !!scan && (!!scan.searched || !!scan.completedAt);
 
-/** The address searched next, and where in its list of `length` tokens, the first `popular` of them the
- *  ones a wallet most likely holds (see searchOrder):
+/** The rests between searches: of the popular tokens (`restMs`; also how long a half-done search waits to
+ *  go on — older, its start has aged out and it starts over), and of all of them (`fullRestMs`). */
+interface Rests { now: number, restMs: number, fullRestMs: number }
+
+const running = (s: AddressScan | undefined, length: number, {now, restMs}: Rests): s is AddressScan =>
+    !!s && s.index > 0 && s.index < length && now - s.updatedAt < restMs;
+/** A search of all the tokens is due: never done, or done longer than the long rest ago. */
+const allDue = (s: AddressScan | undefined, {now, fullRestMs}: Rests) => !s?.completedAt || now - s.completedAt >= fullRestMs;
+const popularDue = (s: AddressScan | undefined, {now, restMs}: Rests) =>
+    !s || now - Math.max(s.popularAt || 0, s.completedAt || 0) >= restMs;
+
+/** The address searched next, where in its list of `length` tokens, and up to where (the end of the
+ *  list, or of the first `popular` of it: the ones a wallet most likely holds, see searchOrder):
  *  - one in its popular tokens (half done lately) goes on;
- *  - then one not started (new, or its rest is over): its popular tokens come before the others' rest;
+ *  - then one whose search is due (new, or a rest is over): its popular tokens come before the others'
+ *    rest; to the end of the list when a search of all of them is due, else only them;
  *  - then one half done lately goes on, so it finishes.
- *  Null when they all rest (a search ended less than `restMs` ago). Half done but not lately: its start
- *  has aged out, it starts over. */
+ *  Null when they all rest. */
 export function nextScan(
-    states: ScanStates, addresses: string[], length: number, now: number, restMs: number, popular = length,
-): { address: string, index: number } | null {
-    const resumable = (s?: AddressScan): s is AddressScan => !!s && !s.completedAt && s.index > 0 && s.index < length
-        && now - s.updatedAt < restMs;
-    const resting = (s?: AddressScan) => !!s && !!s.completedAt && now - s.completedAt < restMs;
+    states: ScanStates, addresses: string[], length: number, now: number, restMs: number,
+    popular = length, fullRestMs = restMs,
+): { address: string, index: number, until: number } | null {
+    const rests = {now, restMs, fullRestMs};
+    const until = (s?: AddressScan) => (allDue(s, rests) ? length : Math.min(popular, length));
     const goOn = (inPopular: boolean) => {
         const address = addresses.find((a) => {
             const s = scanOf(states, a);
-            return resumable(s) && (s.index < popular) === inPopular;
+            return running(s, length, rests) && (s.index < popular) === inPopular;
         });
-        return address ? {address, index: scanOf(states, address)?.index || 0} : null;
+        const s = address ? scanOf(states, address) : undefined;
+        return address && s ? {address, index: s.index, until: until(s)} : null;
     };
-    const fresh = addresses.find((a) => !resting(scanOf(states, a)) && !resumable(scanOf(states, a)));
-    return goOn(true) || (fresh ? {address: fresh, index: 0} : null) || goOn(false);
+    const fresh = addresses.find((a) => {
+        const s = scanOf(states, a);
+        return !running(s, length, rests) && (allDue(s, rests) || popularDue(s, rests));
+    });
+    return goOn(true) || (fresh ? {address: fresh, index: 0, until: until(scanOf(states, fresh))} : null) || goOn(false);
 }
 
-/** How far the search of all the addresses is, while one goes (null when they all rest): an address
- *  resting counts as searched, one half done lately as far as it is. */
+/** How far a search of all the tokens is, over all the addresses (an address that isn't due one
+ *  counts as searched, one half done as far as it is). Null while none is due: a search of the popular
+ *  tokens alone takes seconds, and goes unshown. */
 export function scanProgress(
-    states: ScanStates, addresses: string[], length: number, now: number, restMs: number,
+    states: ScanStates, addresses: string[], length: number, now: number, restMs: number, fullRestMs = restMs,
 ): { done: number, total: number } | null {
-    if (!addresses.length || !length || !nextScan(states, addresses, length, now, restMs)) return null;
+    const rests = {now, restMs, fullRestMs};
+    if (!addresses.length || !length || !addresses.some((a) => allDue(scanOf(states, a), rests))) return null;
     const done = addresses.reduce((sum, a) => {
         const s = scanOf(states, a);
-        if (s?.completedAt && now - s.completedAt < restMs) return sum + length;
-        if (s && !s.completedAt && s.index > 0 && s.index < length && now - s.updatedAt < restMs) return sum + s.index;
-        return sum;
+        if (!allDue(s, rests)) return sum + length;
+        return sum + (running(s, length, rests) ? s.index : 0);
     }, 0);
     return {done, total: addresses.length * length};
 }
 
-/** The searches after a batch of the address's: at `index` now, or at the end of its list. */
-export function afterBatch(states: ScanStates, address: string, index: number, complete: boolean, now: number): ScanStates {
+/** The searches after a batch of the address's, now at `index`: at the end of its list (`complete`), or
+ *  where this search ends (`ended`: its popular tokens), or going on. */
+export function afterBatch(
+    states: ScanStates, address: string, index: number, complete: boolean, now: number, ended = complete,
+): ScanStates {
+    const before = scanOf(states, address);
+    const searched = wasSearched(before);
     return {
         ...states,
         [key(address)]: complete
-            ? {index: 0, completedAt: now, updatedAt: now, searched: true}
-            : {index, completedAt: 0, updatedAt: now, searched: wasSearched(scanOf(states, address))},
+            ? {index: 0, completedAt: now, popularAt: now, updatedAt: now, searched: true}
+            : ended
+                ? {index: 0, completedAt: before?.completedAt || 0, popularAt: now, updatedAt: now, searched}
+                : {index, completedAt: before?.completedAt || 0, popularAt: before?.popularAt, updatedAt: now, searched},
     };
+}
+
+/** The searches with one of all the tokens of every address asked for (from their start). */
+export function searchAllAgain(states: ScanStates, addresses: string[]): ScanStates {
+    const next = {...states};
+    addresses.forEach((a) => {
+        const s = scanOf(states, a);
+        next[key(a)] = {index: 0, completedAt: 0, popularAt: 0, updatedAt: 0, searched: wasSearched(s)};
+    });
+    return next;
 }
 
 /** The balances of one address. */

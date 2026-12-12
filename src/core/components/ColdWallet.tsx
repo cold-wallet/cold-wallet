@@ -330,6 +330,7 @@ export default function ColdWallet(
     const {
         clearMetaMaskData,
         forgetMetaMaskAddress,
+        searchAllMetaMaskTokens,
         metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
@@ -856,6 +857,7 @@ export default function ColdWallet(
         metaMaskErrorMessage,
         metaMaskHandleConnect,
         removeMetaMaskAddress,
+        searchAllMetaMaskTokens,
 
         loadMonobankUserData, loadBinanceUserData, loadOkxUserData, loaded, syncing,
         pricesStale, pricePending, allAssets, refresh,

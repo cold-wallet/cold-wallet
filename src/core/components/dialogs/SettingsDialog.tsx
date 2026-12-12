@@ -635,6 +635,17 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 MetaMask isn’t on this device. {mmAddrs.length > 1 ? 'These addresses are' : 'This address is'} still read from public nodes; new MetaMask accounts are added where it is.
               </div>
             )}
+            {mmAddrs.length > 0 && !demo && (
+              <div className="cfg-note scan-row">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                <span className="scan-row__txt">Popular tokens are searched every 30 minutes, all tokens once a day.</span>
+                {props.refresh.metaMaskScan && props.refresh.metaMaskScan.total ? (
+                  <span className="scan-row__pct">{Math.floor(props.refresh.metaMaskScan.done * 100 / props.refresh.metaMaskScan.total)}%</span>
+                ) : (
+                  <button className="btn scan-row__btn" disabled={!enabled} onClick={props.searchAllMetaMaskTokens}>Search all now</button>
+                )}
+              </div>
+            )}
             {props.metaMaskIsConnecting && <progress style={{ width: '100%' }} />}
             {props.metaMaskIsError && <div className="import-err" style={{ marginTop: 10 }}>{props.metaMaskErrorMessage}</div>}
             <div className="cfg-note">

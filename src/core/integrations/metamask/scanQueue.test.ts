@@ -1,4 +1,4 @@
-import { afterBatch, balancesOf, isAddress, nextScan, readScanStates, scanProgress, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
+import { afterBatch, balancesOf, isAddress, nextScan, readScanStates, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
 
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
@@ -26,23 +26,25 @@ describe('the saved token searches', () => {
   });
 });
 
+const DAY = 24 * 60 * 60_000;
+
 describe('the address searched next', () => {
   it('one half done lately first, from where it was', () => {
     const states = { [B]: { index: 300, completedAt: 0, updatedAt: NOW - 1_000 } };
-    expect(nextScan(states, [A, B], 1000, NOW, REST)).toEqual({ address: B, index: 300 });
+    expect(nextScan(states, [A, B], 1000, NOW, REST)).toEqual({ address: B, index: 300, until: 1000 });
   });
 
   it('a half-done search too old, or past the end of the list, starts over', () => {
-    expect(nextScan({ [A]: { index: 300, completedAt: 0, updatedAt: NOW - REST } }, [A], 1000, NOW, REST)).toEqual({ address: A, index: 0 });
-    expect(nextScan({ [A]: { index: 1200, completedAt: 0, updatedAt: NOW } }, [A], 1000, NOW, REST)).toEqual({ address: A, index: 0 });
+    expect(nextScan({ [A]: { index: 300, completedAt: 0, updatedAt: NOW - REST } }, [A], 1000, NOW, REST)).toEqual({ address: A, index: 0, until: 1000 });
+    expect(nextScan({ [A]: { index: 1200, completedAt: 0, updatedAt: NOW } }, [A], 1000, NOW, REST)).toEqual({ address: A, index: 0, until: 1000 });
   });
 
   it('then the first that doesn\'t rest; none while they all do', () => {
     const doneA = { [A]: { index: 0, completedAt: NOW - 60_000, updatedAt: NOW - 60_000, searched: true } };
-    expect(nextScan(doneA, [A, B], 1000, NOW, REST)).toEqual({ address: B, index: 0 });
+    expect(nextScan(doneA, [A, B], 1000, NOW, REST)).toEqual({ address: B, index: 0, until: 1000 });
     const both = { ...doneA, [B]: { index: 0, completedAt: NOW - 60_000, updatedAt: NOW - 60_000 } };
     expect(nextScan(both, [A, B], 1000, NOW, REST)).toBeNull();
-    expect(nextScan(both, [A, B], 1000, NOW + REST, REST)).toEqual({ address: A, index: 0 });
+    expect(nextScan(both, [A, B], 1000, NOW + REST, REST)).toEqual({ address: A, index: 0, until: 1000 });
   });
 
   it('the same address in another case is the same search', () => {
@@ -52,14 +54,24 @@ describe('the address searched next', () => {
 
   it('the popular tokens of every address before the rest of any: one past them waits for a new one\'s', () => {
     const states = { [A]: { index: 600, completedAt: 0, updatedAt: NOW - 1_000 } };
-    // A is past its 300 popular tokens: B, not started, has its popular ones searched first
-    expect(nextScan(states, [A, B], 1000, NOW, REST, 300)).toEqual({ address: B, index: 0 });
+    // A is past its 300 popular tokens: B, never searched, has its popular ones searched first
+    expect(nextScan(states, [A, B], 1000, NOW, REST, 300, DAY)).toEqual({ address: B, index: 0, until: 1000 });
     // B in its popular ones goes on with them
     const bStarted = { ...states, [B]: { index: 150, completedAt: 0, updatedAt: NOW - 1_000 } };
-    expect(nextScan(bStarted, [A, B], 1000, NOW, REST, 300)).toEqual({ address: B, index: 150 });
+    expect(nextScan(bStarted, [A, B], 1000, NOW, REST, 300, DAY)).toEqual({ address: B, index: 150, until: 1000 });
     // past them both: the first half done goes on
     const both = { ...states, [B]: { index: 300, completedAt: 0, updatedAt: NOW - 1_000 } };
-    expect(nextScan(both, [A, B], 1000, NOW, REST, 300)).toEqual({ address: A, index: 600 });
+    expect(nextScan(both, [A, B], 1000, NOW, REST, 300, DAY)).toEqual({ address: A, index: 600, until: 1000 });
+  });
+
+  it('after half an hour only the popular tokens are searched again; all of them after a day', () => {
+    const searched = { [A]: { index: 0, completedAt: NOW - 60_000, popularAt: NOW - 60_000, updatedAt: NOW - 60_000, searched: true } };
+    expect(nextScan(searched, [A], 1000, NOW, REST, 300, DAY)).toBeNull();
+    expect(nextScan(searched, [A], 1000, NOW + REST, REST, 300, DAY)).toEqual({ address: A, index: 0, until: 300 });
+    // the popular ones searched since: it rests again, half an hour from then
+    const popularAgain = { [A]: { ...searched[A], popularAt: NOW + REST } };
+    expect(nextScan(popularAgain, [A], 1000, NOW + REST + 60_000, REST, 300, DAY)).toBeNull();
+    expect(nextScan(popularAgain, [A], 1000, NOW - 60_000 + DAY, REST, 300, DAY)).toEqual({ address: A, index: 0, until: 1000 });
   });
 
   it('an address whose rest is over has its popular tokens searched before another\'s rest', () => {
@@ -67,40 +79,59 @@ describe('the address searched next', () => {
       [A]: { index: 600, completedAt: 0, updatedAt: NOW - 1_000 },
       [B]: { index: 0, completedAt: NOW - REST, updatedAt: NOW - REST, searched: true },
     };
-    expect(nextScan(states, [A, B], 1000, NOW, REST, 300)).toEqual({ address: B, index: 0 });
+    expect(nextScan(states, [A, B], 1000, NOW, REST, 300, DAY)).toEqual({ address: B, index: 0, until: 300 });
+  });
+
+  it('asked to search all the tokens again: every address from the start, to the end', () => {
+    const states = {
+      [A]: { index: 0, completedAt: NOW - 60_000, popularAt: NOW - 60_000, updatedAt: NOW - 60_000, searched: true },
+      [B]: { index: 120, completedAt: NOW - 60_000, popularAt: NOW - 60_000, updatedAt: NOW - 1_000, searched: true },
+    };
+    const again = searchAllAgain(states, [A, B]);
+    expect(nextScan(again, [A, B], 1000, NOW, REST, 300, DAY)).toEqual({ address: A, index: 0, until: 1000 });
+    expect(wasSearched(again[A])).toBe(true);
+    expect(again[B].index).toBe(0);
   });
 });
 
 describe('how far the search is', () => {
-  it('over all the addresses: one resting counts as searched, one half done as far as it is', () => {
+  it('of all the tokens, over all the addresses: one not due counts as searched, one half done as far as it is', () => {
     const states = {
       [A]: { index: 0, completedAt: NOW - 60_000, updatedAt: NOW - 60_000, searched: true },
       [B]: { index: 250, completedAt: 0, updatedAt: NOW - 1_000 },
     };
-    expect(scanProgress(states, [A, B], 1000, NOW, REST)).toEqual({ done: 1250, total: 2000 });
+    expect(scanProgress(states, [A, B], 1000, NOW, REST, DAY)).toEqual({ done: 1250, total: 2000 });
   });
 
-  it('none while they all rest, or before the tokens are known', () => {
+  it('none while only the popular tokens are searched again, while they all rest, or before the tokens are known', () => {
+    const popularOnly = { [A]: { index: 100, completedAt: NOW - 2 * REST, popularAt: NOW - 2 * REST, updatedAt: NOW - 1_000 } };
+    expect(scanProgress(popularOnly, [A], 1000, NOW, REST, DAY)).toBeNull();
     const resting = { [A]: { index: 0, completedAt: NOW - 60_000, updatedAt: NOW - 60_000 } };
-    expect(scanProgress(resting, [A], 1000, NOW, REST)).toBeNull();
+    expect(scanProgress(resting, [A], 1000, NOW, REST, DAY)).toBeNull();
     expect(scanProgress({}, [A], 0, NOW, REST)).toBeNull();
     expect(scanProgress({}, [], 1000, NOW, REST)).toBeNull();
   });
 });
 
 describe('after a batch', () => {
-  it('moves the address on, and keeps that it was searched before', () => {
+  it('moves the address on, and keeps when it was last searched', () => {
     const states = { [A]: { index: 0, completedAt: NOW - REST, updatedAt: NOW - REST, searched: true } };
-    expect(afterBatch(states, A, 300, false, NOW)[A]).toEqual({ index: 300, completedAt: 0, updatedAt: NOW, searched: true });
+    expect(afterBatch(states, A, 300, false, NOW)[A]).toEqual({ index: 300, completedAt: NOW - REST, updatedAt: NOW, searched: true });
   });
 
   it('at the end of the list: searched, resting from now; the others stay as they were', () => {
     const other = { index: 5, completedAt: 0, updatedAt: 1 };
     expect(afterBatch({ [B]: other }, A, 1000, true, NOW)).toEqual({
-      [A]: { index: 0, completedAt: NOW, updatedAt: NOW, searched: true },
+      [A]: { index: 0, completedAt: NOW, popularAt: NOW, updatedAt: NOW, searched: true },
       [B]: other,
     });
     expect(wasSearched(afterBatch({}, A, 1000, true, NOW)[A])).toBe(true);
+  });
+
+  it('at the end of the popular tokens, when only they were searched: they rest from now', () => {
+    const states = { [A]: { index: 0, completedAt: NOW - REST * 3, popularAt: NOW - REST, updatedAt: NOW - REST, searched: true } };
+    expect(afterBatch(states, A, 300, false, NOW, true)[A])
+      .toEqual({ index: 0, completedAt: NOW - REST * 3, popularAt: NOW, updatedAt: NOW, searched: true });
   });
 });
 
