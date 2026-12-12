@@ -1,6 +1,7 @@
 // components/dialogs/ConfirmAddressRemove.tsx — asked before an address is taken off the wallet's MetaMask
-// addresses (one MetaMask doesn't give here): its balances and its search of tokens go with it, and an
-// address MetaMask doesn't give can't be added back yet, but from a backup. As deleting an asset asks.
+// addresses (one MetaMask doesn't give here): its balances and its search of tokens go with it. What is
+// worth knowing then: the address and its funds stay as they are (nothing is done on the chain or in
+// MetaMask), only this wallet stops tracking it. As deleting an asset asks.
 // Opened over the Settings window: Escape, Back and a tap beside it close this one, not that.
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -45,8 +46,7 @@ export default function ConfirmAddressRemove({ address, onRemove, onCancel }:
         </div>
         <h3 id="addr-rm-title">Remove address?</h3>
         <p className="confirm__text" id="addr-rm-text">
-          Its balances leave your portfolio and it&apos;s no longer searched. It can&apos;t be added back yet, except by
-          importing a backup that has it.
+          Its balances leave your portfolio. The funds on it aren&apos;t touched: this only stops tracking it here.
         </p>
         {/* the whole address, in two even lines rather than broken wherever the box ends */}
         <div className="confirm__asset">
