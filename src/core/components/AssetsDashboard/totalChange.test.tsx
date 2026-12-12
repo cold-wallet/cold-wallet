@@ -45,16 +45,16 @@ const year: BalanceHistory = {
   points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
 };
 
-function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose, held = assets, syncing = false, status = store, priceService = prices }: {
+function Dashboard({ history = year, hidden = false, currency = USD, period = '24h', onChoose, held = assets, syncing = false, status = store, priceService = prices, scopesOf }: {
   history?: BalanceHistory | null; hidden?: boolean; currency?: CurrencyPick; period?: string; onChoose?: (p: string) => void;
-  held?: AssetDTO[]; syncing?: boolean; status?: ReturnType<typeof storeOf>; priceService?: PriceService;
+  held?: AssetDTO[]; syncing?: boolean; status?: ReturnType<typeof storeOf>; priceService?: PriceService; scopesOf?: (source: string) => string[] | undefined;
 }) {
   const [chosen, setChosen] = useState(period);
   return <AssetsDashboard props={{
     loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
     priceService, pricePending: () => false,
-    syncing, refresh: { store: status, assetScope: () => null, metaMaskScan: null },
+    syncing, refresh: { store: status, assetScope: () => null, metaMaskScan: null, scopesOf },
     totalCurrency: currency, setTotalCurrency: () => undefined,
     totalHistory: history, changePeriod: chosen,
     setChangePeriod: (p: string) => { setChosen(p); onChoose?.(p); },
@@ -166,6 +166,19 @@ describe('the change of the total', () => {
     render(<Dashboard history={missing} held={[...assets, usdc]} status={failed} />);
     expect(change().title).toMatch(/, without MetaMask \(not loaded then\)/);
     expect(screen.getByRole('button', { name: 'Refresh all' }).title).toMatch(/\nMetaMask · USDC on Polygon failed: The network did not answer/);
+  });
+
+  it('tells MetaMask\'s addresses apart in the tooltip of its own button', () => {
+    const [a, b] = ['ab', 'cd'].map((end) => '0x' + end.padStart(40, '0'));
+    const usdc = [a, b].map((address) => Object.assign(new AssetDTO(`metamask USDC Polygon ${address}`, 'BTC', '0.1', `USDC Polygon ${address}`, 8,
+      AssetType.crypto, false, false, false, false, null, true), { address }));
+    const failed = { running: 0, loud: false, lastAttemptAt: Date.now(), lastAttemptManual: true, lastSuccessAt: 0, failures: 1,
+      error: { at: Date.now(), message: 'The network did not answer', kind: 'retry' } };
+    const status = storeOf(Object.fromEntries(usdc.map((x) => [`address:${x.address}/${x.id}`, failed])));
+    render(<Dashboard held={[...assets, ...usdc]} status={status} scopesOf={(k) => (k === 'metamask' ? [a, b].map((x) => `address:${x}`) : undefined)} />);
+    const lines = screen.getByRole('button', { name: 'Refresh MetaMask' }).title.split('\n');
+    expect(lines.filter((l) => l.includes('failed')).map((l) => l.split(' failed')[0]))
+      .toEqual(['0x0000…00ab · USDC on Polygon', '0x0000…00cd · USDC on Polygon']);
   });
 
   it('names, in its tooltip only, a source it leaves out (not loaded then)', () => {

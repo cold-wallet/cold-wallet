@@ -81,12 +81,12 @@ const isMarket = (key: string) => key.startsWith('prices/');
 
 /** "Updated just now", plus the part that lags when it is over a minute behind the rest
  *  ("· Locked Simple Earn 4 min ago"), so a source refreshed a moment ago doesn't read as stale. */
-function updatedLine(status: RefreshStatus, keys: string[], now: number): string | null {
+function updatedLine(status: RefreshStatus, keys: string[], now: number, label: (key: string) => string): string | null {
     const loaded = keys.map(k => [k, stateOf(status, k).lastSuccessAt] as const).filter(([, at]) => at > 0);
     if (!loaded.length) return null;
     const newest = Math.max(...loaded.map(([, at]) => at));
     const [oldestKey, oldest] = loaded.reduce((a, b) => (b[1] < a[1] ? b : a));
-    const lag = newest - oldest > 60_000 && keys.length > 1 ? ` · ${scopeLabel(oldestKey)} ${ago(oldest, now)}` : '';
+    const lag = newest - oldest > 60_000 && keys.length > 1 ? ` · ${label(oldestKey)} ${ago(oldest, now)}` : '';
     return `Updated ${ago(newest, now)}${lag}`;
 }
 
@@ -120,9 +120,10 @@ export function balancesComing(status: RefreshStatus): boolean {
 
 /** The button of a whole source ("binance", "ccxt:kraken"). Its refresh state is under its key, or under
  *  `parts` where it is made of others' (MetaMask: the addresses it gives here, each under its own). `name`:
- *  as the dashboard calls it (an address, by its name), where that isn't by its key. */
+ *  as the dashboard calls it (an address, by its name), where that isn't by its key. `label`: what
+ *  its parts are called (MetaMask's, of several addresses: see sourceNames). */
 export function sourceView(status: RefreshStatus, prefix: string, now: number, parts: string[] = [prefix],
-                           name = sourceLabelOf(prefix)): ButtonView {
+                           name = sourceLabelOf(prefix), label: (key: string) => string = scopeLabel): ButtonView {
     if (prefix === '') return headerView(status, now);
     const keys = Object.keys(status).filter(k => parts.some(p => isUnder(k, p)));
     const spinning = parts.some(p => activeUnder(status, p));
@@ -135,8 +136,8 @@ export function sourceView(status: RefreshStatus, prefix: string, now: number, p
     if (blocked) lines.push(`${name} allows one update per minute · available in ${seconds(blocked - now)}`);
     else if (spinning && !errors.some(loudRetry)) lines.push(`Updating ${name}…`);
     else lines.push(`Refresh ${name}`);
-    lines.push(...errorLines(status, errors, now, scopeLabel));
-    const updated = updatedLine(status, keys, now);
+    lines.push(...errorLines(status, errors, now, label));
+    const updated = updatedLine(status, keys, now, label);
     if (updated) lines.push(updated);
     return {spinning, tone: toneOf(errors), blockedUntil: blocked, title: lines.join('\n')};
 }

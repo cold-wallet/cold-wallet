@@ -25,10 +25,22 @@ describe('what the tooltips call a source', () => {
     expect(names.ofSources([key(D), key(A), key(B)])).toEqual(['MetaMask']);
   });
 
-  it('is not taken for several where only one holds something', () => {
+  it('is not all of MetaMask where only its address that holds nothing is missing', () => {
     const names = sourceNames([key(A), key(D)], new Map(), [held(A, true)]);
     expect(names.ofScope(scope(A))).toBe('MetaMask');
-    expect(names.ofSources([key(D)])).toEqual(['MetaMask']);
+    // (what A holds is there)
+    expect(names.ofSources([key(D)])).toEqual(['MetaMask 0x0000…00dd']);
+    expect(names.ofSources([key(A)])).toEqual(['MetaMask']);
+    // (nothing held at all: there is nothing to tell apart)
+    expect(sourceNames([key(D)], new Map(), []).ofSources([key(D)])).toEqual(['MetaMask']);
+  });
+
+  it('says which of MetaMask\'s addresses a part of it is of, where several hold something', () => {
+    const several = sourceNames([key(A), key(B)], new Map(), [held(A, true), held(B, true), held(C, false)]);
+    expect(several.ofPart(scope(A))).toBe('0x0000…00aa · USDC on Polygon');
+    expect(several.ofPart(scope(C))).toBe('USDC on Polygon');
+    expect(several.ofPart('binance/spot')).toBe('Spot');
+    expect(sourceNames([key(A), key(D)], new Map(), [held(A, true)]).ofPart(scope(A))).toBe('USDC on Polygon');
   });
 
   it('is an address\'s own name as the user gave it, or the address shortened', () => {

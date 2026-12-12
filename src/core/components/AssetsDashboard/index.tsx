@@ -503,7 +503,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         label={'Refresh ' + g.label}
                                         store={props.refresh.store}
                                         // (an address by its name; the others as the refresh tooltips call them: "Kraken")
-                                        view={(status, now) => sourceView(status, g.k, now, props.refresh.scopesOf?.(g.k), isAddressSource(g.k) ? g.label : undefined)}
+                                        view={(status, now) => sourceView(status, g.k, now, props.refresh.scopesOf?.(g.k), isAddressSource(g.k) ? g.label : undefined, names.ofPart)}
                                         onClick={() => props.refresh.refreshSource(g.k)}
                                     />
                                 )}
