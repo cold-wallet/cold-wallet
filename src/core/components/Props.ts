@@ -169,6 +169,9 @@ export default interface Props {
     metaMaskAssets: AssetDTO[],
     refreshMetaMaskAsset: (assetId: string) => Promise<boolean>,
     metaMaskWallet: MetaMaskWallet,
+    /** the accounts counted under MetaMask on this visit, as the dashboard counts them (those it gives, or
+     *  until it answers, those it gave last time); without it, those of metaMaskWallet */
+    metaMaskGiven?: string[],
     metaMaskHasProvider: boolean,
     metaMaskIsConnecting: boolean,
     metaMaskIsError: boolean,

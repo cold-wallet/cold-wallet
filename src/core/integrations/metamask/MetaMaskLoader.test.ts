@@ -494,7 +494,8 @@ describe('the addresses kept with the wallet', () => {
     // a balance of each address, kept on this device; MetaMask gives the first one here
     // (`answer`: the accounts MetaMask gives on this visit; `lastGiven`: those it gave on the one before)
     const GONE = '0x00000000000000000000000000000000000000dd';
-    function counted(enabled: boolean, { answer = [WALLET], lastGiven }: { answer?: string[]; lastGiven?: string[] } = {}) {
+    // (`open`: the wallet is open, its balances read; locked, they aren't)
+    function counted(enabled: boolean, { answer = [WALLET], lastGiven, open = false }: { answer?: string[]; lastGiven?: string[]; open?: boolean } = {}) {
       browser.provider = {};
       (window as unknown as { ethereum: unknown }).ethereum = {
         request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? answer : '0x1'),
@@ -512,7 +513,7 @@ describe('the addresses kept with the wallet', () => {
       user.settings.metaMask.enabled = enabled;
       // (it is on the list too: added by hand, or kept from MetaMask before)
       user.settings.addresses = [{ network: 'evm', address: WALLET, addedAt: 0 }, { network: 'evm', address: OTHER, name: 'Cold', addedAt: 0 }];
-      return renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
+      return renderHook(() => MetaMaskLoader(false, open, binance, coinList, leftOut,
         { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, vi.fn()));
     }
     counted.storage = new InMemoryStorage();
@@ -543,19 +544,41 @@ describe('the addresses kept with the wallet', () => {
       await settledOpening(result);
       expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(true);
       // with nothing kept from before, it is its own until MetaMask says otherwise, and what it says is kept
-      const first = counted(true);
+      const first = counted(true, { open: true });
       expect(mmOf(first.result.current.metaMaskAssets, WALLET)).toBe(false);
       await settledOpening(first.result);
       expect(mmOf(first.result.current.metaMaskAssets, WALLET)).toBe(true);
+      expect(first.result.current.metaMaskGiven).toEqual([WALLET]);
+      expect(JSON.parse(counted.storage.getItem('metamaskGiven') || '[]')).toEqual([WALLET]);
+    });
+
+    it('what MetaMask answers while the wallet is locked isn\'t kept: the store has no key then, and would drop it', async () => {
+      const { result } = counted(true, { answer: [], lastGiven: [WALLET] });
+      await settledOpening(result);
       expect(JSON.parse(counted.storage.getItem('metamaskGiven') || '[]')).toEqual([WALLET]);
     });
 
     it('locked now, the address it gave last time is its own once MetaMask has answered', async () => {
-      const { result } = counted(true, { answer: [], lastGiven: [WALLET] });
+      const { result } = counted(true, { answer: [], lastGiven: [WALLET], open: true });
       expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(true);
       await settledOpening(result);
       expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(false);
       expect(JSON.parse(counted.storage.getItem('metamaskGiven') || '[]')).toEqual([]);
+    });
+
+    it('MetaMask failing to say which accounts it gives is as none, and what it gives later is followed', async () => {
+      const on = vi.fn();
+      browser.provider = {};
+      (window as unknown as { ethereum: unknown }).ethereum = {
+        request: async () => { throw new Error('busy'); }, on, removeListener: () => undefined,
+      };
+      const user = new UserData('u1');
+      user.settings.metaMask.enabled = true;
+      const [repo, nullable] = StorageRepositoryFactory(new InMemoryStorage());
+      const { result } = renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
+        { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, vi.fn()));
+      await waitFor(() => expect(on).toHaveBeenCalledWith('accountsChanged', expect.any(Function)));
+      expect(result.current.metaMaskGiven).toEqual([]);
     });
 
     it('the balances kept of an address not on the list are neither shown nor read again', async () => {

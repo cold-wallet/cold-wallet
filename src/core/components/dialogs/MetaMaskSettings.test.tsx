@@ -163,6 +163,14 @@ describe('the addresses kept with MetaMask', () => {
     expect(screen.getByRole('button', { name: 'Remove ' + A })).toBeTruthy();
   });
 
+  it('until MetaMask answers on this visit, the one it gave last time is its here too, as on the dashboard', () => {
+    settings('metamask', { metaMaskSettingsEnabled: true, metaMaskHasProvider: true, metaMaskWallet: {}, metaMaskGiven: [A] },
+      { [A]: {}, [B]: {} });
+    expect(screen.getAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Remove ' + A })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove ' + B })).toBeTruthy();
+  });
+
   it('MetaMask off or not on this device, the addresses, their search and small balances stay usable', () => {
     for (const over of [{ metaMaskHasProvider: true }, { metaMaskSettingsEnabled: true, metaMaskHasProvider: false }]) {
       const { unmount } = render(<SettingsDialog props={propsFor('metamask', over, { [A]: {} })} />);

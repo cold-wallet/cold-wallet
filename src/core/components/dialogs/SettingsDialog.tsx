@@ -125,10 +125,14 @@ function integrationEnabled(props: Props, key: string): boolean {
   }
 }
 
+/** The accounts MetaMask gives here, as the dashboard counts them (until it answers on this visit, those it
+ *  gave last time). */
+const givenHere = (props: Props): string[] => props.metaMaskGiven ?? props.metaMaskWallet?.accounts ?? [];
+
 /** The wallet's addresses MetaMask counts here: those it gives on this device, while it is on. */
 function metaMaskGives(props: Props): string[] {
   if (!props.metaMaskSettingsEnabled) return [];
-  const given = props.metaMaskWallet?.accounts || [];
+  const given = givenHere(props);
   return keptMetaMaskAddresses(props).filter((a) => given.some((m) => sameAddress(m, a)));
 }
 
@@ -141,7 +145,7 @@ function statusNote(props: Props, key: string, on: boolean): string {
     case 'metamask': {
       // (MetaMask's: those it gives here, not the wallet's other addresses; none while it is locked, or
       // the site isn't allowed any)
-      const addrs = props.demoPage ? keptMetaMaskAddresses(props) : uniqueAddresses(props.metaMaskWallet?.accounts || []);
+      const addrs = props.demoPage ? keptMetaMaskAddresses(props) : uniqueAddresses(givenHere(props));
       const name = addrs.length > 1 ? `${addrs.length} addresses`
         : addrs.length ? addrs[0].slice(0, 6) + '…' + addrs[0].slice(-4) : 'No account shared now';
       const scan = props.demoPage ? props.refresh.metaMaskScan : props.refresh.scanOf?.('metamask') ?? null;

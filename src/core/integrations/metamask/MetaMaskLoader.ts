@@ -225,8 +225,7 @@ export default function MetaMaskLoader(
     useEffect(() => {
         const refreshAccounts = (accounts: any) => {
             setAnswered(true)
-            setLastGiven(Array.isArray(accounts) ? accounts.filter((a: unknown) => typeof a === 'string') : [])
-            if (accounts.length > 0) {
+            if (Array.isArray(accounts) && accounts.length > 0) {
                 updateWallet(accounts)
             } else {
                 // if length 0, user is disconnected (a balance still on its way for the last accounts stays out)
@@ -245,14 +244,10 @@ export default function MetaMaskLoader(
             setHasProvider(Boolean(provider))
 
             if (provider) {
-                try {
-                    const accounts = await window.ethereum.request(
-                        {method: 'eth_accounts'}
-                    )
-                    refreshAccounts(accounts)
-                } finally {
-                    setAnswered(true)
-                }
+                // (one that fails, MetaMask busy with another request, is as none given: those it gives
+                // later come with accountsChanged, followed all the same)
+                const accounts = await window.ethereum.request({method: 'eth_accounts'}).catch(() => [])
+                refreshAccounts(accounts)
                 window.ethereum.on('accountsChanged', refreshAccounts)
                 window.ethereum.on("chainChanged", refreshChain)
             } else {
@@ -260,7 +255,7 @@ export default function MetaMaskLoader(
             }
         }
 
-        getProvider()
+        getProvider().catch(e => console.warn('metamask: could not ask for its accounts', e))
 
         return () => {
             window.ethereum?.removeListener('accountsChanged', refreshAccounts)
@@ -408,8 +403,16 @@ export default function MetaMaskLoader(
         [keptAccounts, wallet, metaMaskKept]);
     // Those counted under MetaMask: given by it here, while it is on (until it has answered on this visit,
     // those it gave last time). Each of the others is a source of its own (see walletAddresses).
-    const given = answered ? wallet?.accounts : (Array.isArray(lastGiven) ? lastGiven : NONE_GIVEN);
+    const given = (answered ? wallet?.accounts : Array.isArray(lastGiven) ? lastGiven : null) || NONE_GIVEN;
     const inMetaMask = useMemo(() => metaMaskAddresses(metaMaskKept, given), [metaMaskKept, given]);
+    // what it answers is kept for next time, while the wallet is open: locked, the wallet's store has no key
+    // to keep it with, and would drop what it has
+    useEffect(() => {
+        if (isDemoMode || !answered || !loadingUserDataAllowed) return;
+        const now = wallet?.accounts || NONE_GIVEN;
+        if (JSON.stringify(now) !== JSON.stringify(lastGiven)) setLastGiven(now);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isDemoMode, answered, wallet?.accounts, loadingUserDataAllowed]);
     const names = useMemo(() => new Map(tracked.map(a => [a.address, a.name])), [tracked]);
     /** the source an address's balances are counted under */
     const sourceOf = (address: string) => inMetaMask.has(address.toLowerCase()) ? METAMASK : addressSourceKey(address);
@@ -925,6 +928,9 @@ export default function MetaMaskLoader(
         scopesOf,
         searchOfSource,
         metaMaskWallet: wallet,
+        /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it
+         *  gives, or until it answers, those it gave last time */
+        metaMaskGiven: given,
         metaMaskIsError: error,
         metaMaskHandleConnect: handleConnect,
         metaMaskErrorMessage: errorMessage,
