@@ -380,8 +380,8 @@ export default function ColdWallet(
     }, [heldCoins, neededPriceSymbols]);
 
     const anyAssetExist = useMemo(
-        () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData),
-        [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData]
+        () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, metaMaskAssets),
+        [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, metaMaskAssets]
     )
     // The "Add asset" window. It opens by itself once, right after a new wallet is created; after
     // that only when asked for (the empty dashboard has its own "Add asset" button), so closing it
