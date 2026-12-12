@@ -1,4 +1,4 @@
-import { afterBatch, balancesOf, isAddress, nextScan, readScanStates, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
+import { afterBatch, listKey, balancesOf, isAddress, nextScan, readScanStates, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
 
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
@@ -97,6 +97,13 @@ describe('the address searched next', () => {
     expect(nextScan(popularLately, [A], 18_000, NOW, REST, 1200, DAY)).toEqual({ address: A, index: 5000, until: 18_000 });
   });
 
+  it('a tail place kept in another token list (the directory changed since) is not gone on from', () => {
+    const left = { [A]: { index: 1200, completedAt: 0, updatedAt: NOW - 1_000, tailIndex: 5000, tailList: 'old' } };
+    expect(nextScan(left, [A], 18_000, NOW, REST, 1200, DAY, 'new')).toEqual({ address: A, index: 1200, until: 18_000 });
+    expect(nextScan(left, [A], 18_000, NOW, REST, 1200, DAY, 'old')).toEqual({ address: A, index: 5000, until: 18_000 });
+    expect(scanProgress(left, [A], 18_000, NOW, REST, DAY, 1200, 'new')).toEqual({ done: 1200, total: 18_000 });
+  });
+
   it('a tail place past the end of the list (it got shorter) is not gone on from', () => {
     const left = { [A]: { index: 1200, completedAt: 0, updatedAt: NOW - 1_000, tailIndex: 20_000 } };
     expect(nextScan(left, [A], 18_000, NOW, REST, 1200, DAY)).toEqual({ address: A, index: 1200, until: 18_000 });
@@ -121,6 +128,12 @@ describe('how far the search is', () => {
       [B]: { index: 250, completedAt: 0, updatedAt: NOW - 1_000 },
     };
     expect(scanProgress(states, [A, B], 1000, NOW, REST, DAY)).toEqual({ done: 1250, total: 2000 });
+  });
+
+  it('a search of the popular tokens alone leaves no place to count', () => {
+    // a day after the last whole search; the popular ones were last searched up to 1200 of 1225
+    const states = { [A]: { index: 0, completedAt: NOW - DAY, popularAt: NOW - 2 * REST, updatedAt: NOW - 2 * REST, tailIndex: 1200 } };
+    expect(scanProgress(states, [A], 18_000, NOW, REST, DAY, 1225)).toEqual({ done: 0, total: 18_000 });
   });
 
   it('counts the long tail searched on earlier visits', () => {
@@ -151,6 +164,12 @@ describe('after a batch', () => {
       [B]: other,
     });
     expect(wasSearched(afterBatch({}, A, 1000, true, NOW)[A])).toBe(true);
+  });
+
+  it('a batch in another token list starts the tail\'s place over', () => {
+    const states = { [A]: { index: 1200, completedAt: 0, updatedAt: NOW - 1_000, tailIndex: 5000, tailList: 'old' } };
+    expect(afterBatch(states, A, 1500, false, NOW, false, 'new')[A]).toMatchObject({ tailIndex: 1500, tailList: 'new' });
+    expect(afterBatch(states, A, 1500, false, NOW, false, 'old')[A]).toMatchObject({ tailIndex: 5000, tailList: 'old' });
   });
 
   it('keeps how far the long tail got, and forgets it at the end of the list', () => {
@@ -187,4 +206,14 @@ it('only addresses are searched: what an edited backup put there instead is left
 it('what is kept under an address is taken away in any case', () => {
   expect(withoutAddress({ ['0x' + A.slice(2).toUpperCase()]: 1, [B]: 2 }, A)).toEqual({ [B]: 2 });
   expect(withoutAddress(undefined as never, A)).toEqual({});
+});
+
+describe('the key of a token list', () => {
+  const t = (n: number) => ({ chainId: 1, token: '0x' + n.toString(16).padStart(40, '0'), symbol: 'T' + n });
+  it('is the same for the same list, another for a token swapped or a popular count changed', () => {
+    const list = [t(1), t(2), t(3)];
+    expect(listKey(list, 2)).toBe(listKey([t(1), t(2), t(3)], 2));
+    expect(listKey([t(1), t(4), t(3)], 2)).not.toBe(listKey(list, 2));
+    expect(listKey(list, 1)).not.toBe(listKey(list, 2));
+  });
 });

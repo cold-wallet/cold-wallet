@@ -9,7 +9,7 @@ import SettingsDialog from './SettingsDialog';
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
 
-function settings(name: string | null, over: Record<string, unknown> = {}, accounts: Record<string, object> = {}) {
+function propsFor(name: string | null, over: Record<string, unknown> = {}, accounts: Record<string, object> = {}) {
   const base: Record<string, unknown> = {
     demoPage: false,
     isDemoMode: false,
@@ -31,10 +31,14 @@ function settings(name: string | null, over: Record<string, unknown> = {}, accou
     setMetaMaskSettingsEnabled: vi.fn(),
     ...over,
   };
-  const props = new Proxy(base, {
+  return new Proxy(base, {
     get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
     set: (t, k: string, v) => { t[k] = v; return true; },
   }) as unknown as Props;
+}
+
+function settings(name: string | null, over: Record<string, unknown> = {}, accounts: Record<string, object> = {}) {
+  const props = propsFor(name, over, accounts);
   render(<SettingsDialog props={props} />);
   return props;
 }
@@ -85,6 +89,23 @@ describe('switching MetaMask on', () => {
     expect(props.metaMaskHandleConnect).toHaveBeenCalled();
     expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
     expect(calls(props.setUserData)[0][0].settings.metaMask.enabled).toBe(true);
+  });
+
+  it('from the list, saved over the wallet as it is once MetaMask answers (what changed meanwhile stays)', async () => {
+    let give: (ok: boolean) => void = () => undefined;
+    const connect = vi.fn(() => new Promise<boolean>((r) => { give = r; }));
+    const first = propsFor(null, { metaMaskHasProvider: true, metaMaskHandleConnect: connect }, { [A]: {} });
+    const { rerender } = render(<SettingsDialog props={first} />);
+    fireEvent.click(listSwitch());
+    // while MetaMask's window is open, the chart view is changed
+    const later = propsFor(null, { metaMaskHasProvider: true, metaMaskHandleConnect: connect }, { [A]: {} });
+    later.userData.settings.chartView = 'donut';
+    rerender(<SettingsDialog props={later} />);
+    await act(async () => { give(true); await Promise.resolve(); await Promise.resolve(); });
+    expect(calls(first.setUserData)).toHaveLength(0);
+    const saved = calls(later.setUserData)[0][0];
+    expect(saved.settings.metaMask.enabled).toBe(true);
+    expect(saved.settings.chartView).toBe('donut');
   });
 
   it('a kept key that isn\'t an address (an edited backup) is no address: nothing to read', async () => {

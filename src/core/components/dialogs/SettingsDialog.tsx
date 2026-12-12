@@ -211,6 +211,8 @@ function revertIntegrationTemp(props: Props, name: string): void {
 }
 
 function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
+  const latest = useRef(props); // the latest props, for what is done after a wait
+  latest.current = props;
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
@@ -237,8 +239,10 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
     if (key === 'metamask') {
       (on ? Promise.resolve(true) : metaMaskReadable(props)).then((ok) => {
         if (!ok) return;
-        setTempEnabled(props, key, !on);
-        persistEnabled(props, key, !on);
+        // saved over the wallet as it is now: MetaMask's window may have stayed open a while, and what
+        // changed meanwhile stays
+        setTempEnabled(latest.current, key, !on);
+        persistEnabled(latest.current, key, !on);
       });
       return;
     }

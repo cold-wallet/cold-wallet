@@ -520,6 +520,24 @@ describe('the addresses kept with the wallet', () => {
     expect(connected).toBe(expected);
   });
 
+  it('MetaMask\'s accounts are taken when the network it is on doesn\'t answer (only their balance is asked of it)', async () => {
+    browser.provider = {};
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      request: async ({ method }: { method: string }) => {
+        if (method === 'eth_requestAccounts') return [OTHER];
+        if (method === 'eth_accounts') return [];
+        throw new Error('the node of this network is down');
+      },
+      on: () => undefined, removeListener: () => undefined,
+    };
+    const { result, keep } = opened([]);
+    let connected: boolean | undefined;
+    await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
+    expect(connected).toBe(true);
+    expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
+    await waitFor(() => expect(keep).toHaveBeenCalledWith([OTHER]));
+  });
+
   it('all the tokens are searched again when asked, not waiting for the day to pass', () => {
     const storage = new InMemoryStorage();
     const now = Date.now();
@@ -536,6 +554,25 @@ describe('the addresses kept with the wallet', () => {
     // it was searched before: the history still has all its balances
     expect(result.current.metaMaskState.searched).toBe(true);
   });
+
+  it('an address taken off while a search of it is on its way: what it finds doesn\'t come back', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((r) => { answer = r; });
+    chain.getPublicClient.mockReturnValue({ getBalance: async () => { await answered; return 10n ** 18n; } });
+    const { result, scans } = opened([OTHER]);
+    await waitFor(() => expect(chain.getPublicClient).toHaveBeenCalled(), { timeout: 5_000 });
+    act(() => result.current.forgetMetaMaskAddress(OTHER));
+    await act(async () => { answer(); await new Promise((r) => setTimeout(r, 50)); });
+    expect(result.current.metaMaskAssets).toEqual([]);
+    expect(scans()).toEqual({});
+  });
+
+  it('an address kept in mixed case is searched in lower case (a wrong checksum would be refused)', async () => {
+    const mixed = '0x000000000000000000000000000000000000CAFE';
+    const { scans } = opened([mixed]);
+    await waitFor(() => expect(scans()[OTHER]?.completedAt).toBeGreaterThan(0), { timeout: 10_000 });
+    expect([...new Set(balanceOf)]).toEqual([OTHER]);
+  }, 15_000);
 
   it('an address taken off the wallet takes its balances and its search with it', async () => {
     const storage = new InMemoryStorage();

@@ -21,7 +21,7 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {afterBatch, balancesOf, listKey, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
@@ -243,14 +243,13 @@ export default function MetaMaskLoader(
         }
     }, [])
 
+    // The accounts are what is read; the balance and chain only come along. Asked of the network MetaMask
+    // is on, which may not answer (a custom one whose node is down): the accounts are taken all the same.
     const updateWallet = async (accounts: string[]) => {
-        const balance = formatBalance(await window.ethereum!.request({
-            method: "eth_getBalance",
-            params: [accounts[0], "latest"],
-        }))
-        const chainId = await window.ethereum!.request({
-            method: "eth_chainId",
-        })
+        const ask = (method: string, params?: unknown[]) =>
+            window.ethereum!.request({method, params}).catch(() => undefined)
+        const [rawBalance, chainId] = await Promise.all([ask("eth_getBalance", [accounts[0], "latest"]), ask("eth_chainId")])
+        const balance = rawBalance === undefined ? "" : formatBalance(rawBalance)
         const newWallet = {accounts, balance, chainId} as MetaMaskWallet;
         setWallet(newWallet)
     }
@@ -264,10 +263,10 @@ export default function MetaMaskLoader(
             .request({
                 method: "eth_requestAccounts",
             })
-            .then((accounts: string[]) => {
+            .then(async (accounts: string[]) => {
                 setError(false)
                 if (!accounts?.length) return false
-                updateWallet(accounts)
+                await updateWallet(accounts)
                 return true
             })
             .catch((err: any) => {
@@ -528,6 +527,11 @@ export default function MetaMaskLoader(
         return results;
     }
 
+    // Addresses taken off the wallet (see forgetMetaMaskAddress): the answers of reads still on their way
+    // for them don't land.
+    const forgotten = useRef(new Set<string>());
+    const isForgotten = (address: string) => forgotten.current.has(address.toLowerCase());
+
     // The latest balances, also between a set and the render that shows it.
     const latestData = useRef(metaMaskUserData);
     latestData.current = metaMaskUserData;
@@ -579,6 +583,12 @@ export default function MetaMaskLoader(
                 asked.forEach(a => settle.skip(a.key));
                 return;
             }
+            // nor those of an address taken off the wallet meanwhile
+            asked.forEach((a, i) => {
+                if (!isForgotten(a.request.address)) return;
+                results[i] = null;
+                settle.skip(a.key);
+            });
             if (results.some(r => r)) {
                 setMetaMaskUserData(prev => {
                     // an errored answer (null) keeps its row; a confirmed zero drops it
@@ -590,6 +600,7 @@ export default function MetaMaskLoader(
             }
             results.forEach((r, i) => {
                 const {key, request} = asked[i];
+                if (isForgotten(request.address)) return;
                 const verdict = request.coinId ? sameAssetVerdicts.current.get(request.coinId) : null;
                 if (r) settle.ok(key);
                 else if (verdict === 'unpriced') settle.fail(key, 'There is no price to check this token against', 'unavailable');
@@ -610,11 +621,16 @@ export default function MetaMaskLoader(
     useRetry(tracker, METAMASK, keys => void loadBalances(keys.map(assetIdOfScope), false));
 
     // The addresses searched: those kept with the wallet (in its backups too, so a wallet opened on a
-    // device without MetaMask goes on), and those MetaMask gives this site now.
+    // device without MetaMask goes on), and those MetaMask gives this site now. In lower case, as MetaMask
+    // gives them: one kept in mixed case (an edited backup) whose checksum is wrong would be refused by
+    // the token reads (viem checks it), and no token of it would ever be found.
     const keptAccounts = userData.settings?.metaMask?.accounts;
     const scanAccounts = useMemo(
-        () => uniqueAddresses([...Object.keys(keptAccounts || {}), ...(wallet?.accounts || [])]),
+        () => uniqueAddresses([...Object.keys(keptAccounts || {}), ...(wallet?.accounts || [])]).map(a => a.toLowerCase()),
         [keptAccounts, wallet]);
+
+    // an address given again (kept again, or by MetaMask) after it was taken off is read again
+    useEffect(() => { scanAccounts.forEach(a => forgotten.current.delete(a)); }, [scanAccounts]);
 
     // MetaMask's accounts are kept with the wallet as they come (connecting, another account given to
     // the site), while it is open and MetaMask is on in it. Only added: an account MetaMask doesn't give
@@ -633,11 +649,12 @@ export default function MetaMaskLoader(
     // contract addresses to scan — and for Binance's coins, which say which are popular (and without
     // which the balances aren't shown). The order is fixed once both are here: a search's place in it
     // is kept.
-    const {list: tokenList, popular: popularTokens} = useMemo(() => {
+    const {list: tokenList, popular: popularTokens, key: tokenListKey} = useMemo(() => {
         if (!coinGeckoCurrencies || !binanceCurrencies) {
-            return {list: [] as BalanceRequest[], popular: 0}
+            return {list: [] as BalanceRequest[], popular: 0, key: ''}
         }
-        return searchOrder(getAllOptions(''), new Set(Object.keys(binanceCurrencies)))
+        const {list, popular} = searchOrder(getAllOptions(''), new Set(Object.keys(binanceCurrencies)));
+        return {list, popular, key: listKey(list, popular)};
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [coinGeckoCurrencies, coinGeckoTokens, binanceCurrencies])
     const optionsCache = useRef<{ list: BalanceRequest[], address: string, options: BalanceRequest[] } | null>(null);
@@ -660,7 +677,7 @@ export default function MetaMaskLoader(
         // Which address, where and up to where: a half-finished sweep is resumed ONLY when still mid-list
         // and recent (last tick < half an hour ago — older means its head data has aged out); see nextScan.
         const next = nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS,
-            popularTokens, FULL_SCAN_INTERVAL_MS);
+            popularTokens, FULL_SCAN_INTERVAL_MS, tokenListKey);
         if (!next) return;
         const {address, index, until} = next;
         const options = optionsFor(address);
@@ -676,6 +693,8 @@ export default function MetaMaskLoader(
             // search no longer covers, so they don't freeze (see keptOutsideSearch).
             const extra = complete ? keptOutsideSearch(balancesOf(latestData.current, address), options) : [];
             const results = await fetchAllBalances([...slice, ...extra]);
+            // the address was taken off the wallet meanwhile: nothing of it comes back
+            if (isForgotten(address)) return;
             // Applied to the latest balances, not a copy from when this batch started: a token
             // refreshed by hand meanwhile keeps its new amount.
             setMetaMaskUserData(prev => {
@@ -697,7 +716,7 @@ export default function MetaMaskLoader(
                 return out;
             });
 
-            setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended));
+            setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended, tokenListKey));
             if (complete) {
                 console.log(`metamask scan complete: ${options.length} tokens`);
             } else if (index === 0) {
@@ -776,7 +795,8 @@ export default function MetaMaskLoader(
     // The token search: null when idle (every address finished recently, switched off, wallet locked);
     // else how far the search of all the addresses is.
     const metaMaskScan: MetaMaskScanProgress | null = !isDemoMode && loadingUserDataAllowed && !!metaMaskSettingsEnabled
-        ? scanProgress(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, FULL_SCAN_INTERVAL_MS) : null;
+        ? scanProgress(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, FULL_SCAN_INTERVAL_MS,
+            popularTokens, tokenListKey) : null;
 
     // For the history: whether the balances are all there are.
     const metaMaskState: MetaMaskState = {
@@ -802,6 +822,7 @@ export default function MetaMaskLoader(
 
     // Forget one address's cached balances and token search (it was taken off the wallet).
     const forgetMetaMaskAddress = (address: string) => {
+        forgotten.current.add(address.toLowerCase());
         setMetaMaskUserData(prev => withoutAddress(prev || {}, address) as MetaMaskAccount);
         setScanState((prev: unknown) => withoutAddress(readScanStates(prev), address));
     };
