@@ -23,7 +23,7 @@ import { flushSync } from 'react-dom';
 const STEPS = ['', 'narrow', 'small', 'two', 'two small'];
 
 /** a phone on its side: the head stands in a column beside the chart (see design.css) */
-const SIDE = '(min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape)';
+const SIDE = '(width > 560px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape)';
 /** the panel no wider than this many times its height: the head goes above the donut */
 const TALL = 1.1;
 

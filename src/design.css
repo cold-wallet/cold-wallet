@@ -148,7 +148,8 @@ body {
    and switch at the chart's right, and stays in view while a longer column scrolls past. Only on a short
    screen: on a taller one (a tablet, upright or not, a desktop window) the chart has its full size anyway
    and the cards stay in a row above it. */
-@media (min-width: 561px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
+/* (wider than 560px: the one below doesn't hold, 560.5px too, as a zoomed page can be) */
+@media (width > 560px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape) {
   .app:not(.m-classic) {
     /* Allocation's height (8px above and below it), and what its padding and border leave the chart */
     --panel-h: clamp(212px, calc(var(--h) * 100 - 16px), 440px);
@@ -315,7 +316,7 @@ body {
    the left), and never nearer the column than 24px. (--col: the column and its gap.) The treemap and the
    heatmap beside the same column, so that switching views the buttons stay where they are and the card as
    tall. */
-@media (min-width: 561px) and (max-width: 980px) and (orientation: portrait) {
+@media (width > 560px) and (max-width: 980px) and (orientation: portrait) {
   @supports (width: 1cqw) {
     /* (the column as wide in every view, its buttons as wide: the widest, "Currency", fits) */
     .app:not(.m-classic) .allocation > .panel-lg { --col: 104px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
@@ -1097,7 +1098,7 @@ body:has(.scrim) { overflow: hidden; }
 .tm-cell { position: absolute; border: 1.5px solid color-mix(in oklab, var(--bg) 55%, transparent); transition: opacity .15s; cursor: pointer; overflow: hidden; }
 /* as tall as the donut may be, so the card keeps its height when the view is switched (a phone's donut
    is about as tall as the 312px above) */
-@media (min-width: 561px) { .chartwrap > .treemap { min-height: var(--chart-h); } }
+@media (width > 560px) { .chartwrap > .treemap { min-height: var(--chart-h); } }
 /* An upright phone: as tall as its donut, which is as wide as the card (320px wide: 254px; 430: 364), not
    312px whatever the width, so the card doesn't change its height as the views are switched; less the
    periods' line where the head gives them one */
