@@ -211,6 +211,27 @@ describe('the addresses kept with MetaMask', () => {
     expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
   });
 
+  it('kept, the keyboard goes back to its own button, though the click didn\'t focus it (Safari)', () => {
+    settings('metamask', {}, { [A]: {}, [B]: {} });
+    const own = () => screen.getByRole('button', { name: 'Remove ' + B });
+    const ask = () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      fireEvent.click(own()); // (a click focuses nothing here, as in Safari)
+      expect(document.activeElement).toBe(within(screen.getByRole('dialog', { name: 'Remove address?' })).getByRole('button', { name: 'Cancel' }));
+    };
+    ask();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove address?' })).getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(own());
+    ask();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).toBe(own());
+    ask();
+    const scrim = (screen.getByRole('dialog', { name: 'Remove address?' }).parentElement as HTMLElement);
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
+    expect(document.activeElement).toBe(own());
+  });
+
   const removeThrough = (address: string) => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove ' + address }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove address?' })).getByRole('button', { name: 'Remove' }));

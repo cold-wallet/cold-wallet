@@ -612,6 +612,13 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
     const button = next ? panel.current?.querySelector<HTMLElement>(`[aria-label="Remove ${next}"]`) : null;
     (button || panel.current?.querySelector<HTMLElement>('.backbtn'))?.focus();
   });
+  // kept (Cancel, Escape, Back, a tap beside): back to its own button. Not to where the focus was as the
+  // question opened: a click doesn't focus a button in Safari (nor on a Mac's other browsers, some
+  // settings), so that was the page, and the keyboard went on from there
+  const keep = (address: string) => {
+    focusAfter.current = address;
+    setRemoving(null);
+  };
   const remove = (address: string) => {
     focusNear(address);
     setRemoving(null);
@@ -679,7 +686,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                   ))}
                 </div>
                 {asking && (
-                  <ConfirmAddressRemove address={asking} onCancel={() => setRemoving(null)} onRemove={() => remove(asking)} />
+                  <ConfirmAddressRemove address={asking} onCancel={() => keep(asking)} onRemove={() => remove(asking)} />
                 )}
               </div>
             )}
