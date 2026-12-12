@@ -31,6 +31,7 @@ import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
 import { CHANGE_WAIT_MS, compactSum, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { historyPointsDrawn, historySeries, isHistoryKind } from "../../history/historySeries";
+import usePointsDue from "../../history/usePointsDue";
 import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
 import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
 import type { RefreshStatus } from "../../refresh/refreshState";
@@ -140,8 +141,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
     const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })), [allValued]);
+    // (counted again once a point recorded a moment ahead of this device's clock has come, see usePointsDue)
+    const pointsDue = usePointsDue(props.totalHistory);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
-        [props.totalHistory, nowHeld, unit, money.currency]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [props.totalHistory, nowHeld, unit, money.currency, pointsDue]);
     // (a source left out of a change is named in its tooltip, see TotalChange: any of them, dust and all)
     const sourceNames = useMemo(() => new Map(allAssets.map((a) => {
         const source = assetSource(a);
@@ -185,7 +189,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         && (historyComing || (changePending && historyReaches(props.totalHistory, Date.now(), money.currency)));
     // The History view only where there are 2 points of the history to draw a line between, in the currency
     // shown (now aside); the choice kept for when there are. While the history is read, as it was chosen.
-    const historyDrawn = useMemo(() => historyPointsDrawn(props.totalHistory, Date.now(), money.currency), [props.totalHistory, money.currency]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const historyDrawn = useMemo(() => historyPointsDrawn(props.totalHistory, Date.now(), money.currency), [props.totalHistory, money.currency, pointsDue]);
     const historyOffered = historyDrawn >= 2 || (savedView === 'history' && historyComing);
     const view = (savedView === 'change' && !changeOffered) || (savedView === 'history' && !historyOffered) ? 'tree' : savedView;
     const change = hidden || empty || nothingPriced
@@ -211,7 +216,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
         id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: h.source.key,
-    })), money.currency, unit, Date.now(), historyKind) : null), [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind]);
+    })), money.currency, unit, Date.now(), historyKind) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind, pointsDue]);
     // a layer as the donut has it: its color, its name, the layer a holding (a row of the list) is in
     const segOf = useMemo(() => new Map([...chart.typeSegs, ...chart.curSegs, ...chart.leafSegs].map((s) => [s.key, s])), [chart]);
     const historyChart = useMemo(() => ({

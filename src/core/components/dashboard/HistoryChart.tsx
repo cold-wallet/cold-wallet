@@ -16,7 +16,7 @@
 // Until the box is measured (the first frame, test DOMs) it is drawn as 600×300.
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { HistoryKind, HistorySeries } from '../../history/historySeries';
-import { drawnPoints, pointTime, timeTicks, valueTicks } from './historyAxis';
+import { axisLabels, drawnPoints, leastShown, pointTime, timeTicks, valueTicks } from './historyAxis';
 import { AMOUNT_MASK } from '../../ui/format';
 import { shades } from './historyShades';
 
@@ -133,9 +133,10 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     if (n < 2) return null;
     const tops = stacked ? times.map((_, i) => layers.reduce((s, l) => s + l.values[i], 0)) : totals;
     const lo = stacked ? 0 : Math.min(...totals), hi = Math.max(...tops);
-    const ticks = valueTicks(lo, hi, size.h < 220 ? 3 : 4);
+    // (no finer than a sum is shown in: lines a cent apart at most, each said differently)
+    const ticks = valueTicks(lo, hi, size.h < 220 ? 3 : 4, leastShown(fmt(hi)));
     const min = ticks[0], max = ticks[ticks.length - 1];
-    const labels = ticks.map((v) => (hidden ? '' : fmt(v, true)));
+    const labels = hidden ? ticks.map(() => '') : axisLabels(ticks, fmt);
     const right = hidden ? 0 : AXIS_GAP + Math.max(...labels.map((l) => l.length)) * CHAR;
     const x0 = PAD_LEFT, x1 = Math.max(x0 + 40, size.w - right), y0 = PAD_TOP, y1 = Math.max(y0 + 40, size.h - PAD_BOTTOM);
     const start = times[0], end = times[n - 1];
