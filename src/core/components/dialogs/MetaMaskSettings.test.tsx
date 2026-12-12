@@ -82,6 +82,27 @@ describe('switching MetaMask on', () => {
     expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
   });
 
+  it('in its own settings, on is saved at once: there is no Save or Cancel', async () => {
+    const props = settings('metamask', {}, { [A]: {} });
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.click(panelSwitch());
+    await settle();
+    expect(calls(props.setUserData)[0][0].settings.metaMask.enabled).toBe(true);
+  });
+
+  it('in its own settings, off is saved at once, and Back doesn\'t put it back', async () => {
+    const on = propsFor('metamask', { metaMaskSettingsEnabled: true }, { [A]: {} });
+    on.userData.settings.metaMask.enabled = true;
+    render(<SettingsDialog props={on} />);
+    fireEvent.click(panelSwitch());
+    await settle();
+    expect(calls(on.setUserData)[0][0].settings.metaMask.enabled).toBe(false);
+    expect(on.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Back' })[0]);
+    expect(on.setMetaMaskSettingsEnabled).toHaveBeenCalledTimes(1); // nothing put back
+  });
+
   it('from the list, goes on and is saved when addresses are kept, though MetaMask was turned down', async () => {
     const props = settings(null, { metaMaskHasProvider: true }, { [A]: {} });
     fireEvent.click(listSwitch());

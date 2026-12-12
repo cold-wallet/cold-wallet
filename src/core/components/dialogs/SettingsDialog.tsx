@@ -141,24 +141,36 @@ function statusNote(props: Props, key: string, on: boolean): string {
 
 // Enable/disable is a PENDING change — it sets only the temporary state, never
 // userData. It is committed solely by a validated Save (onSaveSetting); Cancel /
-// Back / closing settings reverts it (revertIntegrationTemp / stateReset).
+// Back / closing settings reverts it (revertIntegrationTemp / stateReset). Not MetaMask's: it has no keys
+// to check, and is saved at once (switchMetaMask).
 function toggleIntegration(props: Props, key: string, on: boolean): void {
   const next = !on;
   switch (key) {
     case 'binance': props.setBinanceSettingsEnabled(next); break;
     case 'okx': props.setOkxSettingsEnabled(next); break;
     case 'monobank': props.setMonobankSettingsEnabled(next); break;
-    case 'metamask':
-      // the demo's MetaMask is a sample: nothing to connect
-      if (!next || props.demoPage) props.setMetaMaskSettingsEnabled(next);
-      else metaMaskReadable(props).then((ok) => { if (ok) props.setMetaMaskSettingsEnabled(true); });
-      break;
+    case 'metamask': return; // saved at once, see switchMetaMask
     default: {
       const set = new Set(props.enabledCcxtIntegrations);
       next ? set.add(key) : set.delete(key);
       props.setEnabledCcxtIntegrations(set);
     }
   }
+}
+
+/** MetaMask switched on or off, from the list or its own settings: saved at once, as all else there is
+ *  (the addresses, small balances, a search of all tokens). It has no keys to check before a Save: on, it
+ *  is only where there is something to read (see metaMaskReadable). Saved over the wallet as it is then:
+ *  MetaMask's window may have stayed open a while, and what changed meanwhile stays. In the demo it is a
+ *  sample: nothing to connect. */
+function switchMetaMask(latest: { current: Props }, on: boolean): void {
+  const props = latest.current;
+  const save = () => {
+    setTempEnabled(latest.current, 'metamask', !on);
+    persistEnabled(latest.current, 'metamask', !on);
+  };
+  if (on || props.demoPage) { save(); return; }
+  metaMaskReadable(props).then((ok) => { if (ok) save(); });
 }
 
 /** Whether MetaMask, switched on, has something to read: MetaMask, where it is on this device, is asked
@@ -228,7 +240,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
 
   // Quick toggle from the list. Enabling re-validates the SAVED credentials and persists
   // only on success (window stays open); on failure the toggle snaps back + shows a note.
-  // Disabling persists immediately. MetaMask is a wallet connect, not inputs.
+  // Disabling persists immediately. MetaMask is a wallet connect, not inputs (switchMetaMask).
   function onListToggle(key: string) {
     const on = integrationEnabled(props, key);
     // the demo's integrations are samples: they switch on and off, with nothing to check or connect
@@ -237,16 +249,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
       persistEnabled(props, key, !on);
       return;
     }
-    if (key === 'metamask') {
-      (on ? Promise.resolve(true) : metaMaskReadable(props)).then((ok) => {
-        if (!ok) return;
-        // saved over the wallet as it is now: MetaMask's window may have stayed open a while, and what
-        // changed meanwhile stays
-        setTempEnabled(latest.current, key, !on);
-        persistEnabled(latest.current, key, !on);
-      });
-      return;
-    }
+    if (key === 'metamask') { switchMetaMask(latest, on); return; }
     setErrors((e) => ({ ...e, [key]: '' }));
     if (on) {
       setTempEnabled(props, key, false);
@@ -499,9 +502,12 @@ interface FieldBinding {
 function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   // Cancel / Back discard the pending inputs + toggle (revert to persisted) and
   // return to the list — nothing is saved unless Save passes validation.
-  const cancel = () => { revertIntegrationTemp(props, name); props.setIntegrationWindowNameSelected(null); };
-  const s = props.userData.settings;
+  // (MetaMask has nothing pending: all of it is saved at once, so Back only goes back)
   const isMM = name === 'metamask';
+  const cancel = () => { if (!isMM) revertIntegrationTemp(props, name); props.setIntegrationWindowNameSelected(null); };
+  const latest = useRef(props); // the latest props, for what is done after a wait
+  latest.current = props;
+  const s = props.userData.settings;
   const demo = props.demoPage;
   const askReal = useContext(AskRealWallet);
 
@@ -614,7 +620,8 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
       </div>
 
       <div className="enable-row">
-        <button className={"switch" + (enabled ? " on" : "")} onClick={() => toggleIntegration(props, name, enabled)} />
+        <button className={"switch" + (enabled ? " on" : "")}
+                onClick={() => (isMM ? switchMetaMask(latest, enabled) : toggleIntegration(props, name, enabled))} />
         <div className="enable-row__txt">
           <b>Enable {title} integration</b>
           <small>Sync balances automatically from {title}</small>
@@ -759,14 +766,17 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
         ? <DemoNote onConnect={() => askReal('your MetaMask')}>The demo shows a sample wallet and its tokens.</DemoNote>
         : <DemoNote onConnect={() => askReal(`your ${title} account`)}>The demo shows sample balances: no keys are needed.</DemoNote>)}
 
-      <div className="cfg-foot">
-        <button className="btn" onClick={cancel}>Cancel</button>
-        <button className="btn btn--p" onClick={() => {
-          // the demo saves only whether a sample integration is on: there are no keys to check
-          if (demo) { persistEnabled(props, name, enabled); props.stateReset(); return; }
-          onSaveSetting(props, () => props.stateReset());
-        }}>Save</button>
-      </div>
+      {/* MetaMask has nothing to save: its switch and all else are saved at once (Back goes back) */}
+      {!isMM && (
+        <div className="cfg-foot">
+          <button className="btn" onClick={cancel}>Cancel</button>
+          <button className="btn btn--p" onClick={() => {
+            // the demo saves only whether a sample integration is on: there are no keys to check
+            if (demo) { persistEnabled(props, name, enabled); props.stateReset(); return; }
+            onSaveSetting(props, () => props.stateReset());
+          }}>Save</button>
+        </div>
+      )}
     </div>
   );
 }
