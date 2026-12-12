@@ -571,11 +571,20 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   // asked only while it can still be removed: MetaMask may start giving it (or it may go) meanwhile, and
   // then the question is gone, not just hidden (it isn't back when MetaMask stops giving it again)
   const asking = removing && removable(removing) ? removing : null;
-  useEffect(() => { if (removing && !asking) setRemoving(null); }, [removing, asking]);
-  // removed: the keyboard goes on from the next address that can be removed (the one before, at the end),
-  // or from Back when there is none, not from the page under the Settings window
+  // the question closed (removed, or gone by itself): the keyboard goes on from the next address that can
+  // be removed (the one before, at the end), or from Back when there is none, not from the page under the
+  // Settings window
   const panel = useRef<HTMLDivElement>(null);
   const focusAfter = useRef<string | null>(null);
+  const focusNear = (address: string) => {
+    const at = mmAddrs.indexOf(address);
+    focusAfter.current = mmAddrs.slice(at + 1).find(removable)
+      || mmAddrs.slice(0, Math.max(at, 0)).reverse().find(removable) || '';
+  };
+  useEffect(() => {
+    if (removing && !asking) { focusNear(removing); setRemoving(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [removing, asking]);
   useEffect(() => {
     const next = focusAfter.current;
     if (next === null) return;
@@ -584,9 +593,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
     (button || panel.current?.querySelector<HTMLElement>('.backbtn'))?.focus();
   });
   const remove = (address: string) => {
-    const others = mmAddrs.filter(removable);
-    const at = others.indexOf(address);
-    focusAfter.current = others[at + 1] || others[at - 1] || '';
+    focusNear(address);
     setRemoving(null);
     props.removeMetaMaskAddress(address);
   };

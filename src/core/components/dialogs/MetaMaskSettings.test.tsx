@@ -134,7 +134,14 @@ describe('the addresses kept with MetaMask', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
-    fireEvent.click(screen.getByRole('dialog', { name: 'Remove address?' }).parentElement as HTMLElement);
+    // a drag out of the box (selecting the address) ends on the scrim: not a tap beside it
+    const box = screen.getByRole('dialog', { name: 'Remove address?' });
+    const scrim = box.parentElement as HTMLElement;
+    fireEvent.pointerDown(box.querySelector('code') as HTMLElement);
+    fireEvent.click(scrim);
+    expect(screen.getByRole('dialog', { name: 'Remove address?' })).toBeTruthy();
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
     expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
     expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
     expect(props.stateReset).not.toHaveBeenCalled(); // the Settings window stays
@@ -161,6 +168,8 @@ describe('the addresses kept with MetaMask', () => {
     rerender(<SettingsDialog props={propsFor('metamask', { metaMaskHasProvider: true, metaMaskWallet: { accounts: [B] } }, { [A]: {}, [B]: {} })} />);
     expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
     expect(screen.getAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(1);
+    // the keyboard stays in the Settings window: on the other address there is to remove
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove ' + A }));
 
     rerender(<SettingsDialog props={propsFor('metamask', { metaMaskHasProvider: true }, { [A]: {}, [B]: {} })} />);
     expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();

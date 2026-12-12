@@ -36,9 +36,15 @@ export default function ConfirmAddressRemove({ address, onRemove, onCancel }:
     };
   }, []);
 
+  // a tap beside it closes it: pressed there too, not a drag out of the box (selecting the address), whose
+  // click lands on the scrim all the same
+  const pressedBeside = useRef(false);
+
   // (on the page itself: the Settings window under it would hold a window fixed to the screen to its own box)
   return createPortal(
-    <div className="scrim" style={{ zIndex: 60 }} onClick={(e) => { e.stopPropagation(); onCancel(); }}>
+    <div className="scrim" style={{ zIndex: 60 }}
+         onPointerDown={(e) => { pressedBeside.current = e.target === e.currentTarget; }}
+         onClick={(e) => { e.stopPropagation(); if (pressedBeside.current && e.target === e.currentTarget) onCancel(); }}>
       <div className="dialog confirm" style={{ width: 380 }} role="dialog" aria-modal="true" aria-labelledby="addr-rm-title"
            aria-describedby="addr-rm-text" ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="confirm__ico">
