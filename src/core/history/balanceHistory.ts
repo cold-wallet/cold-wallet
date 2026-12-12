@@ -20,9 +20,9 @@ export interface HistoryPoint {
     /** USD for 1 unit of each currency held then, and of the currencies a total can be shown in. By
      *  priceKey: what it is and its code ("fiat:EUR", "crypto:BTC"). */
     prices: Map<string, number>;
-    /** The sources whose balances are in this point ('manual', 'binance', 'ccxt:kraken'…, as in
-     *  assetSource). What a source listed here doesn't hold is gone; one that isn't listed was switched
-     *  off, or its balances weren't known then. */
+    /** The sources whose balances are in this point ('manual', 'binance', 'ccxt:kraken', 'address:0x…'…, as
+     *  in historySource; ask through pointSources). What a source listed here doesn't hold is gone; one that
+     *  isn't listed was switched off, or its balances weren't known then. */
     sources: string[];
     /** Those of `sources` whose balances are as they were last read, as the dashboard showed them: not read
      *  again yet, or they couldn't be (the point isn't complete then). Points before there was this have none

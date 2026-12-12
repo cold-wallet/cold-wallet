@@ -139,6 +139,8 @@ describe('what the buttons show', () => {
     expect(sourceView(s, 'metamask', T + 200, ['address:0xa']).tone).toBe('idle');
     expect(sourceView(s, 'address:0xb', T + 200).tone).toBe('warn');
     expect(sourceView(s, 'address:0xb', T + 200).title).toMatch(/^Refresh 0xb/);
+    // called as the dashboard calls it: by its name
+    expect(sourceView(s, 'address:0xb', T + 200, undefined, 'Main').title).toMatch(/^Refresh Main\n/);
     // MetaMask locked: none of them is its
     expect(sourceView(s, 'metamask', T + 200, []).spinning).toBe(false);
   });

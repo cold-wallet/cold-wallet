@@ -23,8 +23,8 @@ export function scopeHolds(scope: string, binance: AccountInfo | null | undefine
 export function historySources({status, settings, addresses = [], now, holds}: {
     status: RefreshStatus;
     settings: UserSettings;
-    /** the sources the addresses' balances are counted under: MetaMask's (while it is on), each other
-     *  address's own (see MetaMaskLoader) */
+    /** each address, as a source of its own (MetaMask's too: see historySource), and whether its balances
+     *  are all there are (see MetaMaskLoader) */
     addresses?: { key: string; state: MetaMaskState }[];
     now: number;
     /** balances of that scope are on the dashboard (see scopeHolds) */

@@ -160,6 +160,20 @@ describe('the addresses kept with MetaMask', () => {
     expect(screen.getByRole('button', { name: 'Remove ' + A })).toBeTruthy();
   });
 
+  it('MetaMask off or not on this device, the addresses, their search and small balances stay usable', () => {
+    for (const over of [{ metaMaskHasProvider: true }, { metaMaskSettingsEnabled: true, metaMaskHasProvider: false }]) {
+      const { unmount } = render(<SettingsDialog props={propsFor('metamask', over, { [A]: {} })} />);
+      // (a dimmed part takes no taps: .cfg-fields.off has pointer-events: none)
+      const dimmed = (el: Element) => !!el.closest('.off');
+      expect(dimmed(screen.getByRole('button', { name: 'Remove ' + A }))).toBe(false);
+      expect(dimmed(screen.getByRole('button', { name: 'Search all now' }))).toBe(false);
+      expect(dimmed(screen.getByText('Hide small balances'))).toBe(false);
+      // what is MetaMask's own is
+      expect(dimmed(screen.getByText(/Read-only access/))).toBe(true);
+      unmount();
+    }
+  });
+
   it('one MetaMask gives is marked as its and stays; another can be taken off, asked first', () => {
     const props = settings('metamask', { metaMaskSettingsEnabled: true, metaMaskHasProvider: true, metaMaskWallet: { accounts: [A.toUpperCase().replace('0X', '0x')] } },
       { [A]: {}, [B]: {} });
@@ -284,5 +298,16 @@ describe('searching all the tokens', () => {
     const props = settings('metamask', {}, { [A]: {} });
     fireEvent.click(screen.getByRole('button', { name: 'Search all now' }));
     expect(props.searchAllMetaMaskTokens).toHaveBeenCalled();
+  });
+});
+
+describe('MetaMask in the list of integrations', () => {
+  it('names the accounts it gives here; none (locked, or none allowed to the site) is said so', () => {
+    const on = { metaMaskSettingsEnabled: true, metaMaskHasProvider: true };
+    const { unmount } = render(<SettingsDialog props={propsFor(null, { ...on, metaMaskWallet: { accounts: [] } }, { [A]: {}, [B]: {} })} />);
+    expect(screen.getByText('No account shared now')).toBeTruthy();
+    unmount();
+    render(<SettingsDialog props={propsFor(null, { ...on, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} })} />);
+    expect(screen.getByText('0x0000…00a1')).toBeTruthy();
   });
 });

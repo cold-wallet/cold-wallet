@@ -12,7 +12,7 @@ import { useBackupImport } from "../settings/ImportData/useBackupImport";
 import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
 import { isConfigured, keptMetaMaskAddresses, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
-import { sameAddress } from "../../integrations/metamask/scanQueue";
+import { sameAddress, uniqueAddresses } from "../../integrations/metamask/scanQueue";
 import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import PasskeySettings from "../passkey/PasskeySettings";
@@ -139,10 +139,11 @@ function statusNote(props: Props, key: string, on: boolean): string {
     case 'okx': return 'API key · read-only';
     case 'monobank': return 'Token';
     case 'metamask': {
-      // (MetaMask's: those it gives here, not the wallet's other addresses)
-      const addrs = props.demoPage ? keptMetaMaskAddresses(props) : metaMaskGives(props);
+      // (MetaMask's: those it gives here, not the wallet's other addresses; none while it is locked, or
+      // the site isn't allowed any)
+      const addrs = props.demoPage ? keptMetaMaskAddresses(props) : uniqueAddresses(props.metaMaskWallet?.accounts || []);
       const name = addrs.length > 1 ? `${addrs.length} addresses`
-        : addrs.length ? addrs[0].slice(0, 6) + '…' + addrs[0].slice(-4) : 'Connected';
+        : addrs.length ? addrs[0].slice(0, 6) + '…' + addrs[0].slice(-4) : 'No account shared now';
       const scan = props.demoPage ? props.refresh.metaMaskScan : props.refresh.scanOf?.('metamask') ?? null;
       return scan && scan.total ? `${name} · searching tokens ${Math.floor(scan.done * 100 / scan.total)}%` : name;
     }
@@ -658,7 +659,9 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
         </div>
       </div>
 
-      <div className={"cfg-fields" + (enabled ? "" : " off")}>
+      {/* (MetaMask's: the wallet's addresses, their search and small balances are read with it off too, and
+          stay usable; only what is MetaMask's own is dimmed then) */}
+      <div className={"cfg-fields" + (enabled || isMM ? "" : " off")}>
         {isMM ? (
           <>
             {!props.metaMaskHasProvider && !demo && !mmAddrs.length && (
@@ -719,16 +722,18 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
             )}
             {props.metaMaskIsConnecting && <progress style={{ width: '100%' }} />}
             {props.metaMaskIsError && <div className="import-err" style={{ marginTop: 10 }}>{props.metaMaskErrorMessage}</div>}
-            <div className="cfg-note">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-              Read-only access. We never request transaction permissions or your seed phrase.
+            <div className={"cfg-fields" + (enabled ? "" : " off")}>
+              <div className="cfg-note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+                Read-only access. We never request transaction permissions or your seed phrase.
+              </div>
             </div>
             <div className="enable-row" style={{ marginTop: 4 }}>
               <button className={"switch" + (hideMmDust ? " on" : "")} title={hideMmDust ? 'Showing only ≥ $0.01' : 'Showing all'}
                 onClick={() => setHideMmDust(!hideMmDust)} />
               <div className="enable-row__txt">
                 <b>Hide small balances</b>
-                <small>Don't show MetaMask assets worth less than $0.01</small>
+                <small>Don’t show address balances worth less than $0.01</small>
               </div>
             </div>
           </>

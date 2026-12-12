@@ -44,6 +44,7 @@ import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
 import { assetSource, assetSym, currencyFullName, historySource, historySourceLabel, holdingName, shortenAddresses, sourceLabel } from "../../ui/visual";
 import { walletAddresses } from "../../integrations/metamask/walletAddresses";
+import { isAddressSource } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -501,7 +502,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         className="act act--sm refresh group__refresh"
                                         label={'Refresh ' + g.label}
                                         store={props.refresh.store}
-                                        view={(status, now) => sourceView(status, g.k, now, props.refresh.scopesOf?.(g.k))}
+                                        // (an address by its name; the others as the refresh tooltips call them: "Kraken")
+                                        view={(status, now) => sourceView(status, g.k, now, props.refresh.scopesOf?.(g.k), isAddressSource(g.k) ? g.label : undefined)}
                                         onClick={() => props.refresh.refreshSource(g.k)}
                                     />
                                 )}

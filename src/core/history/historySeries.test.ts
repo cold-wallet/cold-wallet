@@ -87,6 +87,17 @@ describe('the history drawn', () => {
     expect(historySeries(history(short, after), HELD, USD, 1, NOW, 'total').times).toEqual([NOW - DAY, NOW]);
   });
 
+  it('leaves out one that lacks an address, after a point saved under MetaMask, which had them all', () => {
+    const old = point(NOW - 3 * DAY, { sources: ['manual', 'metamask'] });
+    const short = point(NOW - 2 * DAY, { complete: false, sources: ['manual', 'address:0xa'], amounts: { btc: 1, eur: 1000 } });
+    const after = point(NOW - DAY, { sources: ['manual', 'address:0xa', 'address:0xb'] });
+    expect(historySeries(history(old, short, after), HELD, USD, 1, NOW, 'total').times)
+      .toEqual([NOW - 3 * DAY, NOW - DAY, NOW]);
+    // with every address, it is drawn
+    const all = { ...short, sources: ['manual', 'address:0xa', 'address:0xb'] };
+    expect(historySeries(history(old, all, after), HELD, USD, 1, NOW, 'total').times).toHaveLength(4);
+  });
+
   it('starts where there is a rate for the currency, and leaves out what comes after now', () => {
     const noRate = point(NOW - 2 * DAY);
     noRate.prices.delete('fiat:EUR');
