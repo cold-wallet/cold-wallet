@@ -3,6 +3,7 @@
 // whichever is chosen (all the labels in one place, only the chosen one seen), so that what stands beside it
 // doesn't move as another is chosen. ChoiceGhost: a copy only measured, as wide as the widest of several.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import useBackCloses from '../../utils/useBackCloses';
 
 export interface Choice<K extends string> {
   key: K;
@@ -46,6 +47,8 @@ export default function ChoiceMenu<K extends string>({ choices, chosen, onChoose
     setOpen(false);
     if (focus) button.current?.focus();
   };
+  // Back closes it, as it does what is open on top (not the window under it, nor the page)
+  useBackCloses(open && (() => close(true)));
   // it opens on the one chosen; a tap anywhere else closes it; Escape closes it wherever the focus is (also
   // where it has left the menu, a tap on its edge: not the window it is in, which takes an Escape no one took)
   useEffect(() => {

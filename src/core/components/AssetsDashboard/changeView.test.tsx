@@ -236,6 +236,25 @@ describe('the change view', () => {
     }
   });
 
+  it('in the expanded view on a phone, has Close beside the title, then the choice and the views, the choice\'s place kept in every view', () => {
+    // (a phone: the head on lines of its own, see design.css)
+    window.matchMedia = ((q: string) => ({ matches: q === '(max-width: 720px)', addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    try {
+      render(<Dashboard />);
+      fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+      const dialog = screen.getByRole('dialog');
+      const head = dialog.querySelector('.fs__head') as HTMLElement;
+      const order = () => [...head.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.title || b.textContent);
+      expect(order().slice(0, 4)).toEqual(['Close', 'Heatmap over: 24h', 'Heatmap', 'Treemap']);
+      // in a view without a choice, its place is kept (as wide, not seen): the views don't move
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
+      expect(order().slice(0, 3)).toEqual(['Close', 'Heatmap', 'Treemap']);
+      expect(head.querySelector('.fs__choice.fs__choice--none > .choice--ghost')).not.toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, 'matchMedia');
+    }
+  });
+
   it('says only the % while amounts are hidden', () => {
     render(<Dashboard hidden />);
     expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · +11.1% over 24 hours');

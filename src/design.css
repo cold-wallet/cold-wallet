@@ -1205,7 +1205,8 @@ body:has(.scrim) { overflow: hidden; }
 .fs__tools .choice__btn { height: 33px; padding: 0 11px 0 13px; font-size: 12px; }
 .fs__choice { display: grid; flex: none; }
 .fs__choice > * { grid-area: 1 / 1; justify-self: start; }
-@media (min-width: 721px) {
+/* (wherever the one below doesn't hold, 720.5px too, as a zoomed page can be) */
+@media not all and (max-width: 720px) {
   .fs__choice--none { display: none; }
   /* (its menu opening to the left: the views are at its right) */
   .fs__tools .choice__list { left: auto; right: -6px; }

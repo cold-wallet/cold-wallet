@@ -6,7 +6,7 @@ import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import UserData from '../../domain/UserData';
 import PriceService from '../../services/PriceService';
 import { type BalanceHistory, type HistoryPoint, NewerHistoryError } from '../../history/balanceHistory';
-import { back, settled, startOver } from '../../utils/backTestKit';
+import { back, depth, settled, startOver } from '../../utils/backTestKit';
 import { USD } from '../../ui/money';
 import { HISTORY_WAIT_MS } from '../../history/totalChange';
 
@@ -184,6 +184,32 @@ describe('the History view', () => {
     expect(screen.getByRole('dialog')).toBe(dialog);
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes its menu on Back, as Escape does: not the page, nor the expanded view it is in', async () => {
+    try {
+      render(<Dashboard />);
+      kinds();
+      await settled();
+      await back();
+      expect(within(allocation()).queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(within(allocation()).getByRole('button', { name: 'History of: Total' }));
+      expect(depth()).toBe(0);
+      fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+      const dialog = screen.getByRole('dialog');
+      // (a tap after the one that opened it: what opens at once is taken as one inside the other)
+      await settled();
+      kinds(dialog);
+      await settled();
+      await back();
+      expect(within(dialog).queryByRole('menu')).toBeNull();
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      // (again: the window)
+      await back();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      await startOver();
+    }
   });
 
   it('hides the sums while amounts are hidden: the shape stays', () => {
