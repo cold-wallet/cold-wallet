@@ -264,6 +264,20 @@ describe('the History view', () => {
     expect(within(views()).queryByRole('button', { name: 'History' })).toBeNull();
   });
 
+  it('is offered once a point saved a moment ahead of this device\'s clock has come, not at the next one', () => {
+    vi.useFakeTimers();
+    try {
+      // (a point's time is a server's: in whole seconds, and the device's clock may be behind it)
+      render(<Dashboard view="pie" history={{ ...month, points: [month.points[0], point(-800, 50_000)] }} />);
+      const views = within(allocation()).getByRole('group', { name: 'View' });
+      expect(within(views).queryByRole('button', { name: 'History' })).toBeNull();
+      act(() => { vi.advanceTimersByTime(801); });
+      expect(within(views).getByRole('button', { name: 'History' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows dots while the history is still being read', () => {
     vi.useFakeTimers();
     try {
