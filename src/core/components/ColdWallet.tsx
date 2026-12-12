@@ -52,6 +52,7 @@ import {historySources, scopeHolds} from "../history/historySources";
 import {isChangePeriod} from "../history/totalChange";
 import {isHistoryKind} from "../history/historySeries";
 import {type BalanceHistory, emptyHistory} from "../history/balanceHistory";
+import {uniqueAddresses, withoutAddress} from "../integrations/metamask/scanQueue";
 
 /** the history of a wallet that keeps none on this device */
 const NO_HISTORY = emptyHistory();
@@ -328,6 +329,7 @@ export default function ColdWallet(
     };
     const {
         clearMetaMaskData,
+        forgetMetaMaskAddress,
         metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
@@ -342,6 +344,17 @@ export default function ColdWallet(
         metaMaskIsConnecting,
         metaMaskHandleConnect,
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts)
+    // An address MetaMask doesn't give (here, or with MetaMask not on this device) taken off the wallet,
+    // its balances and token search with it. With the last one gone MetaMask has nothing to read: it goes
+    // off, as it would not go on (see SettingsDialog)
+    const removeMetaMaskAddress = (address: string) => {
+        const metaMask = userData.settings.metaMask;
+        if (!metaMask) return;
+        const accounts = withoutAddress(metaMask.accounts || {}, address);
+        const enabled = metaMask.enabled && uniqueAddresses(Object.keys(accounts)).length > 0;
+        setUserData({...userData, settings: {...userData.settings, metaMask: {...metaMask, accounts, enabled}}});
+        forgetMetaMaskAddress(address);
+    };
 
     // every holding the dashboard shows: manual + each integration that is switched on
     const allAssets = useMemo(() => collectHoldings({
@@ -842,6 +855,7 @@ export default function ColdWallet(
         metaMaskIsError,
         metaMaskErrorMessage,
         metaMaskHandleConnect,
+        removeMetaMaskAddress,
 
         loadMonobankUserData, loadBinanceUserData, loadOkxUserData, loaded, syncing,
         pricesStale, pricePending, allAssets, refresh,

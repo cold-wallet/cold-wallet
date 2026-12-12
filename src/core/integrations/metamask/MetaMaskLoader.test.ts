@@ -494,9 +494,43 @@ describe('the addresses kept with the wallet', () => {
     expect(keep).not.toHaveBeenCalled();
   });
 
-  it('connecting on a device without MetaMask does nothing', async () => {
+  it('connecting on a device without MetaMask does nothing, and says no account was given', async () => {
     const { result } = opened([WALLET]);
-    await act(async () => { await result.current.metaMaskHandleConnect(); });
+    let connected: boolean | undefined;
+    await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
+    expect(connected).toBe(false);
     expect(result.current.metaMaskIsError).toBe(false);
+  });
+
+  it.each([
+    ['gives its accounts', async () => [OTHER], true],
+    ['is turned down', async () => { throw new Error('User rejected the request.'); }, false],
+    ['gives none', async () => [], false],
+  ])('connecting says whether MetaMask gave accounts: when it %s', async (_, accounts, expected) => {
+    browser.provider = {};
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      request: async ({ method }: { method: string }) =>
+        (method === 'eth_requestAccounts' ? accounts() : method === 'eth_accounts' ? [] : '0x1'),
+      on: () => undefined, removeListener: () => undefined,
+    };
+    const { result } = opened([]);
+    let connected: boolean | undefined;
+    await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
+    expect(connected).toBe(expected);
+  });
+
+  it('an address taken off the wallet takes its balances and its search with it', async () => {
+    const storage = new InMemoryStorage();
+    const eth = { ETH: { 1: { address: OTHER, chainId: 1, symbol: 'ETH', decimals: 18, value: '1', formatted: '1' } } };
+    storage.setItem('metamaskUserData', JSON.stringify({ [WALLET]: eth, [OTHER.toUpperCase().replace('0X', '0x')]: eth }));
+    storage.setItem('metamaskScan', JSON.stringify({ [WALLET]: { index: 0, completedAt: 1, updatedAt: 1 }, [OTHER]: { index: 5, completedAt: 0, updatedAt: 1 } }));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.enabled = true;
+    const { result } = renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
+    act(() => result.current.forgetMetaMaskAddress(OTHER));
+    expect(Object.keys(JSON.parse(storage.getItem('metamaskUserData') || '{}'))).toEqual([WALLET]);
+    expect(Object.keys(JSON.parse(storage.getItem('metamaskScan') || '{}'))).toEqual([WALLET]);
   });
 });

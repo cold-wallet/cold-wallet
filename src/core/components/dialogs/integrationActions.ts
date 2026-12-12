@@ -9,6 +9,7 @@ import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
+import { uniqueAddresses } from '../../integrations/metamask/scanQueue';
 
 /** True when an integration already has saved credentials, so a quick toggle is meaningful. */
 export function isConfigured(props: Props, key: string): boolean {
@@ -18,9 +19,16 @@ export function isConfigured(props: Props, key: string): boolean {
     case 'okx': return !!(s.okxIntegrationApiKey && s.okxIntegrationApiSecret && s.okxIntegrationPassPhrase);
     case 'monobank': return !!s.monobankIntegrationToken;
     // a wallet connection, not inputs: set up once a wallet has been connected
-    case 'metamask': return Object.keys(s.metaMask?.accounts || {}).length > 0;
+    case 'metamask': return keptMetaMaskAddresses(props).length > 0;
     default: { const c = s.integrations && s.integrations[key]; return !!(c && c.apiKey && c.apiSecret); }
   }
+}
+
+/** The MetaMask addresses kept with the wallet: only addresses, as they are searched (its settings may
+ *  come from an edited backup). The demo's is a sample, shown as it is. */
+export function keptMetaMaskAddresses(props: Props): string[] {
+  const kept = Object.keys(props.userData.settings.metaMask?.accounts || {});
+  return props.demoPage ? kept : uniqueAddresses(kept);
 }
 
 /** Set the temporary (pending) enabled flag that drives the switch UI. */

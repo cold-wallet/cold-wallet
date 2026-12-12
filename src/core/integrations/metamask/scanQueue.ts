@@ -77,11 +77,27 @@ export function balancesOf(data: MetaMaskAccount, address: string): MetaMaskAcco
     return own;
 }
 
-/** `addresses` without repeats (the same address in another case is the same address), in order. */
+/** An Ethereum address (0x and 40 hex digits): what can be searched. A wallet's settings come from its
+ *  backups too, and a backup may have been edited. */
+export const isAddress = (address: unknown): address is string =>
+    typeof address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(address);
+
+/** The same address: case doesn't matter. */
+export const sameAddress = (a: string, b: string) => key(a) === key(b);
+
+/** `data` without what is kept under `address` (in any case). */
+export function withoutAddress<T>(data: { [k: string]: T }, address: string): { [k: string]: T } {
+    const rest: { [k: string]: T } = {};
+    Object.keys(data || {}).forEach((k) => { if (key(k) !== key(address)) rest[k] = data[k]; });
+    return rest;
+}
+
+/** `addresses` that are addresses, without repeats (the same address in another case is the same
+ *  address), in order. */
 export function uniqueAddresses(addresses: string[]): string[] {
     const seen = new Set<string>();
     return addresses.filter((a) => {
-        if (!a || seen.has(key(a))) return false;
+        if (!isAddress(a) || seen.has(key(a))) return false;
         seen.add(key(a));
         return true;
     });

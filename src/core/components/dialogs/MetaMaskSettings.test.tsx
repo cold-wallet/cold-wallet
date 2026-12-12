@@ -1,0 +1,121 @@
+// MetaMask in Settings: it is switched on only with something to read (the addresses kept with the
+// wallet, or the accounts MetaMask gives); an address MetaMask gives is marked as its, one it doesn't
+// give can be taken off the wallet.
+import React from 'react';
+import { render, fireEvent, screen, act } from '@testing-library/react';
+import type Props from '../Props';
+import SettingsDialog from './SettingsDialog';
+
+const A = '0x00000000000000000000000000000000000000a1';
+const B = '0x00000000000000000000000000000000000000b2';
+
+function settings(name: string | null, over: Record<string, unknown> = {}, accounts: Record<string, object> = {}) {
+  const base: Record<string, unknown> = {
+    demoPage: false,
+    isDemoMode: false,
+    integrationWindowNameSelected: name,
+    importOrExportSettingRequested: null,
+    pinCodeSettingsRequested: false,
+    passPhraseSettingsRequested: false,
+    userDataHolder: { pinCodeEncrypted: true, encryptedData: 'x' },
+    userData: { id: 'w', assets: [], settings: { metaMask: { enabled: false, accounts } } },
+    metaMaskSettingsEnabled: false,
+    metaMaskHasProvider: false,
+    metaMaskWallet: { accounts: [] },
+    enabledCcxtIntegrations: new Set(),
+    refresh: {},
+    metaMaskHandleConnect: vi.fn(async () => false),
+    removeMetaMaskAddress: vi.fn(),
+    setUserData: vi.fn(),
+    setMetaMaskSettingsEnabled: vi.fn(),
+    ...over,
+  };
+  const props = new Proxy(base, {
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+    set: (t, k: string, v) => { t[k] = v; return true; },
+  }) as unknown as Props;
+  render(<SettingsDialog props={props} />);
+  return props;
+}
+
+const calls = (f: unknown) => (f as ReturnType<typeof vi.fn>).mock.calls;
+const panelSwitch = () => document.querySelector('.enable-row .switch') as HTMLElement;
+const listSwitch = () => screen.getAllByRole('button')
+  .find((b) => b.classList.contains('switch') && b.closest('.intg')?.textContent?.includes('MetaMask')) as HTMLElement;
+const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+describe('switching MetaMask on', () => {
+  it('stays off with nothing to read: no MetaMask on this device and no address kept', async () => {
+    const props = settings('metamask');
+    fireEvent.click(panelSwitch());
+    await settle();
+    expect(props.metaMaskHandleConnect).not.toHaveBeenCalled();
+    expect(props.setMetaMaskSettingsEnabled).not.toHaveBeenCalled();
+    expect(screen.getByText('MetaMask not detected')).toBeTruthy();
+  });
+
+  it('goes on without MetaMask on this device when addresses are kept: they are read', async () => {
+    const props = settings('metamask', {}, { [A]: {} });
+    fireEvent.click(panelSwitch());
+    await settle();
+    expect(props.metaMaskHandleConnect).not.toHaveBeenCalled();
+    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it('stays off when MetaMask is turned down and no address is kept', async () => {
+    const props = settings('metamask', { metaMaskHasProvider: true });
+    fireEvent.click(panelSwitch());
+    await settle();
+    expect(props.metaMaskHandleConnect).toHaveBeenCalled();
+    expect(props.setMetaMaskSettingsEnabled).not.toHaveBeenCalled();
+  });
+
+  it('goes on when MetaMask gives its accounts', async () => {
+    const props = settings('metamask', { metaMaskHasProvider: true, metaMaskHandleConnect: vi.fn(async () => true) });
+    fireEvent.click(panelSwitch());
+    await settle();
+    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it('from the list, goes on and is saved when addresses are kept, though MetaMask was turned down', async () => {
+    const props = settings(null, { metaMaskHasProvider: true }, { [A]: {} });
+    fireEvent.click(listSwitch());
+    await settle();
+    expect(props.metaMaskHandleConnect).toHaveBeenCalled();
+    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
+    expect(calls(props.setUserData)[0][0].settings.metaMask.enabled).toBe(true);
+  });
+
+  it('a kept key that isn\'t an address (an edited backup) is no address: nothing to read', async () => {
+    const props = settings('metamask', {}, { hello: {} });
+    expect(screen.queryByText(/hello/)).toBeNull();
+    fireEvent.click(panelSwitch());
+    await settle();
+    expect(props.setMetaMaskSettingsEnabled).not.toHaveBeenCalled();
+  });
+});
+
+describe('the addresses kept with MetaMask', () => {
+  it('one MetaMask gives is marked as its and stays; another can be taken off, asked first', () => {
+    const props = settings('metamask', { metaMaskHasProvider: true, metaMaskWallet: { accounts: [A.toUpperCase().replace('0X', '0x')] } },
+      { [A]: {}, [B]: {} });
+    expect(screen.getAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Remove ' + A })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(props.removeMetaMaskAddress).toHaveBeenCalledWith(B);
+    expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+  });
+
+  it('without MetaMask on this device, each can be taken off', () => {
+    settings('metamask', {}, { [A]: {}, [B]: {} });
+    expect(screen.queryByText('MetaMask', { selector: '.wallet-card__src' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove ' + A })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove ' + B })).toBeTruthy();
+  });
+});

@@ -167,7 +167,10 @@ export default interface Props {
     metaMaskIsConnecting: boolean,
     metaMaskIsError: boolean,
     metaMaskErrorMessage: string | null,
-    metaMaskHandleConnect: () => Promise<void>,
+    /** true when MetaMask gave its accounts */
+    metaMaskHandleConnect: () => Promise<boolean>,
+    /** take an address that MetaMask doesn't give off the wallet */
+    removeMetaMaskAddress: (address: string) => void,
 
     selectedPageNumber: number,
     setSelectedPageNumber: Dispatch<SetStateAction<number>>,

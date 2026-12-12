@@ -1,4 +1,4 @@
-import { afterBatch, balancesOf, nextScan, readScanStates, uniqueAddresses, wasSearched } from './scanQueue';
+import { afterBatch, balancesOf, isAddress, nextScan, readScanStates, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
 
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
@@ -73,5 +73,17 @@ it('the balances of one address, whatever its case', () => {
 });
 
 it('addresses without repeats, in their order', () => {
-  expect(uniqueAddresses([A, B, A.toUpperCase(), ''])).toEqual([A, B]);
+  expect(uniqueAddresses([A, B, '0x' + A.slice(2).toUpperCase()])).toEqual([A, B]);
+});
+
+it('only addresses are searched: what an edited backup put there instead is left out', () => {
+  expect(uniqueAddresses(['', 'hello', '0x123', A + '0', 'ox' + A.slice(2), A])).toEqual([A]);
+  expect(isAddress(A)).toBe(true);
+  expect(isAddress('0x' + 'G'.repeat(40))).toBe(false);
+  expect(isAddress(undefined)).toBe(false);
+});
+
+it('what is kept under an address is taken away in any case', () => {
+  expect(withoutAddress({ ['0x' + A.slice(2).toUpperCase()]: 1, [B]: 2 }, A)).toEqual({ [B]: 2 });
+  expect(withoutAddress(undefined as never, A)).toEqual({});
 });

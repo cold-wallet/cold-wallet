@@ -22,7 +22,7 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, uniqueAddresses, wasSearched} from "./scanQueue";
+import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
  *  from its saved contract, or — for a balance saved before contracts were kept — by looking its
@@ -254,23 +254,28 @@ export default function MetaMaskLoader(
         setWallet(newWallet)
     }
 
-    const handleConnect = async () => {
-        // (a device without MetaMask: nothing to connect, the addresses kept with the wallet are searched)
-        if (!providerAllowed || !window.ethereum) return
+    /** Ask MetaMask for its accounts: true when it gave some. False without MetaMask on this device (or
+     *  in the demo), and when it was turned down. */
+    const handleConnect = async (): Promise<boolean> => {
+        if (!providerAllowed || !window.ethereum) return false
         setIsConnecting(true)
-        await window.ethereum
+        const connected = await window.ethereum
             .request({
                 method: "eth_requestAccounts",
             })
-            .then((accounts: []) => {
+            .then((accounts: string[]) => {
                 setError(false)
+                if (!accounts?.length) return false
                 updateWallet(accounts)
+                return true
             })
             .catch((err: any) => {
                 setError(true)
                 setErrorMessage(err.message)
+                return false
             })
         setIsConnecting(false)
+        return connected
     }
 
     // ERC-20 decimals never change for a deployed contract, so resolve them once (lazily, only
@@ -794,8 +799,15 @@ export default function MetaMaskLoader(
         setScanState({});
     };
 
+    // Forget one address's cached balances and token search (it was taken off the wallet).
+    const forgetMetaMaskAddress = (address: string) => {
+        setMetaMaskUserData(prev => withoutAddress(prev || {}, address) as MetaMaskAccount);
+        setScanState((prev: unknown) => withoutAddress(readScanStates(prev), address));
+    };
+
     return {
         clearMetaMaskData,
+        forgetMetaMaskAddress,
         metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
