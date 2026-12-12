@@ -403,9 +403,7 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   // what Allocation shows, each time it changes: the view on, and the dots while the history is read
   const seen: string[] = [];
   const note = () => {
-    // (the heatmap: its periods in its button's place)
-    const on = document.querySelector('.allocation .seg--periods') ? 'Heatmap'
-      : [...document.querySelectorAll('.allocation .seg--views button.on')].map((b) => b.textContent).join();
+    const on = [...document.querySelectorAll('.allocation .seg--views button.on')].map((b) => b.textContent).join();
     const s = (on || '-') + (document.querySelector('[aria-label="History loading"]') ? '+dots' : '');
     if (seen[seen.length - 1] !== s) seen.push(s);
   };

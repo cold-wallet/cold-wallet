@@ -266,36 +266,28 @@ body {
   }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
-  /* Its title at the top right, its switch at the bottom right, in a column beside the chart. The donut
-     takes the corners its circle leaves free: as tall as the panel where that keeps it clear of both (see
-     below); the treemap stays beside the column. The switch stands where it is in both, under the finger
-     that turns one into the other. */
+  /* Its buttons in a column beside the chart, in every view where they are in the others. */
   .app:not(.m-classic) .allocation > .panel-lg {
     position: sticky; top: 8px; height: var(--panel-h); padding: 10px 12px;
     display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
   }
-  .app:not(.m-classic) .allocation .panel-lg__head {
-    grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: space-between;
-    margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
+  /* (not where the head goes above the chart, data-shape "tall": as anywhere else then) */
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head {
+    grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 6px;
+    margin: 0 0 0 12px; position: relative; z-index: 1;
   }
-  /* (the switches as wide as the title above them: their own width left out of the column's; a label that
-     doesn't fit, as in a font that didn't load, ends in "…" rather than run out of its button). The change
-     view's periods above the views. The buttons a little lower than elsewhere: three of them in a column
-     leave the donut the room two did. */
-  .app:not(.m-classic) .allocation .panel-lg__head > :last-child { contain: inline-size; }
-  .app:not(.m-classic) .allocation .alloc-tools { flex-direction: column; align-items: stretch; gap: 6px; }
-  .app:not(.m-classic) .allocation .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
-  .app:not(.m-classic) .allocation .seg button { padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
-  .app:not(.m-classic) .allocation .kindmenu__btn { width: 100%; padding: 3px 2px; border-radius: 16px; }
-  .app:not(.m-classic) .allocation .kindmenu__list { left: auto; right: 0; }
-  /* Expand under the views, as wide, its icon alone (useHeadFit: "icon" in a column) */
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; }
-  /* Where the column is too short for all it holds (the change view's title, five periods and three views:
-     220px), the periods two to a row; shorter still, no title: it keeps the column as wide, without a line
-     of its own (see useHeadFit). */
-  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="grid"] .seg--periods { display: grid; grid-template-columns: 1fr 1fr; }
-  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="grid"] .seg--periods button:last-child { grid-column: 1 / span 2; }
-  .app:not(.m-classic) .allocation .panel-lg__head[data-fit~="bare"] .panel-lg__title { visibility: hidden; height: 0; overflow: hidden; }
+  /* No title: the column no wider than its buttons, the chart has the rest. Expand at the top; the view's
+     choice and the views at the bottom, under the finger that turns one view into another. The column as
+     wide in every view: the widest choice of those offered in it, at no height (useHeadFit measures nothing
+     here). The buttons a little lower than elsewhere. */
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__title { display: none; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .expandbtn { order: -1; align-self: flex-end; margin-bottom: auto; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .seg--views { margin-left: 0; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .choice--ghost { display: flex; height: 0; margin-top: -6px; overflow: hidden; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .choice__btn { width: 100%; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .choice__list { left: auto; right: 0; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .seg button { padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; }
   .app:not(.m-classic) .chartwrap,
   .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
   .app:not(.m-classic) .chartwrap { place-items: center; }
@@ -306,40 +298,18 @@ body {
     .app:not(.m-classic) .chartwrap { container-type: size; }
     .app:not(.m-classic) .donut { width: min(100cqw, 100cqh); max-width: none; }
     .app:not(.m-classic) .treemap { height: 100%; }
-    /* The donut under the column too: as tall as the panel (and no wider), or as big as keeps its circle 6px
-       clear of the title (68×18) and the switch (68×75) in the corners, from the left edge. That size is a
-       circle's (squares: (W − 68 − r)² + (H/2 − 75)² ≥ (r + 6)²); a line under it in the panel's width W and
-       height H, 2px short of it at most where the panel is 280–620 × 200–480 and wider than tall. Where it has
-       more room, halfway between the middle of the room left of the column and the middle of the panel (in
-       the room's own middle it looks pushed to the left, as on a tablet upright), never nearer the column
-       than 12px. */
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; justify-items: start; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
-      --d: min(100cqh, 100cqw, 0.96 * 100cqw + 0.23 * 100cqh - 109px);
-      width: var(--d); margin: 0 0 0 clamp(0px, (100cqw - var(--d)) / 2 - 20px, 100cqw - 92px - var(--d));
-    }
-    /* A panel hardly wider than it is tall (data-shape, see useHeadFit): the title and the views on a line
-       above the chart, which is bigger so than beside the column. In every view, so that switching them the
-       buttons stay where they are; the buttons as small as that line needs (data-fit). */
+    /* A panel hardly wider than it is tall (data-shape, see useHeadFit): the head on a line above the chart,
+       as elsewhere, the chart bigger so than beside the column. In every view, so that switching them the
+       buttons stay where they are. */
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head {
-      grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; justify-content: space-between; margin: 0 0 8px; text-align: left;
-    }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head > :last-child { contain: none; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .alloc-tools { flex-direction: row; align-items: center; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg { flex-direction: row; border-radius: 999px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .seg button { padding: 5px 9px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="narrow"] .seg button { padding-inline: 8px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="small"] .seg button { padding-inline: 6px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="tight"] .seg button { padding-inline: 5px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head[data-fit~="snug"] .seg button { padding-inline: 3px; }
+    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head { grid-column: 1; grid-row: 1; margin: 0 0 8px; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 2; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .chartwrap { justify-items: center; }
     .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .donut { width: min(100cqw, 100cqh); margin: 0; }
   }
 }
 
-/* A tablet upright: the donut has room on both sides, so its title and switch stand in a column at its right,
+/* A tablet upright: the donut has room on both sides, so its buttons stand in a column at its right,
    as on a phone on its side, rather than on a line above it. The donut a little right of the middle of the
    room the column leaves: halfway to the middle of the panel (in the room's own middle it looks pushed to
    the left), and never nearer the column than 24px. (--col: the column and its gap.) The treemap and the
@@ -347,18 +317,19 @@ body {
    tall. */
 @media (min-width: 561px) and (max-width: 980px) and (orientation: portrait) {
   @supports (width: 1cqw) {
-    /* (the column as wide in every view: the views' buttons too, whether Heatmap's or the periods are the
-       widest in it) */
-    .app:not(.m-classic) .allocation > .panel-lg { --col: 94px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    /* (the column as wide in every view, its buttons as wide: the widest, "Currency", fits) */
+    .app:not(.m-classic) .allocation > .panel-lg { --col: 104px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
     .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head {
-      grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: space-between;
-      width: calc(var(--col) - 12px); margin: 0 0 0 12px; text-align: right; position: relative; z-index: 1;
+      grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 6px;
+      width: calc(var(--col) - 12px); margin: 0 0 0 12px; position: relative; z-index: 1;
     }
-    .app:not(.m-classic) .allocation > .panel-lg .alloc-tools { flex-direction: column; align-items: stretch; }
+    /* (as on a phone on its side: no title, Expand at the top, the choice and the views at the bottom) */
+    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__title { display: none; }
+    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head > .expandbtn { order: -1; align-self: flex-end; margin-bottom: auto; }
+    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head > .seg--views { margin-left: 0; }
     .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
-    .app:not(.m-classic) .allocation > .panel-lg .kindmenu__btn { width: 100%; border-radius: 16px; }
-    .app:not(.m-classic) .allocation > .panel-lg .kindmenu__list { left: auto; right: 0; }
-    .app:not(.m-classic) .allocation > .panel-lg .expandbtn { width: 100%; height: 28px; padding: 0; justify-content: center; }
+    .app:not(.m-classic) .allocation > .panel-lg .choice__btn { width: 100%; }
+    .app:not(.m-classic) .allocation > .panel-lg .choice__list { left: auto; right: 0; }
     .app:not(.m-classic) .allocation > .panel-lg :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 1; min-width: 0; }
     /* as tall as the donut would be (narrower than 420px where the panel is: 600px wide, 412) */
     .app:not(.m-classic) .allocation > .panel-lg .chartwrap:has(> .treemap) { container-type: inline-size; }
@@ -798,67 +769,44 @@ body {
 .seg button:disabled { opacity: .35; cursor: default; }
 .seg button:disabled:hover { color: var(--ink-3); }
 
-/* Allocation's head: its title, and its buttons (the change view's periods, the views, Expand). Where they
-   don't all fit on its line, what gives way, a step at a time (useHeadFit): the title, the room inside the
-   buttons, Expand's word, the buttons' size and the room around them; failing all that, the title comes
-   back and the buttons go on lines of their own. */
-.alloc-tools { display: flex; align-items: center; gap: 10px; }
+/* Allocation's head: its title, the view's own choice (the heatmap's period, what the History view draws),
+   the views and Expand. On one line where they fit: the views and Expand at the right (in every view in the
+   same place, as big), the choice at the left, the title before it where it fits; the views' buttons less
+   roomy, a step at a time, where they don't; failing that, two lines, the views across the second (see
+   useHeadFit, data-fit). */
+.allocation .panel-lg__head { gap: 8px; }
+.allocation .panel-lg__head > .seg--views { margin-left: auto; }
 /* (their size changes at once: the fit is measured right after each step) */
-.alloc-tools button { transition-property: color, background-color, border-color, opacity; }
+.allocation .panel-lg__head button { transition-property: color, background-color, border-color, opacity; }
 .panel-lg__head[data-fit~="notitle"] .panel-lg__title { display: none; }
-.panel-lg__head[data-fit~="notitle"] .alloc-tools { margin-left: auto; }
-.panel-lg__head[data-fit~="narrow"] .alloc-tools { gap: 6px; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs { gap: 2px; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs button { padding-inline: 8px; }
-.panel-lg__head[data-fit~="icon"] .expandbtn { padding: 0 8px; position: relative; }
-/* (its word still its name, for a screen reader or a voice saying "Expand") */
-.panel-lg__head[data-fit~="icon"] .expandbtn__t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.panel-lg__head[data-fit~="small"] .seg--xs button { padding-inline: 6px; font-size: 10.5px; }
-.panel-lg__head[data-fit~="tight"] .alloc-tools { gap: 4px; }
-.panel-lg__head[data-fit~="tight"] .seg--xs { gap: 0; padding: 2px; }
-.panel-lg__head[data-fit~="tight"] .seg--xs button { padding-inline: 5px; }
-.panel-lg__head[data-fit~="snug"] .alloc-tools { gap: 2px; }
-.panel-lg__head[data-fit~="snug"] .seg--xs { padding: 1px; }
-.panel-lg__head[data-fit~="snug"] .seg--xs button { padding-inline: 3px; }
-.panel-lg__head[data-fit~="snug"] .expandbtn { padding: 0 5px; }
-/* on lines of its own: the title and the views (and Expand) at the right, as in the other views, the
-   periods under them (see useHeadFit) */
-.panel-lg__head[data-fit~="wrap"] { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
-/* (the views and Expand as far apart as on one line) */
-.panel-lg__head[data-fit~="wrap"][data-fit~="narrow"] { column-gap: 6px; }
-.panel-lg__head[data-fit~="wrap"][data-fit~="tight"] { column-gap: 4px; }
-.panel-lg__head[data-fit~="wrap"][data-fit~="snug"] { column-gap: 2px; }
-.panel-lg__head[data-fit~="wrap"] .alloc-tools { display: contents; }
-.panel-lg__head[data-fit~="wrap"] .alloc-tools > .seg { margin-left: auto; }
-.panel-lg__head[data-fit~="wrap"] .alloc-tools > :is(.seg--periods, .seg--ghost, .seg--kinds, .kindmenu) { order: 1; margin-left: 0; }
-/* the change view's periods in the other views: only measured (see useHeadFit), where they are; the History
-   view's choice left out then, as the change view has none */
-.panel-lg__head:not([data-measure]) .seg--ghost { display: none; }
-/* (the other views' head, tried in each: Heatmap's button where the change view leaves it out, no periods,
-   no choice of the History view) */
-.panel-lg__head[data-others] .seg__heatmap[hidden] { display: block; }
-.panel-lg__head[data-others] :is(.seg--periods, .seg--ghost, .seg--kinds, .kindmenu) { display: none !important; }
-.panel-lg__head[data-measure] .seg--ghost { visibility: hidden; }
-.panel-lg__head[data-measure] :is(.seg__heatmap, .seg--kinds, .kindmenu) { display: none; }
-/* The History view's choice of what it draws: its buttons, or where those would take a line more, one button
-   saying the choice, opening them as a menu (useHeadFit, "menu"; see HistoryKinds) */
-.kindmenu { position: relative; display: none; flex: none; align-self: stretch; }
-.panel-lg__head[data-fit~="menu"] .kindmenu { display: flex; }
-.panel-lg__head[data-fit~="menu"] .seg--kinds { display: none; }
-.kindmenu__btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; padding: 0 9px 0 11px;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink-2);
+.panel-lg__head[data-fit~="small"] .seg--xs { gap: 0; }
+.panel-lg__head[data-fit~="small"] .seg--xs button { padding-inline: 6px; font-size: 11px; }
+.panel-lg__head[data-fit~="two"] { flex-wrap: wrap; row-gap: 8px; }
+.panel-lg__head[data-fit~="two"] > .expandbtn { margin-left: auto; }
+.panel-lg__head[data-fit~="two"] > .seg--views { order: 1; flex: 1 1 100%; margin-left: 0; gap: 2px; }
+.panel-lg__head[data-fit~="two"] > .seg--views button { flex: 1; padding-inline: 2px; }
+/* the widest of the choices offered, only measured: in the choice's place, the title left out (useHeadFit) */
+.choice--ghost { visibility: hidden; pointer-events: none; }
+.panel-lg__head:not([data-measure]) > .choice--ghost { display: none; }
+.panel-lg__head[data-measure] > :is(.panel-lg__title, .choice:not(.choice--ghost)) { display: none; }
+
+/* A view's own choice: one button saying it, opening the choices as a menu (ChoiceMenu) */
+.choice { position: relative; display: flex; flex: none; }
+.choice__btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 5px; height: 28px; min-width: 0; padding: 0 9px 0 11px;
+  border: 1px solid var(--line-2); border-radius: 999px; background: var(--card-hi); color: var(--ink);
   font-family: var(--ui); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: .15s;
 }
-.kindmenu__btn:hover { color: var(--ink); }
-.kindmenu__btn svg { width: 12px; height: 12px; flex: none; color: var(--ink-3); }
-/* (as wide as its longest label whichever is chosen: the head fits the same) */
-.kindmenu__label { display: inline-grid; justify-items: center; min-width: 0; }
-.kindmenu__label > span { grid-area: 1 / 1; visibility: hidden; overflow: hidden; text-overflow: ellipsis; }
-.kindmenu__label > .on { visibility: visible; }
-.panel-lg__head[data-fit~="small"] .kindmenu__btn { font-size: 10.5px; padding: 0 7px 0 9px; }
-/* (opening to the right: the button stands at the left of the switches; in a column at the right, to the left) */
-.kindmenu__list { min-width: 150px; left: -6px; right: auto; }
+.choice__btn:hover, .choice__btn[aria-expanded="true"] { border-color: var(--accent); }
+.choice__btn svg { width: 12px; height: 12px; flex: none; color: var(--ink-3); }
+/* (as wide as its longest label whichever is chosen: what is beside it stays where it is) */
+.choice__label { display: inline-grid; justify-items: start; min-width: 0; }
+.choice__label > span { grid-area: 1 / 1; visibility: hidden; overflow: hidden; text-overflow: ellipsis; }
+.choice__label > .on { visibility: visible; }
+/* (opening to the right: the button stands at the left; in a column at the right, to the left) */
+.choice__list { min-width: 170px; left: -6px; right: auto; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
@@ -1142,8 +1090,7 @@ body:has(.scrim) { overflow: hidden; }
 /* treemap chart */
 /* (only the chart's own corners round, a little: the tiles and the groups in them round there as much, so
    their lines follow the edge rather than being cut by it; inside, the tiles stay square, see outerCorners) */
-/* (less the periods' line, where the head gives them one: the card as tall in every view, see useHeadFit) */
-.treemap { --tm-r: 6px; position: relative; width: 100%; height: 100%; min-height: calc(312px - var(--head-more, 0px)); border-radius: var(--tm-r); overflow: hidden; background: var(--bg); }
+.treemap { --tm-r: 6px; position: relative; width: 100%; height: 100%; min-height: 312px; border-radius: var(--tm-r); overflow: hidden; background: var(--bg); }
 .tm-cell { position: absolute; border: 1.5px solid color-mix(in oklab, var(--bg) 55%, transparent); transition: opacity .15s; cursor: pointer; overflow: hidden; }
 /* as tall as the donut may be, so the card keeps its height when the view is switched (a phone's donut
    is about as tall as the 312px above) */
@@ -1154,7 +1101,7 @@ body:has(.scrim) { overflow: hidden; }
 @media (max-width: 560px) {
   @supports (width: 1cqw) {
     .app:not(.m-classic) .allocation .chartwrap { container-type: inline-size; }
-    .app:not(.m-classic) .allocation .chartwrap > .treemap { min-height: calc(min(100cqw, var(--chart-h, 420px)) - var(--head-more, 0px)); }
+    .app:not(.m-classic) .allocation .chartwrap > .treemap { min-height: min(100cqw, var(--chart-h, 420px)); }
   }
 }
 .treemap.has-hover .tm-cell { opacity: .38; }
@@ -1249,10 +1196,8 @@ body:has(.scrim) { overflow: hidden; }
 .fs__tools { display: flex; align-items: center; gap: 12px; flex: none; }
 .fs__tools .seg { padding: 3px; }
 .fs__tools .seg button { padding: 5px 13px; font-size: 11.5px; }
-/* the History view's choice: its buttons, or one opening a menu where they would cut the title short */
-.fs__head[data-fit~="menu"] .kindmenu { display: flex; }
-.fs__head[data-fit~="menu"] .seg--kinds { display: none; }
-.fs__tools .kindmenu__btn { min-height: 33px; padding: 0 11px 0 13px; }
+/* the view's own choice as tall as the views beside it */
+.fs__tools .choice__btn { height: 33px; padding: 0 11px 0 13px; font-size: 12px; }
 .fs__chart { flex: 1; min-height: 0; padding: 16px 24px; }
 /* a low window: the head and the edges leave the chart more of it */
 @media (max-height: 620px) {
@@ -1260,37 +1205,21 @@ body:has(.scrim) { overflow: hidden; }
   .fs__chart { padding-block: 8px; }
 }
 @media (max-width: 560px) { .fs__head, .fs__chart { padding-inline: 16px; } }
-.fs__close { flex: none; margin-left: -4px; } /* (12px from the views, as when it stood with them) */
-/* The change view's periods and views don't fit beside the title on a phone (upright or on its side), nor
-   the three views alone on a phone upright: the title keeps its line with Close at its right, so what the
-   finger is on can be read and the window closed; the switches go under it, the periods and the views each
-   on a line of its own where they don't fit one together. */
+.fs__close { flex: none; margin-left: -4px; } /* (12px from what is beside it) */
+/* Where the views don't fit beside the title (a phone, upright or on its side): the title keeps its line,
+   with the view's choice and Close at its right, so that what the finger is on can be read and the window
+   closed; the views on a line under it, in every view (switching them, they don't move): at the right, across
+   the whole line on a phone upright. */
 @media (max-width: 720px) {
-  .fs__head--periods { flex-wrap: wrap; row-gap: 8px; }
-  .fs__head--periods .fs__close { order: 1; }
-  .fs__head--periods .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 12px; }
-}
-/* Where the views fit beside the title (wider than a phone upright), they stay there in the change view too
-   and only the periods go under it: switching views, the buttons don't move. (A line break before them:
-   the head's ::after.) */
-@media (min-width: 481px) and (max-width: 720px) {
-  .fs__head--periods .fs__tools { display: contents; }
-  .fs__head--periods .fs__close { order: 0; }
-  .fs__head--periods::after { content: ''; order: 2; flex-basis: 100%; }
-  .fs__head--periods .fs__tools > .seg:not(.fs__views) { order: 3; }
+  .fs__head { flex-wrap: wrap; row-gap: 0; }
+  .fs__tools { display: contents; }
+  .fs__head::after { content: ''; order: 1; flex-basis: 100%; }
+  .fs__views { order: 2; margin: 8px 0 0 auto; }
 }
 @media (max-width: 480px) {
-  .fs__head { flex-wrap: wrap; row-gap: 8px; }
-  .fs__close { order: 1; }
-  .fs__tools { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
-  /* (narrower buttons: the periods and the views on one line on most phones) */
-  .fs__tools .seg button { padding-inline: 6px; }
-  /* The views at the right, with the periods or without them, and on the first line: switching views, they
-     don't move. The periods at the left, beside them where they fit, on a line under them where they don't
-     (from the right, the views first; the order read out stays as written). */
-  .fs__tools { flex-direction: row-reverse; }
-  .fs__tools > .fs__views { order: -1; }
-  .fs__tools > .seg:not(.fs__views) { margin-right: auto; }
+  .fs__views { flex: 1 1 100%; gap: 2px; }
+  .fs__views button { flex: 1; }
+  .fs__tools .seg button { padding-inline: 2px; }
 }
 /* over the dashboard's sizes for its charts (also those for a phone on its side) */
 .fs__chart .dlabels .donut { width: 100%; max-width: none; }
@@ -1321,9 +1250,10 @@ body:has(.scrim) { overflow: hidden; }
 .dlabels.has-hover polyline:not(.hot) { stroke-opacity: .2; }
 .dlabels.has-hover polyline.hot { stroke-opacity: 1; }
 
-.expandbtn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer; border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2); font-family: var(--ui); font-weight: 600; font-size: 11.5px; transition: .15s; }
+/* Expand: its icon alone, as small as a button can be to the finger */
+.expandbtn { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: 999px; cursor: pointer; border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2); transition: .15s; }
 .expandbtn:hover { color: var(--accent); border-color: var(--accent); }
-.expandbtn svg { width: 14px; height: 14px; }
+.expandbtn svg { width: 13px; height: 13px; }
 
 /* ===== Settings modal ===== */
 .dialog--lg { width: 660px; max-width: calc(100vw - 32px); max-height: 88vh; padding: 0; display: flex; flex-direction: column; overflow: hidden; }

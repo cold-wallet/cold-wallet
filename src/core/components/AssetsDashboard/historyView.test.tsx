@@ -60,7 +60,12 @@ afterAll(() => vi.unstubAllGlobals());
 
 const allocation = () => document.querySelector('.allocation') as HTMLElement;
 const chart = () => allocation().querySelector('.histchart svg') as SVGSVGElement & HTMLElement;
-const kinds = () => within(allocation()).getByRole('group', { name: 'History of' });
+/** its choice of what it draws, its menu opened (in the expanded view, `in` it) */
+const kinds = (at: HTMLElement = allocation()) => {
+  const choice = at.querySelector('.choice:not(.choice--ghost)') as HTMLElement;
+  if (!within(choice).queryByRole('menu')) fireEvent.click(within(choice).getByRole('button', { expanded: false }));
+  return within(choice).getByRole('menu', { name: 'History of' });
+};
 
 describe('the History view', () => {
   it('is the last of the views: chosen, it is kept, and draws the total over the whole history', () => {
@@ -81,28 +86,35 @@ describe('the History view', () => {
   it('has its choice of what it draws where the periods would be: layers that add up to the total', () => {
     const onKind = vi.fn();
     render(<Dashboard onKind={onKind} />);
-    expect(within(kinds()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Total', 'Type', 'Currency', 'Holding']);
-    expect(within(kinds()).getByRole('button', { name: 'Total' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(kinds()).getByRole('button', { name: 'Type' }));
+    expect(within(kinds()).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual(['Total', 'By type', 'By currency', 'By holding']);
+    expect(within(kinds()).getByRole('menuitemradio', { name: 'Total' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(kinds()).getByRole('menuitemradio', { name: 'By type' }));
     expect(onKind).toHaveBeenCalledWith('type');
+    // (its button says it)
+    expect(allocation().querySelector('.choice:not(.choice--ghost) .choice__label > .on')?.textContent).toBe('Type');
     expect(chart().getAttribute('aria-label')).toMatch(/^The total by type from/);
     // fiat and crypto, in the donut's colors
     const bands = [...allocation().querySelectorAll('.hc-band')];
     expect(bands).toHaveLength(2);
     expect(bands.every((b) => b.getAttribute('fill')?.startsWith('#') || b.getAttribute('fill')?.startsWith('rgb'))).toBe(true);
-    fireEvent.click(within(kinds()).getByRole('button', { name: 'Holding' }));
+    fireEvent.click(within(kinds()).getByRole('menuitemradio', { name: 'By holding' }));
     expect(allocation().querySelectorAll('.hc-band')).toHaveLength(2);
   });
 
-  it('offers the choice as a menu too, for where its buttons don\'t fit', () => {
-    const onKind = vi.fn();
-    render(<Dashboard onKind={onKind} />);
-    const button = within(allocation()).getByRole('button', { name: 'Total' , expanded: false });
+  it('has its menu taken from the keyboard: on the one chosen, the arrows through them, Escape back to the button', () => {
+    render(<Dashboard />);
+    const button = within(allocation()).getByRole('button', { name: 'Total', expanded: false });
     fireEvent.click(button);
     const menu = within(allocation()).getByRole('menu', { name: 'History of' });
-    expect(within(menu).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual(['Total', 'By type', 'By currency', 'By holding']);
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'By currency' }));
-    expect(onKind).toHaveBeenCalledWith('currency');
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitemradio', { name: 'Total' }));
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitemradio', { name: 'By holding' }));
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(within(allocation()).queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+    // a tap beside it closes it
+    fireEvent.click(button);
+    fireEvent.pointerDown(document.body);
     expect(within(allocation()).queryByRole('menu')).toBeNull();
   });
 
@@ -150,30 +162,8 @@ describe('the History view', () => {
     expect(within(dialog).getByRole('button', { name: 'History' })).toHaveAttribute('aria-pressed', 'true');
     expect(dialog.querySelector('.histchart svg')?.getAttribute('aria-label')).toMatch(/^The total by currency from/);
     expect(within(dialog).getByText(/· since /)).toBeInTheDocument();
-    fireEvent.click(within(within(dialog).getByRole('group', { name: 'History of' })).getByRole('button', { name: 'Holding' }));
+    fireEvent.click(within(kinds(dialog)).getByRole('menuitemradio', { name: 'By holding' }));
     expect(onKind).toHaveBeenCalledWith('holding');
-    // the buttons where the title has room beside them
-    const head = dialog.querySelector('.fs__head') as HTMLElement;
-    expect(head.dataset.fit).toBe('');
-  });
-
-  it('in the expanded view, has its choice as a menu where its buttons would cut the title short', () => {
-    // the title cut short whatever is beside it (jsdom lays nothing out)
-    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
-      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('fs__title') ? 200 : 0; });
-    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('fs__title') ? 120 : 0; });
-    try {
-      render(<Dashboard kind="currency" />);
-      fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
-      const dialog = screen.getByRole('dialog');
-      expect((dialog.querySelector('.fs__head') as HTMLElement).dataset.fit).toBe('menu');
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Currency', expanded: false }));
-      expect(within(dialog).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual(['Total', 'By type', 'By currency', 'By holding']);
-    } finally {
-      scroll.mockRestore();
-      client.mockRestore();
-    }
   });
 
   it('hides the sums while amounts are hidden: the shape stays', () => {

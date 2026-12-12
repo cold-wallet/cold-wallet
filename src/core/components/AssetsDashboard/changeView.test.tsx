@@ -58,11 +58,19 @@ afterAll(() => vi.unstubAllGlobals());
 
 const tile = (name: string) => [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')]
   .find((t) => (t.getAttribute('aria-label') ?? '').startsWith(name)) as HTMLElement;
-/** the heatmap is the view shown: its periods in its button's place, or its button on while they can't be
- *  shown yet (nothing to compare) */
-const heatmapOn = (c: HTMLElement = document.body) => !!within(c).queryByRole('group', { name: 'Heatmap over' })
-  || !!within(c).queryByRole('button', { name: 'Heatmap' })?.classList.contains('on');
-const periods = () => within(screen.getByRole('group', { name: 'Heatmap over' })).getAllByRole('button') as HTMLButtonElement[];
+/** the heatmap is the view shown */
+const heatmapOn = (c: HTMLElement = document.body) => !!within(c).queryByRole('button', { name: 'Heatmap' })?.classList.contains('on');
+/** the view's own choice, where it has one (not the copy only measured) */
+const choice = (c: HTMLElement = document.querySelector('.allocation') as HTMLElement) => c.querySelector<HTMLElement>('.choice:not(.choice--ghost)');
+/** the period its button says */
+const shown = (c?: HTMLElement) => choice(c)?.querySelector('.choice__label > .on')?.textContent;
+/** the heatmap's periods, its menu opened: each as it says it, and whether it can be chosen */
+const periods = (c?: HTMLElement) => {
+  const at = choice(c) as HTMLElement;
+  if (!within(at).queryByRole('menu', { name: 'Heatmap over' })) fireEvent.click(within(at).getByRole('button', { expanded: false }));
+  return within(within(at).getByRole('menu', { name: 'Heatmap over' })).getAllByRole('menuitemradio') as HTMLButtonElement[];
+};
+const said = (b: HTMLButtonElement) => (b.firstChild?.textContent ?? '') + (b.disabled ? ' (none)' : '');
 const GAIN = 'rgb(52, 211, 154)', LOSS = 'rgb(239, 94, 107)', NONE = 'rgb(27, 38, 34)';
 
 describe('the change view', () => {
@@ -85,10 +93,20 @@ describe('the change view', () => {
   it('has the periods to choose from, those without history yet not', () => {
     const onChoose = vi.fn();
     render(<Dashboard onChoose={onChoose} />);
-    expect(periods().map((b) => b.textContent + (b.disabled ? ' (none)' : ''))).toEqual(['24h', '7d', '30d (none)', '3m (none)', '1y (none)']);
-    expect(periods()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(shown()).toBe('24h');
+    expect(periods().map(said)).toEqual(['24 hours', '7 days', '30 days (none)', '3 months (none)', '1 year (none)']);
+    expect(periods()[2].textContent).toContain('no history yet');
+    expect(periods()[0].getAttribute('aria-checked')).toBe('true');
     fireEvent.click(periods()[1]);
     expect(onChoose).toHaveBeenCalledWith('7d');
+    // (chosen, the menu goes)
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(shown()).toBe('7d');
+    // from the keyboard, those that can't be chosen passed over
+    periods();
+    expect(document.activeElement?.firstChild?.textContent).toBe('7 days');
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Heatmap over' }), { key: 'ArrowDown' });
+    expect(document.activeElement?.firstChild?.textContent).toBe('24 hours');
     // both down $1 000 over the week: the biggest loss, the full red
     expect(tile('BTC Bitcoin').getAttribute('aria-label')).toBe('BTC Bitcoin · Cash / Manual · 0.1 BTC · −$1,000 · −16.7% over 7 days');
     expect(tile('EUR Savings').style.background).toBe(LOSS);
@@ -96,22 +114,24 @@ describe('the change view', () => {
 
   it('shows the nearest period there is history for, and what it is over where the history is shorter', () => {
     render(<Dashboard period="1y" />);
-    expect(periods().find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent).toBe('7d');
+    expect(shown()).toBe('7d');
+    expect(periods().find((b) => b.getAttribute('aria-checked') === 'true')?.firstChild?.textContent).toBe('7 days');
     const three: BalanceHistory = { ...week, points: [point(3 * DAY, 60_000, 1.5)] };
-    render(<Dashboard history={three} period="7d" />);
-    expect(screen.getAllByRole('group', { name: 'Heatmap over' })[1].querySelector('.on')?.textContent).toBe('3d');
+    const { container } = render(<Dashboard history={three} period="7d" />);
+    expect(shown(container.querySelector('.allocation') as HTMLElement)).toBe('3d');
   });
 
   it('says on each period what it is over before it is chosen, and still after another one is', () => {
     // 2 days of history: 7 days stands for 2
     const two: BalanceHistory = { ...week, points: [point(2 * DAY, 60_000, 1.5), point(DAY, 45_000)] };
     render(<Dashboard history={two} />);
-    expect(periods().map((b) => b.textContent)).toEqual(['24h', '2d', '30d', '3m', '1y']);
+    expect(periods().map((b) => b.firstChild?.textContent)).toEqual(['24 hours', '2 days', '30 days', '3 months', '1 year']);
     expect(periods()[1].title).toBe('Change over 2 days');
     fireEvent.click(periods()[1]);
-    expect(periods().map((b) => b.textContent)).toEqual(['24h', '2d', '30d', '3m', '1y']);
+    expect(shown()).toBe('2d');
+    expect(periods().map((b) => b.firstChild?.textContent)).toEqual(['24 hours', '2 days', '30 days', '3 months', '1 year']);
     fireEvent.click(periods()[0]);
-    expect(periods()[1].textContent).toBe('2d');
+    expect(periods()[1].firstChild?.textContent).toBe('2 days');
   });
 
   it('counts a holding come since as a gain of all it is worth', () => {
@@ -125,9 +145,8 @@ describe('the change view', () => {
     render(<Dashboard onChoose={onChoose} />);
     fireEvent.click(screen.getByTitle('Full breakdown'));
     const dialog = screen.getByRole('dialog');
-    const inDialog = within(within(dialog).getByRole('group', { name: 'Heatmap over' })).getAllByRole('button') as HTMLButtonElement[];
-    expect(inDialog.map((b) => b.textContent + (b.disabled ? ' (none)' : ''))).toEqual(['24h', '7d', '30d (none)', '3m (none)', '1y (none)']);
-    fireEvent.click(inDialog[1]);
+    expect(periods(dialog).map(said)).toEqual(['24 hours', '7 days', '30 days (none)', '3 months (none)', '1 year (none)']);
+    fireEvent.click(periods(dialog)[1]);
     expect(onChoose).toHaveBeenCalledWith('7d');
     expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 7 days');
     // the line under the title says the change of what the pointer is on, not its share
@@ -139,7 +158,7 @@ describe('the change view', () => {
     fireEvent.mouseLeave(btc);
     // (not in the treemap of the worth)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
-    expect(within(dialog).queryByRole('group', { name: 'Heatmap over' })).toBeNull();
+    expect(choice(dialog)).toBeNull();
   });
 
   it('can be turned to in the expanded view of the donut or the treemap', () => {
@@ -147,47 +166,34 @@ describe('the change view', () => {
       const { unmount } = render(<Dashboard view={view} />);
       fireEvent.click(screen.getByTitle('Full breakdown'));
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).queryByRole('group', { name: 'Heatmap over' })).toBeNull();
+      expect(choice(dialog)).toBeNull();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Heatmap' }));
-      expect(within(dialog).getByRole('group', { name: 'Heatmap over' })).not.toBeNull();
+      expect(shown(dialog)).toBe('24h');
       expect(dialog.querySelector('.fs__sub')?.textContent).toContain('change over 24 hours');
-      // (its button giving way to its periods, as on the dashboard)
-      expect(within(dialog).queryByRole('button', { name: 'Heatmap' })).toBeNull();
+      // (its button stays, on, as on the dashboard)
+      expect(within(dialog).getByRole('button', { name: 'Heatmap' })).toHaveAttribute('aria-pressed', 'true');
       unmount();
     }
   });
 
-  it('leaves the focus with the period chosen when its button, pressed from the keyboard, gives way to them', () => {
+  it('keeps its button among the views while it is shown, on, its period beside them', () => {
     render(<Dashboard view="tree" />);
+    const views = () => [...document.querySelectorAll('.allocation .seg--views button')].map((b) => b.textContent);
+    expect(views()).toEqual(['Heatmap', 'Treemap', 'Donut', 'History']);
+    expect(choice()).toBeNull();
     const heatmap = screen.getByRole('button', { name: 'Heatmap' });
     heatmap.focus();
-    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     fireEvent.click(heatmap);
-    expect(document.activeElement).toBe(within(screen.getByRole('group', { name: 'Heatmap over' })).getByRole('button', { pressed: true }));
-    // (without scrolling to it: the page may have been scrolled while the history was read)
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-    focus.mockRestore();
-    // the views a group of their own, as in the expanded view
-    expect(screen.getAllByRole('group', { name: 'View' })).toHaveLength(1);
-    fireEvent.click(screen.getByTitle('Full breakdown'));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Treemap' }));
-    const inDialog = within(dialog).getByRole('button', { name: 'Heatmap' });
-    inDialog.focus();
-    fireEvent.click(inDialog);
-    expect(document.activeElement).toBe(within(within(dialog).getByRole('group', { name: 'Heatmap over' })).getByRole('button', { pressed: true }));
-  });
-
-  it('has its periods in its button\'s place while it is shown, the other views beside them', () => {
-    render(<Dashboard view="tree" />);
-    const views = () => [...document.querySelectorAll('.allocation .seg--views button:not([hidden])')].map((b) => b.textContent);
     expect(views()).toEqual(['Heatmap', 'Treemap', 'Donut', 'History']);
-    fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
-    expect(views()).toEqual(['Treemap', 'Donut', 'History']);
-    expect(screen.getByRole('group', { name: 'Heatmap over' })).not.toBeNull();
+    expect(heatmap).toHaveAttribute('aria-pressed', 'true');
+    // (pressed from the keyboard, the focus stays on it)
+    expect(document.activeElement).toBe(heatmap);
+    expect(shown()).toBe('24h');
     fireEvent.click(screen.getByRole('button', { name: 'Donut' }));
     expect(views()).toEqual(['Heatmap', 'Treemap', 'Donut', 'History']);
-    expect(screen.queryByRole('group', { name: 'Heatmap over' })).toBeNull();
+    expect(choice()).toBeNull();
+    // the views a group of their own, as in the expanded view
+    expect(screen.getAllByRole('group', { name: 'View' })).toHaveLength(1);
   });
 
   it('says only the % while amounts are hidden', () => {
@@ -199,7 +205,7 @@ describe('the change view', () => {
     render(<Dashboard history={{ ...week, points: [] }} />);
     expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
-    expect(screen.queryByRole('group', { name: 'Heatmap over' })).toBeNull();
+    expect(choice()).toBeNull();
     const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
     expect(tiles.length).toBe(2);
     expect(tiles.some((t) => (t.getAttribute('aria-label') ?? '').includes(' over '))).toBe(false);
