@@ -62,6 +62,9 @@ describe('switching MetaMask on', () => {
 
   it('stays off without MetaMask on this device, though addresses are kept: they are read anyway, as the wallet\'s own', async () => {
     const props = settings('metamask', {}, { [A]: {} });
+    // (its switch can't be turned here, and says why)
+    expect((panelSwitch() as HTMLButtonElement).disabled).toBe(true);
+    expect(panelSwitch().title).toBe('MetaMask isn’t on this device');
     fireEvent.click(panelSwitch());
     await settle();
     expect(props.metaMaskHandleConnect).not.toHaveBeenCalled();

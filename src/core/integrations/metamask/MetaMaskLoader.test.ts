@@ -492,15 +492,21 @@ describe('the addresses kept with the wallet', () => {
 
   describe('counted once each', () => {
     // a balance of each address, kept on this device; MetaMask gives the first one here
-    function counted(enabled: boolean) {
+    // (`answer`: the accounts MetaMask gives on this visit; `lastGiven`: those it gave on the one before)
+    const GONE = '0x00000000000000000000000000000000000000dd';
+    function counted(enabled: boolean, { answer = [WALLET], lastGiven }: { answer?: string[]; lastGiven?: string[] } = {}) {
       browser.provider = {};
       (window as unknown as { ethereum: unknown }).ethereum = {
-        request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? [WALLET] : '0x1'),
+        request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? answer : '0x1'),
         on: () => undefined, removeListener: () => undefined,
       };
       const storage = new InMemoryStorage();
       storage.setItem('metamaskUserData', JSON.stringify(account(
-        balance('ETH', 1, '1.5'), { ...balance('ETH', 1, '2'), address: OTHER })));
+        balance('ETH', 1, '1.5'), { ...balance('ETH', 1, '2'), address: OTHER },
+        // and one of an address no longer on the list (kept from before)
+        { ...balance('ETH', 1, '3'), address: GONE })));
+      if (lastGiven) storage.setItem('metamaskGiven', JSON.stringify(lastGiven));
+      counted.storage = storage;
       const [repo, nullable] = StorageRepositoryFactory(storage);
       const user = new UserData('u1');
       user.settings.metaMask.enabled = enabled;
@@ -509,6 +515,9 @@ describe('the addresses kept with the wallet', () => {
       return renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
         { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, vi.fn()));
     }
+    counted.storage = new InMemoryStorage();
+    const mmOf = (assets: { address?: string; isMetaMaskAsset: boolean }[], address: string) =>
+      assets.find((a) => a.address === address)?.isMetaMaskAsset;
     const view = (assets: { id: string; amount: string; isMetaMaskAsset: boolean; address?: string; addressName?: string }[]) =>
       assets.map((a) => [a.id, a.amount, a.isMetaMaskAsset, a.address, a.addressName]).sort();
 
@@ -526,6 +535,35 @@ describe('the addresses kept with the wallet', () => {
       // its refresh state is the address's, whichever source counts it: it never moves
       expect(result.current.addressSources[0].state.tokens).toEqual([`address:${WALLET}/metamask ETH Ethereum ${WALLET}`]);
       expect(result.current.scopesOf(`address:${OTHER}`)).toEqual([`address:${OTHER}`]);
+    });
+
+    it('until MetaMask answers, those it gave last time on this device are its: nothing moves on every open', async () => {
+      const { result } = counted(true, { lastGiven: [WALLET] });
+      expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(true);
+      await settledOpening(result);
+      expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(true);
+      // with nothing kept from before, it is its own until MetaMask says otherwise, and what it says is kept
+      const first = counted(true);
+      expect(mmOf(first.result.current.metaMaskAssets, WALLET)).toBe(false);
+      await settledOpening(first.result);
+      expect(mmOf(first.result.current.metaMaskAssets, WALLET)).toBe(true);
+      expect(JSON.parse(counted.storage.getItem('metamaskGiven') || '[]')).toEqual([WALLET]);
+    });
+
+    it('locked now, the address it gave last time is its own once MetaMask has answered', async () => {
+      const { result } = counted(true, { answer: [], lastGiven: [WALLET] });
+      expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(true);
+      await settledOpening(result);
+      expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(false);
+      expect(JSON.parse(counted.storage.getItem('metamaskGiven') || '[]')).toEqual([]);
+    });
+
+    it('the balances kept of an address not on the list are neither shown nor read again', async () => {
+      const { result } = counted(false);
+      await settledOpening(result);
+      expect(result.current.metaMaskAssets.map((a) => a.address)).not.toContain(GONE);
+      expect(result.current.metaMaskRefreshable(`metamask ETH Ethereum ${GONE}`)).toBe(false);
+      expect(result.current.metaMaskRefreshable(`metamask ETH Ethereum ${OTHER}`)).toBe(true);
     });
 
     it('MetaMask off, each is its own, under the same holding as before (its history goes on)', async () => {

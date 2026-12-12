@@ -651,7 +651,11 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
       </div>
 
       <div className="enable-row">
+        {/* (MetaMask goes on only where it is on this device: elsewhere its switch can't be turned, and the
+            panel says why) */}
         <button className={"switch" + (enabled ? " on" : "")}
+                disabled={isMM && !props.metaMaskHasProvider && !demo}
+                title={isMM && !props.metaMaskHasProvider && !demo ? 'MetaMask isn’t on this device' : undefined}
                 onClick={() => (isMM ? switchMetaMask(latest, enabled) : toggleIntegration(props, name, enabled))} />
         <div className="enable-row__txt">
           <b>Enable {title} integration</b>

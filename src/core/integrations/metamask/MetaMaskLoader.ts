@@ -167,6 +167,9 @@ const balanceAssetId = (b: AddressBalanceResult) =>
 
 const REDUCE_BATCH_SIZE_ERROR = "error, reduce batch size";
 
+/** none given (one list, so that what is worked out of it isn't worked out again on every render) */
+const NONE_GIVEN: string[] = [];
+
 const assetIdOfScope = assetIdOfAddressScope;
 
 /** An address as a source in the history (MetaMask's in the demo): whether its balances are all there are. */
@@ -194,8 +197,8 @@ export default function MetaMaskLoader(
     /** false in the demo: the MetaMask extension is never asked anything (not even which account is
      *  connected), and no site permission is given to it */
     providerAllowed = true,
-    /** keep these accounts with the wallet's MetaMask addresses (they go into its backups): the
-     *  accounts MetaMask gives this site that the wallet hasn't kept yet */
+    /** put these accounts on the wallet's list of addresses (it goes into its backups): the accounts
+     *  MetaMask gives this site that aren't on it yet */
     keepAccounts?: (accounts: string[]) => void,
 ) {
 
@@ -209,6 +212,11 @@ export default function MetaMaskLoader(
     const [hasProvider, setHasProvider] = useState<boolean>(false)
     const initialState = {} as MetaMaskWallet
     const [wallet, setWallet] = useState(initialState)
+    // The accounts MetaMask gave this site the last time it was asked, on this device (kept with the wallet's
+    // balances here, not in its backups): until it answers on this visit, its addresses are counted under
+    // it as they were, not shown as addresses of their own for a moment and then moved.
+    const [lastGiven, setLastGiven] = storageFactory.createStorage<string[]>("metamaskGiven", () => [])
+    const [answered, setAnswered] = useState(false)
 
     const [isConnecting, setIsConnecting] = useState(false)
     const [error, setError] = useState(false)
@@ -216,6 +224,8 @@ export default function MetaMaskLoader(
 
     useEffect(() => {
         const refreshAccounts = (accounts: any) => {
+            setAnswered(true)
+            setLastGiven(Array.isArray(accounts) ? accounts.filter((a: unknown) => typeof a === 'string') : [])
             if (accounts.length > 0) {
                 updateWallet(accounts)
             } else {
@@ -235,12 +245,18 @@ export default function MetaMaskLoader(
             setHasProvider(Boolean(provider))
 
             if (provider) {
-                const accounts = await window.ethereum.request(
-                    {method: 'eth_accounts'}
-                )
-                refreshAccounts(accounts)
+                try {
+                    const accounts = await window.ethereum.request(
+                        {method: 'eth_accounts'}
+                    )
+                    refreshAccounts(accounts)
+                } finally {
+                    setAnswered(true)
+                }
                 window.ethereum.on('accountsChanged', refreshAccounts)
                 window.ethereum.on("chainChanged", refreshChain)
+            } else {
+                setAnswered(true)
             }
         }
 
@@ -390,9 +406,10 @@ export default function MetaMaskLoader(
     const scanAccounts = useMemo(
         () => uniqueAddresses([...keptAccounts, ...(metaMaskKept ? wallet?.accounts || [] : [])]).map(a => a.toLowerCase()),
         [keptAccounts, wallet, metaMaskKept]);
-    // Those counted under MetaMask: given by it here, while it is on. Each of the others is a source of
-    // its own (see walletAddresses).
-    const inMetaMask = useMemo(() => metaMaskAddresses(metaMaskKept, wallet?.accounts), [metaMaskKept, wallet]);
+    // Those counted under MetaMask: given by it here, while it is on (until it has answered on this visit,
+    // those it gave last time). Each of the others is a source of its own (see walletAddresses).
+    const given = answered ? wallet?.accounts : (Array.isArray(lastGiven) ? lastGiven : NONE_GIVEN);
+    const inMetaMask = useMemo(() => metaMaskAddresses(metaMaskKept, given), [metaMaskKept, given]);
     const names = useMemo(() => new Map(tracked.map(a => [a.address, a.name])), [tracked]);
     /** the source an address's balances are counted under */
     const sourceOf = (address: string) => inMetaMask.has(address.toLowerCase()) ? METAMASK : addressSourceKey(address);
@@ -796,12 +813,14 @@ export default function MetaMaskLoader(
             (metaMaskAssets || []).forEach(a => ids.add(a.id));
             return ids;
         }
-        Object.values(metaMaskUserData).forEach(bySymbol =>
-            Object.values(bySymbol).forEach(byChain =>
+        // (only the wallet's addresses: balances kept of another, not shown, aren't read again either)
+        const listed = new Set(scanAccounts);
+        Object.entries(metaMaskUserData).filter(([address]) => listed.has(address.toLowerCase()))
+            .forEach(([, bySymbol]) => Object.values(bySymbol).forEach(byChain =>
                 Object.values(byChain).forEach(b => { if (requestForBalance(b)) ids.add(balanceAssetId(b)); })));
         return ids;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDemoMode, metaMaskAssets, metaMaskUserData, coinGeckoCurrencies, coinGeckoTokens]);
+    }, [isDemoMode, metaMaskAssets, metaMaskUserData, scanAccounts, coinGeckoCurrencies, coinGeckoTokens]);
     /** the holding can be refreshed on its own */
     const metaMaskRefreshable = (assetId: string) => refreshableIds.has(assetId);
 
@@ -819,7 +838,7 @@ export default function MetaMaskLoader(
     // The tokens already found are read again once the wallet opens, then every now and then: a whole
     // search takes longer than most visits. Not before one has been done (it reads them as it goes);
     // what failed is left to its retry.
-    const searched = Object.values(scanStates).some(wasSearched);
+    const searched = scanAccounts.some(a => wasSearched(scanOf(scanStates, a)));
     const readKnown = () => {
         const status = tracker.current();
         const now = Date.now();
@@ -840,8 +859,8 @@ export default function MetaMaskLoader(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [assetScopes]);
 
-    // The token search: null when idle (every address finished recently, switched off, wallet locked);
-    // else how far the search of all the addresses is.
+    // The token search (it goes on while any address is on the wallet's list, MetaMask on or off): null when
+    // idle (every address finished recently, none listed, the wallet locked); else how far it is.
     const searchOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
         ? scanProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, FULL_SCAN_INTERVAL_MS,
             popularTokens, tokenListPlaces) : null;

@@ -1,7 +1,7 @@
 // ui/visual.ts — bridges the real AssetDTO to the new design's visual needs
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO, { isAddressAsset } from '../domain/AssetDTO';
-import { ADDRESS_SOURCE, isAddressSource } from '../refresh/scopeKeys';
+import { ADDRESS_SOURCE, addressSourceKey, isAddressSource } from '../refresh/scopeKeys';
 import { sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
 
@@ -33,7 +33,7 @@ export function assetSource(a: AssetDTO): SourceMeta {
   if (a.isMonobankAsset) return { key: 'monobank', label: SOURCE_LABELS.monobank, mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
   if (a.isMetaMaskAsset) return { key: 'metamask', label: SOURCE_LABELS.metamask, mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
   // an address of its own (not counted under MetaMask): a source of its own, called by its name
-  if (a.address) return { key: ADDRESS_SOURCE + a.address, label: a.addressName || shortAddress(a.address), mark: '◇', tint: '#7d8fb3', icon: null };
+  if (a.address) return { key: addressSourceKey(a.address), label: a.addressName || shortAddress(a.address), mark: '◇', tint: '#7d8fb3', icon: null };
   if (a.isCcxtAsset) {
     const n = a.ccxtExchangeName || 'CCXT';
     return { key: 'ccxt:' + n, label: n, mark: (n[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(n) };
@@ -45,7 +45,7 @@ export function assetSource(a: AssetDTO): SourceMeta {
  *  too, so that MetaMask switched off, locked or not on the device changes nothing there (see pointSources);
  *  the rest, as on the dashboard. */
 export function historySource(a: AssetDTO): string {
-  return a.address ? ADDRESS_SOURCE + a.address : assetSource(a).key;
+  return a.address ? addressSourceKey(a.address) : assetSource(a).key;
 }
 
 /** What that source is called (an address: its name, or shortened). */

@@ -341,13 +341,27 @@ describe('the sources of a wallet', () => {
       expect(of({}, failed(loaded({}, 'metamask/eth'), 'metamask/pol', 'retry'))).toMatchObject({ known: true, settled: false });
       expect(of({}, failed(failed({}, 'metamask/eth', 'retry'), 'metamask/pol', 'retry'))).toMatchObject({ known: false, settled: false });
     });
-    it('is a source of its own for each address not counted under it, each known on its own', () => {
+    it('is a source for each address, known on its own', () => {
       const own = (address: string, tokens: string[]) => ({ key: `address:${address}`, state: metaMask({ tokens }) });
       const list = sources({
-        addresses: [...mm({ tokens: [] }), own('0xa', ['address:0xa/eth']), own('0xb', ['address:0xb/eth'])],
+        addresses: [own('0xa', ['address:0xa/eth']), own('0xb', ['address:0xb/eth'])],
         status: loaded({}, 'address:0xa/eth'),
       });
-      expect(list.map((s) => [s.key, s.known])).toEqual([['metamask', true], ['address:0xa', true], ['address:0xb', false]]);
+      expect(list.map((s) => [s.key, s.known])).toEqual([['address:0xa', true], ['address:0xb', false]]);
+    });
+
+    it('holds a balance MetaMask counts under its address, and the point is complete with it read again', () => {
+      // (read from address 0xA…, which MetaMask gives here: on the dashboard it is MetaMask's)
+      const mine = coin('m', 'ETH', '2', 'metamask');
+      mine.address = '0x00000000000000000000000000000000000000a1';
+      const key = `address:${mine.address}`;
+      const scope = `${key}/m`;
+      const point = (status: RefreshStatus) => takeSnapshot(input({
+        waited: true, assets: [mine], sources: historySources({ status, settings: settings({}), now: NOW, addresses: [{ key, state: metaMask({ tokens: [scope] }) }] }),
+      }))!.point;
+      expect(point(loaded({}, scope))).toMatchObject({ sources: ['manual', key], complete: true });
+      // not read again yet (a point taken after waiting for it): as it was last read, and not complete
+      expect(point({})).toMatchObject({ sources: ['manual', key], kept: [key], complete: false });
     });
     it('is no source where it was never connected', () => {
       expect(sources({ addresses: mm({ searched: false, tokens: [] }) })).toEqual([]);
