@@ -21,7 +21,7 @@ const ownScope = (id: string) => addressScope(addressSourceKey(id.slice(id.lastI
 /** what the history is told of an address's own source (none: it isn't one) */
 const sourceOf = (loaded: { addressSources: { key: string; state: unknown }[] }, address: string) =>
   loaded.addressSources.find((s) => s.key === addressSourceKey(address))?.state as
-    { ready: boolean; searched: boolean; tokens: string[]; unchecked?: string[] } | undefined;
+    { ready: boolean; searched: boolean; tokens: string[]; unchecked?: string[]; asRead?: boolean } | undefined;
 
 vi.mock('../../../wagmiConfig', () => ({ wagmiConfig: () => ({}) }));
 const { chain, prices, browser } = vi.hoisted(() => ({
@@ -621,6 +621,24 @@ describe('the addresses kept with the wallet', () => {
       expect(result.current.scopesOf('metamask')).toEqual([]);
       expect(result.current.addressSources[0].state.tokens).toEqual([`address:${WALLET}/metamask ETH Ethereum ${WALLET}`]);
     });
+  });
+
+  it('tell the history what they held when last read, be it nothing, while the coin list isn\'t here', () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('metamaskUserData', JSON.stringify(account(balance('ETH', 1, '1.5'))));
+    const done = { index: 0, completedAt: 1, updatedAt: 1, searched: true };
+    storage.setItem('metamaskScan', JSON.stringify({ [WALLET]: done, [OTHER]: done }));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    const NEW = '0x00000000000000000000000000000000000000ee';
+    user.settings.addresses = [WALLET, OTHER, NEW].map((address) => ({ network: 'evm', address, addedAt: 0 }));
+    const open = (coins: typeof binance | null) => renderHook(() => MetaMaskLoader(false, false, coins, null, null,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), false)).result.current;
+    const asRead = (coins: typeof binance | null) => [WALLET, OTHER, NEW].map((a) => sourceOf(open(coins), a)?.asRead);
+    // (the last one was never searched)
+    expect(asRead(binance)).toEqual([true, true, false]);
+    // (without Binance's coins no balance is shown: the first one's isn't in the point)
+    expect(asRead(null)).toEqual([false, true, false]);
   });
 
   it('take the accounts MetaMask gives this site that the wallet has not kept yet', async () => {

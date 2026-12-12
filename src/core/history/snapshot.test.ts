@@ -363,6 +363,19 @@ describe('the sources of a wallet', () => {
       // not read again yet (a point taken after waiting for it): as it was last read, and not complete
       expect(point({})).toMatchObject({ sources: ['manual', key], kept: [key], complete: false });
     });
+    it('is in the point though it holds nothing, or only dust, and can\'t be read now: as it was last read', () => {
+      const dust = Object.assign(coin('d', 'BTC', '0.00000001', 'metamask'), { address: '0xd' });
+      const point = (more: Partial<MetaMaskState>, assets = [coin('a', 'BTC', '0.5')]) => takeSnapshot(input({
+        waited: true, assets, sources: sources({ addresses: [{ key: 'address:0xd', state: metaMask({ tokens: [], ...more }) }] }),
+      }))!.point;
+      // (the coin list isn't here yet)
+      expect(point({ ready: false, asRead: true })).toMatchObject({ sources: ['manual', 'address:0xd'], kept: ['address:0xd'], complete: false });
+      // (its network doesn't answer)
+      expect(point({ asRead: true, tokens: ['address:0xd/d'] }, [dust])).toMatchObject({ sources: ['manual', 'address:0xd'], complete: false });
+      // what it holds isn't known: never searched, or not shown
+      expect(point({ ready: false })).toMatchObject({ sources: ['manual'], complete: false });
+      expect(point({})).toMatchObject({ sources: ['manual', 'address:0xd'], complete: true });
+    });
     it('is no source where it was never connected', () => {
       expect(sources({ addresses: mm({ searched: false, tokens: [] }) })).toEqual([]);
     });

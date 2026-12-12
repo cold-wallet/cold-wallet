@@ -887,6 +887,9 @@ export default function MetaMaskLoader(
         searched: accounts.length > 0 && accounts.every(a => wasSearched(scanOf(scanStates, a))),
         tokens: own.map(a => a.id).filter(id => refreshableIds.has(id)).map(scopeOf),
         unchecked: own.map(a => a.id).filter(id => !refreshableIds.has(id)),
+        // searched before, and what was found is shown (it isn't without Binance's coins, see metaMaskAssets)
+        asRead: accounts.length > 0 && accounts.every(a => wasSearched(scanOf(scanStates, a))
+            && (!!binanceCurrencies || !Object.keys(balancesOf(metaMaskUserData, a)).length)),
     });
     const addressSources: AddressSource[] = isDemoMode
         ? (metaMaskKept ? [{key: METAMASK, state: historyState([], metaMaskAssets || [])}] : [])

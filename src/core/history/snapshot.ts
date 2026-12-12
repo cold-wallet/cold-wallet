@@ -27,6 +27,9 @@ export interface SourceState {
     /** the ids of its balances on the dashboard that can't be read again at all (a MetaMask token found
      *  under an older coin list): kept as they were, in a point that isn't complete */
     unchecked?: string[];
+    /** all it held when it was last read is on the dashboard, be it nothing: not known now, it is still in the
+     *  point, as it was then (one that holds nothing, or only dust, is left out of no total) */
+    asRead?: boolean;
 }
 
 /** What loaded this recently is as of now (the slowest are polled every 5 minutes, MetaMask's tokens every
@@ -67,6 +70,8 @@ export interface MetaMaskState {
     tokens: string[];
     /** the ids of the tokens found that can't (see SourceState.unchecked) */
     unchecked?: string[];
+    /** see SourceState.asRead */
+    asRead?: boolean;
 }
 
 export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStatus, now: number): SourceState | null {
@@ -84,6 +89,7 @@ export function metaMaskState(key: string, m: MetaMaskState, status: RefreshStat
         partial: states.some((s) => !s.lately),
         settled: m.ready && states.every((s) => s.lately || (!!s.error && s.error.kind !== 'retry')),
         unchecked: m.unchecked ?? [],
+        ...(m.asRead ? {asRead: true} : {}),
     };
 }
 
@@ -184,8 +190,9 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
         .map((asset) => ({asset, amount: +asset.amount, source: historySource(asset)}))
         .filter((h) => isFinite(h.amount) && !(isAddressAsset(h.asset) && isDust(h.asset, h.amount)));
     // the sources whose balances are as last read (one that never loaded has none on the dashboard: it isn't
-    // in the point)
-    const kept = [...new Set(held.map((h) => h.source).filter((source) => !known.has(source)))];
+    // in the point; one that had none, or only dust, when it was read is: see SourceState.asRead)
+    const kept = [...new Set([...held.map((h) => h.source), ...s.sources.filter((x) => x.asRead).map((x) => x.key)]
+        .filter((source) => !known.has(source)))];
 
     let settled = s.sources.every((x) => x.settled);
     // (a balance that can't be read again is as it was then; dust of that kind, left out, doesn't count)
