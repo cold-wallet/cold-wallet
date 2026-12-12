@@ -1,0 +1,217 @@
+// integrations/metamask/scanQueue.ts — which of the wallet's addresses has its tokens searched next.
+// Each address has its own search, saved on this device: a new address doesn't send the others' back to
+// the start, and the addresses are searched one at a time (the public nodes are asked less at once).
+// The popular tokens (the head of the list, see searchOrder) are searched often; all of them, the long
+// tail too, seldom (or when asked).
+import {MetaMaskAccount} from "./MetaMaskWallet";
+
+/** What is saved of the token search of one address. */
+export interface AddressScan {
+    /** where the search is in the address's list of tokens; 0 between searches */
+    index: number;
+    /** when a search last reached the end of the list (0: never, or a whole one was asked for) */
+    completedAt: number;
+    /** when a search of the popular tokens last ended (one of all of them ends there too) */
+    popularAt?: number;
+    /** how far a search of all the tokens has got, kept between visits: its long tail goes on from there
+     *  after the popular tokens are searched again (none once it reached the end) */
+    tailIndex?: number;
+    /** the token at that place (see tokenId): the list changes (the coin directory, Binance's coins), and
+     *  the place is found again by it */
+    tailToken?: string;
+    /** the last batch: a half-done search older than the rest starts over (its start has aged out) */
+    updatedAt: number;
+    /** a whole search was done at some time (also while the next one goes) */
+    searched?: boolean;
+}
+
+/** By address, in lower case. */
+export type ScanStates = { [address: string]: AddressScan };
+
+const key = (address: string) => address.toLowerCase();
+
+/** The saved searches. Saved before each address had its own, they were one search over all the
+ *  addresses (`sig`: the addresses, joined): each of them takes what it said. */
+export function readScanStates(raw: unknown): ScanStates {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const old = raw as { sig?: unknown, index?: number, completedAt?: number, updatedAt?: number, searched?: boolean };
+    if (typeof old.sig !== 'string') return raw as ScanStates;
+    const addresses = old.sig.split(',').filter(Boolean);
+    const states: ScanStates = {};
+    addresses.forEach((address) => {
+        states[key(address)] = {
+            // a search over several addresses went through their tokens mixed: its place means nothing here
+            index: addresses.length === 1 ? old.index || 0 : 0,
+            completedAt: old.completedAt || 0,
+            updatedAt: old.updatedAt || 0,
+            searched: !!old.searched || !!old.completedAt,
+        };
+    });
+    return states;
+}
+
+export const scanOf = (states: ScanStates, address: string): AddressScan | undefined => states[key(address)];
+
+/** A whole search of the address was done at some time. */
+export const wasSearched = (scan: AddressScan | undefined) => !!scan && (!!scan.searched || !!scan.completedAt);
+
+/** The rests between searches: of the popular tokens (`restMs`; also how long a half-done search waits to
+ *  go on — older, its start has aged out and it starts over), and of all of them (`fullRestMs`). */
+interface Rests { now: number, restMs: number, fullRestMs: number }
+
+const running = (s: AddressScan | undefined, length: number, {now, restMs}: Rests): s is AddressScan =>
+    !!s && s.index > 0 && s.index < length && now - s.updatedAt < restMs;
+/** A search of all the tokens is due: never done, or done longer than the long rest ago. */
+const allDue = (s: AddressScan | undefined, {now, fullRestMs}: Rests) => !s?.completedAt || now - s.completedAt >= fullRestMs;
+const popularDue = (s: AddressScan | undefined, {now, restMs}: Rests) =>
+    !s || now - Math.max(s.popularAt || 0, s.completedAt || 0) >= restMs;
+
+/** A token of the search, the same in any list: its chain and contract (the coin's own: its symbol). */
+export const tokenId = ({chainId, token, symbol, coinId}: { chainId: number, token?: string, symbol: string, coinId?: string }) =>
+    `${chainId}:${(token || symbol).toLowerCase()}:${coinId || ''}`;
+
+/** The token at each place of a list, and the place of each token (see tokenPlaces). */
+export interface TokenPlaces {
+    at: (index: number) => string | undefined;
+    find: (id: string) => number;
+}
+
+/** The places of the tokens of `list`. */
+export function tokenPlaces(list: { chainId: number, token?: string, symbol: string, coinId?: string }[]): TokenPlaces {
+    const index = new Map<string, number>();
+    list.forEach((r, i) => { const id = tokenId(r); if (!index.has(id)) index.set(id, i); });
+    return {at: (i) => (list[i] ? tokenId(list[i]) : undefined), find: (id) => index.get(id) ?? -1};
+}
+
+/** Where a search of all the tokens left the long tail, in the list as it is now: the place of the token
+ *  it was at, when the list changed since (gone from it, or now one of the popular ones: the place as it
+ *  was, near enough). */
+const tailPlace = (s: AddressScan | undefined, popular: number, places?: TokenPlaces) => {
+    const t = s?.tailIndex || 0;
+    if (!t || !places || !s?.tailToken || places.at(t) === s.tailToken) return t;
+    const found = places.find(s.tailToken);
+    return found >= popular ? found : t;
+};
+/** That place, kept between visits, when it is in the long tail (a search of the popular tokens alone
+ *  leaves none); 0 if none. */
+const keptTail = (s: AddressScan | undefined, length: number, popular: number, places?: TokenPlaces) => {
+    const t = tailPlace(s, popular, places);
+    return t >= popular && t < length ? t : 0;
+};
+
+/** The address searched next, where in its list of `length` tokens, and up to where (the end of the
+ *  list, or of the first `popular` of it: the ones a wallet most likely holds, see searchOrder):
+ *  - one in its popular tokens (half done lately) goes on;
+ *  - then one whose search is due (new, or a rest is over): its popular tokens come before the others'
+ *    rest; to the end of the list when a search of all of them is due, else only them;
+ *  - then one half done lately goes on, so it finishes.
+ *  Null when they all rest. */
+export function nextScan(
+    states: ScanStates, addresses: string[], length: number, now: number, restMs: number,
+    popular = length, fullRestMs = restMs, places?: TokenPlaces,
+): { address: string, index: number, until: number } | null {
+    const rests = {now, restMs, fullRestMs};
+    const until = (s?: AddressScan) => (allDue(s, rests) ? length : Math.min(popular, length));
+    // a search of all the tokens past its popular ones goes on where its long tail was left, a visit
+    // before too (a short visit after another still gets to the end of it)
+    const tail = (s?: AddressScan) => (allDue(s, rests) ? keptTail(s, length, popular, places) : 0);
+    const at = (s: AddressScan) => (s.index >= popular && tail(s) > s.index ? tail(s) : s.index);
+    const goOn = (inPopular: boolean) => {
+        const address = addresses.find((a) => {
+            const s = scanOf(states, a);
+            return running(s, length, rests) && (s.index < popular) === inPopular;
+        });
+        const s = address ? scanOf(states, address) : undefined;
+        return address && s ? {address, index: at(s), until: until(s)} : null;
+    };
+    const fresh = addresses.find((a) => {
+        const s = scanOf(states, a);
+        return !running(s, length, rests) && (allDue(s, rests) || popularDue(s, rests));
+    });
+    const start = (s?: AddressScan) => (popularDue(s, rests) ? 0 : tail(s)); // the popular ones first, when due
+    return goOn(true)
+        || (fresh ? {address: fresh, index: start(scanOf(states, fresh)), until: until(scanOf(states, fresh))} : null)
+        || goOn(false);
+}
+
+/** How far a search of all the tokens is, over all the addresses (an address that isn't due one
+ *  counts as searched, one half done as far as it is). Null while none is due: a search of the popular
+ *  tokens alone takes seconds, and goes unshown. */
+export function scanProgress(
+    states: ScanStates, addresses: string[], length: number, now: number, restMs: number, fullRestMs = restMs,
+    popular = 0, places?: TokenPlaces,
+): { done: number, total: number } | null {
+    const rests = {now, restMs, fullRestMs};
+    if (!addresses.length || !length || !addresses.some((a) => allDue(scanOf(states, a), rests))) return null;
+    const done = addresses.reduce((sum, a) => {
+        const s = scanOf(states, a);
+        if (!allDue(s, rests)) return sum + length;
+        return sum + Math.max(running(s, length, rests) ? s.index : 0, keptTail(s, length, popular, places));
+    }, 0);
+    return {done, total: addresses.length * length};
+}
+
+/** The searches after a batch of the address's, now at `index` of its list of tokens (`places`: of which
+ *  the popular ones are the first `popular`): at the end of it (`complete`), or where this search ends
+ *  (`ended`: its popular tokens), or going on. */
+export function afterBatch(
+    states: ScanStates, address: string, index: number, complete: boolean, now: number, ended = complete,
+    places?: TokenPlaces, popular = 0,
+): ScanStates {
+    const before = scanOf(states, address);
+    const searched = wasSearched(before);
+    const tail = Math.max(tailPlace(before, popular, places), index);
+    return {
+        ...states,
+        [key(address)]: complete
+            ? {index: 0, completedAt: now, popularAt: now, updatedAt: now, searched: true}
+            : ended
+                ? {index: 0, completedAt: before?.completedAt || 0, popularAt: now, updatedAt: now, searched,
+                    tailIndex: before?.tailIndex, tailToken: before?.tailToken}
+                : {index, completedAt: before?.completedAt || 0, popularAt: before?.popularAt, updatedAt: now, searched,
+                    tailIndex: tail, tailToken: places?.at(tail)},
+    };
+}
+
+/** The searches with one of all the tokens of every address asked for (from their start). */
+export function searchAllAgain(states: ScanStates, addresses: string[]): ScanStates {
+    const next = {...states};
+    addresses.forEach((a) => {
+        const s = scanOf(states, a);
+        next[key(a)] = {index: 0, completedAt: 0, popularAt: 0, updatedAt: 0, searched: wasSearched(s)};
+    });
+    return next;
+}
+
+/** The balances of one address. */
+export function balancesOf(data: MetaMaskAccount, address: string): MetaMaskAccount {
+    const own: MetaMaskAccount = {};
+    Object.keys(data).forEach((k) => { if (key(k) === key(address)) own[k] = data[k]; });
+    return own;
+}
+
+/** An Ethereum address (0x and 40 hex digits): what can be searched. A wallet's settings come from its
+ *  backups too, and a backup may have been edited. */
+export const isAddress = (address: unknown): address is string =>
+    typeof address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(address);
+
+/** The same address: case doesn't matter. */
+export const sameAddress = (a: string, b: string) => key(a) === key(b);
+
+/** `data` without what is kept under `address` (in any case). */
+export function withoutAddress<T>(data: { [k: string]: T }, address: string): { [k: string]: T } {
+    const rest: { [k: string]: T } = {};
+    Object.keys(data || {}).forEach((k) => { if (key(k) !== key(address)) rest[k] = data[k]; });
+    return rest;
+}
+
+/** `addresses` that are addresses, without repeats (the same address in another case is the same
+ *  address), in order. */
+export function uniqueAddresses(addresses: string[]): string[] {
+    const seen = new Set<string>();
+    return addresses.filter((a) => {
+        if (!isAddress(a) || seen.has(key(a))) return false;
+        seen.add(key(a));
+        return true;
+    });
+}

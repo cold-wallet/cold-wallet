@@ -45,17 +45,19 @@ export function collectHoldings(s: HoldingSources): AssetDTO[] {
 }
 
 /** The wallet holds something: a manual asset, or a balance of an integration that is switched
- *  on (MetaMask isn't counted here, as before). */
+ *  on (MetaMask's too: a wallet may hold nothing else). */
 export function anyHoldingExists(
     userData: UserData,
     binanceUserData: AccountInfo | null,
     okxUserData: OkxAccount | null,
     monobankUserData: MonobankUserData | null,
     ccxtUserData: CcxtAccountsData,
+    metaMaskAssets: AssetDTO[] | null = null,
 ): boolean {
     return !!(userData.assets.length)
         || (userData.settings.binanceIntegrationEnabled && AccountInfo.assetsExist(binanceUserData))
         || (userData.settings.okxIntegrationEnabled && OkxAccount.assetsExist(okxUserData))
         || (userData.settings.monobankIntegrationEnabled && MonobankUserData.assetsExist(monobankUserData))
-        || enabledCcxtHoldings(userData, ccxtUserData).length > 0;
+        || enabledCcxtHoldings(userData, ccxtUserData).length > 0
+        || (!!userData.settings.metaMask?.enabled && !!metaMaskAssets?.length);
 }

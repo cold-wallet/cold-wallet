@@ -52,6 +52,7 @@ import {historySources, scopeHolds} from "../history/historySources";
 import {isChangePeriod} from "../history/totalChange";
 import {isHistoryKind} from "../history/historySeries";
 import {type BalanceHistory, emptyHistory} from "../history/balanceHistory";
+import {uniqueAddresses, withoutAddress} from "../integrations/metamask/scanQueue";
 
 /** the history of a wallet that keeps none on this device */
 const NO_HISTORY = emptyHistory();
@@ -318,8 +319,18 @@ export default function ColdWallet(
     const [currentIntegrationApiPassword, setCurrentIntegrationApiPassword] = useState<string | null>(null);
     const [currentIntegrationApiAdditionalSetting, setCurrentIntegrationApiAdditionalSetting] = useState<string | null>(null);
 
+    // MetaMask's accounts as it gives them to this site, kept with the wallet's MetaMask addresses: in its
+    // backups, so a wallet opened on a device without MetaMask goes on searching them (see MetaMaskLoader)
+    const keepMetaMaskAccounts = (accounts: string[]) => {
+        const metaMask = userData.settings.metaMask;
+        const kept = {...(metaMask?.accounts || {})};
+        accounts.forEach((account) => { kept[account] = {}; });
+        setUserData({...userData, settings: {...userData.settings, metaMask: {...metaMask, accounts: kept}}});
+    };
     const {
         clearMetaMaskData,
+        forgetMetaMaskAddress,
+        searchAllMetaMaskTokens,
         metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
@@ -333,7 +344,20 @@ export default function ColdWallet(
         metaMaskHasProvider,
         metaMaskIsConnecting,
         metaMaskHandleConnect,
-    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode)
+    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts)
+    // An address MetaMask doesn't give (here, or with MetaMask not on this device) taken off the wallet,
+    // its balances and token search with it. With the last one gone MetaMask has nothing to read: it goes
+    // off, as it would not go on (see SettingsDialog), the switch in its settings too (on there and not
+    // saved yet, Save would keep it on)
+    const removeMetaMaskAddress = (address: string) => {
+        const metaMask = userData.settings.metaMask;
+        if (!metaMask) return;
+        const accounts = withoutAddress(metaMask.accounts || {}, address);
+        const left = uniqueAddresses([...Object.keys(accounts), ...(metaMaskWallet?.accounts || [])]).length > 0;
+        setUserData({...userData, settings: {...userData.settings, metaMask: {...metaMask, accounts, enabled: metaMask.enabled && left}}});
+        if (!left) setMetaMaskSettingsEnabled(false);
+        forgetMetaMaskAddress(address);
+    };
 
     // every holding the dashboard shows: manual + each integration that is switched on
     const allAssets = useMemo(() => collectHoldings({
@@ -358,8 +382,8 @@ export default function ColdWallet(
     }, [heldCoins, neededPriceSymbols]);
 
     const anyAssetExist = useMemo(
-        () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData),
-        [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData]
+        () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, metaMaskAssets),
+        [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, metaMaskAssets]
     )
     // The "Add asset" window. It opens by itself once, right after a new wallet is created; after
     // that only when asked for (the empty dashboard has its own "Add asset" button), so closing it
@@ -834,6 +858,8 @@ export default function ColdWallet(
         metaMaskIsError,
         metaMaskErrorMessage,
         metaMaskHandleConnect,
+        removeMetaMaskAddress,
+        searchAllMetaMaskTokens,
 
         loadMonobankUserData, loadBinanceUserData, loadOkxUserData, loaded, syncing,
         pricesStale, pricePending, allAssets, refresh,

@@ -11,7 +11,8 @@ import { onSaveSetting } from "../settings/IntegrationSettings";
 import { useBackupImport } from "../settings/ImportData/useBackupImport";
 import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
-import { isConfigured, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
+import { isConfigured, keptMetaMaskAddresses, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
+import { sameAddress } from "../../integrations/metamask/scanQueue";
 import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import PasskeySettings from "../passkey/PasskeySettings";
@@ -127,9 +128,9 @@ function statusNote(props: Props, key: string, on: boolean): string {
     case 'okx': return 'API key · read-only';
     case 'monobank': return 'Token';
     case 'metamask': {
-      const acc = props.userData.settings.metaMask?.accounts;
-      const addr = acc ? Object.keys(acc)[0] : null;
-      const name = addr ? addr.slice(0, 6) + '…' + addr.slice(-4) : 'Connected';
+      const addrs = keptMetaMaskAddresses(props);
+      const name = addrs.length > 1 ? `${addrs.length} addresses`
+        : addrs.length ? addrs[0].slice(0, 6) + '…' + addrs[0].slice(-4) : 'Connected';
       const scan = props.refresh.metaMaskScan;
       return scan && scan.total ? `${name} · searching tokens ${Math.floor(scan.done * 100 / scan.total)}%` : name;
     }
@@ -148,8 +149,8 @@ function toggleIntegration(props: Props, key: string, on: boolean): void {
     case 'monobank': props.setMonobankSettingsEnabled(next); break;
     case 'metamask':
       // the demo's MetaMask is a sample: nothing to connect
-      if (next && !props.demoPage) props.metaMaskHandleConnect().then(() => props.setMetaMaskSettingsEnabled(true));
-      else props.setMetaMaskSettingsEnabled(next);
+      if (!next || props.demoPage) props.setMetaMaskSettingsEnabled(next);
+      else metaMaskReadable(props).then((ok) => { if (ok) props.setMetaMaskSettingsEnabled(true); });
       break;
     default: {
       const set = new Set(props.enabledCcxtIntegrations);
@@ -157,6 +158,16 @@ function toggleIntegration(props: Props, key: string, on: boolean): void {
       props.setEnabledCcxtIntegrations(set);
     }
   }
+}
+
+/** Whether MetaMask, switched on, has something to read: MetaMask, where it is on this device, is asked
+ *  for its accounts (new ones are kept with the wallet once it is on, see MetaMaskLoader); the addresses
+ *  kept already are read without it. Nothing to read (no MetaMask here and no address kept, or it was
+ *  turned down and no address is kept): it stays off. */
+function metaMaskReadable(props: Props): Promise<boolean> {
+  const kept = keptMetaMaskAddresses(props).length > 0;
+  const connect = props.metaMaskHasProvider ? props.metaMaskHandleConnect() : Promise.resolve(false);
+  return connect.then((connected) => connected || kept);
 }
 
 /** Discard this integration's pending inputs + toggle, restoring the persisted values. */
@@ -200,6 +211,8 @@ function revertIntegrationTemp(props: Props, name: string): void {
 }
 
 function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
+  const latest = useRef(props); // the latest props, for what is done after a wait
+  latest.current = props;
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
@@ -224,8 +237,13 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
       return;
     }
     if (key === 'metamask') {
-      if (on) props.setMetaMaskSettingsEnabled(false);
-      else props.metaMaskHandleConnect().then(() => props.setMetaMaskSettingsEnabled(true));
+      (on ? Promise.resolve(true) : metaMaskReadable(props)).then((ok) => {
+        if (!ok) return;
+        // saved over the wallet as it is now: MetaMask's window may have stayed open a while, and what
+        // changed meanwhile stays
+        setTempEnabled(latest.current, key, !on);
+        persistEnabled(latest.current, key, !on);
+      });
       return;
     }
     setErrors((e) => ({ ...e, [key]: '' }));
@@ -543,7 +561,11 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   const title = partner ? partner.name : titleCase(name); // as in the list and the exchange search
   const tint = partner ? partner.tint : '#9aa7b8';
   const mark = partner ? partner.mark : (name[0] || 'C').toUpperCase();
-  const mmAddr = s.metaMask && s.metaMask.accounts ? Object.keys(s.metaMask.accounts)[0] : null;
+  const mmAddrs = keptMetaMaskAddresses(props);
+  // an address MetaMask gives here is its: it goes with MetaMask. One it doesn't give (here, or with
+  // MetaMask not on this device) can be taken off the wallet, asked first
+  const inMetaMask = (a: string) => (props.metaMaskWallet?.accounts || []).some((m) => sameAddress(m, a));
+  const [removing, setRemoving] = useState<string | null>(null);
 
   return (
     <div className="dlg__body">
@@ -571,7 +593,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
       <div className={"cfg-fields" + (enabled ? "" : " off")}>
         {isMM ? (
           <>
-            {!props.metaMaskHasProvider && !demo && (
+            {!props.metaMaskHasProvider && !demo && !mmAddrs.length && (
               <div className="notice">
                 <div className="notice__ico">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
@@ -586,13 +608,46 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 </div>
               </div>
             )}
-            {mmAddr && (
+            {mmAddrs.length > 0 && (
               <div className="wallet-card">
                 <div className="wallet-card__main">
-                  <div className="wallet-card__label">Connected wallet</div>
-                  <div className="wallet-card__addr"><code title={mmAddr}>{mmAddr.slice(0, 14)}…{mmAddr.slice(-6)}</code></div>
+                  <div className="wallet-card__label">{mmAddrs.length > 1 ? 'Addresses' : 'Address'}</div>
+                  {mmAddrs.map((a) => (
+                    <div className="wallet-card__addr" key={a}>
+                      <code title={a}>{a.slice(0, 14)}…{a.slice(-6)}</code>
+                      {inMetaMask(a) ? <span className="wallet-card__src">MetaMask</span>
+                        : demo ? null
+                        : removing === a ? (
+                          <span className="wallet-card__ask">
+                            <button className="yes" onClick={() => { setRemoving(null); props.removeMetaMaskAddress(a); }}>Remove</button>
+                            <button onClick={() => setRemoving(null)}>Keep</button>
+                          </span>
+                        ) : (
+                          <button className="copybtn wallet-card__rm" title="Remove this address" aria-label={'Remove ' + a}
+                                  onClick={() => setRemoving(a)}>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                          </button>
+                        )}
+                    </div>
+                  ))}
                 </div>
-                <span className="intg__status live" style={{ alignSelf: 'flex-start' }}><span className="ldot" />Linked</span>
+              </div>
+            )}
+            {mmAddrs.length > 0 && !props.metaMaskHasProvider && !demo && (
+              <div className="cfg-note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+                MetaMask isn’t on this device. {mmAddrs.length > 1 ? 'These addresses are' : 'This address is'} still read from public nodes; new MetaMask accounts are added where it is.
+              </div>
+            )}
+            {mmAddrs.length > 0 && !demo && (
+              <div className="cfg-note scan-row">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                <span className="scan-row__txt">Popular tokens are searched every 30 minutes, all tokens once a day.</span>
+                {props.refresh.metaMaskScan && props.refresh.metaMaskScan.total ? (
+                  <span className="scan-row__pct">{Math.floor(props.refresh.metaMaskScan.done * 100 / props.refresh.metaMaskScan.total)}%</span>
+                ) : (
+                  <button className="btn scan-row__btn" disabled={!enabled} onClick={props.searchAllMetaMaskTokens}>Search all now</button>
+                )}
               </div>
             )}
             {props.metaMaskIsConnecting && <progress style={{ width: '100%' }} />}
