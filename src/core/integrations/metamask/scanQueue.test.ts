@@ -82,6 +82,26 @@ describe('the address searched next', () => {
     expect(nextScan(states, [A, B], 1000, NOW, REST, 300, DAY)).toEqual({ address: B, index: 0, until: 300 });
   });
 
+  it('a search of all the tokens left in its long tail: the popular ones again first, then on from where it was', () => {
+    // a short visit an hour ago got to 5000 of 18 000 and was closed
+    const left = { [A]: { index: 5000, completedAt: NOW - 2 * DAY, popularAt: NOW - 2 * DAY, updatedAt: NOW - 2 * REST, tailIndex: 5000, searched: true } };
+    expect(nextScan(left, [A], 18_000, NOW, REST, 1200, DAY)).toEqual({ address: A, index: 0, until: 18_000 });
+    // the popular ones searched again: on from 5000, not from 1200
+    const popularDone = { [A]: { ...left[A], index: 1200, updatedAt: NOW - 1_000 } };
+    expect(nextScan(popularDone, [A], 18_000, NOW, REST, 1200, DAY)).toEqual({ address: A, index: 5000, until: 18_000 });
+    // while in the popular ones it goes on with them
+    const inPopular = { [A]: { ...left[A], index: 600, updatedAt: NOW - 1_000 } };
+    expect(nextScan(inPopular, [A], 18_000, NOW, REST, 1200, DAY)).toEqual({ address: A, index: 600, until: 18_000 });
+    // the popular ones searched lately: straight on from where the tail was
+    const popularLately = { [A]: { ...left[A], popularAt: NOW - 60_000 } };
+    expect(nextScan(popularLately, [A], 18_000, NOW, REST, 1200, DAY)).toEqual({ address: A, index: 5000, until: 18_000 });
+  });
+
+  it('a tail place past the end of the list (it got shorter) is not gone on from', () => {
+    const left = { [A]: { index: 1200, completedAt: 0, updatedAt: NOW - 1_000, tailIndex: 20_000 } };
+    expect(nextScan(left, [A], 18_000, NOW, REST, 1200, DAY)).toEqual({ address: A, index: 1200, until: 18_000 });
+  });
+
   it('asked to search all the tokens again: every address from the start, to the end', () => {
     const states = {
       [A]: { index: 0, completedAt: NOW - 60_000, popularAt: NOW - 60_000, updatedAt: NOW - 60_000, searched: true },
@@ -103,6 +123,11 @@ describe('how far the search is', () => {
     expect(scanProgress(states, [A, B], 1000, NOW, REST, DAY)).toEqual({ done: 1250, total: 2000 });
   });
 
+  it('counts the long tail searched on earlier visits', () => {
+    const left = { [A]: { index: 300, completedAt: 0, updatedAt: NOW - 1_000, tailIndex: 5000 } };
+    expect(scanProgress(left, [A], 10_000, NOW, REST, DAY)).toEqual({ done: 5000, total: 10_000 });
+  });
+
   it('none while only the popular tokens are searched again, while they all rest, or before the tokens are known', () => {
     const popularOnly = { [A]: { index: 100, completedAt: NOW - 2 * REST, popularAt: NOW - 2 * REST, updatedAt: NOW - 1_000 } };
     expect(scanProgress(popularOnly, [A], 1000, NOW, REST, DAY)).toBeNull();
@@ -116,7 +141,7 @@ describe('how far the search is', () => {
 describe('after a batch', () => {
   it('moves the address on, and keeps when it was last searched', () => {
     const states = { [A]: { index: 0, completedAt: NOW - REST, updatedAt: NOW - REST, searched: true } };
-    expect(afterBatch(states, A, 300, false, NOW)[A]).toEqual({ index: 300, completedAt: NOW - REST, updatedAt: NOW, searched: true });
+    expect(afterBatch(states, A, 300, false, NOW)[A]).toEqual({ index: 300, completedAt: NOW - REST, updatedAt: NOW, searched: true, tailIndex: 300 });
   });
 
   it('at the end of the list: searched, resting from now; the others stay as they were', () => {
@@ -126,6 +151,14 @@ describe('after a batch', () => {
       [B]: other,
     });
     expect(wasSearched(afterBatch({}, A, 1000, true, NOW)[A])).toBe(true);
+  });
+
+  it('keeps how far the long tail got, and forgets it at the end of the list', () => {
+    const states = { [A]: { index: 1200, completedAt: 0, updatedAt: NOW - 1_000, tailIndex: 5000 } };
+    expect(afterBatch(states, A, 1500, false, NOW)[A].tailIndex).toBe(5000);
+    expect(afterBatch(states, A, 5300, false, NOW)[A].tailIndex).toBe(5300);
+    expect(afterBatch(states, A, 18_000, true, NOW)[A].tailIndex).toBeUndefined();
+    expect(searchAllAgain(states, [A])[A].tailIndex).toBeUndefined();
   });
 
   it('at the end of the popular tokens, when only they were searched: they rest from now', () => {

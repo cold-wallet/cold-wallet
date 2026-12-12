@@ -13,6 +13,9 @@ export interface AddressScan {
     completedAt: number;
     /** when a search of the popular tokens last ended (one of all of them ends there too) */
     popularAt?: number;
+    /** how far a search of all the tokens has got, kept between visits: its long tail goes on from there
+     *  after the popular tokens are searched again (none once it reached the end) */
+    tailIndex?: number;
     /** the last batch: a half-done search older than the rest starts over (its start has aged out) */
     updatedAt: number;
     /** a whole search was done at some time (also while the next one goes) */
@@ -73,19 +76,29 @@ export function nextScan(
 ): { address: string, index: number, until: number } | null {
     const rests = {now, restMs, fullRestMs};
     const until = (s?: AddressScan) => (allDue(s, rests) ? length : Math.min(popular, length));
+    // a search of all the tokens past its popular ones goes on where its long tail was left, a visit
+    // before too (a short visit after another still gets to the end of it)
+    const tail = (s?: AddressScan) => {
+        const t = s?.tailIndex || 0;
+        return allDue(s, rests) && t >= popular && t < length ? t : 0;
+    };
+    const at = (s: AddressScan) => (s.index >= popular && tail(s) > s.index ? tail(s) : s.index);
     const goOn = (inPopular: boolean) => {
         const address = addresses.find((a) => {
             const s = scanOf(states, a);
             return running(s, length, rests) && (s.index < popular) === inPopular;
         });
         const s = address ? scanOf(states, address) : undefined;
-        return address && s ? {address, index: s.index, until: until(s)} : null;
+        return address && s ? {address, index: at(s), until: until(s)} : null;
     };
     const fresh = addresses.find((a) => {
         const s = scanOf(states, a);
         return !running(s, length, rests) && (allDue(s, rests) || popularDue(s, rests));
     });
-    return goOn(true) || (fresh ? {address: fresh, index: 0, until: until(scanOf(states, fresh))} : null) || goOn(false);
+    const start = (s?: AddressScan) => (popularDue(s, rests) ? 0 : tail(s)); // the popular ones first, when due
+    return goOn(true)
+        || (fresh ? {address: fresh, index: start(scanOf(states, fresh)), until: until(scanOf(states, fresh))} : null)
+        || goOn(false);
 }
 
 /** How far a search of all the tokens is, over all the addresses (an address that isn't due one
@@ -99,7 +112,8 @@ export function scanProgress(
     const done = addresses.reduce((sum, a) => {
         const s = scanOf(states, a);
         if (!allDue(s, rests)) return sum + length;
-        return sum + (running(s, length, rests) ? s.index : 0);
+        const t = s?.tailIndex && s.tailIndex < length ? s.tailIndex : 0;
+        return sum + Math.max(running(s, length, rests) ? s.index : 0, t);
     }, 0);
     return {done, total: addresses.length * length};
 }
@@ -116,8 +130,10 @@ export function afterBatch(
         [key(address)]: complete
             ? {index: 0, completedAt: now, popularAt: now, updatedAt: now, searched: true}
             : ended
-                ? {index: 0, completedAt: before?.completedAt || 0, popularAt: now, updatedAt: now, searched}
-                : {index, completedAt: before?.completedAt || 0, popularAt: before?.popularAt, updatedAt: now, searched},
+                ? {index: 0, completedAt: before?.completedAt || 0, popularAt: now, updatedAt: now, searched,
+                    tailIndex: before?.tailIndex}
+                : {index, completedAt: before?.completedAt || 0, popularAt: before?.popularAt, updatedAt: now, searched,
+                    tailIndex: Math.max(before?.tailIndex || 0, index)},
     };
 }
 
