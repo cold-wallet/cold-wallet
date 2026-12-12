@@ -26,6 +26,8 @@ import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
 import RealWalletNeeded from "./RealWalletNeeded";
+import ConfirmAddressRemove from "./ConfirmAddressRemove";
+import AddressCopy from "./AddressCopy";
 import useBackCloses from "../../utils/useBackCloses";
 
 /** In the demo: say that connecting `what` (an exchange, MetaMask, one's own keys) needs a wallet of
@@ -140,24 +142,36 @@ function statusNote(props: Props, key: string, on: boolean): string {
 
 // Enable/disable is a PENDING change — it sets only the temporary state, never
 // userData. It is committed solely by a validated Save (onSaveSetting); Cancel /
-// Back / closing settings reverts it (revertIntegrationTemp / stateReset).
+// Back / closing settings reverts it (revertIntegrationTemp / stateReset). Not MetaMask's: it has no keys
+// to check, and is saved at once (switchMetaMask).
 function toggleIntegration(props: Props, key: string, on: boolean): void {
   const next = !on;
   switch (key) {
     case 'binance': props.setBinanceSettingsEnabled(next); break;
     case 'okx': props.setOkxSettingsEnabled(next); break;
     case 'monobank': props.setMonobankSettingsEnabled(next); break;
-    case 'metamask':
-      // the demo's MetaMask is a sample: nothing to connect
-      if (!next || props.demoPage) props.setMetaMaskSettingsEnabled(next);
-      else metaMaskReadable(props).then((ok) => { if (ok) props.setMetaMaskSettingsEnabled(true); });
-      break;
+    case 'metamask': return; // saved at once, see switchMetaMask
     default: {
       const set = new Set(props.enabledCcxtIntegrations);
       next ? set.add(key) : set.delete(key);
       props.setEnabledCcxtIntegrations(set);
     }
   }
+}
+
+/** MetaMask switched on or off, from the list or its own settings: saved at once, as all else there is
+ *  (the addresses, small balances, a search of all tokens). It has no keys to check before a Save: on, it
+ *  is only where there is something to read (see metaMaskReadable). Saved over the wallet as it is then:
+ *  MetaMask's window may have stayed open a while, and what changed meanwhile stays. In the demo it is a
+ *  sample: nothing to connect. */
+function switchMetaMask(latest: { current: Props }, on: boolean): void {
+  const props = latest.current;
+  const save = () => {
+    setTempEnabled(latest.current, 'metamask', !on);
+    persistEnabled(latest.current, 'metamask', !on);
+  };
+  if (on || props.demoPage) { save(); return; }
+  metaMaskReadable(props).then((ok) => { if (ok) save(); });
 }
 
 /** Whether MetaMask, switched on, has something to read: MetaMask, where it is on this device, is asked
@@ -227,7 +241,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
 
   // Quick toggle from the list. Enabling re-validates the SAVED credentials and persists
   // only on success (window stays open); on failure the toggle snaps back + shows a note.
-  // Disabling persists immediately. MetaMask is a wallet connect, not inputs.
+  // Disabling persists immediately. MetaMask is a wallet connect, not inputs (switchMetaMask).
   function onListToggle(key: string) {
     const on = integrationEnabled(props, key);
     // the demo's integrations are samples: they switch on and off, with nothing to check or connect
@@ -236,16 +250,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
       persistEnabled(props, key, !on);
       return;
     }
-    if (key === 'metamask') {
-      (on ? Promise.resolve(true) : metaMaskReadable(props)).then((ok) => {
-        if (!ok) return;
-        // saved over the wallet as it is now: MetaMask's window may have stayed open a while, and what
-        // changed meanwhile stays
-        setTempEnabled(latest.current, key, !on);
-        persistEnabled(latest.current, key, !on);
-      });
-      return;
-    }
+    if (key === 'metamask') { switchMetaMask(latest, on); return; }
     setErrors((e) => ({ ...e, [key]: '' }));
     if (on) {
       setTempEnabled(props, key, false);
@@ -498,9 +503,12 @@ interface FieldBinding {
 function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   // Cancel / Back discard the pending inputs + toggle (revert to persisted) and
   // return to the list — nothing is saved unless Save passes validation.
-  const cancel = () => { revertIntegrationTemp(props, name); props.setIntegrationWindowNameSelected(null); };
-  const s = props.userData.settings;
+  // (MetaMask has nothing pending: all of it is saved at once, so Back only goes back)
   const isMM = name === 'metamask';
+  const cancel = () => { if (!isMM) revertIntegrationTemp(props, name); props.setIntegrationWindowNameSelected(null); };
+  const latest = useRef(props); // the latest props, for what is done after a wait
+  latest.current = props;
+  const s = props.userData.settings;
   const demo = props.demoPage;
   const askReal = useContext(AskRealWallet);
 
@@ -563,12 +571,42 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   const mark = partner ? partner.mark : (name[0] || 'C').toUpperCase();
   const mmAddrs = keptMetaMaskAddresses(props);
   // an address MetaMask gives here is its: it goes with MetaMask. One it doesn't give (here, or with
-  // MetaMask not on this device) can be taken off the wallet, asked first
+  // MetaMask not on this device) can be taken off the wallet, asked first in a window of its own
   const inMetaMask = (a: string) => (props.metaMaskWallet?.accounts || []).some((m) => sameAddress(m, a));
+  const removable = (a: string) => !demo && !inMetaMask(a) && mmAddrs.includes(a);
   const [removing, setRemoving] = useState<string | null>(null);
+  // asked only while it can still be removed: MetaMask may start giving it (or it may go) meanwhile, and
+  // then the question is gone, not just hidden (it isn't back when MetaMask stops giving it again)
+  const asking = removing && removable(removing) ? removing : null;
+  // the question closed (removed, or gone by itself): the keyboard goes on from the next address that can
+  // be removed (the one before, at the end), or from Back when there is none, not from the page under the
+  // Settings window
+  const panel = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<string | null>(null);
+  const focusNear = (address: string) => {
+    const at = mmAddrs.indexOf(address);
+    focusAfter.current = mmAddrs.slice(at + 1).find(removable)
+      || mmAddrs.slice(0, Math.max(at, 0)).reverse().find(removable) || '';
+  };
+  useEffect(() => {
+    if (removing && !asking) { focusNear(removing); setRemoving(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [removing, asking]);
+  useEffect(() => {
+    const next = focusAfter.current;
+    if (next === null) return;
+    focusAfter.current = null;
+    const button = next ? panel.current?.querySelector<HTMLElement>(`[aria-label="Remove ${next}"]`) : null;
+    (button || panel.current?.querySelector<HTMLElement>('.backbtn'))?.focus();
+  });
+  const remove = (address: string) => {
+    focusNear(address);
+    setRemoving(null);
+    props.removeMetaMaskAddress(address);
+  };
 
   return (
-    <div className="dlg__body">
+    <div className="dlg__body" ref={panel}>
       {askingPinFor && (
         <ShowKeysPin props={props} title={title}
                      onCancel={() => setAskingPinFor(null)}
@@ -583,7 +621,8 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
       </div>
 
       <div className="enable-row">
-        <button className={"switch" + (enabled ? " on" : "")} onClick={() => toggleIntegration(props, name, enabled)} />
+        <button className={"switch" + (enabled ? " on" : "")}
+                onClick={() => (isMM ? switchMetaMask(latest, enabled) : toggleIntegration(props, name, enabled))} />
         <div className="enable-row__txt">
           <b>Enable {title} integration</b>
           <small>Sync balances automatically from {title}</small>
@@ -614,23 +653,21 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                   <div className="wallet-card__label">{mmAddrs.length > 1 ? 'Addresses' : 'Address'}</div>
                   {mmAddrs.map((a) => (
                     <div className="wallet-card__addr" key={a}>
-                      <code title={a}>{a.slice(0, 14)}…{a.slice(-6)}</code>
+                      <AddressCopy address={a} />
                       {inMetaMask(a) ? <span className="wallet-card__src">MetaMask</span>
                         : demo ? null
-                        : removing === a ? (
-                          <span className="wallet-card__ask">
-                            <button className="yes" onClick={() => { setRemoving(null); props.removeMetaMaskAddress(a); }}>Remove</button>
-                            <button onClick={() => setRemoving(null)}>Keep</button>
-                          </span>
-                        ) : (
-                          <button className="copybtn wallet-card__rm" title="Remove this address" aria-label={'Remove ' + a}
-                                  onClick={() => setRemoving(a)}>
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                        : (
+                          <button className={'copybtn wallet-card__rm' + (asking === a ? ' on' : '')} title="Remove this address"
+                                  aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
                           </button>
                         )}
                     </div>
                   ))}
                 </div>
+                {asking && (
+                  <ConfirmAddressRemove address={asking} onCancel={() => setRemoving(null)} onRemove={() => remove(asking)} />
+                )}
               </div>
             )}
             {mmAddrs.length > 0 && !props.metaMaskHasProvider && !demo && (
@@ -730,14 +767,17 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
         ? <DemoNote onConnect={() => askReal('your MetaMask')}>The demo shows a sample wallet and its tokens.</DemoNote>
         : <DemoNote onConnect={() => askReal(`your ${title} account`)}>The demo shows sample balances: no keys are needed.</DemoNote>)}
 
-      <div className="cfg-foot">
-        <button className="btn" onClick={cancel}>Cancel</button>
-        <button className="btn btn--p" onClick={() => {
-          // the demo saves only whether a sample integration is on: there are no keys to check
-          if (demo) { persistEnabled(props, name, enabled); props.stateReset(); return; }
-          onSaveSetting(props, () => props.stateReset());
-        }}>Save</button>
-      </div>
+      {/* MetaMask has nothing to save: its switch and all else are saved at once (Back goes back) */}
+      {!isMM && (
+        <div className="cfg-foot">
+          <button className="btn" onClick={cancel}>Cancel</button>
+          <button className="btn btn--p" onClick={() => {
+            // the demo saves only whether a sample integration is on: there are no keys to check
+            if (demo) { persistEnabled(props, name, enabled); props.stateReset(); return; }
+            onSaveSetting(props, () => props.stateReset());
+          }}>Save</button>
+        </div>
+      )}
     </div>
   );
 }
