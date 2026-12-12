@@ -49,6 +49,9 @@ describe('which part a holding refresh loads', () => {
     const own = Object.assign(new AssetDTO('metamask USDC base 0xabc', 'USDC', '3', 'USDC', 6, AssetType.crypto), { address: '0xabc' });
     expect(assetRefreshScope(own, null)).toBe('address:0xabc/metamask USDC base 0xabc');
     expect(assetRefreshScope(own, null, () => false)).toBeNull();
+    // counted under MetaMask, the same: its refresh state never moves
+    own.isMetaMaskAsset = true;
+    expect(assetRefreshScope(own, null)).toBe('address:0xabc/metamask USDC base 0xabc');
   });
 });
 
@@ -126,6 +129,18 @@ describe('what the buttons show', () => {
     expect(v.blockedUntil).toBe(T + 60_000);
     expect(v.title).toMatch(/available in 42 s/);
     expect(sourceView(s, 'monobank', T + 60_000).blockedUntil).toBe(0);
+  });
+
+  it('MetaMask\'s shows the addresses it gives here, each under its own; an address\'s own, its own', () => {
+    const a = 'address:0xa/metamask ETH Ethereum 0xa';
+    const b = 'address:0xb/metamask ETH Ethereum 0xb';
+    const s = fail(begin(begin({}, [a], T, false), [b], T, true), b, T + 100, 'timeout', 'retry');
+    expect(sourceView(s, 'metamask', T + 200, ['address:0xa']).spinning).toBe(true);
+    expect(sourceView(s, 'metamask', T + 200, ['address:0xa']).tone).toBe('idle');
+    expect(sourceView(s, 'address:0xb', T + 200).tone).toBe('warn');
+    expect(sourceView(s, 'address:0xb', T + 200).title).toMatch(/^Refresh 0xb/);
+    // MetaMask locked: none of them is its
+    expect(sourceView(s, 'metamask', T + 200, []).spinning).toBe(false);
   });
 
   it('Binance never waits as a whole: its core sections can always load', () => {

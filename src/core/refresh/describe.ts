@@ -110,12 +110,13 @@ export function balancesComing(status: RefreshStatus): boolean {
     return Object.entries(status).some(([k, s]) => !isMarket(k) && s.lastSuccessAt === 0 && s.running > 0 && s.failures === 0);
 }
 
-/** The button of a whole source ("binance", "ccxt:kraken"). */
-export function sourceView(status: RefreshStatus, prefix: string, now: number): ButtonView {
+/** The button of a whole source ("binance", "ccxt:kraken"). Its refresh state is under its key, or under
+ *  `parts` where it is made of others' (MetaMask: the addresses it gives here, each under its own). */
+export function sourceView(status: RefreshStatus, prefix: string, now: number, parts: string[] = [prefix]): ButtonView {
     if (prefix === '') return headerView(status, now);
-    const keys = Object.keys(status).filter(k => isUnder(k, prefix));
-    const spinning = activeUnder(status, prefix);
-    const errors = errorsUnder(status, prefix);
+    const keys = Object.keys(status).filter(k => parts.some(p => isUnder(k, p)));
+    const spinning = parts.some(p => activeUnder(status, p));
+    const errors = parts.flatMap(p => errorsUnder(status, p)).sort((a, b) => b.at - a.at);
     const name = sourceLabelOf(prefix);
     // a source waits out its rate limit only when every part of it does (Monobank: its only part)
     const waits = keys.map(k => blockedUntil(stateOf(status, k), now, refreshMinGap(k)));

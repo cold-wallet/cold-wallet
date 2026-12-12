@@ -169,17 +169,14 @@ const REDUCE_BATCH_SIZE_ERROR = "error, reduce batch size";
 
 const assetIdOfScope = assetIdOfAddressScope;
 
-/** Progress of the token search: how many of the known token contracts were checked so far. */
-/** A source the addresses' balances are counted under: MetaMask's, or an address's own. */
+/** An address as a source in the history (MetaMask's in the demo): whether its balances are all there are. */
 export interface AddressSource {
-    /** METAMASK, or the address's own (see addressSourceKey) */
+    /** the address's own (see addressSourceKey); METAMASK for the demo's samples */
     key: string;
-    /** how far the search of its tokens is; null when none is going on */
-    scan: MetaMaskScanProgress | null;
-    /** for the history: whether its balances are all there are */
     state: MetaMaskState;
 }
 
+/** Progress of the token search: how many of the known token contracts were checked so far. */
 export interface MetaMaskScanProgress {
     done: number;
     total: number;
@@ -400,9 +397,10 @@ export default function MetaMaskLoader(
     /** the source an address's balances are counted under */
     const sourceOf = (address: string) => inMetaMask.has(address.toLowerCase()) ? METAMASK : addressSourceKey(address);
     const reading = scanAccounts.length > 0;
-    /** a holding's refresh scope: under the source it is counted in (its id ends with its address) */
+    /** a holding's refresh scope: under its address (its id ends with it), whichever source counts it, so
+     *  that it never changes; the demo's samples, under MetaMask */
     const scopeOf = (assetId: string) => isDemoMode ? metaMaskScope(assetId)
-        : addressScope(sourceOf(assetId.slice(assetId.lastIndexOf(' ') + 1)), assetId);
+        : addressScope(addressSourceKey(assetId.slice(assetId.lastIndexOf(' ') + 1)), assetId);
 
     // a demo session gets one sample set of tokens when it opens (see BinanceLoader), not a new one
     // whenever the market list or the settings change
@@ -834,8 +832,7 @@ export default function MetaMaskLoader(
     useInterval(readKnown, !isDemoMode && loadingUserDataAllowed && reading && searched && coinGeckoCurrencies
         ? REQUEST_DELAY_MS : null);
 
-    // tokens that went away take their refresh state with them, and so does one counted under another
-    // source now (MetaMask switched off, locked, or on again): it starts again under that one
+    // tokens that went away take their refresh state with them
     const assetScopes = (metaMaskAssets || []).map(a => scopeOf(a.id)).join('\n');
     useEffect(() => {
         const scopes = new Set(assetScopes.split('\n'));
@@ -850,28 +847,28 @@ export default function MetaMaskLoader(
             popularTokens, tokenListPlaces) : null;
     const metaMaskScan = searchOf(scanAccounts);
 
-    // The sources the addresses are counted under: MetaMask (while it is on), and each other address on
-    // its own. For each, its addresses, how far their search is, and, for the history, whether its
-    // balances are all there are.
+    // Each address is a source of its own in the history, MetaMask's too (see historySource): for each,
+    // whether its balances are all there are. (The demo's samples are MetaMask's.)
     const ready = !!binanceCurrencies && !!coinGeckoCurrencies;
-    const groups = new Map<string, string[]>();
-    if (metaMaskKept) groups.set(METAMASK, []);
-    if (!isDemoMode) scanAccounts.forEach(a => groups.set(sourceOf(a), [...(groups.get(sourceOf(a)) || []), a]));
-    const addressSources: AddressSource[] = [...groups].map(([key, accounts]) => {
-        const own = (metaMaskAssets || []).filter(a => isDemoMode || (!!a.address && accounts.includes(a.address)));
-        return {
-            key,
-            scan: searchOf(accounts),
-            state: {
-                ready,
-                // every token of its addresses was looked for; before the first pass of each is done some
-                // are still missing
-                searched: accounts.length > 0 && accounts.every(a => wasSearched(scanOf(scanStates, a))),
-                tokens: own.map(a => a.id).filter(id => refreshableIds.has(id)).map(scopeOf),
-                unchecked: own.map(a => a.id).filter(id => !refreshableIds.has(id)),
-            },
-        };
+    const historyState = (accounts: string[], own: AssetDTO[]): MetaMaskState => ({
+        ready,
+        // every token of its addresses was looked for; before the first pass of each is done some are
+        // still missing
+        searched: accounts.length > 0 && accounts.every(a => wasSearched(scanOf(scanStates, a))),
+        tokens: own.map(a => a.id).filter(id => refreshableIds.has(id)).map(scopeOf),
+        unchecked: own.map(a => a.id).filter(id => !refreshableIds.has(id)),
     });
+    const addressSources: AddressSource[] = isDemoMode
+        ? (metaMaskKept ? [{key: METAMASK, state: historyState([], metaMaskAssets || [])}] : [])
+        : scanAccounts.map(a => ({key: addressSourceKey(a), state: historyState([a], (metaMaskAssets || []).filter(h => h.address === a))}));
+
+    // On the dashboard the addresses MetaMask gives here are MetaMask's (one source), each other one its
+    // own: a source's addresses, the refresh scopes its button shows, and how far their search is.
+    const accountsOf = (sourceKey: string) => scanAccounts.filter(a => sourceOf(a) === sourceKey);
+    /** the parts of a source's refresh state: its addresses' (MetaMask's in the demo) */
+    const scopesOf = (sourceKey: string): string[] => isDemoMode ? [sourceKey] : accountsOf(sourceKey).map(addressSourceKey);
+    /** how far the search of a source's tokens is; null when none is going on */
+    const searchOfSource = (sourceKey: string) => searchOf(accountsOf(sourceKey));
 
     // Forget the cached balances and scan progress (a new wallet replaced the old one). The answers still
     // on their way for the old one's addresses don't land in the new one (those it has too are read again,
@@ -906,6 +903,8 @@ export default function MetaMaskLoader(
         metaMaskRefreshable,
         metaMaskScan,
         addressSources,
+        scopesOf,
+        searchOfSource,
         metaMaskWallet: wallet,
         metaMaskIsError: error,
         metaMaskHandleConnect: handleConnect,

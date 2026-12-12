@@ -41,6 +41,18 @@ export function assetSource(a: AssetDTO): SourceMeta {
   return { key: 'manual', label: SOURCE_LABELS.manual, mark: '$', tint: '#8a94a6', icon: null };
 }
 
+/** The source a holding is in in the history: an address's balances are the address's own, MetaMask's
+ *  too, so that MetaMask switched off, locked or not on the device changes nothing there (see pointSources);
+ *  the rest, as on the dashboard. */
+export function historySource(a: AssetDTO): string {
+  return a.address ? ADDRESS_SOURCE + a.address : assetSource(a).key;
+}
+
+/** What that source is called (an address: its name, or shortened). */
+export function historySourceLabel(a: AssetDTO): string {
+  return a.address ? a.addressName || shortAddress(a.address) : assetSource(a).label;
+}
+
 /** True for hand-entered holdings (editable/deletable); integration assets are synced/locked. */
 export function isManual(a: AssetDTO): boolean {
   return !a.isBinanceAsset && !a.isOkxAsset && !a.isMonobankAsset && !isAddressAsset(a) && !a.isCcxtAsset;

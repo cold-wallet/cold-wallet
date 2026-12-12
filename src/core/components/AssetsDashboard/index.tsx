@@ -42,7 +42,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSource, assetSym, currencyFullName, holdingName, shortenAddresses, sourceLabel } from "../../ui/visual";
+import { assetSource, assetSym, currencyFullName, historySource, historySourceLabel, holdingName, shortenAddresses, sourceLabel } from "../../ui/visual";
 import { walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
@@ -142,16 +142,17 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
-    const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: h.source.key, usd: h.usd, priced: h.priced })), [allValued]);
+    // (each in its source in the history: an address's own, MetaMask's too, see historySource)
+    const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: historySource(h.asset), usd: h.usd, priced: h.priced })), [allValued]);
     // (counted again once a point recorded a moment ahead of this device's clock has come, see usePointsDue)
     const pointsDue = usePointsDue(props.totalHistory);
     const changes = useMemo(() => totalChanges(props.totalHistory, nowHeld, money.currency, unit, Date.now()),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [props.totalHistory, nowHeld, unit, money.currency, pointsDue]);
     // (a source left out of a change is named in its tooltip, see TotalChange: any of them, dust and all)
-    const sourceNames = useMemo(() => new Map(allAssets.map((a) => {
+    const sourceNames = useMemo(() => new Map(allAssets.flatMap((a) => {
         const source = assetSource(a);
-        return [source.key, source.label];
+        return [[source.key, source.label], [historySource(a), historySourceLabel(a)]];
     })), [allAssets]);
     const sourceName = (key: string) => sourceNames.get(key) ?? key;
     // The change view only where there is a change to show: not without history a day old, nor in a currency
@@ -217,7 +218,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
-        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: h.source.key,
+        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind, pointsDue]);
@@ -500,7 +501,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                         className="act act--sm refresh group__refresh"
                                         label={'Refresh ' + g.label}
                                         store={props.refresh.store}
-                                        view={(status, now) => sourceView(status, g.k, now)}
+                                        view={(status, now) => sourceView(status, g.k, now, props.refresh.scopesOf?.(g.k))}
                                         onClick={() => props.refresh.refreshSource(g.k)}
                                     />
                                 )}

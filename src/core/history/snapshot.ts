@@ -7,14 +7,14 @@ import AssetDTO, {isAddressAsset} from "../domain/AssetDTO";
 import {CurrencyKind, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import {isPriced} from "../ui/portfolio";
-import {assetSource} from "../ui/visual";
+import {historySource} from "../ui/visual";
 import {SHOWN_COINS, SHOWN_FIAT} from "../ui/money";
 import {isUnder, RefreshStatus, stateOf} from "../refresh/refreshState";
 import {BalanceHistory, HistoryBalance, HistoryPoint, priceKey} from "./balanceHistory";
 
 /** The balances of a source that is switched on. */
 export interface SourceState {
-    /** as in assetSource */
+    /** as in historySource (an address: its own, see pointSources) */
     key: string;
     /** all its balances are known as they are now: loaded since the wallet was opened, and lately */
     known: boolean;
@@ -181,7 +181,7 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     };
     const known = new Set(['manual', ...s.sources.filter((x) => x.known).map((x) => x.key)]);
     const held = s.assets
-        .map((asset) => ({asset, amount: +asset.amount, source: assetSource(asset).key}))
+        .map((asset) => ({asset, amount: +asset.amount, source: historySource(asset)}))
         .filter((h) => isFinite(h.amount) && !(isAddressAsset(h.asset) && isDust(h.asset, h.amount)));
     // the sources whose balances are as last read (one that never loaded has none on the dashboard: it isn't
     // in the point)

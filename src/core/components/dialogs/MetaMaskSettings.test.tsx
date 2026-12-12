@@ -93,7 +93,7 @@ describe('switching MetaMask on', () => {
   });
 
   it('in its own settings, off is saved at once, and Back doesn\'t put it back', async () => {
-    const on = propsFor('metamask', { metaMaskSettingsEnabled: true }, { [A]: {} });
+    const on = propsFor('metamask', { metaMaskSettingsEnabled: true, metaMaskHasProvider: true }, { [A]: {} });
     on.userData.settings.metaMask.enabled = true;
     render(<SettingsDialog props={on} />);
     fireEvent.click(panelSwitch());
@@ -154,8 +154,14 @@ describe('switching MetaMask on', () => {
 });
 
 describe('the addresses kept with MetaMask', () => {
+  it('MetaMask off, the one it gives is the wallet\'s own: not marked, and it can be taken off', () => {
+    settings('metamask', { metaMaskHasProvider: true, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} });
+    expect(screen.queryAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Remove ' + A })).toBeTruthy();
+  });
+
   it('one MetaMask gives is marked as its and stays; another can be taken off, asked first', () => {
-    const props = settings('metamask', { metaMaskHasProvider: true, metaMaskWallet: { accounts: [A.toUpperCase().replace('0X', '0x')] } },
+    const props = settings('metamask', { metaMaskSettingsEnabled: true, metaMaskHasProvider: true, metaMaskWallet: { accounts: [A.toUpperCase().replace('0X', '0x')] } },
       { [A]: {}, [B]: {} });
     expect(screen.getAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Remove ' + A })).toBeNull();
@@ -201,7 +207,7 @@ describe('the addresses kept with MetaMask', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
     expect(screen.getByRole('dialog', { name: 'Remove address?' })).toBeTruthy();
 
-    rerender(<SettingsDialog props={propsFor('metamask', { metaMaskHasProvider: true, metaMaskWallet: { accounts: [B] } }, { [A]: {}, [B]: {} })} />);
+    rerender(<SettingsDialog props={propsFor('metamask', { metaMaskSettingsEnabled: true, metaMaskHasProvider: true, metaMaskWallet: { accounts: [B] } }, { [A]: {}, [B]: {} })} />);
     expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
     expect(screen.getAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(1);
     // the keyboard stays in the Settings window: on the other address there is to remove

@@ -27,8 +27,8 @@ export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo 
         return part.part === 'spot' ? okxCoinScope(part.ccy) : OKX_SUB;
     }
     if (!isAddressAsset(asset) || !metaMaskRefreshable(asset.id)) return null;
-    // under the source it is counted in: MetaMask's, or the address's own
-    return asset.isMetaMaskAsset || !asset.address ? metaMaskScope(asset.id) : addressScope(addressSourceKey(asset.address), asset.id);
+    // under its address, whichever source counts it (the demo's samples have none: MetaMask's)
+    return asset.address ? addressScope(addressSourceKey(asset.address), asset.id) : metaMaskScope(asset.id);
 }
 
 /** At most one request per this many ms (0: no limit). */

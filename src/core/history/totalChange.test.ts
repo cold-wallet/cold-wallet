@@ -57,6 +57,24 @@ describe('the totals of now and of a point', () => {
     expect(totalsOf(then, h, moved, USD, 1)).toEqual({ now: 60_250, then: 60_250, without: [] });
   });
 
+  it('count an address\'s balances whichever source counted them: a point under MetaMask has every address', () => {
+    // ETH of an address, priced in the point: before, MetaMask read it ('metamask'); now it is the address's
+    // own (MetaMask locked, switched off, not on this device)
+    const then = { ...point(NOW - DAY, { complete: false }), sources: ['manual', 'metamask'] };
+    then.amounts.set('eth', 3);
+    then.prices.set('crypto:ETH', 3_000);
+    const h = history(then);
+    const held = [...HELD, { id: 'eth', source: 'address:0xa', usd: 9_000, priced: true }];
+    expect(totalsOf(then, h, held, USD, 1)).toEqual({ now: 60_250, then: 60_250, without: [] });
+    // and back: a point with the address's own, now counted under MetaMask
+    const own = { ...then, sources: ['manual', 'address:0xa'] };
+    expect(totalsOf(own, h, [...HELD, { id: 'eth', source: 'metamask', usd: 9_000, priced: true }], USD, 1))
+      .toEqual({ now: 60_250, then: 60_250, without: [] });
+    // an address the point didn't have (taken before it had loaded) is still left out of both
+    expect(totalsOf(own, h, [...held, { id: 'usdc', source: 'address:0xb', usd: 500, priced: true }], USD, 1))
+      .toEqual({ now: 60_250, then: 60_250, without: ['address:0xb'] });
+  });
+
   it('leave out, then and now, a source of today that a point taken before it had loaded lacks', () => {
     const h = history(point(NOW - DAY, { btc: 40_000, complete: false }));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];

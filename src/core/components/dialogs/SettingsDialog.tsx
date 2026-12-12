@@ -118,9 +118,18 @@ function integrationEnabled(props: Props, key: string): boolean {
     case 'binance': return props.binanceSettingsEnabled;
     case 'okx': return props.okxSettingsEnabled;
     case 'monobank': return props.monobankSettingsEnabled;
-    case 'metamask': return props.metaMaskSettingsEnabled;
+    // on only where MetaMask is on this device: the wallet (and its backups) keeps it on for those that
+    // have it; elsewhere its addresses are the wallet's own (see walletAddresses)
+    case 'metamask': return props.metaMaskSettingsEnabled && (props.metaMaskHasProvider || !!props.demoPage);
     default: return props.enabledCcxtIntegrations.has(key);
   }
+}
+
+/** The wallet's addresses MetaMask counts here: those it gives on this device, while it is on. */
+function metaMaskGives(props: Props): string[] {
+  if (!props.metaMaskSettingsEnabled) return [];
+  const given = props.metaMaskWallet?.accounts || [];
+  return keptMetaMaskAddresses(props).filter((a) => given.some((m) => sameAddress(m, a)));
 }
 
 function statusNote(props: Props, key: string, on: boolean): string {
@@ -130,10 +139,11 @@ function statusNote(props: Props, key: string, on: boolean): string {
     case 'okx': return 'API key · read-only';
     case 'monobank': return 'Token';
     case 'metamask': {
-      const addrs = keptMetaMaskAddresses(props);
+      // (MetaMask's: those it gives here, not the wallet's other addresses)
+      const addrs = props.demoPage ? keptMetaMaskAddresses(props) : metaMaskGives(props);
       const name = addrs.length > 1 ? `${addrs.length} addresses`
         : addrs.length ? addrs[0].slice(0, 6) + '…' + addrs[0].slice(-4) : 'Connected';
-      const scan = props.refresh.metaMaskScan;
+      const scan = props.demoPage ? props.refresh.metaMaskScan : props.refresh.scanOf?.('metamask') ?? null;
       return scan && scan.total ? `${name} · searching tokens ${Math.floor(scan.done * 100 / scan.total)}%` : name;
     }
     default: return 'API key';
@@ -583,7 +593,8 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   const mmAddrs = keptMetaMaskAddresses(props);
   // an address MetaMask gives here is its: it goes with MetaMask. One it doesn't give (here, or with
   // MetaMask not on this device) can be taken off the wallet, asked first in a window of its own
-  const inMetaMask = (a: string) => (props.metaMaskWallet?.accounts || []).some((m) => sameAddress(m, a));
+  // MetaMask's while it is on (off, its addresses are the wallet's own, and can be taken off)
+  const inMetaMask = (a: string) => metaMaskGives(props).some((m) => sameAddress(m, a));
   const removable = (a: string) => !demo && !inMetaMask(a) && mmAddrs.includes(a);
   const [removing, setRemoving] = useState<string | null>(null);
   // asked only while it can still be removed: MetaMask may start giving it (or it may go) meanwhile, and

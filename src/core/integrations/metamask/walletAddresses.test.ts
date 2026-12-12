@@ -39,7 +39,10 @@ describe('the wallet\'s addresses', () => {
   it('let one go, in any case, wherever it was kept', () => {
     const s = withoutTrackedAddress({ ...older(A, B), addresses: [] } as UserSettings, MIXED_A);
     expect(walletAddresses(s)).toEqual([B]);
-    expect(withoutTrackedAddress(s, B).addresses).toEqual([]);
+    const none = withoutTrackedAddress(s, B);
+    expect(none.addresses).toEqual([]);
+    // MetaMask stays as it was: on, it goes on with the addresses it gives where it is
+    expect(none.metaMask.enabled).toBe(true);
   });
 });
 

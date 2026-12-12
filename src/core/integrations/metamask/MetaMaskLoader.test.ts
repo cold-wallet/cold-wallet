@@ -219,8 +219,8 @@ describe('a stored balance of a coin the list leaves out', () => {
 
   it('is told to the history as one that can not be read again while those coins are not here', () => {
     const asset = open().result.current.metaMaskAssets[0];
-    expect(sourceOf(open().result.current, asset.address!)).toMatchObject({ tokens: [ownScope(asset.id)], unchecked: [] });
-    expect(sourceOf(open(null).result.current, asset.address!)).toMatchObject({ tokens: [], unchecked: [asset.id] });
+    expect(sourceOf(open().result.current, asset.address ?? '')).toMatchObject({ tokens: [ownScope(asset.id)], unchecked: [] });
+    expect(sourceOf(open(null).result.current, asset.address ?? '')).toMatchObject({ tokens: [], unchecked: [asset.id] });
   });
 
   it('is not counted as WETH when its price says it is another coin', async () => {
@@ -469,8 +469,8 @@ describe('the addresses kept with the wallet', () => {
     expect([...new Set(balanceOf)]).toEqual([WALLET, OTHER]);
     expect(result.current.metaMaskAssets.map((a) => a.id).sort())
       .toEqual([`metamask ETH Ethereum ${WALLET}`, `metamask ETH Ethereum ${OTHER}`]);
-    expect(sourceOf(result.current, WALLET)!.searched).toBe(true);
-    expect(sourceOf(result.current, OTHER)!.searched).toBe(true);
+    expect(sourceOf(result.current, WALLET)?.searched).toBe(true);
+    expect(sourceOf(result.current, OTHER)?.searched).toBe(true);
     expect(result.current.metaMaskScan).toBeNull();
   }, 15_000);
 
@@ -486,8 +486,8 @@ describe('the addresses kept with the wallet', () => {
     // the old address rests (its tokens count as searched); the new one is searched from the start
     const scan = result.current.metaMaskScan!;
     expect(scan.done * 2).toBe(scan.total);
-    expect(sourceOf(result.current, WALLET)!.searched).toBe(true);
-    expect(sourceOf(result.current, OTHER)!.searched).toBe(false);
+    expect(sourceOf(result.current, WALLET)?.searched).toBe(true);
+    expect(sourceOf(result.current, OTHER)?.searched).toBe(false);
   });
 
   describe('counted once each', () => {
@@ -519,7 +519,13 @@ describe('the addresses kept with the wallet', () => {
         [`metamask ETH Ethereum ${WALLET}`, '1.5', true, WALLET, '0x0000…beef'],
         [`metamask ETH Ethereum ${OTHER}`, '2', false, OTHER, 'Cold'],
       ]);
-      expect(result.current.addressSources.map((s) => s.key)).toEqual(['metamask', `address:${OTHER}`]);
+      // (in the history each address is its own, MetaMask's too: nothing there changes when it is locked)
+      expect(result.current.addressSources.map((s) => s.key)).toEqual([`address:${WALLET}`, `address:${OTHER}`]);
+      // MetaMask's row shows the refresh state of the address it gives; the other's is its own
+      expect(result.current.scopesOf('metamask')).toEqual([`address:${WALLET}`]);
+      // its refresh state is the address's, whichever source counts it: it never moves
+      expect(result.current.addressSources[0].state.tokens).toEqual([`address:${WALLET}/metamask ETH Ethereum ${WALLET}`]);
+      expect(result.current.scopesOf(`address:${OTHER}`)).toEqual([`address:${OTHER}`]);
     });
 
     it('MetaMask off, each is its own, under the same holding as before (its history goes on)', async () => {
@@ -530,6 +536,8 @@ describe('the addresses kept with the wallet', () => {
         [`metamask ETH Ethereum ${OTHER}`, '2', false, OTHER, 'Cold'],
       ]);
       expect(result.current.addressSources.map((s) => s.key)).toEqual([`address:${WALLET}`, `address:${OTHER}`]);
+      expect(result.current.scopesOf('metamask')).toEqual([]);
+      expect(result.current.addressSources[0].state.tokens).toEqual([`address:${WALLET}/metamask ETH Ethereum ${WALLET}`]);
     });
   });
 
@@ -636,7 +644,7 @@ describe('the addresses kept with the wallet', () => {
     act(() => result.current.searchAllMetaMaskTokens());
     expect(result.current.metaMaskScan).toMatchObject({ done: 0 });
     // it was searched before: the history still has all its balances
-    expect(sourceOf(result.current, WALLET)!.searched).toBe(true);
+    expect(sourceOf(result.current, WALLET)?.searched).toBe(true);
   });
 
   it('an address taken off while a search of it is on its way: what it finds doesn\'t come back', async () => {

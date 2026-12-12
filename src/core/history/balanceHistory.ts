@@ -69,6 +69,20 @@ export interface BalanceHistory {
 
 export const emptyHistory = (): BalanceHistory => ({balances: new Map(), points: []});
 
+/** The sources a point has, to ask of one ("does it have 'binance'?"). The balances of an address are its
+ *  own source in the history ('address:<0x…>'), whether MetaMask counts them on the dashboard or not;
+ *  points saved before were under one source, 'metamask', which read all the wallet's addresses: such a
+ *  point has every address, and one with addresses has MetaMask's. */
+export function pointSources(sources: readonly string[]): { has: (source: string) => boolean } {
+    const set = new Set(sources);
+    const anyAddress = sources.some((s) => s.startsWith('address:'));
+    return {
+        has: (source) => set.has(source)
+            || (source.startsWith('address:') && set.has('metamask'))
+            || (source === 'metamask' && anyAddress),
+    };
+}
+
 // ----- how often points are kept -----
 
 /** A point is recorded this often while the wallet is open. */

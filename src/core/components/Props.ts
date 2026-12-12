@@ -44,6 +44,9 @@ export interface RefreshControls {
     metaMaskScan: MetaMaskScanProgress | null;
     /** the token search of one source's addresses (MetaMask's, an address's own), while it runs */
     scanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
+    /** the refresh scopes a source's button shows, where it isn't simply its key: MetaMask's are those of
+     *  the addresses it gives here (undefined: its key) */
+    scopesOf?: (sourceKey: string) => string[] | undefined;
 }
 
 export default interface Props {

@@ -1,5 +1,5 @@
 import { deflateSync, inflateSync } from 'fflate';
-import { emptyHistory, HistoryBalance, HistoryPoint, NewerHistoryError, packHistory, POINT_EVERY, thin, thinningDue, unpackHistory, withPoint } from './balanceHistory';
+import { emptyHistory, HistoryBalance, HistoryPoint, NewerHistoryError, packHistory, pointSources, POINT_EVERY, thin, thinningDue, unpackHistory, withPoint } from './balanceHistory';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 3, 12); // a Thursday
@@ -207,5 +207,15 @@ describe('packing', () => {
     });
     const size = packHistory({ balances, points }).length;
     expect(size).toBeLessThan(1024 * 1024);
+  });
+});
+
+describe('the sources of a point', () => {
+  it('are those listed; an address\'s own is in one saved under MetaMask, which read them all, and back', () => {
+    const old = pointSources(['manual', 'metamask']);
+    expect(['manual', 'metamask', 'address:0xa', 'binance'].map(old.has)).toEqual([true, true, true, false]);
+    const now = pointSources(['manual', 'address:0xa']);
+    expect(['address:0xa', 'address:0xb', 'metamask'].map(now.has)).toEqual([true, false, true]);
+    expect(pointSources(['manual']).has('metamask')).toBe(false);
   });
 });

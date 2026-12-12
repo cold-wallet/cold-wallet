@@ -335,6 +335,8 @@ export default function ColdWallet(
         metaMaskRefreshable,
         metaMaskScan,
         addressSources,
+        scopesOf,
+        searchOfSource,
         metaMaskWallet,
         metaMaskIsError,
         metaMaskErrorMessage,
@@ -771,8 +773,8 @@ export default function ColdWallet(
         assetScope: (asset: AssetDTO) => assetRefreshScope(asset, binanceUserData, metaMaskRefreshable),
         refreshAsset,
         metaMaskScan,
-        /** how far the search of a source's tokens is (MetaMask's, an address's own); null when none is going on */
-        scanOf: (sourceKey: string) => addressSources.find((s) => s.key === sourceKey)?.scan ?? null,
+        scanOf: searchOfSource,
+        scopesOf: (sourceKey: string) => (sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };
 
     // 16k coin names sorted: only when the Add asset search first asks for them, and once per change

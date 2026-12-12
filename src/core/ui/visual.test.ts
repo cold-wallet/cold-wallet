@@ -1,4 +1,4 @@
-import { assetSource, assetSym, currencyFullName, glyphWidth, holdingName, isLongCode, isManual, rowName, sourceLabel, wordIndexOf } from './visual';
+import { assetSource, assetSym, currencyFullName, glyphWidth, historySource, historySourceLabel, holdingName, isLongCode, isManual, rowName, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -123,6 +123,14 @@ describe('the source of a balance read from an address', () => {
     expect(assetSource(read(false, 'Main'))).toMatchObject({ key: `address:${A}`, label: 'Main', icon: null });
     expect(assetSource(read(false))).toMatchObject({ key: `address:${A}`, label: '0x0000…00ab' });
     expect(sourceLabel(`address:${A}`)).toBe('0x0000…00ab');
+  });
+  it('is the address in the history, MetaMask\'s too: nothing there moves when MetaMask is locked or off', () => {
+    expect(historySource(read(true))).toBe(`address:${A}`);
+    expect(historySource(read(false))).toBe(`address:${A}`);
+    expect(historySourceLabel(read(true, 'Main'))).toBe('Main');
+    expect(historySourceLabel(read(true))).toBe('0x0000…00ab');
+    const cash = new AssetDTO('c1', 'USD', '5', 'Cash', 2, AssetType.fiat);
+    expect([historySource(cash), historySourceLabel(cash)]).toEqual(['manual', 'Cash / Manual']);
   });
   it('is never Cash / Manual', () => {
     expect(isManual(read(false))).toBe(false);
