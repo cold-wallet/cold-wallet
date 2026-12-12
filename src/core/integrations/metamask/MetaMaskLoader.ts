@@ -238,9 +238,13 @@ export default function MetaMaskLoader(
             setWallet((wallet) => ({...wallet, chainId}))
         }
 
+        // closed before MetaMask is found (React runs each effect twice in development): that run follows
+        // and asks nothing, as its cleanup has nothing left to remove then
+        let closed = false
         const getProvider = async () => {
             if (!providerAllowed) return
             const provider = await detectEthereumProvider({silent: true})
+            if (closed) return
             setHasProvider(Boolean(provider))
             const ethereum = window.ethereum
             if (!provider || !ethereum) return
@@ -251,16 +255,17 @@ export default function MetaMaskLoader(
             const accounts = await Promise.resolve()
                 .then(() => ethereum.request({method: 'eth_accounts'}))
                 .catch(() => [])
-            refreshAccounts(accounts)
+            if (!closed) refreshAccounts(accounts)
         }
 
         getProvider()
             .catch(e => console.warn('metamask: could not ask for its accounts', e))
             // however it went (none on this device, none allowed here, a failure), MetaMask has had its say:
             // what it gave last time no longer stands in for it
-            .finally(() => setAnswered(true))
+            .finally(() => { if (!closed) setAnswered(true) })
 
         return () => {
+            closed = true
             window.ethereum?.removeListener('accountsChanged', refreshAccounts)
             window.ethereum?.removeListener("chainChanged", refreshChain)
         }

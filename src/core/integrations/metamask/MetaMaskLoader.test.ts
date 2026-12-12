@@ -591,6 +591,17 @@ describe('the addresses kept with the wallet', () => {
       expect(mmOf(result.current.metaMaskAssets, WALLET)).toBe(false);
     });
 
+    it('closed before MetaMask is found, it follows none of its changes: nothing would stop that', async () => {
+      const { unmount } = counted(true, { open: true });
+      const on = vi.fn();
+      const request = vi.fn(async () => []);
+      Object.assign((window as unknown as { ethereum: object }).ethereum, { request, on });
+      unmount();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(on).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+    });
+
     it('the balances kept of an address not on the list are neither shown nor read again', async () => {
       const { result } = counted(false);
       await settledOpening(result);
