@@ -98,6 +98,18 @@ export function valueTicks(min: number, max: number, count = 4): number[] {
   return ticks;
 }
 
+/** The labels of `ticks` on the value axis: shortened ("$66.8K"), or where that makes two of them alike (a
+ *  history that moved by a few dollars) the sums in full, without decimals that are 0 in each ("$66,795",
+ *  "$66,797.50" where the steps need them). */
+export function axisLabels(ticks: number[], fmt: (value: number, short?: boolean) => string): string[] {
+  const alike = (labels: string[]) => labels.some((l, i) => i > 0 && l === labels[i - 1]);
+  const short = ticks.map((v) => fmt(v, true));
+  if (!alike(short)) return short;
+  const full = ticks.map((v) => fmt(v));
+  const zeros = /\.0+(?=\D*$)/;
+  return full.every((l) => zeros.test(l)) ? full.map((l) => l.replace(zeros, '')) : full;
+}
+
 /** Which points to draw: no more than one per `px` pixels of `width` (the last of each such stretch, the
  *  first and the last of all always), for times from `times[0]` to the last. */
 export function drawnPoints(times: number[], width: number, px = 2): number[] {

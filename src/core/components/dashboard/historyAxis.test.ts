@@ -1,4 +1,6 @@
-import { drawnPoints, pointTime, timeTicks, valueTicks } from './historyAxis';
+import { axisLabels, drawnPoints, pointTime, timeTicks, valueTicks } from './historyAxis';
+import { usdMoney } from '../../ui/money';
+import { compactSum } from '../../history/totalChange';
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -63,5 +65,20 @@ describe('the points drawn', () => {
     expect(kept.length).toBeLessThanOrEqual(102);
     expect(kept.length).toBeGreaterThan(90);
     expect(drawnPoints([0, DAY], 200)).toEqual([0, 1]);
+  });
+});
+
+describe('the value axis', () => {
+  // as the dashboard says them: shortened from $1,000
+  const fmt = (v: number, short?: boolean) => (short ? compactSum(usdMoney.fmt(v, { cents: false }), 1000) : usdMoney.fmt(v));
+
+  it('says sums shortened where they differ so', () => {
+    expect(axisLabels([60_000, 65_000, 70_000], fmt)).toEqual(['$60K', '$65K', '$70K']);
+  });
+
+  it('says them in full where shortened they would be alike: a history that moved by a few dollars', () => {
+    expect(axisLabels(valueTicks(66_791, 66_808), fmt)).toEqual(['$66,790', '$66,795', '$66,800', '$66,805', '$66,810']);
+    // with the cents where the steps need them
+    expect(axisLabels([66_795, 66_797.5, 66_800], fmt)).toEqual(['$66,795.00', '$66,797.50', '$66,800.00']);
   });
 });
