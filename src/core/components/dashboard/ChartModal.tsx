@@ -20,6 +20,9 @@ import { changeTexts, type NotLoaded, type TreemapChange } from './changeText';
 import ChangePeriods from './ChangePeriods';
 import HistoryChart from './HistoryChart';
 import HistoryKinds from './HistoryKinds';
+import { ChoiceGhost } from './ChoiceMenu';
+import { KIND_CHOICES, periodChoices } from './viewChoices';
+import useMedia from '../../utils/useMedia';
 import type { HistoryKind, HistorySeries } from '../../history/historySeries';
 import type { ChangePeriod, HoldingChange, TotalChange } from '../../history/totalChange';
 import { withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
@@ -125,11 +128,25 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   const [name, ...rest] = focus ? about(focus) : [];
   const withPeriods = view === 'change' && !!periods && periods.changes.length > 0;
   const series = view === 'history' ? history?.series ?? null : null;
+  // The view's own choice in a place as wide as the widest of those offered (ChoiceGhost): where it stands
+  // beside the views, they stay where they are and as big, whichever view is shown.
+  const choiceLabels = [...(periods && periods.changes.length > 0 ? periodChoices(periods.changes, periods.shown).map((c) => c.label) : []),
+    ...(history ? KIND_CHOICES.map((c) => c.label) : [])];
+  const choice = withPeriods && periods ? <ChangePeriods {...periods} />
+    : series && history ? <HistoryKinds kind={history.kind} onChoose={history.onKind} /> : null;
+  // Where the head stands on lines of its own (see design.css), Close is beside the title, before the choice
+  // and the views: read in that order too (the same button moved, not another: the focus stays on it)
+  const narrow = useMedia('(max-width: 720px)');
+  const closeBtn = (
+    <button key="close" className="iconbtn fs__close" title="Close" onClick={onClose}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  );
   return (
     <div className="scrim fs-scrim">
       <div className="fs" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="fs-title">
         <div className="fs__head">
-          <div className="fs__what">
+          {[<div key="what" className="fs__what">
             <div className="fs__title" id="fs-title">Portfolio breakdown</div>
             <div className="fs__sub">
               {focus
@@ -143,11 +160,16 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                 )
                 : <><span className="num"><RollingNumber text={money.mask(total, hidden)} /></span> · {of !== undefined && of > leafSegs.length ? `${leafSegs.length} of ${holdings(of)}` : holdings(leafSegs.length)}{view === 'change' && change ? ' · change over ' + change.over : ''}{series && series.times.length > 1 ? ' · since ' + pointTime(series.times[0], series.times[series.times.length - 1]) : ''}</>}
             </div>
-          </div>
-          <div className="fs__tools">
+          </div>,
+          narrow && closeBtn,
+          <div key="tools" className="fs__tools">
             {/* the view's own choice, as on the dashboard */}
-            {withPeriods && periods && <ChangePeriods {...periods} />}
-            {series && history && <HistoryKinds kind={history.kind} onChoose={history.onKind} />}
+            {choiceLabels.length > 0 && (
+              <div className={'fs__choice' + (choice ? '' : ' fs__choice--none')}>
+                <ChoiceGhost labels={choiceLabels} />
+                {choice}
+              </div>
+            )}
             {/* a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
                 hasn't seen it leave (see pointAt) */}
             <div className="seg fs__views" role="group" aria-label="View" onMouseOver={() => setHotKey(null)}>
@@ -156,10 +178,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
                         onClick={() => { setView(k); setHotKey(null); }}>{lbl}</button>
               ))}
             </div>
-          </div>
-          <button className="iconbtn fs__close" title="Close" onClick={onClose}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
+          </div>,
+          !narrow && closeBtn]}
         </div>
         <div className="fs__chart">
           {series && history ? (

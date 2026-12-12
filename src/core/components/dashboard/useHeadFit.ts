@@ -17,6 +17,7 @@
 // view (switching them, the buttons stay where they are).
 // What it gives back says how the head stands (HeadLayout), for what goes in the order it is seen.
 import { type RefObject, useLayoutEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 /** the views' buttons smaller at each step, in the order tried */
 const STEPS = ['', 'narrow', 'small', 'two', 'two small'];
@@ -45,7 +46,10 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
     const el = head.current;
     const panel = el?.parentElement;
     if (!el || !panel) return;
-    const fit = () => {
+    // (`now`: measured again as the panel's size or the font changed, the order it is read in put right in the
+    // same frame as the head's new fit, not one later with the parts out of place)
+    const fit = (now = false) => {
+      const lay = (l: HeadLayout) => (now ? flushSync(() => setLayout(l)) : setLayout(l));
       // (trying the steps moves what is under the head up and down: the browser keeps the page where it was
       // by scrolling it, a little off each time; where the card ends as tall as it was, the page is put back
       // where it was; where it doesn't, the browser's keeping of the page is the right one)
@@ -57,7 +61,7 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const tall = typeof matchMedia === 'function' && matchMedia(SIDE).matches && w > 0 && w <= TALL * h;
       if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
       el.dataset.fit = '';
-      if (getComputedStyle(el).flexDirection === 'column') { setLayout('column'); return; }
+      if (getComputedStyle(el).flexDirection === 'column') { lay('column'); return; }
       // (on one line, to the fraction of a pixel: none of its parts past its end; on two, no more than two)
       const fits = (step: string) => {
         el.dataset.fit = step;
@@ -71,15 +75,16 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const step = STEPS.find(fits) ?? STEPS[STEPS.length - 1];
       delete el.dataset.measure;
       if (!fits(step)) el.dataset.fit = (step + ' notitle').trim();
-      setLayout(step.startsWith('two') ? 'two' : 'row');
+      lay(step.startsWith('two') ? 'two' : 'row');
       if (window.scrollY !== scrolled && Math.abs(panel.getBoundingClientRect().height - before) < 0.5) window.scrollTo(window.scrollX, scrolled);
     };
     fit();
+    const again = () => fit(true);
     const fonts = document.fonts;
-    fonts?.addEventListener?.('loadingdone', fit);
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    fonts?.addEventListener?.('loadingdone', again);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again);
     ro?.observe(panel);
-    return () => { fonts?.removeEventListener?.('loadingdone', fit); ro?.disconnect(); };
+    return () => { fonts?.removeEventListener?.('loadingdone', again); ro?.disconnect(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return layout;

@@ -176,6 +176,12 @@ describe('the History view', () => {
     fireEvent.keyDown(kinds(dialog), { key: 'Escape' });
     expect(within(dialog).queryByRole('menu')).toBeNull();
     expect(screen.getByRole('dialog')).toBe(dialog);
+    // (so too where the focus has left it, a tap on its edge)
+    kinds(dialog);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(within(dialog).queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('dialog')).toBe(dialog);
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });

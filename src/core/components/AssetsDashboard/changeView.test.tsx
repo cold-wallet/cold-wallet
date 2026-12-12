@@ -94,8 +94,8 @@ describe('the change view', () => {
     const onChoose = vi.fn();
     render(<Dashboard onChoose={onChoose} />);
     expect(shown()).toBe('24h');
-    // (its button named with what it chooses, not "24h" alone)
-    expect(screen.getByRole('button', { name: 'Heatmap over: 24 hours' })).toBeInTheDocument();
+    // (its button named with what it chooses, and with what it says)
+    expect(screen.getByRole('button', { name: 'Heatmap over: 24h' })).toBeInTheDocument();
     expect(periods().map(said)).toEqual(['24 hours', '7 days', '30 days (none)', '3 months (none)', '1 year (none)']);
     expect(periods()[2].textContent).toContain('no history yet');
     expect(periods()[0].getAttribute('aria-checked')).toBe('true');
@@ -196,6 +196,44 @@ describe('the change view', () => {
     expect(choice()).toBeNull();
     // the views a group of their own, as in the expanded view
     expect(screen.getAllByRole('group', { name: 'View' })).toHaveLength(1);
+  });
+
+  it('has Expand where it is seen, in the order read: after the views on one line, before them on two, first in a column', () => {
+    // (jsdom lays nothing out: the head's layout given here, measured again as the view is switched)
+    let mode: 'row' | 'two' | 'column' = 'row';
+    const style = window.getComputedStyle;
+    const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const s = style(el, pseudo);
+      return mode === 'column' && (el as HTMLElement).classList?.contains('panel-lg__head')
+        ? new Proxy(s, { get: (t, k) => (k === 'flexDirection' ? 'column' : Reflect.get(t, k)) }) : s;
+    });
+    // (on two lines where one is too short)
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return mode === 'two' && this.classList.contains('panel-lg__head') && !(this.dataset.fit ?? '').startsWith('two') ? 1000 : 0;
+    });
+    try {
+      render(<Dashboard />);
+      const head = document.querySelector('.allocation .panel-lg__head') as HTMLElement;
+      const order = () => [...head.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+      const expand = screen.getByRole('button', { name: 'Expand' });
+      expect(order()).toEqual(['Heatmap over: 24h', 'Heatmap', 'Treemap', 'Donut', 'History', 'Expand']);
+      mode = 'two';
+      fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Treemap' }));
+      expect(head.dataset.fit).toBe('two');
+      expect(order()).toEqual(['Expand', 'Heatmap', 'Treemap', 'Donut', 'History']);
+      mode = 'column';
+      fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
+      expect(order()).toEqual(['Expand', 'Heatmap over: 24h', 'Heatmap', 'Treemap', 'Donut', 'History']);
+      mode = 'row';
+      fireEvent.click(screen.getByRole('button', { name: 'Donut' }));
+      expect(order()).toEqual(['Heatmap', 'Treemap', 'Donut', 'History', 'Expand']);
+      // the same button all the while, moved: the focus on it, or to come back to it, stays
+      expect(screen.getByRole('button', { name: 'Expand' })).toBe(expand);
+    } finally {
+      computed.mockRestore();
+      width.mockRestore();
+    }
   });
 
   it('says only the % while amounts are hidden', () => {

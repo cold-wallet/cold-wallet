@@ -245,7 +245,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const headLayout = useHeadFit(allocHead, [view, choiceLabels.join(), changeOffered, historyOffered, changes.length > 0, chart.leafSegs.length > 0]);
     // nothing to draw (no holding has a price yet): nothing to expand either
     const expand = chart.leafSegs.length > 0 && (
-        <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown" aria-label="Expand">
+        <button key="expand" className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown" aria-label="Expand">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
         </button>
     );
@@ -601,19 +601,21 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 {/* .allocation: the place the panel stays in while it is sticky (a phone on its side) */}
                 <div className="allocation"><div className="panel-lg">
                     <div className="panel-lg__head" ref={allocHead}>
-                        <div className="panel-lg__title">Allocation</div>
-                        {/* Expand where it is read in the order it is seen: at the top of a column, beside the choice
-                            on the first of two lines, after the views on one (see useHeadFit) */}
-                        {headLayout === 'column' && expand}
-                        {/* the view's own choice: the heatmap's period (those there is no history for yet can't be
-                            chosen), what the History view draws */}
-                        {view === 'change' && changes.length > 0 && (
-                            <ChangePeriods changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
-                        )}
-                        {inHistory && <HistoryKinds kind={historyKind} onChoose={props.setHistoryKind} />}
-                        {choiceLabels.length > 0 && <ChoiceGhost labels={choiceLabels} />}
-                        {headLayout === 'two' && expand}
-                        <div className="seg seg--xs seg--views" role="group" aria-label="View">
+                        {/* (one list, each part by its key: Expand moved as the head's layout changes, not made
+                            anew, so the focus on it, or to come back to it from the expanded view, stays) */}
+                        {[<div key="title" className="panel-lg__title">Allocation</div>,
+                        /* Expand where it is read in the order it is seen: at the top of a column, beside the choice
+                           on the first of two lines, after the views on one (see useHeadFit) */
+                        headLayout === 'column' && expand,
+                        /* the view's own choice: the heatmap's period (those there is no history for yet can't be
+                           chosen), what the History view draws */
+                        view === 'change' && changes.length > 0 && (
+                            <ChangePeriods key="periods" changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
+                        ),
+                        inHistory && <HistoryKinds key="kinds" kind={historyKind} onChoose={props.setHistoryKind} />,
+                        choiceLabels.length > 0 && <ChoiceGhost key="ghost" labels={choiceLabels} />,
+                        headLayout === 'two' && expand,
+                        <div key="views" className="seg seg--xs seg--views" role="group" aria-label="View">
                             {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
                                 .filter(([k]) => (k !== 'change' || changeOffered) && (k !== 'history' || historyOffered)).map(([k, label, saved]) => (
                                 <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
@@ -622,8 +624,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     {label}
                                 </button>
                             ))}
-                        </div>
-                        {headLayout === 'row' && expand}
+                        </div>,
+                        headLayout === 'row' && expand]}
                     </div>
                     {chart.leafSegs.length === 0 && notCounted > 0 ? (
                         /* holdings, but none priced yet: not an empty "$0" chart */

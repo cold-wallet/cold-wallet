@@ -46,7 +46,8 @@ export default function ChoiceMenu<K extends string>({ choices, chosen, onChoose
     setOpen(false);
     if (focus) button.current?.focus();
   };
-  // it opens on the one chosen; a tap anywhere else closes it
+  // it opens on the one chosen; a tap anywhere else closes it; Escape closes it wherever the focus is (also
+  // where it has left the menu, a tap on its edge: not the window it is in, which takes an Escape no one took)
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
@@ -54,8 +55,15 @@ export default function ChoiceMenu<K extends string>({ choices, chosen, onChoose
       const t = e.target as Node;
       if (!menu.current?.contains(t) && !button.current?.contains(t)) setOpen(false);
     };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      setOpen(false);
+      button.current?.focus();
+    };
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); };
   }, [open]);
   // above the button where there is no room under it
   useLayoutEffect(() => {
@@ -68,7 +76,6 @@ export default function ChoiceMenu<K extends string>({ choices, chosen, onChoose
     if (!under && top - 6 - height < 0) menu.current.scrollIntoView?.({ block: 'nearest' });
   }, [open]);
   const onMenuKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
     if (e.key === 'Tab') { close(false); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
@@ -83,8 +90,8 @@ export default function ChoiceMenu<K extends string>({ choices, chosen, onChoose
 
   return (
     <div className="choice">
-      {/* (named with what it chooses: "Heatmap over: 24 hours", not "24h" alone) */}
-      <button ref={button} type="button" className="choice__btn" aria-haspopup="menu" aria-expanded={open} aria-label={name + ': ' + (shown?.item ?? '')}
+      {/* (named with what it chooses, and with what it says, for a voice saying it: "Heatmap over: 24h") */}
+      <button ref={button} type="button" className="choice__btn" aria-haspopup="menu" aria-expanded={open} aria-label={name + ': ' + (shown?.label ?? '')}
               title={(shown?.title ?? shown?.item ?? '') + ': ' + hint} onClick={() => setOpen((o) => !o)}>
         <Labels labels={choices.map((c) => c.label)} shown={at} />
         {caret}
