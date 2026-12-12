@@ -16,9 +16,9 @@ export interface AddressScan {
     /** how far a search of all the tokens has got, kept between visits: its long tail goes on from there
      *  after the popular tokens are searched again (none once it reached the end) */
     tailIndex?: number;
-    /** the token list that place is in (see listKey): in another one (the coin directory or Binance's
-     *  coins changed since) the place means other tokens, and the tail is searched from its start */
-    tailList?: string;
+    /** the token at that place (see tokenId): the list changes (the coin directory, Binance's coins), and
+     *  the place is found again by it */
+    tailToken?: string;
     /** the last batch: a half-done search older than the rest starts over (its start has aged out) */
     updatedAt: number;
     /** a whole search was done at some time (also while the next one goes) */
@@ -65,22 +65,39 @@ const running = (s: AddressScan | undefined, length: number, {now, restMs}: Rest
 const allDue = (s: AddressScan | undefined, {now, fullRestMs}: Rests) => !s?.completedAt || now - s.completedAt >= fullRestMs;
 const popularDue = (s: AddressScan | undefined, {now, restMs}: Rests) =>
     !s || now - Math.max(s.popularAt || 0, s.completedAt || 0) >= restMs;
-/** Where a search of all the tokens left the long tail, kept between visits: in this list and past its
- *  popular tokens (a search of the popular ones alone leaves no place); 0 if none. */
-const keptTail = (s: AddressScan | undefined, length: number, popular: number, list?: string) => {
-    const t = s?.tailIndex || 0;
-    return t >= popular && t < length && s?.tailList === list ? t : 0;
-};
 
-/** What tells one token list from another: a place kept in one means nothing in another. */
-export function listKey(tokens: { chainId: number, token?: string, symbol: string }[], popular: number): string {
-    let hash = 0x811c9dc5; // FNV-1a over the tokens in their order
-    tokens.forEach(({chainId, token, symbol}) => {
-        const id = `${chainId}:${token || symbol};`;
-        for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193) >>> 0;
-    });
-    return `${tokens.length}/${popular}/${hash.toString(36)}`;
+/** A token of the search, the same in any list: its chain and contract (the coin's own: its symbol). */
+export const tokenId = ({chainId, token, symbol, coinId}: { chainId: number, token?: string, symbol: string, coinId?: string }) =>
+    `${chainId}:${(token || symbol).toLowerCase()}:${coinId || ''}`;
+
+/** The token at each place of a list, and the place of each token (see tokenPlaces). */
+export interface TokenPlaces {
+    at: (index: number) => string | undefined;
+    find: (id: string) => number;
 }
+
+/** The places of the tokens of `list`. */
+export function tokenPlaces(list: { chainId: number, token?: string, symbol: string, coinId?: string }[]): TokenPlaces {
+    const index = new Map<string, number>();
+    list.forEach((r, i) => { const id = tokenId(r); if (!index.has(id)) index.set(id, i); });
+    return {at: (i) => (list[i] ? tokenId(list[i]) : undefined), find: (id) => index.get(id) ?? -1};
+}
+
+/** Where a search of all the tokens left the long tail, in the list as it is now: the place of the token
+ *  it was at, when the list changed since (gone from it, or now one of the popular ones: the place as it
+ *  was, near enough). */
+const tailPlace = (s: AddressScan | undefined, popular: number, places?: TokenPlaces) => {
+    const t = s?.tailIndex || 0;
+    if (!t || !places || !s?.tailToken || places.at(t) === s.tailToken) return t;
+    const found = places.find(s.tailToken);
+    return found >= popular ? found : t;
+};
+/** That place, kept between visits, when it is in the long tail (a search of the popular tokens alone
+ *  leaves none); 0 if none. */
+const keptTail = (s: AddressScan | undefined, length: number, popular: number, places?: TokenPlaces) => {
+    const t = tailPlace(s, popular, places);
+    return t >= popular && t < length ? t : 0;
+};
 
 /** The address searched next, where in its list of `length` tokens, and up to where (the end of the
  *  list, or of the first `popular` of it: the ones a wallet most likely holds, see searchOrder):
@@ -91,13 +108,13 @@ export function listKey(tokens: { chainId: number, token?: string, symbol: strin
  *  Null when they all rest. */
 export function nextScan(
     states: ScanStates, addresses: string[], length: number, now: number, restMs: number,
-    popular = length, fullRestMs = restMs, list?: string,
+    popular = length, fullRestMs = restMs, places?: TokenPlaces,
 ): { address: string, index: number, until: number } | null {
     const rests = {now, restMs, fullRestMs};
     const until = (s?: AddressScan) => (allDue(s, rests) ? length : Math.min(popular, length));
     // a search of all the tokens past its popular ones goes on where its long tail was left, a visit
     // before too (a short visit after another still gets to the end of it)
-    const tail = (s?: AddressScan) => (allDue(s, rests) ? keptTail(s, length, popular, list) : 0);
+    const tail = (s?: AddressScan) => (allDue(s, rests) ? keptTail(s, length, popular, places) : 0);
     const at = (s: AddressScan) => (s.index >= popular && tail(s) > s.index ? tail(s) : s.index);
     const goOn = (inPopular: boolean) => {
         const address = addresses.find((a) => {
@@ -122,36 +139,37 @@ export function nextScan(
  *  tokens alone takes seconds, and goes unshown. */
 export function scanProgress(
     states: ScanStates, addresses: string[], length: number, now: number, restMs: number, fullRestMs = restMs,
-    popular = 0, list?: string,
+    popular = 0, places?: TokenPlaces,
 ): { done: number, total: number } | null {
     const rests = {now, restMs, fullRestMs};
     if (!addresses.length || !length || !addresses.some((a) => allDue(scanOf(states, a), rests))) return null;
     const done = addresses.reduce((sum, a) => {
         const s = scanOf(states, a);
         if (!allDue(s, rests)) return sum + length;
-        return sum + Math.max(running(s, length, rests) ? s.index : 0, keptTail(s, length, popular, list));
+        return sum + Math.max(running(s, length, rests) ? s.index : 0, keptTail(s, length, popular, places));
     }, 0);
     return {done, total: addresses.length * length};
 }
 
-/** The searches after a batch of the address's, now at `index` of the token list `list` (see listKey): at
- *  the end of it (`complete`), or where this search ends (`ended`: its popular tokens), or going on. */
+/** The searches after a batch of the address's, now at `index` of its list of tokens (`places`: of which
+ *  the popular ones are the first `popular`): at the end of it (`complete`), or where this search ends
+ *  (`ended`: its popular tokens), or going on. */
 export function afterBatch(
     states: ScanStates, address: string, index: number, complete: boolean, now: number, ended = complete,
-    list?: string,
+    places?: TokenPlaces, popular = 0,
 ): ScanStates {
     const before = scanOf(states, address);
     const searched = wasSearched(before);
-    const sameList = before?.tailList === list;
+    const tail = Math.max(tailPlace(before, popular, places), index);
     return {
         ...states,
         [key(address)]: complete
             ? {index: 0, completedAt: now, popularAt: now, updatedAt: now, searched: true}
             : ended
                 ? {index: 0, completedAt: before?.completedAt || 0, popularAt: now, updatedAt: now, searched,
-                    tailIndex: before?.tailIndex, tailList: before?.tailList}
+                    tailIndex: before?.tailIndex, tailToken: before?.tailToken}
                 : {index, completedAt: before?.completedAt || 0, popularAt: before?.popularAt, updatedAt: now, searched,
-                    tailIndex: Math.max(sameList ? before?.tailIndex || 0 : 0, index), tailList: list},
+                    tailIndex: tail, tailToken: places?.at(tail)},
     };
 }
 

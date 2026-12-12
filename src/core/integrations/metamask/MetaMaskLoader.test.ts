@@ -430,6 +430,12 @@ describe('the addresses kept with the wallet', () => {
     delete (window as unknown as { ethereum?: unknown }).ethereum;
   });
 
+  // MetaMask asked which accounts it gives, as the page opens (before anything is clicked)
+  const settledOpening = async (result: { current: { metaMaskHasProvider: boolean } }) => {
+    await waitFor(() => expect(result.current.metaMaskHasProvider).toBe(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  };
+
   function opened(accounts: string[], { enabled = true, allowed = true, keep = vi.fn() } = {}) {
     const storage = new InMemoryStorage();
     const [repo, nullable] = StorageRepositoryFactory(storage);
@@ -531,11 +537,31 @@ describe('the addresses kept with the wallet', () => {
       on: () => undefined, removeListener: () => undefined,
     };
     const { result, keep } = opened([]);
+    await settledOpening(result);
     let connected: boolean | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
     expect(connected).toBe(true);
     expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
     await waitFor(() => expect(keep).toHaveBeenCalledWith([OTHER]));
+  });
+
+  it('connecting doesn\'t wait for the network MetaMask is on (it may not answer at all)', async () => {
+    browser.provider = {};
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      request: ({ method }: { method: string }) => {
+        if (method === 'eth_requestAccounts') return Promise.resolve([OTHER]);
+        if (method === 'eth_accounts') return Promise.resolve([]);
+        return new Promise(() => undefined); // never answers
+      },
+      on: () => undefined, removeListener: () => undefined,
+    };
+    const { result } = opened([]);
+    await settledOpening(result);
+    let connected: boolean | undefined;
+    await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
+    expect(connected).toBe(true);
+    expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
+    expect(result.current.metaMaskIsConnecting).toBe(false);
   });
 
   it('all the tokens are searched again when asked, not waiting for the day to pass', () => {
@@ -565,6 +591,32 @@ describe('the addresses kept with the wallet', () => {
     await act(async () => { answer(); await new Promise((r) => setTimeout(r, 50)); });
     expect(result.current.metaMaskAssets).toEqual([]);
     expect(scans()).toEqual({});
+  });
+
+  it('a wallet replaced while a search of its address is on its way: what it finds doesn\'t land in the new one', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((r) => { answer = r; });
+    chain.getPublicClient.mockReturnValue({ getBalance: async ({ address }: { address: string }) => {
+      if (address === OTHER) await answered;
+      return 10n ** 18n;
+    } });
+    const storage = new InMemoryStorage();
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const walletOf = (id: string, address: string) => {
+      const u = new UserData(id);
+      u.settings.metaMask.enabled = true;
+      u.settings.metaMask.accounts = { [address]: {} };
+      return u;
+    };
+    const { result, rerender } = renderHook(({ user }) => MetaMaskLoader(false, true, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { user: walletOf('w1', OTHER) } });
+    await waitFor(() => expect(chain.getPublicClient).toHaveBeenCalled(), { timeout: 5_000 });
+    // another wallet takes its place (see dropIntegrationBalances)
+    act(() => result.current.clearMetaMaskData());
+    rerender({ user: walletOf('w2', WALLET) });
+    await act(async () => { answer(); await new Promise((r) => setTimeout(r, 50)); });
+    expect(result.current.metaMaskAssets.map((a) => a.id)).not.toContain(`metamask ETH Ethereum ${OTHER}`);
+    expect(Object.keys(JSON.parse(storage.getItem('metamaskScan') || '{}'))).not.toContain(OTHER);
   });
 
   it('an address kept in mixed case is searched in lower case (a wrong checksum would be refused)', async () => {
