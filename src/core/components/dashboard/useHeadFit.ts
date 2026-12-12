@@ -15,7 +15,8 @@
 // It also says how a phone on its side lays the panel out (data-shape on it): where the panel is hardly
 // wider than it is tall, the head goes above the chart, which is then bigger than beside a column, in every
 // view (switching them, the buttons stay where they are).
-import { type RefObject, useLayoutEffect } from 'react';
+// What it gives back says how the head stands (HeadLayout), for what goes in the order it is seen.
+import { type RefObject, useLayoutEffect, useState } from 'react';
 
 /** the views' buttons smaller at each step, in the order tried */
 const STEPS = ['', 'narrow', 'small', 'two', 'two small'];
@@ -35,7 +36,11 @@ function lines(head: HTMLElement): number {
   return n;
 }
 
-export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: unknown[]) {
+/** on one line; on two (the views across the second); in a column beside the chart */
+export type HeadLayout = 'row' | 'two' | 'column';
+
+export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: unknown[]): HeadLayout {
+  const [layout, setLayout] = useState<HeadLayout>('row');
   useLayoutEffect(() => {
     const el = head.current;
     const panel = el?.parentElement;
@@ -52,7 +57,7 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const tall = typeof matchMedia === 'function' && matchMedia(SIDE).matches && w > 0 && w <= TALL * h;
       if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
       el.dataset.fit = '';
-      if (getComputedStyle(el).flexDirection === 'column') return;
+      if (getComputedStyle(el).flexDirection === 'column') { setLayout('column'); return; }
       // (on one line, to the fraction of a pixel: none of its parts past its end; on two, no more than two)
       const fits = (step: string) => {
         el.dataset.fit = step;
@@ -66,6 +71,7 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       const step = STEPS.find(fits) ?? STEPS[STEPS.length - 1];
       delete el.dataset.measure;
       if (!fits(step)) el.dataset.fit = (step + ' notitle').trim();
+      setLayout(step.startsWith('two') ? 'two' : 'row');
       if (window.scrollY !== scrolled && Math.abs(panel.getBoundingClientRect().height - before) < 0.5) window.scrollTo(window.scrollX, scrolled);
     };
     fit();
@@ -76,4 +82,5 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
     return () => { fonts?.removeEventListener?.('loadingdone', fit); ro?.disconnect(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  return layout;
 }

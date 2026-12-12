@@ -280,7 +280,7 @@ body {
      choice and the views at the bottom, under the finger that turns one view into another. The column as
      wide in every view: the widest choice of those offered in it, at no height (useHeadFit measures nothing
      here). The buttons a little lower than elsewhere. */
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__title { display: none; }
+  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .expandbtn { order: -1; align-self: flex-end; margin-bottom: auto; }
   .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .seg--views { margin-left: 0; }
   .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .choice--ghost { display: flex; height: 0; margin-top: -6px; overflow: hidden; }
@@ -324,7 +324,7 @@ body {
       width: calc(var(--col) - 12px); margin: 0 0 0 12px; position: relative; z-index: 1;
     }
     /* (as on a phone on its side: no title, Expand at the top, the choice and the views at the bottom) */
-    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__title { display: none; }
+    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head > .expandbtn { order: -1; align-self: flex-end; margin-bottom: auto; }
     .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head > .seg--views { margin-left: 0; }
     .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
@@ -778,7 +778,8 @@ body {
 .allocation .panel-lg__head > .seg--views { margin-left: auto; }
 /* (their size changes at once: the fit is measured right after each step) */
 .allocation .panel-lg__head button { transition-property: color, background-color, border-color, opacity; }
-.panel-lg__head[data-fit~="notitle"] .panel-lg__title { display: none; }
+/* (a title let go is still the panel's name, for a screen reader: only not seen) */
+.panel-lg__head[data-fit~="notitle"] .panel-lg__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs { gap: 2px; }
 .panel-lg__head[data-fit~="narrow"] .seg--xs button { padding-inline: 8px; }
 .panel-lg__head[data-fit~="small"] .seg--xs { gap: 0; }
@@ -1196,8 +1197,9 @@ body:has(.scrim) { overflow: hidden; }
 .fs__tools { display: flex; align-items: center; gap: 12px; flex: none; }
 .fs__tools .seg { padding: 3px; }
 .fs__tools .seg button { padding: 5px 13px; font-size: 11.5px; }
-/* the view's own choice as tall as the views beside it */
+/* the view's own choice as tall as the views beside it; its menu opening to the left (Close is at its right) */
 .fs__tools .choice__btn { height: 33px; padding: 0 11px 0 13px; font-size: 12px; }
+.fs__tools .choice__list { left: auto; right: -6px; }
 .fs__chart { flex: 1; min-height: 0; padding: 16px 24px; }
 /* a low window: the head and the edges leave the chart more of it */
 @media (max-height: 620px) {
@@ -1206,14 +1208,15 @@ body:has(.scrim) { overflow: hidden; }
 }
 @media (max-width: 560px) { .fs__head, .fs__chart { padding-inline: 16px; } }
 .fs__close { flex: none; margin-left: -4px; } /* (12px from what is beside it) */
-/* Where the views don't fit beside the title (a phone, upright or on its side): the title keeps its line,
-   with the view's choice and Close at its right, so that what the finger is on can be read and the window
-   closed; the views on a line under it, in every view (switching them, they don't move): at the right, across
-   the whole line on a phone upright. */
+/* Where the views don't fit beside the title (a phone, upright or on its side): the title on the first
+   line, with the view's choice and Close at its right; under it, across the whole width, the line saying what
+   the finger is on (it has more to say than the title); the views on a line of their own, in every view
+   (switching them, they don't move): at the right, across the whole line on a phone upright. */
 @media (max-width: 720px) {
   .fs__head { flex-wrap: wrap; row-gap: 0; }
-  .fs__tools { display: contents; }
-  .fs__head::after { content: ''; order: 1; flex-basis: 100%; }
+  .fs__what, .fs__tools { display: contents; }
+  .fs__title { flex: 1; min-width: 0; }
+  .fs__sub { order: 1; flex: 1 1 100%; min-width: 0; }
   .fs__views { order: 2; margin: 8px 0 0 auto; }
 }
 @media (max-width: 480px) {

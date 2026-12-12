@@ -242,7 +242,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const choiceLabels = [...(changeOffered ? periodChoices(changes, allocChange).map((c) => c.label) : []),
         ...(historyOffered ? KIND_CHOICES.map((c) => c.label) : [])];
     // (each period says the span it is over, which grows with the history: "3w" turns into "30d", wider)
-    useHeadFit(allocHead, [view, choiceLabels.join(), changeOffered, historyOffered, changes.length > 0, chart.leafSegs.length > 0]);
+    const headLayout = useHeadFit(allocHead, [view, choiceLabels.join(), changeOffered, historyOffered, changes.length > 0, chart.leafSegs.length > 0]);
+    // nothing to draw (no holding has a price yet): nothing to expand either
+    const expand = chart.leafSegs.length > 0 && (
+        <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown" aria-label="Expand">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+        </button>
+    );
     const beside = change !== null && labels.change !== 'below';
     // the wallet's own currencies, the most worth first, offered on top of the choice
     const heldCurrencies = useMemo(() => {
@@ -596,6 +602,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 <div className="allocation"><div className="panel-lg">
                     <div className="panel-lg__head" ref={allocHead}>
                         <div className="panel-lg__title">Allocation</div>
+                        {/* Expand where it is read in the order it is seen: at the top of a column, beside the choice
+                            on the first of two lines, after the views on one (see useHeadFit) */}
+                        {headLayout === 'column' && expand}
                         {/* the view's own choice: the heatmap's period (those there is no history for yet can't be
                             chosen), what the History view draws */}
                         {view === 'change' && changes.length > 0 && (
@@ -603,6 +612,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         )}
                         {inHistory && <HistoryKinds kind={historyKind} onChoose={props.setHistoryKind} />}
                         {choiceLabels.length > 0 && <ChoiceGhost labels={choiceLabels} />}
+                        {headLayout === 'two' && expand}
                         <div className="seg seg--xs seg--views" role="group" aria-label="View">
                             {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
                                 .filter(([k]) => (k !== 'change' || changeOffered) && (k !== 'history' || historyOffered)).map(([k, label, saved]) => (
@@ -613,10 +623,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 </button>
                             ))}
                         </div>
-                        {/* nothing to draw (no holding has a price yet): nothing to expand either */}
-                        {chart.leafSegs.length > 0 && <button className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown" aria-label="Expand">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
-                        </button>}
+                        {headLayout === 'row' && expand}
                     </div>
                     {chart.leafSegs.length === 0 && notCounted > 0 ? (
                         /* holdings, but none priced yet: not an empty "$0" chart */

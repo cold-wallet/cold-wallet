@@ -103,12 +103,20 @@ describe('the History view', () => {
 
   it('has its menu taken from the keyboard: on the one chosen, the arrows through them, Escape back to the button', () => {
     render(<Dashboard />);
-    const button = within(allocation()).getByRole('button', { name: 'Total', expanded: false });
+    // (its button named with what it chooses)
+    const button = within(allocation()).getByRole('button', { name: 'History of: Total', expanded: false });
     fireEvent.click(button);
     const menu = within(allocation()).getByRole('menu', { name: 'History of' });
     expect(document.activeElement).toBe(within(menu).getByRole('menuitemradio', { name: 'Total' }));
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(within(menu).getByRole('menuitemradio', { name: 'By holding' }));
+    // from none of them (a tap on the menu's edge): the first going down, the last going up
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitemradio', { name: 'By holding' }));
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitemradio', { name: 'Total' }));
     fireEvent.keyDown(menu, { key: 'Escape' });
     expect(within(allocation()).queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(button);
@@ -164,6 +172,12 @@ describe('the History view', () => {
     expect(within(dialog).getByText(/· since /)).toBeInTheDocument();
     fireEvent.click(within(kinds(dialog)).getByRole('menuitemradio', { name: 'By holding' }));
     expect(onKind).toHaveBeenCalledWith('holding');
+    // Escape in its menu closes the menu alone; again, the window
+    fireEvent.keyDown(kinds(dialog), { key: 'Escape' });
+    expect(within(dialog).queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('hides the sums while amounts are hidden: the shape stays', () => {

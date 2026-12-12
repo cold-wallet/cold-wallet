@@ -74,14 +74,17 @@ export default function ChoiceMenu<K extends string>({ choices, chosen, onChoose
     e.preventDefault();
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]:not([disabled])') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
-    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    const down = e.key === 'ArrowDown';
+    // (from none of them: the first going down, the last going up)
+    items[at < 0 ? (down ? 0 : items.length - 1) : (at + (down ? 1 : -1) + items.length) % items.length]?.focus();
   };
   const at = Math.max(0, choices.findIndex((c) => c.key === chosen));
   const shown = choices[at];
 
   return (
     <div className="choice">
-      <button ref={button} type="button" className="choice__btn" aria-haspopup="menu" aria-expanded={open}
+      {/* (named with what it chooses: "Heatmap over: 24 hours", not "24h" alone) */}
+      <button ref={button} type="button" className="choice__btn" aria-haspopup="menu" aria-expanded={open} aria-label={name + ': ' + (shown?.item ?? '')}
               title={(shown?.title ?? shown?.item ?? '') + ': ' + hint} onClick={() => setOpen((o) => !o)}>
         <Labels labels={choices.map((c) => c.label)} shown={at} />
         {caret}

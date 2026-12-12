@@ -14,9 +14,9 @@ let tops: (fit: string, measured: boolean) => number[] = () => [];
 
 function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) {
   const head = useRef<HTMLDivElement | null>(null);
-  useHeadFit(head, [dep]);
+  const layout = useHeadFit(head, [dep]);
   return (
-    <div className="panel" data-testid="panel"
+    <div className="panel" data-testid="panel" data-layout={layout}
       ref={(el) => {
         if (!el) return;
         Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => panelSize.w });
@@ -88,7 +88,17 @@ describe("Allocation's head", () => {
 
   it('in a column, measures nothing: it is as tall as it is', () => {
     needed = () => 900;
-    expect(render(<Panel column />).getByTestId('head').dataset.fit).toBe('');
+    const { getByTestId } = render(<Panel column />);
+    expect(getByTestId('head').dataset.fit).toBe('');
+    expect(getByTestId('panel').dataset.layout).toBe('column');
+  });
+
+  it('says how it stands, for what goes in the order it is seen: on one line, on two, in a column', () => {
+    needed = () => 400;
+    expect(render(<Panel />).getByTestId('panel').dataset.layout).toBe('row');
+    needed = (fit) => (fit.startsWith('two') ? 380 : 900);
+    tops = twoLines;
+    expect(render(<Panel />).getAllByTestId('panel')[1].dataset.layout).toBe('two');
   });
 
   it('fits again when what it holds changes', () => {

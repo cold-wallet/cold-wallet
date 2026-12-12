@@ -101,7 +101,8 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
     const opener = document.activeElement as HTMLElement | null;
     box.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); close.current(); } else keepTabInside(e, box.current);
+      // (not where what is open in it, a menu, took it: that closes alone)
+      if (e.key === 'Escape') { if (!e.defaultPrevented) { e.preventDefault(); close.current(); } } else keepTabInside(e, box.current);
     };
     window.addEventListener('keydown', onKey);
     return () => {

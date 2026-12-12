@@ -94,6 +94,8 @@ describe('the change view', () => {
     const onChoose = vi.fn();
     render(<Dashboard onChoose={onChoose} />);
     expect(shown()).toBe('24h');
+    // (its button named with what it chooses, not "24h" alone)
+    expect(screen.getByRole('button', { name: 'Heatmap over: 24 hours' })).toBeInTheDocument();
     expect(periods().map(said)).toEqual(['24 hours', '7 days', '30 days (none)', '3 months (none)', '1 year (none)']);
     expect(periods()[2].textContent).toContain('no history yet');
     expect(periods()[0].getAttribute('aria-checked')).toBe('true');

@@ -114,7 +114,9 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
     e.preventDefault();
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]:not([disabled])') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
-    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    const down = e.key === 'ArrowDown';
+    // (from none of them: the first going down, the last going up)
+    items[at < 0 ? (down ? 0 : items.length - 1) : (at + (down ? 1 : -1) + items.length) % items.length]?.focus();
   };
 
   return (<div ref={box} className={'kpi__delta-box' + (line ? ' kpi__delta-box--line' : '')}>
