@@ -2,7 +2,7 @@
 // wallet, or the accounts MetaMask gives); an address MetaMask gives is marked as its, one it doesn't
 // give can be taken off the wallet.
 import React from 'react';
-import { render, fireEvent, screen, act } from '@testing-library/react';
+import { render, fireEvent, screen, act, within } from '@testing-library/react';
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
 
@@ -124,14 +124,25 @@ describe('the addresses kept with MetaMask', () => {
     expect(screen.getAllByText('MetaMask', { selector: '.wallet-card__src' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Remove ' + A })).toBeNull();
 
+    // asked in a window of its own, showing the whole address: Cancel, Escape or a tap beside it keep it
     fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    const asked = screen.getByRole('dialog', { name: 'Remove address?' });
+    expect(asked.textContent).toContain(B);
+    fireEvent.click(within(asked).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
+    fireEvent.click(screen.getByRole('dialog', { name: 'Remove address?' }).parentElement as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
     expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
+    expect(props.stateReset).not.toHaveBeenCalled(); // the Settings window stays
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove ' + B }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove address?' })).getByRole('button', { name: 'Remove' }));
     expect(props.removeMetaMaskAddress).toHaveBeenCalledWith(B);
-    expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Remove address?' })).toBeNull();
   });
 
   it('without MetaMask on this device, each can be taken off', () => {

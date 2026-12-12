@@ -26,6 +26,7 @@ import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
 import RealWalletNeeded from "./RealWalletNeeded";
+import ConfirmAddressRemove from "./ConfirmAddressRemove";
 import useBackCloses from "../../utils/useBackCloses";
 
 /** In the demo: say that connecting `what` (an exchange, MetaMask, one's own keys) needs a wallet of
@@ -563,7 +564,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
   const mark = partner ? partner.mark : (name[0] || 'C').toUpperCase();
   const mmAddrs = keptMetaMaskAddresses(props);
   // an address MetaMask gives here is its: it goes with MetaMask. One it doesn't give (here, or with
-  // MetaMask not on this device) can be taken off the wallet, asked first
+  // MetaMask not on this device) can be taken off the wallet, asked first in a window of its own
   const inMetaMask = (a: string) => (props.metaMaskWallet?.accounts || []).some((m) => sameAddress(m, a));
   const [removing, setRemoving] = useState<string | null>(null);
 
@@ -617,20 +618,19 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                       <code title={a}>{a.slice(0, 14)}…{a.slice(-6)}</code>
                       {inMetaMask(a) ? <span className="wallet-card__src">MetaMask</span>
                         : demo ? null
-                        : removing === a ? (
-                          <span className="wallet-card__ask">
-                            <button className="yes" onClick={() => { setRemoving(null); props.removeMetaMaskAddress(a); }}>Remove</button>
-                            <button onClick={() => setRemoving(null)}>Keep</button>
-                          </span>
-                        ) : (
-                          <button className="copybtn wallet-card__rm" title="Remove this address" aria-label={'Remove ' + a}
-                                  onClick={() => setRemoving(a)}>
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                        : (
+                          <button className={'copybtn wallet-card__rm' + (removing === a ? ' on' : '')} title="Remove this address"
+                                  aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
                           </button>
                         )}
                     </div>
                   ))}
                 </div>
+                {removing && (
+                  <ConfirmAddressRemove address={removing} onCancel={() => setRemoving(null)}
+                                        onRemove={() => { setRemoving(null); props.removeMetaMaskAddress(removing); }} />
+                )}
               </div>
             )}
             {mmAddrs.length > 0 && !props.metaMaskHasProvider && !demo && (
