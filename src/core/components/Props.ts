@@ -34,13 +34,16 @@ export interface RefreshControls {
     store: RefreshStore;
     /** prices and every connected source */
     refreshAll: () => void;
-    /** one source, by its dashboard key ("binance", "okx", "monobank", "metamask", "ccxt:<exchange>") */
+    /** one source, by its dashboard key ("binance", "okx", "monobank", "metamask", "ccxt:<exchange>",
+     *  "address:<0x…>") */
     refreshSource: (sourceKey: string) => void;
     /** the scope a holding's own refresh button loads (null: its source loads everything at once) */
     assetScope: (asset: AssetDTO) => string | null;
     refreshAsset: (asset: AssetDTO) => void;
-    /** the MetaMask token search, while it runs */
+    /** the token search of all the addresses, while it runs */
     metaMaskScan: MetaMaskScanProgress | null;
+    /** the token search of one source's addresses (MetaMask's, an address's own), while it runs */
+    scanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
 }
 
 export default interface Props {

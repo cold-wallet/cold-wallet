@@ -294,7 +294,7 @@ describe('with the snapshots the wallet takes', () => {
     const assets = [new AssetDTO('mine', 'BTC', '1', 'mine', 8, AssetType.crypto), new AssetDTO('bn', 'BTC', '5', 'binance', 8, AssetType.crypto, true)];
     const ps = new PriceService({ BTCUSDT: '60000' }, [], {}, {});
     take.mockImplementation((now, waited, at) => takeSnapshot({
-      at, waited, assets, sources: historySources({ status, settings, metaMask: null, now }), fresh: ps, anyFresh: pricesFresh,
+      at, waited, assets, sources: historySources({ status, settings, now }), fresh: ps, anyFresh: pricesFresh,
       shown: ps, pricePending: () => false, mayHavePrice: () => false, rates: {},
     }));
     const points = () => add.mock.calls.map(([, p]) => `${(p as HistoryPoint).amounts.size} ${(p as HistoryPoint).complete}`);

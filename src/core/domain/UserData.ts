@@ -22,6 +22,19 @@ export interface MetaMaskIntegrationSettingsData {
     hideSmallAssets?: boolean,
 }
 
+/** An address whose balances the wallet reads from public nodes (see walletAddresses). Kept with the
+ *  wallet, in its backups. */
+export interface TrackedAddress {
+    /** the kind of address: only EVM ones (Ethereum, Base, Arbitrum…) for now */
+    network: 'evm';
+    /** in lower case */
+    address: string;
+    /** what it is called, when it was given a name */
+    name?: string;
+    /** when it was added (0: before this was kept) */
+    addedAt: number;
+}
+
 export class UserSettings {
     constructor(
         public monobankIntegrationEnabled: boolean = false,
@@ -56,6 +69,12 @@ export class UserSettings {
     changePeriod?: string;
     allocationPeriod?: string;
     historyKind?: string;
+
+    /** The wallet's addresses, one list: those MetaMask gave and those added by hand. Each is counted once:
+     *  under MetaMask where MetaMask is on and gives it on this device, else as an address of its own (see
+     *  walletAddresses). Older wallets kept MetaMask's in `metaMask.accounts`: those are read as on this
+     *  list, and moved onto it the first time it changes. */
+    addresses?: TrackedAddress[];
 }
 
 export default class UserData {

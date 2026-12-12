@@ -3,7 +3,7 @@
 // couldn't be) as they were last read, the point not complete then. A total recorded without them would
 // show on a chart as a fall that never happened. Whether a point is complete goes by what is known being read
 // again: a search for more (MetaMask's tokens) isn't waited for, what it finds comes in a later point.
-import AssetDTO from "../domain/AssetDTO";
+import AssetDTO, {isAddressAsset} from "../domain/AssetDTO";
 import {CurrencyKind, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import {isPriced} from "../ui/portfolio";
@@ -182,7 +182,7 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     const known = new Set(['manual', ...s.sources.filter((x) => x.known).map((x) => x.key)]);
     const held = s.assets
         .map((asset) => ({asset, amount: +asset.amount, source: assetSource(asset).key}))
-        .filter((h) => isFinite(h.amount) && !(h.asset.isMetaMaskAsset && isDust(h.asset, h.amount)));
+        .filter((h) => isFinite(h.amount) && !(isAddressAsset(h.asset) && isDust(h.asset, h.amount)));
     // the sources whose balances are as last read (one that never loaded has none on the dashboard: it isn't
     // in the point)
     const kept = [...new Set(held.map((h) => h.source).filter((source) => !known.has(source)))];

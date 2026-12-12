@@ -1,6 +1,7 @@
 // ui/visual.ts — bridges the real AssetDTO to the new design's visual needs
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
-import AssetDTO from '../domain/AssetDTO';
+import AssetDTO, { isAddressAsset } from '../domain/AssetDTO';
+import { ADDRESS_SOURCE, isAddressSource } from '../refresh/scopeKeys';
 import { sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
 
@@ -18,7 +19,12 @@ export interface SourceMeta {
 const SOURCE_LABELS: Record<string, string> = { binance: 'Binance', okx: 'OKX', monobank: 'Monobank', metamask: 'MetaMask', manual: 'Cash / Manual' };
 /** A source's name by its key, as assetSource gives it ('ccxt:kraken' → "kraken"): also for one no holding
  *  comes from now. */
-export const sourceLabel = (key: string): string => SOURCE_LABELS[key] ?? (key.startsWith('ccxt:') ? key.slice(5) : key);
+export const sourceLabel = (key: string): string => SOURCE_LABELS[key]
+  ?? (key.startsWith('ccxt:') ? key.slice(5) : isAddressSource(key) ? shortAddress(key.slice(ADDRESS_SOURCE.length)) : key);
+
+/** An address as a source is called when it has no name: "0x1234…abcd". */
+export const shortAddress = (address: string): string =>
+  address.length > 14 ? address.slice(0, 6) + '…' + address.slice(-4) : address;
 
 /** Which funding source a holding came from (derived from the AssetDTO origin flags). */
 export function assetSource(a: AssetDTO): SourceMeta {
@@ -26,6 +32,8 @@ export function assetSource(a: AssetDTO): SourceMeta {
   if (a.isOkxAsset) return { key: 'okx', label: SOURCE_LABELS.okx, mark: 'X', tint: '#c9ccd1', icon: sourceIconUrl('okx') };
   if (a.isMonobankAsset) return { key: 'monobank', label: SOURCE_LABELS.monobank, mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
   if (a.isMetaMaskAsset) return { key: 'metamask', label: SOURCE_LABELS.metamask, mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
+  // an address of its own (not counted under MetaMask): a source of its own, called by its name
+  if (a.address) return { key: ADDRESS_SOURCE + a.address, label: a.addressName || shortAddress(a.address), mark: '◇', tint: '#7d8fb3', icon: null };
   if (a.isCcxtAsset) {
     const n = a.ccxtExchangeName || 'CCXT';
     return { key: 'ccxt:' + n, label: n, mark: (n[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(n) };
@@ -35,7 +43,7 @@ export function assetSource(a: AssetDTO): SourceMeta {
 
 /** True for hand-entered holdings (editable/deletable); integration assets are synced/locked. */
 export function isManual(a: AssetDTO): boolean {
-  return !a.isBinanceAsset && !a.isOkxAsset && !a.isMonobankAsset && !a.isMetaMaskAsset && !a.isCcxtAsset;
+  return !a.isBinanceAsset && !a.isOkxAsset && !a.isMonobankAsset && !isAddressAsset(a) && !a.isCcxtAsset;
 }
 
 /** Deterministic chip color from a currency code (stable across renders). */

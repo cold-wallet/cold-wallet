@@ -9,6 +9,11 @@ export const fiat = AssetType.fiat
 export default class AssetDTO {
     normalizedName
 
+    /** For a balance read from an address's tokens (see MetaMaskLoader): the address, in lower case. Not
+     *  counted under MetaMask (isMetaMaskAsset false), it is a source of its own, called `addressName`. */
+    address?: string;
+    addressName?: string;
+
     constructor(
         public id: string,
         public currency: string,
@@ -45,3 +50,6 @@ export default class AssetDTO {
         this.isMetaMaskAsset = isMetaMaskAsset;
     }
 }
+
+/** A balance read from an address's tokens: under MetaMask, or an address's own. */
+export const isAddressAsset = (a: AssetDTO): boolean => a.isMetaMaskAsset || !!a.address;

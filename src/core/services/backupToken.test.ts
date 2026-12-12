@@ -20,6 +20,9 @@ function bigWallet(): UserData {
   s.okxIntegrationSubAccountName = 'sub';
   s.integrations = { bybit: { enabled: false, apiKey: 'k', apiSecret: 's', password: null, additionalSetting: null } };
   s.metaMask = { enabled: true, accounts: { '0xabc': {} } as never, hideSmallAssets: false };
+  // the wallet's addresses: kept with it, a name and when each came too
+  s.addresses = [{ network: 'evm', address: '0x00000000000000000000000000000000000000ab', name: 'Холодний', addedAt: 1700000000000 },
+    { network: 'evm', address: '0x00000000000000000000000000000000000000cd', addedAt: 0 }];
   const assets = Array.from({ length: 30 }, (_, i) => new AssetDTO(
     `0f0e0d0c-0000-4000-8000-${String(i).padStart(12, '0')}`, i % 2 ? 'BTC' : 'UAH', String(i + 0.125), i % 3 ? `Сейф № ${i} 🔐` : 'BTC cold', i % 2 ? 8 : 2,
     i % 2 ? AssetType.crypto : AssetType.fiat));

@@ -12,7 +12,6 @@ export interface HoldingSources {
     binanceUserData: AccountInfo | null;
     okxUserData: OkxAccount | null;
     monobankUserData: MonobankUserData | null;
-    metaMaskSettingsEnabled: boolean;
     metaMaskAssets: AssetDTO[] | null;
     ccxtUserData: CcxtAccountsData;
 }
@@ -38,7 +37,8 @@ export function collectHoldings(s: HoldingSources): AssetDTO[] {
     if (s.userData.settings.okxIntegrationEnabled && s.okxUserData) {
         assets = assets.concat(OkxAccount.getAllAssets(s.okxUserData));
     }
-    if (s.metaMaskSettingsEnabled && s.metaMaskAssets) {
+    // (the addresses' balances: those counted under MetaMask while it is on, and every other address's)
+    if (s.metaMaskAssets) {
         assets = assets.concat(s.metaMaskAssets);
     }
     return assets.concat(enabledCcxtHoldings(s.userData, s.ccxtUserData));
@@ -59,5 +59,5 @@ export function anyHoldingExists(
         || (userData.settings.okxIntegrationEnabled && OkxAccount.assetsExist(okxUserData))
         || (userData.settings.monobankIntegrationEnabled && MonobankUserData.assetsExist(monobankUserData))
         || enabledCcxtHoldings(userData, ccxtUserData).length > 0
-        || (!!userData.settings.metaMask?.enabled && !!metaMaskAssets?.length);
+        || !!metaMaskAssets?.length;
 }

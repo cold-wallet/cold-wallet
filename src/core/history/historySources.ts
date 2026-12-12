@@ -1,7 +1,7 @@
 // history/historySources.ts — the integrations switched on, and how much is known of each one's balances.
 import type {UserSettings} from "../domain/UserData";
 import {CORE_SECTIONS, HEAVY_SECTIONS} from "../integrations/binance/binanceApiClient";
-import {BINANCE, binanceScope, ccxtScope, METAMASK, MONOBANK, OKX, OKX_SPOT, OKX_SUB} from "../refresh/scopeKeys";
+import {BINANCE, binanceScope, ccxtScope, MONOBANK, OKX, OKX_SPOT, OKX_SUB} from "../refresh/scopeKeys";
 import type {RefreshStatus} from "../refresh/refreshState";
 import type {AccountInfo} from "../integrations/binance/binanceApiClient";
 import type {OkxAccount} from "../integrations/okx/okxApiClient";
@@ -20,11 +20,12 @@ export function scopeHolds(scope: string, binance: AccountInfo | null | undefine
     return Array.isArray(list) && any(list);
 }
 
-export function historySources({status, settings, metaMask, now, holds}: {
+export function historySources({status, settings, addresses = [], now, holds}: {
     status: RefreshStatus;
     settings: UserSettings;
-    /** null: switched off */
-    metaMask: MetaMaskState | null;
+    /** the sources the addresses' balances are counted under: MetaMask's (while it is on), each other
+     *  address's own (see MetaMaskLoader) */
+    addresses?: { key: string; state: MetaMaskState }[];
     now: number;
     /** balances of that scope are on the dashboard (see scopeHolds) */
     holds?: (scope: string) => boolean;
@@ -42,7 +43,9 @@ export function historySources({status, settings, metaMask, now, holds}: {
     if (settings.monobankIntegrationEnabled && settings.monobankIntegrationToken) add(MONOBANK, [MONOBANK]);
     Object.entries(settings.integrations || {}).filter(([, i]) => i?.enabled)
         .forEach(([exchange]) => add(ccxtScope(exchange), [ccxtScope(exchange)]));
-    const found = metaMask && metaMaskState(METAMASK, metaMask, status, now);
-    if (found) sources.push(found);
+    addresses.forEach(({key, state}) => {
+        const found = metaMaskState(key, state, status, now);
+        if (found) sources.push(found);
+    });
     return sources;
 }

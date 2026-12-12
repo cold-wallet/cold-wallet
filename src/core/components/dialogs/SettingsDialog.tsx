@@ -189,14 +189,12 @@ function useLatest(props: Props): Latest {
   return latest.current;
 }
 
-/** Whether MetaMask, switched on, has something to read: MetaMask, where it is on this device, is asked
- *  for its accounts (new ones are kept with the wallet once it is on, see MetaMaskLoader); the addresses
- *  kept already are read without it. Nothing to read (no MetaMask here and no address kept, or it was
- *  turned down and no address is kept): it stays off. */
+/** Whether MetaMask, switched on, has something to read: it is on only where MetaMask is on this device and
+ *  gives its accounts (they are kept on the wallet's list of addresses once it is on, see MetaMaskLoader).
+ *  The wallet's addresses are read without it, each as an address of its own: MetaMask not here, or
+ *  turned down, it stays off. */
 function metaMaskReadable(props: Props): Promise<boolean> {
-  const kept = keptMetaMaskAddresses(props).length > 0;
-  const connect = props.metaMaskHasProvider ? props.metaMaskHandleConnect() : Promise.resolve(false);
-  return connect.then((connected) => connected || kept);
+  return props.metaMaskHasProvider ? props.metaMaskHandleConnect() : Promise.resolve(false);
 }
 
 /** Discard this integration's pending inputs + toggle, restoring the persisted values. */
@@ -703,7 +701,8 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
                 {props.refresh.metaMaskScan && props.refresh.metaMaskScan.total ? (
                   <span className="scan-row__pct">{Math.floor(props.refresh.metaMaskScan.done * 100 / props.refresh.metaMaskScan.total)}%</span>
                 ) : (
-                  <button className="btn scan-row__btn" disabled={!enabled} onClick={props.searchAllMetaMaskTokens}>Search all now</button>
+                  // (the wallet's addresses are read with MetaMask off too: their search can be asked for then)
+                  <button className="btn scan-row__btn" onClick={props.searchAllMetaMaskTokens}>Search all now</button>
                 )}
               </div>
             )}

@@ -44,6 +44,12 @@ describe('which part a holding refresh loads', () => {
     expect(assetRefreshScope(monobank, null)).toBeNull();
     expect(assetRefreshScope(kraken, null)).toBeNull();
   });
+
+  it('an address of its own (not counted under MetaMask): the token, under the address\'s source', () => {
+    const own = Object.assign(new AssetDTO('metamask USDC base 0xabc', 'USDC', '3', 'USDC', 6, AssetType.crypto), { address: '0xabc' });
+    expect(assetRefreshScope(own, null)).toBe('address:0xabc/metamask USDC base 0xabc');
+    expect(assetRefreshScope(own, null, () => false)).toBeNull();
+  });
 });
 
 describe('names and limits', () => {
@@ -54,6 +60,12 @@ describe('names and limits', () => {
     expect(scopeLabel('metamask/metamask USDC base 0xabc')).toBe('USDC on base');
     expect(scopeLabel('metamask/metamask USDC BNB Smart Chain 0xabc')).toBe('USDC on BNB Smart Chain');
     expect(sourceLabelOf('ccxt:kraken')).toBe('Kraken');
+    // an address of its own: its tokens as MetaMask's are, the address shortened
+    const own = 'address:0x00000000000000000000000000000000000000ab/metamask USDC Base 0x00000000000000000000000000000000000000ab';
+    expect(scopeLabel(own)).toBe('USDC on Base');
+    expect(sourceLabelOf(own)).toBe('0x0000…00ab');
+    expect(sourceLabelOf('address:0x00000000000000000000000000000000000000ab')).toBe('0x0000…00ab');
+    expect(sourceLabelOf('metamask/metamask USDC base 0xabc')).toBe('MetaMask');
     expect(sourceLabelOf('prices/okx')).toBe('Prices');
   });
 

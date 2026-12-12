@@ -13,6 +13,7 @@ import {
     stateOf,
 } from "./refreshState";
 import {refreshMinGap, refreshRetryDelays, scopeLabel, sourceLabelOf} from "./scopes";
+import {isAddressScope} from "./scopeKeys";
 
 export interface ButtonView {
     /** something it covers is loading, or failed and will be retried */
@@ -140,7 +141,7 @@ export function assetView(status: RefreshStatus, scope: string, now: number): Bu
     const lines: string[] = [];
     if (blocked) lines.push(`${scopeLabel(scope)} can be updated once a minute · available in ${seconds(blocked - now)}`);
     else if (spinning && !errors.some(loudRetry)) lines.push('Updating…');
-    else lines.push(scope.split('/').length > 2 || scope.startsWith('metamask/') ? 'Refresh balance' : `Refresh ${scopeLabel(scope)}`);
+    else lines.push(scope.split('/').length > 2 || isAddressScope(scope) ? 'Refresh balance' : `Refresh ${scopeLabel(scope)}`);
     lines.push(...errorLines(status, errors, now, scopeLabel));
     if (last) lines.push(`Updated ${ago(last, now)}`);
     return {spinning, tone: toneOf(errors), blockedUntil: blocked, title: lines.join('\n')};

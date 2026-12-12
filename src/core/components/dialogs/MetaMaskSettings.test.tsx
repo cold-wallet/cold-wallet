@@ -60,12 +60,12 @@ describe('switching MetaMask on', () => {
     expect(screen.getByText('MetaMask not detected')).toBeTruthy();
   });
 
-  it('goes on without MetaMask on this device when addresses are kept: they are read', async () => {
+  it('stays off without MetaMask on this device, though addresses are kept: they are read anyway, as the wallet\'s own', async () => {
     const props = settings('metamask', {}, { [A]: {} });
     fireEvent.click(panelSwitch());
     await settle();
     expect(props.metaMaskHandleConnect).not.toHaveBeenCalled();
-    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
+    expect(props.setMetaMaskSettingsEnabled).not.toHaveBeenCalled();
   });
 
   it('stays off when MetaMask is turned down and no address is kept', async () => {
@@ -84,7 +84,7 @@ describe('switching MetaMask on', () => {
   });
 
   it('in its own settings, on is saved at once: there is no Save or Cancel', async () => {
-    const props = settings('metamask', {}, { [A]: {} });
+    const props = settings('metamask', { metaMaskHasProvider: true, metaMaskHandleConnect: vi.fn(async () => true) }, { [A]: {} });
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     fireEvent.click(panelSwitch());
@@ -104,13 +104,13 @@ describe('switching MetaMask on', () => {
     expect(on.setMetaMaskSettingsEnabled).toHaveBeenCalledTimes(1); // nothing put back
   });
 
-  it('from the list, goes on and is saved when addresses are kept, though MetaMask was turned down', async () => {
+  it('from the list, stays off when MetaMask is turned down, though addresses are kept', async () => {
     const props = settings(null, { metaMaskHasProvider: true }, { [A]: {} });
     fireEvent.click(listSwitch());
     await settle();
     expect(props.metaMaskHandleConnect).toHaveBeenCalled();
-    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
-    expect(calls(props.setUserData)[0][0].settings.metaMask.enabled).toBe(true);
+    expect(props.setMetaMaskSettingsEnabled).not.toHaveBeenCalled();
+    expect(calls(props.setUserData)).toHaveLength(0);
   });
 
   it('from the list, saved over the wallet as it is once MetaMask answers (what changed meanwhile stays)', async () => {
@@ -274,8 +274,9 @@ describe('searching all the tokens', () => {
     expect(screen.getByText('25%')).toBeTruthy();
   });
 
-  it('can\'t be asked for while MetaMask is off', () => {
-    settings('metamask', {}, { [A]: {} });
-    expect((screen.getByRole('button', { name: 'Search all now' }) as HTMLButtonElement).disabled).toBe(true);
+  it('can be asked for while MetaMask is off: the wallet\'s addresses are read then too', () => {
+    const props = settings('metamask', {}, { [A]: {} });
+    fireEvent.click(screen.getByRole('button', { name: 'Search all now' }));
+    expect(props.searchAllMetaMaskTokens).toHaveBeenCalled();
   });
 });

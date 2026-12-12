@@ -43,6 +43,7 @@ import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
 import { assetSource, assetSym, currencyFullName, holdingName, shortenAddresses, sourceLabel } from "../../ui/visual";
+import { walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
 import {
@@ -112,7 +113,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // that is switched on may still be syncing, so the header keeps its refresh button then.
     const empty = !props.anyAssetExist;
     const anySourceOn = props.binanceSettingsEnabled || props.okxSettingsEnabled || props.monobankSettingsEnabled
-        || props.metaMaskSettingsEnabled || props.enabledCcxtIntegrations.size > 0;
+        || props.metaMaskSettingsEnabled || props.enabledCcxtIntegrations.size > 0
+        || walletAddresses(props.userData.settings).length > 0;
     const loadingCount = valued.filter((h) => h.pending).length;
     const noPriceCount = valued.filter((h) => !h.priced && !h.pending).length;
     const notCounted = loadingCount + noPriceCount;
@@ -517,9 +519,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {noteFor === g.k && g.unpriced > 0 && g.unpriced < g.items.length && (
                                 <div className="group__note">{holdings(g.unpriced)} not counted in the total: {g.pending ? 'price loading' : 'no price'}</div>
                             )}
-                            {g.k === 'metamask' && props.refresh.metaMaskScan && (
-                                <ScanLine label="Searching tokens" progress={props.refresh.metaMaskScan} />
-                            )}
+                            {(() => {
+                                // the search of the tokens of its addresses (MetaMask's, an address's own)
+                                const scan = props.refresh.scanOf?.(g.k);
+                                return scan ? <ScanLine label="Searching tokens" progress={scan} /> : null;
+                            })()}
                             {g.items.map((h) => (
                                 <HoldingRow
                                     key={h.id}

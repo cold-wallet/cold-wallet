@@ -273,13 +273,14 @@ describe('what is known of a source', () => {
 describe('the sources of a wallet', () => {
   const settings = (more: Partial<UserSettings>) => Object.assign(new UserSettings(), more);
   const sources = (more: Partial<Parameters<typeof historySources>[0]>) =>
-    historySources({ status: {}, settings: settings({}), metaMask: null, now: NOW, ...more });
+    historySources({ status: {}, settings: settings({}), now: NOW, ...more });
   const on = { binanceIntegrationEnabled: true, okxIntegrationEnabled: true, monobankIntegrationEnabled: true };
   const keys = {
     binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's', monobankIntegrationToken: 't',
     okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p',
   };
   const metaMask = (more: Partial<MetaMaskState> = {}): MetaMaskState => ({ ready: true, searched: true, tokens: ['metamask/eth', 'metamask/pol'], ...more });
+  const mm = (more: Partial<MetaMaskState> = {}) => [{ key: 'metamask', state: metaMask(more) }];
 
   it('are those switched on that have their keys', () => {
     expect(sources({})).toEqual([]);
@@ -287,7 +288,7 @@ describe('the sources of a wallet', () => {
     const all = settings({
       ...on, ...keys, integrations: { kraken: { enabled: true }, bybit: { enabled: false } } as unknown as UserSettings['integrations'],
     });
-    expect(sources({ settings: all, metaMask: metaMask() }).map((s) => s.key)).toEqual(['binance', 'okx', 'monobank', 'ccxt:kraken', 'metamask']);
+    expect(sources({ settings: all, addresses: mm() }).map((s) => s.key)).toEqual(['binance', 'okx', 'monobank', 'ccxt:kraken', 'metamask']);
     expect(sources({ settings: settings({ ...on, ...keys }) }).map((s) => s.settled)).toEqual([false, false, false]);
   });
 
@@ -316,7 +317,7 @@ describe('the sources of a wallet', () => {
   });
 
   describe('MetaMask', () => {
-    const of = (m: Partial<MetaMaskState>, status: RefreshStatus = {}, later = 0) => sources({ metaMask: metaMask(m), status, now: NOW + later })[0];
+    const of = (m: Partial<MetaMaskState>, status: RefreshStatus = {}, later = 0) => sources({ addresses: mm(m), status, now: NOW + later })[0];
     const both = loaded(loaded({}, 'metamask/eth'), 'metamask/pol');
     it('is known once the tokens found were read again', () => {
       expect(of({})).toMatchObject({ known: false, settled: false });
@@ -327,7 +328,7 @@ describe('the sources of a wallet', () => {
     });
     it('doesn\'t wait for a search, which takes minutes, not even the first: what it has found, read again, is known', () => {
       // (what it finds later comes in a later point, as bought since)
-      expect(sources({ metaMask: metaMask({ searched: false, tokens: [] }) })).toEqual([]);
+      expect(sources({ addresses: mm({ searched: false, tokens: [] }) })).toEqual([]);
       expect(of({ searched: false }, both)).toMatchObject({ known: true, settled: true });
       expect(of({ ready: false }, both)).toMatchObject({ known: false, settled: false });
     });
@@ -340,8 +341,16 @@ describe('the sources of a wallet', () => {
       expect(of({}, failed(loaded({}, 'metamask/eth'), 'metamask/pol', 'retry'))).toMatchObject({ known: true, settled: false });
       expect(of({}, failed(failed({}, 'metamask/eth', 'retry'), 'metamask/pol', 'retry'))).toMatchObject({ known: false, settled: false });
     });
+    it('is a source of its own for each address not counted under it, each known on its own', () => {
+      const own = (address: string, tokens: string[]) => ({ key: `address:${address}`, state: metaMask({ tokens }) });
+      const list = sources({
+        addresses: [...mm({ tokens: [] }), own('0xa', ['address:0xa/eth']), own('0xb', ['address:0xb/eth'])],
+        status: loaded({}, 'address:0xa/eth'),
+      });
+      expect(list.map((s) => [s.key, s.known])).toEqual([['metamask', true], ['address:0xa', true], ['address:0xb', false]]);
+    });
     it('is no source where it was never connected', () => {
-      expect(sources({ metaMask: metaMask({ searched: false, tokens: [] }) })).toEqual([]);
+      expect(sources({ addresses: mm({ searched: false, tokens: [] }) })).toEqual([]);
     });
   });
 });
