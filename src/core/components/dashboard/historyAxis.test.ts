@@ -1,4 +1,4 @@
-import { axisLabels, drawnPoints, pointTime, timeTicks, valueTicks } from './historyAxis';
+import { axisLabels, drawnPoints, leastShown, pointTime, timeTicks, valueTicks } from './historyAxis';
 import { usdMoney } from '../../ui/money';
 import { compactSum } from '../../history/totalChange';
 
@@ -80,5 +80,22 @@ describe('the value axis', () => {
     expect(axisLabels(valueTicks(66_791, 66_808), fmt)).toEqual(['$66,790', '$66,795', '$66,800', '$66,805', '$66,810']);
     // with the cents where the steps need them
     expect(axisLabels([66_795, 66_797.5, 66_800], fmt)).toEqual(['$66,795.00', '$66,797.50', '$66,800.00']);
+  });
+
+  it('says them in full where shortened one would say another sum: $66,250 is not "$66.3K"', () => {
+    expect(axisLabels(valueTicks(66_000, 66_950), fmt)).toEqual(['$66,000', '$66,250', '$66,500', '$66,750', '$67,000']);
+    expect(axisLabels(valueTicks(1_200_000, 1_950_000), fmt)).toEqual(['$1.2M', '$1.4M', '$1.6M', '$1.8M', '$2M']);
+  });
+
+  it('has no lines nearer than a sum is shown in: a stablecoin that moved in its fifth decimal', () => {
+    const lo = 500 * 1.000123, hi = 500 * 1.000124;
+    const ticks = valueTicks(lo, hi, 4, leastShown(fmt(hi)));
+    expect(axisLabels(ticks, fmt)).toEqual(['$500.06', '$500.07']);
+    // each a whole number of cents: not 2.5 of them
+    expect(valueTicks(500, 500.09, 4, 0.01).map((v) => Math.round(v * 100))).toEqual([50000, 50005, 50010]);
+  });
+
+  it('knows the smallest step a sum is shown in from how it is said', () => {
+    expect([leastShown('$500.06'), leastShown('¥66,796'), leastShown('₿0.12345678'), leastShown('-€1,000.5')]).toEqual([0.01, 1, 1e-8, 0.1]);
   });
 });

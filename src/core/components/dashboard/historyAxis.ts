@@ -80,8 +80,9 @@ export function pointTime(at: number, now: number): string {
 }
 
 /** The sums along the value axis: about `count` round ones from `min` to `max` or a little past them
- *  (steps of 1, 2, 2.5 or 5 times a power of ten). */
-export function valueTicks(min: number, max: number, count = 4): number[] {
+ *  (steps of 1, 2, 2.5 or 5 times a power of ten), none finer than `least`, the smallest step a sum is shown
+ *  in (a cent: not $500.0614, $500.0616… all said "$500.06"), and each a whole number of it. */
+export function valueTicks(min: number, max: number, count = 4, least = 0): number[] {
   if (!(isFinite(min) && isFinite(max))) return [];
   let lo = min, hi = max;
   if (hi <= lo) {
@@ -89,22 +90,36 @@ export function valueTicks(min: number, max: number, count = 4): number[] {
     lo -= pad;
     hi += pad;
   }
-  const raw = (hi - lo) / Math.max(1, count);
+  const raw = Math.max((hi - lo) / Math.max(1, count), least);
   const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) as number;
+  const whole = (s: number) => !least || Math.abs(s / least - Math.round(s / least)) < 1e-6;
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw && whole(s)) as number;
   const first = Math.floor(lo / step) * step;
   const ticks: number[] = [];
   for (let v = first; v < hi + step * 0.999; v += step) ticks.push(Math.round(v / step) * step);
   return ticks;
 }
 
-/** The labels of `ticks` on the value axis: shortened ("$66.8K"), or where that makes two of them alike (a
- *  history that moved by a few dollars) the sums in full, without decimals that are 0 in each ("$66,795",
- *  "$66,797.50" where the steps need them). */
+/** The smallest step a sum is shown in, as `label` (a sum in full) says it: "$500.06" 0.01, "¥66,796" 1. */
+export function leastShown(label: string): number {
+  const decimals = /\.(\d+)\D*$/.exec(label)?.[1].length ?? 0;
+  return 10 ** -decimals;
+}
+
+const COMPACT: Record<string, number> = {K: 1e3, M: 1e6, B: 1e9, T: 1e12};
+/** The sum a label says, "$66.8K" 66 800 (its sign aside); NaN where it says none. */
+function said(label: string): number {
+  const m = /([\d,]+(?:\.\d+)?)\s*([KMBT])?/.exec(label);
+  return m ? Number(m[1].replace(/,/g, '')) * (m[2] ? COMPACT[m[2]] : 1) : NaN;
+}
+
+/** The labels of `ticks` on the value axis: shortened ("$66.8K") where each says its sum as it is; else (a
+ *  step of 250 would be "$66.3K", one of a few dollars "$66.8K" on every line) the sums in full, without
+ *  decimals that are 0 in each ("$66,250", "$66,797.50" where the steps need them). */
 export function axisLabels(ticks: number[], fmt: (value: number, short?: boolean) => string): string[] {
-  const alike = (labels: string[]) => labels.some((l, i) => i > 0 && l === labels[i - 1]);
   const short = ticks.map((v) => fmt(v, true));
-  if (!alike(short)) return short;
+  const exact = (l: string, i: number) => Math.abs(said(l) - Math.abs(ticks[i])) <= Math.abs(ticks[i]) * 1e-9;
+  if (short.every(exact)) return short;
   const full = ticks.map((v) => fmt(v));
   const zeros = /\.0+(?=\D*$)/;
   return full.every((l) => zeros.test(l)) ? full.map((l) => l.replace(zeros, '')) : full;
