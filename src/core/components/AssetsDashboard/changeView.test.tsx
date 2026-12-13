@@ -43,7 +43,7 @@ function Dashboard({ history = week, hidden = false, period = '24h', onChoose, h
   const [shown, setShown] = useState(view);
   return <AssetsDashboard props={{
     loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
-    firstPageChartView: shown, setFirstPageChartView: setShown, hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
+    firstPageChartView: shown, setFirstPageChartView: setShown, hideAmounts: hidden,
     priceService: ps, pricePending: () => syncing,
     syncing, refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: currency, setTotalCurrency: () => undefined,

@@ -61,30 +61,6 @@ const okxApiClient = {
             )
         }
     },
-    async getUserInfo(
-        apiKey: string,
-        apiSecret: string,
-        apiPass: string,
-        subAccountName: string | null,
-        okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
-        okxAccount: OkxAccount | null,
-    ) {
-        const credentials = {apiKey, apiSecret, apiPass};
-        const accountInfo = okxAccount ? {...okxAccount} : new OkxAccount()
-        try {
-            accountInfo.spotAccountBalances = await okxApiClient.fetchSpotBalances(credentials, okxCurrencies);
-        } catch (e) {
-            console.warn("failed to load balances from OKX", e)
-        }
-        if (subAccountName) {
-            try {
-                accountInfo.subAccountBalances = await okxApiClient.fetchSubAccountBalances(credentials, subAccountName, okxCurrencies);
-            } catch (e) {
-                console.warn("failed to load subAccount balances from OKX", e)
-            }
-        }
-        return accountInfo
-    },
     /** The trading account's non-zero balances; only `ccy`'s when given (an empty list: none left).
      *  Throws when OKX answers without the account itself (see accountDetails). */
     async fetchSpotBalances(

@@ -14,6 +14,7 @@ import {
 } from "./refreshState";
 import {refreshMinGap, refreshRetryDelays, scopeLabel, sourceLabelOf} from "./scopes";
 import {isAddressScope} from "./scopeKeys";
+import {refusalText} from "../integrations/connecting";
 
 export interface ButtonView {
     /** something it covers is loading, or failed and will be retried */
@@ -39,6 +40,9 @@ const seconds = (ms: number) => `${Math.max(1, Math.ceil(ms / 1000))} s`;
 
 type KeyedError = ScopeError & { key: string };
 
+/** What is said of it: the reason, where it is known. */
+const saidOf = (e: KeyedError): string => (e.why ? refusalText(e.why, sourceLabelOf(e.key.split('/')[0]), 'keys') : e.message);
+
 /** A retry the button doesn't colour (see ScopeError.quiet): it reads as loading. */
 const loudRetry = (e: ScopeError) => e.kind === 'retry' && !e.quiet;
 
@@ -52,29 +56,32 @@ function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, la
         const running = Object.entries(status).some(([k, s]) => isUnder(e.key, k) && s.running > 0);
         return running ? 'retrying now' : `retrying in ${seconds(at - now)}`;
     };
-    errors.filter(loudRetry).slice(0, 3).forEach(e => {
-        lines.push(`${label(e.key)} failed: ${e.message} · ${when(e)}`);
-    });
-    // (these don't say which part it is: many tokens of a network that doesn't answer are one line, with the
-    // first retry)
-    const quiet = new Map<string, KeyedError>();
+    // (the reasons name the source themselves)
+    const named = (e: KeyedError) => (e.why ? saidOf(e) : `${label(e.key)}: ${e.message}`);
     const next = (e: KeyedError) => retryAt(stateOf(status, e.key), refreshMinGap(e.key), refreshRetryDelays(e.key));
-    errors.filter(e => e.kind === 'retry' && e.quiet).forEach(e => {
-        const said = `${source(e.key)}${e.message}`;
-        const other = quiet.get(said);
-        if (!other || next(e) < next(other)) quiet.set(said, e);
-    });
-    [...quiet].slice(0, 3).forEach(([said, e]) => lines.push(`${said} · ${when(e)}`));
+    // What is said the same of several parts is one line, with the first retry: a reason they share, or a quiet
+    // retry, which doesn't say which part it is (many tokens of a network that doesn't answer).
+    const retried = (which: KeyedError[], said: (e: KeyedError) => string) => {
+        const first = new Map<string, KeyedError>();
+        which.forEach(e => {
+            const other = first.get(said(e));
+            if (!other || next(e) < next(other)) first.set(said(e), e);
+        });
+        [...first].slice(0, 3).forEach(([words, e]) => lines.push(`${words} · ${when(e)}`));
+    };
+    retried(errors.filter(loudRetry), e => (e.why ? saidOf(e) : `${label(e.key)} failed: ${e.message}`));
+    retried(errors.filter(e => e.kind === 'retry' && e.quiet), e => `${source(e.key)}${e.message}`);
     errors.filter(e => e.kind === 'fatal').slice(0, 3).forEach(e => {
-        lines.push(`${label(e.key)}: ${e.message} · check this connection in Settings`);
+        lines.push(`${named(e)}${e.quiet ? '' : ' · check this connection in Settings'}`);
     });
-    const unavailable = errors.filter(e => e.kind === 'unavailable').map(e => label(e.key));
+    errors.filter(e => e.kind === 'unavailable' && e.why).forEach(e => lines.push(named(e)));
+    const unavailable = errors.filter(e => e.kind === 'unavailable' && !e.why).map(e => label(e.key));
     if (unavailable.length) lines.push(`Not available: ${unavailable.join(', ')}`);
     return lines;
 }
 
 const toneOf = (errors: KeyedError[]): ButtonView['tone'] =>
-    errors.some(e => e.kind === 'fatal') ? 'error' : errors.some(loudRetry) ? 'warn' : 'idle';
+    errors.some(e => e.kind === 'fatal' && !e.quiet) ? 'error' : errors.some(loudRetry) ? 'warn' : 'idle';
 
 /** Market data (prices, rates): shared by everyone, nothing the user can act on. */
 const isMarket = (key: string) => key.startsWith('prices/');
@@ -101,7 +108,7 @@ export function headerView(status: RefreshStatus, now: number, sourceOf: (key: s
     const spinning = entries.some(([k, s]) => isMarket(k)
         ? s.running > 0 && (s.loud || s.lastSuccessAt === 0)
         : isActive(s) && !(s.running === 0 && s.error?.quiet));
-    const errors = errorsUnder(status, '').filter(e => !isMarket(e.key) && e.kind !== 'unavailable');
+    const errors = errorsUnder(status, '').filter(e => !isMarket(e.key) && (e.kind !== 'unavailable' || e.why));
     const lines: string[] = [spinning && !errors.some(loudRetry) ? 'Updating…' : 'Refresh all'];
     lines.push(...errorLines(status, errors, now, (k) => `${sourceOf(k)} · ${scopeLabel(k)}`,
         (k) => `${sourceOf(k)}: `));

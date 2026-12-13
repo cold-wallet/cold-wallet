@@ -13,6 +13,7 @@ import { DeviceKeyMissingError } from '../../services/KeyVault';
 import ConfirmWallet from './ConfirmWallet';
 import { installFakePasskeys, type FakePasskeys } from '../../services/fakePasskeys';
 import type { V3Info } from '../../services/KeyVault';
+import { idleStore } from '../../refresh/refreshTestKit';
 
 /** A wallet that opens with one passkey only: no PIN, no pass-phrase. */
 const PASSKEY_ONLY: V3Info = { id: 'w', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: null, passkeys: [{ cred: 'c1', label: 'iPhone', at: 1 }] };
@@ -894,8 +895,9 @@ describe('Settings: the passkey entry', () => {
       pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw3.x', demo: false },
       userData: { id: 'u', assets: [], settings: {} },
-      enabledCcxtIntegrations: new Set(), metaMaskSwitch: { asking: false, refused: false },
+      integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, metaMaskSwitch: { asking: false, refused: false },
       vaultInfo: INFO, passkeysHere: true, isDemoMode: false, setPasskeySettingsRequested: vi.fn(),
+      refresh: { store: idleStore },
       ...over,
     };
     const props = new Proxy(base, {

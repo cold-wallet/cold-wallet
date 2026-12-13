@@ -1,0 +1,271 @@
+// The keys of an integration in Settings: Save keeps them, the switch turns it on; they can be saved and changed
+// again as often as needed while it is off, and don't change while it is on.
+import React, { useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type Props from '../Props';
+import UserData, { UserSettings } from '../../domain/UserData';
+import { savedKeys, withKeys, withoutKeys, withSwitch } from '../../integrations/integrationKeys';
+import type { Refusal } from '../../integrations/connecting';
+import { type RefreshStatus, begin, fail, succeed } from '../../refresh/refreshState';
+import SettingsDialog from './SettingsDialog';
+import { storeOf } from '../../refresh/refreshTestKit';
+
+const { connector } = vi.hoisted(() => ({ connector: { getRequiredCredentials: vi.fn(), getExchangesAsync: vi.fn() } }));
+vi.mock('../../integrations/ccxt/ccxtConnector', () => ({ default: connector }));
+
+const exchange = (more = {}) => ({ enabled: false, apiKey: 'k', apiSecret: 's', password: null, additionalSetting: null, ...more });
+
+let status: RefreshStatus = {};
+function open(name: string, settings: Partial<UserSettings> = {}, asked: { connecting?: boolean; refused?: Refusal } = {}) {
+  let wallet = new UserData('w', Object.assign(new UserSettings(), settings));
+  let set: { wallet: (w: UserData) => void; view: (v: string | null) => void; asked: (a: typeof asked) => void };
+  const turn = vi.fn();
+  const change = (next: UserData) => { wallet = next; set.wallet(next); };
+  function App() {
+    const [data, setData] = useState(wallet);
+    const [view, setView] = useState<string | null>(name);
+    const [now, setNow] = useState(asked);
+    set = { wallet: setData, view: setView, asked: setNow };
+    const base: Record<string, unknown> = {
+      integrationWindowNameSelected: view, setIntegrationWindowNameSelected: setView, userData: data,
+      importOrExportSettingRequested: null, userDataHolder: { pinCodeEncrypted: false }, metaMaskSwitch: {}, refresh: { store: storeOf(() => status) }, allAssets: [],
+      integrationSwitches: { connecting: () => !!now.connecting, refused: () => now.refused ?? null, turn, forgetRefusal: vi.fn() },
+      saveIntegrationKeys: (n: string, keys: Record<string, string>) => change(withKeys(wallet, n, keys)),
+      removeIntegrationKeys: (n: string) => change(withoutKeys(wallet, n)),
+    };
+    return <SettingsDialog props={new Proxy(base, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props} />;
+  }
+  render(<App />);
+  return {
+    turn, saved: () => savedKeys(wallet.settings, name), wallet: () => wallet,
+    answer: (a: typeof asked, on = false) => act(() => { set.asked(a); change(withSwitch(wallet, name, on)); }),
+  };
+}
+const field = (label: string) => screen.getByPlaceholderText(label) as HTMLInputElement;
+const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+const toggle = () => document.querySelector('.enable-row .switch') as HTMLButtonElement;
+const note = () => document.querySelector('.enable-row small')?.textContent;
+const save = () => screen.getByRole('button', { name: /^Saved?$/ }) as HTMLButtonElement;
+
+beforeEach(() => {
+  status = {};
+  connector.getRequiredCredentials.mockReset().mockResolvedValue(['apiKey', 'secret']);
+  connector.getExchangesAsync.mockReset().mockResolvedValue([]);
+});
+
+it('keys are saved while it is off, changed and saved again, and only then it can be turned on', () => {
+  const t = open('binance');
+  expect([save().disabled, toggle().disabled, note()]).toEqual([true, true, 'Save the keys to turn it on']);
+  type('binance API key', ' one ');
+  expect(save().disabled).toBe(true); // (the secret is missing)
+  type('binance API secret', 'two');
+  expect([save().disabled, toggle().disabled]).toEqual([false, true]);
+  fireEvent.click(save());
+  expect(t.saved()).toEqual({ key: 'one', secret: 'two' });
+  expect([save().textContent, save().disabled, toggle().disabled, note()]).toEqual(['Saved', true, false, 'Keys saved. Turn it on to load balances.']);
+  expect(document.activeElement).toBe(toggle());
+
+  type('binance API secret', 'three');
+  expect([save().textContent, save().disabled, toggle().disabled, note()]).toEqual(['Save', false, true, 'Save the changes to turn it on']);
+  // (back to what is saved: nothing to save)
+  type('binance API secret', 'two');
+  expect([save().disabled, toggle().disabled, note()]).toEqual([true, false, 'Keys saved']);
+  type('binance API secret', 'three');
+  fireEvent.click(save());
+  expect(t.saved()).toEqual({ key: 'one', secret: 'three' });
+  expect(t.turn).not.toHaveBeenCalled(); // (Save turns nothing on)
+  fireEvent.click(toggle());
+  expect(t.turn.mock.calls).toEqual([['binance', true]]);
+});
+
+it('while it is connecting and on, the keys are shown but not changed', () => {
+  const t = open('monobank', { monobankIntegrationToken: 'tok' }, { connecting: true });
+  const locked = () => {
+    expect(field('monobank API token').readOnly).toBe(true);
+    expect(screen.queryByRole('button', { name: /^Save|^Remove/ })).toBeNull();
+    expect(screen.getByText('Turn it off to change the token.')).toBeTruthy();
+    fireEvent.click(toggle());
+    expect(t.turn).toHaveBeenLastCalledWith('monobank', false);
+  };
+  expect(screen.getByText('Connecting…')).toBeTruthy();
+  locked();
+  t.answer({}, true);
+  expect(screen.getByText('On')).toBeTruthy();
+  locked();
+  fireEvent.click(screen.getByRole('button', { name: 'Show monobank API token' }));
+  expect(field('monobank API token').type).toBe('text');
+  t.answer({}, false);
+  expect(field('monobank API token').readOnly).toBe(false);
+  expect(field('monobank API token').value).toBe('tok');
+});
+
+it('turned down, it says so at the switch, until the keys are changed', () => {
+  const t = open('binance', { binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' }, { refused: 'rejected' });
+  expect(note()).toBe('Binance didn’t accept the keys. Check them and their permissions.');
+  expect(toggle().disabled).toBe(false);
+  type('binance API key', 'k2');
+  expect(note()).toBe('Save the changes to turn it on');
+  expect(t.saved().key).toBe('k');
+});
+
+it('what is typed and not saved goes with the form', () => {
+  const t = open('binance', { binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
+  type('binance API key', 'k2');
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Binance' }));
+  expect(field('binance API key').value).toBe('k');
+  expect(t.saved().key).toBe('k');
+});
+
+it('removing the keys is asked about; an exchange leaves the list with them', () => {
+  const t = open('kraken', { integrations: { kraken: exchange(), bybit: exchange() } });
+  const ask = () => { fireEvent.click(screen.getByRole('button', { name: 'Remove keys' })); return within(screen.getByRole('dialog', { name: 'Remove the Kraken keys?' })); };
+  fireEvent.click(ask().getByRole('button', { name: 'Cancel' }));
+  expect(t.saved().key).toBe('k');
+  fireEvent.click(ask().getByRole('button', { name: 'Remove' }));
+  expect(Object.keys(t.wallet().settings.integrations)).toEqual(['bybit']);
+  expect(screen.queryByRole('button', { name: 'Kraken' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Bybit' })).toBeTruthy();
+});
+
+it('an exchange that has a pass-phrase asks for it, as typed', async () => {
+  connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
+  // (saved before there was a field for it)
+  const t = open('kucoin', { integrations: { kucoin: exchange() } });
+  await screen.findByPlaceholderText('kucoin API pass-phrase');
+  expect([toggle().disabled, note()]).toEqual([true, 'Fill in what is missing and save to turn it on']);
+  type('kucoin API pass-phrase', ' my phrase ');
+  fireEvent.click(save());
+  expect(t.saved()).toEqual({ key: 'k', secret: 's', pass: ' my phrase ' });
+  expect(toggle().disabled).toBe(false);
+});
+
+it('keys of an exchange wait to be saved until it is known what it asks for', async () => {
+  let answer: (r: string[]) => void = () => undefined;
+  connector.getRequiredCredentials.mockReturnValue(new Promise((r) => { answer = r; }));
+  open('kraken');
+  type('kraken API key', 'k');
+  type('kraken API secret', 's');
+  expect(save().disabled).toBe(true);
+  await act(async () => answer(['apiKey', 'secret']));
+  expect(save().disabled).toBe(false);
+});
+
+it('one that asks for what cannot be given says so, and takes no keys', async () => {
+  connector.getRequiredCredentials.mockResolvedValue(['privateKey', 'walletAddress']);
+  open('hyperliquid');
+  await screen.findByText(/can’t be connected here yet/);
+  expect(screen.queryByPlaceholderText(/hyperliquid/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  expect(toggle().disabled).toBe(true);
+});
+
+it('the list has a switch where keys are saved, and says what is off and why', () => {
+  const t = open('', { monobankIntegrationToken: 't', integrations: { kraken: exchange({ enabled: true }) } }, { refused: 'no-answer' });
+  const row = (name: string) => screen.getByRole('button', { name }).closest('.intg') as HTMLElement;
+  expect(row('OKX').querySelector('.switch')).toBeNull();
+  expect(row('Monobank').textContent).toContain('No answer from Monobank. Try again in a while.');
+  t.answer({});
+  expect(row('Monobank').textContent).toContain('Token saved · off');
+  expect(row('OKX').textContent).toContain('Not connected');
+  fireEvent.click(row('Monobank').querySelector('.switch') as Element);
+  expect(t.turn).toHaveBeenLastCalledWith('monobank', true);
+  t.answer({ connecting: true });
+  expect(row('Monobank').textContent).toContain('Connecting…');
+  fireEvent.click(within(row('Monobank')).getByTitle('Cancel'));
+  expect(t.turn).toHaveBeenLastCalledWith('monobank', false);
+});
+
+it('one ccxt no longer has says so, and its keys can only be removed', async () => {
+  connector.getRequiredCredentials.mockResolvedValue(null);
+  const t = open('oldex', { integrations: { oldex: exchange() } });
+  expect(await screen.findByText('Oldex is no longer supported here.')).toBeTruthy();
+  expect([toggle().disabled, screen.queryByRole('button', { name: /^Saved?$/ })]).toEqual([true, null]);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove keys' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(t.wallet().settings.integrations).toEqual({});
+});
+
+describe('one that is on', () => {
+  const state = () => document.querySelector('.enable-row b')?.textContent;
+  const said = (name: string, settings: Partial<UserSettings>, now: RefreshStatus) => {
+    status = now;
+    open(name, settings);
+    const all = [state(), note(), !!document.querySelector('.enable-row small.is-error')];
+    cleanup();
+    return all;
+  };
+  const binance = { binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' };
+  const loaded = succeed(begin({}, ['binance/spot'], 1, false), 'binance/spot', 2);
+  const updates = 'Balances update automatically';
+
+  it('is "Connected" only while its balances come', () => {
+    expect(said('binance', binance, {})).toEqual(['On', updates, false]);
+    expect(said('binance', binance, loaded)).toEqual(['Connected', updates, false]);
+    expect(said('binance', binance, fail(loaded, 'binance/spot', 3, 'x', 'fatal')))
+      .toEqual(['On', 'Binance didn’t accept the keys. Check them and their permissions.', true]);
+    expect(said('binance', binance, fail(loaded, 'binance/funding', 3, 'x', 'retry')))
+      .toEqual(['On', 'Couldn’t update all balances. Trying again…', false]);
+    // (a part this key or account doesn't have, and one that reads as loading)
+    expect(said('binance', binance, fail(loaded, 'binance/futures', 3, 'x', 'unavailable'))).toEqual(['Connected', updates, false]);
+    expect(said('binance', binance, fail(loaded, 'binance/funding', 3, 'x', 'retry', true))).toEqual(['Connected', updates, false]);
+    // the reason, where it is known
+    expect(said('binance', binance, fail(loaded, 'binance/spot', 3, 'x', 'retry', false, 'clock')))
+      .toEqual(['On', 'Binance turned down the time of this device. Check its clock.', true]);
+    const okx = { okxIntegrationEnabled: true, okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p', okxIntegrationSubAccountName: 'mine' };
+    const spot = succeed(begin({}, ['okx/spot'], 1, false), 'okx/spot', 2);
+    expect(said('okx', okx, fail(spot, 'okx/sub', 3, 'x', 'unavailable', false, 'no-sub')))
+      .toEqual(['On', 'OKX didn’t give the sub-account’s balances. Check its name and the keys’ permissions.', true]);
+    // another's trouble isn't its own; an exchange's is
+    const kraken = { integrations: { kraken: exchange({ enabled: true }) } };
+    expect(said('binance', binance, fail(loaded, 'ccxt:kraken', 3, 'x', 'fatal'))).toEqual(['Connected', updates, false]);
+    expect(said('kraken', kraken, fail({}, 'ccxt:kraken', 3, 'x', 'fatal'))[2]).toBe(true);
+  });
+
+  it('closed to browsers, it is not told to fill in what is missing', async () => {
+    connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
+    status = fail({}, 'ccxt:kucoin', 3, 'x', 'fatal', true, 'closed');
+    open('kucoin', { integrations: { kucoin: exchange({ enabled: true }) } });
+    await screen.findByPlaceholderText('kucoin API pass-phrase');
+    expect(note()).toMatch(/^Ku[cC]oin doesn’t seem to allow connecting from a browser\.$/);
+  });
+
+  it('says so where keys are missing', async () => {
+    expect(said('binance', { binanceIntegrationEnabled: true }, {})).toEqual(['On', 'The saved keys aren’t complete', true]);
+    // (saved as on before there was a field for the pass-phrase)
+    connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
+    open('kucoin', { integrations: { kucoin: exchange({ enabled: true }) } });
+    await screen.findByPlaceholderText('kucoin API pass-phrase');
+    expect([state(), note()]).toEqual(['On', 'The saved keys aren’t complete']);
+  });
+});
+
+it('with an exchange gone from the list, the keyboard is where one is added', () => {
+  open('kraken', { integrations: { kraken: exchange() } });
+  const remove = screen.getByRole('button', { name: 'Remove keys' });
+  remove.focus();
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Add exchange/ }));
+});
+
+it('the list says what is wrong with one that is on, as its own settings do', () => {
+  status = fail(succeed(begin({}, ['okx/spot'], 1, false), 'okx/spot', 2), 'binance/spot', 3, 'x', 'fatal');
+  status = fail(status, 'ccxt:kraken', 3, 'x', 'fatal', true, 'closed');
+  status = fail(status, 'monobank', 3, 'x', 'retry');
+  open('', {
+    binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's',
+    okxIntegrationEnabled: true, okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p',
+    monobankIntegrationEnabled: true, monobankIntegrationToken: 't',
+    integrations: { kraken: exchange({ enabled: true }), bybit: exchange({ enabled: true, apiKey: '', apiSecret: '' }) },
+  });
+  const line = (name: string) => {
+    const at = screen.getByRole('button', { name }).closest('.intg')?.querySelector('.intg__status');
+    return [at?.textContent, !!at?.classList.contains('live')];
+  };
+  expect(line('Binance')).toEqual(['Binance didn’t accept the keys. Check them and their permissions.', false]);
+  expect(line('Kraken')).toEqual(['Kraken doesn’t seem to allow connecting from a browser.', false]);
+  expect(line('Bybit')).toEqual(['The saved keys aren’t complete', false]);
+  expect(line('OKX')).toEqual(['API key · read-only', true]);
+  expect(line('Monobank')).toEqual(['Token', true]); // (it is asked again by itself)
+});

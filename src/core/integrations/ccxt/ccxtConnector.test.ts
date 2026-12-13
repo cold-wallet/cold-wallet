@@ -3,15 +3,35 @@ import {AssetType} from "../../domain/AssetDTO";
 // a made-up exchange: the balances it holds, and what it says of its currencies (ccxt's `type`)
 const fake = vi.hoisted(() => ({
     balances: {} as Record<string, number>,
+    fails: null as string | null,
+    needsPass: false,
+    needsUid: false,
+    askedForBalances: 0,
     currencies: undefined as Record<string, { type?: string }> | undefined,
 }));
 vi.mock('ccxt', () => {
     class AuthenticationError extends Error {}
+    class NetworkError extends Error {}
+    class RequestTimeout extends NetworkError {}
+    class InvalidNonce extends NetworkError {}
     class fakex {
+        last_request_headers: Record<string, string> = {};
+        password?: string;
+        apiKey?: string;
+        constructor(keys: object) { Object.assign(this, keys); this.last_request_headers = {'X-KEY': String(this.apiKey), 'X-PASS': String(this.password)}; }
+        checkRequiredCredentials() { return !fake.needsUid && (!fake.needsPass || !!this.password); }
         currencies = fake.currencies;
-        fetchTotalBalance() { return Promise.resolve(fake.balances); }
+        last_request_url = 'https://api.fakex.test/v1/balance?key=k';
+        requiredCredentials = {apiKey: true, secret: true, uid: fake.needsUid, password: true};
+        fetchTotalBalance() {
+            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : fake.fails === 'timeout' ? new RequestTimeout() : fake.fails === 'clock' ? new InvalidNonce() : new Error('odd'));
+            // (as ccxt's own: what is public is asked for first, then nothing is signed without all it needs)
+            if (!this.checkRequiredCredentials()) return Promise.reject(new AuthenticationError());
+            fake.askedForBalances++;
+            return Promise.resolve(fake.balances);
+        }
     }
-    return {default: {exchanges: ['fakex'], fakex, AuthenticationError}};
+    return {default: {exchanges: ['fakex'], fakex, AuthenticationError, NetworkError, InvalidNonce}};
 });
 
 import ccxtConnector from "./ccxtConnector";
@@ -49,5 +69,81 @@ describe("a ccxt exchange balance's type", () => {
 
     it('goes by the code when the exchange has no currency list', async () => {
         expect(await types()).toEqual({ALL: AssetType.fiat, EUR: AssetType.fiat, BTC: AssetType.crypto});
+    });
+});
+
+describe('what an exchange is asked with', () => {
+    it('is what its API needs; null for one that is not known', async () => {
+        expect(await ccxtConnector.getRequiredCredentials('fakex')).toEqual(['apiKey', 'secret', 'password']);
+        expect(await ccxtConnector.getRequiredCredentials('AuthenticationError')).toBeNull();
+    });
+
+    it('tells keys turned down, no answer, a wrong clock and anything else apart', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const code = async (fails: string) => {
+            fake.fails = fails;
+            return (await ccxtConnector.loadUserData('fakex', 'k', 's', null, null)).code;
+        };
+        try {
+            expect([await code('keys'), await code('network'), await code('clock'), await code('other')]).toEqual([401, 503, -2, undefined]);
+        } finally {
+            fake.fails = null;
+        }
+    });
+
+    it('being connected, one that is there but closed to browsers is told from one that gives no answer', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const server = vi.fn();
+        vi.stubGlobal('fetch', server);
+        const code = async (fails: string, connecting = true) => {
+            fake.fails = fails;
+            return (await ccxtConnector.loadUserData('fakex', 'k', 's', null, null, connecting)).code;
+        };
+        try {
+            server.mockResolvedValue(new Response());
+            expect(await code('network')).toBe(-1);
+            // (the key may be in the address: it is asked without it)
+            expect(server.mock.calls.map(([url, how]) => [url, how.mode])).toEqual([['https://api.fakex.test/', 'no-cors']]);
+            expect([await code('timeout'), await code('keys'), await code('network', false)]).toEqual([503, 401, 503]);
+            expect(server).toHaveBeenCalledTimes(1);
+            server.mockRejectedValue(new TypeError('Failed to fetch'));
+            expect(await code('network')).toBe(503);
+        } finally {
+            fake.fails = null;
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('says so where what is saved is not enough, or no request can carry it', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const server = vi.fn().mockResolvedValue(new Response());
+        vi.stubGlobal('fetch', server);
+        const code = async (key: string, pass: string | null) =>
+            (await ccxtConnector.loadUserData('fakex', key, 's', pass, null, true)).code;
+        fake.needsPass = true;
+        fake.askedForBalances = 0;
+        try {
+            expect(await code('k', null)).toBe(-4);
+            fake.needsUid = true;
+            expect(await code('k', 'p')).toBe(-5); // (there is no field for it)
+            fake.fails = 'network';
+            expect(await code('k', 'p')).toBe(-5); // (whatever it answers)
+            fake.fails = null;
+            fake.needsUid = false;
+            expect(fake.askedForBalances).toBe(0);
+            expect(await code('k', 'пароль')).toBe(200); // (one that only signs with it)
+            fake.fails = 'network';
+            expect([await code('k', 'пароль'), await code('••••', 'p')]).toEqual([-3, -3]);
+            expect(server).not.toHaveBeenCalled();
+            expect(await code('k', 'p')).toBe(-1);
+            // closed to browsers: what is missing would be no help
+            expect(await code('k', null)).toBe(-1);
+            fake.fails = 'keys';
+            expect([await code('k', null), await code('k', 'p')]).toEqual([-4, 401]);
+        } finally {
+            fake.fails = null;
+            fake.needsPass = fake.needsUid = false;
+            vi.unstubAllGlobals();
+        }
     });
 });

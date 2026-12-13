@@ -9,6 +9,9 @@ import StorageFactory from "../../domain/StorageFactory";
 import MonobankUserDataStorage from "./MonobankUserDataStorage";
 import MonobankUserData from "./MonobankUserData";
 import AssetDTO from "../../domain/AssetDTO";
+import type {Keys} from "../integrationKeys";
+import {ConnectAnswer, refusalOf} from "../connecting";
+import {sendableKeys} from "../sendable";
 import {createDemoMonobankAssets} from "../../utils/DemoAssetsGenerator";
 import {RefreshTracker, Settle, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, errorsUnder, FailKind, isUnder, planManual, stateOf} from "../../refresh/refreshState";
@@ -137,20 +140,40 @@ const MonobankLoader = (
         });
     };
 
-    /** Settings checking a token (switching Monobank on, or a new token): asked here, so its answer is
-     *  taken as the loader takes its own and counts as Monobank's request of this minute (neither the
-     *  poll nor a click asks again before Monobank allows it). An answer for a wallet that was locked
-     *  or replaced meanwhile is not stored. */
-    const checkMonobankToken = async (token: string): Promise<ApiResponse<MonobankUserInfo>> => {
+    // The last answer, for as long as Monobank gives no newer one: switched off and on again within that
+    // minute, it would only refuse to answer.
+    const lastAnswer = useRef<{ token: string, at: number, ticket: number, info: MonobankUserInfo } | null>(null);
+    useEffect(() => { if (!loadingUserDataAllowed) lastAnswer.current = null; }, [loadingUserDataAllowed]);
+    const answered = (token: string, ticket: number, info: MonobankUserInfo) => {
+        lastAnswer.current = {token, at: Date.now(), ticket, info};
+    };
+    /** Monobank switched on: its answer to this token says whether it works. It is taken as the loader takes
+     *  its own, and counts as the request of this minute (neither the poll nor a click asks again before
+     *  Monobank allows it). */
+    const connectMonobank = async ({token = ''}: Keys): Promise<ConnectAnswer> => {
+        if (!sendableKeys(token)) return {refused: 'letters'};
         const ticket = tracker.ticket();
-        const response = await monobankApiClient.getUserInfo(token);
-        if (response.success && response.result && tracker.ticket() === ticket) {
-            const {data, unread} = response.result;
-            setMonobankUserData(keepLastKnown(data, unread, userDataNow.current));
-            tracker.succeed(tracker.begin([MONOBANK], true), MONOBANK);
-            noteUnread(unread, true);
+        const last = lastAnswer.current;
+        if (last?.ticket !== ticket || Date.now() - last.at >= MONOBANK_MIN_GAP_MS) lastAnswer.current = null;
+        let info = lastAnswer.current?.token === token ? lastAnswer.current.info : null;
+        if (!info) {
+            const response = await monobankApiClient.getUserInfo(token);
+            if (!response.success || !response.result) {
+                return {refused: response.code === 429 ? 'wait' : refusalOf(monobankFailKind(response.code))};
+            }
+            info = response.result;
+            // (locked meanwhile: nothing of it is kept)
+            if (tracker.ticket() === ticket) answered(token, ticket, info);
         }
-        return response;
+        const {data, unread} = info;
+        return {
+            take: () => {
+                setMonobankUserData(keepLastKnown(data, unread, userDataNow.current));
+                tracker.forget(k => isUnder(k, MONOBANK));
+                tracker.succeed(tracker.begin([MONOBANK], true), MONOBANK);
+                noteUnread(unread, true);
+            },
+        };
     };
 
     const configured = monobankIntegrationEnabled && !!monobankIntegrationToken;
@@ -191,10 +214,11 @@ const MonobankLoader = (
             const response: ApiResponse<MonobankUserInfo> = await monobankApiClient.getUserInfo(now.token as string);
             if (!settle.live() || !live.current.configured || live.current.token !== now.token) {
                 // the wallet was locked or replaced meanwhile, or Monobank switched off or given another
-                // token (Settings has the new client's accounts): this answer must not land
+                // token: this answer must not land
                 skipAll();
             } else if (response.success && response.result) {
                 const {data, unread} = response.result;
+                answered(now.token as string, tracker.ticket(), response.result);
                 setMonobankUserData(keepLastKnown(data, unread, userDataNow.current));
                 settle.ok(MONOBANK);
                 noteUnread(unread, manual, inRun, settle);
@@ -259,7 +283,7 @@ const MonobankLoader = (
         monobankRatesAt,
         monobankUserData,
         setMonobankUserData,
-        checkMonobankToken,
+        connectMonobank,
         loadMonobankUserData,
         refreshMonobank,
         refreshMonobankRates,

@@ -34,7 +34,7 @@ vi.mock('../integrations/binance/BinanceLoader', async () => {
   } };
 });
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
-  default: { loadUserData: vi.fn(), getExchanges: () => [], getExchangesAsync: async () => [] },
+  default: { loadUserData: vi.fn(), getExchanges: () => [], getRequiredCredentials: async () => ['apiKey', 'secret'], getExchangesAsync: async () => [] },
 }));
 
 /** the device's wallet store, starting with nothing saved: the empty default holder (demo-flagged) */

@@ -243,3 +243,30 @@ describe('what the buttons show', () => {
     expect(v.title).toMatch(/Updated 3 min ago/);
   });
 });
+
+describe('a failure whose reason is known', () => {
+  const T = 1_000_000;
+
+  it('is said in words of ours; one there is nothing to put right about is not coloured, and nothing spins for it', () => {
+    const closed = fail({}, 'ccxt:kraken', T, 'kraken GET https://… fetch failed', 'fatal', true, 'closed');
+    const head = headerView(closed, T);
+    expect([head.tone, head.spinning]).toEqual(['idle', false]);
+    expect(head.title.split('\n')).toEqual(['Refresh all', 'Kraken doesn’t seem to allow connecting from a browser.']);
+    // a part that isn't offered is left out there, unless something is to be put right
+    const sub = (why?: 'no-sub') => headerView(fail({}, 'okx/sub', T, 'x', 'unavailable', false, why), T);
+    expect(sub().title).not.toContain('ub-account');
+    expect([sub('no-sub').title.includes('Check its name'), sub('no-sub').tone]).toEqual([true, 'idle']);
+    expect(headerView(fail({}, 'binance/spot', T, 'Invalid API-key', 'fatal'), T).tone).toBe('error');
+  });
+
+  it('is said once for all the parts it stopped, with the first retry', () => {
+    const at = (key: string, when: number, s = {}) => fail(s, key, when, '-1021', 'retry', false, 'clock');
+    const s = at('binance/spot', T, at('binance/funding', T - 5_000, at('binance/marginCross', T)));
+    const lines = headerView(s, T).title.split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^Binance turned down the time of this device\. Check its clock\. · retrying in 10 s$/);
+    // (where it isn't known, each part says its own)
+    const own = fail(fail({}, 'binance/spot', T, 'down', 'retry'), 'binance/funding', T, 'down', 'retry');
+    expect(headerView(own, T).title.split('\n')).toHaveLength(3);
+  });
+});

@@ -44,7 +44,7 @@ function Dashboard({ history = month, hidden = false, kind = 'total', view = 'hi
   return <AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
     firstPageChartView: shown, setFirstPageChartView: (v: string) => { setShown(v); onView?.(v); },
-    hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
+    hideAmounts: hidden,
     priceService: prices, pricePending: () => false,
     syncing: false, refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: USD, setTotalCurrency: () => undefined,

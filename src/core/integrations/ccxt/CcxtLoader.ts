@@ -1,13 +1,18 @@
 import StorageFactory from "../../domain/StorageFactory";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
-import {CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {
+    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
+    CCXT_UNSUPPORTED,
+} from "./ccxtErrors";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
+import {ccxtFields, Keys, sameKeys, savedKeys} from "../integrationKeys";
+import {ConnectAnswer, Refusal} from "../connecting";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 
 const USER_DATA_INTERVAL_MS = 60_000;
@@ -15,8 +20,16 @@ const exchangeOfScope = (key: string) => key.slice('ccxt:'.length);
 const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {
-    return code === CCXT_REJECTED || code === CCXT_UNKNOWN_EXCHANGE ? 'fatal' : 'retry';
+    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSUPPORTED].includes(code)
+        ? 'fatal' : 'retry';
 }
+/** The reasons that are known, apart from keys turned down and no answer. */
+const WHY: Record<number, Refusal> = {
+    [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
+    [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported',
+};
+/** Those the user can do nothing about. */
+const NOTHING_TO_DO = [CCXT_CLOSED, CCXT_UNSUPPORTED, CCXT_UNKNOWN_EXCHANGE];
 
 export interface CcxtAccountsData {
     [exchangeName: string]: AssetDTO[],
@@ -33,7 +46,7 @@ export function savedEnabledCcxtIntegrations(userData: UserData): string[] {
 /** Balances after a sync: each exchange that answered gets exactly what it answered (an empty
  *  list when everything was sold), one that failed keeps its last balances. Answers only count
  *  for exchanges still switched on (`enabled`, as of when they land); every other exchange keeps
- *  what it has, so one switched on meanwhile keeps the balances its check just loaded. Exchanges
+ *  what it has, so one switched on meanwhile keeps the balances it was switched on with. Exchanges
  *  switched off are dropped by `keepEnabledCcxt`, not here. */
 export function mergeCcxtSync(
     saved: CcxtAccountsData,
@@ -62,18 +75,7 @@ export default function CcxtLoader(
     userData: UserData,
     tracker: RefreshTracker,
 ) {
-    const getEnabledCcxtIntegrations = () => new Set(savedEnabledCcxtIntegrations(userData))
-
-    // What the settings switches show: the saved flags, plus a switch flipped on that is still
-    // being checked. It follows the saved flags whenever they change (an unlock or an import opens
-    // other settings), not only when a dialog closes.
-    const [enabledCcxtIntegrations, setEnabledCcxtIntegrations]
-        = useState<Set<string>>(getEnabledCcxtIntegrations);
     const savedEnabled = savedEnabledCcxtIntegrations(userData).join(',');
-    useEffect(() => {
-        setEnabledCcxtIntegrations(getEnabledCcxtIntegrations());
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [savedEnabled]);
 
     const [
         ccxtUserData,
@@ -94,10 +96,14 @@ export default function CcxtLoader(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [savedEnabled, loadingUserDataAllowed]);
 
-    // Syncs the exchanges switched on in the saved settings (not the switches, which may show a
-    // change still being checked or not saved yet). Exchanges load in parallel; each one's balances
+    // Syncs the exchanges switched on in the wallet. Exchanges load in parallel; each one's balances
     // and refresh button update as soon as it answers.
     const runner = useScopedRunner(tracker, false);
+    /** found closed to browsers since the page was opened */
+    const closed = useRef(new Set<string>());
+    /** it has never given its balances here, on an earlier visit either */
+    const unheard = (exchange: string) => !ccxtUserData[exchange] && !stateOf(tracker.current(), ccxtScope(exchange)).lastSuccessAt;
+
     const loadExchanges = (exchanges: string[], manual: boolean): Promise<void> => {
         if (!loadingUserDataAllowed) {
             return Promise.resolve();
@@ -113,18 +119,55 @@ export default function CcxtLoader(
                 integrations[exchange].apiSecret,
                 integrations[exchange].password,
                 integrations[exchange].additionalSetting,
+                unheard(exchange) && !closed.current.has(exchange),
             ).catch((e: unknown) => {
                 console.info(`could not sync ${exchange}`, e);
                 return ApiResponse.fail<AssetDTO[]>(0, String(e));
             }).then(response => {
                 const key = ccxtScope(exchange);
-                if (openWallet.current.id !== startedFor) { settle.skip(key); return; }
                 const enabledNow = savedEnabledCcxtIntegrations(openWallet.current);
+                // (switched off meanwhile, and maybe given other keys: this answer is of the ones it had)
+                if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
+                    savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) { settle.skip(key); return; }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
-                if (response.success) settle.ok(key);
-                else settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(response.code));
+                if (response.success) {
+                    settle.ok(key);
+                    return;
+                }
+                // closed to browsers: looked into once, and asked on at every poll, quietly
+                if (response.code === CCXT_CLOSED) closed.current.add(exchange);
+                // (one that has answered since isn't closed: it just gives no answer now)
+                const code = response.code === CCXT_NO_ANSWER && closed.current.has(exchange) && unheard(exchange) ? CCXT_CLOSED : response.code;
+                settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(code), NOTHING_TO_DO.includes(code), WHY[code]);
             })));
         });
+    };
+
+    /** An exchange switched on: its balances, asked with these keys, say whether they work. */
+    const connectCcxt = async (exchange: string, keys: Keys): Promise<ConnectAnswer> => {
+        let required: string[] | null;
+        try {
+            required = await ccxtConnector.getRequiredCredentials(exchange);
+        } catch (e) {
+            console.warn('could not load ccxt', e);
+            return {refused: 'not-loaded'};
+        }
+        if (!required) return {refused: 'gone'};
+        if (!ccxtFields(exchange, required)) return {refused: 'unsupported'};
+        const {key = '', secret = '', pass = ''} = keys;
+        const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
+        const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
+        if (!response.success) {
+            return {refused: WHY[response.code] ?? (response.code === CCXT_NO_ANSWER ? 'no-answer'
+                : response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
+        }
+        return {
+            take: () => {
+                setCcxtUserData((saved) => ({...saved, [exchange]: response.result || []}));
+                tracker.forget((k) => k === ccxtScope(exchange));
+                tracker.succeed(tracker.begin([ccxtScope(exchange)], true), ccxtScope(exchange));
+            },
+        };
     };
 
     // polling: every exchange switched on, except those that loaded meanwhile (a manual refresh)
@@ -160,8 +203,7 @@ export default function CcxtLoader(
 
     return {
         ccxtUserData, setCcxtUserData,
-        enabledCcxtIntegrations,
-        setEnabledCcxtIntegrations,
+        connectCcxt,
         loadCcxtUserData,
         refreshCcxt,
     }

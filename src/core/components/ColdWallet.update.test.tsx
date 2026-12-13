@@ -21,7 +21,7 @@ const told = () => useUpdate.mock.lastCall?.[0] as { locked: boolean; lockReason
 const mayReload = () => told().locked;
 
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
-  default: { loadUserData: vi.fn(), getExchanges: () => [], getExchangesAsync: async () => [] },
+  default: { loadUserData: vi.fn(), getExchanges: () => [], getRequiredCredentials: async () => ['apiKey', 'secret'], getExchangesAsync: async () => [] },
 }));
 
 /** `stored`: what this browser has in place of `holder`, when it isn't the same */

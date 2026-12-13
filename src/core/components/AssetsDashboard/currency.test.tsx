@@ -22,7 +22,7 @@ function Dashboard({ prices = withRates, start = USD, onPick }: {
   const [currency, setCurrency] = useState<CurrencyPick>(start);
   return <AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
-    firstPageChartView: 'pie', hideAmounts: false, enabledCcxtIntegrations: new Set(),
+    firstPageChartView: 'pie', hideAmounts: false,
     priceService: prices, pricePending: () => false,
     refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: currency, setTotalCurrency: (c: CurrencyPick) => { setCurrency(c); onPick?.(c); },

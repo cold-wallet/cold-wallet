@@ -32,7 +32,7 @@ vi.mock('../integrations/binance/BinanceLoader', () => ({
 // ccxt exchanges: records which exchange each sync asks for (no network)
 const { ccxtLoad } = vi.hoisted(() => ({ ccxtLoad: vi.fn() }));
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
-  default: { loadUserData: ccxtLoad, getExchanges: () => [], getExchangesAsync: vi.fn(async () => [] as string[]) },
+  default: { loadUserData: ccxtLoad, getExchanges: () => [], getRequiredCredentials: async () => ['apiKey', 'secret'], getExchangesAsync: vi.fn(async () => [] as string[]) },
 }));
 
 // The wallet lives in memory; `saveElsewhere()` replaces it the way another tab would.
@@ -307,7 +307,7 @@ describe('exchange balances', () => {
     await showLocked(await sealedWithKraken('2580'));
     expect(ccxtLoad).not.toHaveBeenCalled(); // locked: its settings aren't readable
     await enterPin('2580');
-    await waitFor(() => expect(ccxtLoad).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null));
+    await waitFor(() => expect(ccxtLoad).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, true));
   });
 
   it('include the ccxt exchanges of a backup imported in Settings', async () => {
@@ -324,7 +324,7 @@ describe('exchange balances', () => {
     await screen.findByText('Enter backup PIN');
     for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
     fireEvent.click(screen.getByTitle('Confirm'));
-    await waitFor(() => expect(ccxtLoad).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null));
+    await waitFor(() => expect(ccxtLoad).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, true));
   });
 });
 

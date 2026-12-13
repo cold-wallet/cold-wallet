@@ -5,8 +5,6 @@ import type {ImportedWallet, PinCheck} from "../services/UserDataService";
 import type {PassPhraseKind, V3Info} from "../services/KeyVault";
 import type {PasskeyCandidate} from "../services/passkey";
 import AssetDTO from "../domain/AssetDTO";
-import ApiResponse from "../domain/ApiResponse";
-import {MonobankUserInfo} from "../integrations/monobank/monobankApiClient";
 import MonobankUserData from "../integrations/monobank/MonobankUserData";
 import BinanceCurrencyResponse from "../integrations/binance/BinanceCurrencyResponse";
 import {AccountInfo} from "../integrations/binance/binanceApiClient";
@@ -24,6 +22,8 @@ import type {BalanceHistory} from "../history/balanceHistory";
 import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
 import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader";
 import type {MetaMaskSwitch} from "../integrations/metamask/useMetaMaskSwitch";
+import type {IntegrationSwitches} from "../integrations/useIntegrationSwitches";
+import type {Keys} from "../integrations/integrationKeys";
 import type {RefreshStore} from "../refresh/useRefreshTracker";
 
 /** What was just done to the PIN, said in Settings (see `pinChanged`). */
@@ -97,75 +97,28 @@ export default interface Props {
     termsAndPolicyAgreed: boolean,
     setTermsAndPolicyAgreed: Dispatch<SetStateAction<boolean>>,
 
-    enabledCcxtIntegrations: Set<string>,
-    setEnabledCcxtIntegrations: Dispatch<SetStateAction<Set<string>>>,
-    loadingUserDataFromResource: string | null,
-    setLoadingUserDataFromResource: Dispatch<SetStateAction<string | null>>,
-    currentSettingInputsInvalid: boolean,
-    setCurrentSettingInputsInvalid: Dispatch<SetStateAction<boolean>>,
-    currentIntegrationApiKey: string | null,
-    setCurrentIntegrationApiKey: Dispatch<SetStateAction<string | null>>,
-    currentIntegrationApiSecret: string | null,
-    setCurrentIntegrationApiSecret: Dispatch<SetStateAction<string | null>>,
-    currentIntegrationApiPassword: string | null,
-    setCurrentIntegrationApiPassword: Dispatch<SetStateAction<string | null>>,
-    currentIntegrationApiAdditionalSetting: string | null,
-    setCurrentIntegrationApiAdditionalSetting: Dispatch<SetStateAction<string | null>>,
+    /** the switches of the integrations with keys (MetaMask's: metaMaskSwitch) */
+    integrationSwitches: IntegrationSwitches,
+    /** save the keys of an integration that is off, asking nobody; it is switched on apart from that */
+    saveIntegrationKeys: (name: string, keys: Keys) => void,
+    removeIntegrationKeys: (name: string) => void,
     ccxtUserData: CcxtAccountsData,
-    setCcxtUserData: Dispatch<SetStateAction<CcxtAccountsData>>,
 
     monobankCurrencies: { [index: string]: FiatCurrency } | null,
     monobankRates: MonobankCurrencyResponse[] | null,
-    monobankSettingsEnabled: boolean,
-    setMonobankSettingsEnabled: Dispatch<SetStateAction<boolean>>,
-    monobankApiTokenInput: string | null,
-    setMonobankApiTokenInput: Dispatch<SetStateAction<string | null>>,
-    monobankApiTokenInputInvalid: boolean,
-    setMonobankApiTokenInputInvalid: Dispatch<SetStateAction<boolean>>,
     monobankUserData: MonobankUserData | null,
-    setMonobankUserData: Dispatch<SetStateAction<MonobankUserData | null>>,
-    /** Settings checking a Monobank token: the loader asks, and stores the answer as its own */
-    checkMonobankToken: (token: string) => Promise<ApiResponse<MonobankUserInfo>>,
-    monobankUserDataLoading: boolean,
-    setMonobankUserDataLoading: Dispatch<SetStateAction<boolean>>,
 
     binancePrices: { [index: string]: string } | null,
     binancePricesLoaded: boolean,
     binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null,
     binanceCurrenciesLoaded: boolean,
-    binanceSettingsEnabled: boolean,
-    setBinanceSettingsEnabled: Dispatch<SetStateAction<boolean>>,
-    binanceApiKeyInput: string | null,
-    setBinanceApiKeyInput: Dispatch<SetStateAction<string | null>>,
-    binanceApiSecretInput: string | null,
-    setBinanceApiSecretInput: Dispatch<SetStateAction<string | null>>,
-    binanceApiKeysInputInvalid: boolean,
-    setBinanceApiKeysInputInvalid: Dispatch<SetStateAction<boolean>>,
     binanceUserData: AccountInfo | null,
-    setBinanceUserData: Dispatch<SetStateAction<AccountInfo | null>>,
-    binanceUserDataLoading: boolean,
-    setBinanceUserDataLoading: Dispatch<SetStateAction<boolean>>,
 
     okxPrices: { [index: string]: string } | null,
     okxPricesLoaded: boolean,
     okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
     okxCurrenciesLoaded: boolean,
-    okxSettingsEnabled: boolean,
-    setOkxSettingsEnabled: Dispatch<SetStateAction<boolean>>,
-    okxApiKeyInput: string | null,
-    setOkxApiKeyInput: Dispatch<SetStateAction<string | null>>,
-    okxApiSecretInput: string | null,
-    setOkxApiSecretInput: Dispatch<SetStateAction<string | null>>,
-    okxApiPassPhraseInput: string | null,
-    setOkxApiPassPhraseInput: Dispatch<SetStateAction<string | null>>,
-    okxApiSubAccountNameInput: string | null,
-    setOkxApiSubAccountNameInput: Dispatch<SetStateAction<string | null>>,
-    okxApiKeysInputInvalid: boolean,
-    setOkxApiKeysInputInvalid: Dispatch<SetStateAction<boolean>>,
     okxUserData: OkxAccount | null,
-    setOkxUserData: Dispatch<SetStateAction<OkxAccount | null>>,
-    okxUserDataLoading: boolean,
-    setOkxUserDataLoading: Dispatch<SetStateAction<boolean>>,
 
     coinGeckoPrices: CoinGeckoPriceResponse | null,
     coinGeckoPricesLoaded: boolean,

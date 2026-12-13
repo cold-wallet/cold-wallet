@@ -346,7 +346,14 @@ describe('keepLastKnown', () => {
   });
 });
 
-describe('a Monobank token checked in Settings', () => {
+/** Monobank switched on: its answer is taken, as it is while it is still waited for */
+async function switchOn(result: { current: ReturnType<typeof MonobankLoader> }, token: string) {
+  let answer: Awaited<ReturnType<typeof result.current.connectMonobank>> = { refused: 'failed' };
+  await act(async () => { answer = await result.current.connectMonobank({ token }); if ('take' in answer) answer.take(); });
+  return answer;
+}
+
+describe('Monobank switched on', () => {
   it('is answered as the loader takes its own: last amounts kept, unread accounts retried quietly', async () => {
     api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_a', '100'), card('monobank_b', '50')]));
     const { result } = render();
@@ -354,7 +361,7 @@ describe('a Monobank token checked in Settings', () => {
 
     now += 61_000;
     api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_a', '120')], [{ id: 'monobank_b', name: 'Card 4441' }]));
-    await act(async () => { await result.current.checkMonobankToken('new-token'); });
+    await switchOn(result, 'new-token');
     expect(api.getUserInfo).toHaveBeenLastCalledWith('new-token');
     expect(result.current.monobankUserData?.accounts.map((a) => [a.id, a.amount]))
       .toEqual([['monobank_a', '120'], ['monobank_b', '50']]);
@@ -363,22 +370,50 @@ describe('a Monobank token checked in Settings', () => {
     expect(view.title).toContain('Card 4441 is being updated · retrying in 60 s');
   });
 
-  it('is not stored when the wallet was locked or replaced meanwhile', async () => {
+  it('off and on again within the minute is answered from the last answer, for that token only', async () => {
+    api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_a', '100')]));
     const { result } = render();
     await act(async () => { await Promise.resolve(); });
-    let answered: (r: unknown) => void = () => undefined;
-    api.getUserInfo.mockReturnValueOnce(new Promise((r) => { answered = r; }));
-    let checked: Promise<unknown> = Promise.resolve();
-    act(() => { checked = result.current.checkMonobankToken('new-token'); });
+    now += 30_000;
+    expect(await switchOn(result, 'test-token')).toHaveProperty('take');
+    expect(api.getUserInfo).toHaveBeenCalledTimes(1);
+    expect(result.current.monobankUserData?.accounts.map((a) => a.amount)).toEqual(['100']);
+    api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_x', '7')]));
+    await switchOn(result, 'another');
+    expect(api.getUserInfo).toHaveBeenCalledTimes(2);
+    // a minute later it is asked again
+    now += 60_000;
+    await switchOn(result, 'another');
+    expect(api.getUserInfo).toHaveBeenCalledTimes(3);
+  });
+
+  it('the last answer is not used once the wallet was locked or replaced', async () => {
+    const { result } = render();
+    await act(async () => { await Promise.resolve(); });
     act(() => { result.current.tracker.reset(); });
-    await act(async () => { answered(answer([card('monobank_x', '999')])); await checked; });
-    expect(result.current.monobankUserData?.accounts).toEqual([]);
+    await switchOn(result, 'test-token');
+    expect(api.getUserInfo).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells why it did not go on, and changes nothing then', async () => {
+    const { result } = render(false);
+    const why = async (code: number) => {
+      api.getUserInfo.mockResolvedValueOnce(ApiResponse.fail(code, 'x'));
+      return switchOn(result, 't');
+    };
+    expect(await why(403)).toEqual({ refused: 'rejected' });
+    expect(await why(429)).toEqual({ refused: 'wait' });
+    expect(await why(0)).toEqual({ refused: 'no-answer' });
+    // (dots of a hidden token, an invisible character: no browser sends them)
+    api.getUserInfo.mockClear();
+    expect([await switchOn(result, '••••'), await switchOn(result, 'ab\u200bcd')]).toEqual([{ refused: 'letters' }, { refused: 'letters' }]);
+    expect(api.getUserInfo).not.toHaveBeenCalled();
     expect(result.current.tracker.current()).not.toHaveProperty('monobank');
   });
 });
 
 describe('a Monobank answer asked with a token no longer set', () => {
-  it('does not land: Settings has the new client\'s accounts', async () => {
+  it('does not land: the new client\'s accounts are there', async () => {
     let token = 'old-token';
     const { result, rerender } = renderHook(() => {
       const tracker = useRefreshTracker();
@@ -395,7 +430,7 @@ describe('a Monobank answer asked with a token no longer set', () => {
     expect(api.getUserInfo).toHaveBeenLastCalledWith('old-token');
     // the new token is saved while the old one's request is on its way
     api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_new', '5')]));
-    await act(async () => { await result.current.checkMonobankToken('new-token'); });
+    await switchOn(result, 'new-token');
     token = 'new-token';
     rerender();
     await act(async () => { answered(answer([card('monobank_old', '7')])); await refreshed; });
@@ -403,7 +438,7 @@ describe('a Monobank answer asked with a token no longer set', () => {
   });
 });
 
-describe('a token checked in Settings', () => {
+describe('switching Monobank on', () => {
   it("counts as Monobank's request of this minute: the poll and the button wait it out", async () => {
     api.getUserInfo.mockResolvedValue(answer([card('monobank_a', '100')]));
     vi.useFakeTimers({ toFake: ['setInterval'] });
@@ -412,14 +447,14 @@ describe('a token checked in Settings', () => {
       await act(async () => { await Promise.resolve(); });
       expect(api.getUserInfo).toHaveBeenCalledTimes(1);
 
-      // Settings checks the token a second before the 5-minute poll
+      // Monobank is switched on a second before the 5-minute poll
       now += 299_000;
       await act(async () => { vi.advanceTimersByTime(299_000); });
       api.getUserInfo.mockResolvedValueOnce(answer([card('monobank_a', '110')]));
-      await act(async () => { await result.current.checkMonobankToken('test-token'); });
+      await switchOn(result, 'test-token');
       expect(api.getUserInfo).toHaveBeenCalledTimes(2);
       expect(sourceView(result.current.tracker.current(), 'monobank', now).blockedUntil).toBe(now + 60_000);
-      // the next poll comes 5 minutes after the check (the interval ticks at 600 s), not at its next tick
+      // the next poll comes 5 minutes after that (the interval ticks at 600 s), not at its next tick
       const polls = await callsOver(api.getUserInfo, 6 * 60_000);
       expect(polls).toHaveLength(1);
       expect(polls[0]).toBeGreaterThanOrEqual(600);

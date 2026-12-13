@@ -4,6 +4,7 @@ import React from 'react';
 import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
+import { idleStore } from '../../refresh/refreshTestKit';
 
 function typePin(pin: string) {
   pin.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));
@@ -17,13 +18,13 @@ function settingsFor(name: string, over: Record<string, unknown> = {}) {
     pinCodeSettingsRequested: false,
     passPhraseSettingsRequested: false,
     userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.x', demo: false },
+    refresh: { store: idleStore },
     userData: { id: 'u', assets: [], settings: {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'BINANCE-KEY', binanceIntegrationApiSecret: 'BINANCE-SECRET',
       okxIntegrationEnabled: true, okxIntegrationApiKey: 'OKX-KEY', okxIntegrationApiSecret: 'OKX-SECRET', okxIntegrationPassPhrase: 'OKX-PASS',
     } },
-    binanceSettingsEnabled: true,
-    okxSettingsEnabled: true,
-    enabledCcxtIntegrations: new Set(),
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
+    metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     verifyPin: vi.fn(async (pin: string) => (pin === '2580' ? { pinKey: null, proof: null } : null)),
     ...over,
   };

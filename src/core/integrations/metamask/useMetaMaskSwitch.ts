@@ -14,7 +14,7 @@ export interface MetaMaskSwitch {
     /** on: it is on once MetaMask gives its accounts. Off: at once; while it is asking, that is called off. */
     turn(on: boolean): void;
     /** what was said of the last time has been seen */
-    forgetRefusal(): void;
+    forgetRefusal(name?: string): void;
 }
 
 /**
@@ -37,6 +37,14 @@ export default function useMetaMaskSwitch({walletId, accounts, connect, save, sa
     const [waiting, setWaiting] = useState<{ wallet: string | null, refused: boolean }>({wallet: null, refused: false});
     /** the requests made: the number of the last one, and how many are unanswered */
     const asked = useRef({last: 0, open: 0});
+
+    // said of the wallet it was asked in only
+    const walletWas = useRef(walletId);
+    useEffect(() => {
+        if (walletWas.current === walletId) return;
+        walletWas.current = walletId;
+        setWaiting((w) => (w.refused ? {...w, refused: false} : w));
+    }, [walletId]);
 
     const given = !!accounts?.length;
     useEffect(() => {

@@ -7,6 +7,7 @@ import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import PriceService from '../../services/PriceService';
 import SettingsDialog from './SettingsDialog';
 import { back, settled, startOver } from '../../utils/backTestKit';
+import { idleStore } from '../../refresh/refreshTestKit';
 
 const address = (end: string) => '0x' + end.padStart(40, '0');
 const [A, B, C] = ['a1', 'b2', 'c3'].map(address);
@@ -24,11 +25,11 @@ function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
     metaMaskSettingsEnabled: false,
     metaMaskSwitch: { asking: false, refused: false },
     metaMaskWallet: { accounts: [] },
-    enabledCcxtIntegrations: new Set(),
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     allAssets: [],
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }),
     pricePending: () => false,
-    refresh: {},
+    refresh: { store: idleStore },
     saveAddress: vi.fn(),
     removeMetaMaskAddress: vi.fn(),
     searchAllMetaMaskTokens: vi.fn(),
@@ -61,7 +62,7 @@ describe('the list', () => {
       new AssetDTO('metamask ETH Base ' + a, 'ETH', amount, 'ETH Base', 8, AssetType.crypto), { address: a });
     const { container } = show([{ address: A, name: 'Main' }, { address: B }, { address: C }], {
       ...gives(A), allAssets: [held(A, '2'), held(B, '0.5')],
-      refresh: { scanOfAddress: (a: string) => (a === C ? { done: 42, total: 100 } : null) },
+      refresh: { store: idleStore, scanOfAddress: (a: string) => (a === C ? { done: 42, total: 100 } : null) },
     });
     const rows = [...container.querySelectorAll('.addr-row')].map((r) => r.textContent);
     expect(rows[0]).toMatch(/^MainMetaMask.*\$2,000\.001 token$/);
@@ -99,7 +100,7 @@ describe('the list', () => {
   });
 
   it('says that nothing is known of an address yet, not that it has no tokens, before it was read', () => {
-    const { container } = show([{ address: A }, { address: B }], { refresh: { scanOfAddress: () => null, addressRead: (a: string) => a === B } });
+    const { container } = show([{ address: A }, { address: B }], { refresh: { store: idleStore, scanOfAddress: () => null, addressRead: (a: string) => a === B } });
     expect([...container.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent)).toEqual(['not checked yet', 'no tokens found']);
   });
 
@@ -123,13 +124,13 @@ describe('the list', () => {
     expect((props.changeUserData as ReturnType<typeof vi.fn>).mock.calls[0][0](props.userData).settings.metaMask.hideSmallAssets).toBe(false);
     expect(props.userData.settings.metaMask.hideSmallAssets).toBeUndefined(); // (the wallet as it is stays as it was)
     unmount();
-    show([{ address: A }], { refresh: { metaMaskScan: { done: 250, total: 1000 } } });
+    show([{ address: A }], { refresh: { store: idleStore, metaMaskScan: { done: 250, total: 1000 } } });
     expect(screen.queryByRole('button', { name: 'Search all now' })).toBeNull();
     expect(screen.getByText('25%')).toBeTruthy();
   });
 
   it('is reached from the integrations, which say how many there are', () => {
-    const { props } = show([{ address: A }, { address: B }], { integrationWindowNameSelected: null, refresh: { metaMaskScan: { done: 42, total: 100 } } });
+    const { props } = show([{ address: A }, { address: B }], { integrationWindowNameSelected: null, refresh: { store: idleStore, metaMaskScan: { done: 42, total: 100 } } });
     fireEvent.click(screen.getByText('2 addresses · searching tokens 42%'));
     expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith('addresses');
   });

@@ -20,7 +20,7 @@ import OnStartupLoader from "./OnStartupLoader";
 import { anyHoldingExists, collectHoldings } from "./holdings";
 import { isPriced } from "../ui/portfolio";
 import Props, { type PinSaved } from "./Props";
-import CcxtLoader, {CcxtAccountsData, savedEnabledCcxtIntegrations} from "../integrations/ccxt/CcxtLoader";
+import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
@@ -28,6 +28,8 @@ import {isShownCurrency, USD} from "../ui/money";
 import {fiatFresh, fiatPricesFresh, type FiatSources, usableCoinGeckoRates} from "../services/fiatRateSource";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
 import useMetaMaskSwitch from "../integrations/metamask/useMetaMaskSwitch";
+import useIntegrationSwitches from "../integrations/useIntegrationSwitches";
+import {isSwitchedOn, Keys, withKeys, withoutKeys, withSwitch} from "../integrations/integrationKeys";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
 import uuidGenerator from "../utils/uuidGenerator";
@@ -204,6 +206,7 @@ export default function ColdWallet(
         binancePrices, binancePricesLoaded,
         binanceCurrencies, binanceCurrenciesLoaded,
         binanceUserData, setBinanceUserData,
+        connectBinance,
         loadBinanceUserData,
         refreshBinance, refreshBinancePrices,
     } = BinanceLoader(
@@ -221,6 +224,7 @@ export default function ColdWallet(
         okxPrices, okxPricesLoaded,
         okxCurrencies, okxCurrenciesLoaded,
         okxUserData, setOkxUserData,
+        connectOkx,
         loadOkxUserData,
         refreshOkx, refreshOkxPrices,
     } = OkxLoader(
@@ -243,7 +247,7 @@ export default function ColdWallet(
         monobankRatesAt,
         monobankUserData,
         setMonobankUserData,
-        checkMonobankToken,
+        connectMonobank,
         loadMonobankUserData,
         refreshMonobank, refreshMonobankRates,
     } = MonobankLoader(
@@ -265,60 +269,43 @@ export default function ColdWallet(
     const [assetToDelete, setAssetToDelete] = useState<AssetDTO | null>(null);
     const [assetToEdit, setAssetToEdit] = useState<AssetDTO | null>(null);
     const [showConfigsWindow, setShowConfigsWindow] = useState(false);
-    const [monobankSettingsEnabled, setMonobankSettingsEnabled] = useState(
-        userData.settings.monobankIntegrationEnabled
-    );
-    const [monobankApiTokenInput, setMonobankApiTokenInput] = useState(
-        userData.settings.monobankIntegrationToken
-    );
-    const [monobankApiTokenInputInvalid, setMonobankApiTokenInputInvalid] = useState(false);
-    const [monobankUserDataLoading, setMonobankUserDataLoading] = useState(false);
     const [integrationWindowNameSelected, setIntegrationWindowNameSelected] = useState<string | null>(null);
-
-
-    const [binanceSettingsEnabled, setBinanceSettingsEnabled] = useState(
-        userData.settings.binanceIntegrationEnabled
-    );
-    const [binanceApiKeyInput, setBinanceApiKeyInput] = useState(
-        userData.settings.binanceIntegrationApiKey
-    );
-    const [binanceApiSecretInput, setBinanceApiSecretInput] = useState(
-        userData.settings.binanceIntegrationApiSecret
-    );
-    const [binanceApiKeysInputInvalid, setBinanceApiKeysInputInvalid] = useState(false);
-    const [binanceUserDataLoading, setBinanceUserDataLoading] = useState(false);
-
-    const [okxSettingsEnabled, setOkxSettingsEnabled] = useState(
-        userData.settings.okxIntegrationEnabled
-    );
-    const [okxApiKeyInput, setOkxApiKeyInput] = useState(
-        userData.settings.okxIntegrationApiKey
-    );
-    const [okxApiSecretInput, setOkxApiSecretInput] = useState(
-        userData.settings.okxIntegrationApiSecret
-    );
-    const [okxApiPassPhraseInput, setOkxApiPassPhraseInput] = useState(
-        userData.settings.okxIntegrationPassPhrase
-    );
-    const [okxApiSubAccountNameInput, setOkxApiSubAccountNameInput] = useState(
-        userData.settings.okxIntegrationSubAccountName
-    );
-    const [okxApiKeysInputInvalid, setOkxApiKeysInputInvalid] = useState(false);
-    const [okxUserDataLoading, setOkxUserDataLoading] = useState(false);
-    const [currentSettingInputsInvalid, setCurrentSettingInputsInvalid] = useState(false);
 
     const {
         ccxtUserData, setCcxtUserData,
-        enabledCcxtIntegrations, setEnabledCcxtIntegrations,
+        connectCcxt,
         loadCcxtUserData,
         refreshCcxt,
     } = CcxtLoader(loadingUserDataAllowed, balanceStorage, userData, refreshTracker)
 
-    const [loadingUserDataFromResource, setLoadingUserDataFromResource] = useState<string | null>(null);
-    const [currentIntegrationApiKey, setCurrentIntegrationApiKey] = useState<string | null>(null);
-    const [currentIntegrationApiSecret, setCurrentIntegrationApiSecret] = useState<string | null>(null);
-    const [currentIntegrationApiPassword, setCurrentIntegrationApiPassword] = useState<string | null>(null);
-    const [currentIntegrationApiAdditionalSetting, setCurrentIntegrationApiAdditionalSetting] = useState<string | null>(null);
+    // (kept here, not in Settings: one may answer once that is closed)
+    const integrationSwitches = useIntegrationSwitches({
+        walletId: userData.id,
+        settings: userData.settings,
+        connect: (name, keys) => {
+            switch (name) {
+                case 'binance': return connectBinance(keys);
+                case 'okx': return connectOkx(keys);
+                case 'monobank': return connectMonobank(keys);
+                default: return connectCcxt(name, keys);
+            }
+        },
+        save: (name, on) => changeUserData((now) => withSwitch(now, name, on)),
+        sample: startInDemoMode,
+    });
+    // An integration's keys saved or removed: what was read with those it had goes with them, so that nothing of
+    // another account is shown once it is on.
+    const changeKeys = (name: string, change: (now: UserData) => UserData) => {
+        if (isSwitchedOn(userDataNow().settings, name)) return; // (they don't change while it is on)
+        changeUserData(change);
+        integrationSwitches.forgetRefusal(name);
+        if (name === 'binance') setBinanceUserData(null);
+        else if (name === 'okx') setOkxUserData(null);
+        else if (name === 'monobank') setMonobankUserData(null);
+        // (a ccxt exchange's went when it was switched off, see CcxtLoader)
+    };
+    const saveIntegrationKeys = (name: string, keys: Keys) => changeKeys(name, (now) => withKeys(now, name, keys));
+    const removeIntegrationKeys = (name: string) => changeKeys(name, (now) => withoutKeys(now, name));
 
     // MetaMask's accounts as it gives them to this site, kept on the wallet's list of addresses: in its
     // backups, so a wallet opened on a device without MetaMask goes on reading them (see MetaMaskLoader)
@@ -544,27 +531,6 @@ export default function ColdWallet(
         setShowConfigsWindow(false);
         setIntegrationWindowNameSelected(null);
 
-        // the fields and switches start from what is saved now, also when that was only just changed
-        const {settings} = userDataNow();
-        setMonobankSettingsEnabled(settings.monobankIntegrationEnabled);
-        setMonobankApiTokenInput(settings.monobankIntegrationToken);
-        setMonobankApiTokenInputInvalid(false);
-        setMonobankUserDataLoading(false);
-
-        setBinanceSettingsEnabled(settings.binanceIntegrationEnabled);
-        setBinanceApiKeyInput(settings.binanceIntegrationApiKey);
-        setBinanceApiSecretInput(settings.binanceIntegrationApiSecret);
-        setBinanceApiKeysInputInvalid(false);
-        setBinanceUserDataLoading(false);
-
-        setOkxSettingsEnabled(settings.okxIntegrationEnabled)
-        setOkxApiKeyInput(settings.okxIntegrationApiKey)
-        setOkxApiSecretInput(settings.okxIntegrationApiSecret)
-        setOkxApiPassPhraseInput(settings.okxIntegrationPassPhrase)
-        setOkxApiSubAccountNameInput(settings.okxIntegrationSubAccountName)
-        setOkxApiKeysInputInvalid(false)
-        setOkxUserDataLoading(false)
-
         setImportOrExportSettingRequested(null);
         setImportDataBuffer(null);
 
@@ -574,14 +540,6 @@ export default function ColdWallet(
         setPassPhraseJustSet(false);
         setPasskeySettingsRequested(false);
 
-        metaMaskSwitch.forgetRefusal()
-        setEnabledCcxtIntegrations(new Set(savedEnabledCcxtIntegrations(userDataNow())))
-        setLoadingUserDataFromResource(null)
-        setCurrentSettingInputsInvalid(false)
-        setCurrentIntegrationApiKey(null)
-        setCurrentIntegrationApiSecret(null)
-        setCurrentIntegrationApiPassword(null)
-        setCurrentIntegrationApiAdditionalSetting(null)
     }
 
     // Every lock (idle, the Lock button, a PIN changed in another tab) closes whatever was open:
@@ -827,41 +785,19 @@ export default function ColdWallet(
         integrationWindowNameSelected, setIntegrationWindowNameSelected,
         termsAndPolicyAgreed, setTermsAndPolicyAgreed,
 
-        enabledCcxtIntegrations, setEnabledCcxtIntegrations,
-        loadingUserDataFromResource, setLoadingUserDataFromResource,
-        currentSettingInputsInvalid, setCurrentSettingInputsInvalid,
-        currentIntegrationApiKey, setCurrentIntegrationApiKey,
-        currentIntegrationApiSecret, setCurrentIntegrationApiSecret,
-        currentIntegrationApiPassword, setCurrentIntegrationApiPassword,
-        currentIntegrationApiAdditionalSetting, setCurrentIntegrationApiAdditionalSetting,
-        ccxtUserData, setCcxtUserData,
+        integrationSwitches, saveIntegrationKeys, removeIntegrationKeys,
+        ccxtUserData,
 
         monobankCurrencies, monobankRates,
-        monobankSettingsEnabled, setMonobankSettingsEnabled,
-        monobankApiTokenInput, setMonobankApiTokenInput,
-        monobankApiTokenInputInvalid, setMonobankApiTokenInputInvalid,
-        monobankUserData, setMonobankUserData, checkMonobankToken,
-        monobankUserDataLoading, setMonobankUserDataLoading,
+        monobankUserData,
 
         binanceCurrencies, binanceCurrenciesLoaded,
         binancePrices, binancePricesLoaded,
-        binanceSettingsEnabled, setBinanceSettingsEnabled,
-        binanceApiKeyInput, setBinanceApiKeyInput,
-        binanceApiSecretInput, setBinanceApiSecretInput,
-        binanceApiKeysInputInvalid, setBinanceApiKeysInputInvalid,
-        binanceUserData, setBinanceUserData,
-        binanceUserDataLoading, setBinanceUserDataLoading,
+        binanceUserData,
 
         okxCurrencies, okxCurrenciesLoaded,
         okxPrices, okxPricesLoaded,
-        okxSettingsEnabled, setOkxSettingsEnabled,
-        okxApiKeyInput, setOkxApiKeyInput,
-        okxApiSecretInput, setOkxApiSecretInput,
-        okxApiPassPhraseInput, setOkxApiPassPhraseInput,
-        okxApiSubAccountNameInput, setOkxApiSubAccountNameInput,
-        okxApiKeysInputInvalid, setOkxApiKeysInputInvalid,
-        okxUserData, setOkxUserData,
-        okxUserDataLoading, setOkxUserDataLoading,
+        okxUserData,
 
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
         coinGeckoPrices, coinGeckoPricesLoaded,

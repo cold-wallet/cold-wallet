@@ -15,7 +15,7 @@ function show(assets: AssetDTO[], awaitedScanOf: (key: string) => { done: number
   const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, name: 'Main', addedAt: 0 }] });
   return render(<AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: over.anyAssetExist ?? true, userData: new UserData('u', settings, []), userDataHolder: {},
-    firstPageChartView: 'pie', hideAmounts: false, enabledCcxtIntegrations: new Set(),
+    firstPageChartView: 'pie', hideAmounts: false,
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }), pricePending: () => false,
     refresh: { store, assetScope: () => null, metaMaskScan: over.metaMaskScan ?? null, awaitedScanOf, addressRead },
     totalCurrency: USD, setTotalCurrency: vi.fn(),

@@ -15,7 +15,7 @@ const store = (() => { const status = {}; return { current: () => status, subscr
 const dashboard = (view: 'pie' | 'tree', prices: Record<string, number>, pending = true) => (
   <AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
-    firstPageChartView: view, hideAmounts: false, enabledCcxtIntegrations: new Set(),
+    firstPageChartView: view, hideAmounts: false,
     priceService: { usdOf: (code: string, _kind: string, amount = 1) => amount * (prices[code] ?? NaN) },
     pricePending: () => pending,
     refresh: { store, assetScope: () => null, metaMaskScan: null },

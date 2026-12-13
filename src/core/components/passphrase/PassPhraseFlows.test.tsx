@@ -224,6 +224,7 @@ describe('Settings: export', () => {
   function exportView(overrides: Partial<Props>) {
     const props = {
       importOrExportSettingRequested: 'export',
+      integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, metaMaskSwitch: { refused: false, forgetRefusal: vi.fn() }, userData: { settings: {} },
       setImportOrExportSettingRequested: vi.fn(),
       setPassPhraseSettingsRequested: vi.fn(),
       stateReset: vi.fn(),
@@ -282,7 +283,7 @@ describe('Settings: export', () => {
   });
 
   it('shows the token once it is made, and a new one when the wallet is saved meanwhile', async () => {
-    const props = { importOrExportSettingRequested: 'export', vaultInfo: null, stateReset: vi.fn(),
+    const props = { importOrExportSettingRequested: 'export', vaultInfo: null, stateReset: vi.fn(), integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, metaMaskSwitch: { refused: false, forgetRefusal: vi.fn() }, userData: { settings: {} },
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false } } as unknown as Props;
     let done: (token: string) => void = () => undefined;
     const { rerender } = render(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} />);

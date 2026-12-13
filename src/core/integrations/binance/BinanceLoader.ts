@@ -3,13 +3,16 @@ import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from 
 import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
 import {isRetryable} from "./proxyThrottle";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refresh/refreshState";
 import {BINANCE, binanceLimits, binanceScope, binanceSectionOfScope} from "../../refresh/scopeKeys";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import useInterval from "../../../core/utils/useInterval";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
+import type {Keys} from "../integrationKeys";
+import {ConnectAnswer, refusalOf} from "../connecting";
+import {sendableKeys} from "../sendable";
 import {createDemoBinanceAssets} from "../../utils/DemoAssetsGenerator";
 
 // Heavy (staking / simple-earn) sections change slowly and 429 the most — refresh them at most
@@ -24,10 +27,13 @@ const sectionOfScope = binanceSectionOfScope;
 const isHeavy = (section: BinanceSection) => HEAVY_SECTIONS.includes(section);
 const ALL: BinanceSection[] = [...CORE_SECTIONS, ...HEAVY_SECTIONS];
 
+/** Binance turned down the time the request was made at: it passes once the clock here is right. */
+const clockOff = (e: unknown) => (e as any)?.code === -1021;
+
 /** Retry or give up: a throttle or network error is retried. Any other error on the spot account
  *  means the keys don't work; on another section, that the key or account doesn't offer it. */
 export function binanceFailKind(section: BinanceSection, e: unknown): FailKind {
-    if (isRetryable(e)) return 'retry';
+    if (isRetryable(e) || clockOff(e)) return 'retry';
     return section === 'spot' ? 'fatal' : 'unavailable';
 }
 
@@ -182,6 +188,8 @@ const BinanceLoader = (
     const live = useRef({configured, allowed: loadingUserDataAllowed, key: binanceIntegrationApiKey, secret: binanceIntegrationApiSecret, binanceCurrencies});
     live.current = {configured, allowed: loadingUserDataAllowed, key: binanceIntegrationApiKey, secret: binanceIntegrationApiSecret, binanceCurrencies};
 
+    const forgetAll = () => tracker.forget(k => k === BINANCE || k.startsWith(BINANCE + '/'));
+
     /** Load `sections` (one proxy call each, queued behind any load already running). */
     const loadSections = (sections: BinanceSection[], manual: boolean): Promise<void> => {
         if (isDemoMode) {
@@ -204,11 +212,14 @@ const BinanceLoader = (
                 now.key as string, now.secret as string, now.binanceCurrencies, latest.current,
                 new Set(keys.map(sectionOfScope)),
                 (section, accountInfo, error) => {
-                    // the wallet was locked or replaced meanwhile: its balances must not land
-                    if (!settle.live()) {
+                    // the wallet was locked or replaced meanwhile, or Binance switched off (and maybe
+                    // given other keys): its balances must not land
+                    if (!settle.live() || !live.current.configured
+                        || live.current.key !== now.key || live.current.secret !== now.secret) {
                         settle.skip(binanceScope(section));
                     } else if (error) {
-                        settle.fail(binanceScope(section), message(error), binanceFailKind(section, error));
+                        settle.fail(binanceScope(section), message(error), binanceFailKind(section, error), false,
+                            clockOff(error) ? 'clock' : undefined);
                     } else {
                         store(accountInfo);
                         settle.ok(binanceScope(section));
@@ -217,6 +228,27 @@ const BinanceLoader = (
                 money,
             );
         });
+    };
+
+    /** Binance switched on: the spot account, asked with these keys, says whether they work. The other sections
+     *  load once it is on (see below). */
+    const connectBinance = async ({key = '', secret = ''}: Keys): Promise<ConnectAnswer> => {
+        if (!sendableKeys(key)) return {refused: 'letters'}; // (the secret only signs)
+        let failed: unknown = null;
+        let loadedInfo: AccountInfo | null = null;
+        await binanceApiClient.getUserInfoAsync(key, secret, live.current.binanceCurrencies, latest.current,
+            new Set<BinanceSection>(['spot']),
+            (_, accountInfo, error) => { if (error) failed = error; else loadedInfo = accountInfo; }, money);
+        if (!loadedInfo) return {refused: clockOff(failed) ? 'clock' : refusalOf(binanceFailKind('spot', failed))};
+        const info: AccountInfo = loadedInfo;
+        return {
+            take: () => {
+                store(info);
+                // only this section counts as loaded now, not what was when it was last on
+                forgetAll();
+                tracker.succeed(tracker.begin([binanceScope('spot')], true), binanceScope('spot'));
+            },
+        };
     };
 
     // A demo session gets one sample portfolio when it opens: a new one on every visit, never a
@@ -228,27 +260,39 @@ const BinanceLoader = (
 
     // Polling: core balances every minute; heavy sections every HEAVY_INTERVAL_MS (and on the first
     // load, so the initial view is complete). Sections that loaded meanwhile (a manual refresh) wait.
-    let loadBinanceUserData = () => {
-        if (isDemoMode) return;
+    const dueSections = () => {
         const now = Date.now();
         const status = tracker.current();
-        const due = ALL.filter(section => {
+        return ALL.filter(section => {
             const s = stateOf(status, binanceScope(section));
             return isHeavy(section)
                 ? s.running === 0 && now - s.lastAttemptAt >= HEAVY_INTERVAL_MS
                 : dueForPoll(s, now, CORE_INTERVAL_MS);
         });
-        void loadSections(due, false);
+    };
+    let loadBinanceUserData = () => {
+        if (isDemoMode) return;
+        void loadSections(dueSections(), false);
     };
     useEffect(loadBinanceUserData, []);
     // the market list arrives after the first render on a first visit: load as soon as it's here
     useEffect(() => { if (binanceCurrencies) loadBinanceUserData(); }, [!!binanceCurrencies]);
     useInterval(loadBinanceUserData, CORE_INTERVAL_MS);
+    // Just switched on: the rest of its sections at once. (Once more after that: one still on its way with
+    // the keys it had before is waited for, not asked again, and its answer doesn't count.)
+    const loadMissing = () => loadSections(
+        ALL.filter(section => unanswered(stateOf(tracker.current(), binanceScope(section)))), false);
+    const missing = useRef(loadMissing);
+    missing.current = loadMissing;
+    useEffect(() => {
+        if (!configured || isDemoMode) return;
+        void loadMissing().then(() => missing.current());
+    }, [configured]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, BINANCE, keys => void loadSections(keys.map(sectionOfScope), false), binanceLimits.minGapMs);
 
     // switched off or keys removed: its refresh state goes too
     useEffect(() => {
-        if (!configured && !isDemoMode) tracker.forget(k => k === BINANCE || k.startsWith(BINANCE + '/'));
+        if (!configured && !isDemoMode) forgetAll();
     }, [configured, isDemoMode]);
 
     /** Manual refresh of `sections` (all by default): fresh ones answer at once, rate-limited ones
@@ -264,6 +308,7 @@ const BinanceLoader = (
         binancePrices, binancePricesLoaded,
         binanceCurrencies, binanceCurrenciesLoaded,
         binanceUserData, setBinanceUserData,
+        connectBinance,
         loadBinanceUserData,
         refreshBinance,
         refreshBinancePrices,

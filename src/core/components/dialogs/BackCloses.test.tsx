@@ -10,6 +10,7 @@ import PinDialog from '../pin/PinDialog';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import UserData, { UserSettings } from '../../domain/UserData';
 import { back, depth, settled, startOver } from '../../utils/backTestKit';
+import { idleStore } from '../../refresh/refreshTestKit';
 
 afterEach(startOver);
 
@@ -33,16 +34,13 @@ function demoSettings(over: Record<string, unknown>) {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
       monobankIntegrationEnabled: false, metaMask: { enabled: true, accounts: {} },
     } },
-    binanceSettingsEnabled: true,
-    monobankSettingsEnabled: false,
     metaMaskSettingsEnabled: false,
     metaMaskSwitch: { asking: false, refused: false },
-    enabledCcxtIntegrations: new Set(),
-    refresh: {},
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
+    refresh: { store: idleStore },
     changeUserData: vi.fn(),
     stateReset: vi.fn(),
     setIntegrationWindowNameSelected: vi.fn(),
-    setBinanceSettingsEnabled: vi.fn(),
     ...over,
   });
 }
