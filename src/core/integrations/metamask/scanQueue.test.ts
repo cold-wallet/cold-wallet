@@ -1,4 +1,4 @@
-import { afterBatch, balancesOf, tokenId, tokenPlaces, isAddress, nextScan, readScanStates, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
+import { afterBatch, askedProgress, askPopular, balancesOf, tokenId, tokenPlaces, isAddress, nextScan, readScanStates, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
 
 const A = '0x00000000000000000000000000000000000000a1';
 // a list of `length` tokens named by number, the first 1200 the popular ones; `removed` tokens of the
@@ -208,6 +208,59 @@ describe('after a batch', () => {
     const states = { [A]: { index: 0, completedAt: NOW - REST * 3, popularAt: NOW - REST, updatedAt: NOW - REST, searched: true } };
     expect(afterBatch(states, A, 300, false, NOW, true)[A])
       .toEqual({ index: 0, completedAt: NOW - REST * 3, popularAt: NOW, updatedAt: NOW, searched: true });
+  });
+});
+
+describe('the popular tokens asked for (a click on refresh)', () => {
+  const MIN = 60_000;
+  const next = (states: Parameters<typeof nextScan>[0], addresses = [A, B], now = NOW) => nextScan(states, addresses, 18_000, now, REST, 1200, DAY);
+  const rested = (ago: number) => ({ index: 0, completedAt: NOW - ago, popularAt: NOW - ago, updatedAt: NOW - ago, searched: true });
+
+  it('are searched though the address rests, only they, and it rests again after', () => {
+    let states = askPopular({ [A]: rested(5 * MIN), [B]: rested(5 * MIN) }, [B], NOW, MIN);
+    for (const index of [0, 300, 600, 900]) {
+      expect(next(states)).toEqual({ address: B, index, until: 1200 });
+      expect(askedProgress(states, [A, B], 18_000, NOW, REST, 1200)).toEqual({ done: index, total: 1200 });
+      states = afterBatch(states, B, index + 300, false, NOW, index === 900, undefined, 1200, index);
+    }
+    expect(next(states)).toBeNull();
+    expect(askedProgress(states, [A, B], 18_000, NOW, REST, 1200)).toBeNull();
+    expect(states[B].completedAt).toBe(NOW - 5 * MIN); // all the tokens are still due when they were
+  });
+
+  it('come before a long tail being searched, which then goes on from where it was', () => {
+    const tail = { [A]: { index: 6000, completedAt: 0, popularAt: NOW - 5 * MIN, updatedAt: NOW - 1_000, tailIndex: 6000 } };
+    let states = askPopular(tail, [A], NOW, MIN);
+    for (const index of [0, 300, 600, 900]) {
+      expect(next(states, [A])).toEqual({ address: A, index, until: 18_000 });
+      states = afterBatch(states, A, index + 300, false, NOW, false, undefined, 1200, index);
+    }
+    expect(next(states, [A])).toEqual({ address: A, index: 6000, until: 18_000 });
+    expect(states[A].popularAt).toBe(NOW);
+  });
+
+  it('a batch of the long tail on its way as they were asked for, be it the last, leaves them asked for', () => {
+    const states = askPopular({ [A]: { index: 17_900, completedAt: 0, popularAt: NOW - 5 * MIN, updatedAt: NOW } }, [A], NOW, MIN);
+    expect(next(afterBatch(states, A, 18_000, true, NOW, true, undefined, 1200, 17_900), [A])).toEqual({ address: A, index: 0, until: 1200 });
+  });
+
+  it('at most once a minute for each address, and not again while they wait', () => {
+    const lately = { [A]: rested(30_000) };
+    expect(askPopular(lately, [A], NOW, MIN)).toBe(lately);
+    expect(askPopular(lately, [A], NOW + 30_000, MIN)[A].asked).toBe(true);
+    const waiting = askPopular({ [A]: rested(5 * MIN) }, [A], NOW, MIN);
+    expect(askPopular(waiting, [A], NOW + 5 * MIN, MIN)).toBe(waiting);
+  });
+
+  it('the clock set back doesn\'t keep them from being asked for, nor from ending', () => {
+    const ahead = askPopular({ [A]: rested(-DAY) }, [A], NOW, MIN);
+    expect(ahead[A].asked).toBe(true);
+    expect(next(afterBatch(ahead, A, 1200, false, NOW, true, undefined, 1200, 900), [A])).toBeNull();
+  });
+
+  it('an address never searched is left to its first search, which begins with them', () => {
+    const none = {};
+    expect(askPopular(none, [A], NOW, MIN)).toBe(none);
   });
 });
 

@@ -182,7 +182,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
       {tracked.length > 0 && !demo && (
         <div className="cfg-note scan-row">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <span className="scan-row__txt">Popular tokens are searched every 30 minutes, all tokens once a day.</span>
+          <span className="scan-row__txt">Popular tokens are searched on refresh and every 30 minutes, all once a day.</span>
           {scanAll && scanAll.total
             ? <span className="scan-row__pct">{percent(scanAll)}%</span>
             : <button className="btn scan-row__btn" onClick={props.searchAllMetaMaskTokens}>Search all now</button>}

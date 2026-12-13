@@ -779,6 +779,29 @@ describe('the addresses kept with the wallet', () => {
     expect(sourceOf(result.current, WALLET)?.searched).toBe(true);
   });
 
+  it('a refresh finds a token that came since, of the source it was asked for, though the search rests', async () => {
+    const storage = new InMemoryStorage();
+    const now = Date.now();
+    const rested = { index: 0, completedAt: now - 5 * 60_000, popularAt: now - 5 * 60_000, updatedAt: now - 5 * 60_000, searched: true };
+    storage.setItem('metamaskScan', JSON.stringify({ [WALLET]: rested, [OTHER]: rested }));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.accounts = { [WALLET]: {}, [OTHER]: {} };
+    const { result } = renderHook(() => MetaMaskLoader(false, true, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
+    expect(result.current.metaMaskAssets).toEqual([]);
+    act(() => { void result.current.refreshMetaMask('address:' + OTHER); });
+    expect(result.current.searchOfSource('address:' + OTHER)).toMatchObject({ done: 0 });
+    expect(result.current.searchOfSource('address:' + WALLET)).toBeNull();
+    expect(result.current.metaMaskScan).toBeNull(); // (not a search of all the tokens)
+    await waitFor(() => expect(result.current.metaMaskAssets.map((a) => a.id)).toEqual([`metamask ETH Ethereum ${OTHER}`]), { timeout: 10_000 });
+    await waitFor(() => expect(result.current.searchOfSource('address:' + OTHER)).toBeNull());
+    // asked again at once: searched a moment ago
+    act(() => { void result.current.refreshMetaMask(); });
+    expect(result.current.searchOfSource('address:' + OTHER)).toBeNull();
+    expect(result.current.searchOfSource('address:' + WALLET)).toMatchObject({ done: 0 });
+  }, 15_000);
+
   it('an address taken off while a search of it is on its way: what it finds doesn\'t come back', async () => {
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((r) => { answer = r; });

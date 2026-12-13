@@ -21,7 +21,7 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {afterBatch, askedProgress, askPopular, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
 import type {MetaMaskAnswer} from "./useMetaMaskSwitch";
 import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
@@ -152,6 +152,7 @@ const REQUEST_DELAY_MS = 2000;
 const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (rate limit etc.)
 const SCAN_INTERVAL_MS = 30 * 60_000;  // the popular tokens are searched again this often (no re-scan per mount)
 const FULL_SCAN_INTERVAL_MS = 24 * 60 * 60_000; // all of them (the long tail too) this often, or when asked
+const ASK_GAP_MS = 60_000; // a click on refresh searches an address's popular tokens at most this often
 const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read again this often
 
 // Scan only chains we can and should query: configured in wagmi AND live mainnets.
@@ -784,7 +785,7 @@ export default function MetaMaskLoader(
             });
 
             setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended,
-                tokenListPlaces, popularTokens));
+                tokenListPlaces, popularTokens, index));
             if (complete) {
                 console.log(`metamask scan complete: ${options.length} tokens`);
             } else if (index === 0) {
@@ -830,9 +831,14 @@ export default function MetaMaskLoader(
     /** the holding can be refreshed on its own */
     const metaMaskRefreshable = (assetId: string) => refreshableIds.has(assetId);
 
-    /** Manual refresh of every holding already found (the token search keeps its own schedule): of one
-     *  source (MetaMask's, or an address's own), or of all of them. */
-    const refreshMetaMaskKnown = (sourceKey?: string): Promise<void> => {
+    /** Manual refresh of one source (MetaMask's, or an address's own), or of all of them: every holding
+     *  already found is read again, and the popular tokens are searched for what came since (a token just
+     *  received shows up then, not after the search's rest). The search of all of them keeps its schedule. */
+    const refreshMetaMask = (sourceKey?: string): Promise<void> => {
+        if (!isDemoMode && loadingUserDataAllowed) {
+            const asked = scanAccounts.filter(a => !sourceKey || sourceOf(a) === sourceKey);
+            setScanState((prev: unknown) => askPopular(readScanStates(prev), asked, Date.now(), ASK_GAP_MS));
+        }
         const ids = (metaMaskAssets || [])
             .filter(a => !sourceKey || (a.address ? sourceOf(a.address) : METAMASK) === sourceKey)
             .map(a => a.id).filter(metaMaskRefreshable);
@@ -870,6 +876,10 @@ export default function MetaMaskLoader(
     const searchOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
         ? scanProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, FULL_SCAN_INTERVAL_MS,
             popularTokens, tokenListPlaces) : null;
+    /** the same, or how far the search of the popular tokens is that a click on refresh asked for */
+    const shownSearchOf = (accounts: string[]): MetaMaskScanProgress | null => searchOf(accounts)
+        ?? (!isDemoMode && loadingUserDataAllowed && reading
+            ? askedProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, popularTokens) : null);
     const metaMaskScan = searchOf(scanAccounts);
 
     // Each address is a source of its own in the history, MetaMask's too (see historySource): for each,
@@ -898,9 +908,9 @@ export default function MetaMaskLoader(
     /** the parts of a source's refresh state: its addresses' (MetaMask's in the demo) */
     const scopesOf = (sourceKey: string): string[] => isDemoMode ? [sourceKey] : accountsOf(sourceKey).map(addressSourceKey);
     /** how far the search of a source's tokens is; null when none is going on */
-    const searchOfSource = (sourceKey: string) => searchOf(accountsOf(sourceKey));
+    const searchOfSource = (sourceKey: string) => shownSearchOf(accountsOf(sourceKey));
     /** how far the search of one address's tokens is, whichever source it is counted under */
-    const searchOfAddress = (address: string) => searchOf(scanAccounts.filter(a => a === address.toLowerCase()));
+    const searchOfAddress = (address: string) => shownSearchOf(scanAccounts.filter(a => a === address.toLowerCase()));
     /** the same for a source never searched before (an address just added): nothing is known of it yet */
     const firstSearchOf = (sourceKey: string) => {
         const accounts = accountsOf(sourceKey);
@@ -939,7 +949,7 @@ export default function MetaMaskLoader(
         metaMaskSettingsEnabled: metaMaskKept,
         metaMaskAssets,
         refreshMetaMaskAsset,
-        refreshMetaMaskKnown,
+        refreshMetaMask,
         metaMaskRefreshable,
         metaMaskScan,
         addressSources,

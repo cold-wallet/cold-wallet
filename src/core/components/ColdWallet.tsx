@@ -332,7 +332,7 @@ export default function ColdWallet(
         metaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
-        refreshMetaMaskKnown,
+        refreshMetaMask,
         metaMaskRefreshable,
         metaMaskScan,
         addressSources,
@@ -759,7 +759,7 @@ export default function ColdWallet(
         if (sourceKey === 'binance') void refreshBinance();
         else if (sourceKey === 'okx') void refreshOkx();
         else if (sourceKey === 'monobank') void refreshMonobank();
-        else if (sourceKey === METAMASK || isAddressSource(sourceKey)) void refreshMetaMaskKnown(sourceKey);
+        else if (sourceKey === METAMASK || isAddressSource(sourceKey)) void refreshMetaMask(sourceKey);
         else if (sourceKey.startsWith('ccxt:')) void refreshCcxt([sourceKey.slice('ccxt:'.length)]);
     }
     function refreshAll() {
@@ -769,7 +769,7 @@ export default function ColdWallet(
         void refreshOkx();
         void refreshMonobank();
         void refreshCcxt();
-        void refreshMetaMaskKnown();
+        void refreshMetaMask();
     }
     function refreshAsset(asset: AssetDTO) {
         wakeBalances();
