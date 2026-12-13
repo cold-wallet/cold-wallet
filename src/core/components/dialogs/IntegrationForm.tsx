@@ -1,0 +1,226 @@
+// components/dialogs/IntegrationForm.tsx — the keys (or token) of one integration, and its switch.
+//
+// Each does one thing: Save keeps the keys, asking nobody; the switch turns the integration on with the keys saved.
+// So keys can be saved, and changed again, as often as needed while it is off; while it is on (or being connected)
+// they are shown but not changed. What is typed and not saved stays in this form, and goes with it.
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import Props from '../Props';
+import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
+import {
+  anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
+} from '../../integrations/integrationKeys';
+import { refusalText } from '../../integrations/connecting';
+import ConfirmWallet from '../passkey/ConfirmWallet';
+import { SourceMark } from '../dashboard/AssetIcon';
+import { sourceIconUrl } from '../../ui/assetIcons';
+import AskRealWallet from './AskRealWallet';
+import ConfirmRemove from './ConfirmRemove';
+import DemoNote from './DemoNote';
+import Back from './SettingsBack';
+import { integrationLook } from './partners';
+
+/** where each partner explains how to get the key or token its fields ask for */
+const KEY_HELP: Record<string, { href: string; text: string }> = {
+  monobank: { href: 'https://api.monobank.ua/', text: 'How to get a monobank token' },
+  binance: { href: 'https://www.binance.com/en/support/faq/how-to-create-api-keys-on-binance-360002502072', text: 'How to create Binance API keys' },
+  okx: { href: 'https://www.okx.com/help/api-faq', text: 'How to create OKX API keys' },
+};
+
+/** The integration's fields; null: it asks for something that can't be given here. `known`: false while what a ccxt
+ *  exchange asks for is being looked up (its library is big, and loads only when needed). */
+function useFields(name: string, demo: boolean): { fields: KeyField[] | null; known: boolean } {
+  const own = ownFields(name);
+  const [required, setRequired] = useState<string[] | 'unknown' | null>(null);
+  const look = !own && !demo;
+  useEffect(() => {
+    if (!look) return;
+    let current = true;
+    ccxtConnector.getRequiredCredentials(name)
+      .then((r) => { if (current) setRequired(r); })
+      // (offline: what nearly all of them ask for; switching it on tells the rest)
+      .catch(() => { if (current) setRequired('unknown'); });
+    return () => { current = false; };
+  }, [look, name]);
+  if (own) return { fields: own, known: true };
+  return { fields: ccxtFields(name, Array.isArray(required) ? required : undefined), known: !look || required !== null };
+}
+
+export default function IntegrationForm({ props, name }: { props: Props; name: string }) {
+  const { settings } = props.userData;
+  const demo = !!props.demoPage;
+  const askReal = useContext(AskRealWallet);
+  const switches = props.integrationSwitches;
+  const { name: title, mark, tint } = integrationLook(name);
+  const what = name === 'monobank' ? 'token' as const : 'keys' as const;
+  const { fields, known } = useFields(name, demo);
+
+  const saved = savedKeys(settings, name);
+  const [draft, setDraft] = useState<Keys>(saved);
+  const changed = !sameKeys(draft, saved);
+  const removable = anythingSaved(settings, name);
+  const on = isSwitchedOn(settings, name);
+  const connecting = switches.connecting(name);
+  const refusal = switches.refused(name);
+  const locked = on || connecting;
+  // saved, and enough to ask with
+  const ready = removable && !changed && !!fields && filled(fields, saved);
+  const canSave = !locked && known && changed && !!fields && filled(fields, draft);
+
+  const [justSaved, setJustSaved] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const switchButton = useRef<HTMLButtonElement>(null);
+  const switchRow = useRef<HTMLDivElement>(null);
+
+  function save() {
+    props.saveIntegrationKeys(name, draft);
+    setJustSaved(true);
+  }
+  // what comes next is the switch at the top: on a phone it may be out of view
+  useEffect(() => {
+    if (!justSaved) return;
+    switchButton.current?.focus({ preventScroll: true });
+    switchRow.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [justSaved]);
+
+  const [shown, setShown] = useState<Record<string, boolean>>({});
+  // Keys and tokens are hidden; showing them asks for the PIN, once while this integration is open
+  // (a wallet without a PIN, e.g. the demo, has nothing to ask).
+  const [showAllowed, setShowAllowed] = useState(!props.userDataHolder.pinCodeEncrypted);
+  const [askingPinFor, setAskingPinFor] = useState<string | null>(null);
+  function toggleShown(id: string) {
+    if (shown[id]) { setShown((sh) => ({ ...sh, [id]: false })); return; }
+    if (!showAllowed) { setAskingPinFor(id); return; }
+    setShown((sh) => ({ ...sh, [id]: true }));
+  }
+
+  let state = 'Off';
+  let note: string;
+  let failed = false;
+  if (demo) {
+    if (on) state = 'On';
+    note = `Sample balances of ${title}`;
+  } else if (on) {
+    state = 'Connected';
+    note = 'Balances update automatically';
+  } else if (connecting) {
+    state = 'Connecting…';
+    note = 'Switch it off to cancel';
+  } else if (!fields) {
+    note = 'It can’t be connected yet';
+  } else if (changed) {
+    note = removable ? 'Save the changes to turn it on' : `Save the ${what} to turn it on`;
+  } else if (!ready) {
+    note = removable && known ? 'Fill in what is missing and save to turn it on' : `Save the ${what} to turn it on`;
+  } else if (refusal) {
+    failed = true;
+    note = refusalText(refusal, title, what);
+  } else {
+    const kept = what === 'token' ? 'Token saved' : 'Keys saved';
+    note = justSaved ? `${kept}. Turn it on to load balances.` : kept;
+  }
+  const next = justSaved && ready && !locked && !refusal;
+  const help = KEY_HELP[name];
+
+  return (
+    <div className="dlg__body">
+      {askingPinFor && (
+        // the wallet confirmed (a passkey, the PIN or the pass-phrase) before the saved keys are shown
+        <ConfirmWallet props={props} title="Show saved keys" purpose={`to show the ${title} keys`}
+                       onBack={() => setAskingPinFor(null)}
+                       onChecked={() => { setShowAllowed(true); setShown((sh) => ({ ...sh, [askingPinFor]: true })); setAskingPinFor(null); }} />
+      )}
+      {removing && (
+        <ConfirmRemove title={`Remove the ${title} ${what}?`} onCancel={() => setRemoving(false)}
+                       text={`${what === 'token' ? 'It is' : 'They are'} deleted from this wallet. Nothing changes on ${title} itself.`}
+                       onRemove={() => { props.removeIntegrationKeys(name); props.setIntegrationWindowNameSelected(null); }} />
+      )}
+      <div className="cfg-head">
+        {/* (what is typed and not saved is dropped) */}
+        <Back onClick={() => props.setIntegrationWindowNameSelected(null)} />
+        <div className="cfg-title">
+          <SourceMark className="intg__chip" icon={sourceIconUrl(name)} mark={mark} tint={tint} />
+          <b>{title}</b>
+        </div>
+      </div>
+
+      <div className={'enable-row' + (next ? ' enable-row--next' : '')} ref={switchRow}>
+        <button className={'switch' + (locked ? ' on' : '')} ref={switchButton}
+                title={connecting ? 'Cancel' : on ? 'Disconnect' : 'Connect'}
+                disabled={!locked && !ready && !demo}
+                onClick={() => { setJustSaved(false); switches.turn(name, !locked); }} />
+        <div className="enable-row__txt">
+          <b>{state}</b>
+          <small role="status" className={failed ? 'is-error' : next ? 'is-next' : undefined}>{note}</small>
+        </div>
+      </div>
+
+      <div className={'cfg-fields' + (demo && !on ? ' off' : '')}>
+        {(fields || []).map((f) => (
+          <div className="field" key={f.id}>
+            <label>{f.label}{f.optional && <span style={{ color: 'var(--ink-3)', fontWeight: 400, marginLeft: 6 }}>optional</span>}</label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type={f.secret && !shown[f.id] && !demo ? 'password' : 'text'}
+                // the demo's keys are not needed, and real ones are never typed into it
+                disabled={demo}
+                // (not disabled while it is on: a key shown can be selected and copied)
+                readOnly={locked}
+                value={demo ? '' : draft[f.id] || ''}
+                placeholder={demo ? 'Not needed in the demo' : f.label}
+                style={{ paddingRight: f.secret ? 44 : 12 }}
+                // Keys/tokens: keep the browser's helpers away — no saving/autofill, no
+                // autocorrect/capitalisation on phones (they'd silently change the key), and no
+                // spellcheck (Chrome's enhanced spellcheck sends field text to Google).
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                // A pasted key often carries a trailing space/newline → "invalid key" with no hint.
+                onChange={(e) => {
+                  const typed = f.verbatim ? e.target.value : e.target.value.trim();
+                  setDraft((d) => ({ ...d, [f.id]: typed }));
+                  setJustSaved(false);
+                }}
+              />
+              {f.secret && !demo && (
+                <button onClick={() => toggleShown(f.id)} title={shown[f.id] ? 'Hide' : 'Show'} aria-label={(shown[f.id] ? 'Hide ' : 'Show ') + f.label}
+                  style={{ position: 'absolute', right: 6, top: 6, width: 30, height: 28, border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 16, height: 16 }}>
+                    {shown[f.id] ? <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /> : <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM1 1l22 22" />}
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {help && !demo && (
+          <a className="cfg-help" href={help.href} target="_blank" rel="noreferrer">
+            {help.text}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+          </a>
+        )}
+        {!demo && (
+          <div className="cfg-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            {!fields ? `${title} asks for more than an API key and a secret, so it can’t be connected here yet.`
+              : locked ? `Turn it off to change the ${what}.`
+                : what === 'token' ? 'The token gives read-only access. It is encrypted and stored on this device.'
+                  : 'Use read-only keys. They are encrypted and stored on this device.'}
+          </div>
+        )}
+      </div>
+
+      {/* outside the fields, which are dimmed while the sample is switched off */}
+      {demo && <DemoNote onConnect={() => askReal(`your ${title} account`)}>The demo shows sample balances: no keys are needed.</DemoNote>}
+
+      {/* (the demo has nothing to save; while it is on, nothing changes) */}
+      {!demo && !locked && (fields || removable) && (
+        <div className="cfg-foot">
+          {removable && <button className="btn btn--remove" onClick={() => setRemoving(true)}>Remove {what}</button>}
+          {fields && <button className="btn btn--p" disabled={!canSave} onClick={save}>{justSaved && !changed ? 'Saved' : 'Save'}</button>}
+        </div>
+      )}
+    </div>
+  );
+}

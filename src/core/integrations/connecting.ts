@@ -1,0 +1,28 @@
+// integrations/connecting.ts — switching an integration on: its first real request for balances. There is no
+// check apart from it: what it answers is what the wallet starts with.
+import type {FailKind} from "../refresh/refreshState";
+
+/** Why it didn't go on: the keys were turned down; nothing came back; it answers only once a minute, and was
+ *  asked already; or it failed in some other way. */
+export type Refusal = 'rejected' | 'no-answer' | 'wait' | 'failed';
+
+/** `take`: put its balances on the dashboard. Called only if it is still waited for (see useIntegrationSwitches),
+ *  so an answer for an integration switched off, locked or given other keys meanwhile changes nothing. */
+export type ConnectAnswer = { take: () => void } | { refused: Refusal };
+
+/** how long it is waited for */
+export const CONNECT_TIMEOUT_MS = 30_000;
+
+/** A failure as the refresh of balances tells them apart: one that won't pass by itself is about the keys. */
+export const refusalOf = (kind: FailKind): Refusal => (kind === 'retry' ? 'no-answer' : 'rejected');
+
+/** What is said of it, in the list and over the keys. */
+export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'token'): string {
+    switch (refusal) {
+        case 'rejected': return what === 'token' ? `${title} didn’t accept the token. Check it and try again.`
+            : `${title} didn’t accept the keys. Check them and their permissions.`;
+        case 'no-answer': return `No answer from ${title}. Try again in a while.`;
+        case 'wait': return `${title} answers once a minute. Try again in a minute.`;
+        default: return `Couldn’t connect ${title}. Check the ${what} and try again.`;
+    }
+}

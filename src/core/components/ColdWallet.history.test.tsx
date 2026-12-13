@@ -28,7 +28,7 @@ import coinGeckoApi from '../integrations/coingecko/apiClient';
 vi.unmock('./ColdWallet');
 const { ccxtLoad } = vi.hoisted(() => ({ ccxtLoad: vi.fn() }));
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
-  default: { loadUserData: ccxtLoad, getExchanges: () => [], getExchangesAsync: vi.fn(async () => [] as string[]) },
+  default: { loadUserData: ccxtLoad, getExchanges: () => [], getRequiredCredentials: async () => ['apiKey', 'secret'], getExchangesAsync: vi.fn(async () => [] as string[]) },
 }));
 
 const btc = new AssetDTO('mine', 'BTC', '0.5', 'Trezor', 8, AssetType.crypto);

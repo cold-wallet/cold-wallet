@@ -20,15 +20,12 @@ function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
       monobankIntegrationEnabled: false, metaMask: { enabled: true, accounts: { '0xdemo0123456789': {} } },
     } },
-    binanceSettingsEnabled: true,
-    monobankSettingsEnabled: false,
     metaMaskSettingsEnabled: true,
-    enabledCcxtIntegrations: new Set(),
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     refresh: {},
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     changeUserData: vi.fn(),
     stateReset: vi.fn(),
-    setMonobankSettingsEnabled: vi.fn(),
     ...over,
   };
   const props = new Proxy(base, {
@@ -50,23 +47,18 @@ describe('Settings in the demo', () => {
     expect(screen.getByRole('dialog', { name: 'Not in the demo' }).textContent).toMatch(/your Binance account/);
   });
 
-  it('saves only whether a sample integration is on, checking no keys', () => {
-    const props = demoSettings('binance', { binanceSettingsEnabled: false });
-    const before = props.userData.settings;
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    const saved = (props.changeUserData as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0](props.userData);
-    expect(saved.settings.binanceIntegrationEnabled).toBe(false);
-    // the wallet's current data is left as it was
-    expect(before.binanceIntegrationEnabled).toBe(true);
-    expect(saved.settings).not.toBe(before);
-    expect(props.stateReset).toHaveBeenCalled();
+  it('has nothing to save: its switch turns the sample on and off', () => {
+    const props = demoSettings('binance');
+    expect(screen.queryByRole('button', { name: /Save|Remove/ })).toBeNull();
+    fireEvent.click(screen.getByTitle('Disconnect'));
+    expect(props.integrationSwitches.turn).toHaveBeenCalledWith('binance', false);
   });
 
   it('switches a sample integration from the list without connecting anything', () => {
     const props = demoSettings(null);
     const switchOf = (name: string) => screen.getAllByRole('button').find((b) => b.classList.contains('switch') && b.closest('.intg')?.textContent?.includes(name)) as HTMLElement;
     fireEvent.click(switchOf('Monobank')); // off
-    expect(props.setMonobankSettingsEnabled).toHaveBeenCalledWith(true);
+    expect(props.integrationSwitches.turn).toHaveBeenCalledWith('monobank', true);
     fireEvent.click(switchOf('MetaMask')); // on
     expect(props.metaMaskSwitch.turn).toHaveBeenCalledWith(false); // (asks nothing, see useMetaMaskSwitch)
   });
@@ -163,7 +155,7 @@ describe('the rows of Settings, from the keyboard', () => {
     const props = (name: string | null) => new Proxy({
       demoPage: true, isDemoMode: true, integrationWindowNameSelected: name, importOrExportSettingRequested: null,
       pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
-      userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, enabledCcxtIntegrations: new Set(), refresh: {}, allAssets: [],
+      userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, refresh: {}, allAssets: [],
       priceService: { usdOf: () => 1 }, setIntegrationWindowNameSelected: opened, metaMaskSwitch: {},
     } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
     const view = render(<SettingsDialog props={props(null)} />);

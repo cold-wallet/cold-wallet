@@ -1,13 +1,15 @@
 import StorageFactory from "../../domain/StorageFactory";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
-import {CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
+import {Keys, sameKeys, savedKeys} from "../integrationKeys";
+import {ConnectAnswer} from "../connecting";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 
 const USER_DATA_INTERVAL_MS = 60_000;
@@ -33,7 +35,7 @@ export function savedEnabledCcxtIntegrations(userData: UserData): string[] {
 /** Balances after a sync: each exchange that answered gets exactly what it answered (an empty
  *  list when everything was sold), one that failed keeps its last balances. Answers only count
  *  for exchanges still switched on (`enabled`, as of when they land); every other exchange keeps
- *  what it has, so one switched on meanwhile keeps the balances its check just loaded. Exchanges
+ *  what it has, so one switched on meanwhile keeps the balances it was switched on with. Exchanges
  *  switched off are dropped by `keepEnabledCcxt`, not here. */
 export function mergeCcxtSync(
     saved: CcxtAccountsData,
@@ -62,18 +64,7 @@ export default function CcxtLoader(
     userData: UserData,
     tracker: RefreshTracker,
 ) {
-    const getEnabledCcxtIntegrations = () => new Set(savedEnabledCcxtIntegrations(userData))
-
-    // What the settings switches show: the saved flags, plus a switch flipped on that is still
-    // being checked. It follows the saved flags whenever they change (an unlock or an import opens
-    // other settings), not only when a dialog closes.
-    const [enabledCcxtIntegrations, setEnabledCcxtIntegrations]
-        = useState<Set<string>>(getEnabledCcxtIntegrations);
     const savedEnabled = savedEnabledCcxtIntegrations(userData).join(',');
-    useEffect(() => {
-        setEnabledCcxtIntegrations(getEnabledCcxtIntegrations());
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [savedEnabled]);
 
     const [
         ccxtUserData,
@@ -94,8 +85,7 @@ export default function CcxtLoader(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [savedEnabled, loadingUserDataAllowed]);
 
-    // Syncs the exchanges switched on in the saved settings (not the switches, which may show a
-    // change still being checked or not saved yet). Exchanges load in parallel; each one's balances
+    // Syncs the exchanges switched on in the wallet. Exchanges load in parallel; each one's balances
     // and refresh button update as soon as it answers.
     const runner = useScopedRunner(tracker, false);
     const loadExchanges = (exchanges: string[], manual: boolean): Promise<void> => {
@@ -118,13 +108,32 @@ export default function CcxtLoader(
                 return ApiResponse.fail<AssetDTO[]>(0, String(e));
             }).then(response => {
                 const key = ccxtScope(exchange);
-                if (openWallet.current.id !== startedFor) { settle.skip(key); return; }
+                // (switched off and given other keys meanwhile: this answer is of the ones it had)
+                if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
+                    savedKeys(openWallet.current.settings, exchange))) { settle.skip(key); return; }
                 const enabledNow = savedEnabledCcxtIntegrations(openWallet.current);
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
                 if (response.success) settle.ok(key);
                 else settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(response.code));
             })));
         });
+    };
+
+    /** An exchange switched on: its balances, asked with these keys, say whether they work. */
+    const connectCcxt = async (exchange: string, {key = '', secret = '', pass = ''}: Keys): Promise<ConnectAnswer> => {
+        const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
+        const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional);
+        if (!response.success) {
+            return {refused: response.code === CCXT_NO_ANSWER ? 'no-answer'
+                : ccxtFailKind(response.code) === 'fatal' ? 'rejected' : 'failed'};
+        }
+        return {
+            take: () => {
+                setCcxtUserData((saved) => ({...saved, [exchange]: response.result || []}));
+                tracker.forget((k) => k === ccxtScope(exchange));
+                tracker.succeed(tracker.begin([ccxtScope(exchange)], true), ccxtScope(exchange));
+            },
+        };
     };
 
     // polling: every exchange switched on, except those that loaded meanwhile (a manual refresh)
@@ -160,8 +169,7 @@ export default function CcxtLoader(
 
     return {
         ccxtUserData, setCcxtUserData,
-        enabledCcxtIntegrations,
-        setEnabledCcxtIntegrations,
+        connectCcxt,
         loadCcxtUserData,
         refreshCcxt,
     }

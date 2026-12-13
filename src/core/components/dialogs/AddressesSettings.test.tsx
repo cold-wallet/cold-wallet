@@ -24,7 +24,7 @@ function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
     metaMaskSettingsEnabled: false,
     metaMaskSwitch: { asking: false, refused: false },
     metaMaskWallet: { accounts: [] },
-    enabledCcxtIntegrations: new Set(),
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     allAssets: [],
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }),
     pricePending: () => false,

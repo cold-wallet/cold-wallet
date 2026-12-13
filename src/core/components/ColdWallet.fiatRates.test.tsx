@@ -21,7 +21,7 @@ import coinGeckoApi from '../integrations/coingecko/apiClient';
 
 vi.unmock('./ColdWallet');
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
-  default: { loadUserData: vi.fn(), getExchanges: () => [], getExchangesAsync: vi.fn(async () => [] as string[]) },
+  default: { loadUserData: vi.fn(), getExchanges: () => [], getRequiredCredentials: async () => ['apiKey', 'secret'], getExchangesAsync: vi.fn(async () => [] as string[]) },
 }));
 
 const HOUR = 60 * 60_000;

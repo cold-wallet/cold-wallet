@@ -1,17 +1,21 @@
 // components/dialogs/SettingsDialog.tsx — settings modal (new look, real mechanics).
 // Routes the same Props sub-state the legacy SettingsWindow used:
-//   integrationWindowNameSelected → AddressesSettings ('addresses') or IntegrationConfig (real *Settings field bindings + validation)
+//   integrationWindowNameSelected → AddressesSettings ('addresses'), MetaMaskConfig ('metamask') or IntegrationForm (an integration with keys)
 //   importOrExportSettingRequested → Export / Import (a backup token)
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
 //   passPhraseSettingsRequested → PassPhraseSettings (own compact dialogs; set or change, never remove)
 //   else → default view (Integrations · Data · Security)
 import React, { useContext, useEffect, useRef, useState } from "react";
 import Props from "../Props";
-import { onSaveSetting } from "../settings/IntegrationSettings";
 import { useBackupImport } from "../settings/ImportData/useBackupImport";
 import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
-import { givenHere, isConfigured, keptMetaMaskAddresses, metaMaskGives, persistEnabled, setCcxtSwitch, setTempEnabled, validateSavedCredentials } from "./integrationActions";
+import { givenHere, isConfigured, keptMetaMaskAddresses, metaMaskGives } from "./integrationActions";
+import { PARTNERS, integrationLook, titleCase } from "./partners";
+import IntegrationForm from "./IntegrationForm";
+import DemoNote from "./DemoNote";
+import { isSwitchedOn } from "../../integrations/integrationKeys";
+import { refusalText } from "../../integrations/connecting";
 import { uniqueAddresses } from "../../integrations/metamask/scanQueue";
 import { trackedAddresses } from "../../integrations/metamask/walletAddresses";
 import ChangePin from "../pin/ChangePin";
@@ -21,7 +25,6 @@ import { PasskeyIcon } from "../passkey/PasskeyIcon";
 import { passkeyHint } from "../passkey/passkeyText";
 import { PinIcon } from "../pin/PinIcon";
 import { PhraseIcon } from "../passphrase/PhraseIcon";
-import ConfirmWallet from "../passkey/ConfirmWallet";
 import { confirmWays } from "../passkey/walletWays";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { SourceMark } from "../dashboard/AssetIcon";
@@ -36,20 +39,6 @@ import useBackCloses from "../../utils/useBackCloses";
 const GearIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" clipRule="evenodd" style={{ width: 15, height: 15 }}><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14.13 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.07.66-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.14.24.42.32.61.22l2.49-1c.52.39 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.19.1.47.02.61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" /></svg>
 );
-const PARTNERS = [
-  { key: 'binance', name: 'Binance', mark: 'B', tint: '#e0a82e' },
-  { key: 'okx', name: 'OKX', mark: 'X', tint: '#c9ccd1' },
-  { key: 'monobank', name: 'Monobank', mark: 'm', tint: '#b6bcc6' },
-  { key: 'metamask', name: 'MetaMask', mark: 'M', tint: '#e2761b' },
-];
-
-/** where each partner explains how to get the key or token its fields ask for */
-const KEY_HELP: Record<string, { href: string; text: string }> = {
-  monobank: { href: 'https://api.monobank.ua/', text: 'How to get a monobank token' },
-  binance: { href: 'https://www.binance.com/en/support/faq/how-to-create-api-keys-on-binance-360002502072', text: 'How to create Binance API keys' },
-  okx: { href: 'https://www.okx.com/help/api-faq', text: 'How to create OKX API keys' },
-};
-
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
   useBackCloses(close);
@@ -76,9 +65,11 @@ export default function SettingsDialog({ props }: { props: Props }) {
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected === 'addresses') {
     body = <AddressesSettings props={props} />;
+  } else if (props.integrationWindowNameSelected === 'metamask') {
+    body = <MetaMaskConfig props={props} />;
   } else if (props.integrationWindowNameSelected) {
     // keyed by the integration: another one starts with its keys hidden and asks for the PIN again
-    body = <IntegrationConfig key={props.integrationWindowNameSelected} props={props} name={props.integrationWindowNameSelected} />;
+    body = <IntegrationForm key={props.integrationWindowNameSelected} props={props} name={props.integrationWindowNameSelected} />;
   } else if (props.importOrExportSettingRequested === 'export') {
     body = <ExportView props={props} />;
   } else if (props.importOrExportSettingRequested === 'import') {
@@ -115,22 +106,19 @@ export default function SettingsDialog({ props }: { props: Props }) {
   );
 }
 
-// The switch reflects the TEMPORARY (pending) state, not what's persisted, so an
-// unsaved toggle shows immediately and is reverted on Cancel/Back/close.
+/** Whether an integration is on, as its switch shows it. */
 function integrationEnabled(props: Props, key: string): boolean {
-  switch (key) {
-    case 'binance': return props.binanceSettingsEnabled;
-    case 'okx': return props.okxSettingsEnabled;
-    case 'monobank': return props.monobankSettingsEnabled;
-    // on only where MetaMask is on this device: the wallet (and its backups) keeps it on for those that
-    // have it; elsewhere its addresses are the wallet's own (see walletAddresses)
-    case 'metamask': return props.metaMaskSettingsEnabled && (props.metaMaskHasProvider || !!props.demoPage);
-    default: return props.enabledCcxtIntegrations.has(key);
-  }
+  // MetaMask: on only where it is on this device: the wallet (and its backups) keeps it on for those that have
+  // it; elsewhere its addresses are the wallet's own (see walletAddresses)
+  if (key === 'metamask') return props.metaMaskSettingsEnabled && (props.metaMaskHasProvider || !!props.demoPage);
+  return isSwitchedOn(props.userData.settings, key);
 }
 
 function statusNote(props: Props, key: string, on: boolean): string {
-  if (!on) return 'Not connected';
+  if (!on) {
+    return key === 'metamask' || !isConfigured(props, key) ? 'Not connected'
+      : key === 'monobank' ? 'Token saved · off' : 'Keys saved · off';
+  }
   switch (key) {
     case 'binance':
     case 'okx': return 'API key · read-only';
@@ -148,20 +136,6 @@ function statusNote(props: Props, key: string, on: boolean): string {
   }
 }
 
-// Enable/disable is a PENDING change — it sets only the temporary state, never
-// userData. It is committed solely by a validated Save (onSaveSetting); Cancel /
-// Back / closing settings reverts it (revertIntegrationTemp / stateReset). Not MetaMask's: it has no keys
-// to check, and is saved at once (useMetaMaskSwitch).
-function toggleIntegration(props: Props, key: string, on: boolean): void {
-  const next = !on;
-  switch (key) {
-    case 'binance': props.setBinanceSettingsEnabled(next); break;
-    case 'okx': props.setOkxSettingsEnabled(next); break;
-    case 'monobank': props.setMonobankSettingsEnabled(next); break;
-    default: setCcxtSwitch(props, key, next);
-  }
-}
-
 /** MetaMask's switch pressed, in the list or its own settings: it shows on while MetaMask is asked too, so that
  *  it can be called off (see useMetaMaskSwitch). */
 function flipMetaMask(props: Props): void {
@@ -171,45 +145,9 @@ function flipMetaMask(props: Props): void {
 const ASKING_METAMASK = 'Connecting… Allow it in MetaMask.';
 const METAMASK_REFUSED = 'Not allowed in MetaMask. Open it and try again.';
 
-/** Discard this integration's pending inputs + toggle, restoring the persisted values. */
-function revertIntegrationTemp(props: Props, name: string): void {
-  const s = props.userData.settings;
-  switch (name) {
-    case 'binance':
-      props.setBinanceSettingsEnabled(s.binanceIntegrationEnabled);
-      props.setBinanceApiKeyInput(s.binanceIntegrationApiKey);
-      props.setBinanceApiSecretInput(s.binanceIntegrationApiSecret);
-      props.setBinanceApiKeysInputInvalid(false);
-      break;
-    case 'okx':
-      props.setOkxSettingsEnabled(s.okxIntegrationEnabled);
-      props.setOkxApiKeyInput(s.okxIntegrationApiKey);
-      props.setOkxApiSecretInput(s.okxIntegrationApiSecret);
-      props.setOkxApiPassPhraseInput(s.okxIntegrationPassPhrase);
-      props.setOkxApiSubAccountNameInput(s.okxIntegrationSubAccountName);
-      props.setOkxApiKeysInputInvalid(false);
-      break;
-    case 'monobank':
-      props.setMonobankSettingsEnabled(s.monobankIntegrationEnabled);
-      props.setMonobankApiTokenInput(s.monobankIntegrationToken);
-      props.setMonobankApiTokenInputInvalid(false);
-      break;
-    default: {
-      const enabled = !!(s.integrations && s.integrations[name] && s.integrations[name].enabled);
-      setCcxtSwitch(props, name, enabled);
-      props.setCurrentIntegrationApiKey(null);
-      props.setCurrentIntegrationApiSecret(null);
-      props.setCurrentIntegrationApiPassword(null);
-      props.setCurrentIntegrationApiAdditionalSetting(null);
-      props.setCurrentSettingInputsInvalid(false);
-    }
-  }
-}
-
 function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
   const metaMask = props.metaMaskSwitch;
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const switches = props.integrationSwitches;
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
   // phone it is scrolled into view (once, see pinNoteScrolled), or the user wouldn't see that the PIN
   // was saved
@@ -220,47 +158,10 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
     pinNoteScrolled.current = true;
   }, [props.pinChanged, pinNoteScrolled]);
 
-  // Quick toggle from the list. Enabling re-validates the SAVED credentials and persists
-  // only on success (window stays open); on failure the toggle snaps back + shows a note.
-  // Disabling persists immediately.
-  function onListToggle(key: string) {
-    // MetaMask is a wallet connect, not inputs; pressed while it asks, that is called off
-    if (key === 'metamask') { flipMetaMask(props); return; }
-    const on = integrationEnabled(props, key);
-    // the demo's integrations are samples: they switch on and off, with nothing to check or connect
-    if (props.demoPage) {
-      setTempEnabled(props, key, !on);
-      persistEnabled(props, key, !on);
-      return;
-    }
-    setErrors((e) => ({ ...e, [key]: '' }));
-    if (on) {
-      setTempEnabled(props, key, false);
-      persistEnabled(props, key, false);
-      return;
-    }
-    setTempEnabled(props, key, true); // optimistic
-    setPending((p) => ({ ...p, [key]: true }));
-    validateSavedCredentials(props, key).then((ok) => {
-      setPending((p) => ({ ...p, [key]: false }));
-      if (ok) {
-        persistEnabled(props, key, true);
-      } else {
-        setTempEnabled(props, key, false); // revert
-        setErrors((e) => ({ ...e, [key]: 'Could not connect — check the saved keys in this integration.' }));
-      }
-    });
-  }
+  const ccxtKeys = Object.keys(props.userData.settings.integrations || {})
+    .filter((k) => !PARTNERS.some((p) => p.key === k));
 
-  const ccxtKeys = Array.from(new Set([
-    ...Object.keys(props.userData.settings.integrations || {}),
-    ...Array.from(props.enabledCcxtIntegrations),
-  ])).filter((k) => !PARTNERS.some((p) => p.key === k));
-
-  const rows = [
-    ...PARTNERS,
-    ...ccxtKeys.map((k) => ({ key: k, name: k.charAt(0).toUpperCase() + k.slice(1), mark: (k[0] || 'C').toUpperCase(), tint: '#9aa7b8' })),
-  ];
+  const rows = [...PARTNERS, ...ccxtKeys.map(integrationLook)];
 
   // the wallet is locked with something (a PIN, a passkey); and with what
   const locked = props.userDataHolder.pinCodeEncrypted;
@@ -280,8 +181,10 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
           {rows.map((r) => {
             const on = integrationEnabled(props, r.key);
             const isMM = r.key === 'metamask';
-            const err = isMM ? metaMask.refused && METAMASK_REFUSED : errors[r.key];
-            const asking = isMM && metaMask.asking;
+            const refusal = isMM ? null : switches.refused(r.key);
+            const err = isMM ? metaMask.refused && METAMASK_REFUSED
+              : refusal && refusalText(refusal, r.name, r.key === 'monobank' ? 'token' : 'keys');
+            const asking = isMM ? metaMask.asking : switches.connecting(r.key);
             // a switch where one tap is enough (see isConfigured), or while it's on
             const showSwitch = isConfigured(props, r.key) || on || props.demoPage;
             return (
@@ -293,14 +196,18 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
                   <div className={"intg__status" + (on && !err ? " live" : "")}>
                     {err
                       ? <span style={{ color: 'var(--danger)' }}>{err}</span>
-                      : asking || pending[r.key]
-                        ? (asking ? ASKING_METAMASK : 'Connecting…')
+                      : asking
+                        ? (isMM ? ASKING_METAMASK : 'Connecting…')
                         : <>{on && <span className="ldot" />}{statusNote(props, r.key, on)}</>}
                   </div>
                 </div>
                 {showSwitch && (
-                  <button className={"switch" + (on || asking ? " on" : "")} title={asking ? 'Cancel' : on ? 'Disconnect' : 'Connect'} disabled={pending[r.key]}
-                    onClick={(e) => { e.stopPropagation(); onListToggle(r.key); }} />
+                  <button className={"switch" + (on || asking ? " on" : "")} title={asking ? 'Cancel' : on ? 'Disconnect' : 'Connect'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      // pressed while it is asked, that is called off
+                      if (isMM) flipMetaMask(props); else switches.turn(r.key, !(asking || on));
+                    }} />
                 )}
                 <span className="intg__chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg></span>
               </div>
@@ -399,8 +306,6 @@ function AddressesRow({ props }: { props: Props }) {
   );
 }
 
-const titleCase = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
-
 /** "+ Add exchange integration…": opens a search over the exchanges ccxt supports. */
 function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
   const askReal = useContext(AskRealWallet);
@@ -492,256 +397,95 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
   );
 }
 
-interface FieldBinding {
-  id: string;
-  label: string;
-  secret?: boolean;
-  optional?: boolean;
-  defaultValue: string;
-  setValue: (v: string) => void;
-  invalid: boolean;
-  setInvalid: (b: boolean) => void;
-}
-
-function IntegrationConfig({ props, name }: { props: Props; name: string }) {
+/** MetaMask's settings. It has no keys: its switch and all else are saved at once. */
+function MetaMaskConfig({ props }: { props: Props }) {
   const metaMask = props.metaMaskSwitch;
-  // Cancel / Back discard the pending inputs + toggle (revert to persisted) and
-  // return to the list — nothing is saved unless Save passes validation.
-  // (MetaMask has nothing pending: all of it is saved at once, so Back only goes back)
-  const isMM = name === 'metamask';
-  const cancel = () => { if (!isMM) revertIntegrationTemp(props, name); props.setIntegrationWindowNameSelected(null); };
-  const s = props.userData.settings;
   const demo = props.demoPage;
   const askReal = useContext(AskRealWallet);
-
-  const enabled = integrationEnabled(props, name); // shared temporary (pending) state
-  const asking = isMM && metaMask.asking;
-  const [shown, setShown] = useState<Record<string, boolean>>({});
-  // Keys and tokens are hidden; showing them asks for the PIN, once while this integration is open
-  // (a wallet without a PIN, e.g. the demo, has nothing to ask).
-  const [showAllowed, setShowAllowed] = useState(!props.userDataHolder.pinCodeEncrypted);
-  const [askingPinFor, setAskingPinFor] = useState<string | null>(null);
-  function toggleShown(id: string) {
-    if (shown[id]) { setShown((sh) => ({ ...sh, [id]: false })); return; }
-    if (!showAllowed) { setAskingPinFor(id); return; }
-    setShown((sh) => ({ ...sh, [id]: true }));
-  }
-
-  // a failed Save sets the per-integration invalid flag — surface it as a message.
-  const invalid = name === 'binance' ? props.binanceApiKeysInputInvalid
-    : name === 'okx' ? props.okxApiKeysInputInvalid
-      : name === 'monobank' ? props.monobankApiTokenInputInvalid
-        : props.currentSettingInputsInvalid;
-
-  let fields: FieldBinding[] = [];
-  if (name === 'binance') {
-    fields = [
-      { id: 'key', label: 'binance API key', secret: true, defaultValue: s.binanceIntegrationApiKey || '', setValue: props.setBinanceApiKeyInput, invalid: props.binanceApiKeysInputInvalid, setInvalid: props.setBinanceApiKeysInputInvalid },
-      { id: 'secret', label: 'binance API secret', secret: true, defaultValue: s.binanceIntegrationApiSecret || '', setValue: props.setBinanceApiSecretInput, invalid: props.binanceApiKeysInputInvalid, setInvalid: props.setBinanceApiKeysInputInvalid },
-    ];
-  } else if (name === 'okx') {
-    fields = [
-      { id: 'key', label: 'OKX API key', secret: true, defaultValue: s.okxIntegrationApiKey || '', setValue: props.setOkxApiKeyInput, invalid: props.okxApiKeysInputInvalid, setInvalid: props.setOkxApiKeysInputInvalid },
-      { id: 'secret', label: 'OKX API secret', secret: true, defaultValue: s.okxIntegrationApiSecret || '', setValue: props.setOkxApiSecretInput, invalid: props.okxApiKeysInputInvalid, setInvalid: props.setOkxApiKeysInputInvalid },
-      { id: 'pass', label: 'OKX API pass-phrase', secret: true, defaultValue: s.okxIntegrationPassPhrase || '', setValue: props.setOkxApiPassPhraseInput, invalid: props.okxApiKeysInputInvalid, setInvalid: props.setOkxApiKeysInputInvalid },
-      { id: 'sub', label: 'OKX API sub-account name', optional: true, defaultValue: s.okxIntegrationSubAccountName || '', setValue: props.setOkxApiSubAccountNameInput, invalid: false, setInvalid: props.setOkxApiKeysInputInvalid },
-    ];
-  } else if (name === 'monobank') {
-    fields = [
-      { id: 'token', label: 'monobank API token', secret: true, defaultValue: s.monobankIntegrationToken || '', setValue: props.setMonobankApiTokenInput, invalid: props.monobankApiTokenInputInvalid, setInvalid: props.setMonobankApiTokenInputInvalid },
-    ];
-  } else if (!isMM) {
-    // generic ccxt exchange
-    const cfg = (s.integrations && s.integrations[name]) || undefined;
-    fields = [
-      { id: 'key', label: name + ' API key', secret: true, defaultValue: (cfg && cfg.apiKey) || '', setValue: props.setCurrentIntegrationApiKey, invalid: props.currentSettingInputsInvalid, setInvalid: props.setCurrentSettingInputsInvalid },
-      { id: 'secret', label: name + ' API secret', secret: true, defaultValue: (cfg && cfg.apiSecret) || '', setValue: props.setCurrentIntegrationApiSecret, invalid: props.currentSettingInputsInvalid, setInvalid: props.setCurrentSettingInputsInvalid },
-    ];
-  }
-
-  const partner = PARTNERS.find((p) => p.key === name);
-  const title = partner ? partner.name : titleCase(name); // as in the list and the exchange search
-  const tint = partner ? partner.tint : '#9aa7b8';
-  const mark = partner ? partner.mark : (name[0] || 'C').toUpperCase();
+  const enabled = integrationEnabled(props, 'metamask');
+  const { asking } = metaMask;
+  const { name: title, mark, tint } = integrationLook('metamask');
   // MetaMask's own addresses here (the demo's, a sample); the wallet's others are in Addresses
   const mmAddrs = demo ? keptMetaMaskAddresses(props) : metaMaskGives(props);
   const kept = keptMetaMaskAddresses(props).length;
 
   return (
     <div className="dlg__body">
-      {askingPinFor && (
-        <ShowKeysPin props={props} title={title}
-                     onCancel={() => setAskingPinFor(null)}
-                     onAllowed={() => { setShowAllowed(true); setShown((sh) => ({ ...sh, [askingPinFor]: true })); setAskingPinFor(null); }} />
-      )}
       <div className="cfg-head">
-        <Back onClick={cancel} />
+        <Back onClick={() => props.setIntegrationWindowNameSelected(null)} />
         <div className="cfg-title">
-          <SourceMark className="intg__chip" icon={sourceIconUrl(name)} mark={mark} tint={tint} />
+          <SourceMark className="intg__chip" icon={sourceIconUrl('metamask')} mark={mark} tint={tint} />
           <b>{title}</b>
         </div>
       </div>
 
       <div className="enable-row">
-        {/* (MetaMask goes on only where it is on this device: elsewhere its switch can't be turned, and the
+        {/* (it goes on only where MetaMask is on this device: elsewhere its switch can't be turned, and the
             panel says why) */}
         <button className={"switch" + (enabled || asking ? " on" : "")}
-                disabled={isMM && !props.metaMaskHasProvider && !demo}
-                title={isMM && !props.metaMaskHasProvider && !demo ? 'MetaMask isn’t on this device' : asking ? 'Cancel' : undefined}
-                onClick={() => (isMM ? flipMetaMask(props) : toggleIntegration(props, name, enabled))} />
+                disabled={!props.metaMaskHasProvider && !demo}
+                title={!props.metaMaskHasProvider && !demo ? 'MetaMask isn’t on this device' : asking ? 'Cancel' : undefined}
+                onClick={() => flipMetaMask(props)} />
         <div className="enable-row__txt">
           <b>Enable {title} integration</b>
           <small>{asking ? ASKING_METAMASK : `Sync balances automatically from ${title}`}</small>
         </div>
       </div>
 
-      {/* (MetaMask's: what it says of the wallet's addresses, which are read with it off too, and the way to
-          them stay usable; only what is MetaMask's own is dimmed then) */}
-      <div className={"cfg-fields" + (enabled || isMM ? "" : " off")}>
-        {isMM ? (
-          <>
-            {!props.metaMaskHasProvider && !demo && !kept && (
-              <div className="notice">
-                <div className="notice__ico">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
-                </div>
-                <div>
-                  <b>MetaMask not detected</b>
-                  <p>Install the MetaMask browser extension to connect your wallet automatically.</p>
-                  <a className="installbtn" href="https://metamask.io" target="_blank" rel="noreferrer">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg>
-                    Install MetaMask
-                  </a>
-                </div>
-              </div>
-            )}
-            {mmAddrs.length > 0 && (
-              <div className="wallet-card">
-                <div className="wallet-card__main">
-                  <div className="wallet-card__label">{mmAddrs.length > 1 ? 'Addresses' : 'Address'}</div>
-                  {mmAddrs.map((a) => (
-                    <div className="wallet-card__addr" key={a}><AddressCopy address={a} /></div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {kept > 0 && !props.metaMaskHasProvider && !demo && (
-              <div className="cfg-note">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-                <span>MetaMask isn’t on this device. The wallet’s addresses are still read from public nodes; new MetaMask accounts are added where it is.{' '}
-                  <a className="cfg-note__link" href="https://metamask.io" target="_blank" rel="noreferrer">Install MetaMask</a></span>
-              </div>
-            )}
-            {kept > 0 && !demo && (
-              <button className="cfg-link" onClick={() => props.setIntegrationWindowNameSelected('addresses')}>
-                Addresses, names and token search
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-              </button>
-            )}
-            {asking && <progress style={{ width: '100%' }} />}
-            {metaMask.refused && <div className="import-err" style={{ marginTop: 10 }}>{METAMASK_REFUSED}</div>}
-            <div className={"cfg-fields" + (enabled ? "" : " off")}>
-              <div className="cfg-note">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-                Read-only access. We never request transaction permissions or your seed phrase.
-              </div>
+      {/* (what it says of the wallet's addresses, which are read with it off too, and the way to them stay
+          usable; only what is MetaMask's own is dimmed then) */}
+      <div className="cfg-fields">
+        {!props.metaMaskHasProvider && !demo && !kept && (
+          <div className="notice">
+            <div className="notice__ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
             </div>
-          </>
-        ) : (
-          <>
-            {fields.map((f) => (
-              <div className="field" key={f.id}>
-                <label>{f.label}{f.optional && <span style={{ color: 'var(--ink-3)', fontWeight: 400, marginLeft: 6 }}>optional</span>}</label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type={f.secret && !shown[f.id] && !demo ? 'password' : 'text'}
-                    // the demo's keys are not needed, and real ones are never typed into it
-                    disabled={!enabled || demo}
-                    defaultValue={demo ? '' : f.defaultValue}
-                    placeholder={demo ? 'Not needed in the demo' : f.label}
-                    className={f.invalid ? 'invalid' : ''}
-                    style={{ paddingRight: f.secret ? 44 : 12 }}
-                    // Keys/tokens: keep the browser's helpers away — no saving/autofill, no
-                    // autocorrect/capitalisation on phones (they'd silently change the key), and no
-                    // spellcheck (Chrome's enhanced spellcheck sends field text to Google).
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    // A pasted key often carries a trailing space/newline → "invalid key" with no hint.
-                    // Not for the OKX pass-phrase: the user chose it and it may legitimately hold spaces.
-                    onChange={(e) => { f.setValue(f.id === 'pass' ? e.target.value : e.target.value.trim()); f.setInvalid(false); }}
-                  />
-                  {f.secret && !demo && (
-                    <button onClick={() => toggleShown(f.id)} title={shown[f.id] ? 'Hide' : 'Show'} aria-label={(shown[f.id] ? 'Hide ' : 'Show ') + f.label}
-                      style={{ position: 'absolute', right: 6, top: 6, width: 30, height: 28, border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 16, height: 16 }}>
-                        {shown[f.id] ? <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /> : <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM1 1l22 22" />}
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-            {KEY_HELP[name] && !demo && (
-              <a className="cfg-help" href={KEY_HELP[name].href} target="_blank" rel="noreferrer">
-                {KEY_HELP[name].text}
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+            <div>
+              <b>MetaMask not detected</b>
+              <p>Install the MetaMask browser extension to connect your wallet automatically.</p>
+              <a className="installbtn" href="https://metamask.io" target="_blank" rel="noreferrer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg>
+                Install MetaMask
               </a>
-            )}
-            {(props.binanceUserDataLoading || props.okxUserDataLoading || props.monobankUserDataLoading || props.loadingUserDataFromResource === name) && <progress style={{ width: '100%' }} />}
-            {invalid && (
-              <div className="import-err" style={{ marginTop: 10 }}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v5M12 16h.01" /></svg>
-                Could not connect — please check the {title} {name === 'monobank' ? 'token' : 'keys'} and try again.
-              </div>
-            )}
-            {!demo && (
-              <div className="cfg-note">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-                Use read-only keys. Keys are encrypted and stored locally on this device.
-              </div>
-            )}
-          </>
+            </div>
+          </div>
         )}
+        {mmAddrs.length > 0 && (
+          <div className="wallet-card">
+            <div className="wallet-card__main">
+              <div className="wallet-card__label">{mmAddrs.length > 1 ? 'Addresses' : 'Address'}</div>
+              {mmAddrs.map((a) => (
+                <div className="wallet-card__addr" key={a}><AddressCopy address={a} /></div>
+              ))}
+            </div>
+          </div>
+        )}
+        {kept > 0 && !props.metaMaskHasProvider && !demo && (
+          <div className="cfg-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+            <span>MetaMask isn’t on this device. The wallet’s addresses are still read from public nodes; new MetaMask accounts are added where it is.{' '}
+              <a className="cfg-note__link" href="https://metamask.io" target="_blank" rel="noreferrer">Install MetaMask</a></span>
+          </div>
+        )}
+        {kept > 0 && !demo && (
+          <button className="cfg-link" onClick={() => props.setIntegrationWindowNameSelected('addresses')}>
+            Addresses, names and token search
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+        )}
+        {asking && <progress style={{ width: '100%' }} />}
+        {metaMask.refused && <div className="import-err" style={{ marginTop: 10 }}>{METAMASK_REFUSED}</div>}
+        <div className={"cfg-fields" + (enabled ? "" : " off")}>
+          <div className="cfg-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            Read-only access. We never request transaction permissions or your seed phrase.
+          </div>
+        </div>
       </div>
 
-      {/* outside the fields, which are dimmed and closed while the sample is switched off */}
-      {demo && (isMM
-        ? <DemoNote onConnect={() => askReal('your MetaMask')}>The demo shows a sample wallet and its tokens.</DemoNote>
-        : <DemoNote onConnect={() => askReal(`your ${title} account`)}>The demo shows sample balances: no keys are needed.</DemoNote>)}
-
-      {/* MetaMask has nothing to save: its switch and all else are saved at once (Back goes back) */}
-      {!isMM && (
-        <div className="cfg-foot">
-          <button className="btn" onClick={cancel}>Cancel</button>
-          <button className="btn btn--p" onClick={() => {
-            // the demo saves only whether a sample integration is on: there are no keys to check
-            if (demo) { persistEnabled(props, name, enabled); props.stateReset(); return; }
-            onSaveSetting(props, () => props.stateReset());
-          }}>Save</button>
-        </div>
-      )}
+      {demo && <DemoNote onConnect={() => askReal('your MetaMask')}>The demo shows a sample wallet and its tokens.</DemoNote>}
     </div>
   );
-}
-
-/** In the demo, under an integration's settings: what it shows, and the way to connect one's own. */
-function DemoNote({ children, onConnect }: { children: React.ReactNode; onConnect: () => void }) {
-  return (
-    <p className="pin-changed demo-note" role="note">
-      {children}{' '}
-      <button className="pin-changed__link" onClick={onConnect}>Connect your own</button>
-    </p>
-  );
-}
-
-/** The wallet confirmed (a passkey, the PIN or the pass-phrase) before an integration's saved keys are
- *  shown (once while that integration is open). */
-function ShowKeysPin({ props, title, onCancel, onAllowed }: { props: Props; title: string; onCancel: () => void; onAllowed: () => void }) {
-  return <ConfirmWallet props={props} title="Show saved keys" purpose={`to show the ${title} keys`}
-                        onBack={onCancel} onChecked={() => onAllowed()} />;
 }
 
 /** Safari on iPhone / iPad outside a Home Screen app: it may delete a site's storage after days

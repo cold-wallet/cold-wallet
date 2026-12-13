@@ -20,7 +20,7 @@ function show(assets: AssetDTO[], hideSmallAssets?: boolean, over: Partial<Props
   const changeUserData = vi.fn();
   const view = render(<AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData('u', settings, []), userDataHolder: {}, changeUserData,
-    firstPageChartView: 'pie', hideAmounts: false, enabledCcxtIntegrations: new Set(), totalHistory: emptyHistory(),
+    firstPageChartView: 'pie', hideAmounts: false, totalHistory: emptyHistory(),
     priceService: new PriceService({ ETHUSDT: '1000', PEPEUSDT: '0.00001' }, [], {}, {}, { USD: 1 }), pricePending: () => false,
     refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: USD, setTotalCurrency: vi.fn(), ...over,

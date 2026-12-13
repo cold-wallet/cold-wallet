@@ -3,15 +3,21 @@ import {AssetType} from "../../domain/AssetDTO";
 // a made-up exchange: the balances it holds, and what it says of its currencies (ccxt's `type`)
 const fake = vi.hoisted(() => ({
     balances: {} as Record<string, number>,
+    fails: null as string | null,
     currencies: undefined as Record<string, { type?: string }> | undefined,
 }));
 vi.mock('ccxt', () => {
     class AuthenticationError extends Error {}
+    class NetworkError extends Error {}
     class fakex {
         currencies = fake.currencies;
-        fetchTotalBalance() { return Promise.resolve(fake.balances); }
+        requiredCredentials = {apiKey: true, secret: true, uid: false, password: true};
+        fetchTotalBalance() {
+            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : new Error('odd'));
+            return Promise.resolve(fake.balances);
+        }
     }
-    return {default: {exchanges: ['fakex'], fakex, AuthenticationError}};
+    return {default: {exchanges: ['fakex'], fakex, AuthenticationError, NetworkError}};
 });
 
 import ccxtConnector from "./ccxtConnector";
@@ -49,5 +55,25 @@ describe("a ccxt exchange balance's type", () => {
 
     it('goes by the code when the exchange has no currency list', async () => {
         expect(await types()).toEqual({ALL: AssetType.fiat, EUR: AssetType.fiat, BTC: AssetType.crypto});
+    });
+});
+
+describe('what an exchange is asked with', () => {
+    it('is what its API needs; none for one that is not known', async () => {
+        expect(await ccxtConnector.getRequiredCredentials('fakex')).toEqual(['apiKey', 'secret', 'password']);
+        expect(await ccxtConnector.getRequiredCredentials('AuthenticationError')).toEqual([]);
+    });
+
+    it('tells keys turned down, no answer and anything else apart', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const code = async (fails: string) => {
+            fake.fails = fails;
+            return (await ccxtConnector.loadUserData('fakex', 'k', 's', null, null)).code;
+        };
+        try {
+            expect([await code('keys'), await code('network'), await code('other')]).toEqual([401, 503, undefined]);
+        } finally {
+            fake.fails = null;
+        }
     });
 });

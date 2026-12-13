@@ -21,9 +21,7 @@ function settingsFor(name: string, over: Record<string, unknown> = {}) {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'BINANCE-KEY', binanceIntegrationApiSecret: 'BINANCE-SECRET',
       okxIntegrationEnabled: true, okxIntegrationApiKey: 'OKX-KEY', okxIntegrationApiSecret: 'OKX-SECRET', okxIntegrationPassPhrase: 'OKX-PASS',
     } },
-    binanceSettingsEnabled: true,
-    okxSettingsEnabled: true,
-    enabledCcxtIntegrations: new Set(),
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     verifyPin: vi.fn(async (pin: string) => (pin === '2580' ? { pinKey: null, proof: null } : null)),
     ...over,
   };

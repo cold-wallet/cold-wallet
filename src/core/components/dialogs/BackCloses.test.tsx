@@ -33,16 +33,13 @@ function demoSettings(over: Record<string, unknown>) {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
       monobankIntegrationEnabled: false, metaMask: { enabled: true, accounts: {} },
     } },
-    binanceSettingsEnabled: true,
-    monobankSettingsEnabled: false,
     metaMaskSettingsEnabled: false,
     metaMaskSwitch: { asking: false, refused: false },
-    enabledCcxtIntegrations: new Set(),
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     refresh: {},
     changeUserData: vi.fn(),
     stateReset: vi.fn(),
     setIntegrationWindowNameSelected: vi.fn(),
-    setBinanceSettingsEnabled: vi.fn(),
     ...over,
   });
 }

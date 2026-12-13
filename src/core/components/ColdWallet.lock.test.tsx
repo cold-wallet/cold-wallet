@@ -32,7 +32,7 @@ vi.mock('../integrations/binance/BinanceLoader', () => ({
 // ccxt exchanges: records which exchange each sync asks for (no network)
 const { ccxtLoad } = vi.hoisted(() => ({ ccxtLoad: vi.fn() }));
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
-  default: { loadUserData: ccxtLoad, getExchanges: () => [], getExchangesAsync: vi.fn(async () => [] as string[]) },
+  default: { loadUserData: ccxtLoad, getExchanges: () => [], getRequiredCredentials: async () => ['apiKey', 'secret'], getExchangesAsync: vi.fn(async () => [] as string[]) },
 }));
 
 // The wallet lives in memory; `saveElsewhere()` replaces it the way another tab would.

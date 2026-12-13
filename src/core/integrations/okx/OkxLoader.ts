@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
-import okxApiClient, {OkxAccount, withOkxSpotCurrency} from "./okxApiClient";
+import okxApiClient, {OkxAccount, OkxCredentials, withOkxSpotCurrency} from "./okxApiClient";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
@@ -9,6 +9,8 @@ import useInterval from "../../../core/utils/useInterval";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
+import type {Keys} from "../integrationKeys";
+import {ConnectAnswer, refusalOf} from "../connecting";
 import {createDemoOkxAssets} from "../../utils/DemoAssetsGenerator";
 
 const PRICES_SCOPE = 'prices/okx';
@@ -27,6 +29,8 @@ export function okxFailKind(scope: string, e: unknown): FailKind {
     if (typeof e !== 'string' && (!apiError || RETRYABLE_OKX_CODES.has(code))) return 'retry';
     return scope === OKX_SPOT ? 'fatal' : 'unavailable';
 }
+const sameCredentials = (a: OkxCredentials, b: OkxCredentials) =>
+    a.apiKey === b.apiKey && a.apiSecret === b.apiSecret && a.apiPass === b.apiPass;
 const message = (e: unknown) => (e as any)?.msg || (e as any)?.message || String(e);
 
 const OkxLoader = (
@@ -180,6 +184,8 @@ const OkxLoader = (
     const live = useRef(settingsNow);
     live.current = settingsNow;
 
+    const forgetAll = () => tracker.forget(k => k === OKX || k.startsWith(OKX + '/'));
+
     /** Load these scopes (the trading account, the sub-account, single coins), one after another. */
     const loadScopes = (keys: string[], manual: boolean): Promise<void> => {
         if (isDemoMode) {
@@ -198,15 +204,19 @@ const OkxLoader = (
                 todo.forEach(settle.skip);
                 return;
             }
+            const asWhenSent = () => live.current.configured && live.current.sub === sub
+                && sameCredentials(live.current.credentials, credentials);
             for (const key of todo) {
                 try {
+                    if (!asWhenSent()) { settle.skip(key); continue; }
                     if (key === OKX_SUB && !sub) { settle.skip(key); continue; }
                     const ccy = key === OKX_SPOT || key === OKX_SUB ? undefined : key.slice(OKX_SPOT.length + 1);
                     const balances = key === OKX_SUB
                         ? await okxApiClient.fetchSubAccountBalances(credentials, sub as string, okxCurrencies)
                         : await okxApiClient.fetchSpotBalances(credentials, okxCurrencies, ccy);
-                    // the wallet was locked or replaced meanwhile: its balances must not land
-                    if (!settle.live()) { settle.skip(key); continue; }
+                    // the wallet was locked or replaced meanwhile, or OKX switched off (and maybe given
+                    // other keys): its balances must not land
+                    if (!settle.live() || !asWhenSent()) { settle.skip(key); continue; }
                     if (key === OKX_SPOT) store({...(latest.current || new OkxAccount()), spotAccountBalances: balances});
                     else if (key === OKX_SUB) store({...(latest.current || new OkxAccount()), subAccountBalances: balances});
                     else store(withOkxSpotCurrency(latest.current, ccy as string, balances));
@@ -219,6 +229,32 @@ const OkxLoader = (
         });
     };
 
+    /** OKX switched on: the trading account, asked with these keys, says whether they work (with a sub-account
+     *  named, either of the two is enough). The other loads once it is on (see below). */
+    const connectOkx = async ({key = '', secret = '', pass = '', sub = ''}: Keys): Promise<ConnectAnswer> => {
+        const credentials = {apiKey: key, apiSecret: secret, apiPass: pass};
+        const markets = live.current.okxCurrencies;
+        const answered = (scope: string, part: Partial<OkxAccount>): ConnectAnswer => ({
+            take: () => {
+                store({...(latest.current || new OkxAccount()), ...part});
+                forgetAll();
+                tracker.succeed(tracker.begin([scope], true), scope);
+            },
+        });
+        try {
+            return answered(OKX_SPOT, {spotAccountBalances: await okxApiClient.fetchSpotBalances(credentials, markets)});
+        } catch (e) {
+            const kind = okxFailKind(OKX_SPOT, e);
+            console.warn('could not connect OKX', e);
+            if (!sub || kind === 'retry') return {refused: refusalOf(kind)};
+            try {
+                return answered(OKX_SUB, {subAccountBalances: await okxApiClient.fetchSubAccountBalances(credentials, sub, markets)});
+            } catch {
+                return {refused: refusalOf(kind)};
+            }
+        }
+    };
+
     // a demo session gets one sample portfolio when it opens (see BinanceLoader)
     useEffect(() => {
         if (isDemoMode) store(new OkxAccount(createDemoOkxAssets()));
@@ -226,19 +262,29 @@ const OkxLoader = (
     }, [isDemoMode]);
 
     // polling every minute; parts that loaded meanwhile (a manual refresh) wait for the next tick
-    let loadOkxUserData = () => {
-        if (isDemoMode) return;
+    const dueParts = () => {
         const now = Date.now();
         const status = tracker.current();
-        void loadScopes(parts().filter(k => dueForPoll(stateOf(status, k), now, USER_DATA_INTERVAL_MS)), false);
+        return parts().filter(k => dueForPoll(stateOf(status, k), now, USER_DATA_INTERVAL_MS));
+    };
+    let loadOkxUserData = () => {
+        if (isDemoMode) return;
+        void loadScopes(dueParts(), false);
     };
     useEffect(loadOkxUserData, []);
     useEffect(() => { if (okxCurrencies) loadOkxUserData(); }, [!!okxCurrencies]);
     useInterval(loadOkxUserData, USER_DATA_INTERVAL_MS);
+    // just switched on: what connecting didn't ask for (see BinanceLoader)
+    const loadNow = useRef(loadOkxUserData);
+    loadNow.current = loadOkxUserData;
+    useEffect(() => {
+        if (!configured || isDemoMode) return;
+        void loadScopes(dueParts(), false).then(() => loadNow.current());
+    }, [configured]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, OKX, keys => void loadScopes(keys, false));
 
     useEffect(() => {
-        if (!configured && !isDemoMode) tracker.forget(k => k === OKX || k.startsWith(OKX + '/'));
+        if (!configured && !isDemoMode) forgetAll();
     }, [configured, isDemoMode]);
     useEffect(() => {
         if (!okxIntegrationSubAccountName) tracker.forget(k => k === OKX_SUB);
@@ -256,6 +302,7 @@ const OkxLoader = (
         okxPrices, okxPricesLoaded,
         okxCurrencies, okxCurrenciesLoaded,
         okxUserData, setOkxUserData,
+        connectOkx,
         loadOkxUserData,
         refreshOkx,
         refreshOkxPrices,

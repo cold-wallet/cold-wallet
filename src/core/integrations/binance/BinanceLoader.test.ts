@@ -292,3 +292,65 @@ describe('Binance market list', () => {
     await waitFor(() => expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('Binance switched on', () => {
+  const held = (key: string) => [coin(`binance_SPOT_${key}`, key)];
+  /** the loader of a wallet whose switch and keys the test changes */
+  const loader = () => renderHook(({ on, key }: { on: boolean; key: string }) => {
+    const tracker = useRefreshTracker();
+    return { tracker, ...BinanceLoader(false, true, dev, dev, on, key, 's', tracker) };
+  }, { initialProps: { on: false, key: 'A' } });
+  let dev: StorageFactory;
+  beforeEach(() => { dev = device(); });
+  const sectionsAsked = () => api.getUserInfoAsync.mock.calls.map((c) => [c[0], [...c[4]].length]);
+
+  it('asks for the spot account alone, and for the rest as soon as it is on', async () => {
+    api.getUserInfoAsync.mockImplementation(answering());
+    const { result, rerender } = loader();
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getUserInfoAsync).not.toHaveBeenCalled();
+    const answer = await act(async () => result.current.connectBinance({ key: 'A', secret: 's' }));
+    expect(api.getUserInfoAsync.mock.calls.map((c) => [...c[4]])).toEqual([['spot']]);
+    expect(result.current.binanceUserData).toBeNull(); // (nothing lands until it is taken)
+    act(() => { if ('take' in answer) answer.take(); });
+    rerender({ on: true, key: 'A' });
+    await waitFor(() => expect(result.current.binanceUserData?.funding).toHaveLength(1));
+    const rest = [...api.getUserInfoAsync.mock.calls[1][4]];
+    expect(rest).toHaveLength(9);
+    expect(rest).not.toContain('spot');
+    expect(api.getUserInfoAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells keys turned down from no answer', async () => {
+    const { result } = loader();
+    const failing = (e: unknown) => async (...a: unknown[]) => { (a[5] as OnSection)('spot', new AccountInfo(), e); };
+    api.getUserInfoAsync.mockImplementationOnce(failing(Object.assign(new Error('Invalid API-key'), { code: -2015 })));
+    expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'rejected' });
+    api.getUserInfoAsync.mockImplementationOnce(failing(new TypeError('Failed to fetch')));
+    expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'no-answer' });
+  });
+
+  it('balances asked with the keys it had before do not land, and the new ones\' are asked for', async () => {
+    // a load with keys A is on its way…
+    let finish = () => undefined as void;
+    api.getUserInfoAsync.mockImplementationOnce((_k: string, _s: string, _c: unknown, _d: unknown, sections: Set<BinanceSection>, onSection: OnSection) =>
+      new Promise<void>((done) => { finish = () => {
+        const info = { ...new AccountInfo(), funding: held('OLD') } as AccountInfo;
+        sections.forEach((section) => onSection(section, info));
+        done();
+      }; }));
+    const { result, rerender } = loader();
+    rerender({ on: true, key: 'A' });
+    await waitFor(() => expect(api.getUserInfoAsync).toHaveBeenCalledTimes(1));
+    // …when it is switched off, given keys B and switched on again
+    api.getUserInfoAsync.mockImplementation(answering());
+    rerender({ on: false, key: 'A' });
+    act(() => result.current.setBinanceUserData(null));
+    rerender({ on: false, key: 'B' });
+    await act(async () => { const a = await result.current.connectBinance({ key: 'B', secret: 's' }); if ('take' in a) a.take(); });
+    rerender({ on: true, key: 'B' });
+    await act(async () => { finish(); });
+    await waitFor(() => expect(result.current.binanceUserData?.funding?.map((a) => a.currency)).toEqual(['NEW']));
+    expect(sectionsAsked()).toEqual([['A', 10], ['B', 1], ['B', 9]]);
+  });
+});

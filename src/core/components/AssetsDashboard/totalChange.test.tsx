@@ -52,7 +52,7 @@ function Dashboard({ history = year, hidden = false, currency = USD, period = '2
   const [chosen, setChosen] = useState(period);
   return <AssetsDashboard props={{
     loaded: true, allAssets: held, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
-    firstPageChartView: 'pie', hideAmounts: hidden, enabledCcxtIntegrations: new Set(),
+    firstPageChartView: 'pie', hideAmounts: hidden,
     priceService, pricePending: () => false,
     syncing, refresh: { store: status, assetScope: () => null, metaMaskScan: null, scopesOf },
     totalCurrency: currency, setTotalCurrency: () => undefined,

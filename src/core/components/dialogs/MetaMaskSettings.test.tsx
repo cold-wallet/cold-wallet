@@ -22,7 +22,7 @@ function propsFor(name: string | null, over: Record<string, unknown> = {}, accou
     metaMaskSettingsEnabled: false,
     metaMaskHasProvider: false,
     metaMaskWallet: { accounts: [] },
-    enabledCcxtIntegrations: new Set(),
+    integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     refresh: {},
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     setIntegrationWindowNameSelected: vi.fn(),

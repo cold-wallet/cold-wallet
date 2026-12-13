@@ -44,6 +44,7 @@ import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
 import { assetSym, currencyFullName, historySource, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK, METAMASK_SOURCE } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
+import { anySwitchedOn } from "../../integrations/integrationKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
@@ -147,8 +148,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // Nothing held yet: the overview offers ways to start instead of charts of nothing. A source
     // that is switched on may still be syncing, so the header keeps its refresh button then.
     const empty = !props.anyAssetExist;
-    const anySourceOn = props.binanceSettingsEnabled || props.okxSettingsEnabled || props.monobankSettingsEnabled
-        || props.metaMaskSettingsEnabled || props.enabledCcxtIntegrations.size > 0
+    const anySourceOn = anySwitchedOn(props.userData.settings) || props.metaMaskSettingsEnabled
         || walletAddresses(props.userData.settings).length > 0;
     const loadingCount = valued.filter((h) => h.pending).length;
     const noPriceCount = valued.filter((h) => !h.priced && !h.pending).length;

@@ -2,7 +2,7 @@ import ApiResponse from "../../domain/ApiResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
-import {CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -18,6 +18,8 @@ function loadCcxt(): Promise<any> {
             exchangesCache = lib.exchanges || [];
             return lib;
         });
+        // one that didn't load (offline) is asked for again the next time
+        ccxtPromise.catch(() => { ccxtPromise = null; });
     }
     return ccxtPromise;
 }
@@ -39,6 +41,14 @@ const ccxtConnector = {
     async getExchangesAsync(): Promise<string[]> {
         await loadCcxt();
         return exchangesCache;
+    },
+    /** What the exchange's API asks for, by ccxt's names (`apiKey`, `secret`, `password`…); none for one it
+     *  doesn't know. */
+    async getRequiredCredentials(exchange: string): Promise<string[]> {
+        const ccxt = await loadCcxt();
+        if (!exchangesCache.includes(exchange)) return [];
+        const required: Record<string, boolean> = new ccxt[exchange]().requiredCredentials || {};
+        return Object.keys(required).filter((name) => required[name]);
     },
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
                        additionalSetting: string | null): Promise<ApiResponse<AssetDTO[]>> {
@@ -81,8 +91,9 @@ const ccxtConnector = {
                 console.error(error)
                 // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
                 const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError;
+                const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;
                 return ApiResponse.fail(
-                    rejected ? CCXT_REJECTED : error?.response?.status,
+                    rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
                     error.message || error.response?.data?.errorDescription,
                 )
             }
