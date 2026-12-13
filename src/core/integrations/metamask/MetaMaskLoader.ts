@@ -835,7 +835,9 @@ export default function MetaMaskLoader(
      *  already found is read again, and the popular tokens are searched for what came since (a token just
      *  received shows up then, not after the search's rest). The search of all of them keeps its schedule. */
     const refreshMetaMask = (sourceKey?: string): Promise<void> => {
-        if (!isDemoMode && loadingUserDataAllowed) {
+        // (asked for before loading is allowed too, as the wallet opens: it begins once it is. Locked, there is
+        // no saved search to ask it of)
+        if (!isDemoMode) {
             const asked = scanAccounts.filter(a => !sourceKey || sourceOf(a) === sourceKey);
             setScanState((prev: unknown) => askPopular(readScanStates(prev), asked, Date.now(), ASK_GAP_MS));
         }
@@ -876,10 +878,11 @@ export default function MetaMaskLoader(
     const searchOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
         ? scanProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, FULL_SCAN_INTERVAL_MS,
             popularTokens, tokenListPlaces) : null;
-    /** the same, or how far the search of the popular tokens is that a click on refresh asked for */
-    const shownSearchOf = (accounts: string[]): MetaMaskScanProgress | null => searchOf(accounts)
-        ?? (!isDemoMode && loadingUserDataAllowed && reading
-            ? askedProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, popularTokens) : null);
+    /** how far the search of the popular tokens is that a click on refresh asked for */
+    const askedOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
+        ? askedProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, popularTokens) : null;
+    /** either of them */
+    const shownSearchOf = (accounts: string[]) => searchOf(accounts) ?? askedOf(accounts);
     const metaMaskScan = searchOf(scanAccounts);
 
     // Each address is a source of its own in the history, MetaMask's too (see historySource): for each,
@@ -911,10 +914,11 @@ export default function MetaMaskLoader(
     const searchOfSource = (sourceKey: string) => shownSearchOf(accountsOf(sourceKey));
     /** how far the search of one address's tokens is, whichever source it is counted under */
     const searchOfAddress = (address: string) => shownSearchOf(scanAccounts.filter(a => a === address.toLowerCase()));
-    /** the same for a source never searched before (an address just added): nothing is known of it yet */
-    const firstSearchOf = (sourceKey: string) => {
+    /** the same for a source that shows nothing: its first search (an address just added: nothing is known of
+     *  it yet), or one a click on refresh asked for */
+    const awaitedSearchOf = (sourceKey: string) => {
         const accounts = accountsOf(sourceKey);
-        return accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts);
+        return (accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts)) ?? askedOf(accounts);
     };
 
     /** an address's tokens were looked for, and what was found is shown: one that shows none has none */
@@ -956,7 +960,7 @@ export default function MetaMaskLoader(
         scopesOf,
         searchOfSource,
         searchOfAddress,
-        firstSearchOf,
+        awaitedSearchOf,
         addressRead,
         metaMaskWallet: wallet,
         /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it

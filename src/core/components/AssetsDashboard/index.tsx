@@ -42,7 +42,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK, METAMASK_SOURCE } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
@@ -126,14 +126,16 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         return [sidebarGroups(smallShown ? [...valued, ...small] : valued, query, namesOf),
             smallShown ? 0 : sidebarGroups(small, query, namesOf).reduce((n, g) => n + g.items.length, 0)];
     }, [valued, allValued, smallShown, query, coins]);
-    // Addresses just added, whose tokens are being looked for for the first time: nothing of them is here yet
-    // (nor a hidden balance that the search has shown)
+    // Sources with nothing here (nor a hidden balance that the search has shown) whose tokens are being looked
+    // for: an address just added, MetaMask just connected, or any as a click on refresh asked
     const found = new Set([...valued.map((h) => h.source.key), ...groups.map((g) => g.k)]);
-    const awaited = trackedAddresses(props.userData.settings).flatMap((a) => {
-        const key = addressSourceKey(a.address);
-        const label = a.name || shortAddress(a.address);
-        const progress = found.has(key) ? null : props.refresh.firstScanOf?.(key);
-        return progress && [label, a.address].some((text) => text.toLowerCase().includes(query.toLowerCase())) ? [{ key, label, progress }] : [];
+    const awaited = [
+        { ...METAMASK_SOURCE, address: '' },
+        ...trackedAddresses(props.userData.settings).map((a) =>
+            ({ key: addressSourceKey(a.address), label: a.name || shortAddress(a.address), icon: null, ...ADDRESS_MARK, address: a.address })),
+    ].flatMap((source) => {
+        const progress = found.has(source.key) ? null : props.refresh.awaitedScanOf?.(source.key);
+        return progress && [source.label, source.address].some((text) => text.toLowerCase().includes(query.toLowerCase())) ? [{ ...source, progress }] : [];
     });
     // (what some address holds isn't known yet: its tokens were never looked for, or can't be shown yet)
     const unread = walletAddresses(props.userData.settings).some((a) => props.refresh.addressRead?.(a) === false);
@@ -576,7 +578,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     {awaited.map((a) => (
                         <div className="group" key={a.key}>
                             <div className="group__head">
-                                <SourceMark className="group__chip" icon={null} mark={ADDRESS_MARK.mark} tint={ADDRESS_MARK.tint} />
+                                <SourceMark className="group__chip" icon={a.icon} mark={a.mark} tint={a.tint} />
                                 <span className="group__name">{a.label}</span>
                             </div>
                             <ScanLine label="Searching tokens" progress={a.progress} />
@@ -761,7 +763,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onImport }: {
     /** a source is switched on */
     sourcesOn: boolean;
-    /** the tokens of an address just added are being looked for, for the first time */
+    /** the tokens of an address are being looked for: for the first time, or asked for by a click on refresh */
     searching: boolean;
     /** what an address holds isn't known yet */
     unread: boolean;

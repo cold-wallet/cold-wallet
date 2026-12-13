@@ -70,7 +70,7 @@ it('the legend names a holding by its address\'s name once', () => {
 });
 
 it('shown while the address\'s tokens are still first looked for, is in one group with it', () => {
-  show([held('PEPE', 'Ethereum', '3')], undefined, { refresh: { store, assetScope: () => null, metaMaskScan: null, firstScanOf: () => ({ done: 5, total: 100 }) } } as unknown as Partial<Props>);
+  show([held('PEPE', 'Ethereum', '3')], undefined, { refresh: { store, assetScope: () => null, metaMaskScan: null, awaitedScanOf: () => ({ done: 5, total: 100 }) } } as unknown as Partial<Props>);
   const groups = () => [...document.querySelectorAll('.group__name')].map((e) => e.textContent);
   search('main');
   expect(groups()).toEqual(['Main']); // (the search of its tokens)

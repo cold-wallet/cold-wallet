@@ -802,6 +802,30 @@ describe('the addresses kept with the wallet', () => {
     expect(result.current.searchOfSource('address:' + WALLET)).toMatchObject({ done: 0 });
   }, 15_000);
 
+  it('a refresh as the wallet opens, before loading is allowed, is searched for once it is; locked, it changes nothing saved', async () => {
+    const storage = new InMemoryStorage();
+    const now = Date.now();
+    const rested = { index: 0, completedAt: now - 5 * 60_000, popularAt: now - 5 * 60_000, updatedAt: now - 5 * 60_000, searched: true };
+    const saved = JSON.stringify({ [WALLET]: rested });
+    storage.setItem('metamaskScan', saved);
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.accounts = { [WALLET]: {} };
+    const locked = renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, new UserData('unauthorized'), useRefreshTracker()));
+    act(() => { void locked.result.current.refreshMetaMask(); });
+    expect(storage.getItem('metamaskScan')).toBe(saved);
+    locked.unmount();
+    const { result, rerender } = renderHook(({ allowed }) => MetaMaskLoader(false, allowed, binance, coinList, leftOut,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { allowed: false } });
+    act(() => { void result.current.refreshMetaMask(); });
+    expect(result.current.metaMaskAssets.length).toBe(0);
+    rerender({ allowed: true });
+    expect(result.current.awaitedSearchOf('address:' + WALLET)).toMatchObject({ done: 0 });
+    await waitFor(() => expect(result.current.metaMaskAssets.length).toBe(1), { timeout: 5000 });
+    expect(result.current.awaitedSearchOf('address:' + WALLET)).toBeNull();
+  }, 15_000);
+
   it('an address taken off while a search of it is on its way: what it finds doesn\'t come back', async () => {
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((r) => { answer = r; });

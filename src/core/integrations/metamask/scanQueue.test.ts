@@ -206,7 +206,7 @@ describe('after a batch', () => {
 
   it('at the end of the popular tokens, when only they were searched: they rest from now', () => {
     const states = { [A]: { index: 0, completedAt: NOW - REST * 3, popularAt: NOW - REST, updatedAt: NOW - REST, searched: true } };
-    expect(afterBatch(states, A, 300, false, NOW, true)[A])
+    expect(afterBatch(states, A, 300, false, NOW, true, undefined, 300, 0)[A])
       .toEqual({ index: 0, completedAt: NOW - REST * 3, popularAt: NOW, updatedAt: NOW, searched: true });
   });
 });
@@ -244,6 +244,28 @@ describe('the popular tokens asked for (a click on refresh)', () => {
     expect(next(afterBatch(states, A, 18_000, true, NOW, true, undefined, 1200, 17_900), [A])).toEqual({ address: A, index: 0, until: 1200 });
   });
 
+  it('are searched though all the tokens just were: the popular ones came first, minutes ago', () => {
+    const tail = { [A]: { index: 17_900, completedAt: 0, popularAt: NOW - 2 * MIN, updatedAt: NOW, tailIndex: 17_900 } };
+    const done = afterBatch(tail, A, 18_000, true, NOW, true, undefined, 1200, 17_900);
+    expect(askPopular(done, [A], NOW + 1_000, MIN)[A].asked).toBe(true);
+  });
+
+  it('left half done on an earlier visit, they start over, gone on since or not; a batch of those on its way is let go', () => {
+    const half = { [A]: { index: 600, popularFrom: NOW - 20 * MIN, completedAt: 0, updatedAt: NOW - 20 * MIN } };
+    const goneOn = afterBatch(half, A, 900, false, NOW, false, undefined, 1200, 600);
+    for (const states of [half, goneOn]) expect(next(askPopular(states, [A], NOW + 1_000, MIN), [A])?.index).toBe(0);
+    const asked = askPopular(goneOn, [A], NOW + 1_000, MIN);
+    expect(afterBatch(asked, A, 1200, false, NOW + 2_000, false, undefined, 1200, 900)).toBe(asked);
+    // ended before the click: as old as their start
+    const ended = afterBatch(goneOn, A, 1200, false, NOW, false, undefined, 1200, 900);
+    expect(askPopular(ended, [A], NOW + 1_000, MIN)[A].asked).toBe(true);
+  });
+
+  it('begun a moment ago, they go on', () => {
+    const states = { [A]: { index: 600, popularFrom: NOW - 5_000, completedAt: 0, updatedAt: NOW } };
+    expect(next(askPopular(states, [A], NOW, MIN), [A])?.index).toBe(600);
+  });
+
   it('at most once a minute for each address, and not again while they wait', () => {
     const lately = { [A]: rested(30_000) };
     expect(askPopular(lately, [A], NOW, MIN)).toBe(lately);
@@ -255,7 +277,9 @@ describe('the popular tokens asked for (a click on refresh)', () => {
   it('the clock set back doesn\'t keep them from being asked for, nor from ending', () => {
     const ahead = askPopular({ [A]: rested(-DAY) }, [A], NOW, MIN);
     expect(ahead[A].asked).toBe(true);
-    expect(next(afterBatch(ahead, A, 1200, false, NOW, true, undefined, 1200, 900), [A])).toBeNull();
+    let states = ahead;
+    for (const index of [0, 300, 600, 900]) states = afterBatch(states, A, index + 300, false, NOW, index === 900, undefined, 1200, index);
+    expect(next(states, [A])).toBeNull();
   });
 
   it('an address never searched is left to its first search, which begins with them', () => {
