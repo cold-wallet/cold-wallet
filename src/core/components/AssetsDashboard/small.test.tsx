@@ -49,6 +49,9 @@ it('a search says how many of those it finds are hidden, and shows them until it
   expect(document.activeElement).toBe(screen.getByPlaceholderText(/search/i)); // (the keyboard goes on from there)
   search('');
   expect(rows()).toEqual(['Base']);
+  search(`${A} `); // (pasted with a space after it)
+  expect(rows()).toEqual(['Base']);
+  expect(screen.getByText(/^2 balances hidden/)).toBeTruthy();
   search('nosuch');
   expect(screen.getByText(/No holdings match/)).toBeTruthy();
   expect(setUserData).not.toHaveBeenCalled(); // (the setting is as it was)

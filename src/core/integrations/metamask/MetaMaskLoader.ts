@@ -886,6 +886,8 @@ export default function MetaMaskLoader(
     // Each address is a source of its own in the history, MetaMask's too (see historySource): for each,
     // whether its balances are all there are. (The demo's samples are MetaMask's.)
     const ready = !!binanceCurrencies && !!coinGeckoCurrencies;
+    const isRead = (a: string) => wasSearched(scanOf(scanStates, a))
+        && (!!binanceCurrencies || !Object.keys(balancesOf(metaMaskUserData, a)).length);
     const historyState = (accounts: string[], own: AssetDTO[]): MetaMaskState => ({
         ready,
         // every token of its addresses was looked for; before the first pass of each is done some are
@@ -894,8 +896,7 @@ export default function MetaMaskLoader(
         tokens: own.map(a => a.id).filter(id => refreshableIds.has(id)).map(scopeOf),
         unchecked: own.map(a => a.id).filter(id => !refreshableIds.has(id)),
         // searched before, and what was found is shown (it isn't without Binance's coins, see metaMaskAssets)
-        asRead: accounts.length > 0 && accounts.every(a => wasSearched(scanOf(scanStates, a))
-            && (!!binanceCurrencies || !Object.keys(balancesOf(metaMaskUserData, a)).length)),
+        asRead: accounts.length > 0 && accounts.every(isRead),
     });
     const addressSources: AddressSource[] = isDemoMode
         ? [...new Set((metaMaskAssets || []).map(a => a.address ? addressSourceKey(a.address) : METAMASK))].map(key =>
@@ -916,6 +917,9 @@ export default function MetaMaskLoader(
         const accounts = accountsOf(sourceKey);
         return accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts);
     };
+
+    /** an address's tokens were looked for, and what was found is shown: one that shows none has none */
+    const addressRead = (address: string) => isDemoMode || isRead(address.toLowerCase());
 
     // Forget the cached balances and scan progress (a new wallet replaced the old one). The answers still
     // on their way for the old one's addresses don't land in the new one (those it has too are read again,
@@ -954,6 +958,7 @@ export default function MetaMaskLoader(
         searchOfSource,
         searchOfAddress,
         firstSearchOf,
+        addressRead,
         metaMaskWallet: wallet,
         /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it
          *  gives, or until it answers, those it gave last time */

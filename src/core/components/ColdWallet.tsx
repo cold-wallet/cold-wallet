@@ -339,6 +339,7 @@ export default function ColdWallet(
         searchOfSource,
         searchOfAddress,
         firstSearchOf,
+        addressRead,
         metaMaskWallet,
         metaMaskGiven,
         metaMaskIsError,
@@ -783,6 +784,7 @@ export default function ColdWallet(
         scanOf: searchOfSource,
         scanOfAddress: searchOfAddress,
         firstScanOf: firstSearchOf,
+        addressRead,
         scopesOf: (sourceKey: string) => (sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };
 

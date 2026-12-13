@@ -85,6 +85,17 @@ describe('the list', () => {
     expect(screen.queryByText(/hidden now/)).toBeNull();
   });
 
+  it('says a large total without its cents, which would leave no room for the address on a phone', () => {
+    const held = Object.assign(new AssetDTO(`metamask ETH Base ${A}`, 'ETH', '123.4567', 'ETH Base', 8, AssetType.crypto), { address: A });
+    const { container } = show([{ address: A }], { allAssets: [held] });
+    expect(container.querySelector('.addr-row__worth b')?.textContent).toBe('$123,457');
+  });
+
+  it('says that nothing is known of an address yet, not that it has no tokens, before it was read', () => {
+    const { container } = show([{ address: A }, { address: B }], { refresh: { scanOfAddress: () => null, addressRead: (a: string) => a === B } });
+    expect([...container.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent)).toEqual(['not checked yet', 'no tokens found']);
+  });
+
   it('hides the sums with the rest of the amounts', () => {
     const asset = Object.assign(new AssetDTO('x', 'ETH', '2', 'ETH Base', 8, AssetType.crypto), { address: A });
     show([{ address: A }], { allAssets: [asset], hideAmounts: true });
@@ -172,7 +183,8 @@ describe('a name', () => {
   it('can be given to any, MetaMask\'s too, changed, or taken away', () => {
     const { props } = show([{ address: A }, { address: B, name: 'Old' }], gives(A));
     fireEvent.click(more(short(A)));
-    expect(removeButton(A)).toBeNull(); // (it goes with MetaMask)
+    expect(removeButton(A)).toBeNull(); // (MetaMask would give it again)
+    expect(screen.getByText('MetaMask gives it here. To remove it, disconnect it in MetaMask first.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Name it' }));
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Main' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

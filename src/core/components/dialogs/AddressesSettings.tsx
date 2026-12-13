@@ -1,6 +1,6 @@
 // components/dialogs/AddressesSettings.tsx — Settings → Addresses: every address the wallet tracks, one list.
-// Those MetaMask gives on this device are marked as its: they can be given a name, but not taken off (they go
-// with MetaMask). Each says what it holds, or how far the search of its tokens is. All is saved at once.
+// Those MetaMask gives on this device are marked as its: they can be given a name, but not taken off while
+// it gives them (it would give them again). Each says what it holds, or how far the search of its tokens is. All is saved at once.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type Props from '../Props';
 import type { TrackedAddress } from '../../domain/UserData';
@@ -124,6 +124,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
             const own = valued.filter((v) => v.asset.address === a);
             const scan = props.refresh.scanOfAddress?.(a);
             const searching = scan && scan.total ? percent(scan) : null;
+            const total = totalUsd(own);
             const unpriced = own.filter((v) => !v.priced).length;
             const isOpen = open === a;
             return (
@@ -138,10 +139,12 @@ export default function AddressesSettings({ props }: { props: Props }) {
                   <AddressCopy address={a} />
                 </div>
                 <div className="addr-row__worth">
-                  {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : money.mask(totalUsd(own), props.hideAmounts)}</b>}
+                  {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : money.mask(total, props.hideAmounts, { cents: total < 10_000 })}</b>}
                   <small>{searching !== null ? `searching ${searching}%`
                     : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}`
-                      : small.some((v) => v.asset.address === a) ? 'all hidden' : 'no tokens found'}</small>
+                      : small.some((v) => v.asset.address === a) ? 'all hidden'
+                        // (what to look for, or to show, may not have loaded: nothing is known of it then)
+                        : props.refresh.addressRead?.(a) === false ? 'not checked yet' : 'no tokens found'}</small>
                 </div>
                 <button className="copybtn addr-row__more" data-more={a} aria-expanded={isOpen} title="More"
                         aria-label={`More for ${called(t)}`} onClick={() => setOpen(isOpen ? null : a)}>
@@ -153,7 +156,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                     <button className="btn row__btn" onClick={() => setForm(a)}>{t.name ? 'Rename' : 'Name it'}</button>
                     {!demo && <a className="btn row__btn" href={explorerUrl(a)} target="_blank" rel="noopener noreferrer">Explorer</a>}
                     {inMetaMask(a)
-                      ? <small className="addr-row__why">It comes from MetaMask, and goes with it.</small>
+                      ? <small className="addr-row__why">MetaMask gives it here. To remove it, disconnect it in MetaMask first.</small>
                       : <button className="btn row__btn row__btn--del" aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>Remove</button>}
                   </div>
                 )}

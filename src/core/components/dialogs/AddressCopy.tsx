@@ -1,4 +1,4 @@
-// components/dialogs/AddressCopy.tsx — an address in a row of MetaMask's settings: as much of it as fits,
+// components/dialogs/AddressCopy.tsx — an address in a row of Settings (Addresses, MetaMask's): as much of it as fits,
 // cut in the middle where it doesn't (its end, last 6, always seen), and a tap copies the whole of it.
 //
 // Where it is a little too wide, the font is made a little smaller rather than cut: "…" in place of a

@@ -1,5 +1,5 @@
-// components/dialogs/ConfirmAddressRemove.tsx — asked before an address is taken off the wallet's MetaMask
-// addresses (one MetaMask doesn't give here): its balances and its search of tokens go with it. What is
+// components/dialogs/ConfirmAddressRemove.tsx — asked before an address is taken off the wallet's
+// list (one MetaMask doesn't give here): its balances and its search of tokens go with it. What is
 // worth knowing then: the address and its funds stay as they are (nothing is done on the chain or in
 // MetaMask), only this wallet stops tracking it. As deleting an asset asks.
 // Opened over the Settings window: Escape, Back and a tap beside it close this one, not that.

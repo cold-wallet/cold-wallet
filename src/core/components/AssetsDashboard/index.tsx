@@ -68,6 +68,7 @@ import {
 
 export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
+    const query = q.trim(); // (an address pasted with a space after it)
     const [hot, setHotNow] = useState<string | null>(null);
     // the charts and the legend share the focus: leaving one for the other keeps it (useLingeringHover)
     const setHot = useLingeringHover(setHotNow);
@@ -117,14 +118,14 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // says so ("3 balances hidden · Show"): shown until the search is cleared, the setting as it is.
     const [smallShown, setSmallShown] = useState(false);
     const searchField = useRef<HTMLInputElement>(null);
-    useEffect(() => { if (!q) setSmallShown(false); }, [q]);
+    useEffect(() => { if (!query) setSmallShown(false); }, [query]);
     const [groups, smallFound] = useMemo(() => {
         const namesOf = (h: Valued) => searchNames(h, coins);
         const shown = new Set(valued.map((h) => h.id));
-        const small = q ? allValued.filter((h) => !shown.has(h.id)) : [];
-        return [sidebarGroups(smallShown ? [...valued, ...small] : valued, q, namesOf),
-            smallShown ? 0 : sidebarGroups(small, q, namesOf).reduce((n, g) => n + g.items.length, 0)];
-    }, [valued, allValued, smallShown, q, coins]);
+        const small = query ? allValued.filter((h) => !shown.has(h.id)) : [];
+        return [sidebarGroups(smallShown ? [...valued, ...small] : valued, query, namesOf),
+            smallShown ? 0 : sidebarGroups(small, query, namesOf).reduce((n, g) => n + g.items.length, 0)];
+    }, [valued, allValued, smallShown, query, coins]);
     // Addresses just added, whose tokens are being looked for for the first time: nothing of them is here yet
     // (nor a hidden balance that the search has shown)
     const found = new Set([...valued.map((h) => h.source.key), ...groups.map((g) => g.k)]);
@@ -132,7 +133,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         const key = addressSourceKey(a.address);
         const label = a.name || shortAddress(a.address);
         const progress = found.has(key) ? null : props.refresh.firstScanOf?.(key);
-        return progress && [label, a.address].some((text) => text.toLowerCase().includes(q.toLowerCase())) ? [{ key, label, progress }] : [];
+        return progress && [label, a.address].some((text) => text.toLowerCase().includes(query.toLowerCase())) ? [{ key, label, progress }] : [];
     });
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
@@ -587,11 +588,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
                             <div className="emptylist__t">
-                                {empty ? 'No holdings yet' : q ? `No holdings match “${q}”.` : 'Only hidden balances'}
+                                {empty ? 'No holdings yet' : query ? `No holdings match “${query}”.` : 'Only hidden balances'}
                             </div>
                             {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
                             {/* holdings exist, but all of them are addresses' hidden balances */}
-                            {!empty && !q && <div className="emptylist__s">They are worth less than $0.01 or have no price. To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
+                            {!empty && !query && <div className="emptylist__s">They are worth less than $0.01 or have no price. To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
                         </div>
                     )}
                 </div>

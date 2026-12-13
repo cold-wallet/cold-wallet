@@ -46,6 +46,8 @@ export interface RefreshControls {
     scanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
     /** the token search of one address, MetaMask's or its own, while it runs */
     scanOfAddress?: (address: string) => MetaMaskScanProgress | null;
+    /** an address's tokens were looked for, and what was found can be shown (false: nothing is known of it yet) */
+    addressRead?: (address: string) => boolean;
     /** the first token search of a source (an address just added), while it runs */
     firstScanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
     /** the refresh scopes a source's button shows, where it isn't simply its key: MetaMask's are those of

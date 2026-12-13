@@ -639,6 +639,8 @@ describe('the addresses kept with the wallet', () => {
     expect(asRead(binance)).toEqual([true, true, false]);
     // (without Binance's coins no balance is shown: the first one's isn't in the point)
     expect(asRead(null)).toEqual([false, true, false]);
+    // (as Settings is told: one that shows nothing isn't said to hold nothing before it was read)
+    expect([WALLET, OTHER, NEW].map(open(null).addressRead)).toEqual([false, true, false]);
   });
 
   it('take the accounts MetaMask gives this site that the wallet has not kept yet', async () => {
