@@ -3,7 +3,7 @@
 // it gives them (it would give them again). Each says what it holds, or how far the search of its tokens is. All is saved at once.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type Props from '../Props';
-import type { TrackedAddress } from '../../domain/UserData';
+import { withSettings, type TrackedAddress } from '../../domain/UserData';
 import { isAddressAsset } from '../../domain/AssetDTO';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
@@ -92,8 +92,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
   };
 
   const setHideDust = (v: boolean) => {
-    const settings = props.userData.settings;
-    props.setUserData({ ...props.userData, settings: { ...settings, metaMask: { ...settings.metaMask, hideSmallAssets: v } } });
+    props.changeUserData((now) => withSettings(now, { metaMask: { ...now.settings.metaMask, hideSmallAssets: v } }));
   };
 
   const renaming = form && form !== 'add' ? tracked.find((t) => t.address === form) : undefined;

@@ -1,5 +1,6 @@
 import binanceApiClient, {AccountInfo} from "../../../integrations/binance/binanceApiClient";
-import {UserSettings} from "../../../domain/UserData";
+import {withSettings} from "../../../domain/UserData";
+import typed from "../typed";
 import {Dispatch, SetStateAction} from "react";
 import BinanceCurrencyResponse from "../../../integrations/binance/BinanceCurrencyResponse";
 import Props from "../../Props";
@@ -48,32 +49,11 @@ export default function binanceSettingsValidation(props: Props) {
         props.binanceCurrencies, props.binanceUserData, props.setBinanceUserData,)
         .then(isValid => {
             if (isValid) {
-                const userDataNew = {...props.userData};
-                let shouldSave = false;
-                if (!userDataNew.settings) {
-                    userDataNew.settings = new UserSettings();
-                }
-                if (props.binanceSettingsEnabled !== null
-                    && userDataNew.settings.binanceIntegrationEnabled !== props.binanceSettingsEnabled
-                ) {
-                    userDataNew.settings.binanceIntegrationEnabled = props.binanceSettingsEnabled;
-                    shouldSave = true;
-                }
-                if (props.binanceApiKeyInput !== null
-                    && userDataNew.settings.binanceIntegrationApiKey !== props.binanceApiKeyInput
-                ) {
-                    userDataNew.settings.binanceIntegrationApiKey = props.binanceApiKeyInput;
-                    shouldSave = true;
-                }
-                if (props.binanceApiSecretInput !== null
-                    && userDataNew.settings.binanceIntegrationApiSecret !== props.binanceApiSecretInput
-                ) {
-                    userDataNew.settings.binanceIntegrationApiSecret = props.binanceApiSecretInput;
-                    shouldSave = true;
-                }
-                if (shouldSave) {
-                    props.setUserData(userDataNew);
-                }
+                props.changeUserData((now) => withSettings(now, typed({
+                    binanceIntegrationEnabled: props.binanceSettingsEnabled,
+                    binanceIntegrationApiKey: props.binanceApiKeyInput,
+                    binanceIntegrationApiSecret: props.binanceApiSecretInput,
+                })));
                 props.stateReset();
                 props.setCreatingNewAsset(false)
                 props.setShowCreateNewAssetWindow(false)

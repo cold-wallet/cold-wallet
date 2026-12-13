@@ -43,7 +43,7 @@ function browser() {
 }
 type Tab = ReturnType<ReturnType<typeof browser>['open']>;
 const unlock = (t: Tab) => act(async () => { expect(await t.svc().unlock('2580')).toBe(true); });
-const change = (t: Tab, lastOnline: number) => act(async () => { t.svc().setUserData({ ...t.svc().userData, lastOnline }); await sleep(20); });
+const change = (t: Tab, lastOnline: number) => act(async () => { t.svc().changeUserData((now) => ({ ...now, lastOnline })); await sleep(20); });
 
 async function walletInA() {
   const b = browser();
@@ -118,7 +118,7 @@ describe('a wallet in several tabs', () => {
     const { b, a } = await walletInA();
     const c = b.open();
     await act(async () => {
-      a.svc().setUserData({ ...a.svc().userData, lastOnline: 5 });
+      a.svc().changeUserData((now) => ({ ...now, lastOnline: 5 }));
       await c.svc().unlock('2580');
     });
     await b.deliver();

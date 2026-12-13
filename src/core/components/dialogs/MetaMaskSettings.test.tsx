@@ -26,7 +26,7 @@ function propsFor(name: string | null, over: Record<string, unknown> = {}, accou
     refresh: {},
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     setIntegrationWindowNameSelected: vi.fn(),
-    setUserData: vi.fn(),
+    changeUserData: vi.fn(),
     ...over,
   };
   return new Proxy(base, {

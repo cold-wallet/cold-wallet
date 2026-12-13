@@ -32,7 +32,7 @@ function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
     saveAddress: vi.fn(),
     removeMetaMaskAddress: vi.fn(),
     searchAllMetaMaskTokens: vi.fn(),
-    setUserData: vi.fn(),
+    changeUserData: vi.fn(),
     ...over,
   };
   return new Proxy(base, {
@@ -120,7 +120,7 @@ describe('the list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search all now' }));
     expect(props.searchAllMetaMaskTokens).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Hide small balances' }));
-    expect((props.setUserData as ReturnType<typeof vi.fn>).mock.calls[0][0].settings.metaMask.hideSmallAssets).toBe(false);
+    expect((props.changeUserData as ReturnType<typeof vi.fn>).mock.calls[0][0](props.userData).settings.metaMask.hideSmallAssets).toBe(false);
     expect(props.userData.settings.metaMask.hideSmallAssets).toBeUndefined(); // (the wallet as it is stays as it was)
     unmount();
     show([{ address: A }], { refresh: { metaMaskScan: { done: 250, total: 1000 } } });

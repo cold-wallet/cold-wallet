@@ -26,7 +26,7 @@ function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
     enabledCcxtIntegrations: new Set(),
     refresh: {},
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
-    setUserData: vi.fn(),
+    changeUserData: vi.fn(),
     stateReset: vi.fn(),
     setMonobankSettingsEnabled: vi.fn(),
     ...over,
@@ -54,7 +54,7 @@ describe('Settings in the demo', () => {
     const props = demoSettings('binance', { binanceSettingsEnabled: false });
     const before = props.userData.settings;
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    const saved = (props.setUserData as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const saved = (props.changeUserData as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0](props.userData);
     expect(saved.settings.binanceIntegrationEnabled).toBe(false);
     // the wallet's current data is left as it was
     expect(before.binanceIntegrationEnabled).toBe(true);

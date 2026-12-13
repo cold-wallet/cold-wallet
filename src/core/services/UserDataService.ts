@@ -1,6 +1,6 @@
-import UserData from "../domain/UserData";
+import UserData, {UserDataChange} from "../domain/UserData";
 import UserDataHolder from "../domain/UserDataHolder";
-import {Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import cypherService from "./CypherService";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {normalizeAmount} from "../utils/amount";
@@ -72,6 +72,16 @@ export function sanitizeUserData(data: UserData): UserData {
         return { ...a, amount: canonical };
     });
     return changed ? ({ ...data, assets } as UserData) : data;
+}
+
+/** The data of a wallet without a PIN (the demo's, the start screen's). */
+function plainData(holder: UserDataHolder): UserData {
+    try {
+        // Stored data may predate today's rules: canonicalise amounts, never drop entries.
+        return sanitizeUserData(cypherService.decrypt<UserData>(holder.encryptedData, DEFAULT_PIN_CODE));
+    } catch (e: unknown) {
+        return new UserData(unauthorizedId);
+    }
 }
 
 /** A holder for data without a PIN (the demo; a wallet before its PIN is set). */
@@ -352,12 +362,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         if (userDataHolder.pinCodeEncrypted) {
             return session?.data ?? new UserData(unauthorizedId);
         }
-        try {
-            // Stored data may predate today's rules: canonicalise amounts, never drop entries.
-            return sanitizeUserData(cypherService.decrypt<UserData>(userDataHolder.encryptedData, DEFAULT_PIN_CODE))
-        } catch (e: unknown) {
-            return new UserData(unauthorizedId)
-        }
+        return plainData(userDataHolder);
     }, [userDataHolder, session])
 
     const loggedIn = !!userData.id && userData.id !== unauthorizedId;
@@ -847,14 +852,26 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
 
     const lock = (reason: LockReason = 'manual') => closeSession(reason);
 
-    const setUserData = ((next: UserData) => {
-        const loggedInNew = !!next.id && next.id !== unauthorizedId;
-        if (!loggedInNew) return;
+    /** The wallet's data now, also between a change and the render that shows it. */
+    const userDataNow = (): UserData => {
+        const holder = ownHolder.current;
+        if (holder.pinCodeEncrypted) return sessionRef.current?.data ?? new UserData(unauthorizedId);
+        return plainData(holder);
+    };
+
+    /** Change the open wallet (at once; it is saved a moment later). The change is made to its data as it is
+     *  now, whenever this is called: what was changed since this render stays. Called for a wallet that isn't
+     *  the open one any more (a request that took long), it changes nothing. */
+    const changeUserData = (change: UserDataChange) => {
+        if (!loggedIn) return;
         const holder = ownHolder.current;
         if (holder.pinCodeEncrypted) {
             const current = sessionRef.current;
             if (!current) return; // locked, even if this callback was made while it was open
+            if (current.data.id !== userData.id) return;
             if (lockIfOpenedElsewhere()) return; // changed from data that may be old by now
+            const next = change(current.data);
+            if (next === current.data) return;
             openSession({...current, data: next});
             enqueue(async (stillCurrent) => {
                 if (!storedStillThere()) { forgetCleared(); return false; } // never written back
@@ -876,10 +893,13 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
                 writeHolder(sealed);
                 return true;
             }).catch(() => { /* logged by the queue */ });
-        } else if (loggedIn) {
-            writeHolder(initUserDataHolder(next, holder.demo));
+        } else {
+            const now = plainData(holder);
+            if (now.id !== userData.id) return;
+            const next = change(now);
+            if (next !== now) writeHolder(initUserDataHolder(next, holder.demo));
         }
-    }) as Dispatch<SetStateAction<UserData>>
+    };
 
     /** Lock the wallet with a new PIN (setting the first one, or changing it). Rejects when the PIN
      *  could not be saved: it locked meanwhile, another tab replaced the wallet, or saving failed.
@@ -1098,7 +1118,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     };
 
     return {
-        userData, setUserData, setUserDataPin,
+        userData, userDataNow, changeUserData, setUserDataPin,
         userDataHolder,
         shouldEnterPinCode,
         isDemoMode,

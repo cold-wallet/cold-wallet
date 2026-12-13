@@ -17,7 +17,7 @@ function makeProps(over: Partial<Props>): Props {
     binanceCurrencies: null,
     currencyOptions: () => [],
     userData: new UserData('u1', new UserSettings(), []),
-    setUserData: vi.fn(),
+    changeUserData: vi.fn(),
     stateReset: vi.fn(),
     setNewAssetCurrency: vi.fn(),
     setNewAssetName: vi.fn(),
@@ -31,64 +31,67 @@ function makeProps(over: Partial<Props>): Props {
   } as unknown as Props;
 }
 
+/** the wallet after the change it was asked for (a new holding: of a wallet with none) */
+const savedBy = (change: ReturnType<typeof vi.fn>, now = new UserData('u1', new UserSettings(), [])): UserData => change.mock.calls[0][0](now);
+
 describe('EditDialog', () => {
   it('renaming a holding keeps an amount that has more decimals than the currency precision', () => {
     // e.g. entered before the input mask existed: 12 decimals, Binance precision for BTC is 8
     const btc = new AssetDTO('a1', 'BTC', '0.123456789012', 'Cold storage', 8, AssetType.crypto);
-    const setUserData = vi.fn();
+    const changeUserData = vi.fn();
     render(<EditDialog props={makeProps({
       assetToEdit: btc,
       newAssetAmount: '0.123456789012',
       newAssetName: 'Renamed only',
       binanceCurrencies: { BTC: { precision: 8 } } as unknown as Props['binanceCurrencies'],
       userData: new UserData('u1', new UserSettings(), [btc]),
-      setUserData,
+      changeUserData,
     })} />);
     expect((screen.getAllByRole('textbox')[0] as HTMLInputElement).value).toBe('0.123456789012');
     fireEvent.click(screen.getByText('Save'));
-    const saved = setUserData.mock.calls[0][0].assets[0];
+    const saved = savedBy(changeUserData, new UserData('u1', new UserSettings(), [btc])).assets[0];
     expect(saved.amount).toBe('0.123456789012');
     expect(saved.name).toBe('Renamed only');
   });
 
   it('saving a new amount for a legacy holding stores the currency precision, not the old one', () => {
     const btc = new AssetDTO('a1', 'BTC', '0.123456789012', 'Cold storage', 12, AssetType.crypto);
-    const setUserData = vi.fn();
+    const changeUserData = vi.fn();
     render(<EditDialog props={makeProps({
       assetToEdit: btc,
       newAssetAmount: '5',
       newAssetName: 'Cold storage',
       binanceCurrencies: { BTC: { precision: 8 } } as unknown as Props['binanceCurrencies'],
       userData: new UserData('u1', new UserSettings(), [btc]),
-      setUserData,
+      changeUserData,
     })} />);
     fireEvent.click(screen.getByText('Save'));
-    const saved = setUserData.mock.calls[0][0].assets[0];
+    const saved = savedBy(changeUserData, new UserData('u1', new UserSettings(), [btc])).assets[0];
     expect(saved.amount).toBe('5');
     expect(saved.decimalScale).toBe(8);
   });
 
   it('a new holding is still rounded to the currency precision', () => {
-    const setUserData = vi.fn();
-    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'EUR', kind: 'fiat' }, newAssetAmount: '10.555', newAssetName: 'Cash', setUserData })} />);
+    const changeUserData = vi.fn();
+    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'EUR', kind: 'fiat' }, newAssetAmount: '10.555', newAssetName: 'Cash', changeUserData })} />);
     fireEvent.click(screen.getByText('Add asset'));
-    expect(setUserData.mock.calls[0][0].assets[0].amount).toBe('10.56');
+    expect(savedBy(changeUserData).assets[0].amount).toBe('10.56');
   });
 
   it('a coin whose ticker is a fiat code is saved as a coin, with a coin\'s decimals', () => {
-    const setUserData = vi.fn();
-    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'ALL', kind: 'crypto' }, newAssetAmount: '1.12345678', newAssetName: 'Token', setUserData })} />);
+    const changeUserData = vi.fn();
+    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'ALL', kind: 'crypto' }, newAssetAmount: '1.12345678', newAssetName: 'Token', changeUserData })} />);
     expect(screen.getByText('· crypto')).toBeTruthy();
     fireEvent.click(screen.getByText('Add asset'));
-    const saved = setUserData.mock.calls[0][0].assets[0];
+    const saved = savedBy(changeUserData).assets[0];
     expect([saved.type, saved.amount, saved.decimalScale]).toEqual([AssetType.crypto, '1.12345678', 8]);
   });
 
   it('the fiat of that code is saved as fiat', () => {
-    const setUserData = vi.fn();
-    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'ALL', kind: 'fiat' }, newAssetAmount: '1.555', newAssetName: 'Cash', setUserData })} />);
+    const changeUserData = vi.fn();
+    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'ALL', kind: 'fiat' }, newAssetAmount: '1.555', newAssetName: 'Cash', changeUserData })} />);
     fireEvent.click(screen.getByText('Add asset'));
-    const saved = setUserData.mock.calls[0][0].assets[0];
+    const saved = savedBy(changeUserData).assets[0];
     expect([saved.type, saved.amount]).toEqual([AssetType.fiat, '1.56']);
   });
 

@@ -1,4 +1,5 @@
-import {UserSettings} from "../../../domain/UserData";
+import {withSettings} from "../../../domain/UserData";
+import typed from "../typed";
 import okxApiClient from "../../../integrations/okx/okxApiClient";
 import Props from "../../Props";
 
@@ -44,44 +45,13 @@ export default function okxSettingsValidation(props: Props) {
     validateOkxSettings(isPreValid, props)
         .then(isValid => {
             if (isValid) {
-                const userDataNew = {...props.userData};
-                let shouldSave = false;
-                if (!userDataNew.settings) {
-                    userDataNew.settings = new UserSettings();
-                }
-                if (props.okxSettingsEnabled !== null
-                    && userDataNew.settings.okxIntegrationEnabled !== props.okxSettingsEnabled
-                ) {
-                    userDataNew.settings.okxIntegrationEnabled = props.okxSettingsEnabled;
-                    shouldSave = true;
-                }
-                if (props.okxApiKeyInput !== null
-                    && userDataNew.settings.okxIntegrationApiKey !== props.okxApiKeyInput
-                ) {
-                    userDataNew.settings.okxIntegrationApiKey = props.okxApiKeyInput;
-                    shouldSave = true;
-                }
-                if (props.okxApiSecretInput !== null
-                    && userDataNew.settings.okxIntegrationApiSecret !== props.okxApiSecretInput
-                ) {
-                    userDataNew.settings.okxIntegrationApiSecret = props.okxApiSecretInput;
-                    shouldSave = true;
-                }
-                if (props.okxApiPassPhraseInput !== null
-                    && userDataNew.settings.okxIntegrationPassPhrase !== props.okxApiPassPhraseInput
-                ) {
-                    userDataNew.settings.okxIntegrationPassPhrase = props.okxApiPassPhraseInput;
-                    shouldSave = true;
-                }
-                if (props.okxApiSubAccountNameInput !== null
-                    && userDataNew.settings.okxIntegrationSubAccountName !== props.okxApiSubAccountNameInput
-                ) {
-                    userDataNew.settings.okxIntegrationSubAccountName = props.okxApiSubAccountNameInput;
-                    shouldSave = true;
-                }
-                if (shouldSave) {
-                    props.setUserData(userDataNew);
-                }
+                props.changeUserData((now) => withSettings(now, typed({
+                    okxIntegrationEnabled: props.okxSettingsEnabled,
+                    okxIntegrationApiKey: props.okxApiKeyInput,
+                    okxIntegrationApiSecret: props.okxApiSecretInput,
+                    okxIntegrationPassPhrase: props.okxApiPassPhraseInput,
+                    okxIntegrationSubAccountName: props.okxApiSubAccountNameInput,
+                })));
                 props.stateReset();
                 props.setCreatingNewAsset(false);
                 props.setShowCreateNewAssetWindow(false)

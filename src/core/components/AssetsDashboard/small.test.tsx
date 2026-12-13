@@ -17,15 +17,15 @@ const store = (() => { const status = {}; return { current: () => status, subscr
 
 function show(assets: AssetDTO[], hideSmallAssets?: boolean, over: Partial<Props> = {}) {
   const settings = Object.assign(new UserSettings(), { metaMask: { enabled: false, accounts: {}, hideSmallAssets }, addresses: [{ network: 'evm', address: A, name: 'Main', addedAt: 0 }] });
-  const setUserData = vi.fn();
+  const changeUserData = vi.fn();
   const view = render(<AssetsDashboard props={{
-    loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData('u', settings, []), userDataHolder: {}, setUserData,
+    loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData('u', settings, []), userDataHolder: {}, changeUserData,
     firstPageChartView: 'pie', hideAmounts: false, enabledCcxtIntegrations: new Set(), totalHistory: emptyHistory(),
     priceService: new PriceService({ ETHUSDT: '1000', PEPEUSDT: '0.00001' }, [], {}, {}, { USD: 1 }), pricePending: () => false,
     refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: USD, setTotalCurrency: vi.fn(), ...over,
   } as unknown as Props} />);
-  return { ...view, setUserData };
+  return { ...view, changeUserData };
 }
 beforeAll(() => {
   vi.stubGlobal('ResizeObserver', class { observe() { /* never resized here */ } unobserve() { /* */ } disconnect() { /* */ } });
@@ -35,7 +35,7 @@ const rows = () => [...document.querySelectorAll('.list .row__name')].map((e) =>
 const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: text } });
 
 it('a search says how many of those it finds are hidden, and shows them until it is cleared', () => {
-  const { setUserData } = show([held('ETH', 'Base', '1'), held('ETH', 'Polygon', '0.000001'), held('PEPE', 'Ethereum', '3')]);
+  const { changeUserData } = show([held('ETH', 'Base', '1'), held('ETH', 'Polygon', '0.000001'), held('PEPE', 'Ethereum', '3')]);
   expect(rows()).toEqual(['Base']);
   expect(screen.queryByText(/hidden/)).toBeNull(); // (not said until something is searched for)
   search('eth');
@@ -54,7 +54,7 @@ it('a search says how many of those it finds are hidden, and shows them until it
   expect(screen.getByText(/^2 balances hidden/)).toBeTruthy();
   search('nosuch');
   expect(screen.getByText(/No holdings match/)).toBeTruthy();
-  expect(setUserData).not.toHaveBeenCalled(); // (the setting is as it was)
+  expect(changeUserData).not.toHaveBeenCalled(); // (the setting is as it was)
 });
 
 it('with small balances shown, has nothing to say', () => {
