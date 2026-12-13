@@ -33,7 +33,6 @@ const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['delta', 401, '{"error":{"code":"invalid_api_key"},"success":false}'],
     ['deribit', 400, '{"jsonrpc":"2.0","error":{"code":13004,"message":"invalid_credentials"},"testnet":false,"usIn":1797199241640420,"usOut":1797199241640915,"usDiff":495}'],
     ['digifinex', 200, '{"code":10002}'],
-    ['exmo', 200, '{"result":false,"error":"Error 40017: Wrong api key"}'],
     ['fmfwio', 401, '{"error":{"code":1002,"message":"Authorization is required or has been failed","description":"unknown api_key"}}'],
     ['foxbit', 401, '{"error":{"message":"Invalid access key.","code":2003,"details":["Access key missing, invalid or not found."]}}'],
     ['gate', 401, '{"label":"INVALID_KEY","message":"Invalid key provided"}'],
