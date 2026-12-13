@@ -113,9 +113,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
-    // What the list shows. A search finds the small balances hidden from it too, and says so ("3 small
-    // balances hidden · Show"): shown for that search, the setting as it is.
+    // What the list shows. A search finds the balances hidden from it too (small, or without a price), and
+    // says so ("3 balances hidden · Show"): shown until the search is cleared, the setting as it is.
     const [smallShown, setSmallShown] = useState(false);
+    const searchField = useRef<HTMLInputElement>(null);
     useEffect(() => { if (!q) setSmallShown(false); }, [q]);
     const [groups, smallFound] = useMemo(() => {
         const namesOf = (h: Valued) => searchNames(h, coins);
@@ -125,12 +126,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             smallShown ? 0 : sidebarGroups(small, q, namesOf).reduce((n, g) => n + g.items.length, 0)];
     }, [valued, allValued, smallShown, q, coins]);
     // Addresses just added, whose tokens are being looked for for the first time: nothing of them is here yet
-    const found = new Set(valued.map((h) => h.source.key));
+    // (nor a hidden balance that the search has shown)
+    const found = new Set([...valued.map((h) => h.source.key), ...groups.map((g) => g.k)]);
     const awaited = trackedAddresses(props.userData.settings).flatMap((a) => {
         const key = addressSourceKey(a.address);
         const label = a.name || shortAddress(a.address);
         const progress = found.has(key) ? null : props.refresh.firstScanOf?.(key);
-        return progress && label.toLowerCase().includes(q.toLowerCase()) ? [{ key, label, progress }] : [];
+        return progress && [label, a.address].some((text) => text.toLowerCase().includes(q.toLowerCase())) ? [{ key, label, progress }] : [];
     });
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
@@ -500,7 +502,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 {!empty && <div className="searchrow">
                     <div className="search">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
-                        <input placeholder="Search assets or sources" value={q} onChange={(e) => setQ(e.target.value)} />
+                        <input ref={searchField} placeholder="Search assets or sources" value={q} onChange={(e) => setQ(e.target.value)}
+                               // (an address is looked for here too: not for the browser's spellcheck)
+                               autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
                     </div>
                     <button className="addbtn" onClick={openAdd}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
@@ -571,8 +575,10 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                     ))}
                     {smallFound > 0 && (
                         <div className="list__small">
-                            {smallFound} small balance{smallFound === 1 ? '' : 's'} hidden
-                            <button type="button" onClick={() => setSmallShown(true)}>Show</button>
+                            {smallFound} balance{smallFound === 1 ? '' : 's'} hidden
+                            {/* (it goes once pressed: the keyboard goes on from the search, see `detail`; a tap
+                                would only bring a phone's keyboard up) */}
+                            <button type="button" onClick={(e) => { setSmallShown(true); if (e.detail === 0) searchField.current?.focus(); }}>Show</button>
                         </div>
                     )}
                     {groups.length === 0 && awaited.length === 0 && smallFound === 0 && (
@@ -581,11 +587,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
                             <div className="emptylist__t">
-                                {empty ? 'No holdings yet' : q ? `No holdings match “${q}”.` : 'Only balances under $0.01'}
+                                {empty ? 'No holdings yet' : q ? `No holdings match “${q}”.` : 'Only hidden balances'}
                             </div>
                             {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
-                            {/* holdings exist, but all of them are hidden as MetaMask dust */}
-                            {!empty && !q && <div className="emptylist__s">To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
+                            {/* holdings exist, but all of them are addresses' hidden balances */}
+                            {!empty && !q && <div className="emptylist__s">They are worth less than $0.01 or have no price. To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
                         </div>
                     )}
                 </div>

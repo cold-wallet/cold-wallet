@@ -174,6 +174,11 @@ describe('an address to track, in Add asset', () => {
     expect((screen.getByText('Main').closest('button') as HTMLButtonElement).disabled).toBe(true);
     search('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa');
     expect(screen.getByText(/^A Bitcoin address/)).toBeTruthy();
+    // (mistyped, or with something around it)
+    for (const text of [ADDRESS + '.', ADDRESS + '5', `(${ADDRESS})`]) {
+      search(text);
+      expect(screen.getByText(/^Not an address: an EVM one is 0x and 40 characters/)).toBeTruthy();
+    }
     search('nosuchcoin');
     expect(screen.queryByText(/address/)).toBeNull();
   });

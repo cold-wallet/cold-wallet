@@ -140,10 +140,11 @@ export default function EditDialog({ props }: { props: Props }) {
 
   const results = q ? searchCurrencies(props.currencyOptions(), q) : [];
 
-  // an address pasted in the search: it is tracked; one that can't be, or a key, is said so
+  // an address pasted in the search: it is tracked; one that can't be is said so (a
+  // mistyped one too, or one with something around it: any text with a long 0x…)
   const pasted = detectAddress(q);
   const already = pasted.kind === 'evm' ? trackedAddresses(props.userData.settings).find((a) => a.address === pasted.address) : undefined;
-  const notAddress = pasted.kind === 'other' || (pasted.kind === 'wrong' && pasted.why !== 'unknown') ? addressProblem(pasted) : null;
+  const notAddress = pasted.kind === 'other' || (pasted.kind === 'wrong' && (pasted.why !== 'unknown' || /0x[0-9a-f]{12}/i.test(q))) ? addressProblem(pasted) : null;
 
   const cur = (currency || '') as string;
   const color = assetColor(cur);

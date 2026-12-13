@@ -69,13 +69,13 @@ describe('the list', () => {
     expect(marks()).toHaveLength(1);
   });
 
-  it('says that what an address holds is hidden as small, and how many are', () => {
+  it('says that what an address holds is hidden, and how many are', () => {
     const held = (a: string, currency: string, amount: string) => Object.assign(
       new AssetDTO(`metamask ${currency} Base ${a}`, currency, amount, currency + ' Base', 8, AssetType.crypto), { address: a });
     const allAssets = [held(A, 'ETH', '2'), held(A, 'NOPRICE', '5'), held(B, 'ETH', '0.000001')];
     const { container, unmount } = show([{ address: A }, { address: B }, { address: C }], { allAssets });
     const worth = () => [...container.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent);
-    expect(worth()).toEqual(['1 token', 'only small balances', 'no tokens found']);
+    expect(worth()).toEqual(['1 token', 'all hidden', 'no tokens found']);
     expect(screen.getByText(/· 2 hidden now$/)).toBeTruthy();
     unmount();
     const all = propsFor([{ address: A }, { address: B }], { allAssets });

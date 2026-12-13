@@ -75,7 +75,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
     const value = (hide: boolean) => valueAssets((allAssets ?? []).filter(isAddressAsset), priceService, hide, pricePending);
     const shown = value(hideDust);
     const ids = new Set(shown.map((v) => v.id));
-    return [shown, value(false).filter((v) => !ids.has(v.id))]; // (and those hidden as small)
+    return [shown, value(false).filter((v) => !ids.has(v.id))]; // (and those hidden: small, or without a price)
   },
     // pricePending is a new function each render; what it answers changes with the prices
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,7 +141,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                   {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : money.mask(totalUsd(own), props.hideAmounts)}</b>}
                   <small>{searching !== null ? `searching ${searching}%`
                     : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}`
-                      : small.some((v) => v.asset.address === a) ? 'only small balances' : 'no tokens found'}</small>
+                      : small.some((v) => v.asset.address === a) ? 'all hidden' : 'no tokens found'}</small>
                 </div>
                 <button className="copybtn addr-row__more" data-more={a} aria-expanded={isOpen} title="More"
                         aria-label={`More for ${called(t)}`} onClick={() => setOpen(isOpen ? null : a)}>

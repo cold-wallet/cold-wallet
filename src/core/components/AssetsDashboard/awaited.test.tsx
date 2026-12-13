@@ -27,11 +27,13 @@ beforeAll(() => {
 afterAll(() => { vi.unstubAllGlobals(); });
 const groups = () => [...document.querySelectorAll('.group__name')].map((e) => e.textContent);
 
-it('is there by its name while its tokens are first looked for, and is found by it', () => {
+it('is there by its name while its tokens are first looked for, and is found by it or by itself', () => {
   show([], () => ({ done: 42, total: 100 }));
   expect(groups()).toEqual(['Main']);
   expect(document.querySelector('.group')?.textContent).toContain('42%');
   fireEvent.change(screen.getByPlaceholderText(/Search assets/), { target: { value: 'mai' } });
+  expect(groups()).toEqual(['Main']);
+  fireEvent.change(screen.getByPlaceholderText(/Search assets/), { target: { value: A.toUpperCase() } });
   expect(groups()).toEqual(['Main']);
   fireEvent.change(screen.getByPlaceholderText(/Search assets/), { target: { value: 'zzz' } });
   expect(groups()).toEqual([]);
