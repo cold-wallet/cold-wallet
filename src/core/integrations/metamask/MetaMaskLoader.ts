@@ -291,6 +291,7 @@ export default function MetaMaskLoader(
     const handleConnect = async (): Promise<boolean> => {
         if (!providerAllowed || !window.ethereum) return false
         setIsConnecting(true)
+        setError(false) // (what it said the last time)
         const connected = await window.ethereum
             .request({
                 method: "eth_requestAccounts",

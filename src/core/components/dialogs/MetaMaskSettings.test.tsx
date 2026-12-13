@@ -131,7 +131,7 @@ describe('switching MetaMask on', () => {
     expect(saved.settings.chartView).toBe('donut');
   });
 
-  it('not saved when MetaMask answers after the view is gone (Back, or Settings closed): what changed since stays', async () => {
+  it('not saved when MetaMask answers after Settings is closed: what changed since stays', async () => {
     for (const where of ['metamask', null]) {
       let give: (ok: boolean) => void = () => undefined;
       const connect = vi.fn(() => new Promise<boolean>((r) => { give = r; }));
@@ -232,5 +232,39 @@ describe('MetaMask in the list of integrations', () => {
     fireEvent.click(listSwitch());
     await answer(true);
     expect(row().textContent).not.toMatch(/Not allowed|Connecting/);
+  });
+
+  it('asked from the list, its answer is taken in its settings too, and the other way: one request, said in both', async () => {
+    for (const from of [null, 'metamask']) {
+      let give: (ok: boolean) => void = () => undefined;
+      const over = { metaMaskHasProvider: true, metaMaskHandleConnect: vi.fn(() => new Promise<boolean>((r) => { give = r; })) };
+      const here = propsFor(from, over), there = propsFor(from ? null : 'metamask', over);
+      const switchIn = (p: typeof here) => (p.integrationWindowNameSelected ? panelSwitch() : listSwitch()) as HTMLButtonElement;
+      const answer = (ok: boolean) => act(async () => { give(ok); await Promise.resolve(); await Promise.resolve(); });
+      const { rerender, unmount } = render(<SettingsDialog props={here} />);
+      fireEvent.click(switchIn(here));
+      rerender(<SettingsDialog props={there} />);
+      expect(switchIn(there).disabled).toBe(true);
+      expect(screen.getByText(/Connecting…/)).toBeTruthy();
+      fireEvent.click(switchIn(there));
+      await answer(true);
+      expect(over.metaMaskHandleConnect).toHaveBeenCalledTimes(1);
+      expect(calls(there.setUserData)[0][0].settings.metaMask.enabled).toBe(true);
+      expect(there.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(true);
+      expect(screen.queryByText(/Connecting…/)).toBeNull();
+      // turned down while the other is open: said in the list
+      fireEvent.click(switchIn(there));
+      await answer(false);
+      rerender(<SettingsDialog props={propsFor(null, over)} />);
+      expect(row().textContent).toContain('Not allowed in MetaMask');
+      expect((listSwitch() as HTMLButtonElement).disabled).toBe(false);
+      unmount();
+    }
+  });
+
+  it('still being asked as Settings is opened again, is said so', () => {
+    settings(null, { metaMaskHasProvider: true, metaMaskIsConnecting: true });
+    expect(row().textContent).toContain('Connecting…');
+    expect((listSwitch() as HTMLButtonElement).disabled).toBe(true);
   });
 });

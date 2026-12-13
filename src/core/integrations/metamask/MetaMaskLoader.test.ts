@@ -725,6 +725,27 @@ describe('the addresses kept with the wallet', () => {
     expect(connected).toBe(expected);
   });
 
+  it('what it said when turned down goes as it is asked again', async () => {
+    browser.provider = {};
+    let refuse: () => void = () => undefined;
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      request: ({ method }: { method: string }) => (method === 'eth_requestAccounts'
+        ? new Promise((_, no) => { refuse = () => no(new Error('User rejected the request.')); }) : Promise.resolve(method === 'eth_accounts' ? [] : '0x1')),
+      on: () => undefined, removeListener: () => undefined,
+    };
+    const { result } = opened([]);
+    await settledOpening(result);
+    const ask = () => { void result.current.metaMaskHandleConnect(); };
+    act(ask);
+    await act(async () => refuse());
+    expect(result.current.metaMaskIsError).toBe(true);
+    act(ask);
+    expect(result.current.metaMaskIsConnecting).toBe(true);
+    expect(result.current.metaMaskIsError).toBe(false);
+    await act(async () => refuse());
+    expect(result.current.metaMaskIsError).toBe(true);
+  });
+
   it('MetaMask\'s accounts are taken when the network it is on doesn\'t answer (only their balance is asked of it)', async () => {
     browser.provider = {};
     (window as unknown as { ethereum: unknown }).ethereum = {
