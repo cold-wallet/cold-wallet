@@ -7,3 +7,5 @@ export const CCXT_NO_ANSWER = 503;
 /** It is there, but doesn't let a page in a browser read its answers. (Asked for only while it is being connected;
  *  no status an exchange answers with.) */
 export const CCXT_CLOSED = -1;
+/** It turned down the time the request was made at. */
+export const CCXT_CLOCK = -2;

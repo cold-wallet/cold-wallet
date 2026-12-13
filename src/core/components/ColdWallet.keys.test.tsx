@@ -11,6 +11,7 @@ import UserDataHolder from '../domain/UserDataHolder';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import ApiResponse from '../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
+import { parseBackupToken } from '../services/userDataValidation';
 import okxApiClient from '../integrations/okx/okxApiClient';
 import monobankApiClient from '../integrations/monobank/monobankApiClient';
 
@@ -26,18 +27,19 @@ vi.mock('../integrations/ccxt/ccxtConnector', () => ({
 }));
 
 const PIN = '2580';
-async function openApp(settings: Partial<UserSettings>) {
+async function openApp(settings: Partial<UserSettings>, strict = false) {
   let holder = await sealUserDataHolder(new UserData('u1', Object.assign(new UserSettings(), settings), []), await newPinKey(PIN));
   function useHolder() {
     const [value, setValue] = useState(holder);
     holder = value;
     return [value, setValue] as ReturnType<UserDataStorageFactory['createStorage']>;
   }
-  render(<ColdWallet properties={{
+  const app = <ColdWallet properties={{
     storageFactory: inMemoryStorageFactory,
     userDataStorageFactory: { createStorage: useHolder } as UserDataStorageFactory,
     integrationUserDataStorageFactory: inMemoryStorageFactory,
-  }} />);
+  }} />;
+  render(strict ? <React.StrictMode>{app}</React.StrictMode> : app);
   await screen.findByText('Enter PIN');
   for (const d of PIN) fireEvent.click(screen.getByRole('button', { name: d }));
   fireEvent.click(screen.getByTitle('Confirm'));
@@ -186,6 +188,16 @@ it('removed keys are gone from the wallet, and a backup made then has none', asy
     expect([settings.binanceIntegrationApiKey, settings.binanceIntegrationApiSecret]).toEqual([null, null]);
     expect(settings.integrations.kraken.apiKey).toBe('k');
   });
+  fireEvent.click(screen.getByRole('button', { name: /^Export/ }));
+  const token = await waitFor(() => {
+    const made = document.querySelector('.token-box code')?.textContent?.trim();
+    expect(made).toBeTruthy();
+    return made as string;
+  });
+  const backup = await parseBackupToken(token, PIN);
+  if (!backup.ok) throw new Error(backup.error);
+  const { settings } = backup.wallet.data;
+  expect([settings.binanceIntegrationApiKey, settings.integrations.kraken.apiKey]).toEqual([null, 'k']);
 });
 
 it('with other keys, nothing of the account they were changed from is shown while the rest loads', async () => {
@@ -209,8 +221,9 @@ it('with other keys, nothing of the account they were changed from is shown whil
   expect([shows('DOT'), shows('ADA'), shows('XTZ')]).toEqual([true, false, false]);
 });
 
-it('one turned down while another\'s settings are open says so the next time, also after an earlier refusal was seen', async () => {
-  await openApp({ integrations: { kraken: off, bybit: off } });
+// (as in development too, where React takes everything off and puts it back once)
+it.each([false, true])('one turned down while another\'s settings are open says so the next time, also after an earlier refusal was seen (StrictMode: %s)', async (strict) => {
+  await openApp({ integrations: { kraken: off, bybit: off } }, strict);
   await openSettings();
   fireEvent.click(switchOf('Kraken'));
   await waitFor(() => expect(asked).toHaveLength(1));

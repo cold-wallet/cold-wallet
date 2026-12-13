@@ -5,6 +5,9 @@ import { render, fireEvent, screen, waitFor, within } from '@testing-library/rea
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
 
+const idleStatus = {};
+const idleStore = { current: () => idleStatus, subscribe: () => () => undefined };
+
 function typePin(pin: string) {
   pin.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));
   fireEvent.keyDown(window, { key: 'Enter' });
@@ -17,6 +20,7 @@ function settingsFor(name: string, over: Record<string, unknown> = {}) {
     pinCodeSettingsRequested: false,
     passPhraseSettingsRequested: false,
     userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.x', demo: false },
+    refresh: { store: idleStore },
     userData: { id: 'u', assets: [], settings: {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'BINANCE-KEY', binanceIntegrationApiSecret: 'BINANCE-SECRET',
       okxIntegrationEnabled: true, okxIntegrationApiKey: 'OKX-KEY', okxIntegrationApiSecret: 'OKX-SECRET', okxIntegrationPassPhrase: 'OKX-PASS',

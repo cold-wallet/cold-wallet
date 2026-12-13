@@ -9,7 +9,9 @@ import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import {
   anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
 } from '../../integrations/integrationKeys';
-import { goneText, refusalText } from '../../integrations/connecting';
+import { goneText, onState, refusalText } from '../../integrations/connecting';
+import { ccxtScope } from '../../refresh/scopeKeys';
+import { useRefreshStatus } from '../../refresh/useRefreshTracker';
 import ConfirmWallet from '../passkey/ConfirmWallet';
 import { SourceMark } from '../dashboard/AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
@@ -63,6 +65,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   const on = isSwitchedOn(settings, name);
   const connecting = switches.connecting(name);
   const refusal = switches.refused(name);
+  const status = useRefreshStatus(props.refresh.store);
   const locked = on || connecting;
   // saved, and enough to ask with
   const ready = removable && !changed && !!fields && filled(fields, saved);
@@ -101,14 +104,19 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   if (demo) {
     if (on) state = 'On';
     note = `Sample balances of ${title}`;
-  } else if (on) {
-    state = 'Connected';
-    note = 'Balances update automatically';
   } else if (connecting) {
     state = 'Connecting…';
     note = 'Switch it off to cancel';
   } else if (!fields) {
+    if (on) state = 'On';
     note = gone ? 'It can’t be connected' : 'It can’t be connected yet';
+  } else if (on && !filled(fields, saved)) {
+    // (an earlier version didn't ask for a pass-phrase, and saved it as on)
+    state = 'On';
+    failed = true;
+    note = what === 'token' ? 'No token is saved' : 'The saved keys aren’t complete';
+  } else if (on) {
+    ({ state, note, failed = false } = onState(status, ownFields(name) ? name : ccxtScope(name), title, what));
   } else if (changed) {
     note = removable ? 'Save the changes to turn it on' : `Save the ${what} to turn it on`;
   } else if (!ready) {

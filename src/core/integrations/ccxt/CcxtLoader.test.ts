@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { stateOf } from '../../refresh/refreshState';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, savedEnabledCcxtIntegrations } from './CcxtLoader';
 import StorageFactory from '../../domain/StorageFactory';
@@ -8,7 +9,7 @@ import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import UserData, { IntegrationSettingsData } from '../../domain/UserData';
 
-const { connector } = vi.hoisted(() => ({ connector: { loadUserData: vi.fn() } }));
+const { connector } = vi.hoisted(() => ({ connector: { loadUserData: vi.fn(), getRequiredCredentials: vi.fn() } }));
 vi.mock('./ccxtConnector', () => ({ default: connector }));
 
 /** the loader as ColdWallet runs it: with a refresh tracker of its own */
@@ -31,7 +32,10 @@ const device = (saved?: CcxtAccountsData): StorageFactory => {
 };
 const currencies = (d: CcxtAccountsData) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((a) => a.currency)]));
 
-beforeEach(() => connector.loadUserData.mockReset());
+beforeEach(() => {
+  connector.loadUserData.mockReset();
+  connector.getRequiredCredentials.mockReset().mockResolvedValue(['apiKey', 'secret']);
+});
 
 describe('mergeCcxtSync', () => {
   const saved = { kraken: [coin('kraken', 'BTC')], bybit: [coin('bybit', 'ETH')] };
@@ -159,9 +163,42 @@ describe('CcxtLoader', () => {
     expect(await why(401)).toEqual({ refused: 'rejected' });
     expect(await why(503)).toEqual({ refused: 'no-answer' });
     expect(await why(-1)).toEqual({ refused: 'closed' });
+    expect(await why(-2)).toEqual({ refused: 'clock' });
     expect(await why(404)).toEqual({ refused: 'gone' });
     expect(await why(undefined as unknown as number)).toEqual({ refused: 'failed' });
     expect(connector.loadUserData).toHaveBeenLastCalledWith('kraken', 'k', 's', 'p', null, true);
     expect(result.current.ccxtUserData).toEqual({});
+  });
+
+  it('is not asked with keys it can do nothing with, and says what is wrong', async () => {
+    const { result } = renderHook(() => useCcxt(true, device(), wallet('w', {})));
+    const why = (keys = {}) => result.current.connectCcxt('kucoin', { key: 'k', secret: 's', ...keys });
+    const needs = connector.getRequiredCredentials;
+    expect(await why({ key: '••••' })).toEqual({ refused: 'rejected' });
+    needs.mockResolvedValue(['apiKey', 'secret', 'password']);
+    expect(await why()).toEqual({ refused: 'missing' });
+    needs.mockResolvedValue(['apiKey', 'secret', 'uid']);
+    expect(await why()).toEqual({ refused: 'unsupported' });
+    needs.mockResolvedValue(null);
+    expect(await why()).toEqual({ refused: 'gone' });
+    needs.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    expect(await why()).toEqual({ refused: 'not-loaded' });
+    expect(connector.loadUserData).not.toHaveBeenCalled();
+  });
+
+  it('a failure that comes once it is off is not said of it', async () => {
+    let answer: (r: unknown) => void = () => undefined;
+    connector.loadUserData.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    const dev = device();
+    const { result, rerender } = renderHook(({ on }) => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { kraken: integration(on) }), tracker) };
+    }, { initialProps: { on: true } });
+    await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(1));
+    rerender({ on: false });
+    await act(async () => answer(ApiResponse.fail(503, 'down')));
+    const { error, running } = stateOf(result.current.tracker.current(), 'ccxt:kraken');
+    expect([error, running]).toEqual([null, 0]);
   });
 });

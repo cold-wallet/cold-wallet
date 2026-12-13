@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import BinanceLoader from './BinanceLoader';
+import BinanceLoader, { binanceFailKind } from './BinanceLoader';
 import { AccountInfo, BinanceSection, type MoneyStore } from './binanceApiClient';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { activeUnder, stateOf } from '../../refresh/refreshState';
@@ -328,6 +328,11 @@ describe('Binance switched on', () => {
     expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'rejected' });
     api.getUserInfoAsync.mockImplementationOnce(failing(new TypeError('Failed to fetch')));
     expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'no-answer' });
+    const clock = Object.assign(new Error('Timestamp for this request is outside of the recvWindow.'), { code: -1021 });
+    api.getUserInfoAsync.mockImplementationOnce(failing(clock));
+    expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'clock' });
+    // (it passes once the clock is right)
+    expect([binanceFailKind('spot', clock), binanceFailKind('funding', clock)]).toEqual(['retry', 'retry']);
   });
 
   it('balances asked with the keys it had before do not land, and the new ones\' are asked for', async () => {

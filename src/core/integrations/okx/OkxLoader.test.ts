@@ -106,6 +106,21 @@ describe('OKX switched on', () => {
     expect(api.fetchSpotBalances).toHaveBeenCalledTimes(1);
   });
 
+  it('a failure that comes once it is off, or has other keys, is not said of it', async () => {
+    const spot = (r: { current: { tracker: ReturnType<typeof useRefreshTracker> } }) => stateOf(r.current.tracker.current(), 'okx/spot');
+    for (const next of [{ on: false, key: 'k', sub: null }, { on: false, key: 'k2', sub: null }]) {
+      let fail: (e: unknown) => void = () => undefined;
+      api.fetchSpotBalances.mockReset().mockReturnValueOnce(new Promise((_, r) => { fail = r; }));
+      const { result, rerender, unmount } = loader();
+      rerender({ on: true, key: 'k', sub: null });
+      await waitFor(() => expect(api.fetchSpotBalances).toHaveBeenCalledTimes(1));
+      rerender(next);
+      await act(async () => fail(apiError('50111')));
+      expect([spot(result).error, spot(result).running]).toEqual([null, 0]);
+      unmount();
+    }
+  });
+
   it('goes on with the sub-account alone, where the trading account is closed to the key', async () => {
     api.fetchSpotBalances.mockRejectedValue(apiError('50120'));
     api.fetchSubAccountBalances.mockResolvedValue([coin('sub', 'ETH')]);
@@ -114,6 +129,8 @@ describe('OKX switched on', () => {
     expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toHaveProperty('take');
     api.fetchSubAccountBalances.mockRejectedValue(apiError('50120'));
     expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'rejected' });
+    api.fetchSpotBalances.mockRejectedValue(apiError('50102'));
+    expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'clock' });
     api.fetchSpotBalances.mockRejectedValue(new TypeError('Failed to fetch'));
     expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'no-answer' });
   });

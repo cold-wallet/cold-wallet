@@ -3,12 +3,12 @@ import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
-import {CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {CCXT_CLOCK, CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {Keys, sameKeys, savedKeys} from "../integrationKeys";
+import {ccxtFields, filled, Keys, sameKeys, savedKeys} from "../integrationKeys";
 import {ConnectAnswer} from "../connecting";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 
@@ -108,10 +108,10 @@ export default function CcxtLoader(
                 return ApiResponse.fail<AssetDTO[]>(0, String(e));
             }).then(response => {
                 const key = ccxtScope(exchange);
-                // (switched off and given other keys meanwhile: this answer is of the ones it had)
-                if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
-                    savedKeys(openWallet.current.settings, exchange))) { settle.skip(key); return; }
                 const enabledNow = savedEnabledCcxtIntegrations(openWallet.current);
+                // (switched off meanwhile, and maybe given other keys: this answer is of the ones it had)
+                if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
+                    savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) { settle.skip(key); return; }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
                 if (response.success) settle.ok(key);
                 else settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(response.code));
@@ -120,12 +120,27 @@ export default function CcxtLoader(
     };
 
     /** An exchange switched on: its balances, asked with these keys, say whether they work. */
-    const connectCcxt = async (exchange: string, {key = '', secret = '', pass = ''}: Keys): Promise<ConnectAnswer> => {
+    const connectCcxt = async (exchange: string, keys: Keys): Promise<ConnectAnswer> => {
+        let required: string[] | null;
+        try {
+            required = await ccxtConnector.getRequiredCredentials(exchange);
+        } catch (e) {
+            console.warn('could not load ccxt', e);
+            return {refused: 'not-loaded'};
+        }
+        if (!required) return {refused: 'gone'};
+        const fields = ccxtFields(exchange, required);
+        if (!fields) return {refused: 'unsupported'};
+        if (!filled(fields, keys)) return {refused: 'missing'};
+        const {key = '', secret = '', pass = ''} = keys;
+        // (no key has such characters, and a browser sends none in a header: nothing would be asked)
+        if (/[^\x20-\x7e]/.test(key)) return {refused: 'rejected'};
         const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
         const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
         if (!response.success) {
             return {refused: response.code === CCXT_UNKNOWN_EXCHANGE ? 'gone'
                 : response.code === CCXT_CLOSED ? 'closed'
+                : response.code === CCXT_CLOCK ? 'clock'
                 : response.code === CCXT_NO_ANSWER ? 'no-answer'
                 : ccxtFailKind(response.code) === 'fatal' ? 'rejected' : 'failed'};
         }

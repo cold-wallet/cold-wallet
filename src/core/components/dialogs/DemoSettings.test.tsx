@@ -7,6 +7,9 @@ import SettingsDialog from './SettingsDialog';
 import PinSetup from '../pin/PinSetup';
 import { page } from '../../utils/page';
 
+const idleStatus = {};
+const idleStore = { current: () => idleStatus, subscribe: () => () => undefined };
+
 function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
     demoPage: true,
@@ -22,7 +25,7 @@ function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
     } },
     metaMaskSettingsEnabled: true,
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
-    refresh: {},
+    refresh: { store: idleStore },
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     changeUserData: vi.fn(),
     stateReset: vi.fn(),
@@ -155,7 +158,7 @@ describe('the rows of Settings, from the keyboard', () => {
     const props = (name: string | null) => new Proxy({
       demoPage: true, isDemoMode: true, integrationWindowNameSelected: name, importOrExportSettingRequested: null,
       pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
-      userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, refresh: {}, allAssets: [],
+      userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, refresh: { store: idleStore }, allAssets: [],
       priceService: { usdOf: () => 1 }, setIntegrationWindowNameSelected: opened, metaMaskSwitch: {},
     } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
     const view = render(<SettingsDialog props={props(null)} />);

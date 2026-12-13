@@ -10,16 +10,17 @@ vi.mock('ccxt', () => {
     class AuthenticationError extends Error {}
     class NetworkError extends Error {}
     class RequestTimeout extends NetworkError {}
+    class InvalidNonce extends NetworkError {}
     class fakex {
         currencies = fake.currencies;
         last_request_url = 'https://api.fakex.test/v1/balance?key=k';
         requiredCredentials = {apiKey: true, secret: true, uid: false, password: true};
         fetchTotalBalance() {
-            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : fake.fails === 'timeout' ? new RequestTimeout() : new Error('odd'));
+            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : fake.fails === 'timeout' ? new RequestTimeout() : fake.fails === 'clock' ? new InvalidNonce() : new Error('odd'));
             return Promise.resolve(fake.balances);
         }
     }
-    return {default: {exchanges: ['fakex'], fakex, AuthenticationError, NetworkError}};
+    return {default: {exchanges: ['fakex'], fakex, AuthenticationError, NetworkError, InvalidNonce}};
 });
 
 import ccxtConnector from "./ccxtConnector";
@@ -66,14 +67,14 @@ describe('what an exchange is asked with', () => {
         expect(await ccxtConnector.getRequiredCredentials('AuthenticationError')).toBeNull();
     });
 
-    it('tells keys turned down, no answer and anything else apart', async () => {
+    it('tells keys turned down, no answer, a wrong clock and anything else apart', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const code = async (fails: string) => {
             fake.fails = fails;
             return (await ccxtConnector.loadUserData('fakex', 'k', 's', null, null)).code;
         };
         try {
-            expect([await code('keys'), await code('network'), await code('other')]).toEqual([401, 503, undefined]);
+            expect([await code('keys'), await code('network'), await code('clock'), await code('other')]).toEqual([401, 503, -2, undefined]);
         } finally {
             fake.fails = null;
         }

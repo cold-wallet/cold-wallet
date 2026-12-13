@@ -58,7 +58,9 @@ export default function SettingsDialog({ props }: { props: Props }) {
     viewWas.current = view;
     if (left === view || (document.activeElement && document.activeElement !== document.body)) return;
     const to = view ? dialog.current?.querySelector<HTMLElement>('.backbtn')
-      : [...dialog.current?.querySelectorAll<HTMLElement>('[data-view]') ?? []].find((b) => b.dataset.view === left);
+      : [...dialog.current?.querySelectorAll<HTMLElement>('[data-view]') ?? []].find((b) => b.dataset.view === left)
+        // (an exchange with no keys saved has no row: where it was, or would be, added)
+        ?? dialog.current?.querySelector<HTMLElement>('.xpick__btn');
     to?.focus();
   }, [view]);
 
@@ -123,7 +125,15 @@ function useSeenRefusals(props: Props, view: string): void {
       else if (!view || view === key) seen.current.add(key);
     });
   });
-  useEffect(() => () => seen.current.forEach((key) => forgetNow.current(key)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // (looked at a moment later: StrictMode takes it off and puts it back at once)
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      queueMicrotask(() => { if (!shown.current) seen.current.forEach((key) => forgetNow.current(key)); });
+    };
+  }, []);
 }
 
 /** Whether an integration is on, as its switch shows it. */

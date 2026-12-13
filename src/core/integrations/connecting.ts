@@ -1,11 +1,13 @@
 // integrations/connecting.ts — switching an integration on: its first real request for balances. There is no
 // check apart from it: what it answers is what the wallet starts with.
-import type {FailKind} from "../refresh/refreshState";
+import {errorsUnder, FailKind, lastSuccessUnder, RefreshStatus} from "../refresh/refreshState";
 
 /** Why it didn't go on: the keys were turned down; nothing came back; it is there, but doesn't let a page in a
- *  browser read its answers; the app no longer knows it; it answers only once a minute, and was asked already; or
- *  it failed in some other way. */
-export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'wait' | 'failed';
+ *  browser read its answers; the app no longer knows it; it asks for something that can't be given here, or for
+ *  more than was saved; its library didn't load; the time here is too far from its own; it answers only once a
+ *  minute, and was asked already; or it failed in some other way. */
+export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'not-loaded' | 'clock'
+    | 'wait' | 'failed';
 
 /** `take`: put its balances on the dashboard. Called only if it is still waited for (see useIntegrationSwitches),
  *  so an answer for an integration switched off, locked or given other keys meanwhile changes nothing. */
@@ -27,7 +29,22 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'no-answer': return `No answer from ${title}. Try again in a while.`;
         case 'closed': return `${title} doesn’t seem to allow connecting from a browser.`;
         case 'gone': return goneText(title);
+        case 'unsupported': return `${title} can’t be connected here yet.`;
+        case 'missing': return `${title} asks for more than is saved. Open it and fill in what is missing.`;
+        case 'not-loaded': return `Couldn’t load what reads ${title}. Check your connection, or reload the page.`;
+        case 'clock': return `${title} turned down the time of this device. Check its clock and try again.`;
         case 'wait': return `${title} answers once a minute. Try again in a minute.`;
         default: return `Couldn’t connect ${title}. Check the ${what} and try again.`;
     }
+}
+
+/** How an integration that is on is doing, as its own settings say it: "Connected" only while its balances really
+ *  come. `source`: what its refresh scopes are under. */
+export function onState(status: RefreshStatus, source: string, title: string, what: 'keys' | 'token'):
+    { state: string, note: string, failed?: boolean } {
+    const errors = errorsUnder(status, source);
+    if (errors.some((e) => e.kind === 'fatal')) return {state: 'On', note: refusalText('rejected', title, what), failed: true};
+    // (one that is retried quietly reads as loading, see ScopeError.quiet)
+    if (errors.some((e) => e.kind === 'retry' && !e.quiet)) return {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
+    return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};
 }

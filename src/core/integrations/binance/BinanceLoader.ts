@@ -26,10 +26,13 @@ const sectionOfScope = binanceSectionOfScope;
 const isHeavy = (section: BinanceSection) => HEAVY_SECTIONS.includes(section);
 const ALL: BinanceSection[] = [...CORE_SECTIONS, ...HEAVY_SECTIONS];
 
+/** Binance turned down the time the request was made at: it passes once the clock here is right. */
+const clockOff = (e: unknown) => (e as any)?.code === -1021;
+
 /** Retry or give up: a throttle or network error is retried. Any other error on the spot account
  *  means the keys don't work; on another section, that the key or account doesn't offer it. */
 export function binanceFailKind(section: BinanceSection, e: unknown): FailKind {
-    if (isRetryable(e)) return 'retry';
+    if (isRetryable(e) || clockOff(e)) return 'retry';
     return section === 'spot' ? 'fatal' : 'unavailable';
 }
 
@@ -233,7 +236,7 @@ const BinanceLoader = (
         await binanceApiClient.getUserInfoAsync(key, secret, live.current.binanceCurrencies, latest.current,
             new Set<BinanceSection>(['spot']),
             (_, accountInfo, error) => { if (error) failed = error; else loadedInfo = accountInfo; }, money);
-        if (!loadedInfo) return {refused: refusalOf(binanceFailKind('spot', failed))};
+        if (!loadedInfo) return {refused: clockOff(failed) ? 'clock' : refusalOf(binanceFailKind('spot', failed))};
         const info: AccountInfo = loadedInfo;
         return {
             take: () => {

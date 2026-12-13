@@ -19,7 +19,9 @@ const USER_DATA_INTERVAL_MS = 60_000;
 const PRICES_INTERVAL_MS = 15_000;
 
 // OKX error codes worth retrying: rate limit, system busy, service unavailable, timeouts.
-const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', '50102']);
+// The time here is too far from OKX's own: it passes once the clock is right.
+const CLOCK_OKX_CODES = ['50102', '50112'];
+const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', ...CLOCK_OKX_CODES]);
 
 /** Retry or give up. Network errors and throttling are retried. Any other error on the trading
  *  account means the keys don't work; on the sub-account or a single coin, that it isn't there. */
@@ -222,6 +224,8 @@ const OkxLoader = (
                     else store(withOkxSpotCurrency(latest.current, ccy as string, balances));
                     settle.ok(key);
                 } catch (e) {
+                    // (the same of a failure: it would be said of one that is off, or of its new keys)
+                    if (!settle.live() || !asWhenSent()) { settle.skip(key); continue; }
                     console.warn(`failed to load ${key} from OKX`, e);
                     settle.fail(key, message(e), okxFailKind(key, e));
                 }
@@ -246,6 +250,7 @@ const OkxLoader = (
         } catch (e) {
             const kind = okxFailKind(OKX_SPOT, e);
             console.warn('could not connect OKX', e);
+            if (CLOCK_OKX_CODES.includes(String((e as any)?.code))) return {refused: 'clock'};
             if (!sub || kind === 'retry') return {refused: refusalOf(kind)};
             try {
                 return answered(OKX_SUB, {subAccountBalances: await okxApiClient.fetchSubAccountBalances(credentials, sub, markets)});

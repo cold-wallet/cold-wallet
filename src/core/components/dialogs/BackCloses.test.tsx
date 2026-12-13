@@ -11,6 +11,9 @@ import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import UserData, { UserSettings } from '../../domain/UserData';
 import { back, depth, settled, startOver } from '../../utils/backTestKit';
 
+const idleStatus = {};
+const idleStore = { current: () => idleStatus, subscribe: () => () => undefined };
+
 afterEach(startOver);
 
 function propsOf(base: Record<string, unknown>): Props {
@@ -36,7 +39,7 @@ function demoSettings(over: Record<string, unknown>) {
     metaMaskSettingsEnabled: false,
     metaMaskSwitch: { asking: false, refused: false },
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
-    refresh: {},
+    refresh: { store: idleStore },
     changeUserData: vi.fn(),
     stateReset: vi.fn(),
     setIntegrationWindowNameSelected: vi.fn(),

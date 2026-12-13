@@ -2,7 +2,7 @@ import ApiResponse from "../../domain/ApiResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
-import {CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {CCXT_CLOCK, CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -109,11 +109,13 @@ const ccxtConnector = {
                 // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
                 const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError;
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;
+                // (a kind of NetworkError too, though it did answer)
+                const clock = ccxt.InvalidNonce && error instanceof ccxt.InvalidNonce;
                 // (not a timeout, nor an answer that says it is busy: those are kinds of it)
                 const noResponse = unreachable && error.constructor === ccxt.NetworkError;
                 const closed = connecting && noResponse && await serverAnswers(exchangeInstance?.last_request_url);
                 return ApiResponse.fail(
-                    closed ? CCXT_CLOSED : rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
+                    closed ? CCXT_CLOSED : clock ? CCXT_CLOCK : rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
                     error.message || error.response?.data?.errorDescription,
                 )
             }
