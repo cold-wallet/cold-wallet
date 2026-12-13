@@ -1,13 +1,16 @@
 // integrations/connecting.ts — switching an integration on: its first real request for balances. There is no
 // check apart from it: what it answers is what the wallet starts with.
 import {errorsUnder, FailKind, lastSuccessUnder, RefreshStatus} from "../refresh/refreshState";
+import {ccxtScope} from "../refresh/scopeKeys";
+import {ownFields} from "./integrationKeys";
 
 /** Why it didn't go on: the keys were turned down; nothing came back; it is there, but doesn't let a page in a
  *  browser read its answers; the app no longer knows it; it asks for something that can't be given here, or for
- *  more than was saved; its library didn't load; the time here is too far from its own; it answers only once a
+ *  more than was saved; what was saved has characters no request can carry; its library didn't load; the time here
+ *  is too far from its own; of OKX's two accounts, the sub-account or the trading one isn't given; it answers only once a
  *  minute, and was asked already; or it failed in some other way. */
-export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'not-loaded' | 'clock'
-    | 'wait' | 'failed';
+export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'not-loaded'
+    | 'clock' | 'no-sub' | 'only-sub' | 'wait' | 'failed';
 
 /** `take`: put its balances on the dashboard. Called only if it is still waited for (see useIntegrationSwitches),
  *  so an answer for an integration switched off, locked or given other keys meanwhile changes nothing. */
@@ -31,19 +34,27 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'gone': return goneText(title);
         case 'unsupported': return `${title} can’t be connected here yet.`;
         case 'missing': return `${title} asks for more than is saved. Open it and fill in what is missing.`;
+        case 'letters': return `The keys have characters ${title} can’t take. Check the keyboard’s language and type them again.`;
         case 'not-loaded': return `Couldn’t load what reads ${title}. Check your connection, or reload the page.`;
-        case 'clock': return `${title} turned down the time of this device. Check its clock and try again.`;
+        case 'clock': return `${title} turned down the time of this device. Check its clock.`;
+        case 'no-sub': return `${title} didn’t give the sub-account’s balances. Check its name and the keys’ permissions.`;
+        case 'only-sub': return `These keys open only ${title}’s sub-account, not the trading account.`;
         case 'wait': return `${title} answers once a minute. Try again in a minute.`;
         default: return `Couldn’t connect ${title}. Check the ${what} and try again.`;
     }
 }
 
-/** How an integration that is on is doing, as its own settings say it: "Connected" only while its balances really
- *  come. `source`: what its refresh scopes are under. */
-export function onState(status: RefreshStatus, source: string, title: string, what: 'keys' | 'token'):
+export const incompleteText = (what: 'keys' | 'token'): string =>
+    (what === 'token' ? 'No token is saved' : 'The saved keys aren’t complete');
+
+/** How an integration that is on is doing, as Settings say it: "Connected" only while its balances really come.
+ *  `failed`: the user has to know, or can put it right. */
+export function onState(status: RefreshStatus, name: string, title: string, what: 'keys' | 'token'):
     { state: string, note: string, failed?: boolean } {
+    const source = ownFields(name) ? name : ccxtScope(name);
     const errors = errorsUnder(status, source);
-    if (errors.some((e) => e.kind === 'fatal')) return {state: 'On', note: refusalText('rejected', title, what), failed: true};
+    const said = errors.find((e) => e.kind === 'fatal') ?? errors.find((e) => e.why);
+    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what), failed: true};
     // (one that is retried quietly reads as loading, see ScopeError.quiet)
     if (errors.some((e) => e.kind === 'retry' && !e.quiet)) return {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
     return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};

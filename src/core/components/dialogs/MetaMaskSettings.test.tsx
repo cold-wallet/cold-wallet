@@ -5,6 +5,7 @@ import React from 'react';
 import { render, fireEvent, screen } from '@testing-library/react';
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
+import { idleStore } from '../../refresh/refreshTestKit';
 
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
@@ -23,7 +24,7 @@ function propsFor(name: string | null, over: Record<string, unknown> = {}, accou
     metaMaskHasProvider: false,
     metaMaskWallet: { accounts: [] },
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
-    refresh: {},
+    refresh: { store: idleStore },
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     setIntegrationWindowNameSelected: vi.fn(),
     changeUserData: vi.fn(),

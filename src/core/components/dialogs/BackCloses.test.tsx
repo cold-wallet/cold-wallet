@@ -10,9 +10,7 @@ import PinDialog from '../pin/PinDialog';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import UserData, { UserSettings } from '../../domain/UserData';
 import { back, depth, settled, startOver } from '../../utils/backTestKit';
-
-const idleStatus = {};
-const idleStore = { current: () => idleStatus, subscribe: () => () => undefined };
+import { idleStore } from '../../refresh/refreshTestKit';
 
 afterEach(startOver);
 

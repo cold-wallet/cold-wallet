@@ -335,6 +335,15 @@ describe('Binance switched on', () => {
     expect([binanceFailKind('spot', clock), binanceFailKind('funding', clock)]).toEqual(['retry', 'retry']);
   });
 
+  it('on, with the time of this device turned down, keeps that as the reason', async () => {
+    api.getUserInfoAsync.mockImplementation(async (...a: unknown[]) => {
+      (a[4] as Set<BinanceSection>).forEach((section) => (a[5] as OnSection)(section, new AccountInfo(), { code: -1021, message: 'Timestamp' }));
+    });
+    const { result, rerender } = loader();
+    rerender({ on: true, key: 'A' });
+    await waitFor(() => expect(stateOf(result.current.tracker.current(), 'binance/spot').error).toMatchObject({ kind: 'retry', why: 'clock' }));
+  });
+
   it('balances asked with the keys it had before do not land, and the new ones\' are asked for', async () => {
     // a load with keys A is on its way…
     let finish = () => undefined as void;

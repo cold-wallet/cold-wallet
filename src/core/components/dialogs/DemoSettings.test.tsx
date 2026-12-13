@@ -6,9 +6,7 @@ import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
 import PinSetup from '../pin/PinSetup';
 import { page } from '../../utils/page';
-
-const idleStatus = {};
-const idleStore = { current: () => idleStatus, subscribe: () => () => undefined };
+import { idleStore } from '../../refresh/refreshTestKit';
 
 function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {

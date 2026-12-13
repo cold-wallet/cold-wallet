@@ -4,6 +4,7 @@ import {AssetType} from "../../domain/AssetDTO";
 const fake = vi.hoisted(() => ({
     balances: {} as Record<string, number>,
     fails: null as string | null,
+    needsPass: false,
     currencies: undefined as Record<string, { type?: string }> | undefined,
 }));
 vi.mock('ccxt', () => {
@@ -12,6 +13,11 @@ vi.mock('ccxt', () => {
     class RequestTimeout extends NetworkError {}
     class InvalidNonce extends NetworkError {}
     class fakex {
+        last_request_headers: Record<string, string> = {};
+        password?: string;
+        apiKey?: string;
+        constructor(keys: object) { Object.assign(this, keys); this.last_request_headers = {'X-KEY': String(this.apiKey), 'X-PASS': String(this.password)}; }
+        checkRequiredCredentials() { return !fake.needsPass || !!this.password; }
         currencies = fake.currencies;
         last_request_url = 'https://api.fakex.test/v1/balance?key=k';
         requiredCredentials = {apiKey: true, secret: true, uid: false, password: true};
@@ -99,6 +105,26 @@ describe('what an exchange is asked with', () => {
             expect(await code('network')).toBe(503);
         } finally {
             fake.fails = null;
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('says so where what is saved is not enough, or no request can carry it', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const server = vi.fn().mockResolvedValue(new Response());
+        vi.stubGlobal('fetch', server);
+        const code = async (key: string, pass: string | null) =>
+            (await ccxtConnector.loadUserData('fakex', key, 's', pass, null, true)).code;
+        fake.needsPass = true;
+        try {
+            expect([await code('k', null), await code('k', 'пароль')]).toEqual([-4, 200]); // (one that only signs with it)
+            fake.fails = 'network';
+            expect([await code('k', 'пароль'), await code('••••', 'p')]).toEqual([-3, -3]);
+            expect(server).not.toHaveBeenCalled();
+            expect(await code('k', 'p')).toBe(-1);
+        } finally {
+            fake.fails = null;
+            fake.needsPass = false;
             vi.unstubAllGlobals();
         }
     });

@@ -8,6 +8,7 @@ import { savedKeys, withKeys, withoutKeys, withSwitch } from '../../integrations
 import type { Refusal } from '../../integrations/connecting';
 import { type RefreshStatus, begin, fail, succeed } from '../../refresh/refreshState';
 import SettingsDialog from './SettingsDialog';
+import { storeOf } from '../../refresh/refreshTestKit';
 
 const { connector } = vi.hoisted(() => ({ connector: { getRequiredCredentials: vi.fn(), getExchangesAsync: vi.fn() } }));
 vi.mock('../../integrations/ccxt/ccxtConnector', () => ({ default: connector }));
@@ -27,7 +28,7 @@ function open(name: string, settings: Partial<UserSettings> = {}, asked: { conne
     set = { wallet: setData, view: setView, asked: setNow };
     const base: Record<string, unknown> = {
       integrationWindowNameSelected: view, setIntegrationWindowNameSelected: setView, userData: data,
-      importOrExportSettingRequested: null, userDataHolder: { pinCodeEncrypted: false }, metaMaskSwitch: {}, refresh: { store: { current: () => status, subscribe: () => () => undefined } }, allAssets: [],
+      importOrExportSettingRequested: null, userDataHolder: { pinCodeEncrypted: false }, metaMaskSwitch: {}, refresh: { store: storeOf(() => status) }, allAssets: [],
       integrationSwitches: { connecting: () => !!now.connecting, refused: () => now.refused ?? null, turn, forgetRefusal: vi.fn() },
       saveIntegrationKeys: (n: string, keys: Record<string, string>) => change(withKeys(wallet, n, keys)),
       removeIntegrationKeys: (n: string) => change(withoutKeys(wallet, n)),
@@ -208,6 +209,13 @@ describe('one that is on', () => {
     // (a part this key or account doesn't have, and one that reads as loading)
     expect(said('binance', binance, fail(loaded, 'binance/futures', 3, 'x', 'unavailable'))).toEqual(['Connected', updates, false]);
     expect(said('binance', binance, fail(loaded, 'binance/funding', 3, 'x', 'retry', true))).toEqual(['Connected', updates, false]);
+    // the reason, where it is known
+    expect(said('binance', binance, fail(loaded, 'binance/spot', 3, 'x', 'retry', false, 'clock')))
+      .toEqual(['On', 'Binance turned down the time of this device. Check its clock.', true]);
+    const okx = { okxIntegrationEnabled: true, okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p', okxIntegrationSubAccountName: 'mine' };
+    const spot = succeed(begin({}, ['okx/spot'], 1, false), 'okx/spot', 2);
+    expect(said('okx', okx, fail(spot, 'okx/sub', 3, 'x', 'unavailable', false, 'no-sub')))
+      .toEqual(['On', 'OKX didn’t give the sub-account’s balances. Check its name and the keys’ permissions.', true]);
     // another's trouble isn't its own; an exchange's is
     const kraken = { integrations: { kraken: exchange({ enabled: true }) } };
     expect(said('binance', binance, fail(loaded, 'ccxt:kraken', 3, 'x', 'fatal'))).toEqual(['Connected', updates, false]);
@@ -231,4 +239,25 @@ it('with an exchange gone from the list, the keyboard is where one is added', ()
   fireEvent.click(remove);
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Add exchange/ }));
+});
+
+it('the list says what is wrong with one that is on, as its own settings do', () => {
+  status = fail(succeed(begin({}, ['okx/spot'], 1, false), 'okx/spot', 2), 'binance/spot', 3, 'x', 'fatal');
+  status = fail(status, 'ccxt:kraken', 3, 'x', 'fatal', true, 'closed');
+  status = fail(status, 'monobank', 3, 'x', 'retry');
+  open('', {
+    binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's',
+    okxIntegrationEnabled: true, okxIntegrationApiKey: 'k', okxIntegrationApiSecret: 's', okxIntegrationPassPhrase: 'p',
+    monobankIntegrationEnabled: true, monobankIntegrationToken: 't',
+    integrations: { kraken: exchange({ enabled: true }), bybit: exchange({ enabled: true, apiKey: '', apiSecret: '' }) },
+  });
+  const line = (name: string) => {
+    const at = screen.getByRole('button', { name }).closest('.intg')?.querySelector('.intg__status');
+    return [at?.textContent, !!at?.classList.contains('live')];
+  };
+  expect(line('Binance')).toEqual(['Binance didn’t accept the keys. Check them and their permissions.', false]);
+  expect(line('Kraken')).toEqual(['Kraken doesn’t seem to allow connecting from a browser.', false]);
+  expect(line('Bybit')).toEqual(['The saved keys aren’t complete', false]);
+  expect(line('OKX')).toEqual(['API key · read-only', true]);
+  expect(line('Monobank')).toEqual(['Token', true]); // (it is asked again by itself)
 });

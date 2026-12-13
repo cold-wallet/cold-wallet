@@ -8,6 +8,8 @@
 //
 // Pure functions over an immutable map; useRefreshTracker keeps the map in React.
 
+import type {Refusal} from "../integrations/connecting";
+
 /** How a failed request ends:
  *  - retry: worth trying again (network, rate limit). The button keeps spinning until it succeeds.
  *  - fatal: won't pass by itself (bad keys, no access). The button stops and shows an error.
@@ -20,8 +22,11 @@ export interface ScopeError {
     at: number;
     kind: FailKind;
     /** a retry that looks like loading: the button spins but isn't coloured, the tooltip says why
-     *  (data that came but couldn't be read: the bank may send it right next time) */
+     *  (data that came but couldn't be read: the bank may send it right next time). A fatal one isn't
+     *  coloured either: there is nothing to put right (an exchange closed to browsers) */
     quiet?: boolean;
+    /** the reason, where it is known: said in words of ours instead of `message` (see refusalText) */
+    why?: Refusal;
 }
 
 export interface ScopeState {
@@ -84,12 +89,12 @@ export function succeed(status: RefreshStatus, key: string, now: number): Refres
 }
 
 export function fail(status: RefreshStatus, key: string, now: number, message: string, kind: FailKind,
-                     quiet = false): RefreshStatus {
+                     quiet = false, why?: Refusal): RefreshStatus {
     return update(status, key, (s) => ({
         ...s,
         ...done(s),
         failures: s.failures + 1,
-        error: { message, at: now, kind, ...(quiet ? { quiet: true } : {}) },
+        error: { message, at: now, kind, ...(quiet ? { quiet: true } : {}), ...(why ? { why } : {}) },
     }));
 }
 

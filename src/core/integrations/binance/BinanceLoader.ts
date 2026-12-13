@@ -217,7 +217,8 @@ const BinanceLoader = (
                         || live.current.key !== now.key || live.current.secret !== now.secret) {
                         settle.skip(binanceScope(section));
                     } else if (error) {
-                        settle.fail(binanceScope(section), message(error), binanceFailKind(section, error));
+                        settle.fail(binanceScope(section), message(error), binanceFailKind(section, error), false,
+                            clockOff(error) ? 'clock' : undefined);
                     } else {
                         store(accountInfo);
                         settle.ok(binanceScope(section));

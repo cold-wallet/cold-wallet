@@ -14,8 +14,9 @@ import { givenHere, isConfigured, keptMetaMaskAddresses, metaMaskGives } from ".
 import { PARTNERS, integrationLook, titleCase } from "./partners";
 import IntegrationForm from "./IntegrationForm";
 import DemoNote from "./DemoNote";
-import { isSwitchedOn } from "../../integrations/integrationKeys";
-import { refusalText } from "../../integrations/connecting";
+import { isSwitchedOn, keysSaved } from "../../integrations/integrationKeys";
+import { incompleteText, onState, refusalText } from "../../integrations/connecting";
+import { useRefreshStatus } from "../../refresh/useRefreshTracker";
 import { uniqueAddresses } from "../../integrations/metamask/scanQueue";
 import { trackedAddresses } from "../../integrations/metamask/walletAddresses";
 import ChangePin from "../pin/ChangePin";
@@ -178,6 +179,7 @@ const METAMASK_REFUSED = 'Not allowed in MetaMask. Open it and try again.';
 function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
   const metaMask = props.metaMaskSwitch;
   const switches = props.integrationSwitches;
+  const status = useRefreshStatus(props.refresh.store);
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
   // phone it is scrolled into view (once, see pinNoteScrolled), or the user wouldn't see that the PIN
   // was saved
@@ -212,8 +214,13 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
             const on = integrationEnabled(props, r.key);
             const isMM = r.key === 'metamask';
             const refusal = isMM ? null : switches.refused(r.key);
+            const what = r.key === 'monobank' ? 'token' : 'keys';
+            // (on, its balances may have stopped coming since)
+            const trouble = !on || isMM || props.demoPage ? null
+              : keysSaved(props.userData.settings, r.key) ? onState(status, r.key, r.name, what)
+                : { failed: true, note: incompleteText(what) };
             const err = isMM ? metaMask.refused && METAMASK_REFUSED
-              : refusal && refusalText(refusal, r.name, r.key === 'monobank' ? 'token' : 'keys');
+              : refusal ? refusalText(refusal, r.name, what) : trouble?.failed && trouble.note;
             const asking = isMM ? metaMask.asking : switches.connecting(r.key);
             // a switch where one tap is enough (see isConfigured), or while it's on
             const showSwitch = isConfigured(props, r.key) || on || props.demoPage;

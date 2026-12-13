@@ -4,6 +4,7 @@
 // It is an external store, not React state: a change re-renders only the components that read it
 // (the buttons, via useRefreshStatus), not the whole dashboard with its charts, which would
 // otherwise redraw several times per polling cycle.
+import type {Refusal} from "../integrations/connecting";
 import {useCallback, useMemo, useRef, useSyncExternalStore} from "react";
 import useInterval from "../utils/useInterval";
 import {
@@ -40,7 +41,7 @@ export interface RefreshTracker extends RefreshStore {
      *  earlier ticket are ignored, except for market data. */
     begin: (keys: string[], manual: boolean) => number;
     succeed: (ticket: number, key: string) => void;
-    fail: (ticket: number, key: string, message: string, kind: FailKind, quiet?: boolean) => void;
+    fail: (ticket: number, key: string, message: string, kind: FailKind, quiet?: boolean, why?: Refusal) => void;
     settle: (ticket: number, key: string) => void;
     /** answer a click from fresh data: the buttons spin briefly, nothing is requested */
     pulse: (keys: string[]) => void;
@@ -81,8 +82,8 @@ export default function useRefreshTracker(): RefreshTracker {
     const succeed = useCallback((t: number, key: string) => {
         if (counts(t, key)) apply(succeedRun(ref.current, key, Date.now()));
     }, [apply]);
-    const fail = useCallback((t: number, key: string, message: string, kind: FailKind, quiet = false) => {
-        if (counts(t, key)) apply(failRun(ref.current, key, Date.now(), message, kind, quiet));
+    const fail = useCallback((t: number, key: string, message: string, kind: FailKind, quiet = false, why?: Refusal) => {
+        if (counts(t, key)) apply(failRun(ref.current, key, Date.now(), message, kind, quiet, why));
     }, [apply]);
     const settle = useCallback((t: number, key: string) => {
         if (counts(t, key)) apply(settleRun(ref.current, key));
@@ -105,8 +106,8 @@ export default function useRefreshTracker(): RefreshTracker {
 
 export type Settle = {
     ok: (key: string) => void;
-    /** quiet: a retry that looks like loading (see ScopeError) */
-    fail: (key: string, message: string, kind: FailKind, quiet?: boolean) => void;
+    /** `quiet`, `why`: see ScopeError */
+    fail: (key: string, message: string, kind: FailKind, quiet?: boolean, why?: Refusal) => void;
     /** no news for this key (dropped, or answered for a wallet no longer open) */
     skip: (key: string) => void;
     /** The wallet this work was started for is still the open one. Check it before storing a
@@ -159,7 +160,7 @@ export function useScopedRunner(tracker: RefreshTracker, serial: boolean) {
         };
         const settle: Settle = {
             ok: (key) => report(key, () => t.succeed(ticket, key)),
-            fail: (key, message, kind, quiet) => report(key, () => t.fail(ticket, key, message, kind, quiet)),
+            fail: (key, message, kind, quiet, why) => report(key, () => t.fail(ticket, key, message, kind, quiet, why)),
             skip: (key) => report(key, () => t.settle(ticket, key)),
             live: () => t.ticket() === ticket,
         };

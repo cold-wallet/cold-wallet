@@ -2,7 +2,7 @@ import ApiResponse from "../../domain/ApiResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
-import {CCXT_CLOCK, CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -45,6 +45,16 @@ async function serverAnswers(url: unknown): Promise<boolean> {
     }
 }
 
+/** Whether a browser sends such headers (no Cyrillic in a pass-phrase, say). */
+function sendable(headers: unknown): boolean {
+    try {
+        new Headers((headers ?? {}) as HeadersInit);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 const ccxtConnector = {
     /** Cached exchange list (empty until ccxt has finished loading); also kicks off the load. */
     getExchanges(): string[] {
@@ -66,8 +76,8 @@ const ccxtConnector = {
     },
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
                        additionalSetting: string | null,
-                       /** it is being connected: an exchange closed to browsers is told from no answer */
-                       connecting = false): Promise<ApiResponse<AssetDTO[]>> {
+                       /** it hasn't answered before: an exchange closed to browsers is told from no answer */
+                       unheard = false): Promise<ApiResponse<AssetDTO[]>> {
         const ccxt = await loadCcxt();
         const exchangeClass = (ccxt as any)[exchange];
         if (exchangeClass) {
@@ -78,6 +88,9 @@ const ccxtConnector = {
                     secret: apiSecret,
                     password: password,
                 });
+                if (!exchangeInstance.checkRequiredCredentials(false)) {
+                    return ApiResponse.fail(CCXT_MISSING, `${exchange} asks for more than is saved`);
+                }
                 const balances: { [currency: string]: number } = await exchangeInstance.fetchTotalBalance()
                 const nonZeroBalances = {} as { [currency: string]: number }
                 Object.entries(balances)
@@ -113,9 +126,10 @@ const ccxtConnector = {
                 const clock = ccxt.InvalidNonce && error instanceof ccxt.InvalidNonce;
                 // (not a timeout, nor an answer that says it is busy: those are kinds of it)
                 const noResponse = unreachable && error.constructor === ccxt.NetworkError;
-                const closed = connecting && noResponse && await serverAnswers(exchangeInstance?.last_request_url);
+                const letters = noResponse && !sendable(exchangeInstance?.last_request_headers);
+                const closed = unheard && noResponse && !letters && await serverAnswers(exchangeInstance?.last_request_url);
                 return ApiResponse.fail(
-                    closed ? CCXT_CLOSED : clock ? CCXT_CLOCK : rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
+                    letters ? CCXT_LETTERS : closed ? CCXT_CLOSED : clock ? CCXT_CLOCK : rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
                     error.message || error.response?.data?.errorDescription,
                 )
             }

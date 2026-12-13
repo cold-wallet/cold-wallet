@@ -121,6 +121,25 @@ describe('OKX switched on', () => {
     }
   });
 
+  it('on, with one of its two accounts not given, says which; with neither, that the keys are turned down', async () => {
+    const error = (r: ReturnType<typeof loader>['result'], part: string) => stateOf(r.current.tracker.current(), `okx/${part}`).error;
+    const start = async (spot: string | null, sub: string | null) => {
+      api.fetchSpotBalances.mockReset().mockImplementation(() => (spot ? Promise.reject(apiError(spot)) : Promise.resolve([coin('spot', 'BTC')])));
+      api.fetchSubAccountBalances.mockReset().mockImplementation(() => (sub ? Promise.reject(apiError(sub)) : Promise.resolve([coin('sub', 'ETH')])));
+      const { result, rerender, unmount } = loader();
+      rerender({ on: true, key: 'k', sub: 'mine' });
+      await waitFor(() => expect(api.fetchSubAccountBalances).toHaveBeenCalled());
+      await act(async () => { await Promise.resolve(); });
+      const said = ['spot', 'sub'].map((p) => { const e = error(result, p); return e && [e.kind, !!e.quiet, e.why]; });
+      unmount();
+      return said;
+    };
+    expect(await start(null, '51000')).toEqual([null, ['unavailable', false, 'no-sub']]);
+    expect(await start('50120', null)).toEqual([['fatal', true, 'only-sub'], null]);
+    expect(await start('50111', '50111')).toEqual([['fatal', false, undefined], ['unavailable', false, undefined]]);
+    expect((await start('50102', '50102'))[0]).toEqual(['retry', false, 'clock']);
+  });
+
   it('goes on with the sub-account alone, where the trading account is closed to the key', async () => {
     api.fetchSpotBalances.mockRejectedValue(apiError('50120'));
     api.fetchSubAccountBalances.mockResolvedValue([coin('sub', 'ETH')]);

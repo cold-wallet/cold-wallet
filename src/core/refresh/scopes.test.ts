@@ -243,3 +243,19 @@ describe('what the buttons show', () => {
     expect(v.title).toMatch(/Updated 3 min ago/);
   });
 });
+
+describe('a failure whose reason is known', () => {
+  const T = 1_000_000;
+
+  it('is said in words of ours; one there is nothing to put right about is not coloured, and nothing spins for it', () => {
+    const closed = fail({}, 'ccxt:kraken', T, 'kraken GET https://… fetch failed', 'fatal', true, 'closed');
+    const head = headerView(closed, T);
+    expect([head.tone, head.spinning]).toEqual(['idle', false]);
+    expect(head.title.split('\n')).toEqual(['Refresh all', 'Kraken doesn’t seem to allow connecting from a browser.']);
+    // a part that isn't offered is left out there, unless something is to be put right
+    const sub = (why?: 'no-sub') => headerView(fail({}, 'okx/sub', T, 'x', 'unavailable', false, why), T);
+    expect(sub().title).not.toContain('ub-account');
+    expect([sub('no-sub').title.includes('Check its name'), sub('no-sub').tone]).toEqual([true, 'idle']);
+    expect(headerView(fail({}, 'binance/spot', T, 'Invalid API-key', 'fatal'), T).tone).toBe('error');
+  });
+});

@@ -12,6 +12,7 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import ApiResponse from '../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import { parseBackupToken } from '../services/userDataValidation';
+import binanceApiClient, { AccountInfo, type BinanceSection } from '../integrations/binance/binanceApiClient';
 import okxApiClient from '../integrations/okx/okxApiClient';
 import monobankApiClient from '../integrations/monobank/monobankApiClient';
 
@@ -219,6 +220,39 @@ it('with other keys, nothing of the account they were changed from is shown whil
   await waitFor(() => expect(sub).toHaveBeenLastCalledWith(expect.objectContaining({ apiKey: 'another' }), 'mine', expect.anything()));
   close();
   expect([shows('DOT'), shows('ADA'), shows('XTZ')]).toEqual([true, false, false]);
+});
+
+it('with other keys, none of Binance\'s other accounts read with the old ones is shown, nor the old refusal said', async () => {
+  const held = (id: string, currency: string) => new AssetDTO(id, currency, '1', currency, 8, AssetType.crypto, true);
+  vi.spyOn(binanceApiClient, 'fetchBinanceCurrencies').mockResolvedValue(ApiResponse.success(200,
+    Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`C${i}`, { symbol: `C${i}`, precision: 8 }]))) as never);
+  const ask = vi.spyOn(binanceApiClient, 'getUserInfoAsync').mockImplementation(async (key, _s, _c, data, sections, onSection) => {
+    const info = { ...(data || new AccountInfo()) } as AccountInfo;
+    for (const section of sections as Set<BinanceSection>) {
+      if (key === 'bad') { onSection?.(section, info, Object.assign(new Error('no'), { code: -2015 })); continue; }
+      if (key === 'another' && section !== 'spot') return info; // (still loading)
+      if (section === 'funding') info.funding = [held('binance_funding_ADA', 'ADA')];
+      onSection?.(section, { ...info });
+    }
+    return info;
+  });
+  await openApp({ binanceIntegrationEnabled: true, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
+  await waitFor(() => expect(shows('ADA')).toBe(true));
+  await openSettings();
+  fireEvent.click(row('Binance'));
+  fireEvent.click(formSwitch());
+  await type('binance API key', 'bad');
+  press('Save');
+  fireEvent.click(formSwitch());
+  await screen.findByText(/didn’t accept the keys/);
+  await type('binance API key', 'another');
+  press('Save');
+  expect(screen.queryByText(/didn’t accept the keys/)).toBeNull();
+  fireEvent.click(formSwitch());
+  await waitFor(() => expect(isOn(formSwitch()) && !screen.queryByText('Connecting…')).toBe(true));
+  expect(ask.mock.calls.some((c) => c[0] === 'another')).toBe(true);
+  close();
+  expect(shows('ADA')).toBe(false);
 });
 
 // (as in development too, where React takes everything off and puts it back once)

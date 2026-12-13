@@ -21,6 +21,7 @@ const PRICES_INTERVAL_MS = 15_000;
 // OKX error codes worth retrying: rate limit, system busy, service unavailable, timeouts.
 // The time here is too far from OKX's own: it passes once the clock is right.
 const CLOCK_OKX_CODES = ['50102', '50112'];
+const clockOff = (e: unknown) => CLOCK_OKX_CODES.includes(String((e as any)?.code));
 const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', ...CLOCK_OKX_CODES]);
 
 /** Retry or give up. Network errors and throttling are retried. Any other error on the trading
@@ -208,6 +209,7 @@ const OkxLoader = (
             }
             const asWhenSent = () => live.current.configured && live.current.sub === sub
                 && sameCredentials(live.current.credentials, credentials);
+            const failed = new Map<string, unknown>();
             for (const key of todo) {
                 try {
                     if (!asWhenSent()) { settle.skip(key); continue; }
@@ -224,12 +226,24 @@ const OkxLoader = (
                     else store(withOkxSpotCurrency(latest.current, ccy as string, balances));
                     settle.ok(key);
                 } catch (e) {
-                    // (the same of a failure: it would be said of one that is off, or of its new keys)
-                    if (!settle.live() || !asWhenSent()) { settle.skip(key); continue; }
-                    console.warn(`failed to load ${key} from OKX`, e);
-                    settle.fail(key, message(e), okxFailKind(key, e));
+                    failed.set(key, e);
                 }
             }
+            // told once both accounts have answered: what one gives says what the other's failure means
+            const gives = (key: string) => {
+                const s = stateOf(tracker.current(), key);
+                return !failed.has(key) && !s.error && s.lastSuccessAt > 0;
+            };
+            failed.forEach((e, key) => {
+                // (it would be said of one that is off, or of its new keys)
+                if (!settle.live() || !asWhenSent()) { settle.skip(key); return; }
+                console.warn(`failed to load ${key} from OKX`, e);
+                const kind = okxFailKind(key, e);
+                const onlySub = key === OKX_SPOT && kind === 'fatal' && !!sub && gives(OKX_SUB);
+                const noSub = key === OKX_SUB && kind === 'unavailable' && gives(OKX_SPOT);
+                settle.fail(key, message(e), kind, onlySub,
+                    clockOff(e) ? 'clock' : onlySub ? 'only-sub' : noSub ? 'no-sub' : undefined);
+            });
         });
     };
 
@@ -250,7 +264,7 @@ const OkxLoader = (
         } catch (e) {
             const kind = okxFailKind(OKX_SPOT, e);
             console.warn('could not connect OKX', e);
-            if (CLOCK_OKX_CODES.includes(String((e as any)?.code))) return {refused: 'clock'};
+            if (clockOff(e)) return {refused: 'clock'};
             if (!sub || kind === 'retry') return {refused: refusalOf(kind)};
             try {
                 return answered(OKX_SUB, {subAccountBalances: await okxApiClient.fetchSubAccountBalances(credentials, sub, markets)});

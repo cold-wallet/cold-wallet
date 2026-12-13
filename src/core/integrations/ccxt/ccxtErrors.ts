@@ -4,8 +4,12 @@ export const CCXT_REJECTED = 401;
 export const CCXT_UNKNOWN_EXCHANGE = 404;
 /** It couldn't be reached, or is too busy to answer: nothing is known of the keys. */
 export const CCXT_NO_ANSWER = 503;
-/** It is there, but doesn't let a page in a browser read its answers. (Asked for only while it is being connected;
- *  no status an exchange answers with.) */
+/** It is there, but doesn't let a page in a browser read its answers. (Looked into only where
+ *  it hasn't answered before; no status an exchange answers with.) */
 export const CCXT_CLOSED = -1;
 /** It turned down the time the request was made at. */
 export const CCXT_CLOCK = -2;
+/** The keys have characters a request can't carry (another keyboard layout): nothing was sent. */
+export const CCXT_LETTERS = -3;
+/** Not all it asks for was given: nothing was sent. */
+export const CCXT_MISSING = -4;

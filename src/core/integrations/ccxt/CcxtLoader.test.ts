@@ -92,7 +92,7 @@ describe('CcxtLoader', () => {
 
     rerender({ allowed: true, user: wallet('w1', { kraken: integration(true) }) });
     await act(async () => result.current.loadCcxtUserData());
-    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null);
+    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, false);
     expect(currencies(result.current.ccxtUserData)).toEqual({ kraken: ['BTC', 'XRP'] });
   });
 
@@ -164,6 +164,7 @@ describe('CcxtLoader', () => {
     expect(await why(503)).toEqual({ refused: 'no-answer' });
     expect(await why(-1)).toEqual({ refused: 'closed' });
     expect(await why(-2)).toEqual({ refused: 'clock' });
+    expect(await why(-3)).toEqual({ refused: 'letters' });
     expect(await why(404)).toEqual({ refused: 'gone' });
     expect(await why(undefined as unknown as number)).toEqual({ refused: 'failed' });
     expect(connector.loadUserData).toHaveBeenLastCalledWith('kraken', 'k', 's', 'p', null, true);
@@ -174,7 +175,6 @@ describe('CcxtLoader', () => {
     const { result } = renderHook(() => useCcxt(true, device(), wallet('w', {})));
     const why = (keys = {}) => result.current.connectCcxt('kucoin', { key: 'k', secret: 's', ...keys });
     const needs = connector.getRequiredCredentials;
-    expect(await why({ key: '••••' })).toEqual({ refused: 'rejected' });
     needs.mockResolvedValue(['apiKey', 'secret', 'password']);
     expect(await why()).toEqual({ refused: 'missing' });
     needs.mockResolvedValue(['apiKey', 'secret', 'uid']);
@@ -200,5 +200,35 @@ describe('CcxtLoader', () => {
     await act(async () => answer(ApiResponse.fail(503, 'down')));
     const { error, running } = stateOf(result.current.tracker.current(), 'ccxt:kraken');
     expect([error, running]).toEqual([null, 0]);
+  });
+
+  it('one that is on and never answered is found closed to browsers: looked into once, said, not raised as an error', async () => {
+    const start = (saved?: CcxtAccountsData) => {
+      const dev = device(saved);
+      return renderHook(() => {
+        const tracker = useRefreshTracker();
+        return { tracker, ...CcxtLoader(true, dev, wallet('w', { kraken: integration(true) }), tracker) };
+      });
+    };
+    const error = (r: ReturnType<typeof start>) => stateOf(r.result.current.tracker.current(), 'ccxt:kraken').error;
+    const lookedInto = () => connector.loadUserData.mock.calls.map((c) => c[5]);
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(-1, 'x'));
+    const t = start();
+    await waitFor(() => expect(error(t)).toMatchObject({ kind: 'fatal', quiet: true, why: 'closed' }));
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(503, 'x'));
+    await act(async () => t.result.current.loadCcxtUserData());
+    expect(lookedInto()).toEqual([true, false]);
+    expect(error(t)).toMatchObject({ kind: 'fatal', quiet: true, why: 'closed' });
+    // (it is asked on, so one that opens is there by itself)
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.success(200, [coin('kraken', 'BTC')]));
+    await act(async () => t.result.current.loadCcxtUserData());
+    expect([error(t), currencies(t.result.current.ccxtUserData)]).toEqual([null, { kraken: ['BTC'] }]);
+    t.unmount();
+
+    // one whose balances were here before isn't closed: it just doesn't answer now
+    connector.loadUserData.mockReset().mockResolvedValue(ApiResponse.fail(503, 'x'));
+    const before = start({ kraken: [coin('kraken', 'BTC')] });
+    await waitFor(() => expect(error(before)?.kind).toBe('retry'));
+    expect(lookedInto()).toEqual([false]);
   });
 });

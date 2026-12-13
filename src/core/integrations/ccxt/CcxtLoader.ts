@@ -3,13 +3,15 @@ import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
-import {CCXT_CLOCK, CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {
+    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
+} from "./ccxtErrors";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {ccxtFields, filled, Keys, sameKeys, savedKeys} from "../integrationKeys";
-import {ConnectAnswer} from "../connecting";
+import {ConnectAnswer, Refusal} from "../connecting";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 
 const USER_DATA_INTERVAL_MS = 60_000;
@@ -17,8 +19,13 @@ const exchangeOfScope = (key: string) => key.slice('ccxt:'.length);
 const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {
-    return code === CCXT_REJECTED || code === CCXT_UNKNOWN_EXCHANGE ? 'fatal' : 'retry';
+    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING].includes(code) ? 'fatal' : 'retry';
 }
+/** The reasons that are known, apart from keys turned down and no answer. */
+const WHY: Record<number, Refusal> = {
+    [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
+    [CCXT_MISSING]: 'missing',
+};
 
 export interface CcxtAccountsData {
     [exchangeName: string]: AssetDTO[],
@@ -88,6 +95,11 @@ export default function CcxtLoader(
     // Syncs the exchanges switched on in the wallet. Exchanges load in parallel; each one's balances
     // and refresh button update as soon as it answers.
     const runner = useScopedRunner(tracker, false);
+    /** found closed to browsers since the page was opened */
+    const closed = useRef(new Set<string>());
+    /** it has never given its balances here, on an earlier visit either */
+    const unheard = (exchange: string) => !ccxtUserData[exchange] && !stateOf(tracker.current(), ccxtScope(exchange)).lastSuccessAt;
+
     const loadExchanges = (exchanges: string[], manual: boolean): Promise<void> => {
         if (!loadingUserDataAllowed) {
             return Promise.resolve();
@@ -103,6 +115,7 @@ export default function CcxtLoader(
                 integrations[exchange].apiSecret,
                 integrations[exchange].password,
                 integrations[exchange].additionalSetting,
+                unheard(exchange) && !closed.current.has(exchange),
             ).catch((e: unknown) => {
                 console.info(`could not sync ${exchange}`, e);
                 return ApiResponse.fail<AssetDTO[]>(0, String(e));
@@ -113,8 +126,15 @@ export default function CcxtLoader(
                 if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
                     savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) { settle.skip(key); return; }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
-                if (response.success) settle.ok(key);
-                else settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(response.code));
+                if (response.success) {
+                    closed.current.delete(exchange);
+                    settle.ok(key);
+                    return;
+                }
+                // closed to browsers: looked into once, and asked on at every poll, quietly
+                if (response.code === CCXT_CLOSED) closed.current.add(exchange);
+                const code = response.code === CCXT_NO_ANSWER && closed.current.has(exchange) ? CCXT_CLOSED : response.code;
+                settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(code), code === CCXT_CLOSED, WHY[code]);
             })));
         });
     };
@@ -133,16 +153,11 @@ export default function CcxtLoader(
         if (!fields) return {refused: 'unsupported'};
         if (!filled(fields, keys)) return {refused: 'missing'};
         const {key = '', secret = '', pass = ''} = keys;
-        // (no key has such characters, and a browser sends none in a header: nothing would be asked)
-        if (/[^\x20-\x7e]/.test(key)) return {refused: 'rejected'};
         const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
         const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
         if (!response.success) {
-            return {refused: response.code === CCXT_UNKNOWN_EXCHANGE ? 'gone'
-                : response.code === CCXT_CLOSED ? 'closed'
-                : response.code === CCXT_CLOCK ? 'clock'
-                : response.code === CCXT_NO_ANSWER ? 'no-answer'
-                : ccxtFailKind(response.code) === 'fatal' ? 'rejected' : 'failed'};
+            return {refused: WHY[response.code] ?? (response.code === CCXT_NO_ANSWER ? 'no-answer'
+                : response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
         }
         return {
             take: () => {

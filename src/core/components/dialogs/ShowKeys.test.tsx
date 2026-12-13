@@ -4,9 +4,7 @@ import React from 'react';
 import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type Props from '../Props';
 import SettingsDialog from './SettingsDialog';
-
-const idleStatus = {};
-const idleStore = { current: () => idleStatus, subscribe: () => () => undefined };
+import { idleStore } from '../../refresh/refreshTestKit';
 
 function typePin(pin: string) {
   pin.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));
