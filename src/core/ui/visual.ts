@@ -29,12 +29,14 @@ export const shortAddress = (address: string): string =>
 /** the mark of an address's own source */
 export const ADDRESS_MARK = { mark: '◇', tint: '#7d8fb3' };
 
+export const METAMASK_SOURCE: SourceMeta = { key: 'metamask', label: SOURCE_LABELS.metamask, mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
+
 /** Which funding source a holding came from (derived from the AssetDTO origin flags). */
 export function assetSource(a: AssetDTO): SourceMeta {
   if (a.isBinanceAsset) return { key: 'binance', label: SOURCE_LABELS.binance, mark: 'B', tint: '#e0a82e', icon: sourceIconUrl('binance') };
   if (a.isOkxAsset) return { key: 'okx', label: SOURCE_LABELS.okx, mark: 'X', tint: '#c9ccd1', icon: sourceIconUrl('okx') };
   if (a.isMonobankAsset) return { key: 'monobank', label: SOURCE_LABELS.monobank, mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
-  if (a.isMetaMaskAsset) return { key: 'metamask', label: SOURCE_LABELS.metamask, mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
+  if (a.isMetaMaskAsset) return METAMASK_SOURCE;
   // an address of its own (not counted under MetaMask): a source of its own, called by its name
   if (a.address) return { key: addressSourceKey(a.address), label: a.addressName || shortAddress(a.address), ...ADDRESS_MARK, icon: null };
   if (a.isCcxtAsset) {

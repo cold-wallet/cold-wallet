@@ -332,14 +332,14 @@ export default function ColdWallet(
         metaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
-        refreshMetaMaskKnown,
+        refreshMetaMask,
         metaMaskRefreshable,
         metaMaskScan,
         addressSources,
         scopesOf,
         searchOfSource,
         searchOfAddress,
-        firstSearchOf,
+        awaitedSearchOf,
         addressRead,
         metaMaskWallet,
         metaMaskGiven,
@@ -452,6 +452,9 @@ export default function ColdWallet(
     // another wallet takes its place, so none of them show up in the new one.
     function dropIntegrationBalances() {
         refreshTracker.reset();
+        // (on the device: the store alone can remove those of a wallet that is locked; the rest is for a
+        // store without a cache, in memory)
+        walletCache?.clear();
         setBinanceUserData(null);
         setOkxUserData(null);
         setMonobankUserData(null);
@@ -759,7 +762,7 @@ export default function ColdWallet(
         if (sourceKey === 'binance') void refreshBinance();
         else if (sourceKey === 'okx') void refreshOkx();
         else if (sourceKey === 'monobank') void refreshMonobank();
-        else if (sourceKey === METAMASK || isAddressSource(sourceKey)) void refreshMetaMaskKnown(sourceKey);
+        else if (sourceKey === METAMASK || isAddressSource(sourceKey)) void refreshMetaMask(sourceKey);
         else if (sourceKey.startsWith('ccxt:')) void refreshCcxt([sourceKey.slice('ccxt:'.length)]);
     }
     function refreshAll() {
@@ -769,7 +772,7 @@ export default function ColdWallet(
         void refreshOkx();
         void refreshMonobank();
         void refreshCcxt();
-        void refreshMetaMaskKnown();
+        void refreshMetaMask();
     }
     function refreshAsset(asset: AssetDTO) {
         wakeBalances();
@@ -792,7 +795,7 @@ export default function ColdWallet(
         metaMaskScan,
         scanOf: searchOfSource,
         scanOfAddress: searchOfAddress,
-        firstScanOf: firstSearchOf,
+        awaitedScanOf: awaitedSearchOf,
         addressRead,
         scopesOf: (sourceKey: string) => (sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };

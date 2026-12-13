@@ -11,13 +11,13 @@ import { USD } from '../../ui/money';
 const A = '0x00000000000000000000000000000000000000aa';
 const store = (() => { const status = {}; return { current: () => status, subscribe: () => () => undefined }; })();
 
-function show(assets: AssetDTO[], firstScanOf: () => { done: number; total: number } | null, { addressRead = () => true, ...over }: { addressRead?: () => boolean; anyAssetExist?: boolean; metaMaskScan?: object } = {}) {
+function show(assets: AssetDTO[], awaitedScanOf: (key: string) => { done: number; total: number } | null, { addressRead = () => true, ...over }: { addressRead?: () => boolean; anyAssetExist?: boolean; metaMaskScan?: object } = {}) {
   const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, name: 'Main', addedAt: 0 }] });
   return render(<AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: over.anyAssetExist ?? true, userData: new UserData('u', settings, []), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: false, enabledCcxtIntegrations: new Set(),
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }), pricePending: () => false,
-    refresh: { store, assetScope: () => null, metaMaskScan: over.metaMaskScan ?? null, firstScanOf, addressRead },
+    refresh: { store, assetScope: () => null, metaMaskScan: over.metaMaskScan ?? null, awaitedScanOf, addressRead },
     totalCurrency: USD, setTotalCurrency: vi.fn(),
   } as unknown as Props} />);
 }
@@ -28,7 +28,7 @@ afterAll(() => { vi.unstubAllGlobals(); });
 const groups = () => [...document.querySelectorAll('.group__name')].map((e) => e.textContent);
 
 it('is there by its name while its tokens are first looked for, and is found by it or by itself', () => {
-  show([], () => ({ done: 42, total: 100 }));
+  show([], (key) => (key === 'metamask' ? null : { done: 42, total: 100 }));
   expect(groups()).toEqual(['Main']);
   expect(document.querySelector('.group')?.textContent).toContain('42%');
   fireEvent.change(screen.getByPlaceholderText(/Search assets/), { target: { value: 'mai' } });
@@ -41,7 +41,7 @@ it('is there by its name while its tokens are first looked for, and is found by 
 
 it('is one group only once something is found, and none once nothing was', () => {
   const found = Object.assign(new AssetDTO('metamask ETH Base ' + A, 'ETH', '1', 'ETH Base', 8, AssetType.crypto), { address: A, addressName: 'Main' });
-  const { unmount } = show([found], () => ({ done: 42, total: 100 }));
+  const { unmount } = show([found], (key) => (key === 'metamask' ? null : { done: 42, total: 100 }));
   expect(groups()).toEqual(['Main']);
   unmount();
   show([], () => null);
@@ -59,4 +59,10 @@ it('in an empty wallet, an address whose tokens could not be looked for yet isn\
   searched.unmount();
   show([], () => null, { anyAssetExist: false });
   expect(overview()).toContain('No balances yet');
+});
+
+it('MetaMask holding nothing yet is there too while its tokens are looked for', () => {
+  show([], (key) => (key === 'metamask' ? { done: 7, total: 100 } : null), { anyAssetExist: false });
+  expect(groups()).toEqual(['MetaMask']);
+  expect(document.querySelector('.startpanel__title')?.textContent).toBe('Looking for tokens…');
 });

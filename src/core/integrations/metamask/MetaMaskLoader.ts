@@ -21,7 +21,7 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {afterBatch, askedProgress, askPopular, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
 import type {MetaMaskAnswer} from "./useMetaMaskSwitch";
 import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
@@ -152,6 +152,7 @@ const REQUEST_DELAY_MS = 2000;
 const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (rate limit etc.)
 const SCAN_INTERVAL_MS = 30 * 60_000;  // the popular tokens are searched again this often (no re-scan per mount)
 const FULL_SCAN_INTERVAL_MS = 24 * 60 * 60_000; // all of them (the long tail too) this often, or when asked
+const ASK_GAP_MS = 60_000; // a click on refresh searches an address's popular tokens at most this often
 const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read again this often
 
 // Scan only chains we can and should query: configured in wagmi AND live mainnets.
@@ -396,14 +397,14 @@ export default function MetaMaskLoader(
     // those it gave last time). Each of the others is a source of its own (see walletAddresses).
     const given = (answered ? wallet?.accounts : Array.isArray(lastGiven) ? lastGiven : null) || NONE_GIVEN;
     const inMetaMask = useMemo(() => metaMaskAddresses(metaMaskKept, given), [metaMaskKept, given]);
-    // what it answers is kept for next time, while the wallet is open: locked, the wallet's store has no key
-    // to keep it with, and would drop what it has
+    // what it answers is kept for next time, while the wallet is open (locked, the wallet's store keeps
+    // nothing)
     useEffect(() => {
         if (isDemoMode || !answered || !loadingUserDataAllowed) return;
         const now = wallet?.accounts || NONE_GIVEN;
         if (JSON.stringify(now) !== JSON.stringify(lastGiven)) setLastGiven(now);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDemoMode, answered, wallet?.accounts, loadingUserDataAllowed]);
+    }, [isDemoMode, answered, wallet?.accounts, loadingUserDataAllowed, lastGiven]);
     const names = useMemo(() => new Map(tracked.map(a => [a.address, a.name])), [tracked]);
     /** the source an address's balances are counted under */
     const sourceOf = (address: string) => inMetaMask.has(address.toLowerCase()) ? METAMASK : addressSourceKey(address);
@@ -784,7 +785,7 @@ export default function MetaMaskLoader(
             });
 
             setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended,
-                tokenListPlaces, popularTokens));
+                tokenListPlaces, popularTokens, index));
             if (complete) {
                 console.log(`metamask scan complete: ${options.length} tokens`);
             } else if (index === 0) {
@@ -830,9 +831,16 @@ export default function MetaMaskLoader(
     /** the holding can be refreshed on its own */
     const metaMaskRefreshable = (assetId: string) => refreshableIds.has(assetId);
 
-    /** Manual refresh of every holding already found (the token search keeps its own schedule): of one
-     *  source (MetaMask's, or an address's own), or of all of them. */
-    const refreshMetaMaskKnown = (sourceKey?: string): Promise<void> => {
+    /** Manual refresh of one source (MetaMask's, or an address's own), or of all of them: every holding
+     *  already found is read again, and the popular tokens are searched for what came since (a token just
+     *  received shows up then, not after the search's rest). The search of all of them keeps its schedule. */
+    const refreshMetaMask = (sourceKey?: string): Promise<void> => {
+        // (asked for before loading is allowed too, as the wallet opens: it begins once it is. Locked, there is
+        // no saved search to ask it of)
+        if (!isDemoMode) {
+            const asked = scanAccounts.filter(a => !sourceKey || sourceOf(a) === sourceKey);
+            setScanState((prev: unknown) => askPopular(readScanStates(prev), asked, Date.now(), ASK_GAP_MS));
+        }
         const ids = (metaMaskAssets || [])
             .filter(a => !sourceKey || (a.address ? sourceOf(a.address) : METAMASK) === sourceKey)
             .map(a => a.id).filter(metaMaskRefreshable);
@@ -870,6 +878,11 @@ export default function MetaMaskLoader(
     const searchOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
         ? scanProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, FULL_SCAN_INTERVAL_MS,
             popularTokens, tokenListPlaces) : null;
+    /** how far the search of the popular tokens is that a click on refresh asked for */
+    const askedOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
+        ? askedProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, popularTokens) : null;
+    /** either of them */
+    const shownSearchOf = (accounts: string[]) => searchOf(accounts) ?? askedOf(accounts);
     const metaMaskScan = searchOf(scanAccounts);
 
     // Each address is a source of its own in the history, MetaMask's too (see historySource): for each,
@@ -898,13 +911,14 @@ export default function MetaMaskLoader(
     /** the parts of a source's refresh state: its addresses' (MetaMask's in the demo) */
     const scopesOf = (sourceKey: string): string[] => isDemoMode ? [sourceKey] : accountsOf(sourceKey).map(addressSourceKey);
     /** how far the search of a source's tokens is; null when none is going on */
-    const searchOfSource = (sourceKey: string) => searchOf(accountsOf(sourceKey));
+    const searchOfSource = (sourceKey: string) => shownSearchOf(accountsOf(sourceKey));
     /** how far the search of one address's tokens is, whichever source it is counted under */
-    const searchOfAddress = (address: string) => searchOf(scanAccounts.filter(a => a === address.toLowerCase()));
-    /** the same for a source never searched before (an address just added): nothing is known of it yet */
-    const firstSearchOf = (sourceKey: string) => {
+    const searchOfAddress = (address: string) => shownSearchOf(scanAccounts.filter(a => a === address.toLowerCase()));
+    /** the same for a source that shows nothing: its first search (an address just added: nothing is known of
+     *  it yet), or one a click on refresh asked for */
+    const awaitedSearchOf = (sourceKey: string) => {
         const accounts = accountsOf(sourceKey);
-        return accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts);
+        return (accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts)) ?? askedOf(accounts);
     };
 
     /** an address's tokens were looked for, and what was found is shown: one that shows none has none */
@@ -939,14 +953,14 @@ export default function MetaMaskLoader(
         metaMaskSettingsEnabled: metaMaskKept,
         metaMaskAssets,
         refreshMetaMaskAsset,
-        refreshMetaMaskKnown,
+        refreshMetaMask,
         metaMaskRefreshable,
         metaMaskScan,
         addressSources,
         scopesOf,
         searchOfSource,
         searchOfAddress,
-        firstSearchOf,
+        awaitedSearchOf,
         addressRead,
         metaMaskWallet: wallet,
         /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it

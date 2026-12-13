@@ -104,8 +104,10 @@ describe('Settings: pass-phrase', () => {
     const words = screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
     expect(words).toHaveLength(6);
     words.forEach((w) => expect(WORDS).toContain(w));
-    expect(screen.queryByText(/copy/i)).toBeNull(); // written down, not copied
-    expect(screen.queryByText(/seed/i)).toBeNull();
+    // written down, not copied (the random words themselves may be "hardcopy" or "linseed")
+    const said = (text: RegExp) => screen.queryAllByText(text).filter((el) => el.tagName !== 'LI');
+    expect(said(/copy/i)).toEqual([]);
+    expect(said(/seed/i)).toEqual([]);
 
     fireEvent.click(screen.getByText('I wrote them down'));
     const fields = screen.getAllByRole('textbox');

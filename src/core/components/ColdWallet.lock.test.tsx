@@ -422,6 +422,28 @@ describe("the wallet's balances on this device", () => {
     expect((await screen.findAllByText(/SOL/)).length).toBeGreaterThan(0);
   });
 
+  it('stay as they are while it is locked, and are removed once a new wallet takes its place', async () => {
+    ccxtLoad.mockReset();
+    ccxtLoad.mockResolvedValue(ApiResponse.success(200, [sol]));
+    const storage = new InMemoryStorage();
+    await showLockedWithCache(storage);
+    await enterPin('2580');
+    await waitFor(() => expect(storage.getItem('ccxtUserData')).toMatch(/^cwc1\./));
+    const saved = storage.getItem('ccxtUserData');
+    fireEvent.click(screen.getByTitle('Lock'));
+    fireEvent.click(await screen.findByText('Forgot PIN?'));
+    fireEvent.click(screen.getByText('Go to start screen'));
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(screen.getByText('Create new wallet'));
+    expect(storage.getItem('ccxtUserData')).toBe(saved); // (not before there is one)
+    for (let i = 0; i < 2; i++) {
+      for (const d of '9999') fireEvent.click(screen.getByRole('button', { name: d }));
+      fireEvent.click(screen.getByTitle('Confirm'));
+    }
+    await screen.findByRole('heading', { name: 'Add asset' });
+    await waitFor(() => expect(storage.getItem('ccxtUserData')).toBeNull());
+  });
+
   it('saved in plain text by an earlier version are taken over and saved encrypted', async () => {
     ccxtLoad.mockReset();
     ccxtLoad.mockResolvedValue(ApiResponse.fail(0, 'offline'));

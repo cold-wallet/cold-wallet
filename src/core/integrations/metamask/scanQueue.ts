@@ -11,8 +11,10 @@ export interface AddressScan {
     index: number;
     /** when a search last reached the end of the list (0: never, or a whole one was asked for) */
     completedAt: number;
-    /** when a search of the popular tokens last ended (one of all of them ends there too) */
+    /** how old what is known of the popular tokens is: when the last search of them that ended began */
     popularAt?: number;
+    /** when the search of them going on began (none past them) */
+    popularFrom?: number;
     /** how far a search of all the tokens has got, kept between visits: its long tail goes on from there
      *  after the popular tokens are searched again (none once it reached the end) */
     tailIndex?: number;
@@ -23,6 +25,8 @@ export interface AddressScan {
     updatedAt: number;
     /** a whole search was done at some time (also while the next one goes) */
     searched?: boolean;
+    /** a search of the popular tokens was asked for (see askPopular) and hasn't ended yet */
+    asked?: boolean;
 }
 
 /** By address, in lower case. */
@@ -63,8 +67,11 @@ const running = (s: AddressScan | undefined, length: number, {now, restMs}: Rest
     !!s && s.index > 0 && s.index < length && now - s.updatedAt < restMs;
 /** A search of all the tokens is due: never done, or done longer than the long rest ago. */
 const allDue = (s: AddressScan | undefined, {now, fullRestMs}: Rests) => !s?.completedAt || now - s.completedAt >= fullRestMs;
-const popularDue = (s: AddressScan | undefined, {now, restMs}: Rests) =>
-    !s || now - Math.max(s.popularAt || 0, s.completedAt || 0) >= restMs;
+/** When the popular tokens were last searched (states saved before that was kept: with all of them). */
+const popularSearched = (s: AddressScan) => s.popularAt || s.completedAt || 0;
+const popularDue = (s: AddressScan | undefined, {now, restMs}: Rests) => !s || now - popularSearched(s) >= restMs;
+/** Within `ms` before now (a time ahead of the clock, set back since, isn't). */
+const within = (at: number | undefined, now: number, ms: number) => !!at && now >= at && now - at < ms;
 
 /** A token of the search, the same in any list: its chain and contract (the coin's own: its symbol). */
 export const tokenId = ({chainId, token, symbol, coinId}: { chainId: number, token?: string, symbol: string, coinId?: string }) =>
@@ -102,6 +109,8 @@ const keptTail = (s: AddressScan | undefined, length: number, popular: number, p
 /** The address searched next, where in its list of `length` tokens, and up to where (the end of the
  *  list, or of the first `popular` of it: the ones a wallet most likely holds, see searchOrder):
  *  - one in its popular tokens (half done lately) goes on;
+ *  - then one whose popular tokens were asked for (see askPopular), though it rests or is half done past
+ *    them: its long tail goes on later from where it is;
  *  - then one whose search is due (new, or a rest is over): its popular tokens come before the others'
  *    rest; to the end of the list when a search of all of them is due, else only them;
  *  - then one half done lately goes on, so it finishes.
@@ -129,14 +138,16 @@ export function nextScan(
         return !running(s, length, rests) && (allDue(s, rests) || popularDue(s, rests));
     });
     const start = (s?: AddressScan) => (popularDue(s, rests) ? 0 : tail(s)); // the popular ones first, when due
+    const asked = popular > 0 ? addresses.find((a) => scanOf(states, a)?.asked) : undefined;
     return goOn(true)
+        || (asked ? {address: asked, index: 0, until: until(scanOf(states, asked))} : null)
         || (fresh ? {address: fresh, index: start(scanOf(states, fresh)), until: until(scanOf(states, fresh))} : null)
         || goOn(false);
 }
 
 /** How far a search of all the tokens is, over all the addresses (an address that isn't due one
  *  counts as searched, one half done as far as it is). Null while none is due: a search of the popular
- *  tokens alone takes seconds, and goes unshown. */
+ *  tokens alone takes seconds, and goes unshown unless it was asked for (see askedProgress). */
 export function scanProgress(
     states: ScanStates, addresses: string[], length: number, now: number, restMs: number, fullRestMs = restMs,
     popular = 0, places?: TokenPlaces,
@@ -151,26 +162,67 @@ export function scanProgress(
     return {done, total: addresses.length * length};
 }
 
-/** The searches after a batch of the address's, now at `index` of its list of tokens (`places`: of which
- *  the popular ones are the first `popular`): at the end of it (`complete`), or where this search ends
+/** How far the searches of the popular tokens asked for are (see askPopular), over the addresses they were
+ *  asked for; null when none was. */
+export function askedProgress(
+    states: ScanStates, addresses: string[], length: number, now: number, restMs: number, popular: number,
+): { done: number, total: number } | null {
+    const asked = addresses.map((a) => scanOf(states, a)).filter((s) => s?.asked);
+    if (!asked.length || !length || !popular) return null;
+    const rests = {now, restMs, fullRestMs: restMs};
+    // (one past them, in its long tail, hasn't begun them yet)
+    const done = asked.reduce((sum, s) => sum + (running(s, length, rests) && s.index < popular ? s.index : 0), 0);
+    return {done, total: asked.length * popular};
+}
+
+/** The searches after a batch of the address's, `from` a place of its list of tokens to `index` (`places`: of
+ *  which the popular ones are the first `popular`): at the end of it (`complete`), or where this search ends
  *  (`ended`: its popular tokens), or going on. */
 export function afterBatch(
     states: ScanStates, address: string, index: number, complete: boolean, now: number, ended = complete,
-    places?: TokenPlaces, popular = 0,
+    places?: TokenPlaces, popular = 0, from = index,
 ): ScanStates {
     const before = scanOf(states, address);
+    // of a search of the popular tokens called off meanwhile (they were asked for again, see askPopular)
+    if (from > 0 && from < popular && from !== (before?.index || 0)) return states;
     const searched = wasSearched(before);
     const tail = Math.max(tailPlace(before, popular, places), index);
+    // the popular tokens ended with this batch (also on the way to the rest): they are no longer asked for.
+    // (Told by this, not by when they were asked for: the device's clock may be set back meanwhile)
+    const popularEnded = from < popular && index >= popular;
+    const asked = before?.asked && !popularEnded ? {asked: true} : {};
+    const began = Math.min(now, (from > 0 && before?.popularFrom) || now);
+    const popularAt = popularEnded ? began : before?.popularAt;
+    const popularFrom = index < popular ? {popularFrom: began} : {};
     return {
         ...states,
-        [key(address)]: complete
-            ? {index: 0, completedAt: now, popularAt: now, updatedAt: now, searched: true}
+        [key(address)]: {...asked, ...(complete
+            ? {index: 0, completedAt: now, popularAt: popularAt || now, updatedAt: now, searched: true}
             : ended
-                ? {index: 0, completedAt: before?.completedAt || 0, popularAt: now, updatedAt: now, searched,
+                ? {index: 0, completedAt: before?.completedAt || 0, popularAt: popularAt || now, updatedAt: now, searched,
                     tailIndex: before?.tailIndex, tailToken: before?.tailToken}
-                : {index, completedAt: before?.completedAt || 0, popularAt: before?.popularAt, updatedAt: now, searched,
-                    tailIndex: tail, tailToken: places?.at(tail)},
+                : {...popularFrom, index, completedAt: before?.completedAt || 0, popularAt,
+                    updatedAt: now, searched, tailIndex: tail, tailToken: places?.at(tail)})},
     };
+}
+
+/** The searches with one of the popular tokens of these addresses asked for (a click on refresh), not waiting
+ *  for their rest to end: each at most once per `gapMs`. One never begun is left as it is: it starts with
+ *  them anyway. The same object when there is nothing to ask for. */
+export function askPopular(states: ScanStates, addresses: string[], now: number, gapMs: number): ScanStates {
+    const next = {...states};
+    let any = false;
+    addresses.forEach((a) => {
+        const s = scanOf(states, a);
+        if (!s || (!s.asked && within(popularSearched(s), now, gapMs))) return;
+        // one going on answers it when it began lately; an older one (left half done on an earlier visit)
+        // starts over: what it read first is old. (The long tail's place is kept apart, see tailIndex)
+        const index = within(s.popularFrom, now, gapMs) ? s.index : 0;
+        if (s.asked && s.index === index) return;
+        next[key(a)] = {...s, index, asked: true};
+        any = true;
+    });
+    return any ? next : states;
 }
 
 /** The searches with one of all the tokens of every address asked for (from their start). */
