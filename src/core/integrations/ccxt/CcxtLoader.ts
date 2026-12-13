@@ -3,7 +3,7 @@ import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
-import {CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
@@ -122,9 +122,11 @@ export default function CcxtLoader(
     /** An exchange switched on: its balances, asked with these keys, say whether they work. */
     const connectCcxt = async (exchange: string, {key = '', secret = '', pass = ''}: Keys): Promise<ConnectAnswer> => {
         const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
-        const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional);
+        const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
         if (!response.success) {
-            return {refused: response.code === CCXT_NO_ANSWER ? 'no-answer'
+            return {refused: response.code === CCXT_UNKNOWN_EXCHANGE ? 'gone'
+                : response.code === CCXT_CLOSED ? 'closed'
+                : response.code === CCXT_NO_ANSWER ? 'no-answer'
                 : ccxtFailKind(response.code) === 'fatal' ? 'rejected' : 'failed'};
         }
         return {

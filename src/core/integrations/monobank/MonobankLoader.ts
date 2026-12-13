@@ -160,7 +160,8 @@ const MonobankLoader = (
                 return {refused: response.code === 429 ? 'wait' : refusalOf(monobankFailKind(response.code))};
             }
             info = response.result;
-            answered(token, ticket, info);
+            // (locked meanwhile: nothing of it is kept)
+            if (tracker.ticket() === ticket) answered(token, ticket, info);
         }
         const {data, unread} = info;
         return {

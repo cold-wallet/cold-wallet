@@ -2,7 +2,7 @@ import ApiResponse from "../../domain/ApiResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
-import {CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
+import {CCXT_CLOSED, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE} from "./ccxtErrors";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -31,6 +31,20 @@ function typeOf(said: unknown, currency: string): AssetType {
     return said === 'fiat' ? AssetType.fiat : said === 'crypto' ? AssetType.crypto : exchangeAssetType(currency);
 }
 
+/** Whether the server behind `url` is there at all: a browser says no more of a request it doesn't let through than
+ *  of one nobody answered. Asked without its path: that may hold the key. */
+async function serverAnswers(url: unknown): Promise<boolean> {
+    try {
+        await fetch(new URL(String(url)).origin + '/', {
+            mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+            signal: AbortSignal.timeout(5_000),
+        });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 const ccxtConnector = {
     /** Cached exchange list (empty until ccxt has finished loading); also kicks off the load. */
     getExchanges(): string[] {
@@ -42,21 +56,24 @@ const ccxtConnector = {
         await loadCcxt();
         return exchangesCache;
     },
-    /** What the exchange's API asks for, by ccxt's names (`apiKey`, `secret`, `password`…); none for one it
-     *  doesn't know. */
-    async getRequiredCredentials(exchange: string): Promise<string[]> {
+    /** What the exchange's API asks for, by ccxt's names (`apiKey`, `secret`, `password`…); null for one it
+     *  doesn't know (any more). */
+    async getRequiredCredentials(exchange: string): Promise<string[] | null> {
         const ccxt = await loadCcxt();
-        if (!exchangesCache.includes(exchange)) return [];
+        if (!exchangesCache.includes(exchange)) return null;
         const required: Record<string, boolean> = new ccxt[exchange]().requiredCredentials || {};
         return Object.keys(required).filter((name) => required[name]);
     },
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
-                       additionalSetting: string | null): Promise<ApiResponse<AssetDTO[]>> {
+                       additionalSetting: string | null,
+                       /** it is being connected: an exchange closed to browsers is told from no answer */
+                       connecting = false): Promise<ApiResponse<AssetDTO[]>> {
         const ccxt = await loadCcxt();
         const exchangeClass = (ccxt as any)[exchange];
         if (exchangeClass) {
+            let exchangeInstance: any;
             try {
-                const exchangeInstance = new exchangeClass({
+                exchangeInstance = new exchangeClass({
                     apiKey: apiKey,
                     secret: apiSecret,
                     password: password,
@@ -92,8 +109,11 @@ const ccxtConnector = {
                 // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
                 const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError;
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;
+                // (not a timeout, nor an answer that says it is busy: those are kinds of it)
+                const noResponse = unreachable && error.constructor === ccxt.NetworkError;
+                const closed = connecting && noResponse && await serverAnswers(exchangeInstance?.last_request_url);
                 return ApiResponse.fail(
-                    rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
+                    closed ? CCXT_CLOSED : rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
                     error.message || error.response?.data?.errorDescription,
                 )
             }

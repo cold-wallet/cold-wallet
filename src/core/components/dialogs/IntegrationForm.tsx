@@ -9,7 +9,7 @@ import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import {
   anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
 } from '../../integrations/integrationKeys';
-import { refusalText } from '../../integrations/connecting';
+import { goneText, refusalText } from '../../integrations/connecting';
 import ConfirmWallet from '../passkey/ConfirmWallet';
 import { SourceMark } from '../dashboard/AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
@@ -26,22 +26,24 @@ const KEY_HELP: Record<string, { href: string; text: string }> = {
   okx: { href: 'https://www.okx.com/help/api-faq', text: 'How to create OKX API keys' },
 };
 
-/** The integration's fields; null: it asks for something that can't be given here. `known`: false while what a ccxt
+/** The integration's fields; null: it asks for something that can't be given here, or (`gone`) ccxt no longer has
+ *  it. `known`: false while what a ccxt
  *  exchange asks for is being looked up (its library is big, and loads only when needed). */
-function useFields(name: string, demo: boolean): { fields: KeyField[] | null; known: boolean } {
+function useFields(name: string, demo: boolean): { fields: KeyField[] | null; known: boolean; gone?: boolean } {
   const own = ownFields(name);
-  const [required, setRequired] = useState<string[] | 'unknown' | null>(null);
+  const [required, setRequired] = useState<string[] | 'unknown' | 'gone' | null>(null);
   const look = !own && !demo;
   useEffect(() => {
     if (!look) return;
     let current = true;
     ccxtConnector.getRequiredCredentials(name)
-      .then((r) => { if (current) setRequired(r); })
+      .then((r) => { if (current) setRequired(r ?? 'gone'); })
       // (offline: what nearly all of them ask for; switching it on tells the rest)
       .catch(() => { if (current) setRequired('unknown'); });
     return () => { current = false; };
   }, [look, name]);
   if (own) return { fields: own, known: true };
+  if (required === 'gone') return { fields: null, known: true, gone: true };
   return { fields: ccxtFields(name, Array.isArray(required) ? required : undefined), known: !look || required !== null };
 }
 
@@ -52,7 +54,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   const switches = props.integrationSwitches;
   const { name: title, mark, tint } = integrationLook(name);
   const what = name === 'monobank' ? 'token' as const : 'keys' as const;
-  const { fields, known } = useFields(name, demo);
+  const { fields, known, gone } = useFields(name, demo);
 
   const saved = savedKeys(settings, name);
   const [draft, setDraft] = useState<Keys>(saved);
@@ -106,7 +108,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
     state = 'Connecting…';
     note = 'Switch it off to cancel';
   } else if (!fields) {
-    note = 'It can’t be connected yet';
+    note = gone ? 'It can’t be connected' : 'It can’t be connected yet';
   } else if (changed) {
     note = removable ? 'Save the changes to turn it on' : `Save the ${what} to turn it on`;
   } else if (!ready) {
@@ -203,7 +205,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
         {!demo && (
           <div className="cfg-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-            {!fields ? `${title} asks for more than an API key and a secret, so it can’t be connected here yet.`
+            {gone ? goneText(title) : !fields ? `${title} asks for more than an API key and a secret, so it can’t be connected here yet.`
               : locked ? `Turn it off to change the ${what}.`
                 : what === 'token' ? 'The token gives read-only access. It is encrypted and stored on this device.'
                   : 'Use read-only keys. They are encrypted and stored on this device.'}

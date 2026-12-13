@@ -131,4 +131,14 @@ describe('OKX switched on', () => {
     await act(async () => { answer([coin('spot', 'OLD')]); });
     expect(amounts(result.current.okxUserData)).toEqual({ NEW: '1' });
   });
+
+  it('a sub-account that fails then is not asked again at once', async () => {
+    api.fetchSpotBalances.mockResolvedValue([coin('spot', 'BTC')]);
+    api.fetchSubAccountBalances.mockRejectedValue(apiError('50120'));
+    const { result, rerender } = loader();
+    await act(async () => { const a = await result.current.connectOkx({ ...keys, sub: 'mine' }); if ('take' in a) a.take(); });
+    rerender({ on: true, key: 'k', sub: 'mine' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(api.fetchSubAccountBalances).toHaveBeenCalledTimes(1);
+  });
 });

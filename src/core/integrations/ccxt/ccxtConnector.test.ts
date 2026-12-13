@@ -9,11 +9,13 @@ const fake = vi.hoisted(() => ({
 vi.mock('ccxt', () => {
     class AuthenticationError extends Error {}
     class NetworkError extends Error {}
+    class RequestTimeout extends NetworkError {}
     class fakex {
         currencies = fake.currencies;
+        last_request_url = 'https://api.fakex.test/v1/balance?key=k';
         requiredCredentials = {apiKey: true, secret: true, uid: false, password: true};
         fetchTotalBalance() {
-            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : new Error('odd'));
+            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : fake.fails === 'timeout' ? new RequestTimeout() : new Error('odd'));
             return Promise.resolve(fake.balances);
         }
     }
@@ -59,9 +61,9 @@ describe("a ccxt exchange balance's type", () => {
 });
 
 describe('what an exchange is asked with', () => {
-    it('is what its API needs; none for one that is not known', async () => {
+    it('is what its API needs; null for one that is not known', async () => {
         expect(await ccxtConnector.getRequiredCredentials('fakex')).toEqual(['apiKey', 'secret', 'password']);
-        expect(await ccxtConnector.getRequiredCredentials('AuthenticationError')).toEqual([]);
+        expect(await ccxtConnector.getRequiredCredentials('AuthenticationError')).toBeNull();
     });
 
     it('tells keys turned down, no answer and anything else apart', async () => {
@@ -74,6 +76,29 @@ describe('what an exchange is asked with', () => {
             expect([await code('keys'), await code('network'), await code('other')]).toEqual([401, 503, undefined]);
         } finally {
             fake.fails = null;
+        }
+    });
+
+    it('being connected, one that is there but closed to browsers is told from one that gives no answer', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const server = vi.fn();
+        vi.stubGlobal('fetch', server);
+        const code = async (fails: string, connecting = true) => {
+            fake.fails = fails;
+            return (await ccxtConnector.loadUserData('fakex', 'k', 's', null, null, connecting)).code;
+        };
+        try {
+            server.mockResolvedValue(new Response());
+            expect(await code('network')).toBe(-1);
+            // (the key may be in the address: it is asked without it)
+            expect(server.mock.calls.map(([url, how]) => [url, how.mode])).toEqual([['https://api.fakex.test/', 'no-cors']]);
+            expect([await code('timeout'), await code('keys'), await code('network', false)]).toEqual([503, 401, 503]);
+            expect(server).toHaveBeenCalledTimes(1);
+            server.mockRejectedValue(new TypeError('Failed to fetch'));
+            expect(await code('network')).toBe(503);
+        } finally {
+            fake.fails = null;
+            vi.unstubAllGlobals();
         }
     });
 });

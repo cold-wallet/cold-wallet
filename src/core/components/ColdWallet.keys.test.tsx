@@ -208,3 +208,23 @@ it('with other keys, nothing of the account they were changed from is shown whil
   close();
   expect([shows('DOT'), shows('ADA'), shows('XTZ')]).toEqual([true, false, false]);
 });
+
+it('one turned down while another\'s settings are open says so the next time, also after an earlier refusal was seen', async () => {
+  await openApp({ integrations: { kraken: off, bybit: off } });
+  await openSettings();
+  fireEvent.click(switchOf('Kraken'));
+  await waitFor(() => expect(asked).toHaveLength(1));
+  await answer('kraken', ApiResponse.fail(401, 'no'));
+  expect(row('Kraken').textContent).toContain('didn’t accept the keys');
+  fireEvent.click(switchOf('Kraken'));
+  await waitFor(() => expect(asked).toHaveLength(2));
+  fireEvent.click(row('Bybit'));
+  await screen.findByPlaceholderText('bybit API key');
+  await answer('kraken', ApiResponse.fail(401, 'no'));
+  close();
+  await openSettings();
+  expect(row('Kraken').textContent).toContain('didn’t accept the keys');
+  close();
+  await openSettings();
+  expect(row('Kraken').textContent).toContain('Keys saved · off');
+});

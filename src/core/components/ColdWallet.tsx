@@ -540,9 +540,6 @@ export default function ColdWallet(
         setPassPhraseJustSet(false);
         setPasskeySettingsRequested(false);
 
-        metaMaskSwitch.forgetRefusal()
-        // (seen, once Settings was open: one that came with it closed is said when it is opened)
-        if (showConfigsWindow) integrationSwitches.forgetRefusal()
     }
 
     // Every lock (idle, the Lock button, a PIN changed in another tab) closes whatever was open:

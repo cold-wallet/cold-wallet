@@ -158,8 +158,10 @@ describe('CcxtLoader', () => {
     };
     expect(await why(401)).toEqual({ refused: 'rejected' });
     expect(await why(503)).toEqual({ refused: 'no-answer' });
+    expect(await why(-1)).toEqual({ refused: 'closed' });
+    expect(await why(404)).toEqual({ refused: 'gone' });
     expect(await why(undefined as unknown as number)).toEqual({ refused: 'failed' });
-    expect(connector.loadUserData).toHaveBeenLastCalledWith('kraken', 'k', 's', 'p', null);
+    expect(connector.loadUserData).toHaveBeenLastCalledWith('kraken', 'k', 's', 'p', null, true);
     expect(result.current.ccxtUserData).toEqual({});
   });
 });

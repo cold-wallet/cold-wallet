@@ -119,3 +119,15 @@ it('allowed once the wallet is locked, it stays off', async () => {
   expect(row().textContent).toContain('Not connected');
   expect(row().classList.contains('on')).toBe(false);
 });
+
+it('turned down once Settings is closed, says so when it is opened, and only then', async () => {
+  const mm = await start();
+  flip();
+  closeSettings();
+  await act(async () => mm.refuse(4001));
+  await openSettings();
+  expect(row().textContent).toContain('Not allowed in MetaMask');
+  closeSettings();
+  await openSettings();
+  expect(row().textContent).toContain('Not connected');
+});

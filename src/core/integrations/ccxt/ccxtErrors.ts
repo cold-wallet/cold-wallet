@@ -4,3 +4,6 @@ export const CCXT_REJECTED = 401;
 export const CCXT_UNKNOWN_EXCHANGE = 404;
 /** It couldn't be reached, or is too busy to answer: nothing is known of the keys. */
 export const CCXT_NO_ANSWER = 503;
+/** It is there, but doesn't let a page in a browser read its answers. (Asked for only while it is being connected;
+ *  no status an exchange answers with.) */
+export const CCXT_CLOSED = -1;

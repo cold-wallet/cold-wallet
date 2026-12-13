@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import okxApiClient, {OkxAccount, OkxCredentials, withOkxSpotCurrency} from "./okxApiClient";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {OKX, OKX_SPOT, OKX_SUB} from "../../refresh/scopeKeys";
 import useInterval from "../../../core/utils/useInterval";
@@ -275,11 +275,12 @@ const OkxLoader = (
     useEffect(() => { if (okxCurrencies) loadOkxUserData(); }, [!!okxCurrencies]);
     useInterval(loadOkxUserData, USER_DATA_INTERVAL_MS);
     // just switched on: what connecting didn't ask for (see BinanceLoader)
-    const loadNow = useRef(loadOkxUserData);
-    loadNow.current = loadOkxUserData;
+    const loadMissing = () => loadScopes(parts().filter(k => unanswered(stateOf(tracker.current(), k))), false);
+    const missing = useRef(loadMissing);
+    missing.current = loadMissing;
     useEffect(() => {
         if (!configured || isDemoMode) return;
-        void loadScopes(dueParts(), false).then(() => loadNow.current());
+        void loadMissing().then(() => missing.current());
     }, [configured]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, OKX, keys => void loadScopes(keys, false));
 

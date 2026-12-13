@@ -3,7 +3,7 @@ import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from 
 import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
 import {isRetryable} from "./proxyThrottle";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refresh/refreshState";
 import {BINANCE, binanceLimits, binanceScope, binanceSectionOfScope} from "../../refresh/scopeKeys";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import useInterval from "../../../core/utils/useInterval";
@@ -274,11 +274,13 @@ const BinanceLoader = (
     useInterval(loadBinanceUserData, CORE_INTERVAL_MS);
     // Just switched on: the rest of its sections at once. (Once more after that: one still on its way with
     // the keys it had before is waited for, not asked again, and its answer doesn't count.)
-    const loadNow = useRef(loadBinanceUserData);
-    loadNow.current = loadBinanceUserData;
+    const loadMissing = () => loadSections(
+        ALL.filter(section => unanswered(stateOf(tracker.current(), binanceScope(section)))), false);
+    const missing = useRef(loadMissing);
+    missing.current = loadMissing;
     useEffect(() => {
         if (!configured || isDemoMode) return;
-        void loadSections(dueSections(), false).then(() => loadNow.current());
+        void loadMissing().then(() => missing.current());
     }, [configured]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, BINANCE, keys => void loadSections(keys.map(sectionOfScope), false), binanceLimits.minGapMs);
 

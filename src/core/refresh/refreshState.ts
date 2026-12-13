@@ -177,6 +177,9 @@ export const retryDue = (s: ScopeState, now: number, minGapMs = 0, delays: numbe
 export const dueForPoll = (s: ScopeState, now: number, intervalMs: number): boolean =>
     s.running === 0 && !(s.lastSuccessAt > 0 && !s.error && now - s.lastSuccessAt < intervalMs - 5_000);
 
+/** Nothing is known of it yet, and nothing is on its way: neither an answer nor a failure (which has its retry). */
+export const unanswered = (s: ScopeState): boolean => s.running === 0 && !s.error && s.lastSuccessAt === 0;
+
 export interface ScopeLimits {
     /** answered without a request when loaded this recently (default FRESH_MS) */
     freshMs?: (key: string) => number;

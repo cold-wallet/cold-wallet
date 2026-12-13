@@ -62,6 +62,9 @@ export default function SettingsDialog({ props }: { props: Props }) {
     to?.focus();
   }, [view]);
 
+  useSeenRefusals(props, props.pinCodeSettingsRequested || props.passPhraseSettingsRequested || props.passkeySettingsRequested
+    ? 'other' : view);
+
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected === 'addresses') {
     body = <AddressesSettings props={props} />;
@@ -104,6 +107,23 @@ export default function SettingsDialog({ props }: { props: Props }) {
     {realWanted && <RealWalletNeeded what={realWanted} onStay={() => setRealWanted(null)} />}
     </AskRealWallet.Provider>
   );
+}
+
+/** Why an integration didn't go on is said until Settings, where it was seen, is closed: in the list (no `view`) or
+ *  in its own settings. One that came with another view open, or with Settings closed, is said the next time. */
+function useSeenRefusals(props: Props, view: string): void {
+  const refused = (key: string) => (key === 'metamask' ? props.metaMaskSwitch.refused : !!props.integrationSwitches.refused(key));
+  const forget = (key: string) => (key === 'metamask' ? props.metaMaskSwitch : props.integrationSwitches).forgetRefusal(key);
+  const seen = useRef(new Set<string>());
+  const forgetNow = useRef(forget);
+  useEffect(() => {
+    forgetNow.current = forget;
+    [...PARTNERS.map((p) => p.key), ...Object.keys(props.userData.settings.integrations || {})].forEach((key) => {
+      if (!refused(key)) seen.current.delete(key); // (asked again since: what comes of it is news)
+      else if (!view || view === key) seen.current.add(key);
+    });
+  });
+  useEffect(() => () => seen.current.forEach((key) => forgetNow.current(key)), []); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Whether an integration is on, as its switch shows it. */

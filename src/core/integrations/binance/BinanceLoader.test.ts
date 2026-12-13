@@ -353,4 +353,14 @@ describe('Binance switched on', () => {
     await waitFor(() => expect(result.current.binanceUserData?.funding?.map((a) => a.currency)).toEqual(['NEW']));
     expect(sectionsAsked()).toEqual([['A', 10], ['B', 1], ['B', 9]]);
   });
+
+  it('a section that fails then is left to its retry, not asked again at once', async () => {
+    api.getUserInfoAsync.mockImplementation(answering(['funding']));
+    const { result, rerender } = loader();
+    await act(async () => { const a = await result.current.connectBinance({ key: 'A', secret: 's' }); if ('take' in a) a.take(); });
+    rerender({ on: true, key: 'A' });
+    await waitFor(() => expect(stateOf(result.current.tracker.current(), 'binance/funding').error).not.toBeNull());
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(sectionsAsked()).toEqual([['A', 1], ['A', 9]]);
+  });
 });

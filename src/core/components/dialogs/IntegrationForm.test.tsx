@@ -171,3 +171,13 @@ it('the list has a switch where keys are saved, and says what is off and why', (
   fireEvent.click(within(row('Monobank')).getByTitle('Cancel'));
   expect(t.turn).toHaveBeenLastCalledWith('monobank', false);
 });
+
+it('one ccxt no longer has says so, and its keys can only be removed', async () => {
+  connector.getRequiredCredentials.mockResolvedValue(null);
+  const t = open('oldex', { integrations: { oldex: exchange() } });
+  expect(await screen.findByText('Oldex is no longer supported here.')).toBeTruthy();
+  expect([toggle().disabled, screen.queryByRole('button', { name: /^Saved?$/ })]).toEqual([true, null]);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove keys' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(t.wallet().settings.integrations).toEqual({});
+});
