@@ -25,11 +25,10 @@ function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
     metaMaskSettingsEnabled: true,
     enabledCcxtIntegrations: new Set(),
     refresh: {},
-    metaMaskHandleConnect: vi.fn(async () => undefined),
+    metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     setUserData: vi.fn(),
     stateReset: vi.fn(),
     setMonobankSettingsEnabled: vi.fn(),
-    setMetaMaskSettingsEnabled: vi.fn(),
     ...over,
   };
   const props = new Proxy(base, {
@@ -69,8 +68,7 @@ describe('Settings in the demo', () => {
     fireEvent.click(switchOf('Monobank')); // off
     expect(props.setMonobankSettingsEnabled).toHaveBeenCalledWith(true);
     fireEvent.click(switchOf('MetaMask')); // on
-    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(false);
-    expect(props.metaMaskHandleConnect).not.toHaveBeenCalled();
+    expect(props.metaMaskSwitch.turn).toHaveBeenCalledWith(false); // (asks nothing, see useMetaMaskSwitch)
   });
 
   it('adding another exchange leads to creating a wallet', () => {
@@ -166,7 +164,7 @@ describe('the rows of Settings, from the keyboard', () => {
       demoPage: true, isDemoMode: true, integrationWindowNameSelected: name, importOrExportSettingRequested: null,
       pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
       userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, enabledCcxtIntegrations: new Set(), refresh: {}, allAssets: [],
-      priceService: { usdOf: () => 1 }, setIntegrationWindowNameSelected: opened,
+      priceService: { usdOf: () => 1 }, setIntegrationWindowNameSelected: opened, metaMaskSwitch: {},
     } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
     const view = render(<SettingsDialog props={props(null)} />);
     const row = screen.getByRole('button', { name: 'Addresses' });

@@ -27,6 +27,7 @@ import PriceService from "../services/PriceService";
 import {isShownCurrency, USD} from "../ui/money";
 import {fiatFresh, fiatPricesFresh, type FiatSources, usableCoinGeckoRates} from "../services/fiatRateSource";
 import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
+import useMetaMaskSwitch from "../integrations/metamask/useMetaMaskSwitch";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
 import uuidGenerator from "../utils/uuidGenerator";
@@ -328,7 +329,7 @@ export default function ColdWallet(
         clearMetaMaskData,
         forgetMetaMaskAddress,
         searchAllMetaMaskTokens,
-        metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
+        metaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
         refreshMetaMaskKnown,
@@ -342,12 +343,19 @@ export default function ColdWallet(
         addressRead,
         metaMaskWallet,
         metaMaskGiven,
-        metaMaskIsError,
-        metaMaskErrorMessage,
         metaMaskHasProvider,
-        metaMaskIsConnecting,
         metaMaskHandleConnect,
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts)
+    // (kept here, not in Settings: MetaMask may be allowed once that is closed)
+    const metaMaskSwitch = useMetaMaskSwitch({
+        walletId: userData.id,
+        accounts: metaMaskWallet.accounts,
+        connect: metaMaskHandleConnect,
+        save: (enabled) => setUserData({...userData, settings: {
+            ...userData.settings, metaMask: {...userData.settings.metaMask, enabled},
+        }}),
+        sample: startInDemoMode,
+    });
     // an address put on the wallet's list by hand, or one on it (MetaMask's too) given a name
     const saveAddress = (address: string, name: string | null) => {
         setUserData({...userData, settings: withNamedAddress(userData.settings, address, name, Date.now())});
@@ -563,6 +571,7 @@ export default function ColdWallet(
         setPassPhraseJustSet(false);
         setPasskeySettingsRequested(false);
 
+        metaMaskSwitch.forgetRefusal()
         setEnabledCcxtIntegrations(getEnabledCcxtIntegrations())
         setLoadingUserDataFromResource(null)
         setCurrentSettingInputsInvalid(false)
@@ -855,16 +864,13 @@ export default function ColdWallet(
         coinGeckoPrices, coinGeckoPricesLoaded,
         prefetchPrice: prefetchCoinGeckoPrice,
 
-        metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
+        metaMaskSettingsEnabled,
         metaMaskHasProvider,
-        metaMaskIsConnecting,
+        metaMaskSwitch,
         metaMaskAssets,
         refreshMetaMaskAsset,
         metaMaskWallet,
         metaMaskGiven,
-        metaMaskIsError,
-        metaMaskErrorMessage,
-        metaMaskHandleConnect,
         saveAddress, removeMetaMaskAddress,
         searchAllMetaMaskTokens,
 

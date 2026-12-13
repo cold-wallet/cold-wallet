@@ -44,13 +44,12 @@ export function metaMaskGives(props: Props): string[] {
   return keptMetaMaskAddresses(props).filter((a) => given.some((m) => sameAddress(m, a)));
 }
 
-/** Set the temporary (pending) enabled flag that drives the switch UI. */
+/** Set the temporary (pending) enabled flag that drives the switch UI. (Not MetaMask's: see useMetaMaskSwitch.) */
 export function setTempEnabled(props: Props, key: string, v: boolean): void {
   switch (key) {
     case 'binance': props.setBinanceSettingsEnabled(v); break;
     case 'okx': props.setOkxSettingsEnabled(v); break;
     case 'monobank': props.setMonobankSettingsEnabled(v); break;
-    case 'metamask': props.setMetaMaskSettingsEnabled(v); break;
     default: { const set = new Set(props.enabledCcxtIntegrations); v ? set.add(key) : set.delete(key); props.setEnabledCcxtIntegrations(set); }
   }
 }
@@ -63,7 +62,6 @@ export function persistEnabled(props: Props, key: string, v: boolean): void {
     case 'binance': nd.settings.binanceIntegrationEnabled = v; break;
     case 'okx': nd.settings.okxIntegrationEnabled = v; break;
     case 'monobank': nd.settings.monobankIntegrationEnabled = v; break;
-    case 'metamask': nd.settings.metaMask = { ...nd.settings.metaMask, enabled: v }; break;
     default: {
       const integrations = { ...(nd.settings.integrations || {}) };
       if (integrations[key]) integrations[key] = { ...integrations[key], enabled: v };

@@ -702,16 +702,16 @@ describe('the addresses kept with the wallet', () => {
 
   it('connecting on a device without MetaMask does nothing, and says no account was given', async () => {
     const { result } = opened([WALLET]);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
-    expect(connected).toBe(false);
-    expect(result.current.metaMaskIsError).toBe(false);
+    expect(connected).toBe('refused');
   });
 
   it.each([
-    ['gives its accounts', async () => [OTHER], true],
-    ['is turned down', async () => { throw new Error('User rejected the request.'); }, false],
-    ['gives none', async () => [], false],
+    ['gives its accounts', async () => [OTHER], 'given'],
+    ['is turned down', async () => { throw Object.assign(new Error('User rejected the request.'), { code: 4001 }); }, 'refused'],
+    ['is asking since before', async () => { throw Object.assign(new Error('Already pending'), { code: -32002 }); }, 'asking'],
+    ['gives none', async () => [], 'refused'],
   ])('connecting says whether MetaMask gave accounts: when it %s', async (_, accounts, expected) => {
     browser.provider = {};
     (window as unknown as { ethereum: unknown }).ethereum = {
@@ -720,30 +720,9 @@ describe('the addresses kept with the wallet', () => {
       on: () => undefined, removeListener: () => undefined,
     };
     const { result } = opened([]);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
     expect(connected).toBe(expected);
-  });
-
-  it('what it said when turned down goes as it is asked again', async () => {
-    browser.provider = {};
-    let refuse: () => void = () => undefined;
-    (window as unknown as { ethereum: unknown }).ethereum = {
-      request: ({ method }: { method: string }) => (method === 'eth_requestAccounts'
-        ? new Promise((_, no) => { refuse = () => no(new Error('User rejected the request.')); }) : Promise.resolve(method === 'eth_accounts' ? [] : '0x1')),
-      on: () => undefined, removeListener: () => undefined,
-    };
-    const { result } = opened([]);
-    await settledOpening(result);
-    const ask = () => { void result.current.metaMaskHandleConnect(); };
-    act(ask);
-    await act(async () => refuse());
-    expect(result.current.metaMaskIsError).toBe(true);
-    act(ask);
-    expect(result.current.metaMaskIsConnecting).toBe(true);
-    expect(result.current.metaMaskIsError).toBe(false);
-    await act(async () => refuse());
-    expect(result.current.metaMaskIsError).toBe(true);
   });
 
   it('MetaMask\'s accounts are taken when the network it is on doesn\'t answer (only their balance is asked of it)', async () => {
@@ -758,9 +737,9 @@ describe('the addresses kept with the wallet', () => {
     };
     const { result, keep } = opened([]);
     await settledOpening(result);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
-    expect(connected).toBe(true);
+    expect(connected).toBe('given');
     expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
     await waitFor(() => expect(keep).toHaveBeenCalledWith([OTHER]));
   });
@@ -777,11 +756,10 @@ describe('the addresses kept with the wallet', () => {
     };
     const { result } = opened([]);
     await settledOpening(result);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
-    expect(connected).toBe(true);
+    expect(connected).toBe('given');
     expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
-    expect(result.current.metaMaskIsConnecting).toBe(false);
   });
 
   it('all the tokens are searched again when asked, not waiting for the day to pass', () => {

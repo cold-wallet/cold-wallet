@@ -23,6 +23,7 @@ import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/Dem
 import {erc20Abi, formatUnits} from "viem";
 import {afterBatch, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
+import type {MetaMaskAnswer} from "./useMetaMaskSwitch";
 import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
@@ -185,6 +186,10 @@ export interface MetaMaskScanProgress {
     total: number;
 }
 
+/** MetaMask's answer to a request while the site's earlier one is still open in it (EIP-1474: resource
+ *  unavailable) */
+const ALREADY_ASKING = -32002;
+
 export default function MetaMaskLoader(
     isDemoMode: boolean,
     loadingUserDataAllowed: boolean,
@@ -202,13 +207,6 @@ export default function MetaMaskLoader(
     keepAccounts?: (accounts: string[]) => void,
 ) {
 
-    const [metaMaskSettingsEnabled, setMetaMaskSettingsEnabled] = useState(
-        userData.settings.metaMask?.enabled
-    );
-    useEffect(() => {
-        setMetaMaskSettingsEnabled(userData.settings.metaMask?.enabled)
-    }, [userData.settings.metaMask?.enabled]);
-
     const [hasProvider, setHasProvider] = useState<boolean>(false)
     const initialState = {} as MetaMaskWallet
     const [wallet, setWallet] = useState(initialState)
@@ -217,10 +215,6 @@ export default function MetaMaskLoader(
     // it as they were, not shown as addresses of their own for a moment and then moved.
     const [lastGiven, setLastGiven] = storageFactory.createStorage<string[]>("metamaskGiven", () => [])
     const [answered, setAnswered] = useState(false)
-
-    const [isConnecting, setIsConnecting] = useState(false)
-    const [error, setError] = useState(false)
-    const [errorMessage, setErrorMessage] = useState("")
 
     useEffect(() => {
         const refreshAccounts = (accounts: any) => {
@@ -286,29 +280,17 @@ export default function MetaMaskLoader(
         setWallet(newWallet)
     }
 
-    /** Ask MetaMask for its accounts: true when it gave some. False without MetaMask on this device (or
-     *  in the demo), and when it was turned down. */
-    const handleConnect = async (): Promise<boolean> => {
-        if (!providerAllowed || !window.ethereum) return false
-        setIsConnecting(true)
-        setError(false) // (what it said the last time)
-        const connected = await window.ethereum
-            .request({
-                method: "eth_requestAccounts",
-            })
-            .then((accounts: string[]) => {
-                setError(false)
-                if (!accounts?.length) return false
-                void updateWallet(accounts) // the accounts are set at once; the rest comes when it comes
-                return true
-            })
-            .catch((err: any) => {
-                setError(true)
-                setErrorMessage(err.message)
-                return false
-            })
-        setIsConnecting(false)
-        return connected
+    /** Ask MetaMask for its accounts. Refused without MetaMask on this device (or in the demo) too. */
+    const handleConnect = async (): Promise<MetaMaskAnswer> => {
+        if (!providerAllowed || !window.ethereum) return 'refused'
+        try {
+            const accounts: string[] = await window.ethereum.request({method: "eth_requestAccounts"})
+            if (!accounts?.length) return 'refused'
+            void updateWallet(accounts) // the accounts are set at once; the rest comes when it comes
+            return 'given'
+        } catch (err: any) {
+            return err?.code === ALREADY_ASKING ? 'asking' : 'refused'
+        }
     }
 
     // ERC-20 decimals never change for a deployed contract, so resolve them once (lazily, only
@@ -954,7 +936,7 @@ export default function MetaMaskLoader(
         clearMetaMaskData,
         forgetMetaMaskAddress,
         searchAllMetaMaskTokens,
-        metaMaskSettingsEnabled, setMetaMaskSettingsEnabled,
+        metaMaskSettingsEnabled: metaMaskKept,
         metaMaskAssets,
         refreshMetaMaskAsset,
         refreshMetaMaskKnown,
@@ -970,11 +952,8 @@ export default function MetaMaskLoader(
         /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it
          *  gives, or until it answers, those it gave last time */
         metaMaskGiven: given,
-        metaMaskIsError: error,
         metaMaskHandleConnect: handleConnect,
-        metaMaskErrorMessage: errorMessage,
         metaMaskHasProvider: hasProvider,
-        metaMaskIsConnecting: isConnecting,
     }
 }
 

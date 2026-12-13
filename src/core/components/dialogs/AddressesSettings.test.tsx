@@ -22,6 +22,7 @@ function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
       metaMask: { enabled: false, accounts: {} }, addresses: list.map((a) => ({ network: 'evm', addedAt: 0, ...a })),
     } },
     metaMaskSettingsEnabled: false,
+    metaMaskSwitch: { asking: false, refused: false },
     metaMaskWallet: { accounts: [] },
     enabledCcxtIntegrations: new Set(),
     allAssets: [],

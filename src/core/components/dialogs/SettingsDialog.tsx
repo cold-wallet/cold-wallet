@@ -54,7 +54,6 @@ export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
   useBackCloses(close);
   const [realWanted, setRealWanted] = useState<string | null>(null);
-  const metaMask = useMetaMaskSwitch(props);
   // the PIN note is scrolled into view once per save: not again on coming Back from an integration,
   // Export or Import (the main view mounts anew each time); changing the PIN again does it again
   const pinNoteScrolled = useRef(false);
@@ -79,13 +78,13 @@ export default function SettingsDialog({ props }: { props: Props }) {
     body = <AddressesSettings props={props} />;
   } else if (props.integrationWindowNameSelected) {
     // keyed by the integration: another one starts with its keys hidden and asks for the PIN again
-    body = <IntegrationConfig key={props.integrationWindowNameSelected} props={props} name={props.integrationWindowNameSelected} metaMask={metaMask} />;
+    body = <IntegrationConfig key={props.integrationWindowNameSelected} props={props} name={props.integrationWindowNameSelected} />;
   } else if (props.importOrExportSettingRequested === 'export') {
     body = <ExportView props={props} />;
   } else if (props.importOrExportSettingRequested === 'import') {
     body = <ImportView props={props} />;
   } else {
-    body = <DefaultView props={props} pinNoteScrolled={pinNoteScrolled} metaMask={metaMask} />;
+    body = <DefaultView props={props} pinNoteScrolled={pinNoteScrolled} />;
   }
 
   // Change PIN replaces the Settings window with the compact PIN dialog every PIN screen uses;
@@ -152,14 +151,13 @@ function statusNote(props: Props, key: string, on: boolean): string {
 // Enable/disable is a PENDING change — it sets only the temporary state, never
 // userData. It is committed solely by a validated Save (onSaveSetting); Cancel /
 // Back / closing settings reverts it (revertIntegrationTemp / stateReset). Not MetaMask's: it has no keys
-// to check, and is saved at once (switchMetaMask).
+// to check, and is saved at once (useMetaMaskSwitch).
 function toggleIntegration(props: Props, key: string, on: boolean): void {
   const next = !on;
   switch (key) {
     case 'binance': props.setBinanceSettingsEnabled(next); break;
     case 'okx': props.setOkxSettingsEnabled(next); break;
     case 'monobank': props.setMonobankSettingsEnabled(next); break;
-    case 'metamask': return; // saved at once, see switchMetaMask
     default: {
       const set = new Set(props.enabledCcxtIntegrations);
       next ? set.add(key) : set.delete(key);
@@ -168,70 +166,14 @@ function toggleIntegration(props: Props, key: string, on: boolean): void {
   }
 }
 
-/** MetaMask switched on or off, from the list or its own settings: saved at once, as all else there is
- *  (the addresses, small balances, a search of all tokens). It has no keys to check before a Save: on, it
- *  is only where there is something to read (see metaMaskReadable). Saved over the wallet as it is then:
- *  MetaMask's window may have stayed open a while, and what changed meanwhile stays. In the demo it is a
- *  sample: nothing to connect. False when MetaMask gave nothing to read. */
-function switchMetaMask(latest: Latest, on: boolean): Promise<boolean> {
-  const props = latest.current;
-  const save = () => {
-    setTempEnabled(latest.current, 'metamask', !on);
-    persistEnabled(latest.current, 'metamask', !on);
-  };
-  if (on || props.demoPage) { save(); return Promise.resolve(true); }
-  // (Settings closed meanwhile: its props are as they were then, and saving over them would undo what changed
-  // since. Left off: switched on again, it is asked again)
-  return metaMaskReadable(props).then((ok) => { if (ok && latest.open) save(); return ok; });
-}
-
-/** the props Settings has now, for what is done after a wait, and whether it is still open */
-interface Latest { current: Props; open: boolean }
-function useLatest(props: Props): Latest {
-  const latest = useRef<Latest>({ current: props, open: true });
-  latest.current.current = props;
-  useEffect(() => {
-    const now = latest.current;
-    now.open = true;
-    return () => { now.open = false; };
-  }, []);
-  return latest.current;
-}
-
-/** MetaMask's switch, the same in the list and in its settings: what it asks goes on from one to the other, and
- *  is taken while Settings is open, whatever is open in it. */
-interface MetaMaskSwitch {
-  flip(on: boolean): void;
-  /** it is being asked for its accounts: nothing to press until it answers */
-  asking: boolean;
-  /** it was turned down the last time */
-  refused: boolean;
-}
-function useMetaMaskSwitch(props: Props): MetaMaskSwitch {
-  const latest = useLatest(props);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState(false);
-  return {
-    flip: (on) => {
-      setRefused(false);
-      setAsking(!on);
-      switchMetaMask(latest, on).then((ok) => { setAsking(false); setRefused(!ok); });
-    },
-    // (asked before Settings was closed and opened again, too)
-    asking: asking || !!props.metaMaskIsConnecting,
-    refused,
-  };
+/** MetaMask's switch pressed, in the list or its own settings: it shows on while MetaMask is asked too, so that
+ *  it can be called off (see useMetaMaskSwitch). */
+function flipMetaMask(props: Props): void {
+  props.metaMaskSwitch.turn(!(props.metaMaskSwitch.asking || integrationEnabled(props, 'metamask')));
 }
 /** (it may wait for as long as it isn't opened) */
 const ASKING_METAMASK = 'Connecting… Allow it in MetaMask.';
-
-/** Whether MetaMask, switched on, has something to read: it is on only where MetaMask is on this device and
- *  gives its accounts (they are kept on the wallet's list of addresses once it is on, see MetaMaskLoader).
- *  The wallet's addresses are read without it, each as an address of its own: MetaMask not here, or
- *  turned down, it stays off. */
-function metaMaskReadable(props: Props): Promise<boolean> {
-  return props.metaMaskHasProvider ? props.metaMaskHandleConnect() : Promise.resolve(false);
-}
+const METAMASK_REFUSED = 'Not allowed in MetaMask. Open it and try again.';
 
 /** Discard this integration's pending inputs + toggle, restoring the persisted values. */
 function revertIntegrationTemp(props: Props, name: string): void {
@@ -256,9 +198,6 @@ function revertIntegrationTemp(props: Props, name: string): void {
       props.setMonobankApiTokenInput(s.monobankIntegrationToken);
       props.setMonobankApiTokenInputInvalid(false);
       break;
-    case 'metamask':
-      props.setMetaMaskSettingsEnabled(!!(s.metaMask && s.metaMask.enabled));
-      break;
     default: {
       const enabled = !!(s.integrations && s.integrations[name] && s.integrations[name].enabled);
       const set = new Set(props.enabledCcxtIntegrations);
@@ -273,7 +212,8 @@ function revertIntegrationTemp(props: Props, name: string): void {
   }
 }
 
-function DefaultView({ props, pinNoteScrolled, metaMask }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean>; metaMask: MetaMaskSwitch }) {
+function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
+  const metaMask = props.metaMaskSwitch;
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
@@ -288,8 +228,10 @@ function DefaultView({ props, pinNoteScrolled, metaMask }: { props: Props; pinNo
 
   // Quick toggle from the list. Enabling re-validates the SAVED credentials and persists
   // only on success (window stays open); on failure the toggle snaps back + shows a note.
-  // Disabling persists immediately. MetaMask is a wallet connect, not inputs (useMetaMaskSwitch).
+  // Disabling persists immediately.
   function onListToggle(key: string) {
+    // MetaMask is a wallet connect, not inputs; pressed while it asks, that is called off
+    if (key === 'metamask') { flipMetaMask(props); return; }
     const on = integrationEnabled(props, key);
     // the demo's integrations are samples: they switch on and off, with nothing to check or connect
     if (props.demoPage) {
@@ -297,7 +239,6 @@ function DefaultView({ props, pinNoteScrolled, metaMask }: { props: Props; pinNo
       persistEnabled(props, key, !on);
       return;
     }
-    if (key === 'metamask') { metaMask.flip(on); return; }
     setErrors((e) => ({ ...e, [key]: '' }));
     if (on) {
       setTempEnabled(props, key, false);
@@ -345,8 +286,8 @@ function DefaultView({ props, pinNoteScrolled, metaMask }: { props: Props; pinNo
           {rows.map((r) => {
             const on = integrationEnabled(props, r.key);
             const isMM = r.key === 'metamask';
-            const err = isMM ? metaMask.refused && !metaMask.asking && 'Not allowed in MetaMask. Open it and try again.' : errors[r.key];
-            const busy = isMM ? metaMask.asking : pending[r.key];
+            const err = isMM ? metaMask.refused && METAMASK_REFUSED : errors[r.key];
+            const asking = isMM && metaMask.asking;
             // a switch where one tap is enough (see isConfigured), or while it's on
             const showSwitch = isConfigured(props, r.key) || on || props.demoPage;
             return (
@@ -358,13 +299,13 @@ function DefaultView({ props, pinNoteScrolled, metaMask }: { props: Props; pinNo
                   <div className={"intg__status" + (on && !err ? " live" : "")}>
                     {err
                       ? <span style={{ color: 'var(--danger)' }}>{err}</span>
-                      : busy
-                        ? (isMM ? ASKING_METAMASK : 'Connecting…')
+                      : asking || pending[r.key]
+                        ? (asking ? ASKING_METAMASK : 'Connecting…')
                         : <>{on && <span className="ldot" />}{statusNote(props, r.key, on)}</>}
                   </div>
                 </div>
                 {showSwitch && (
-                  <button className={"switch" + (on ? " on" : "")} title={on ? 'Disconnect' : 'Connect'} disabled={busy}
+                  <button className={"switch" + (on || asking ? " on" : "")} title={asking ? 'Cancel' : on ? 'Disconnect' : 'Connect'} disabled={pending[r.key]}
                     onClick={(e) => { e.stopPropagation(); onListToggle(r.key); }} />
                 )}
                 <span className="intg__chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg></span>
@@ -568,7 +509,8 @@ interface FieldBinding {
   setInvalid: (b: boolean) => void;
 }
 
-function IntegrationConfig({ props, name, metaMask }: { props: Props; name: string; metaMask: MetaMaskSwitch }) {
+function IntegrationConfig({ props, name }: { props: Props; name: string }) {
+  const metaMask = props.metaMaskSwitch;
   // Cancel / Back discard the pending inputs + toggle (revert to persisted) and
   // return to the list — nothing is saved unless Save passes validation.
   // (MetaMask has nothing pending: all of it is saved at once, so Back only goes back)
@@ -579,6 +521,7 @@ function IntegrationConfig({ props, name, metaMask }: { props: Props; name: stri
   const askReal = useContext(AskRealWallet);
 
   const enabled = integrationEnabled(props, name); // shared temporary (pending) state
+  const asking = isMM && metaMask.asking;
   const [shown, setShown] = useState<Record<string, boolean>>({});
   // Keys and tokens are hidden; showing them asks for the PIN, once while this integration is open
   // (a wallet without a PIN, e.g. the demo, has nothing to ask).
@@ -648,13 +591,13 @@ function IntegrationConfig({ props, name, metaMask }: { props: Props; name: stri
       <div className="enable-row">
         {/* (MetaMask goes on only where it is on this device: elsewhere its switch can't be turned, and the
             panel says why) */}
-        <button className={"switch" + (enabled ? " on" : "")}
-                disabled={isMM && ((!props.metaMaskHasProvider && !demo) || metaMask.asking)}
-                title={isMM && !props.metaMaskHasProvider && !demo ? 'MetaMask isn’t on this device' : undefined}
-                onClick={() => (isMM ? metaMask.flip(enabled) : toggleIntegration(props, name, enabled))} />
+        <button className={"switch" + (enabled || asking ? " on" : "")}
+                disabled={isMM && !props.metaMaskHasProvider && !demo}
+                title={isMM && !props.metaMaskHasProvider && !demo ? 'MetaMask isn’t on this device' : asking ? 'Cancel' : undefined}
+                onClick={() => (isMM ? flipMetaMask(props) : toggleIntegration(props, name, enabled))} />
         <div className="enable-row__txt">
           <b>Enable {title} integration</b>
-          <small>{isMM && metaMask.asking ? ASKING_METAMASK : `Sync balances automatically from ${title}`}</small>
+          <small>{asking ? ASKING_METAMASK : `Sync balances automatically from ${title}`}</small>
         </div>
       </div>
 
@@ -701,8 +644,8 @@ function IntegrationConfig({ props, name, metaMask }: { props: Props; name: stri
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
               </button>
             )}
-            {metaMask.asking && <progress style={{ width: '100%' }} />}
-            {props.metaMaskIsError && <div className="import-err" style={{ marginTop: 10 }}>{props.metaMaskErrorMessage}</div>}
+            {asking && <progress style={{ width: '100%' }} />}
+            {metaMask.refused && <div className="import-err" style={{ marginTop: 10 }}>{METAMASK_REFUSED}</div>}
             <div className={"cfg-fields" + (enabled ? "" : " off")}>
               <div className="cfg-note">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>

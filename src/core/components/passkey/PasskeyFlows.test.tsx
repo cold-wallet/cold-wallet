@@ -894,7 +894,7 @@ describe('Settings: the passkey entry', () => {
       pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw3.x', demo: false },
       userData: { id: 'u', assets: [], settings: {} },
-      enabledCcxtIntegrations: new Set(),
+      enabledCcxtIntegrations: new Set(), metaMaskSwitch: { asking: false, refused: false },
       vaultInfo: INFO, passkeysHere: true, isDemoMode: false, setPasskeySettingsRequested: vi.fn(),
       ...over,
     };

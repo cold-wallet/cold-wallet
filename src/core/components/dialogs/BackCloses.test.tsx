@@ -36,6 +36,7 @@ function demoSettings(over: Record<string, unknown>) {
     binanceSettingsEnabled: true,
     monobankSettingsEnabled: false,
     metaMaskSettingsEnabled: false,
+    metaMaskSwitch: { asking: false, refused: false },
     enabledCcxtIntegrations: new Set(),
     refresh: {},
     setUserData: vi.fn(),
