@@ -9,21 +9,19 @@ import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
-import { sameAddress, uniqueAddresses } from '../../integrations/metamask/scanQueue';
+import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { walletAddresses } from '../../integrations/metamask/walletAddresses';
 
-/** True when an integration already has saved credentials, so a quick toggle is meaningful. */
+/** Whether one tap is enough to switch an integration on, so that the list has a switch for it: its keys are
+ *  saved, or, for MetaMask, which asks for nothing here, it is on this device (on, off, locked or never
+ *  connected, whatever addresses the wallet has). Otherwise the row opens its settings, to set it up first. */
 export function isConfigured(props: Props, key: string): boolean {
   const s = props.userData.settings;
   switch (key) {
     case 'binance': return !!(s.binanceIntegrationApiKey && s.binanceIntegrationApiSecret);
     case 'okx': return !!(s.okxIntegrationApiKey && s.okxIntegrationApiSecret && s.okxIntegrationPassPhrase);
     case 'monobank': return !!s.monobankIntegrationToken;
-    // a wallet connection, not inputs: set up once MetaMask gives this site its accounts, or gave them to an
-    // older wallet, which kept them with it (the addresses on the wallet's list may be added by hand); and
-    // only where MetaMask is (elsewhere it can't go on: its row opens its settings, which say so)
-    case 'metamask': return !!props.metaMaskHasProvider && (!!s.metaMask?.enabled || givenHere(props).length > 0
-      || uniqueAddresses(Object.keys(s.metaMask?.accounts || {})).length > 0);
+    case 'metamask': return !!props.metaMaskHasProvider;
     default: { const c = s.integrations && s.integrations[key]; return !!(c && c.apiKey && c.apiSecret); }
   }
 }

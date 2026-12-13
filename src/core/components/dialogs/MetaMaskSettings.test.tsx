@@ -194,13 +194,43 @@ describe('MetaMask in the list of integrations', () => {
     expect(screen.getByText('0x0000…00a1')).toBeTruthy();
   });
 
-  it('has a switch once MetaMask has given its accounts here, not for an address added by hand', () => {
-    const row = () => screen.getByText('MetaMask', { selector: '.intg__name' }).closest('.intg') as HTMLElement;
-    const userData = { id: 'w', assets: [], settings: { metaMask: { enabled: false, accounts: {} }, addresses: [{ network: 'evm', address: A, addedAt: 1 }] } };
-    const { unmount } = render(<SettingsDialog props={propsFor(null, { metaMaskHasProvider: true, userData })} />);
-    expect(row().querySelector('.switch')).toBeNull();
-    unmount();
-    settings(null, { metaMaskHasProvider: true, metaMaskWallet: { accounts: [A] }, userData });
-    expect(row().querySelector('.switch')).toBeTruthy();
+  const row = () => screen.getByText('MetaMask', { selector: '.intg__name' }).closest('.intg') as HTMLElement;
+  const added = { id: 'w', assets: [], settings: { metaMask: { enabled: false, accounts: {} }, addresses: [{ network: 'evm', address: A, addedAt: 1 }] } };
+
+  it('has a switch where MetaMask is on this device, whatever it gives and whatever addresses there are', () => {
+    const none = { id: 'w', assets: [], settings: { metaMask: { enabled: false, accounts: {} } } };
+    for (const userData of [none, added]) {
+      for (const metaMaskHasProvider of [true, false]) {
+        for (const metaMaskGiven of [[], [A]]) {
+          const { unmount } = render(<SettingsDialog props={propsFor(null, { metaMaskHasProvider, metaMaskGiven, userData })} />);
+          expect(!!row().querySelector('.switch')).toBe(metaMaskHasProvider);
+          unmount();
+        }
+      }
+    }
+  });
+
+  it('switched off while MetaMask is locked, keeps its switch', () => {
+    const on = { metaMaskHasProvider: true, metaMaskGiven: [] };
+    const { rerender } = render(<SettingsDialog props={propsFor(null, { ...on, metaMaskSettingsEnabled: true })} />);
+    fireEvent.click(listSwitch());
+    rerender(<SettingsDialog props={propsFor(null, { ...on, metaMaskSettingsEnabled: false })} />);
+    expect((listSwitch() as HTMLButtonElement).disabled).toBe(false);
+    expect(row().textContent).toContain('Not connected');
+  });
+
+  it('says it is connecting while MetaMask asks, and that it was turned down; not once tried again', async () => {
+    let give: (ok: boolean) => void = () => undefined;
+    settings(null, { metaMaskHasProvider: true, metaMaskHandleConnect: vi.fn(() => new Promise<boolean>((r) => { give = r; })) });
+    const answer = (ok: boolean) => act(async () => { give(ok); await Promise.resolve(); await Promise.resolve(); });
+    fireEvent.click(listSwitch());
+    expect(row().textContent).toContain('Connecting…');
+    expect((listSwitch() as HTMLButtonElement).disabled).toBe(true);
+    await answer(false);
+    expect(row().textContent).toContain('Not allowed in MetaMask');
+    expect((listSwitch() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(listSwitch());
+    await answer(true);
+    expect(row().textContent).not.toMatch(/Not allowed|Connecting/);
   });
 });

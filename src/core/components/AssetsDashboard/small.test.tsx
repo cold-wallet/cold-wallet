@@ -109,30 +109,42 @@ it('in the History view, two addresses\' hidden balances of one token are told a
     const name = document.querySelector('.hc-tip__name')?.textContent;
     if (name) named.add(name);
   }
-  expect([...named].sort()).toEqual(['ETH cash · Cash / Manual', 'PEPE Ethereum Main', 'PEPE Ethereum Second']);
+  expect([...named].sort()).toEqual(['ETH cash · Cash / Manual', 'PEPE Ethereum · Main', 'PEPE Ethereum · Second']);
 });
 
-it('in the History view, a token not held any more is named by its address\'s name, or the address shortened', () => {
-  const B = '0x00000000000000000000000000000000000000bb';
-  const eth = held('ETH', 'Base', '1'), sold = [held('PEPE', 'Ethereum', '3'), held('PEPE', 'Ethereum', '3')];
-  Object.assign(sold[1], { id: `metamask PEPE Ethereum ${B}`, name: `PEPE Ethereum ${B}`, address: B });
+it('in the History view, a holding is called what it is and where: with a price, without, or not held any more', () => {
+  const B = '0x00000000000000000000000000000000000000bb', C = '0x00000000000000000000000000000000000000cc';
+  // the same tokens on an address with a name, one without, and one of MetaMask's
+  const addresses = [{ address: A, name: 'Main' }, { address: B }, { address: C, name: 'Phone' }];
+  const everywhere = (code: string) => addresses.map(({ address, name }) => Object.assign(
+    new AssetDTO(`metamask ${code} Base ${address}`, code, '1', `${code} Base ${address}`, 8, AssetType.crypto, false, false, false, false, null, address === C),
+    { address, addressName: name ?? '0x0000…00bb' }));
+  const eth = everywhere('ETH'), unpriced = everywhere('NOPRICE'), gone = everywhere('GONE');
   const at = (ago: number) => ({
-    at: Date.now() - ago, complete: true, sources: ['manual', `address:${A}`, `address:${B}`],
-    amounts: new Map([[eth.id, 1], ...sold.map((a) => [a.id, 3] as [string, number])]),
-    prices: new Map([['crypto:ETH', 1000], ['crypto:PEPE', 100]]),
+    at: Date.now() - ago, complete: true, sources: ['manual', 'binance', 'okx', ...addresses.map((a) => `address:${a.address}`)],
+    amounts: new Map([...[...eth, ...unpriced, ...gone].map((a) => a.id), 'binance BTC', 'okx BTC'].map((id) => [id, 1] as const)),
+    prices: new Map(['ETH', 'NOPRICE', 'GONE', 'BTC'].map((code) => ['crypto:' + code, 1000] as const)),
   });
   const totalHistory: BalanceHistory = {
-    balances: new Map([eth, ...sold].map((a) => [a.id, { currency: a.currency, name: a.name, kind: 'crypto' as const, source: `address:${a.address}` }] as const)),
+    balances: new Map([
+      ...[...eth, ...unpriced, ...gone].map((a) => ({ id: a.id, currency: a.currency, name: a.name, source: `address:${a.address}` })),
+      ...['binance', 'okx'].map((source) => ({ id: source + ' BTC', currency: 'BTC', name: 'BTC Spot', source })),
+    ].map(({ id, ...b }) => [id, { ...b, kind: 'crypto' as const }] as const)),
     points: [at(48 * 3600_000), at(30 * 3600_000)],
   };
-  show([eth], undefined, { firstPageChartView: 'history', historyKind: 'holding', totalHistory } as unknown as Partial<Props>);
+  const settings = Object.assign(new UserSettings(), { addresses: addresses.map((a) => ({ network: 'evm', addedAt: 0, ...a })) });
+  show([...eth, ...unpriced], undefined, {
+    firstPageChartView: 'history', historyKind: 'holding', totalHistory, userData: new UserData('u', settings, []),
+    refresh: { store, assetScope: () => null, metaMaskScan: null, scopesOf: () => [`address:${C}`] },
+  } as unknown as Partial<Props>);
   const svg = document.querySelector('.histchart svg') as SVGSVGElement;
   svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
   const named = new Set<string>();
-  for (let y = 5; y < 300; y += 5) {
+  for (let y = 2; y < 300; y += 2) {
     fireEvent.pointerMove(svg, { clientX: 2, clientY: y, pointerType: 'mouse' });
     const name = document.querySelector('.hc-tip__name')?.textContent;
     if (name) named.add(name);
   }
-  expect([...named].sort()).toEqual(['ETH Base · Main', 'PEPE Ethereum 0x000000…0000bb', 'PEPE Ethereum Main']);
+  expect([...named].sort()).toEqual(['BTC Spot · Binance', 'BTC Spot · OKX',
+    ...['ETH', 'GONE', 'NOPRICE'].flatMap((c) => [`${c} Base Phone · MetaMask`, `${c} Base · 0x0000…00bb`, `${c} Base · Main`])]);
 });

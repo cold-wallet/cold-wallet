@@ -171,17 +171,17 @@ function toggleIntegration(props: Props, key: string, on: boolean): void {
  *  (the addresses, small balances, a search of all tokens). It has no keys to check before a Save: on, it
  *  is only where there is something to read (see metaMaskReadable). Saved over the wallet as it is then:
  *  MetaMask's window may have stayed open a while, and what changed meanwhile stays. In the demo it is a
- *  sample: nothing to connect. */
-function switchMetaMask(latest: Latest, on: boolean): void {
+ *  sample: nothing to connect. False when MetaMask gave nothing to read. */
+function switchMetaMask(latest: Latest, on: boolean): Promise<boolean> {
   const props = latest.current;
   const save = () => {
     setTempEnabled(latest.current, 'metamask', !on);
     persistEnabled(latest.current, 'metamask', !on);
   };
-  if (on || props.demoPage) { save(); return; }
+  if (on || props.demoPage) { save(); return Promise.resolve(true); }
   // (the view gone meanwhile, Back or Settings closed: its props are as they were then, and saving over
   // them would undo what changed since. Left off: switched on again, it is asked again)
-  metaMaskReadable(props).then((ok) => { if (ok && latest.open) save(); });
+  return metaMaskReadable(props).then((ok) => { if (ok && latest.open) save(); return ok; });
 }
 
 /** the props a view has now, for what is done after a wait, and whether it is still open */
@@ -270,8 +270,15 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
       persistEnabled(props, key, !on);
       return;
     }
-    if (key === 'metamask') { switchMetaMask(latest, on); return; }
     setErrors((e) => ({ ...e, [key]: '' }));
+    if (key === 'metamask') {
+      setPending((p) => ({ ...p, [key]: !on }));
+      switchMetaMask(latest, on).then((ok) => {
+        setPending((p) => ({ ...p, [key]: false }));
+        if (!ok) setErrors((e) => ({ ...e, [key]: 'Not allowed in MetaMask. Open it and try again.' }));
+      });
+      return;
+    }
     if (on) {
       setTempEnabled(props, key, false);
       persistEnabled(props, key, false);
@@ -319,9 +326,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
             const on = integrationEnabled(props, r.key);
             const err = errors[r.key];
             const busy = pending[r.key];
-            // a quick toggle makes sense once it has been set up (keys saved, a wallet connected)
-            // or while it's on. One never set up shows no toggle, like the others: the row
-            // opens its settings to set it up first.
+            // a switch where one tap is enough (see isConfigured), or while it's on
             const showSwitch = isConfigured(props, r.key) || on || props.demoPage;
             return (
               <div className={"intg cfg" + (on ? " on" : "")} key={r.key} onClick={() => props.setIntegrationWindowNameSelected(r.key)}>
@@ -626,7 +631,7 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
         <button className={"switch" + (enabled ? " on" : "")}
                 disabled={isMM && !props.metaMaskHasProvider && !demo}
                 title={isMM && !props.metaMaskHasProvider && !demo ? 'MetaMask isn’t on this device' : undefined}
-                onClick={() => (isMM ? switchMetaMask(latest, enabled) : toggleIntegration(props, name, enabled))} />
+                onClick={() => (isMM ? void switchMetaMask(latest, enabled) : toggleIntegration(props, name, enabled))} />
         <div className="enable-row__txt">
           <b>Enable {title} integration</b>
           <small>Sync balances automatically from {title}</small>

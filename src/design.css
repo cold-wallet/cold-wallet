@@ -1157,7 +1157,8 @@ body:has(.scrim) { overflow: hidden; }
 .hc-tip__lacks { white-space: normal; overflow-wrap: anywhere; }
 .hc-tip__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 14px; white-space: nowrap; }
 .hc-tip__row > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.hc-tip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* (what it is and where: a long name goes on two lines, its end may be what tells it apart) */
+.hc-tip__name { min-width: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .hc-tip__row b { font-weight: 600; margin-left: auto; }
 .hc-tip__row small { color: var(--ink-3); font-weight: 400; }
 .tm-cell__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }

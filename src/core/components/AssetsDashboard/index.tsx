@@ -42,7 +42,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingName, nameWithAddress, pastHoldingName, shortAddress, ADDRESS_MARK } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
@@ -243,14 +243,15 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
-        id: h.id, code: h.code, kind: h.kind, name: holdingName(nameWithAddress(h.asset), h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
+        id: h.id, code: h.code, kind: h.kind, usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind, pointsDue]);
     // a layer as the donut has it: its color, its name, the layer a holding (a row of the list) is in
     const segOf = useMemo(() => new Map([...chart.typeSegs, ...chart.curSegs, ...chart.leafSegs].map((s) => [s.key, s])), [chart]);
-    // (those not held any more are named by the history, an address in their names called as it is now)
-    const heldIds = useMemo(() => new Set(allValued.map((h) => h.id)), [allValued]);
+    // (a holding is called what it is and where, whichever it is: in the charts, hidden, without a price, or not
+    // held any more, as the history recorded it)
+    const heldById = useMemo(() => new Map(allValued.map((h) => [h.id, h])), [allValued]);
     const addressNames = useMemo(() => new Map(trackedAddresses(props.userData.settings).map((a) => [a.address, a.name])), [props.userData.settings]);
     const historyChart = useMemo(() => ({
         colorOf: (key: string) => segOf.get(key)?.color ?? 'var(--line-2)',
@@ -258,9 +259,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             const seg = segOf.get(key), layer = series?.layers.find((l) => l.key === key);
             if (key.startsWith('hold:')) {
                 const id = key.slice('hold:'.length);
-                const past = layer?.name && !heldIds.has(id) ? pastHoldingName(id, layer.name, layer.label, addressNames) : undefined;
-                const name = String(seg?.fullName ?? past ?? layer?.name ?? layer?.label ?? '');
-                return seg?.srcLabel ? `${name} · ${seg.srcLabel}` : name;
+                const held = heldById.get(id), was = props.totalHistory?.balances.get(id);
+                if (held) return holdingTitle(held.asset, held.code);
+                return was ? pastHoldingTitle(id, was, addressNames, ofMetaMask.split(' ')) : layer?.label ?? '';
             }
             return seg?.label ?? layer?.label ?? '';
         },
@@ -274,7 +275,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         sourceNames: names.ofSources,
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
-    }), [segOf, series, historyKind, money, unit, names, heldIds, addressNames, props.deleteHistoryPoint]);
+    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, ofMetaMask, props.totalHistory, props.deleteHistoryPoint]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)
