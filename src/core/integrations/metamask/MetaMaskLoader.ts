@@ -611,9 +611,16 @@ export default function MetaMaskLoader(
     }
 
     // Addresses taken off the wallet (see forgetMetaMaskAddress), or of a wallet another one replaced (see
-    // clearMetaMaskData): the answers of reads still on their way for them don't land.
-    const forgotten = useRef(new Set<string>());
-    const isForgotten = (address: string) => forgotten.current.has(address.toLowerCase());
+    // clearMetaMaskData): the answers of reads still on their way for them don't land, nor once one is on the
+    // list again: it is searched from the start then, what was found before being gone. (How many times each
+    // was forgotten; a read begun before the last one is of what was forgotten.)
+    const timesForgotten = useRef(new Map<string, number>());
+    const forget = (address: string) => timesForgotten.current.set(address.toLowerCase(), (timesForgotten.current.get(address.toLowerCase()) ?? 0) + 1);
+    /** tells, after a wait, whether an address was forgotten since this was called */
+    const forgottenSince = () => {
+        const then = new Map(timesForgotten.current);
+        return (address: string) => timesForgotten.current.get(address.toLowerCase()) !== then.get(address.toLowerCase());
+    };
 
     // The latest balances, also between a set and the render that shows it.
     const latestData = useRef(metaMaskUserData);
@@ -653,6 +660,7 @@ export default function MetaMaskLoader(
                 else settle.fail(key, 'This token is no longer in the token list', 'unavailable');
             });
             if (!asked.length) return;
+            const isForgotten = forgottenSince();
             let results: Array<AddressBalanceResult | null>;
             try {
                 results = await fetchAllBalances(asked.map(a => a.request));
@@ -708,9 +716,6 @@ export default function MetaMaskLoader(
     });
 
 
-    // an address given again (kept again, or by MetaMask) after it was taken off is read again
-    useEffect(() => { scanAccounts.forEach(a => forgotten.current.delete(a)); }, [scanAccounts]);
-
     // MetaMask's accounts are kept with the wallet as they come (connecting, another account given to
     // the site), while it is open and MetaMask is on in it. Only added: an account MetaMask doesn't give
     // now (it gives one, or none while it is locked) stays.
@@ -759,6 +764,7 @@ export default function MetaMaskLoader(
         if (!next) return;
         const {address, index, until} = next;
         const options = optionsFor(address);
+        const isForgotten = forgottenSince();
 
         scanning.current = true;
         try {
@@ -771,7 +777,7 @@ export default function MetaMaskLoader(
             // search no longer covers, so they don't freeze (see keptOutsideSearch).
             const extra = complete ? keptOutsideSearch(balancesOf(latestData.current, address), options) : [];
             const results = await fetchAllBalances([...slice, ...extra]);
-            // the address was taken off the wallet meanwhile: nothing of it comes back
+            // the address was taken off the wallet meanwhile (and maybe put on it again): nothing of it comes back
             if (isForgotten(address)) return;
             // Applied to the latest balances, not a copy from when this batch started: a token
             // refreshed by hand meanwhile keeps its new amount.
@@ -922,10 +928,10 @@ export default function MetaMaskLoader(
     const addressRead = (address: string) => isDemoMode || isRead(address.toLowerCase());
 
     // Forget the cached balances and scan progress (a new wallet replaced the old one). The answers still
-    // on their way for the old one's addresses don't land in the new one (those it has too are read again,
-    // see forgotten).
+    // on their way for the old one's addresses don't land in the new one (those it has too are searched
+    // from the start, see timesForgotten).
     const clearMetaMaskData = () => {
-        scanAccounts.forEach(a => forgotten.current.add(a));
+        scanAccounts.forEach(forget);
         setMetaMaskUserData({} as MetaMaskAccount);
         setScanState({});
     };
@@ -938,7 +944,7 @@ export default function MetaMaskLoader(
 
     // Forget one address's cached balances and token search (it was taken off the wallet).
     const forgetMetaMaskAddress = (address: string) => {
-        forgotten.current.add(address.toLowerCase());
+        forget(address);
         setMetaMaskUserData(prev => withoutAddress(prev || {}, address) as MetaMaskAccount);
         setScanState((prev: unknown) => withoutAddress(readScanStates(prev), address));
     };

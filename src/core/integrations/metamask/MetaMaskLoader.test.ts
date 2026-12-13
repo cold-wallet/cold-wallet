@@ -474,6 +474,37 @@ describe('the addresses kept with the wallet', () => {
     expect(result.current.metaMaskScan).toBeNull();
   }, 15_000);
 
+  it('taken off and added again while a batch is on its way, an address is searched from its start', async () => {
+    const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => ['T' + i, { id: 't' + i, symbol: 't' + i, name: 'T' + i,
+      platforms: { ethereum: '0x' + (i + 4096).toString(16).padStart(40, '0') } }])) as unknown as typeof coinList;
+    let batches = 0;
+    let answer: (() => void) | undefined;
+    chain.readContracts.mockImplementation(async (_config: unknown, { contracts }: { contracts: { functionName: string }[] }) => {
+      // (the second batch of the search waits)
+      if (contracts[0].functionName === 'balanceOf' && ++batches === 2) await new Promise<void>((r) => { answer = r; });
+      return contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 0n }));
+    });
+    const storage = new InMemoryStorage();
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const holding = (list: string[]) => {
+      const user = new UserData('u1');
+      user.settings.addresses = list.map((address) => ({ network: 'evm', address, addedAt: 0 }));
+      return user;
+    };
+    const { result, rerender } = renderHook(({ user }) => MetaMaskLoader(false, true, binance, many, {},
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { user: holding([WALLET]) } });
+    const scan = () => JSON.parse(storage.getItem('metamaskScan') || '{}')[WALLET];
+    await waitFor(() => expect(answer).toBeTruthy(), { timeout: 8_000 });
+    expect(result.current.metaMaskAssets.map((a) => a.currency)).toEqual(['ETH']);
+    act(() => { result.current.forgetMetaMaskAddress(WALLET); });
+    rerender({ user: holding([]) });
+    rerender({ user: holding([WALLET]) });
+    await act(async () => { answer?.(); await new Promise((r) => setTimeout(r, 10)); });
+    expect(scan()).toBeUndefined(); // (the late answer is of the search before)
+    await waitFor(() => expect(scan()?.completedAt).toBeGreaterThan(0), { timeout: 10_000 });
+    expect(result.current.metaMaskAssets.map((a) => a.currency)).toEqual(['ETH']);
+  }, 20_000);
+
   it('a search saved for one address before each had its own goes on where it was', () => {
     const storage = new InMemoryStorage();
     storage.setItem('metamaskScan', JSON.stringify({ sig: WALLET, index: 0, completedAt: Date.now() - 60_000, updatedAt: 0, searched: true }));

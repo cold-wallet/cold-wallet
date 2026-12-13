@@ -11,13 +11,13 @@ import { USD } from '../../ui/money';
 const A = '0x00000000000000000000000000000000000000aa';
 const store = (() => { const status = {}; return { current: () => status, subscribe: () => () => undefined }; })();
 
-function show(assets: AssetDTO[], firstScanOf: () => { done: number; total: number } | null) {
+function show(assets: AssetDTO[], firstScanOf: () => { done: number; total: number } | null, { addressRead = () => true, ...over }: { addressRead?: () => boolean; anyAssetExist?: boolean; metaMaskScan?: object } = {}) {
   const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, name: 'Main', addedAt: 0 }] });
   return render(<AssetsDashboard props={{
-    loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData('u', settings, []), userDataHolder: {},
+    loaded: true, allAssets: assets, anyAssetExist: over.anyAssetExist ?? true, userData: new UserData('u', settings, []), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: false, enabledCcxtIntegrations: new Set(),
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }), pricePending: () => false,
-    refresh: { store, assetScope: () => null, metaMaskScan: null, firstScanOf },
+    refresh: { store, assetScope: () => null, metaMaskScan: over.metaMaskScan ?? null, firstScanOf, addressRead },
     totalCurrency: USD, setTotalCurrency: vi.fn(),
   } as unknown as Props} />);
 }
@@ -46,4 +46,17 @@ it('is one group only once something is found, and none once nothing was', () =>
   unmount();
   show([], () => null);
   expect(groups()).toEqual([]);
+});
+
+it('in an empty wallet, an address whose tokens could not be looked for yet isn\'t said to have none', () => {
+  const overview = () => document.querySelector('main')?.textContent;
+  const unread = show([], () => null, { addressRead: () => false, anyAssetExist: false });
+  expect(overview()).toContain('Not checked yet');
+  unread.unmount();
+  // (MetaMask's, searched for the first time: not among those awaited)
+  const searched = show([], () => null, { addressRead: () => false, anyAssetExist: false, metaMaskScan: { done: 1, total: 9 } });
+  expect(overview()).toContain('Looking for tokens');
+  searched.unmount();
+  show([], () => null, { anyAssetExist: false });
+  expect(overview()).toContain('No balances yet');
 });

@@ -158,3 +158,25 @@ describe('a PIN chosen in the demo', () => {
     expect(screen.getByText(/pass-phrase/i)).toBeTruthy();
   });
 });
+
+describe('the rows of Settings, from the keyboard', () => {
+  it('are buttons, and the keyboard goes on from Back, then from the row left', () => {
+    const opened = vi.fn();
+    const props = (name: string | null) => new Proxy({
+      demoPage: true, isDemoMode: true, integrationWindowNameSelected: name, importOrExportSettingRequested: null,
+      pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
+      userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, enabledCcxtIntegrations: new Set(), refresh: {}, allAssets: [],
+      priceService: { usdOf: () => 1 }, setIntegrationWindowNameSelected: opened,
+    } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
+    const view = render(<SettingsDialog props={props(null)} />);
+    const row = screen.getByRole('button', { name: 'Addresses' });
+    row.focus();
+    fireEvent.click(row);
+    expect(opened.mock.calls).toEqual([['addresses']]); // (once: the click of the button is the row's)
+    view.rerender(<SettingsDialog props={props('addresses')} />);
+    expect(document.activeElement?.textContent).toBe('Back');
+    view.rerender(<SettingsDialog props={props(null)} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Addresses' }));
+    expect(screen.getByRole('button', { name: 'Binance' })).toBeTruthy();
+  });
+});

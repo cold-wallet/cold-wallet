@@ -19,6 +19,8 @@ import Back from './SettingsBack';
 
 /** every network's page of an address in one place */
 const explorerUrl = (address: string) => `https://blockscan.com/address/${address}`;
+/** the characters a sum may have with its cents ("$12,345.67") */
+const LONG_SUM = 10;
 const percent = (p: { done: number; total: number }) => Math.floor(p.done * 100 / p.total);
 
 export const AddressesIcon = () => (
@@ -82,6 +84,13 @@ export default function AddressesSettings({ props }: { props: Props }) {
     [allAssets, priceService, hideDust]);
   const money = useMemo(() => makeMoney(props.totalCurrency ?? USD, priceService), [props.totalCurrency, priceService]);
 
+  /** a sum as short as there is room for beside an address on a phone: a long one in whole units, and its
+   *  currency's code on a line of its own where they don't fit in one either */
+  const worth = (usd: number) => {
+    const exact = money.mask(usd, props.hideAmounts);
+    return (exact.length > LONG_SUM ? money.mask(usd, props.hideAmounts, { cents: false }) : exact).replace('\u00a0', ' ');
+  };
+
   const setHideDust = (v: boolean) => {
     const settings = props.userData.settings;
     props.setUserData({ ...props.userData, settings: { ...settings, metaMask: { ...settings.metaMask, hideSmallAssets: v } } });
@@ -124,7 +133,6 @@ export default function AddressesSettings({ props }: { props: Props }) {
             const own = valued.filter((v) => v.asset.address === a);
             const scan = props.refresh.scanOfAddress?.(a);
             const searching = scan && scan.total ? percent(scan) : null;
-            const total = totalUsd(own);
             const unpriced = own.filter((v) => !v.priced).length;
             const isOpen = open === a;
             return (
@@ -139,7 +147,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                   <AddressCopy address={a} />
                 </div>
                 <div className="addr-row__worth">
-                  {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : money.mask(total, props.hideAmounts, { cents: total < 10_000 })}</b>}
+                  {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : worth(totalUsd(own))}</b>}
                   <small>{searching !== null ? `searching ${searching}%`
                     : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}`
                       : small.some((v) => v.asset.address === a) ? 'all hidden'

@@ -135,6 +135,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         const progress = found.has(key) ? null : props.refresh.firstScanOf?.(key);
         return progress && [label, a.address].some((text) => text.toLowerCase().includes(query.toLowerCase())) ? [{ key, label, progress }] : [];
     });
+    // (what some address holds isn't known yet: its tokens were never looked for, or can't be shown yet)
+    const unread = walletAddresses(props.userData.settings).some((a) => props.refresh.addressRead?.(a) === false);
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
@@ -614,7 +616,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </div>
 
                 {empty ? (
-                    <StartPanel sourcesOn={anySourceOn} searching={awaited.length > 0} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} searching={awaited.length > 0 || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {
@@ -750,11 +752,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 }
 
 /** The overview of an empty portfolio: the ways to add what you hold, as on the start screen. */
-function StartPanel({ sourcesOn, searching, store, onAdd, onConnect, onImport }: {
+function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onImport }: {
     /** a source is switched on */
     sourcesOn: boolean;
     /** the tokens of an address just added are being looked for, for the first time */
     searching: boolean;
+    /** what an address holds isn't known yet */
+    unread: boolean;
     /** what is loading right now: a switched-on source may still be bringing its balances */
     store: RefreshStore;
     onAdd: () => void;
@@ -768,6 +772,8 @@ function StartPanel({ sourcesOn, searching, store, onAdd, onConnect, onImport }:
             ? ['Looking for tokens…', 'What the address holds will show up here as it is found, the popular tokens first. You can also add what you hold another way.']
         : loading
             ? ['Syncing your sources…', 'Balances from your connected sources are on their way. You can also add what you hold another way.']
+            : unread
+            ? ['Not checked yet', 'What is on an address of yours isn’t known yet: it will show up here once its tokens are looked for. You can also add what you hold another way.']
             : ['No balances yet', 'Your connected sources report no balances. Add what you hold another way, or check them in Settings.'];
     return (
         <div className="panel-lg startpanel">

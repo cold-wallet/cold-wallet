@@ -59,6 +59,20 @@ export default function SettingsDialog({ props }: { props: Props }) {
   const pinNoteScrolled = useRef(false);
   useEffect(() => { if (props.pinCodeSettingsRequested) pinNoteScrolled.current = false; }, [props.pinCodeSettingsRequested]);
 
+  // The button that opened a view, or left it, goes with the view it was on: the keyboard goes on from Back,
+  // or from the row of the view left, not from the page under the window.
+  const dialog = useRef<HTMLDivElement>(null);
+  const view = props.integrationWindowNameSelected || props.importOrExportSettingRequested || '';
+  const viewWas = useRef(view);
+  useEffect(() => {
+    const left = viewWas.current;
+    viewWas.current = view;
+    if (left === view || (document.activeElement && document.activeElement !== document.body)) return;
+    const to = view ? dialog.current?.querySelector<HTMLElement>('.backbtn')
+      : [...dialog.current?.querySelectorAll<HTMLElement>('[data-view]') ?? []].find((b) => b.dataset.view === left);
+    to?.focus();
+  }, [view]);
+
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected === 'addresses') {
     body = <AddressesSettings props={props} />;
@@ -83,7 +97,7 @@ export default function SettingsDialog({ props }: { props: Props }) {
   return (
     <AskRealWallet.Provider value={setRealWanted}>
     <div className="scrim" onClick={close}>
-      <div className="dialog dialog--lg" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog dialog--lg" ref={dialog} onClick={(e) => e.stopPropagation()}>
         <div className="dlg__head">
           <h3>
             <span className="brand__mark" style={{ width: 28, height: 28, borderRadius: 8 }}><GearIcon /></span>
@@ -313,7 +327,8 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
               <div className={"intg cfg" + (on ? " on" : "")} key={r.key} onClick={() => props.setIntegrationWindowNameSelected(r.key)}>
                 <SourceMark className="intg__chip" icon={sourceIconUrl(r.key)} mark={r.mark} tint={r.tint} />
                 <div className="intg__main">
-                  <div className="intg__name">{r.name}</div>
+                  {/* (a button for the keyboard: pressed, it opens what a click on the row does) */}
+                  <button type="button" className="intg__name" data-view={r.key}>{r.name}</button>
                   <div className={"intg__status" + (on && !err ? " live" : "")}>
                     {err
                       ? <span style={{ color: 'var(--danger)' }}>{err}</span>
@@ -340,12 +355,12 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
       <div className="sect">
         <div className="sect__label">Backup</div>
         <div className="duo">
-          <button className="optbtn" onClick={() => props.setImportOrExportSettingRequested('export')}>
+          <button className="optbtn" data-view="export" onClick={() => props.setImportOrExportSettingRequested('export')}>
             {/* arrows from the wallet's side: a token goes out (up) on export, comes in (down) on import */}
             <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 15V3M8 7l4-4 4 4M4 21h16" /></svg></span>
             <span>Export<small>Copy a backup token</small></span>
           </button>
-          <button className="optbtn" onClick={() => props.setImportOrExportSettingRequested('import')}>
+          <button className="optbtn" data-view="import" onClick={() => props.setImportOrExportSettingRequested('import')}>
             <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg></span>
             <span>Import<small>Paste a backup token</small></span>
           </button>
@@ -411,7 +426,7 @@ function AddressesRow({ props }: { props: Props }) {
     <div className={'intg cfg intg--wide' + (count ? ' on' : '')} onClick={() => props.setIntegrationWindowNameSelected('addresses')}>
       <span className="intg__chip intg__chip--addr"><AddressesIcon /></span>
       <div className="intg__main">
-        <div className="intg__name">Addresses</div>
+        <button type="button" className="intg__name" data-view="addresses">Addresses</button>
         <div className={'intg__status' + (count ? ' live' : '')}>
           {count > 0 && <span className="ldot" />}
           {count ? `${count} address${count === 1 ? '' : 'es'}${scan && scan.total ? ` · searching tokens ${Math.floor(scan.done * 100 / scan.total)}%` : ''}`

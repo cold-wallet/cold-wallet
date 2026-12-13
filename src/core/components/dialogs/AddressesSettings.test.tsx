@@ -1,7 +1,7 @@
 // Settings → Addresses: the wallet's whole list. One MetaMask gives here is marked as its and stays; any
 // can be given a name; another can be taken off, asked first; one is added by pasting it.
 import React from 'react';
-import { render, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, within } from '@testing-library/react';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import PriceService from '../../services/PriceService';
@@ -89,6 +89,12 @@ describe('the list', () => {
     const held = Object.assign(new AssetDTO(`metamask ETH Base ${A}`, 'ETH', '123.4567', 'ETH Base', 8, AssetType.crypto), { address: A });
     const { container } = show([{ address: A }], { allAssets: [held] });
     expect(container.querySelector('.addr-row__worth b')?.textContent).toBe('$123,457');
+    // (by its length as shown, not by its worth: $9,999.99 is a long sum in some currencies)
+    cleanup();
+    const prices = new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1, LKR: 0.0033 });
+    const smaller = Object.assign(new AssetDTO(`metamask ETH Base ${A}`, 'ETH', '9.9', 'ETH Base', 8, AssetType.crypto), { address: A });
+    const lkr = show([{ address: A }], { allAssets: [smaller], priceService: prices, totalCurrency: { code: 'LKR', kind: 'fiat' } });
+    expect(lkr.container.querySelector('.addr-row__worth b')?.textContent).toBe('LKR 3,000,000');
   });
 
   it('says that nothing is known of an address yet, not that it has no tokens, before it was read', () => {
