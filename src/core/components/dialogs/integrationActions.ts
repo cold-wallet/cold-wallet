@@ -9,7 +9,7 @@ import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
-import { sameAddress } from '../../integrations/metamask/scanQueue';
+import { sameAddress, uniqueAddresses } from '../../integrations/metamask/scanQueue';
 import { walletAddresses } from '../../integrations/metamask/walletAddresses';
 
 /** True when an integration already has saved credentials, so a quick toggle is meaningful. */
@@ -19,9 +19,11 @@ export function isConfigured(props: Props, key: string): boolean {
     case 'binance': return !!(s.binanceIntegrationApiKey && s.binanceIntegrationApiSecret);
     case 'okx': return !!(s.okxIntegrationApiKey && s.okxIntegrationApiSecret && s.okxIntegrationPassPhrase);
     case 'monobank': return !!s.monobankIntegrationToken;
-    // a wallet connection, not inputs: set up once a wallet has been connected, and only where MetaMask is
-    // (elsewhere it can't go on: its row opens its settings, which say so)
-    case 'metamask': return !!props.metaMaskHasProvider && keptMetaMaskAddresses(props).length > 0;
+    // a wallet connection, not inputs: set up once MetaMask gives this site its accounts, or gave them to an
+    // older wallet, which kept them with it (the addresses on the wallet's list may be added by hand); and
+    // only where MetaMask is (elsewhere it can't go on: its row opens its settings, which say so)
+    case 'metamask': return !!props.metaMaskHasProvider && (!!s.metaMask?.enabled || givenHere(props).length > 0
+      || uniqueAddresses(Object.keys(s.metaMask?.accounts || {})).length > 0);
     default: { const c = s.integrations && s.integrations[key]; return !!(c && c.apiKey && c.apiSecret); }
   }
 }

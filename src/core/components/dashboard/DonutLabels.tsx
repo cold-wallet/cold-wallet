@@ -19,7 +19,6 @@ interface DonutLabelsProps {
   children: (size?: number) => ReactNode;
 }
 
-const nameOf = (s: ArcSeg) => String(s.fullName || s.label);
 
 interface Box { w: number; h: number; rowH: number }
 
@@ -51,6 +50,15 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
     return () => { set?.removeEventListener?.('loadingdone', loaded); ro?.disconnect(); };
   }, []);
 
+  // Each one's name; with its source where another is called the same (the same token on two addresses, "BTC
+  // Spot" on two exchanges).
+  const nameOf = useMemo(() => {
+    const own = (s: ArcSeg) => String(s.fullName || s.label);
+    const called = new Map<string, number>();
+    leafSegs.forEach((s) => called.set(own(s), (called.get(own(s)) ?? 0) + 1));
+    return (s: ArcSeg) => own(s) + ((called.get(own(s)) ?? 0) > 1 && s.srcLabel ? ' · ' + String(s.srcLabel) : '');
+  }, [leafSegs]);
+
   const layout = useMemo(() => {
     const font = nums.current, nameFont = names.current;
     if (!box || !font || !nameFont) return null;
@@ -81,7 +89,7 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
         return { ...l, numbers: labelNumbers(t.amount, t.share, l.w, width) };
       }),
     };
-  }, [leafSegs, hidden, box, fonts]);
+  }, [leafSegs, nameOf, hidden, box, fonts]);
 
   const lit = (s: ArcSeg) => hot === s.key || hot === 'cur:' + s.cur || hot === 'type:' + s.kind;
 

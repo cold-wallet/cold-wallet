@@ -193,4 +193,14 @@ describe('MetaMask in the list of integrations', () => {
     render(<SettingsDialog props={propsFor(null, { ...on, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} })} />);
     expect(screen.getByText('0x0000…00a1')).toBeTruthy();
   });
+
+  it('has a switch once MetaMask has given its accounts here, not for an address added by hand', () => {
+    const row = () => screen.getByText('MetaMask', { selector: '.intg__name' }).closest('.intg') as HTMLElement;
+    const userData = { id: 'w', assets: [], settings: { metaMask: { enabled: false, accounts: {} }, addresses: [{ network: 'evm', address: A, addedAt: 1 }] } };
+    const { unmount } = render(<SettingsDialog props={propsFor(null, { metaMaskHasProvider: true, userData })} />);
+    expect(row().querySelector('.switch')).toBeNull();
+    unmount();
+    settings(null, { metaMaskHasProvider: true, metaMaskWallet: { accounts: [A] }, userData });
+    expect(row().querySelector('.switch')).toBeTruthy();
+  });
 });
