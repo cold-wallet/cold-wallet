@@ -7,6 +7,7 @@ import {sendableHeaders} from "../sendable";
 import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSUPPORTED,
 } from "./ccxtErrors";
+import {ccxtName} from "./ccxtNames";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -70,15 +71,16 @@ const ccxtConnector = {
      *  doesn't know (any more). */
     async getRequiredCredentials(exchange: string): Promise<string[] | null> {
         const ccxt = await loadCcxt();
-        if (!exchangesCache.includes(exchange)) return null;
-        return requiredOf(new ccxt[exchange]());
+        const name = ccxtName(exchange);
+        if (!exchangesCache.includes(name)) return null;
+        return requiredOf(new ccxt[name]());
     },
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
                        additionalSetting: string | null,
                        /** it hasn't answered before: an exchange closed to browsers is told from no answer */
                        unheard = false): Promise<ApiResponse<AssetDTO[]>> {
         const ccxt = await loadCcxt();
-        const exchangeClass = (ccxt as any)[exchange];
+        const exchangeClass = (ccxt as any)[ccxtName(exchange)];
         if (exchangeClass) {
             let exchangeInstance: any;
             try {

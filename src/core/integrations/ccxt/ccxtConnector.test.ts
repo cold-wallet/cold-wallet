@@ -31,7 +31,7 @@ vi.mock('ccxt', () => {
             return Promise.resolve(fake.balances);
         }
     }
-    return {default: {exchanges: ['fakex'], fakex, AuthenticationError, NetworkError, InvalidNonce}};
+    return {default: {exchanges: ['fakex', 'gate'], fakex, gate: fakex, AuthenticationError, NetworkError, InvalidNonce}};
 });
 
 import ccxtConnector from "./ccxtConnector";
@@ -145,5 +145,12 @@ describe('what an exchange is asked with', () => {
             fake.needsPass = fake.needsUid = false;
             vi.unstubAllGlobals();
         }
+    });
+
+    it('is asked for by its present name where it is saved under one ccxt dropped', async () => {
+        const r = await ccxtConnector.loadUserData('gateio', 'k', 's', 'p', null);
+        expect(r.result?.map((a) => a.id)).toContain('gateio_BTC SPOT'); // (its holdings stay the same ones)
+        expect(await ccxtConnector.getRequiredCredentials('gateio')).toEqual(['apiKey', 'secret', 'password']);
+        expect(await ccxtConnector.getRequiredCredentials('gone')).toBeNull();
     });
 });
