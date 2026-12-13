@@ -11,14 +11,14 @@ describe('saving a Monobank token in Settings', () => {
       checkMonobankToken: vi.fn().mockResolvedValue(ApiResponse.success(200, { data: {}, unread: [] })),
       setMonobankUserData: vi.fn(),
       setMonobankUserDataLoading: vi.fn(),
-      setUserData: vi.fn(),
+      changeUserData: vi.fn(),
       stateReset: vi.fn(),
       setCreatingNewAsset: vi.fn(),
       setShowCreateNewAssetWindow: vi.fn(),
       setMonobankApiTokenInputInvalid: vi.fn(),
     } as unknown as Props;
     monobankSettingsValidation(props);
-    await vi.waitFor(() => expect(props.setUserData).toHaveBeenCalled());
+    await vi.waitFor(() => expect(props.changeUserData).toHaveBeenCalled());
     expect(props.checkMonobankToken).toHaveBeenCalledWith('token');
     expect(props.setMonobankUserData).not.toHaveBeenCalled();
     expect(props.setMonobankApiTokenInputInvalid).not.toHaveBeenCalled();

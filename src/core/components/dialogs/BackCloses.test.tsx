@@ -39,7 +39,7 @@ function demoSettings(over: Record<string, unknown>) {
     metaMaskSwitch: { asking: false, refused: false },
     enabledCcxtIntegrations: new Set(),
     refresh: {},
-    setUserData: vi.fn(),
+    changeUserData: vi.fn(),
     stateReset: vi.fn(),
     setIntegrationWindowNameSelected: vi.fn(),
     setBinanceSettingsEnabled: vi.fn(),

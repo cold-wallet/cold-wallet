@@ -1,5 +1,5 @@
 // components/dialogs/EditDialog.tsx — add / edit a manual asset (new look, old mechanics).
-// Drives the real ColdWallet new-asset state (Props) + setUserData. Two add stages:
+// Drives the real ColdWallet new-asset state (Props) + changeUserData. Two add stages:
 // pick currency → details; edit jumps straight to details.
 import React, { useEffect, useState } from 'react';
 import AmountInput from './AmountInput';
@@ -123,18 +123,12 @@ export default function EditDialog({ props }: { props: Props }) {
     const savedDecimals = (amount.value.split('.')[1] ?? '').length;
     const savedScale = Math.min(MAX_SCALE, Math.max(currencyScale, savedDecimals));
 
-    const userDataNew = { ...props.userData };
-    if (!userDataNew.assets) userDataNew.assets = [];
-    if (editing) {
-      userDataNew.assets = userDataNew.assets.map((a) =>
-        a.id === editing.id
-          ? new AssetDTO(editing.id, editing.currency, amount.value, name.value, savedScale, editing.type)
-          : a);
-    } else {
-      const asset = new AssetDTO(uuidGenerator.generateUUID(), currency as string, amount.value, name.value, savedScale, typeOf(kind));
-      userDataNew.assets = [asset, ...userDataNew.assets];
-    }
-    props.setUserData(userDataNew);
+    const asset = editing
+      ? new AssetDTO(editing.id, editing.currency, amount.value, name.value, savedScale, editing.type)
+      : new AssetDTO(uuidGenerator.generateUUID(), currency as string, amount.value, name.value, savedScale, typeOf(kind));
+    props.changeUserData((now) => ({
+      ...now, assets: editing ? now.assets.map((a) => (a.id === asset.id ? asset : a)) : [asset, ...now.assets],
+    }));
     props.stateReset();
   }
 

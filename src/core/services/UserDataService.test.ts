@@ -11,7 +11,7 @@ import { parseBackupToken } from './userDataValidation';
 import { longBackupToken } from './backupToken';
 import cypherService from './CypherService';
 import { DEFAULT_KDF, isSealed, NewerFormatError, newPinKey, open, seal, setKdfParamsForTests } from './PinVault';
-import UserData, { UserSettings } from '../domain/UserData';
+import UserData, { UserSettings, withSettings } from '../domain/UserData';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import UserDataHolder from '../domain/UserDataHolder';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
@@ -85,14 +85,68 @@ describe('UserDataService', () => {
   it('saves with the in-memory key, in order, keeping no copy of the PIN in the data', async () => {
     const { svc, stored } = run(await sealed('2580'));
     await act(async () => { await svc().unlock('2580'); });
-    act(() => svc().setUserData({ ...svc().userData, assets: [] , lastOnline: 1 }));
-    act(() => svc().setUserData({ ...svc().userData, lastOnline: 2 }));
+    act(() => svc().changeUserData((now) => ({ ...now, assets: [] , lastOnline: 1 })));
+    act(() => svc().changeUserData((now) => ({ ...now, lastOnline: 2 })));
     await waitFor(async () => {
       const saved = (await open<UserData>(stored().encryptedData, '2580')).data;
       expect(saved.lastOnline).toBe(2);
       expect('pinCode' in saved.settings).toBe(false);
     });
     expect(isSealed(stored().encryptedData)).toBe(true);
+  });
+
+  it('makes a change to the wallet as it is then, not as it was when the change was asked for', async () => {
+    const { svc, stored } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    const late = svc().changeUserData; // e.g. held by a check of keys still on its way
+    act(() => {
+      // (two in one go too, before anything is rendered)
+      svc().changeUserData((now) => withSettings(now, { chartView: 'tree' }));
+      svc().changeUserData((now) => ({ ...now, lastOnline: 2 }));
+      expect(svc().userDataNow().lastOnline).toBe(2);
+    });
+    act(() => late((now) => withSettings(now, { okxIntegrationEnabled: true })));
+    await waitFor(async () => {
+      const { settings, lastOnline } = (await open<UserData>(stored().encryptedData, '2580')).data;
+      expect([settings.chartView, lastOnline, settings.okxIntegrationEnabled]).toEqual(['tree', 2, true]);
+    });
+  });
+
+  it.each([
+    ['one with a PIN', () => new UserDataHolder(true, cypherService.encrypt(wallet('other'), '4321'), false)],
+    ['one without', () => initUserDataHolder(wallet('other'))],
+  ])('a late change for a wallet that was replaced meanwhile is dropped: %s', async (_, holder) => {
+    const { svc, stored } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    const late = svc().changeUserData;
+    await act(async () => { await svc().importWallet({ holder: holder(), data: wallet('other'), pinKey: null }, '4321'); });
+    const before = stored();
+    const change = vi.fn((now: UserData) => ({ ...now, lastOnline: 5 }));
+    act(() => late(change));
+    await settle();
+    expect(change).not.toHaveBeenCalled();
+    expect(svc().userData).toMatchObject({ id: 'other', lastOnline: 0 });
+    expect(stored()).toBe(before);
+  });
+
+  it('saves nothing when a change leaves everything as it was', async () => {
+    const { svc, stored } = run(await sealed('2580'));
+    await act(async () => { await svc().unlock('2580'); });
+    await settle();
+    const before = stored();
+    act(() => svc().changeUserData((now) => withSettings(now, { okxIntegrationEnabled: false })));
+    await settle();
+    expect(stored()).toBe(before);
+  });
+
+  it('changes a wallet without a PIN (the demo) the same way', () => {
+    const { svc } = run(initUserDataHolder(wallet(), true));
+    const late = svc().changeUserData;
+    act(() => {
+      svc().changeUserData((now) => withSettings(now, { chartView: 'tree' }));
+      late((now) => ({ ...now, lastOnline: 2 }));
+    });
+    expect(svc().userData).toMatchObject({ lastOnline: 2, settings: { chartView: 'tree' } });
   });
 
   it('re-saves a wallet from an older version in the current format on unlock', async () => {
@@ -122,7 +176,7 @@ describe('UserDataService', () => {
   it('saves nothing while locked', async () => {
     const { svc, stored } = run(await sealed('2580'));
     const before = stored();
-    act(() => svc().setUserData(wallet()));
+    act(() => svc().changeUserData(() => wallet()));
     await act(async () => { await svc().setUserDataPin('9999'); });
     await settle();
     expect(stored()).toBe(before);
@@ -168,7 +222,7 @@ describe('UserDataService', () => {
     // the import finishes while the save is still being encrypted
     const imported: ImportedWallet = { holder: initUserDataHolder(wallet('new')), data: wallet('new'), pinKey: null };
     await act(async () => {
-      svc().setUserData({ ...svc().userData, lastOnline: 5 });
+      svc().changeUserData((now) => ({ ...now, lastOnline: 5 }));
       for (let i = 0; i < 3; i++) await Promise.resolve(); // the save is now encrypting
       await svc().importWallet(imported);
     });
@@ -180,11 +234,10 @@ describe('UserDataService', () => {
   it('stays locked when a save started before the lock completes afterwards', async () => {
     const { svc, stored } = run(await sealed('2580'));
     await act(async () => { await svc().unlock('2580'); });
-    const lateSave = svc().setUserData; // e.g. held by a request still in flight
-    const data = svc().userData;
+    const lateSave = svc().changeUserData; // e.g. held by a request still in flight
     act(() => svc().lock('idle'));
     const before = stored();
-    act(() => lateSave({ ...data, lastOnline: 9 }));
+    act(() => lateSave((now) => ({ ...now, lastOnline: 9 })));
     await settle();
     expect(svc().loggedIn).toBe(false);
     expect(svc().lockReason).toBe('idle');
@@ -209,7 +262,7 @@ describe('UserDataService', () => {
     await act(async () => { await svc().unlock('2580'); });
     await act(async () => {
       const change = svc().setUserDataPin('9999');
-      svc().setUserData({ ...svc().userData, lastOnline: 42 });
+      svc().changeUserData((now) => ({ ...now, lastOnline: 42 }));
       await change;
     });
     await settle();
@@ -252,7 +305,7 @@ describe('UserDataService', () => {
       await act(async () => { ok = await svc().unlock('2580'); });
       expect(ok).toBe(true);
       expect(stored()).toBe(legacy);
-      act(() => { svc().setUserData({ ...svc().userData, lastOnline: 5 }); });
+      act(() => { svc().changeUserData((now) => ({ ...now, lastOnline: 5 })); });
       await settle();
       expect(isSealed(stored().encryptedData)).toBe(false);
       expect(cypherService.decrypt<UserData>(stored().encryptedData, '2580').lastOnline).toBe(5);
@@ -321,7 +374,7 @@ describe('UserDataService with a pass-phrase', () => {
       options.onStoredCheck = () => {
         if (changed) return;
         changed = true;
-        svc().setUserData({ ...svc().userData, lastOnline: 7 });
+        svc().changeUserData((now) => ({ ...now, lastOnline: 7 }));
       };
       await svc().setPassPhrase(PHRASE, check as unknown as PinCheck);
       options.onStoredCheck = undefined;
@@ -330,7 +383,7 @@ describe('UserDataService with a pass-phrase', () => {
     await waitFor(async () => expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(7));
     expect(isV3(stored().encryptedData)).toBe(true);
     // and saving goes on working
-    act(() => svc().setUserData({ ...svc().userData, lastOnline: 8 }));
+    act(() => svc().changeUserData((now) => ({ ...now, lastOnline: 8 })));
     await waitFor(async () => expect((await v3Data(stored(), 'pin', '2580')).lastOnline).toBe(8));
   }, 15_000);
 
@@ -370,7 +423,7 @@ describe('UserDataService with a pass-phrase', () => {
     expect(ok).toBe(false);
     await act(async () => { ok = await svc().unlock('2580'); });
     expect(ok).toBe(true);
-    act(() => svc().setUserData({ ...svc().userData, lastOnline: 7 }));
+    act(() => svc().changeUserData((now) => ({ ...now, lastOnline: 7 })));
     await waitFor(async () => expect((await v3Data(stored(), 'pin', '2580')).lastOnline).toBe(7));
     expect((await v3Data(stored(), 'passphrase', PHRASE)).lastOnline).toBe(7);
   });
@@ -475,7 +528,7 @@ describe('UserDataService with a pass-phrase', () => {
     await settle();
     expect(svc().loggedIn).toBe(true);
     // a save here keeps the PIN set there
-    act(() => svc().setUserData({ ...svc().userData, lastOnline: 9 }));
+    act(() => svc().changeUserData((now) => ({ ...now, lastOnline: 9 })));
     await waitFor(async () => expect((await v3Data(stored(), 'pin', '1212')).lastOnline).toBe(9));
 
     saveElsewhere(await sealed('2580', wallet('someone-else')));
@@ -548,7 +601,7 @@ describe('UserDataService with a pass-phrase', () => {
     const writesBefore = ctx.writes();
     ctx.clearSiteData();
     // a save that comes after the clearing (a balance refresh, an edit)
-    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 99 }));
+    act(() => ctx.svc().changeUserData((now) => ({ ...now, lastOnline: 99 })));
     await settle();
     expect(ctx.isPresent()).toBe(false);
     expect(ctx.writes()).toBe(writesBefore);
@@ -570,7 +623,7 @@ describe('UserDataService with a pass-phrase', () => {
     const ctx = run(initUserDataHolder(new UserData(), true), { failWrites: true }); // storage full
     await act(async () => { await ctx.svc().createWallet(wallet('fresh'), '1357'); });
     await settle();
-    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 3 }));
+    act(() => ctx.svc().changeUserData((now) => ({ ...now, lastOnline: 3 })));
     await settle();
     expect(ctx.svc().loggedIn).toBe(true);
     expect(ctx.svc().userData.id).toBe('fresh');
@@ -887,7 +940,7 @@ describe('UserDataService with a passkey', () => {
     await act(async () => { await ctx.svc().createWallet(wallet('u2'), '1357'); });
     expect(fake.forgotten).toEqual([]);
     ctx.options.failWrites = false;
-    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 3 })); // now it is stored
+    act(() => ctx.svc().changeUserData((now) => ({ ...now, lastOnline: 3 }))); // now it is stored
     await waitFor(() => expect(fake.forgotten).toHaveLength(1));
   });
 
@@ -923,7 +976,7 @@ describe('UserDataService with a passkey', () => {
     expect(fake.forgotten).not.toContain(w1);
     // W3 gets stored: now W1's passkey goes too
     ctx.options.failWrites = false;
-    act(() => ctx.svc().setUserData({ ...ctx.svc().userData, lastOnline: 5 }));
+    act(() => ctx.svc().changeUserData((now) => ({ ...now, lastOnline: 5 })));
     await waitFor(() => expect(fake.forgotten).toContain(w1));
   }, 20_000); // several PIN and pass-phrase key derivations
 
@@ -952,7 +1005,7 @@ describe('UserDataService with a passkey', () => {
     const { svc, clearSiteData } = await withPasskey();
     const cred = svc().vaultInfo!.passkeys[0].cred;
     clearSiteData();
-    act(() => svc().setUserData({ ...svc().userData, lastOnline: 1 }));
+    act(() => svc().changeUserData((now) => ({ ...now, lastOnline: 1 })));
     await waitFor(() => expect(svc().loggedIn).toBe(false));
     expect(fake.forgotten).toEqual([cred]);
   });
@@ -1001,7 +1054,7 @@ describe('UserDataService with a passkey', () => {
     expect(svc().vaultInfo).toMatchObject({ hasPassPhrase: false, pin: 'pin', passkeys: [expect.objectContaining({ label: 'Mac' })] });
     expect(svc().userData.id).toBe('u1');
     // saves go on in the new format
-    act(() => svc().setUserData({ ...svc().userData, lastOnline: 5 }));
+    act(() => svc().changeUserData((now) => ({ ...now, lastOnline: 5 })));
     await settle();
     act(() => svc().lock());
     await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['passkey', 'pin']));
@@ -1140,7 +1193,7 @@ describe('UserDataService with a passkey', () => {
     await act(async () => {
       const checking = svc().verifyPin('4646');
       // saved while the PIN is checked: queued before the rebinding
-      svc().setUserData({ ...svc().userData, lastOnline: 5 });
+      svc().changeUserData((now) => ({ ...now, lastOnline: 5 }));
       pinCheck = await checking;
     });
     await settle();
@@ -1161,7 +1214,7 @@ describe('UserDataService with a passkey', () => {
       options.onStoredCheck = () => {
         if (changed) return;
         changed = true;
-        svc().setUserData({ ...svc().userData, lastOnline: 7 });
+        svc().changeUserData((now) => ({ ...now, lastOnline: 7 }));
       };
       await svc().addPasskey(check as unknown as PinCheck);
       options.onStoredCheck = undefined;
@@ -1169,7 +1222,7 @@ describe('UserDataService with a passkey', () => {
     });
     await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(7));
     expect(v3Wraps(stored())).toEqual(['pin', 'passkey']);
-    act(() => svc().setUserData({ ...svc().userData, lastOnline: 999 }));
+    act(() => svc().changeUserData((now) => ({ ...now, lastOnline: 999 })));
     await waitFor(async () => expect((await openV3<UserData>(stored().encryptedData, 'pin', '2580')).data.lastOnline).toBe(999));
   }, 15_000);
 
@@ -1324,7 +1377,7 @@ describe('a page reloaded by an update', () => {
     expect(svc().storedAsHere()).toBe(true);
     await act(async () => { await svc().unlock('2580'); });
     options.failWrites = true; // storage full
-    await act(async () => { svc().setUserData({ ...svc().userData, lastOnline: 7 }); });
+    await act(async () => { svc().changeUserData((now) => ({ ...now, lastOnline: 7 })); });
     await waitFor(() => expect(svc().storedAsHere()).toBe(false));
     const cleared = run(await sealed('2580'));
     cleared.clearSiteData();
@@ -1389,7 +1442,7 @@ describe('making a backup', () => {
 
   it('holds what was saved last', async () => {
     const { svc } = await opened();
-    await act(async () => { svc().setUserData({ ...svc().userData, assets: [] }); });
+    await act(async () => { svc().changeUserData((now) => ({ ...now, assets: [] })); });
     await waitFor(async () => {
       const parsed = await parseBackupToken(await svc().makeBackup(), '2580');
       expect(parsed.ok && parsed.wallet.data.assets).toEqual([]);

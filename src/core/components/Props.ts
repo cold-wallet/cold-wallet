@@ -1,5 +1,5 @@
 import {Dispatch, SetStateAction} from "react";
-import UserData from "../domain/UserData";
+import UserData, {UserDataChange} from "../domain/UserData";
 import UserDataHolder from "../domain/UserDataHolder";
 import type {ImportedWallet, PinCheck} from "../services/UserDataService";
 import type {PassPhraseKind, V3Info} from "../services/KeyVault";
@@ -64,7 +64,8 @@ export default interface Props {
     creatingNewAsset: boolean,
     setCreatingNewAsset: Dispatch<SetStateAction<boolean>>,
     userData: UserData,
-    setUserData: Dispatch<SetStateAction<UserData>>,
+    /** change the wallet, from its data as it is now (see UserDataService) */
+    changeUserData: (change: UserDataChange) => void,
     userDataHolder: UserDataHolder,
     /** replace the stored wallet with a validated backup (`pin`: the one it was opened with) */
     importWallet: (imported: ImportedWallet, pin?: string) => Promise<void>,

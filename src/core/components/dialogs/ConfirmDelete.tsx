@@ -26,9 +26,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
   }
   useBackCloses(cancel);
   function confirm() {
-    const userDataNew = { ...props.userData };
-    userDataNew.assets = userDataNew.assets.filter((x) => x.id !== a.id);
-    props.setUserData(userDataNew);
+    props.changeUserData((now) => ({ ...now, assets: now.assets.filter((x) => x.id !== a.id) }));
     // deleting the last holding leaves the empty dashboard, which offers ways to add one
     props.stateReset();
   }

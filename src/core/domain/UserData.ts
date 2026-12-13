@@ -77,6 +77,17 @@ export class UserSettings {
     addresses?: TrackedAddress[];
 }
 
+/** The settings with these values; the same object when they are all so already (nothing to save then). */
+export function withSettings(userData: UserData, values: Partial<UserSettings>): UserData {
+    const settings = userData.settings ?? new UserSettings();
+    const changed = (Object.keys(values) as (keyof UserSettings)[]).some((key) => settings[key] !== values[key]);
+    return changed ? {...userData, settings: {...settings, ...values}} : userData;
+}
+
+/** A change of the wallet: from its data as it is at that moment to what it becomes. Never from a copy taken
+ *  earlier: that would undo whatever was changed since. Returning the same object changes nothing. */
+export type UserDataChange = (now: UserData) => UserData;
+
 export default class UserData {
     constructor(
         public id: string | null = null,

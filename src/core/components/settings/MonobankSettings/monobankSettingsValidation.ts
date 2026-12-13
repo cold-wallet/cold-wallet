@@ -1,4 +1,5 @@
-import {UserSettings} from "../../../domain/UserData";
+import {withSettings} from "../../../domain/UserData";
+import typed from "../typed";
 import Props from "../../Props";
 
 async function validateMonobankSettings(
@@ -34,26 +35,10 @@ export default function monobankSettingsValidation(props: Props) {
     validateMonobankSettings(preValid, props.monobankApiTokenInput, props.checkMonobankToken)
         .then(isValid => {
             if (isValid) {
-                const userDataNew = {...props.userData};
-                let shouldSave = false;
-                if (!userDataNew.settings) {
-                    userDataNew.settings = new UserSettings();
-                }
-                if (props.monobankSettingsEnabled !== null
-                    && userDataNew.settings.monobankIntegrationEnabled !== props.monobankSettingsEnabled
-                ) {
-                    userDataNew.settings.monobankIntegrationEnabled = props.monobankSettingsEnabled;
-                    shouldSave = true;
-                }
-                if (props.monobankApiTokenInput !== null
-                    && userDataNew.settings.monobankIntegrationToken !== props.monobankApiTokenInput
-                ) {
-                    userDataNew.settings.monobankIntegrationToken = props.monobankApiTokenInput;
-                    shouldSave = true;
-                }
-                if (shouldSave) {
-                    props.setUserData(userDataNew);
-                }
+                props.changeUserData((now) => withSettings(now, typed({
+                    monobankIntegrationEnabled: props.monobankSettingsEnabled,
+                    monobankIntegrationToken: props.monobankApiTokenInput,
+                })));
                 props.stateReset();
                 props.setCreatingNewAsset(false)
                 props.setShowCreateNewAssetWindow(false)

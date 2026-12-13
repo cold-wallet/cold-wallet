@@ -11,7 +11,7 @@ import { onSaveSetting } from "../settings/IntegrationSettings";
 import { useBackupImport } from "../settings/ImportData/useBackupImport";
 import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
-import { givenHere, isConfigured, keptMetaMaskAddresses, metaMaskGives, persistEnabled, setTempEnabled, validateSavedCredentials } from "./integrationActions";
+import { givenHere, isConfigured, keptMetaMaskAddresses, metaMaskGives, persistEnabled, setCcxtSwitch, setTempEnabled, validateSavedCredentials } from "./integrationActions";
 import { uniqueAddresses } from "../../integrations/metamask/scanQueue";
 import { trackedAddresses } from "../../integrations/metamask/walletAddresses";
 import ChangePin from "../pin/ChangePin";
@@ -158,11 +158,7 @@ function toggleIntegration(props: Props, key: string, on: boolean): void {
     case 'binance': props.setBinanceSettingsEnabled(next); break;
     case 'okx': props.setOkxSettingsEnabled(next); break;
     case 'monobank': props.setMonobankSettingsEnabled(next); break;
-    default: {
-      const set = new Set(props.enabledCcxtIntegrations);
-      next ? set.add(key) : set.delete(key);
-      props.setEnabledCcxtIntegrations(set);
-    }
+    default: setCcxtSwitch(props, key, next);
   }
 }
 
@@ -200,9 +196,7 @@ function revertIntegrationTemp(props: Props, name: string): void {
       break;
     default: {
       const enabled = !!(s.integrations && s.integrations[name] && s.integrations[name].enabled);
-      const set = new Set(props.enabledCcxtIntegrations);
-      enabled ? set.add(name) : set.delete(name);
-      props.setEnabledCcxtIntegrations(set);
+      setCcxtSwitch(props, name, enabled);
       props.setCurrentIntegrationApiKey(null);
       props.setCurrentIntegrationApiSecret(null);
       props.setCurrentIntegrationApiPassword(null);

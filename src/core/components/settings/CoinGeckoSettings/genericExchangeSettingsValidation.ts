@@ -1,5 +1,6 @@
 import Props from "../../Props";
-import {Integrations, IntegrationSettingsData, UserSettings} from "../../../domain/UserData";
+import {IntegrationSettingsData, withSettings} from "../../../domain/UserData";
+import typed from "../typed";
 import ApiResponse from "../../../domain/ApiResponse";
 import ccxtConnector from "../../../integrations/ccxt/ccxtConnector";
 
@@ -19,13 +20,13 @@ export function genericExchangeSettingsValidation(exchangeName: string, props: P
         return
     }
     if (settings.enabled && !isEnabledInProps) {
-        saveUserSettings(exchangeName, props, isEnabledInProps, settings)
+        saveUserSettings(exchangeName, props, isEnabledInProps)
         return
     }
     validateGenericSettings(exchangeName, props, isEnabledInProps, settings)
         .then(isValid => {
             if (isValid) {
-                saveUserSettings(exchangeName, props, isEnabledInProps, settings)
+                saveUserSettings(exchangeName, props, isEnabledInProps)
             } else {
                 props.setCurrentSettingInputsInvalid(true)
                 props.setLoadingUserDataFromResource(null)
@@ -56,9 +57,7 @@ async function validateGenericSettings(
             );
             if (response.success) {
                 const accountInfo = response.result;
-                const newUserData = {...props.ccxtUserData}
-                newUserData[exchangeName] = accountInfo
-                props.setCcxtUserData(newUserData)
+                props.setCcxtUserData((now) => ({...now, [exchangeName]: accountInfo}))
             } else {
                 return false;
             }
@@ -67,52 +66,20 @@ async function validateGenericSettings(
     return true;
 }
 
-function saveUserSettings(
-    exchangeName: string, props: Props, isEnabledInProps: boolean, settings: IntegrationSettingsData,
-) {
-    const userDataNew = {...props.userData};
-    if (!userDataNew.settings) {
-        userDataNew.settings = new UserSettings();
-    }
-    if (!userDataNew.settings.integrations) {
-        userDataNew.settings.integrations = {} as Integrations;
-    }
-    if (!userDataNew.settings.integrations[exchangeName]) {
-        userDataNew.settings.integrations[exchangeName] = {} as IntegrationSettingsData;
-    }
-    const newSettings = userDataNew.settings.integrations[exchangeName];
-    let shouldSave = false;
-    if (settings.enabled !== isEnabledInProps) {
-        newSettings.enabled = isEnabledInProps;
-        shouldSave = true;
-    }
-    if (props.currentIntegrationApiKey !== null
-        && settings.apiKey !== props.currentIntegrationApiKey
-    ) {
-        newSettings.apiKey = props.currentIntegrationApiKey;
-        shouldSave = true;
-    }
-    if (props.currentIntegrationApiSecret !== null
-        && settings.apiSecret !== props.currentIntegrationApiSecret
-    ) {
-        newSettings.apiSecret = props.currentIntegrationApiSecret;
-        shouldSave = true;
-    }
-    if (props.currentIntegrationApiPassword !== null
-        && settings.password !== props.currentIntegrationApiPassword
-    ) {
-        newSettings.password = props.currentIntegrationApiPassword;
-        shouldSave = true;
-    }
-    if (props.currentIntegrationApiAdditionalSetting == null
-        && settings.additionalSetting !== props.currentIntegrationApiAdditionalSetting
-    ) {
-        newSettings.additionalSetting = props.currentIntegrationApiAdditionalSetting;
-        shouldSave = true;
-    }
-    if (shouldSave) {
-        props.setUserData(userDataNew);
-    }
+function saveUserSettings(exchangeName: string, props: Props, isEnabledInProps: boolean) {
+    const changed = typed<IntegrationSettingsData>({
+        enabled: isEnabledInProps,
+        apiKey: props.currentIntegrationApiKey,
+        apiSecret: props.currentIntegrationApiSecret,
+        password: props.currentIntegrationApiPassword,
+        additionalSetting: props.currentIntegrationApiAdditionalSetting,
+    });
+    props.changeUserData((now) => withSettings(now, {
+        integrations: {
+            ...now.settings.integrations,
+            [exchangeName]: {...now.settings.integrations?.[exchangeName], ...changed} as IntegrationSettingsData,
+        },
+    }));
     props.stateReset();
     props.setCreatingNewAsset(false);
     props.setShowCreateNewAssetWindow(false)

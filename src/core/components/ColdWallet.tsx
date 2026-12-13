@@ -12,7 +12,7 @@ import UserDataService from "../services/UserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate, {type LockScreenState} from "../utils/useUpdate";
 import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
-import UserData from "../domain/UserData";
+import UserData, {withSettings} from "../domain/UserData";
 import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
 import CoinGeckoRatesLoader from "../integrations/coingecko/CoinGeckoRatesLoader";
 import AssetDTO, {AssetType, isAddressAsset} from "../domain/AssetDTO";
@@ -20,7 +20,7 @@ import OnStartupLoader from "./OnStartupLoader";
 import { anyHoldingExists, collectHoldings } from "./holdings";
 import { isPriced } from "../ui/portfolio";
 import Props, { type PinSaved } from "./Props";
-import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
+import CcxtLoader, {CcxtAccountsData, savedEnabledCcxtIntegrations} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
@@ -86,7 +86,7 @@ export default function ColdWallet(
     const [termsAndPolicyAgreed, setTermsAndPolicyAgreed] = useState<boolean>(false);
 
     const {
-        userData, setUserData, setUserDataPin,
+        userData, userDataNow, changeUserData, setUserDataPin,
         userDataHolder,
         shouldEnterPinCode,
         isDemoMode,
@@ -124,13 +124,14 @@ export default function ColdWallet(
     const [newHistoryKey, setNewHistoryKey] = useState<string | null>(null);
     useEffect(() => {
         if (!cacheKeyWanted) return;
-        const missing: Partial<UserData> = {};
-        if (walletCache && !cacheKey) missing.cacheKey = newCacheKey();
-        if (historyStore && !historyKey) {
-            missing.historyKey = newCacheKey();
-            setNewHistoryKey(missing.historyKey);
-        }
-        if (Object.keys(missing).length) setUserData({...userData, ...missing});
+        let madeHistoryKey: string | null = null;
+        changeUserData((now) => {
+            const missing: Partial<UserData> = {};
+            if (walletCache && !isCacheKey(now.cacheKey)) missing.cacheKey = newCacheKey();
+            if (historyStore && !isCacheKey(now.historyKey)) missing.historyKey = madeHistoryKey = newCacheKey();
+            return Object.keys(missing).length ? {...now, ...missing} : now;
+        });
+        if (madeHistoryKey) setNewHistoryKey(madeHistoryKey);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cacheKeyWanted, userData]);
 
@@ -309,7 +310,6 @@ export default function ColdWallet(
     const {
         ccxtUserData, setCcxtUserData,
         enabledCcxtIntegrations, setEnabledCcxtIntegrations,
-        getEnabledCcxtIntegrations,
         loadCcxtUserData,
         refreshCcxt,
     } = CcxtLoader(loadingUserDataAllowed, balanceStorage, userData, refreshTracker)
@@ -323,7 +323,7 @@ export default function ColdWallet(
     // MetaMask's accounts as it gives them to this site, kept on the wallet's list of addresses: in its
     // backups, so a wallet opened on a device without MetaMask goes on reading them (see MetaMaskLoader)
     const keepMetaMaskAccounts = (accounts: string[]) => {
-        setUserData({...userData, settings: withAddresses(userData.settings, accounts, Date.now())});
+        changeUserData((now) => ({...now, settings: withAddresses(now.settings, accounts, Date.now())}));
     };
     const {
         clearMetaMaskData,
@@ -351,20 +351,18 @@ export default function ColdWallet(
         walletId: userData.id,
         accounts: metaMaskWallet.accounts,
         connect: metaMaskHandleConnect,
-        save: (enabled) => setUserData({...userData, settings: {
-            ...userData.settings, metaMask: {...userData.settings.metaMask, enabled},
-        }}),
+        save: (enabled) => changeUserData((now) => withSettings(now, {metaMask: {...now.settings.metaMask, enabled}})),
         sample: startInDemoMode,
     });
     // an address put on the wallet's list by hand, or one on it (MetaMask's too) given a name
     const saveAddress = (address: string, name: string | null) => {
-        setUserData({...userData, settings: withNamedAddress(userData.settings, address, name, Date.now())});
+        changeUserData((now) => ({...now, settings: withNamedAddress(now.settings, address, name, Date.now())}));
     };
     // An address MetaMask doesn't give (here, or with MetaMask not on this device) taken off the wallet,
     // its balances and token search with it. MetaMask stays as it was: on, it goes on with the addresses
     // it gives here.
     const removeMetaMaskAddress = (address: string) => {
-        setUserData({...userData, settings: withoutTrackedAddress(userData.settings, address)});
+        changeUserData((now) => ({...now, settings: withoutTrackedAddress(now.settings, address)}));
         forgetMetaMaskAddress(address);
     };
 
@@ -426,7 +424,7 @@ export default function ColdWallet(
     const savedHistoryKind = userData.settings?.historyKind;
     const historyKind = isHistoryKind(savedHistoryKind) ? savedHistoryKind : 'total';
     const setShownSetting = (key: 'chartView' | 'changePeriod' | 'allocationPeriod' | 'historyKind') => (value: string) => {
-        if (userData.settings?.[key] !== value) setUserData({...userData, settings: {...userData.settings, [key]: value}});
+        changeUserData((now) => withSettings(now, {[key]: value}));
     };
     const setFirstPageChartView = setShownSetting('chartView');
     const setChangePeriod = setShownSetting('changePeriod');
@@ -437,7 +435,7 @@ export default function ColdWallet(
     const savedTotalCurrency = userData.settings?.totalCurrency;
     const totalCurrency = isShownCurrency(savedTotalCurrency) ? savedTotalCurrency : USD;
     const setTotalCurrency = (currency: CurrencyPick) =>
-        setUserData({...userData, settings: {...userData.settings, totalCurrency: currency}});
+        changeUserData((now) => withSettings(now, {totalCurrency: currency}));
 
     const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(null);
     const [importDataBuffer, setImportDataBuffer] = useState<string | null>(null);
@@ -546,22 +544,24 @@ export default function ColdWallet(
         setShowConfigsWindow(false);
         setIntegrationWindowNameSelected(null);
 
-        setMonobankSettingsEnabled(userData.settings.monobankIntegrationEnabled);
-        setMonobankApiTokenInput(userData.settings.monobankIntegrationToken);
+        // the fields and switches start from what is saved now, also when that was only just changed
+        const {settings} = userDataNow();
+        setMonobankSettingsEnabled(settings.monobankIntegrationEnabled);
+        setMonobankApiTokenInput(settings.monobankIntegrationToken);
         setMonobankApiTokenInputInvalid(false);
         setMonobankUserDataLoading(false);
 
-        setBinanceSettingsEnabled(userData.settings.binanceIntegrationEnabled);
-        setBinanceApiKeyInput(userData.settings.binanceIntegrationApiKey);
-        setBinanceApiSecretInput(userData.settings.binanceIntegrationApiSecret);
+        setBinanceSettingsEnabled(settings.binanceIntegrationEnabled);
+        setBinanceApiKeyInput(settings.binanceIntegrationApiKey);
+        setBinanceApiSecretInput(settings.binanceIntegrationApiSecret);
         setBinanceApiKeysInputInvalid(false);
         setBinanceUserDataLoading(false);
 
-        setOkxSettingsEnabled(userData.settings.okxIntegrationEnabled)
-        setOkxApiKeyInput(userData.settings.okxIntegrationApiKey)
-        setOkxApiSecretInput(userData.settings.okxIntegrationApiSecret)
-        setOkxApiPassPhraseInput(userData.settings.okxIntegrationPassPhrase)
-        setOkxApiSubAccountNameInput(userData.settings.okxIntegrationSubAccountName)
+        setOkxSettingsEnabled(settings.okxIntegrationEnabled)
+        setOkxApiKeyInput(settings.okxIntegrationApiKey)
+        setOkxApiSecretInput(settings.okxIntegrationApiSecret)
+        setOkxApiPassPhraseInput(settings.okxIntegrationPassPhrase)
+        setOkxApiSubAccountNameInput(settings.okxIntegrationSubAccountName)
         setOkxApiKeysInputInvalid(false)
         setOkxUserDataLoading(false)
 
@@ -575,7 +575,7 @@ export default function ColdWallet(
         setPasskeySettingsRequested(false);
 
         metaMaskSwitch.forgetRefusal()
-        setEnabledCcxtIntegrations(getEnabledCcxtIntegrations())
+        setEnabledCcxtIntegrations(new Set(savedEnabledCcxtIntegrations(userDataNow())))
         setLoadingUserDataFromResource(null)
         setCurrentSettingInputsInvalid(false)
         setCurrentIntegrationApiKey(null)
@@ -811,7 +811,7 @@ export default function ColdWallet(
         anyAssetExist,
         showCreateNewAssetWindow, setShowCreateNewAssetWindow,
         creatingNewAsset, setCreatingNewAsset,
-        userData, setUserData,
+        userData, changeUserData,
         userDataHolder, importWallet: importReplacing, importWalletWithPasskey: importReplacingWithPasskey, makeBackup,
         isDemoMode,
         demoPage: startInDemoMode,

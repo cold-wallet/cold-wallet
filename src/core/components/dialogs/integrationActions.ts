@@ -9,6 +9,7 @@ import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
+import { withSettings } from '../../domain/UserData';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { walletAddresses } from '../../integrations/metamask/walletAddresses';
 
@@ -50,25 +51,28 @@ export function setTempEnabled(props: Props, key: string, v: boolean): void {
     case 'binance': props.setBinanceSettingsEnabled(v); break;
     case 'okx': props.setOkxSettingsEnabled(v); break;
     case 'monobank': props.setMonobankSettingsEnabled(v); break;
-    default: { const set = new Set(props.enabledCcxtIntegrations); v ? set.add(key) : set.delete(key); props.setEnabledCcxtIntegrations(set); }
+    default: setCcxtSwitch(props, key, v);
   }
+}
+
+/** Show a ccxt exchange's switch on or off, leaving the others as they are now (one may have been turned since). */
+export function setCcxtSwitch(props: Props, key: string, v: boolean): void {
+  props.setEnabledCcxtIntegrations((now) => { const set = new Set(now); v ? set.add(key) : set.delete(key); return set; });
 }
 
 /** Persist only the enabled flag to userData (keeps the settings window open). */
 export function persistEnabled(props: Props, key: string, v: boolean): void {
-  // new settings too: the wallet's current data (and the open session holding it) stays as it was
-  const nd = { ...props.userData, settings: { ...props.userData.settings } };
-  switch (key) {
-    case 'binance': nd.settings.binanceIntegrationEnabled = v; break;
-    case 'okx': nd.settings.okxIntegrationEnabled = v; break;
-    case 'monobank': nd.settings.monobankIntegrationEnabled = v; break;
-    default: {
-      const integrations = { ...(nd.settings.integrations || {}) };
-      if (integrations[key]) integrations[key] = { ...integrations[key], enabled: v };
-      nd.settings.integrations = integrations;
+  props.changeUserData((now) => {
+    switch (key) {
+      case 'binance': return withSettings(now, { binanceIntegrationEnabled: v });
+      case 'okx': return withSettings(now, { okxIntegrationEnabled: v });
+      case 'monobank': return withSettings(now, { monobankIntegrationEnabled: v });
+      default: {
+        const saved = now.settings.integrations?.[key];
+        return saved ? withSettings(now, { integrations: { ...now.settings.integrations, [key]: { ...saved, enabled: v } } }) : now;
+      }
     }
-  }
-  props.setUserData(nd);
+  });
 }
 
 /** Validate the SAVED credentials via the real API; loads the integration data on success. */
@@ -92,7 +96,7 @@ export async function validateSavedCredentials(props: Props, key: string): Promi
     const cfg = s.integrations && s.integrations[key];
     if (!cfg) return false;
     const resp = await ccxtConnector.loadUserData(key, cfg.apiKey || '', cfg.apiSecret || null, cfg.password || null, cfg.additionalSetting || null);
-    if (resp && resp.success) { const nd = { ...props.ccxtUserData }; nd[key] = resp.result || []; props.setCcxtUserData(nd); return true; }
+    if (resp && resp.success) { props.setCcxtUserData((now) => ({ ...now, [key]: resp.result || [] })); return true; }
     return false;
   } catch (e) {
     console.info(e);

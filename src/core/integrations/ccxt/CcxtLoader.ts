@@ -162,7 +162,6 @@ export default function CcxtLoader(
         ccxtUserData, setCcxtUserData,
         enabledCcxtIntegrations,
         setEnabledCcxtIntegrations,
-        getEnabledCcxtIntegrations,
         loadCcxtUserData,
         refreshCcxt,
     }
