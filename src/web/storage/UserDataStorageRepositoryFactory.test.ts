@@ -34,4 +34,41 @@ describe('UserDataStorageRepository', () => {
     storageEvent(storage, 'hideAmounts');
     expect(result.current[0].encryptedData).toBe('first');
   });
+
+  it('never writes back what it read: it may be older than what another tab has saved since', () => {
+    const storage = new InMemoryStorage();
+    storage.setItem('userDataHolder', JSON.stringify(holder('at first')));
+    const written: string[] = [];
+    const setItem = storage.setItem.bind(storage);
+    storage.setItem = (key: string, value: string) => { written.push(value); setItem(key, value); };
+    const [useRepo] = UserDataStorageRepositoryFactory(storage);
+    const { result } = renderHook(() => useRepo('userDataHolder', () => holder('none')));
+    expect(written).toEqual([]);
+
+    // another tab saves twice in a row: the second time after this one has read the first, but before its
+    // effects have run
+    const e = new Event('storage');
+    Object.assign(e, { key: 'userDataHolder', storageArea: storage });
+    act(() => {
+      setItem('userDataHolder', JSON.stringify(holder('one')));
+      window.dispatchEvent(e);
+      setItem('userDataHolder', JSON.stringify(holder('two')));
+    });
+    expect(result.current[0].encryptedData).toBe('one');
+    expect(storage.getItem('userDataHolder')).toContain('two');
+    storageEvent(storage, 'userDataHolder');
+    expect(result.current[0].encryptedData).toBe('two');
+    expect(written).toEqual([]);
+
+    // its own changes are saved
+    act(() => result.current[1](holder('mine')));
+    expect(storage.getItem('userDataHolder')).toContain('mine');
+  });
+
+  it('a new wallet is saved though nothing was stored', () => {
+    const storage = new InMemoryStorage();
+    const [useRepo] = UserDataStorageRepositoryFactory(storage);
+    renderHook(() => useRepo('userDataHolder', () => holder('new')));
+    expect(storage.getItem('userDataHolder')).toContain('new');
+  });
 });
