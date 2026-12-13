@@ -6,6 +6,11 @@
 // Reading is asynchronous (WebCrypto): when a key arrives, every value the app asked for is read and
 // decrypted at once, and only then is the key "ready". Until then (and while locked) values live in
 // memory only. A value that doesn't open with the key (another wallet's, or damaged) is removed.
+//
+// A locked wallet doesn't change: nothing set while there is no key touches what is saved, and what was
+// asked for while the wallet was open lands only in that opening of it (a setter belongs to the opening it
+// was rendered in; once it is locked, or another wallet is open, it does nothing). Only `clear` removes the
+// values of a wallet that is locked: another one takes its place.
 // A value saved in plain JSON by an earlier version is taken over and saved again, encrypted.
 import {Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import StorageFactory, {WalletCache} from "../../core/domain/StorageFactory";
@@ -87,6 +92,9 @@ interface Shared {
     names: Set<string>;
     /** bumped on each change of a value: a read or a write that started before it doesn't count */
     changes: Map<string, number>;
+    /** the opening of the wallet (or the time it is locked) that setters belong to: another one begins with
+     *  each key or wallet, and when the values are cleared */
+    opening: number;
     /** the key in use: published, or still being read */
     cacheKey: string | null;
     /** whose key it is (the wallet's id): a new key for the same wallet keeps its values */
@@ -104,16 +112,17 @@ function changeOf(shared: Shared, name: string): number {
 }
 
 function save(shared: Shared, name: string, value: unknown) {
+    if (!shared.cacheKey) return; // locked: in memory only, what is saved stays
     const change = changeOf(shared, name) + 1;
     shared.changes.set(name, change);
     const session = shared.session;
     shared.waiting.delete(name);
     if (value == null) shared.latest.delete(name);
-    else if (shared.cacheKey) shared.latest.set(name, value);
+    else shared.latest.set(name, value);
     // nothing to keep, or no key to keep it with: what was saved before no longer holds
     if (value == null || !session?.key) {
         remove(shared.storage, name);
-        if (value != null && shared.cacheKey && !session) shared.waiting.set(name, value);
+        if (value != null && !session) shared.waiting.set(name, value);
         return;
     }
     void encryptCached(session.key, name, value).then((stored) => {
@@ -124,15 +133,16 @@ function save(shared: Shared, name: string, value: unknown) {
 }
 
 // (capitalised like the other storage repositories: React treats it as a hook-using function)
-function CachedValue<T>(shared: Shared, session: Session | null, name: string, initializer: () => T)
+function CachedValue<T>(shared: Shared, session: Session | null, opening: number, name: string, initializer: () => T)
     : [T, Dispatch<SetStateAction<T>>] {
     shared.names.add(name);
-    // a value set in this session (or with no session); any other session's is not shown
-    const [own, setOwn] = useState<{ session: Session | null, value: T } | null>(null);
+    // a value set in this session (or with no session); any other session's is not shown, nor one cleared since
+    const [own, setOwn] = useState<{ opening: number, session: Session | null, value: T } | null>(null);
+    const isOwn = !!own && own.session === session && own.opening === opening;
     const empty = useRef<{ value: T } | null>(null);
 
     let value: T;
-    if (own && own.session === session) {
+    if (own && isOwn) {
         value = own.value;
     } else if (session) {
         if (!session.values.has(name)) session.values.set(name, initializer()); // the same object each render
@@ -146,25 +156,26 @@ function CachedValue<T>(shared: Shared, session: Session | null, name: string, i
 
     // the values of a closed session don't stay in memory
     useEffect(() => {
-        if (own && own.session !== session) setOwn(null);
-    }, [own, session]);
+        if (own && !isOwn) setOwn(null);
+    }, [own, isOwn]);
 
     const set = useCallback((action: SetStateAction<T>) => {
+        if (shared.opening !== opening) return; // the wallet it was asked for in was closed since
         const next = typeof action === 'function' ? (action as (prev: T) => T)(latest.current) : action;
-        // nothing changes; but a clear while there is no key still has to remove what is saved (the
-        // value only looks empty: locked, nothing was read)
+        // nothing changes; but null set while the saved values are being read still has to remove what is
+        // saved (the value only looks empty: nothing was read yet)
         if (Object.is(next, latest.current) && !(next == null && !shared.session)) return;
         latest.current = next;
-        setOwn({session: shared.session, value: next});
+        setOwn({opening, session: shared.session, value: next});
         save(shared, name, next);
-    }, [shared, name]);
+    }, [shared, opening, name]);
 
     return [value, set];
 }
 
 export default function useWalletCache(storage: Storage, cacheKey: string | null, owner: string | null = null): WalletCache {
     const shared = useRef<Shared>({
-        storage, names: new Set(), changes: new Map(), cacheKey: null, owner: null, latest: new Map(),
+        storage, names: new Set(), changes: new Map(), opening: 0, cacheKey: null, owner: null, latest: new Map(),
         session: null, waiting: new Map(),
     }).current;
     const [published, setPublished] = useState<Session | null>(null);
@@ -176,6 +187,7 @@ export default function useWalletCache(storage: Storage, cacheKey: string | null
         // values are saved again with that key. Anything else starts from what that key reads.
         const sameWallet = !!cacheKey && !!shared.cacheKey && !!owner && shared.owner === owner;
         const kept = sameWallet ? [...shared.latest] : [];
+        if (!sameWallet) shared.opening++;
         shared.cacheKey = cacheKey;
         shared.owner = owner;
         shared.session = null;
@@ -234,9 +246,23 @@ export default function useWalletCache(storage: Storage, cacheKey: string | null
         return () => { cancelled = true; };
     }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    const [, setCleared] = useState(0);
+    const clear = useCallback(() => {
+        shared.opening++;
+        shared.names.forEach((name) => {
+            shared.changes.set(name, changeOf(shared, name) + 1); // (one being read or encrypted doesn't come back)
+            shared.waiting.delete(name);
+            shared.latest.delete(name);
+            shared.session?.values.delete(name);
+            remove(storage, name);
+        });
+        setCleared(shared.opening); // rendered anew: empty, with the setters of this opening
+    }, [shared, storage]);
+
+    const opening = shared.opening;
     const factory = useMemo<StorageFactory>(() => ({
-        createStorage: <T,>(name: string, initializer: () => T) => CachedValue<T>(shared, session, name, initializer),
-        createStorageNullable: <T,>(name: string) => CachedValue<T | null>(shared, session, name, () => null),
-    }), [shared, session]);
-    return {storage: factory, ready: !!session};
+        createStorage: <T,>(name: string, initializer: () => T) => CachedValue<T>(shared, session, opening, name, initializer),
+        createStorageNullable: <T,>(name: string) => CachedValue<T | null>(shared, session, opening, name, () => null),
+    }), [shared, session, opening]);
+    return {storage: factory, ready: !!session, clear};
 }

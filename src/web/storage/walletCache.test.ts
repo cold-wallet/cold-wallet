@@ -10,7 +10,7 @@ function useStore(storage: Storage, cacheKey: string | null, owner: string | nul
   const cache = useWalletCache(storage, cacheKey, owner);
   const [binance, setBinance] = cache.storage.createStorageNullable<Balances>('binanceUserData');
   const [ccxt, setCcxt] = cache.storage.createStorage<Record<string, string[]>>('ccxtUserData', () => ({}));
-  return { ready: cache.ready, binance, setBinance, ccxt, setCcxt };
+  return { ready: cache.ready, clear: cache.clear, binance, setBinance, ccxt, setCcxt };
 }
 
 const open = (storage: Storage, cacheKey: string | null) =>
@@ -108,7 +108,7 @@ describe('walletCache', () => {
     storage.setItem('ccxtUserData', JSON.stringify({ kraken: ['BTC'] }));
     const { result, rerender } = open(storage, null);
 
-    act(() => result.current.setCcxt({}));
+    act(() => result.current.clear());
     expect(storage.getItem('ccxtUserData')).toBeNull();
     rerender({ k: newCacheKey() });
     await waitFor(() => expect(result.current.ready).toBe(true));
@@ -163,11 +163,85 @@ describe('walletCache', () => {
     const { result, rerender } = open(storage, null);
     expect(result.current.binance).toBeNull(); // locked: nothing read, it only looks empty
 
-    act(() => result.current.setBinance(null));
+    act(() => result.current.clear());
     expect(storage.getItem('binanceUserData')).toBeNull();
     rerender({ k: newCacheKey() });
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.binance).toBeNull();
+  });
+
+  describe('a locked wallet doesn\'t change', () => {
+    /** an open wallet with both values saved */
+    async function saved() {
+      const storage = new InMemoryStorage();
+      const key = newCacheKey();
+      const view = open(storage, key);
+      await waitFor(() => expect(view.result.current.ready).toBe(true));
+      act(() => { view.result.current.setBinance({ BTC: '1' }); view.result.current.setCcxt({ kraken: ['ETH'] }); });
+      await waitFor(() => { expect(storage.getItem('binanceUserData')).not.toBeNull(); expect(storage.getItem('ccxtUserData')).not.toBeNull(); });
+      const both = () => [storage.getItem('binanceUserData'), storage.getItem('ccxtUserData')];
+      return { ...view, storage, key, both, before: both() };
+    }
+    const answers = (w: ReturnType<typeof useStore>) => act(() => {
+      w.setBinance({ BTC: '99' });
+      w.setBinance(null);
+      w.setCcxt((d) => ({ ...d, bybit: ['SOL'] }));
+      w.setCcxt({});
+    });
+
+    it('by an answer to what was asked while it was open, nor by anything set once it is locked', async () => {
+      const { result, rerender, key, both, before } = await saved();
+      const whileOpen = result.current;
+      rerender({ k: null });
+      answers(whileOpen);
+      answers(result.current);
+      await act(() => Promise.resolve());
+      expect(both()).toEqual(before);
+      rerender({ k: key });
+      await waitFor(() => expect(result.current.ready).toBe(true));
+      expect(result.current.binance).toEqual({ BTC: '1' });
+      expect(result.current.ccxt).toEqual({ kraken: ['ETH'] });
+    });
+
+    it('opened again, or another one open, it doesn\'t take a late answer from before either', async () => {
+      for (const another of [false, true]) {
+        const { result, rerender, key } = await saved();
+        const whileOpen = result.current;
+        rerender({ k: null });
+        rerender({ k: another ? newCacheKey() : key });
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        answers(whileOpen);
+        expect(result.current.binance).toEqual(another ? null : { BTC: '1' });
+        expect(result.current.ccxt).toEqual(another ? {} : { kraken: ['ETH'] });
+        act(() => result.current.setBinance({ BTC: '2' })); // (its own answers do land)
+        expect(result.current.binance).toEqual({ BTC: '2' });
+      }
+    });
+
+    it('what the demo shows in memory leaves it as it is', async () => {
+      const { result, rerender, both, before } = await saved();
+      rerender({ k: null });
+      act(() => result.current.setBinance({ BTC: 'demo' }));
+      expect(result.current.binance).toEqual({ BTC: 'demo' });
+      expect(both()).toEqual(before);
+    });
+
+    it('but is cleared for another wallet, locked or open: nothing on its way comes back', async () => {
+      for (const locked of [false, true]) {
+        const { result, rerender, both } = await saved();
+        const before = result.current;
+        act(() => before.setBinance({ BTC: '3' })); // (still being encrypted)
+        if (locked) rerender({ k: null });
+        act(() => result.current.clear());
+        answers(before);
+        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        expect(both()).toEqual([null, null]);
+        expect(result.current.binance).toBeNull();
+        expect(result.current.ccxt).toEqual({});
+        act(() => result.current.setCcxt({ bybit: ['SOL'] }));
+        expect(result.current.ccxt).toEqual({ bybit: ['SOL'] });
+      }
+    });
   });
 
   it('a key the browser cannot use: ready anyway, values in memory only', async () => {

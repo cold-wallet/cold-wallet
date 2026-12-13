@@ -397,14 +397,14 @@ export default function MetaMaskLoader(
     // those it gave last time). Each of the others is a source of its own (see walletAddresses).
     const given = (answered ? wallet?.accounts : Array.isArray(lastGiven) ? lastGiven : null) || NONE_GIVEN;
     const inMetaMask = useMemo(() => metaMaskAddresses(metaMaskKept, given), [metaMaskKept, given]);
-    // what it answers is kept for next time, while the wallet is open: locked, the wallet's store has no key
-    // to keep it with, and would drop what it has
+    // what it answers is kept for next time, while the wallet is open (locked, the wallet's store keeps
+    // nothing)
     useEffect(() => {
         if (isDemoMode || !answered || !loadingUserDataAllowed) return;
         const now = wallet?.accounts || NONE_GIVEN;
         if (JSON.stringify(now) !== JSON.stringify(lastGiven)) setLastGiven(now);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDemoMode, answered, wallet?.accounts, loadingUserDataAllowed]);
+    }, [isDemoMode, answered, wallet?.accounts, loadingUserDataAllowed, lastGiven]);
     const names = useMemo(() => new Map(tracked.map(a => [a.address, a.name])), [tracked]);
     /** the source an address's balances are counted under */
     const sourceOf = (address: string) => inMetaMask.has(address.toLowerCase()) ? METAMASK : addressSourceKey(address);

@@ -452,6 +452,9 @@ export default function ColdWallet(
     // another wallet takes its place, so none of them show up in the new one.
     function dropIntegrationBalances() {
         refreshTracker.reset();
+        // (on the device: the store alone can remove those of a wallet that is locked; the rest is for a
+        // store without a cache, in memory)
+        walletCache?.clear();
         setBinanceUserData(null);
         setOkxUserData(null);
         setMonobankUserData(null);
