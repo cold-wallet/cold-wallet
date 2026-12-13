@@ -239,7 +239,7 @@ describe('lock screen with a passkey', () => {
     });
 
     it('not after it locked by itself, with Lock, or from another tab', async () => {
-      for (const lockReason of ['idle', 'manual', 'elsewhere'] as const) {
+      for (const lockReason of ['idle', 'manual', 'opened', 'elsewhere'] as const) {
         const p = lock({ lockReason, passkeyOnOpen: onOpen(true) });
         await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
         expect(p.checkPasskey).not.toHaveBeenCalled();

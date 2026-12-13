@@ -1,9 +1,12 @@
 import {Dispatch, SetStateAction} from "react";
-import UserDataStorageFactory from "../../core/domain/UserDataStorageFactory";
+import UserDataStorageFactory, {OpenTab} from "../../core/domain/UserDataStorageFactory";
 import UserDataHolder from "../../core/domain/UserDataHolder";
 import UserDataLocalStorageRepositoryFactory from "./UserDataLocalStorageRepositoryFactory";
+import openTabIn from "./openTabIn";
 
 class UserDataLocalStorageFactory implements UserDataStorageFactory {
+    openTab: OpenTab = openTabIn(localStorage);
+
     createStorage(key: string, initializer: () => UserDataHolder):
         [UserDataHolder, Dispatch<SetStateAction<UserDataHolder>>] {
         return UserDataLocalStorageRepositoryFactory(key, initializer);

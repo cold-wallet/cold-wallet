@@ -354,6 +354,11 @@ describe('lock screen', () => {
     expect(screen.getByText(/Locked after 5 minutes without activity/)).toBeTruthy();
   });
 
+  it('opened in another tab: says so, and how to have it here', () => {
+    render(<PinCodeOnLogin props={{ unlock: vi.fn(), startOver: vi.fn(), lockReason: 'opened' }} />);
+    expect(screen.getByText('Opened in another tab or window. Enter your PIN to use it here.')).toBeTruthy();
+  });
+
   it('after a reload into the version that saved the wallet: says the app was updated', () => {
     render(<PinCodeOnLogin props={{ unlock: vi.fn(), startOver: vi.fn(), lockReason: 'updated' }} />);
     expect(screen.getByText('Cold Wallet was updated. Enter your PIN.')).toBeTruthy();

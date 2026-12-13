@@ -71,4 +71,26 @@ describe('UserDataStorageRepository', () => {
     renderHook(() => useRepo('userDataHolder', () => holder('new')));
     expect(storage.getItem('userDataHolder')).toContain('new');
   });
+
+  it('a tab that slept looks when it is shown: it may never have been told', () => {
+    const storage = new InMemoryStorage();
+    const [useRepo] = UserDataStorageRepositoryFactory(storage);
+    const { result } = renderHook(() => useRepo('userDataHolder', () => holder('first')));
+    const shown = (type: string, target: EventTarget) => act(() => { target.dispatchEvent(new Event(type)); });
+    const before = result.current[0];
+    shown('visibilitychange', document);
+    expect(result.current[0]).toBe(before); // its own: nothing to take
+
+    storage.setItem('userDataHolder', JSON.stringify(holder('while it slept')));
+    shown('visibilitychange', document);
+    expect(result.current[0].encryptedData).toBe('while it slept');
+
+    storage.setItem('userDataHolder', JSON.stringify(holder('again')));
+    shown('pageshow', window); // gone back to
+    expect(result.current[0].encryptedData).toBe('again');
+
+    storage.removeItem('userDataHolder'); // cleared: not its to see to
+    shown('visibilitychange', document);
+    expect(result.current[0].encryptedData).toBe('again');
+  });
 });

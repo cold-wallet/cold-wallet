@@ -14,4 +14,19 @@ export default interface UserDataStorageFactory {
      *  undefined when it can't be read. Left out where writes can't fail. */
     storedSealed?(key: string): string | null | undefined
 
+    /** Which of the tabs that share this storage has the wallet open: the one it was opened in last.
+     *  Left out where no other tab sees the storage. */
+    openTab?: OpenTab
+
+}
+
+export interface OpenTab {
+    /** This tab (`tab`, its own random name) has the wallet open now; false when that can't be kept. */
+    take(tab: string): boolean
+
+    /** The tab that opened it last; null when there is none, or it can't be read. */
+    current(): string | null
+
+    /** Calls `changed` when another tab may have taken it. Returns what stops that. */
+    watch(changed: () => void): () => void
 }
