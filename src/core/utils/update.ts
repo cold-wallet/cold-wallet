@@ -29,7 +29,7 @@ const here = typeof document === 'undefined' ? { build: 0, files: [] } : version
 const TRIED_KEY = 'updatedTo';
 const LOCK_KEY = 'lockedBeforeUpdate';
 const PASSKEY_KEY = 'passkeyAskedBeforeUpdate';
-const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'elsewhere', 'outdated', 'device', 'updated'];
+const LOCK_REASONS: LockReason[] = ['idle', 'manual', 'opened', 'elsewhere', 'outdated', 'device', 'updated'];
 const NAME_PREFIX = 'cold-wallet-update:';
 
 /** How this page was opened: a reload of it, something else, or the browser doesn't say. */

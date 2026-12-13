@@ -24,6 +24,10 @@ import {
 const HOLDER_KEY = "userDataHolder";
 /** how often an open wallet checks that what it is stored with is still there */
 export const STILL_HERE_CHECK_MS = 10_000;
+/** how many of this tab's latest saves are told from another tab's */
+const OWN_KEPT = 5;
+
+const newTabName = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export const DEFAULT_PIN_CODE = "0123456789"
 const unauthorizedId = "unauthorized";
@@ -197,10 +201,10 @@ function passkeysOf(holder: UserDataHolder): string[] {
     return v3Info(holder.encryptedData)?.passkeys.map((p) => p.cred) ?? [];
 }
 
-/** Why the wallet was locked while open: no activity, the user locked it, it changed in another tab,
- *  an older copy of the app in another tab saved it, this browser's key for it disappeared, or the page
- *  was reloaded into the newer version that saved it. */
-export type LockReason = 'idle' | 'manual' | 'elsewhere' | 'outdated' | 'device' | 'updated';
+/** Why the wallet was locked while open: no activity, the user locked it, it was opened in another tab,
+ *  it changed in another tab, an older copy of the app in another tab saved it, this browser's key for it
+ *  disappeared, or the page was reloaded into the newer version that saved it. */
+export type LockReason = 'idle' | 'manual' | 'opened' | 'elsewhere' | 'outdated' | 'device' | 'updated';
 
 /** The passkey asked for as the app opens (see UserDataService's passkeyOnOpen). */
 export interface PasskeyOnOpen {
@@ -237,11 +241,17 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     );
     // The holder this tab last wrote or adopted. A different one in storage was written by another tab.
     const ownHolder = useRef(userDataHolder);
+    // the last few of those as they are stored (a save lands in storage a moment after it is made)
+    const ownSealed = useRef([userDataHolder.encryptedData]);
+    const own = useCallback((holder: UserDataHolder) => {
+        ownHolder.current = holder;
+        ownSealed.current = [...ownSealed.current.slice(1 - OWN_KEPT), holder.encryptedData];
+    }, []);
     const writeHolder = useCallback((written: UserDataHolder) => {
         const holder = demo && !written.demo ? new UserDataHolder(written.pinCodeEncrypted, written.encryptedData, true) : written;
-        ownHolder.current = holder;
+        own(holder);
         setStoredHolder(holder);
-    }, [setStoredHolder, demo]);
+    }, [setStoredHolder, demo, own]);
 
     // While a PIN-locked wallet is unlocked: its key and decrypted data, in memory only. The ref is
     // the latest value, also for callbacks created in an earlier render (e.g. a save that completes
@@ -251,37 +261,70 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
     const [lockReason, setLockReason] = useState<LockReason | null>(lockedBefore);
     // Bumped on every lock; work that started before it may not reopen the wallet.
     const epoch = useRef(0);
+
+    // The wallet is open in one tab at a time, the one it was opened in last (unlocked, created, restored);
+    // the others lock. Just showing the lock screen in a new tab locks nothing. Two open tabs would save
+    // over each other's changes and balances, and ask every service twice.
+    const openTab = storageFactory.openTab;
+    const thisTab = useRef('');
+    /** this tab took it, and that could be kept: another tab's name there means it is open in that one */
+    const tookOpenTab = useRef(false);
+    const openedElsewhere = useCallback(() => {
+        if (!openTab || !tookOpenTab.current) return false;
+        const tab = openTab.current();
+        return tab !== null && tab !== thisTab.current;
+    }, [openTab]);
+
     const openSession = useCallback((next: Session) => {
+        // (opened now, not a change of the open one; a demo is nobody else's)
+        if (!sessionRef.current && openTab && !ownHolder.current.demo) {
+            thisTab.current ||= newTabName();
+            tookOpenTab.current = openTab.take(thisTab.current);
+        }
         sessionRef.current = next;
         setSessionState(next);
         setLockReason(null);
-    }, []);
+    }, [openTab]);
     const closeSession = useCallback((reason: LockReason | null) => {
         epoch.current++;
         sessionRef.current = null;
         setSessionState(null);
         setLockReason(reason);
     }, []);
+    /** Opened in another tab since: this one locks (true). */
+    const lockIfOpenedElsewhere = useCallback(() => {
+        if (!sessionRef.current || !openedElsewhere()) return false;
+        closeSession('opened');
+        return true;
+    }, [openedElsewhere, closeSession]);
+    useEffect(() => openTab?.watch(() => { lockIfOpenedElsewhere(); }), [openTab, lockIfOpenedElsewhere]);
 
     // Saves are queued so they land in order; replacing the wallet (new, imported, demo, or changed
     // in another tab) bumps the generation so a save still in flight for the previous one is dropped.
+    // So is one of a wallet opened in another tab meanwhile, once that tab has saved it: it would undo what
+    // was changed there (a phone may put a tab to sleep in the middle of a save, for hours).
     // The returned promise says whether the write landed (false: dropped) and rejects if it failed.
     const writes = useRef<Promise<unknown>>(Promise.resolve());
     const generation = useRef(0);
     const enqueue = useCallback((write: (stillCurrent: () => boolean) => Promise<boolean>) => {
         const gen = generation.current;
-        const stillCurrent = () => gen === generation.current;
+        const savedElsewhere = () => {
+            if (!openedElsewhere()) return false;
+            const stored = storageFactory.storedSealed?.(HOLDER_KEY);
+            return typeof stored === 'string' && !ownSealed.current.includes(stored);
+        };
+        const stillCurrent = () => gen === generation.current && !savedElsewhere();
         const run = writes.current.then(() => stillCurrent() ? write(stillCurrent) : false);
         writes.current = run.catch((e) => console.warn("could not save the wallet", e));
         return run;
-    }, []);
+    }, [openedElsewhere, storageFactory]);
 
     // The wallet was saved in another tab: take its data if it still opens with this tab's key,
     // otherwise (its PIN was changed there, or it was replaced) lock this tab. Data in the older
     // format, while this tab uses a PIN key, comes from an older copy of the app left open.
     useEffect(() => {
         if (userDataHolder === ownHolder.current) return;
-        ownHolder.current = userDataHolder;
+        own(userDataHolder);
         generation.current++;
         const current = sessionRef.current;
         if (!current) return;
@@ -303,7 +346,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
                 if (epoch.current === since) closeSession(fromOlderApp ? 'outdated' : 'elsewhere');
             },
         );
-    }, [userDataHolder, openSession, closeSession]);
+    }, [userDataHolder, own, openSession, closeSession]);
 
     const userData: UserData = useMemo(() => {
         if (userDataHolder.pinCodeEncrypted) {
@@ -438,13 +481,14 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         // the lock screen too: a locked wallet whose stored copy was cleared isn't offered for unlocking
         if (!current && !(holder.pinCodeEncrypted && !holder.demo)) return;
         if (!storedStillThere()) { forgetCleared(); return; }
-        if (!current) return;
+        // (told at once where the tab is awake, see above)
+        if (!current || lockIfOpenedElsewhere()) return;
         const stored = holder.encryptedData;
         if (!current.vault || !isV3(stored)) return;
         const status = await pinStatusHere(stored, keyStore());
         if (status === 'missing' && sessionRef.current?.vault === current.vault) closeSession('device');
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [forgetCleared, closeSession]);
+    }, [forgetCleared, closeSession, lockIfOpenedElsewhere]);
     const watched = !!session || shouldEnterPinCode;
     useEffect(() => {
         if (!watched) return;
@@ -810,6 +854,7 @@ export default function UserDataService({storageFactory, demo = false, deviceKey
         if (holder.pinCodeEncrypted) {
             const current = sessionRef.current;
             if (!current) return; // locked, even if this callback was made while it was open
+            if (lockIfOpenedElsewhere()) return; // changed from data that may be old by now
             openSession({...current, data: next});
             enqueue(async (stillCurrent) => {
                 if (!storedStillThere()) { forgetCleared(); return false; } // never written back

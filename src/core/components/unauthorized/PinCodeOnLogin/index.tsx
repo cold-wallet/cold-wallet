@@ -37,6 +37,7 @@ type PasskeyFailure = 'cancelled' | 'no-prf' | 'wrong' | 'changed' | 'browser' |
 const LOCK_INTRO: Record<LockReason, string> = {
     manual: 'Your portfolio is locked.',
     idle: `Locked after ${Math.round(AUTO_LOCK_AFTER / 60_000)} minutes without activity.`,
+    opened: 'Opened in another tab or window. Enter your PIN to use it here.',
     elsewhere: 'The wallet was changed in another tab. Enter its current PIN to unlock.',
     outdated: 'An older copy of Cold Wallet in another tab saved this wallet. Reload or close that tab, then enter your PIN.',
     device: 'This browser no longer has the key that lets your PIN open this wallet. Use your pass-phrase.',
@@ -46,6 +47,7 @@ const LOCK_INTRO: Record<LockReason, string> = {
 /** The same, above the passkey (only what isn't "it is locked"). */
 const LOCK_INTRO_PASSKEY: Partial<Record<LockReason, string>> = {
     idle: LOCK_INTRO.idle,
+    opened: 'Opened in another tab or window.',
     elsewhere: 'The wallet was changed in another tab.',
     outdated: 'An older copy of Cold Wallet in another tab saved this wallet. Reload or close that tab, then unlock.',
     updated: 'Cold Wallet was updated.',

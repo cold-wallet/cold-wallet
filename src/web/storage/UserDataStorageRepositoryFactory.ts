@@ -14,10 +14,13 @@ export default function UserDataStorageRepositoryFactory(storage: Storage):
         // the time it would be, and the older copy would undo that (a setting chosen there went back to the
         // previous one, an address just added was gone).
         const read = useRef(new WeakSet<UserDataHolder>()).current;
+        // the text in the storage as this tab last read or wrote it
+        const lastSeen = useRef<string | null>(null);
         const readStored = () => {
-            const isStored = storage.getItem(key) !== null;
+            const stored = storage.getItem(key);
             const value = readStoredValue(storage, key, initializer);
-            if (isStored && value) read.add(value);
+            if (stored !== null && value) read.add(value);
+            lastSeen.current = stored;
             return value;
         };
         const [getter, setter] = useState<UserDataHolder>(readStored);
@@ -25,7 +28,9 @@ export default function UserDataStorageRepositoryFactory(storage: Storage):
         useEffect(() => {
             if (getter && !getter.demo && !read.has(getter)) {
                 try {
-                    storage.setItem(key, JSON.stringify(getter));
+                    const text = JSON.stringify(getter);
+                    storage.setItem(key, text);
+                    lastSeen.current = text;
                 } catch (e) {
                     // never let a storage write (e.g. QuotaExceededError) crash the app
                     console.warn(`storage: could not persist "${key}"`, e);
@@ -42,8 +47,26 @@ export default function UserDataStorageRepositoryFactory(storage: Storage):
                 if (e.storageArea !== storage || (e.key !== key && e.key !== null)) return;
                 setter(readStored());
             };
+            // A tab that slept (a phone's, or one gone back to) may never be told: it looks when it is shown.
+            const onShown = () => {
+                if (document.visibilityState !== 'visible') return;
+                try {
+                    const stored = storage.getItem(key);
+                    // (nothing there: cleared, which is UserDataService's to see to)
+                    if (stored === null || stored === lastSeen.current) return;
+                } catch {
+                    return; // can't be read right now
+                }
+                setter(readStored());
+            };
             window.addEventListener('storage', onStorage);
-            return () => window.removeEventListener('storage', onStorage);
+            window.addEventListener('pageshow', onShown);
+            document.addEventListener('visibilitychange', onShown);
+            return () => {
+                window.removeEventListener('storage', onStorage);
+                window.removeEventListener('pageshow', onShown);
+                document.removeEventListener('visibilitychange', onShown);
+            };
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [key]);
 
