@@ -97,6 +97,8 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
     setShown((sh) => ({ ...sh, [id]: true }));
   }
 
+  const doing = onState(status, name, title, what);
+
   let state = 'Off';
   let note: string;
   let failed = false;
@@ -109,13 +111,13 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   } else if (!fields) {
     if (on) state = 'On';
     note = gone ? 'It can’t be connected' : 'It can’t be connected yet';
-  } else if (on && !filled(fields, saved)) {
-    // (an earlier version didn't ask for a pass-phrase, and saved it as on)
+  } else if (on && !filled(fields, saved) && doing.why !== 'closed') {
+    // (an earlier version didn't ask for a pass-phrase, and saved it as on; to one closed to browsers it is no help)
     state = 'On';
     failed = true;
     note = incompleteText(what);
   } else if (on) {
-    ({ state, note, failed = false } = onState(status, name, title, what));
+    ({ state, note, failed = false } = doing);
   } else if (changed) {
     note = removable ? 'Save the changes to turn it on' : `Save the ${what} to turn it on`;
   } else if (!ready) {

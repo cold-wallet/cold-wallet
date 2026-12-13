@@ -12,6 +12,7 @@ import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import type {Keys} from "../integrationKeys";
 import {ConnectAnswer, refusalOf} from "../connecting";
+import {sendableKeys} from "../sendable";
 import {createDemoBinanceAssets} from "../../utils/DemoAssetsGenerator";
 
 // Heavy (staking / simple-earn) sections change slowly and 429 the most — refresh them at most
@@ -232,6 +233,7 @@ const BinanceLoader = (
     /** Binance switched on: the spot account, asked with these keys, says whether they work. The other sections
      *  load once it is on (see below). */
     const connectBinance = async ({key = '', secret = ''}: Keys): Promise<ConnectAnswer> => {
+        if (!sendableKeys(key)) return {refused: 'letters'}; // (the secret only signs)
         let failed: unknown = null;
         let loadedInfo: AccountInfo | null = null;
         await binanceApiClient.getUserInfoAsync(key, secret, live.current.binanceCurrencies, latest.current,

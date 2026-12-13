@@ -222,6 +222,14 @@ describe('one that is on', () => {
     expect(said('kraken', kraken, fail({}, 'ccxt:kraken', 3, 'x', 'fatal'))[2]).toBe(true);
   });
 
+  it('closed to browsers, it is not told to fill in what is missing', async () => {
+    connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
+    status = fail({}, 'ccxt:kucoin', 3, 'x', 'fatal', true, 'closed');
+    open('kucoin', { integrations: { kucoin: exchange({ enabled: true }) } });
+    await screen.findByPlaceholderText('kucoin API pass-phrase');
+    expect(note()).toMatch(/^Ku[cC]oin doesn’t seem to allow connecting from a browser\.$/);
+  });
+
   it('says so where keys are missing', async () => {
     expect(said('binance', { binanceIntegrationEnabled: true }, {})).toEqual(['On', 'The saved keys aren’t complete', true]);
     // (saved as on before there was a field for the pass-phrase)

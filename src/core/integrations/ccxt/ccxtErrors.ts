@@ -11,5 +11,7 @@ export const CCXT_CLOSED = -1;
 export const CCXT_CLOCK = -2;
 /** The keys have characters a request can't carry (another keyboard layout): nothing was sent. */
 export const CCXT_LETTERS = -3;
-/** Not all it asks for was given: nothing was sent. */
+/** Not all it asks for was given: its balances weren't asked for. */
 export const CCXT_MISSING = -4;
+/** It asks for something the app has no field for (a user id, a wallet's key). */
+export const CCXT_UNSUPPORTED = -5;

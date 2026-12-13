@@ -331,6 +331,9 @@ describe('Binance switched on', () => {
     const clock = Object.assign(new Error('Timestamp for this request is outside of the recvWindow.'), { code: -1021 });
     api.getUserInfoAsync.mockImplementationOnce(failing(clock));
     expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'clock' });
+    api.getUserInfoAsync.mockClear();
+    expect(await result.current.connectBinance({ key: '••••', secret: 's' })).toEqual({ refused: 'letters' });
+    expect(api.getUserInfoAsync).not.toHaveBeenCalled();
     // (it passes once the clock is right)
     expect([binanceFailKind('spot', clock), binanceFailKind('funding', clock)]).toEqual(['retry', 'retry']);
   });

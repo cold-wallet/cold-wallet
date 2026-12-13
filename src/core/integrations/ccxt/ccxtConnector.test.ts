@@ -5,6 +5,8 @@ const fake = vi.hoisted(() => ({
     balances: {} as Record<string, number>,
     fails: null as string | null,
     needsPass: false,
+    needsUid: false,
+    askedForBalances: 0,
     currencies: undefined as Record<string, { type?: string }> | undefined,
 }));
 vi.mock('ccxt', () => {
@@ -17,12 +19,15 @@ vi.mock('ccxt', () => {
         password?: string;
         apiKey?: string;
         constructor(keys: object) { Object.assign(this, keys); this.last_request_headers = {'X-KEY': String(this.apiKey), 'X-PASS': String(this.password)}; }
-        checkRequiredCredentials() { return !fake.needsPass || !!this.password; }
+        checkRequiredCredentials() { return !fake.needsUid && (!fake.needsPass || !!this.password); }
         currencies = fake.currencies;
         last_request_url = 'https://api.fakex.test/v1/balance?key=k';
-        requiredCredentials = {apiKey: true, secret: true, uid: false, password: true};
+        requiredCredentials = {apiKey: true, secret: true, uid: fake.needsUid, password: true};
         fetchTotalBalance() {
             if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : fake.fails === 'timeout' ? new RequestTimeout() : fake.fails === 'clock' ? new InvalidNonce() : new Error('odd'));
+            // (as ccxt's own: what is public is asked for first, then nothing is signed without all it needs)
+            if (!this.checkRequiredCredentials()) return Promise.reject(new AuthenticationError());
+            fake.askedForBalances++;
             return Promise.resolve(fake.balances);
         }
     }
@@ -116,15 +121,28 @@ describe('what an exchange is asked with', () => {
         const code = async (key: string, pass: string | null) =>
             (await ccxtConnector.loadUserData('fakex', key, 's', pass, null, true)).code;
         fake.needsPass = true;
+        fake.askedForBalances = 0;
         try {
-            expect([await code('k', null), await code('k', 'пароль')]).toEqual([-4, 200]); // (one that only signs with it)
+            expect(await code('k', null)).toBe(-4);
+            fake.needsUid = true;
+            expect(await code('k', 'p')).toBe(-5); // (there is no field for it)
+            fake.fails = 'network';
+            expect(await code('k', 'p')).toBe(-5); // (whatever it answers)
+            fake.fails = null;
+            fake.needsUid = false;
+            expect(fake.askedForBalances).toBe(0);
+            expect(await code('k', 'пароль')).toBe(200); // (one that only signs with it)
             fake.fails = 'network';
             expect([await code('k', 'пароль'), await code('••••', 'p')]).toEqual([-3, -3]);
             expect(server).not.toHaveBeenCalled();
             expect(await code('k', 'p')).toBe(-1);
+            // closed to browsers: what is missing would be no help
+            expect(await code('k', null)).toBe(-1);
+            fake.fails = 'keys';
+            expect([await code('k', null), await code('k', 'p')]).toEqual([-4, 401]);
         } finally {
             fake.fails = null;
-            fake.needsPass = false;
+            fake.needsPass = fake.needsUid = false;
             vi.unstubAllGlobals();
         }
     });

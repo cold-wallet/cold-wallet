@@ -152,6 +152,10 @@ describe('OKX switched on', () => {
     expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'clock' });
     api.fetchSpotBalances.mockRejectedValue(new TypeError('Failed to fetch'));
     expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'no-answer' });
+    api.fetchSpotBalances.mockClear();
+    expect(await result.current.connectOkx({ ...keys, pass: 'пароль' })).toEqual({ refused: 'letters' });
+    expect(await result.current.connectOkx({ ...keys, key: '••••' })).toEqual({ refused: 'letters' });
+    expect(api.fetchSpotBalances).not.toHaveBeenCalled();
   });
 
   it('balances asked with the keys it had before do not land', async () => {

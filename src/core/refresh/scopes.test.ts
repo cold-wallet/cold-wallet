@@ -258,4 +258,15 @@ describe('a failure whose reason is known', () => {
     expect([sub('no-sub').title.includes('Check its name'), sub('no-sub').tone]).toEqual([true, 'idle']);
     expect(headerView(fail({}, 'binance/spot', T, 'Invalid API-key', 'fatal'), T).tone).toBe('error');
   });
+
+  it('is said once for all the parts it stopped, with the first retry', () => {
+    const at = (key: string, when: number, s = {}) => fail(s, key, when, '-1021', 'retry', false, 'clock');
+    const s = at('binance/spot', T, at('binance/funding', T - 5_000, at('binance/marginCross', T)));
+    const lines = headerView(s, T).title.split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^Binance turned down the time of this device\. Check its clock\. · retrying in 10 s$/);
+    // (where it isn't known, each part says its own)
+    const own = fail(fail({}, 'binance/spot', T, 'down', 'retry'), 'binance/funding', T, 'down', 'retry');
+    expect(headerView(own, T).title.split('\n')).toHaveLength(3);
+  });
 });

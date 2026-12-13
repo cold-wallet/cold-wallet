@@ -34,7 +34,8 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'gone': return goneText(title);
         case 'unsupported': return `${title} can’t be connected here yet.`;
         case 'missing': return `${title} asks for more than is saved. Open it and fill in what is missing.`;
-        case 'letters': return `The keys have characters ${title} can’t take. Check the keyboard’s language and type them again.`;
+        case 'letters': return what === 'token' ? `The token has characters ${title} can’t take. Copy it again, or type it in English letters.`
+            : `The keys have characters ${title} can’t take. Copy them again, or type them in English letters.`;
         case 'not-loaded': return `Couldn’t load what reads ${title}. Check your connection, or reload the page.`;
         case 'clock': return `${title} turned down the time of this device. Check its clock.`;
         case 'no-sub': return `${title} didn’t give the sub-account’s balances. Check its name and the keys’ permissions.`;
@@ -48,13 +49,13 @@ export const incompleteText = (what: 'keys' | 'token'): string =>
     (what === 'token' ? 'No token is saved' : 'The saved keys aren’t complete');
 
 /** How an integration that is on is doing, as Settings say it: "Connected" only while its balances really come.
- *  `failed`: the user has to know, or can put it right. */
+ *  `failed`: the user has to know, or can put it right; `why`: the reason, where it is known. */
 export function onState(status: RefreshStatus, name: string, title: string, what: 'keys' | 'token'):
-    { state: string, note: string, failed?: boolean } {
+    { state: string, note: string, failed?: boolean, why?: Refusal } {
     const source = ownFields(name) ? name : ccxtScope(name);
     const errors = errorsUnder(status, source);
     const said = errors.find((e) => e.kind === 'fatal') ?? errors.find((e) => e.why);
-    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what), failed: true};
+    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what), failed: true, why: said.why};
     // (one that is retried quietly reads as loading, see ScopeError.quiet)
     if (errors.some((e) => e.kind === 'retry' && !e.quiet)) return {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
     return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};

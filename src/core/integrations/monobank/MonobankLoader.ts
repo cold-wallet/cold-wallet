@@ -11,6 +11,7 @@ import MonobankUserData from "./MonobankUserData";
 import AssetDTO from "../../domain/AssetDTO";
 import type {Keys} from "../integrationKeys";
 import {ConnectAnswer, refusalOf} from "../connecting";
+import {sendableKeys} from "../sendable";
 import {createDemoMonobankAssets} from "../../utils/DemoAssetsGenerator";
 import {RefreshTracker, Settle, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, errorsUnder, FailKind, isUnder, planManual, stateOf} from "../../refresh/refreshState";
@@ -150,6 +151,7 @@ const MonobankLoader = (
      *  its own, and counts as the request of this minute (neither the poll nor a click asks again before
      *  Monobank allows it). */
     const connectMonobank = async ({token = ''}: Keys): Promise<ConnectAnswer> => {
+        if (!sendableKeys(token)) return {refused: 'letters'};
         const ticket = tracker.ticket();
         const last = lastAnswer.current;
         if (last?.ticket !== ticket || Date.now() - last.at >= MONOBANK_MIN_GAP_MS) lastAnswer.current = null;

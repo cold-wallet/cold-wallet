@@ -404,6 +404,10 @@ describe('Monobank switched on', () => {
     expect(await why(403)).toEqual({ refused: 'rejected' });
     expect(await why(429)).toEqual({ refused: 'wait' });
     expect(await why(0)).toEqual({ refused: 'no-answer' });
+    // (dots of a hidden token, an invisible character: no browser sends them)
+    api.getUserInfo.mockClear();
+    expect([await switchOn(result, '••••'), await switchOn(result, 'ab\u200bcd')]).toEqual([{ refused: 'letters' }, { refused: 'letters' }]);
+    expect(api.getUserInfo).not.toHaveBeenCalled();
     expect(result.current.tracker.current()).not.toHaveProperty('monobank');
   });
 });

@@ -11,6 +11,7 @@ import StorageFactory from "../../domain/StorageFactory";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
 import type {Keys} from "../integrationKeys";
 import {ConnectAnswer, refusalOf} from "../connecting";
+import {sendableKeys} from "../sendable";
 import {createDemoOkxAssets} from "../../utils/DemoAssetsGenerator";
 
 const PRICES_SCOPE = 'prices/okx';
@@ -250,6 +251,7 @@ const OkxLoader = (
     /** OKX switched on: the trading account, asked with these keys, says whether they work (with a sub-account
      *  named, either of the two is enough). The other loads once it is on (see below). */
     const connectOkx = async ({key = '', secret = '', pass = '', sub = ''}: Keys): Promise<ConnectAnswer> => {
+        if (!sendableKeys(key, pass)) return {refused: 'letters'}; // (the secret only signs)
         const credentials = {apiKey: key, apiSecret: secret, apiPass: pass};
         const markets = live.current.okxCurrencies;
         const answered = (scope: string, part: Partial<OkxAccount>): ConnectAnswer => ({

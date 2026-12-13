@@ -58,19 +58,19 @@ function errorLines(status: RefreshStatus, errors: KeyedError[], now: number, la
     };
     // (the reasons name the source themselves)
     const named = (e: KeyedError) => (e.why ? saidOf(e) : `${label(e.key)}: ${e.message}`);
-    errors.filter(loudRetry).slice(0, 3).forEach(e => {
-        lines.push(`${label(e.key)} failed: ${saidOf(e)} · ${when(e)}`);
-    });
-    // (these don't say which part it is: many tokens of a network that doesn't answer are one line, with the
-    // first retry)
-    const quiet = new Map<string, KeyedError>();
     const next = (e: KeyedError) => retryAt(stateOf(status, e.key), refreshMinGap(e.key), refreshRetryDelays(e.key));
-    errors.filter(e => e.kind === 'retry' && e.quiet).forEach(e => {
-        const said = `${source(e.key)}${e.message}`;
-        const other = quiet.get(said);
-        if (!other || next(e) < next(other)) quiet.set(said, e);
-    });
-    [...quiet].slice(0, 3).forEach(([said, e]) => lines.push(`${said} · ${when(e)}`));
+    // What is said the same of several parts is one line, with the first retry: a reason they share, or a quiet
+    // retry, which doesn't say which part it is (many tokens of a network that doesn't answer).
+    const retried = (which: KeyedError[], said: (e: KeyedError) => string) => {
+        const first = new Map<string, KeyedError>();
+        which.forEach(e => {
+            const other = first.get(said(e));
+            if (!other || next(e) < next(other)) first.set(said(e), e);
+        });
+        [...first].slice(0, 3).forEach(([words, e]) => lines.push(`${words} · ${when(e)}`));
+    };
+    retried(errors.filter(loudRetry), e => (e.why ? saidOf(e) : `${label(e.key)} failed: ${e.message}`));
+    retried(errors.filter(e => e.kind === 'retry' && e.quiet), e => `${source(e.key)}${e.message}`);
     errors.filter(e => e.kind === 'fatal').slice(0, 3).forEach(e => {
         lines.push(`${named(e)}${e.quiet ? '' : ' · check this connection in Settings'}`);
     });
