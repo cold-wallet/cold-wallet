@@ -161,7 +161,7 @@ describe('the addresses in MetaMask\'s settings', () => {
     const props = settings('metamask', { ...on, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} });
     expect(screen.getByRole('button', { name: 'Copy address ' + A })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Copy address ' + B })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'All addresses and their names' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Addresses, names and token search' }));
     expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith('addresses');
   });
 
@@ -175,8 +175,10 @@ describe('the addresses in MetaMask\'s settings', () => {
       const { unmount } = render(<SettingsDialog props={propsFor('metamask', over, { [A]: {} })} />);
       // (a dimmed part takes no taps: .cfg-fields.off has pointer-events: none)
       const dimmed = (el: Element) => !!el.closest('.off');
-      expect(dimmed(screen.getByRole('button', { name: 'All addresses and their names' }))).toBe(false);
+      expect(dimmed(screen.getByRole('button', { name: 'Addresses, names and token search' }))).toBe(false);
       expect(dimmed(screen.getByText(/Read-only access/))).toBe(true);
+      // (not on this device: where to get it, though addresses are kept)
+      expect(!!screen.queryByRole('link', { name: 'Install MetaMask' })).toBe(!over.metaMaskHasProvider);
       unmount();
     }
   });

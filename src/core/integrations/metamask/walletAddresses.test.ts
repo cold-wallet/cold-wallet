@@ -47,6 +47,12 @@ describe('the wallet\'s addresses', () => {
     expect(withNamedAddress(older(A), A, 'Old one', 9).addresses).toEqual([{ network: 'evm', address: A, addedAt: 0, name: 'Old one' }]);
   });
 
+  it('changed, leave what was kept with MetaMask that is no address (the demo\'s sample) as it is', () => {
+    const s = withNamedAddress(older(A, '0xdemo0123456789'), A, 'Main', 9);
+    expect(Object.keys(s.metaMask?.accounts || {})).toEqual(['0xdemo0123456789']);
+    expect(walletAddresses(s)).toEqual([A]);
+  });
+
   it('let one go, in any case, wherever it was kept', () => {
     const s = withoutTrackedAddress({ ...older(A, B), addresses: [] } as UserSettings, MIXED_A);
     expect(walletAddresses(s)).toEqual([B]);

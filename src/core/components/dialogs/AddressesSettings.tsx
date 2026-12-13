@@ -4,6 +4,7 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type Props from '../Props';
 import type { TrackedAddress } from '../../domain/UserData';
+import { isAddressAsset } from '../../domain/AssetDTO';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
 import { makeMoney, USD } from '../../ui/money';
@@ -70,7 +71,12 @@ export default function AddressesSettings({ props }: { props: Props }) {
   // what each holds, as the dashboard counts it
   const hideDust = props.userData.settings.metaMask?.hideSmallAssets !== false;
   const { allAssets, priceService, pricePending } = props;
-  const valued = useMemo(() => valueAssets((allAssets ?? []).filter((a) => a.address), priceService, hideDust, pricePending),
+  const [valued, small] = useMemo(() => {
+    const value = (hide: boolean) => valueAssets((allAssets ?? []).filter(isAddressAsset), priceService, hide, pricePending);
+    const shown = value(hideDust);
+    const ids = new Set(shown.map((v) => v.id));
+    return [shown, value(false).filter((v) => !ids.has(v.id))]; // (and those hidden as small)
+  },
     // pricePending is a new function each render; what it answers changes with the prices
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allAssets, priceService, hideDust]);
@@ -134,7 +140,8 @@ export default function AddressesSettings({ props }: { props: Props }) {
                 <div className="addr-row__worth">
                   {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : money.mask(totalUsd(own), props.hideAmounts)}</b>}
                   <small>{searching !== null ? `searching ${searching}%`
-                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}` : 'no tokens found'}</small>
+                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}`
+                      : small.some((v) => v.asset.address === a) ? 'only small balances' : 'no tokens found'}</small>
                 </div>
                 <button className="copybtn addr-row__more" data-more={a} aria-expanded={isOpen} title="More"
                         aria-label={`More for ${called(t)}`} onClick={() => setOpen(isOpen ? null : a)}>
@@ -156,7 +163,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
         </ul>
       )}
       {asking && (
-        <ConfirmAddressRemove address={asking}
+        <ConfirmAddressRemove address={asking} name={tracked.find((t) => t.address === asking)?.name}
                               onCancel={() => { focusAfter.current = `[aria-label="Remove ${asking}"]`; setRemoving(null); }}
                               onRemove={() => { focusAfter.current = near(asking); setRemoving(null); setOpen(null); props.removeMetaMaskAddress(asking); }} />
       )}
@@ -176,7 +183,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                   aria-label="Hide small balances" aria-pressed={hideDust} onClick={() => setHideDust(!hideDust)} />
           <div className="enable-row__txt">
             <b>Hide small balances</b>
-            <small>Don’t show address balances worth less than $0.01</small>
+            <small>Don’t show address balances worth less than $0.01 or without a price{small.length > 0 && ` · ${small.length} hidden now`}</small>
           </div>
         </div>
       )}

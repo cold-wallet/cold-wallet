@@ -42,7 +42,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingName, nameWithAddress, shortAddress, shortenAddresses, ADDRESS_MARK } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingName, nameWithAddress, shortAddress, ADDRESS_MARK } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
@@ -105,7 +105,25 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const coins = props.coinGeckoCurrencies;
     // the currency's full name ("Bitcoin"), which a row shows for a holding named only by its code
     const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
-    const groups = useMemo(() => sidebarGroups(valued, q, (h) => searchNames(h, coins)), [valued, q, coins]);
+    // Every holding, the small balances hidden from the rest too: for the search, and for what the total has
+    // changed by. (There a balance gone since is a loss, one come since a gain, one still loading is as it was:
+    // a token worth $300 then and a fraction of a cent now has lost $300; one with no price now is left out of
+    // both sides, not counted as sold, see totalsOf.)
+    const allValued = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending),
+    // (what they answer changes with `valued`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [valued]);
+    // What the list shows. A search finds the small balances hidden from it too, and says so ("3 small
+    // balances hidden · Show"): shown for that search, the setting as it is.
+    const [smallShown, setSmallShown] = useState(false);
+    useEffect(() => { if (!q) setSmallShown(false); }, [q]);
+    const [groups, smallFound] = useMemo(() => {
+        const namesOf = (h: Valued) => searchNames(h, coins);
+        const shown = new Set(valued.map((h) => h.id));
+        const small = q ? allValued.filter((h) => !shown.has(h.id)) : [];
+        return [sidebarGroups(smallShown ? [...valued, ...small] : valued, q, namesOf),
+            smallShown ? 0 : sidebarGroups(small, q, namesOf).reduce((n, g) => n + g.items.length, 0)];
+    }, [valued, allValued, smallShown, q, coins]);
     // Addresses just added, whose tokens are being looked for for the first time: nothing of them is here yet
     const found = new Set(valued.map((h) => h.source.key));
     const awaited = trackedAddresses(props.userData.settings).flatMap((a) => {
@@ -144,14 +162,6 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // while amounts are hidden; dots in its place as the wallet first loads (the total is still moving), for
     // a few seconds at most, see below.
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
-    // What the list shows counts: a balance gone since is a loss, one come since a gain, one still loading is
-    // as it was. (Each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a
-    // fraction of a cent now has lost $300; one with no price now is left out of both sides, not counted as
-    // sold, see totalsOf.)
-    const allValued = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending),
-    // (what they answer changes with `valued`)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [valued]);
     // (each in its source in the history: an address's own, MetaMask's too, see historySource)
     const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: historySource(h.asset), usd: h.usd, priced: h.priced })), [allValued]);
     // (counted again once a point recorded a moment ahead of this device's clock has come, see usePointsDue)
@@ -228,7 +238,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
-        id: h.id, code: h.code, kind: h.kind, name: holdingName(nameWithAddress(h.asset, true), h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
+        id: h.id, code: h.code, kind: h.kind, name: holdingName(nameWithAddress(h.asset), h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind, pointsDue]);
@@ -559,7 +569,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             <ScanLine label="Searching tokens" progress={a.progress} />
                         </div>
                     ))}
-                    {groups.length === 0 && awaited.length === 0 && (
+                    {smallFound > 0 && (
+                        <div className="list__small">
+                            {smallFound} small balance{smallFound === 1 ? '' : 's'} hidden
+                            <button type="button" onClick={() => setSmallShown(true)}>Show</button>
+                        </div>
+                    )}
+                    {groups.length === 0 && awaited.length === 0 && smallFound === 0 && (
                         // an empty portfolio: the ways to start are in the overview, so this only says where
                         // holdings will appear (and is left out where the overview sits right above it)
                         <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
@@ -690,7 +706,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                             <AmountText amt={amt} code={l.code as string} hidden={hidden} />
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
-                                        <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
+                                        <span className="legend__sub">{l.fullName as string} <small>· {l.srcLabel as string}</small></span>
                                         <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, l.notLoaded as NotLoaded | undefined).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );

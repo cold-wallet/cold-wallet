@@ -69,6 +69,22 @@ describe('the list', () => {
     expect(marks()).toHaveLength(1);
   });
 
+  it('says that what an address holds is hidden as small, and how many are', () => {
+    const held = (a: string, currency: string, amount: string) => Object.assign(
+      new AssetDTO(`metamask ${currency} Base ${a}`, currency, amount, currency + ' Base', 8, AssetType.crypto), { address: a });
+    const allAssets = [held(A, 'ETH', '2'), held(A, 'NOPRICE', '5'), held(B, 'ETH', '0.000001')];
+    const { container, unmount } = show([{ address: A }, { address: B }, { address: C }], { allAssets });
+    const worth = () => [...container.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent);
+    expect(worth()).toEqual(['1 token', 'only small balances', 'no tokens found']);
+    expect(screen.getByText(/· 2 hidden now$/)).toBeTruthy();
+    unmount();
+    const all = propsFor([{ address: A }, { address: B }], { allAssets });
+    all.userData.settings.metaMask = { ...all.userData.settings.metaMask, hideSmallAssets: false };
+    const shown = render(<SettingsDialog props={all} />).container;
+    expect([...shown.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent)).toEqual(['2 tokens', '1 token']);
+    expect(screen.queryByText(/hidden now/)).toBeNull();
+  });
+
   it('hides the sums with the rest of the amounts', () => {
     const asset = Object.assign(new AssetDTO('x', 'ETH', '2', 'ETH Base', 8, AssetType.crypto), { address: A });
     show([{ address: A }], { allAssets: [asset], hideAmounts: true });
@@ -123,7 +139,7 @@ describe('adding one', () => {
     expect(props.saveAddress).toHaveBeenLastCalledWith(NEW.toLowerCase(), null);
   });
 
-  it('says what is wrong, once it is sent or left; one of another network, or a secret, at once', () => {
+  it('says what is wrong, once it is sent or left; one of another network at once', () => {
     const { props } = show([{ address: NEW.toLowerCase(), name: 'Main' }]);
     const f = form();
     type(f.address, '0xC02a');
@@ -132,8 +148,6 @@ describe('adding one', () => {
     expect(screen.getByText(/Not a whole address/)).toBeTruthy();
     type(f.address, '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa');
     expect(screen.getByText(/A Bitcoin address/)).toBeTruthy();
-    type(f.address, 'ab'.repeat(32));
-    expect(screen.getByText(/Never paste a private key/)).toBeTruthy();
     type(f.address, NEW);
     expect(screen.getByText('Already on your list as “Main”.')).toBeTruthy();
     submit();
@@ -174,7 +188,12 @@ describe('a name', () => {
 });
 
 describe('taking one off', () => {
-  it('is asked first, showing the whole address: Cancel, Escape or a tap beside it keep it', () => {
+  it('is asked first, showing its name and the whole address: Cancel, Escape or a tap beside it keep it', () => {
+    const { unmount } = show([{ address: A, name: 'Savings' }]);
+    fireEvent.click(more('Savings'));
+    askFor(A);
+    expect(within(question()).getByText('Savings')).toBeTruthy();
+    unmount();
     const { props } = show([{ address: A }, { address: B }]);
     askFor(B);
     expect(question().textContent).toContain(B);

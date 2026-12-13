@@ -651,12 +651,13 @@ function IntegrationConfig({ props, name }: { props: Props; name: string }) {
             {kept > 0 && !props.metaMaskHasProvider && !demo && (
               <div className="cfg-note">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-                MetaMask isn’t on this device. The wallet’s addresses are still read from public nodes; new MetaMask accounts are added where it is.
+                <span>MetaMask isn’t on this device. The wallet’s addresses are still read from public nodes; new MetaMask accounts are added where it is.{' '}
+                  <a className="cfg-note__link" href="https://metamask.io" target="_blank" rel="noreferrer">Install MetaMask</a></span>
               </div>
             )}
             {kept > 0 && !demo && (
               <button className="cfg-link" onClick={() => props.setIntegrationWindowNameSelected('addresses')}>
-                All addresses and their names
+                Addresses, names and token search
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
               </button>
             )}

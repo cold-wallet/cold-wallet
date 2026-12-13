@@ -8,8 +8,8 @@ import { createPortal } from 'react-dom';
 import keepTabInside from '../../utils/keepTabInside';
 import useBackCloses from '../../utils/useBackCloses';
 
-export default function ConfirmAddressRemove({ address, onRemove, onCancel }:
-  { address: string; onRemove: () => void; onCancel: () => void }) {
+export default function ConfirmAddressRemove({ address, name, onRemove, onCancel }:
+  { address: string; /** what the user calls it, if anything */ name?: string; onRemove: () => void; onCancel: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   useBackCloses(onCancel);
@@ -55,7 +55,8 @@ export default function ConfirmAddressRemove({ address, onRemove, onCancel }:
           Its balances leave your portfolio. The funds on it aren&apos;t touched: this only stops tracking it here.
         </p>
         {/* the whole address, in two even lines rather than broken wherever the box ends */}
-        <div className="confirm__asset">
+        <div className="confirm__asset confirm__asset--addr">
+          {name && <b className="confirm__name">{name}</b>}
           <code className="confirm__addr"><span>{address.slice(0, 22)}</span><span>{address.slice(22)}</span></code>
         </div>
         <div className="dialog__actions">

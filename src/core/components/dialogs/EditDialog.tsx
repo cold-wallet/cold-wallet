@@ -163,7 +163,9 @@ export default function EditDialog({ props }: { props: Props }) {
             <h3>Add asset</h3>
             <div className="asset-search">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
-              <input placeholder="Search all currencies & coins…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+              <input placeholder="Search all currencies & coins…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus
+                     // (an address is pasted here too: not for the browser's spellcheck, which may send it away)
+                     autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
             {q ? (
               <div className="asset-list">
@@ -190,7 +192,7 @@ export default function EditDialog({ props }: { props: Props }) {
                   );
                 })}
                 {results.length === 0 && pasted.kind !== 'evm' && notAddress && <p className="asset-list__said" role="alert">{notAddress}</p>}
-                {results.length === 0 && pasted.kind !== 'evm' && !notAddress && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13 }}>No matches for “{q}”.</div>}
+                {results.length === 0 && pasted.kind !== 'evm' && !notAddress && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13, overflowWrap: 'anywhere' }}>No matches for “{q}”.</div>}
               </div>
             ) : (
               <>

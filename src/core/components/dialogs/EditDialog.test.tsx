@@ -179,9 +179,13 @@ describe('an address to track, in Add asset', () => {
   });
 
   it('in the demo, asks for a wallet of one\'s own', () => {
-    open({ demoPage: true });
+    const props = open({ demoPage: true });
     fireEvent.click(screen.getByText('Track a wallet address'));
     expect(screen.queryByLabelText('Address')).toBeNull();
     expect(screen.getByText(/an address of your own/)).toBeTruthy();
+    // a tap beside it closes it alone: Add asset is still there
+    fireEvent.click(screen.getByText('Not in the demo').closest('.scrim') as HTMLElement);
+    expect(screen.queryByText('Not in the demo')).toBeNull();
+    expect(props.stateReset).not.toHaveBeenCalled();
   });
 });

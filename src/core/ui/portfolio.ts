@@ -252,7 +252,7 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
     return {
       a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: colors[i],
       label: h.code, key: 'hold:' + h.id, id: h.id, code: h.code, kind: h.kind, cur: currencyKey(h), srcLabel: h.source.label,
-      amount: h.asset.amount, scale: h.scale, unitUsd: h.unitUsd, name: h.asset.normalizedName,
+      amount: h.asset.amount, scale: h.scale, unitUsd: h.unitUsd,
       fullName: holdingName(nameWithAddress(h.asset, true), h.code),
     };
   });

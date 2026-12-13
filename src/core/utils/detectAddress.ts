@@ -2,7 +2,8 @@
 // Arbitrum…), one of a network this version doesn't read yet (so that it can be said which), or what it looks
 // like instead. Nothing leaves the page: it is told by its form alone.
 //
-// What must never be pasted here, a private key or a recovery phrase, is told too, to be warned about.
+// A private key or a recovery phrase isn't told from any other text: not all of them can be, and one that
+// isn't warned about would seem safe. It is no address, as anything else that is none (see addressProblem).
 import { isAddress } from 'viem';
 
 export type DetectedAddress =
@@ -10,8 +11,9 @@ export type DetectedAddress =
   /** in lower case */
   | { kind: 'evm'; address: string }
   | { kind: 'other'; network: string }
-  /** `checksum`: the letters' case says a character is wrong; `evm`: begun as an EVM address, not as long */
-  | { kind: 'wrong'; why: 'checksum' | 'evm' | 'name' | 'key' | 'phrase' | 'unknown' };
+  /** `checksum`: the letters' case says a character is wrong; `evm`: begun as an EVM address, not as long;
+   *  `payment`: a link to pay (its address is whoever asks for the money, or the token's contract) */
+  | { kind: 'wrong'; why: 'checksum' | 'evm' | 'name' | 'payment' | 'unknown' };
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 /** How many bytes a base58 text is; -1: it isn't one. */
@@ -51,17 +53,16 @@ export function detectAddress(pasted: string): DetectedAddress {
   // (what comes along with a copied text unseen: zero-width marks, the direction of writing)
   const said = pasted.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim();
   if (!said) return { kind: 'empty' };
-  if (/^[a-z]+(\s+[a-z]+){11,23}$/i.test(said)) return { kind: 'wrong', why: 'phrase' };
-  // (broken over lines where it was copied; a QR code's link, "ethereum:0x…@1"; a network before it, "base:0x…")
-  const text = said.replace(/\s+/g, '').replace(/^[a-z0-9-]+:(?=0x)/i, '').replace(/^(0x[0-9a-f]{40})[@?/].*$/i, '$1');
-  if (/^(0x)?[0-9a-f]{64}$/i.test(text)) return { kind: 'wrong', why: 'key' };
+  // (broken over lines where it was copied; with its network, "base:0x…", "ethereum:0x…@1", "ethereum:pay-0x…")
+  const text = said.replace(/\s+/g, '').replace(/^[a-z0-9-]+:(?:pay-)?(?=0x)/i, '').replace(/^(0x[0-9a-f]{40})@\d+/i, '$1');
+  if (/^0x[0-9a-f]{40}[/?]/i.test(text)) return { kind: 'wrong', why: 'payment' };
   if (/^0x[0-9a-f]{40}$/i.test(text)) {
     const digits = text.slice(2);
     // (in one case, it says nothing of a wrong character)
     const oneCase = digits === digits.toLowerCase() || digits === digits.toUpperCase();
     return oneCase || isAddress('0x' + digits) ? { kind: 'evm', address: '0x' + digits.toLowerCase() } : { kind: 'wrong', why: 'checksum' };
   }
-  if (/^0x/i.test(text)) return { kind: 'wrong', why: 'evm' };
+  if (/^0x/i.test(text) && text.length < 42) return { kind: 'wrong', why: 'evm' };
   const network = otherNetwork(text);
   if (network) return { kind: 'other', network };
   if (/^[^\s.]+(\.[^\s.]+)*\.(eth|xyz|crypto)$/i.test(text)) return { kind: 'wrong', why: 'name' };
@@ -75,14 +76,10 @@ export function addressProblem(found: DetectedAddress): string | null {
   }
   if (found.kind !== 'wrong') return null;
   switch (found.why) {
-    case 'key': return 'This isn’t an address: it looks like a private key or a transaction’s hash. Never paste a private key here or on any site.';
-    case 'phrase': return 'This looks like a secret recovery phrase. Never type it here or on any site: an address is enough.';
+    case 'payment': return 'This is a payment link. Paste the address itself: 0x and 40 characters.';
     case 'checksum': return 'A character in this address is wrong. Copy it again.';
     case 'evm': return 'Not a whole address: an EVM one is 0x and 40 characters.';
     case 'name': return 'Names aren’t supported yet: paste the address itself, 0x and 40 characters.';
-    default: return 'Not an address: an EVM one is 0x and 40 characters.';
+    default: return 'Not an address: an EVM one is 0x and 40 characters. No keys or phrases are needed.';
   }
 }
-
-/** A text worth a warning as soon as it is there, not only once it is submitted. */
-export const isSecret = (found: DetectedAddress): boolean => found.kind === 'wrong' && (found.why === 'key' || found.why === 'phrase');

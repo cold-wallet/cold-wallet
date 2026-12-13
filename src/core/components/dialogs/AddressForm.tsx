@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import type { TrackedAddress } from '../../domain/UserData';
 import { NAME_ERROR_TEXT, validateAssetName } from '../../utils/amount';
-import { addressProblem, detectAddress, isSecret } from '../../utils/detectAddress';
+import { addressProblem, detectAddress } from '../../utils/detectAddress';
 import { shortAddress } from '../../ui/visual';
 
 interface AddressFormProps {
@@ -29,7 +29,7 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
   const already = renaming ? undefined : tracked.find((a) => a.address === address);
   const problem = renaming ? null
     : already ? `Already on your list${already.name ? ` as “${already.name}”` : ''}.`
-      : checked || found.kind === 'other' || isSecret(found)
+      : checked || found.kind === 'other'
         ? (found.kind === 'empty' ? (checked ? 'Paste an address.' : null) : addressProblem(found))
         : null;
 
