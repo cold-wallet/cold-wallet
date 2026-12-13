@@ -15,6 +15,12 @@ import {
 import { assetColor } from '../../ui/visual';
 import { CoinChip } from '../dashboard/AssetIcon';
 import useBackCloses from '../../utils/useBackCloses';
+import { addressProblem, detectAddress } from '../../utils/detectAddress';
+import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
+import { shortAddress } from '../../ui/visual';
+import AddressForm from './AddressForm';
+import { AddressesIcon } from './AddressesSettings';
+import RealWalletNeeded from './RealWalletNeeded';
 
 const POPULAR: CurrencyPick[] = [
   { code: 'USD', kind: 'fiat' }, { code: 'EUR', kind: 'fiat' }, { code: 'UAH', kind: 'fiat' },
@@ -45,7 +51,10 @@ function searchCurrencies(options: CurrencyChoice[], query: string, limit = 60):
 export default function EditDialog({ props }: { props: Props }) {
   const editing = props.assetToEdit;
   const currency = editing ? editing.currency : props.newAssetCurrency?.code;
-  const stage: 'pick' | 'details' = currency ? 'details' : 'pick';
+  // an address to track: what was pasted in the search, or '' (null: a holding is added)
+  const [address, setAddress] = useState<string | null>(null);
+  const [askReal, setAskReal] = useState(false);
+  const stage: 'pick' | 'details' | 'address' = currency ? 'details' : address !== null ? 'address' : 'pick';
   // what the holding is: its own type, or what was picked (ALL is the lek and a coin)
   const kind: CurrencyKind = editing ? kindOf(editing) : props.newAssetCurrency?.kind ?? 'crypto';
   const [q, setQ] = useState('');
@@ -77,6 +86,7 @@ export default function EditDialog({ props }: { props: Props }) {
   // Back: from a new holding's details to the currencies (as Change), else closes. (The step first: what
   // opens at once is put on top in the reverse order, see useBackCloses.)
   useBackCloses(!editing && stage === 'details' && back);
+  useBackCloses(stage === 'address' && (() => setAddress(null)));
   useBackCloses(close);
   function pick(picked: CurrencyPick) {
     props.setNewAssetCurrency({ code: picked.code, kind: picked.kind });
@@ -95,6 +105,8 @@ export default function EditDialog({ props }: { props: Props }) {
     props.setIsNewAssetAmountInvalid(false);
     props.setIsNewAssetNameInvalid(false);
   }
+  // (the demo reads nothing real)
+  const track = (pasted: string) => { if (props.demoPage) setAskReal(true); else setAddress(pasted); };
   function save() {
     // Validate AND canonicalise: the stored amount is rounded to the currency's precision with
     // trailing zeros stripped, the name is trimmed — so "1,012.000…000" is saved as "1012".
@@ -128,21 +140,45 @@ export default function EditDialog({ props }: { props: Props }) {
 
   const results = q ? searchCurrencies(props.currencyOptions(), q) : [];
 
+  // an address pasted in the search: it is tracked; one that can't be is said so (a
+  // mistyped one too, or one with something around it: any text with a long 0x…)
+  const pasted = detectAddress(q);
+  const already = pasted.kind === 'evm' ? trackedAddresses(props.userData.settings).find((a) => a.address === pasted.address) : undefined;
+  const notAddress = pasted.kind === 'other' || (pasted.kind === 'wrong' && (pasted.why !== 'unknown' || /0x[0-9a-f]{12}/i.test(q))) ? addressProblem(pasted) : null;
+
   const cur = (currency || '') as string;
   const color = assetColor(cur);
 
   return (
     <div className="scrim" onClick={close}>
       <div className="dialog" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
-        {stage === 'pick' ? (
+        {stage === 'address' ? (
+          <>
+            <h3>Track an address</h3>
+            <AddressForm tracked={trackedAddresses(props.userData.settings)} initial={address ?? ''}
+                         onCancel={() => setAddress(null)}
+                         onSave={(a, name) => { props.saveAddress(a, name); close(); }} />
+          </>
+        ) : stage === 'pick' ? (
           <>
             <h3>Add asset</h3>
             <div className="asset-search">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
-              <input placeholder="Search all currencies & coins…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+              <input placeholder="Search all currencies & coins…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus
+                     // (an address is pasted here too: not for the browser's spellcheck, which may send it away)
+                     autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
             {q ? (
               <div className="asset-list">
+                {pasted.kind === 'evm' && (
+                  <button className="asset-li asset-li--addr" disabled={!!already} onClick={() => track(pasted.address)}>
+                    <span className="asset-li__ico"><AddressesIcon /></span>
+                    <span className="asset-li__main">
+                      <span className="asset-li__code">{already ? already.name || shortAddress(pasted.address) : `Track ${shortAddress(pasted.address)}`}</span>
+                      <span className="asset-li__name">{already ? 'Already on your list of addresses' : 'Its balances update by themselves'}</span>
+                    </span>
+                  </button>
+                )}
                 {results.map((o) => {
                   const c = assetColor(o.code);
                   return (
@@ -156,7 +192,8 @@ export default function EditDialog({ props }: { props: Props }) {
                     </div>
                   );
                 })}
-                {results.length === 0 && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13 }}>No matches for “{q}”.</div>}
+                {results.length === 0 && pasted.kind !== 'evm' && notAddress && <p className="asset-list__said" role="alert">{notAddress}</p>}
+                {results.length === 0 && pasted.kind !== 'evm' && !notAddress && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13, overflowWrap: 'anywhere' }}>No matches for “{q}”.</div>}
               </div>
             ) : (
               <>
@@ -173,6 +210,12 @@ export default function EditDialog({ props }: { props: Props }) {
                     );
                   })}
                 </div>
+                <div className="pop-label pop-label--next">Addresses</div>
+                <button className="connect-cta connect-cta--addr" onClick={() => track('')}>
+                  <span className="connect-cta__ico"><AddressesIcon /></span>
+                  <span className="connect-cta__main"><b>Track a wallet address</b><small>Its balances update by themselves</small></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg>
+                </button>
                 <button className="connect-cta" onClick={() => { props.stateReset(); props.setShowConfigsWindow(true); }}>
                   <span className="connect-cta__ico">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg>
@@ -247,6 +290,7 @@ export default function EditDialog({ props }: { props: Props }) {
           </>
         )}
       </div>
+      {askReal && <RealWalletNeeded what="an address of your own" onStay={() => setAskReal(false)} />}
     </div>
   );
 }

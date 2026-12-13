@@ -216,6 +216,11 @@ describe('ChartModal donut', () => {
         'USD Bank300 USD · 13.6%', 'USD Cash700 USD · 31.8%',
       ]);
     });
+    it('says where two of the same name are held', () => {
+      const spot = (id: string, usd: number, source: string) => { const h = holding(id, 'BTC', '0.01', usd, source); h.asset.name = 'BTC Spot'; return h; };
+      const { container } = open([spot('a', 500, 'Binance'), spot('b', 500, 'OKX'), holding('c', 'EUR', '200', 200, 'Bank')], 'donut');
+      expect(labels(container).map((l) => l.querySelector('b')?.title).sort()).toEqual(['BTC Spot · Binance', 'BTC Spot · OKX', 'EUR Bank']);
+    });
     it('says only the shares while amounts are hidden', () => {
       const { container } = open(valued, 'donut', { hidden: true });
       expect(labels(container).map((l) => l.querySelector('.num')?.textContent).sort()).toEqual(['13.6%', '31.8%', '45.5%', '9.1%']);

@@ -1,5 +1,5 @@
-// components/dialogs/ConfirmAddressRemove.tsx — asked before an address is taken off the wallet's MetaMask
-// addresses (one MetaMask doesn't give here): its balances and its search of tokens go with it. What is
+// components/dialogs/ConfirmAddressRemove.tsx — asked before an address is taken off the wallet's
+// list (one MetaMask doesn't give here): its balances and its search of tokens go with it. What is
 // worth knowing then: the address and its funds stay as they are (nothing is done on the chain or in
 // MetaMask), only this wallet stops tracking it. As deleting an asset asks.
 // Opened over the Settings window: Escape, Back and a tap beside it close this one, not that.
@@ -8,8 +8,8 @@ import { createPortal } from 'react-dom';
 import keepTabInside from '../../utils/keepTabInside';
 import useBackCloses from '../../utils/useBackCloses';
 
-export default function ConfirmAddressRemove({ address, onRemove, onCancel }:
-  { address: string; onRemove: () => void; onCancel: () => void }) {
+export default function ConfirmAddressRemove({ address, name, onRemove, onCancel }:
+  { address: string; /** what the user calls it, if anything */ name?: string; onRemove: () => void; onCancel: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   useBackCloses(onCancel);
@@ -55,7 +55,8 @@ export default function ConfirmAddressRemove({ address, onRemove, onCancel }:
           Its balances leave your portfolio. The funds on it aren&apos;t touched: this only stops tracking it here.
         </p>
         {/* the whole address, in two even lines rather than broken wherever the box ends */}
-        <div className="confirm__asset">
+        <div className="confirm__asset confirm__asset--addr">
+          {name && <b className="confirm__name">{name}</b>}
           <code className="confirm__addr"><span>{address.slice(0, 22)}</span><span>{address.slice(22)}</span></code>
         </div>
         <div className="dialog__actions">

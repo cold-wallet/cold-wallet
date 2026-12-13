@@ -25,11 +25,10 @@ function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
     metaMaskSettingsEnabled: true,
     enabledCcxtIntegrations: new Set(),
     refresh: {},
-    metaMaskHandleConnect: vi.fn(async () => undefined),
+    metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     setUserData: vi.fn(),
     stateReset: vi.fn(),
     setMonobankSettingsEnabled: vi.fn(),
-    setMetaMaskSettingsEnabled: vi.fn(),
     ...over,
   };
   const props = new Proxy(base, {
@@ -69,8 +68,7 @@ describe('Settings in the demo', () => {
     fireEvent.click(switchOf('Monobank')); // off
     expect(props.setMonobankSettingsEnabled).toHaveBeenCalledWith(true);
     fireEvent.click(switchOf('MetaMask')); // on
-    expect(props.setMetaMaskSettingsEnabled).toHaveBeenCalledWith(false);
-    expect(props.metaMaskHandleConnect).not.toHaveBeenCalled();
+    expect(props.metaMaskSwitch.turn).toHaveBeenCalledWith(false); // (asks nothing, see useMetaMaskSwitch)
   });
 
   it('adding another exchange leads to creating a wallet', () => {
@@ -156,5 +154,27 @@ describe('a PIN chosen in the demo', () => {
     render(<PinSetup title="Change PIN" onBack={() => undefined} onDone={async () => undefined} demo hasPassPhrase />);
     expect(screen.queryByText(/a new demo starts/)).toBeNull();
     expect(screen.getByText(/pass-phrase/i)).toBeTruthy();
+  });
+});
+
+describe('the rows of Settings, from the keyboard', () => {
+  it('are buttons, and the keyboard goes on from Back, then from the row left', () => {
+    const opened = vi.fn();
+    const props = (name: string | null) => new Proxy({
+      demoPage: true, isDemoMode: true, integrationWindowNameSelected: name, importOrExportSettingRequested: null,
+      pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
+      userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, enabledCcxtIntegrations: new Set(), refresh: {}, allAssets: [],
+      priceService: { usdOf: () => 1 }, setIntegrationWindowNameSelected: opened, metaMaskSwitch: {},
+    } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
+    const view = render(<SettingsDialog props={props(null)} />);
+    const row = screen.getByRole('button', { name: 'Addresses' });
+    row.focus();
+    fireEvent.click(row);
+    expect(opened.mock.calls).toEqual([['addresses']]); // (once: the click of the button is the row's)
+    view.rerender(<SettingsDialog props={props('addresses')} />);
+    expect(document.activeElement?.textContent).toBe('Back');
+    view.rerender(<SettingsDialog props={props(null)} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Addresses' }));
+    expect(screen.getByRole('button', { name: 'Binance' })).toBeTruthy();
   });
 });

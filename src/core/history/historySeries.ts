@@ -27,8 +27,6 @@ export interface HeldNow {
     id: string;
     code: string;
     kind: CurrencyKind;
-    /** its name, as the list shows it */
-    name: string;
     /** its worth in dollars; 0 without a price */
     usd: number;
     priced: boolean;
@@ -42,8 +40,6 @@ export interface HistoryLayer {
     key: string;
     /** "Fiat", "BTC"; a holding's currency */
     label: string;
-    /** a holding's name: as now, or as the history last saw it where it isn't held any more */
-    name?: string;
     kind: CurrencyKind;
     values: number[];
 }
@@ -119,9 +115,9 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
     const lacks: string[][] = [];
     const leftAfter: number[] = [];
     const sourcesNow = [...new Set(held.filter((h) => h.priced && h.source).map((h) => h.source as string))];
-    const about = new Map<string, { label: string; name?: string; kind: CurrencyKind }>();
-    const describe = (currency: string, kind: CurrencyKind, name: string) => ({
-        label: by === 'type' ? kindLabel(kind) : currency, kind, ...(by === 'holding' ? {name} : {}),
+    const about = new Map<string, { label: string; kind: CurrencyKind }>();
+    const describe = (currency: string, kind: CurrencyKind) => ({
+        label: by === 'type' ? kindLabel(kind) : currency, kind,
     });
     const lastPrice = new Map<string, number>();
     let lastUnit: number | undefined = isUsd(currency) ? 1 : undefined;
@@ -167,7 +163,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
                 total += value;
                 if (by === 'total') return;
                 const key = layerKey(by, id, balance.currency, balance.kind);
-                about.set(key, describe(balance.currency, balance.kind, balance.name));
+                about.set(key, describe(balance.currency, balance.kind));
                 add(row, key, value);
             });
             times.push(p.at);
@@ -189,8 +185,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             total += value;
             if (by === 'total') return;
             const key = layerKey(by, h.id, h.code, h.kind);
-            // (named as now: a holding renamed, or one the history never saw)
-            about.set(key, describe(h.code, h.kind, h.name));
+            about.set(key, describe(h.code, h.kind));
             add(row, key, value);
         });
         // (a point of the history from the same moment gives way to it)

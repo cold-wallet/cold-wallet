@@ -23,6 +23,7 @@ import {CurrencyPick} from "../domain/currencyKind";
 import type {BalanceHistory} from "../history/balanceHistory";
 import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
 import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader";
+import type {MetaMaskSwitch} from "../integrations/metamask/useMetaMaskSwitch";
 import type {RefreshStore} from "../refresh/useRefreshTracker";
 
 /** What was just done to the PIN, said in Settings (see `pinChanged`). */
@@ -44,6 +45,12 @@ export interface RefreshControls {
     metaMaskScan: MetaMaskScanProgress | null;
     /** the token search of one source's addresses (MetaMask's, an address's own), while it runs */
     scanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
+    /** the token search of one address, MetaMask's or its own, while it runs */
+    scanOfAddress?: (address: string) => MetaMaskScanProgress | null;
+    /** an address's tokens were looked for, and what was found can be shown (false: nothing is known of it yet) */
+    addressRead?: (address: string) => boolean;
+    /** the first token search of a source (an address just added), while it runs */
+    firstScanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
     /** the refresh scopes a source's button shows, where it isn't simply its key: MetaMask's are those of
      *  the addresses it gives here (undefined: its key) */
     scopesOf?: (sourceKey: string) => string[] | undefined;
@@ -165,7 +172,6 @@ export default interface Props {
     prefetchPrice: (symbol: string) => void,
 
     metaMaskSettingsEnabled: boolean,
-    setMetaMaskSettingsEnabled: Dispatch<SetStateAction<boolean>>,
     metaMaskAssets: AssetDTO[],
     refreshMetaMaskAsset: (assetId: string) => Promise<boolean>,
     metaMaskWallet: MetaMaskWallet,
@@ -173,11 +179,9 @@ export default interface Props {
      *  until it answers, those it gave last time); without it, those of metaMaskWallet */
     metaMaskGiven?: string[],
     metaMaskHasProvider: boolean,
-    metaMaskIsConnecting: boolean,
-    metaMaskIsError: boolean,
-    metaMaskErrorMessage: string | null,
-    /** true when MetaMask gave its accounts */
-    metaMaskHandleConnect: () => Promise<boolean>,
+    metaMaskSwitch: MetaMaskSwitch,
+    /** put an address on the wallet's list, or rename one on it; `name`: none, it is called by itself */
+    saveAddress: (address: string, name: string | null) => void,
     /** take an address that MetaMask doesn't give off the wallet */
     removeMetaMaskAddress: (address: string) => void,
     /** search all the tokens of MetaMask's addresses now, not waiting for the day's rest to end */

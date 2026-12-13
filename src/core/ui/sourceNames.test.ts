@@ -43,6 +43,14 @@ describe('what the tooltips call a source', () => {
     expect(sourceNames([key(A), key(D)], new Map(), [held(A, true)]).ofPart(scope(A))).toBe('USDC on Polygon');
   });
 
+  it('is the name the user gave MetaMask\'s address, beside it, where it has to be told', () => {
+    const names = sourceNames([key(A), key(B)], new Map([[key(A), 'Main']]), [held(A, true), held(B, true)]);
+    expect(names.ofScope(scope(A))).toBe('MetaMask Main');
+    expect(names.ofScope(scope(B))).toBe('MetaMask 0x0000…00bb');
+    expect(names.ofPart(scope(A))).toBe('Main · USDC on Polygon');
+    expect(sourceNames([key(A)], new Map([[key(A), 'Main']]), [held(A, true)]).ofScope(scope(A))).toBe('MetaMask');
+  });
+
   it('is an address\'s own name as the user gave it, or the address shortened', () => {
     const names = sourceNames([], new Map([[key(A), 'Main']]), [held(A, false), held(B, false)]);
     expect(names.ofScope(scope(A))).toBe('Main');

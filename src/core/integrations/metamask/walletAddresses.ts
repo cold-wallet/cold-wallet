@@ -3,7 +3,7 @@
 // device, not of the address. An address MetaMask gives here (with MetaMask on) is counted under MetaMask;
 // every other one, the same address on a device without MetaMask too, is a source of its own.
 import type {TrackedAddress, UserSettings} from "../../domain/UserData";
-import {uniqueAddresses} from "./scanQueue";
+import {isAddress, uniqueAddresses} from "./scanQueue";
 import {addressSourceKey} from "../../refresh/scopeKeys";
 import {shortAddress} from "../../ui/visual";
 
@@ -50,9 +50,11 @@ export const trackedAddresses = (settings: UserSettings | null | undefined): Tra
 export const walletAddresses = (settings: UserSettings | null | undefined): string[] =>
     trackedAddresses(settings).map((a) => a.address);
 
-/** The settings with the list as given: the addresses an older wallet kept with MetaMask are on it now. */
+/** The settings with the list as given: the addresses an older wallet kept with MetaMask are on it now (what
+ *  it kept that is no address, the demo's sample, stays). */
 function withList(settings: UserSettings, addresses: TrackedAddress[]): UserSettings {
-    const metaMask = settings.metaMask && {...settings.metaMask, accounts: {}};
+    const metaMask = settings.metaMask && {...settings.metaMask,
+        accounts: Object.fromEntries(Object.entries(settings.metaMask.accounts || {}).filter(([a]) => !isAddress(a)))};
     return {...settings, addresses, ...(metaMask ? {metaMask} : {})} as UserSettings;
 }
 
@@ -63,6 +65,18 @@ export function withAddresses(settings: UserSettings, added: string[], now: numb
     const more = uniqueAddresses(added).map((a) => a.toLowerCase()).filter((a) => !have.has(a))
         .map((address): TrackedAddress => ({network: 'evm', address, addedAt: now}));
     return withList(settings, [...list, ...more]);
+}
+
+/** The settings with this address on the list, called `name` (none: by itself). One on it already, only renamed. */
+export function withNamedAddress(settings: UserSettings, address: string, name: string | null, now: number): UserSettings {
+    const list = savedList(withAddresses(settings, [address], now));
+    const one = address.toLowerCase();
+    return withList(settings, list.map((a) => {
+        if (isOther(a) || a.address !== one) return a;
+        const {name: _was, ...rest} = a;
+        void _was;
+        return name ? {...rest, name} : rest;
+    }));
 }
 
 /** The settings without this address. */

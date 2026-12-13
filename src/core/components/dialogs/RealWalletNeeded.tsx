@@ -36,8 +36,9 @@ export default function RealWalletNeeded({ what, onStay }: { what: string; onSta
     };
   }, []);
 
+  // (a tap beside it closes only it, not the window it may be in)
   return (
-    <div className="scrim" onClick={onStay}>
+    <div className="scrim" onClick={(e) => { e.stopPropagation(); onStay(); }}>
       <div className="dialog confirm" style={{ width: 380 }} role="dialog" aria-modal="true" aria-labelledby="real-wallet-title"
            aria-describedby="real-wallet-text" ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="confirm__ico confirm__ico--info">

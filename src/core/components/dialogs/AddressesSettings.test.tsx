@@ -1,0 +1,295 @@
+// Settings → Addresses: the wallet's whole list. One MetaMask gives here is marked as its and stays; any
+// can be given a name; another can be taken off, asked first; one is added by pasting it.
+import React from 'react';
+import { cleanup, render, fireEvent, screen, within } from '@testing-library/react';
+import type Props from '../Props';
+import AssetDTO, { AssetType } from '../../domain/AssetDTO';
+import PriceService from '../../services/PriceService';
+import SettingsDialog from './SettingsDialog';
+import { back, settled, startOver } from '../../utils/backTestKit';
+
+const address = (end: string) => '0x' + end.padStart(40, '0');
+const [A, B, C] = ['a1', 'b2', 'c3'].map(address);
+const NEW = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
+type Entry = { address: string; name?: string };
+
+function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
+  const base: Record<string, unknown> = {
+    integrationWindowNameSelected: 'addresses',
+    demoPage: false,
+    userDataHolder: { pinCodeEncrypted: true, encryptedData: 'x' },
+    userData: { id: 'w', assets: [], settings: {
+      metaMask: { enabled: false, accounts: {} }, addresses: list.map((a) => ({ network: 'evm', addedAt: 0, ...a })),
+    } },
+    metaMaskSettingsEnabled: false,
+    metaMaskSwitch: { asking: false, refused: false },
+    metaMaskWallet: { accounts: [] },
+    enabledCcxtIntegrations: new Set(),
+    allAssets: [],
+    priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }),
+    pricePending: () => false,
+    refresh: {},
+    saveAddress: vi.fn(),
+    removeMetaMaskAddress: vi.fn(),
+    searchAllMetaMaskTokens: vi.fn(),
+    setUserData: vi.fn(),
+    ...over,
+  };
+  return new Proxy(base, {
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? (t[k] = vi.fn()) : undefined),
+  }) as unknown as Props;
+}
+const show = (list: Entry[], over: Record<string, unknown> = {}) => {
+  const props = propsFor(list, over);
+  return { props, ...render(<SettingsDialog props={props} />) };
+};
+const gives = (...accounts: string[]) => ({ metaMaskSettingsEnabled: true, metaMaskHasProvider: true, metaMaskWallet: { accounts } });
+const short = (a: string) => a.slice(0, 6) + '…' + a.slice(-4);
+const more = (called: string) => screen.getByRole('button', { name: 'More for ' + called });
+const removeButton = (a: string) => screen.queryByRole('button', { name: 'Remove ' + a });
+const question = () => screen.queryByRole('dialog', { name: 'Remove address?' }) as HTMLElement;
+const marks = () => screen.queryAllByText('MetaMask', { selector: '.wallet-card__src' });
+/** its buttons opened, Remove pressed */
+const askFor = (a: string) => {
+  if (!removeButton(a)) fireEvent.click(more(short(a)));
+  fireEvent.click(removeButton(a) as HTMLElement);
+};
+
+describe('the list', () => {
+  it('says what each holds, by its name; how far its search is; MetaMask\'s are marked', () => {
+    const held = (a: string, amount: string) => Object.assign(
+      new AssetDTO('metamask ETH Base ' + a, 'ETH', amount, 'ETH Base', 8, AssetType.crypto), { address: a });
+    const { container } = show([{ address: A, name: 'Main' }, { address: B }, { address: C }], {
+      ...gives(A), allAssets: [held(A, '2'), held(B, '0.5')],
+      refresh: { scanOfAddress: (a: string) => (a === C ? { done: 42, total: 100 } : null) },
+    });
+    const rows = [...container.querySelectorAll('.addr-row')].map((r) => r.textContent);
+    expect(rows[0]).toMatch(/^MainMetaMask.*\$2,000\.001 token$/);
+    expect(rows[1]).toMatch(/\$500\.001 token$/);
+    expect(rows[2]).toMatch(/searching 42%$/);
+    expect(marks()).toHaveLength(1);
+  });
+
+  it('says that what an address holds is hidden, and how many are', () => {
+    const held = (a: string, currency: string, amount: string) => Object.assign(
+      new AssetDTO(`metamask ${currency} Base ${a}`, currency, amount, currency + ' Base', 8, AssetType.crypto), { address: a });
+    const allAssets = [held(A, 'ETH', '2'), held(A, 'NOPRICE', '5'), held(B, 'ETH', '0.000001')];
+    const { container, unmount } = show([{ address: A }, { address: B }, { address: C }], { allAssets });
+    const worth = () => [...container.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent);
+    expect(worth()).toEqual(['1 token', 'all hidden', 'no tokens found']);
+    expect(screen.getByText(/· 2 hidden now$/)).toBeTruthy();
+    unmount();
+    const all = propsFor([{ address: A }, { address: B }], { allAssets });
+    all.userData.settings.metaMask = { ...all.userData.settings.metaMask, hideSmallAssets: false };
+    const shown = render(<SettingsDialog props={all} />).container;
+    expect([...shown.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent)).toEqual(['2 tokens', '1 token']);
+    expect(screen.queryByText(/hidden now/)).toBeNull();
+  });
+
+  it('says a large total without its cents, which would leave no room for the address on a phone', () => {
+    const held = Object.assign(new AssetDTO(`metamask ETH Base ${A}`, 'ETH', '123.4567', 'ETH Base', 8, AssetType.crypto), { address: A });
+    const { container } = show([{ address: A }], { allAssets: [held] });
+    expect(container.querySelector('.addr-row__worth b')?.textContent).toBe('$123,457');
+    // (by its length as shown, not by its worth: $9,999.99 is a long sum in some currencies)
+    cleanup();
+    const prices = new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1, LKR: 0.0033 });
+    const smaller = Object.assign(new AssetDTO(`metamask ETH Base ${A}`, 'ETH', '9.9', 'ETH Base', 8, AssetType.crypto), { address: A });
+    const lkr = show([{ address: A }], { allAssets: [smaller], priceService: prices, totalCurrency: { code: 'LKR', kind: 'fiat' } });
+    expect(lkr.container.querySelector('.addr-row__worth b')?.textContent).toBe('LKR 3,000,000');
+  });
+
+  it('says that nothing is known of an address yet, not that it has no tokens, before it was read', () => {
+    const { container } = show([{ address: A }, { address: B }], { refresh: { scanOfAddress: () => null, addressRead: (a: string) => a === B } });
+    expect([...container.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent)).toEqual(['not checked yet', 'no tokens found']);
+  });
+
+  it('hides the sums with the rest of the amounts', () => {
+    const asset = Object.assign(new AssetDTO('x', 'ETH', '2', 'ETH Base', 8, AssetType.crypto), { address: A });
+    show([{ address: A }], { allAssets: [asset], hideAmounts: true });
+    expect(screen.queryByText(/2,000/)).toBeNull();
+  });
+
+  it('empty, says what it is for', () => {
+    show([]);
+    expect(screen.getByText(/Follow a wallet by its address/)).toBeTruthy();
+    expect(screen.queryByText('Hide small balances')).toBeNull();
+  });
+
+  it('has a search of all the tokens to ask for, or how far one is; small balances are hidden or shown', () => {
+    const { props, unmount } = show([{ address: A }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Search all now' }));
+    expect(props.searchAllMetaMaskTokens).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide small balances' }));
+    expect((props.setUserData as ReturnType<typeof vi.fn>).mock.calls[0][0].settings.metaMask.hideSmallAssets).toBe(false);
+    expect(props.userData.settings.metaMask.hideSmallAssets).toBeUndefined(); // (the wallet as it is stays as it was)
+    unmount();
+    show([{ address: A }], { refresh: { metaMaskScan: { done: 250, total: 1000 } } });
+    expect(screen.queryByRole('button', { name: 'Search all now' })).toBeNull();
+    expect(screen.getByText('25%')).toBeTruthy();
+  });
+
+  it('is reached from the integrations, which say how many there are', () => {
+    const { props } = show([{ address: A }, { address: B }], { integrationWindowNameSelected: null, refresh: { metaMaskScan: { done: 42, total: 100 } } });
+    fireEvent.click(screen.getByText('2 addresses · searching tokens 42%'));
+    expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith('addresses');
+  });
+});
+
+describe('adding one', () => {
+  const form = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    return { address: screen.getByLabelText('Address') as HTMLInputElement, name: screen.getByLabelText(/^Name/) as HTMLInputElement };
+  };
+  const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+
+  it('is saved in lower case, with its name or without one', () => {
+    const { props } = show([]);
+    let f = form();
+    type(f.address, NEW);
+    expect(screen.getByText(/^EVM address/)).toBeTruthy();
+    type(f.name, '  Cold   one ');
+    submit();
+    expect(props.saveAddress).toHaveBeenLastCalledWith(NEW.toLowerCase(), 'Cold one');
+    f = form(); // (back on the list)
+    type(f.address, NEW);
+    submit();
+    expect(props.saveAddress).toHaveBeenLastCalledWith(NEW.toLowerCase(), null);
+  });
+
+  it('says what is wrong, once it is sent or left; one of another network at once', () => {
+    const { props } = show([{ address: NEW.toLowerCase(), name: 'Main' }]);
+    const f = form();
+    type(f.address, '0xC02a');
+    expect(screen.queryByText(/Not a whole address/)).toBeNull();
+    submit();
+    expect(screen.getByText(/Not a whole address/)).toBeTruthy();
+    type(f.address, '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa');
+    expect(screen.getByText(/A Bitcoin address/)).toBeTruthy();
+    type(f.address, NEW);
+    expect(screen.getByText('Already on your list as “Main”.')).toBeTruthy();
+    submit();
+    type(f.address, B);
+    type(f.name, 'main');
+    submit();
+    expect(screen.getByText('0xc02a…6cc2 is called that already.')).toBeTruthy();
+    type(f.name, 'x'.repeat(41));
+    submit();
+    expect(props.saveAddress).not.toHaveBeenCalled();
+  });
+
+  it('in the demo, asks for a wallet of one\'s own', () => {
+    show([{ address: A }], { demoPage: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.queryByLabelText('Address')).toBeNull();
+    expect(screen.getByText(/an address of your own/)).toBeTruthy();
+  });
+});
+
+describe('a name', () => {
+  it('can be given to any, MetaMask\'s too, changed, or taken away', () => {
+    const { props } = show([{ address: A }, { address: B, name: 'Old' }], gives(A));
+    fireEvent.click(more(short(A)));
+    expect(removeButton(A)).toBeNull(); // (MetaMask would give it again)
+    expect(screen.getByText('MetaMask gives it here. To remove it, disconnect it in MetaMask first.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Name it' }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Main' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(props.saveAddress).toHaveBeenLastCalledWith(A, 'Main');
+    expect(document.activeElement).toBe(more(short(A)));
+    fireEvent.click(more('Old'));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Old');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: ' ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(props.saveAddress).toHaveBeenLastCalledWith(B, null);
+  });
+});
+
+describe('taking one off', () => {
+  it('is asked first, showing its name and the whole address: Cancel, Escape or a tap beside it keep it', () => {
+    const { unmount } = show([{ address: A, name: 'Savings' }]);
+    fireEvent.click(more('Savings'));
+    askFor(A);
+    expect(within(question()).getByText('Savings')).toBeTruthy();
+    unmount();
+    const { props } = show([{ address: A }, { address: B }]);
+    askFor(B);
+    expect(question().textContent).toContain(B);
+    fireEvent.click(within(question()).getByRole('button', { name: 'Cancel' }));
+    expect(question()).toBeNull();
+    askFor(B);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(question()).toBeNull();
+    askFor(B);
+    // a drag out of the box (selecting the address) ends on the scrim: not a tap beside it
+    const scrim = question().parentElement as HTMLElement;
+    fireEvent.pointerDown(question().querySelector('code') as HTMLElement);
+    fireEvent.click(scrim);
+    expect(question()).toBeTruthy();
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
+    expect(question()).toBeNull();
+    expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
+    expect(props.stateReset).not.toHaveBeenCalled(); // the Settings window stays
+    askFor(B);
+    fireEvent.click(within(question()).getByRole('button', { name: 'Remove' }));
+    expect(props.removeMetaMaskAddress).toHaveBeenCalledWith(B);
+    expect(question()).toBeNull();
+  });
+
+  it('is there for one MetaMask gives while MetaMask is off: it is the wallet\'s own then', () => {
+    show([{ address: A }], { ...gives(A), metaMaskSettingsEnabled: false });
+    expect(marks()).toHaveLength(0);
+    fireEvent.click(more(short(A)));
+    expect(removeButton(A)).toBeTruthy();
+  });
+
+  it('the question goes when MetaMask starts giving the address meanwhile, and isn\'t back after', () => {
+    const { props, rerender } = show([{ address: A }, { address: B }]);
+    askFor(B);
+    rerender(<SettingsDialog props={propsFor([{ address: A }, { address: B }], gives(B))} />);
+    expect(question()).toBeNull();
+    expect(marks()).toHaveLength(1);
+    expect(document.activeElement).toBe(more(short(B))); // the keyboard stays in the Settings window
+    rerender(<SettingsDialog props={propsFor([{ address: A }, { address: B }])} />);
+    expect(question()).toBeNull();
+    expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
+  });
+
+  it('kept, the keyboard goes back to its own button, though the click didn\'t focus it (Safari)', async () => {
+    await startOver();
+    show([{ address: A }, { address: B }]);
+    const ask = () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      askFor(B); // (a click focuses nothing here, as in Safari)
+      expect(document.activeElement).toBe(within(question()).getByRole('button', { name: 'Cancel' }));
+    };
+    ask();
+    fireEvent.click(within(question()).getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(removeButton(B));
+    ask();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).toBe(removeButton(B));
+    // Back too: a moment later, from the page's history
+    await settled();
+    ask();
+    await settled();
+    await back();
+    expect(question()).toBeNull();
+    expect(document.activeElement).toBe(removeButton(B));
+  });
+
+  it('removed, the keyboard goes on from the next address, the one before at the end, or Add', () => {
+    const removeNow = (a: string) => { askFor(a); fireEvent.click(within(question()).getByRole('button', { name: 'Remove' })); };
+    const { unmount } = show([{ address: A }, { address: B }, { address: C }]);
+    removeNow(A);
+    expect(document.activeElement).toBe(more(short(B)));
+    removeNow(C);
+    expect(document.activeElement).toBe(more(short(B)));
+    unmount();
+    show([{ address: A }]);
+    removeNow(A);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add' }));
+  });
+});

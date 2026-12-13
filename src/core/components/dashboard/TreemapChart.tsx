@@ -173,11 +173,16 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       return v ?? 0;
     };
 
+    // (the same token on two addresses, "BTC Spot" on two exchanges)
+    const called = new Map<string, number>();
+    const nameOf = (c: LeafCell) => c.fullName || c.label;
+    cells.forEach((c) => called.set(nameOf(c), (called.get(nameOf(c)) ?? 0) + 1));
+
     const tiles = cells.map((c) => {
       const delta = change ? changeTexts(c.delta, change, hidden, c.notLoaded) : null;
       if (c.members) return othersTile(c, delta);
       const share = delta ? delta.share : c.pct.toFixed(1) + '%';
-      const name = c.fullName || c.label;
+      const name = nameOf(c);
       // how much of its currency it holds: the change view's tile says its change in its place
       const held = c.amount && typeof c.scale === 'number' ? amountString(amountDisplay(c.amount, c.scale, c.unitUsd)) : '';
       const amount = delta ? delta.sum : held;
@@ -190,8 +195,8 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
         : tileText(c.w, c.h, texts, probe.m, width);
       const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
       // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
-      // would only repeat it
-      const told = !!fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
+      // would only repeat it; unless another is called the same: its source tells them apart
+      const told = called.get(name) === 1 && !!fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
       const heldSaid = heldText.replace('\u00A0', ' ');
       const title = delta
         ? [named, heldSaid, delta.about].filter(Boolean).join(' · ')

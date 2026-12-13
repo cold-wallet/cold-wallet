@@ -42,7 +42,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingName, shortenAddresses } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
@@ -68,6 +68,7 @@ import {
 
 export default function AssetsDashboard({ props }: { props: Props }) {
     const [q, setQ] = useState("");
+    const query = q.trim(); // (an address pasted with a space after it)
     const [hot, setHotNow] = useState<string | null>(null);
     // the charts and the legend share the focus: leaving one for the other keeps it (useLingeringHover)
     const setHot = useLingeringHover(setHotNow);
@@ -87,7 +88,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // every holding: manual + each connected integration (collected in ColdWallet)
     const allAssets: AssetDTO[] = props.allAssets;
 
-    // Hide sub-cent MetaMask dust unless the user turned it off in MetaMask settings (default ON).
+    // Hide sub-cent MetaMask dust unless the user turned it off in Settings → Addresses (default ON).
     const hideMmDust = props.userData.settings.metaMask?.hideSmallAssets !== false;
     const valued = useMemo(() => valueAssets(allAssets, props.priceService, hideMmDust, props.pricePending),
         // pricePending is a new function each render; what it answers changes with these
@@ -105,7 +106,37 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const coins = props.coinGeckoCurrencies;
     // the currency's full name ("Bitcoin"), which a row shows for a holding named only by its code
     const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
-    const groups = useMemo(() => sidebarGroups(valued, q, (h) => searchNames(h, coins)), [valued, q, coins]);
+    // Every holding, the small balances hidden from the rest too: for the search, and for what the total has
+    // changed by. (There a balance gone since is a loss, one come since a gain, one still loading is as it was:
+    // a token worth $300 then and a fraction of a cent now has lost $300; one with no price now is left out of
+    // both sides, not counted as sold, see totalsOf.)
+    const allValued = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending),
+    // (what they answer changes with `valued`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [valued]);
+    // What the list shows. A search finds the balances hidden from it too (small, or without a price), and
+    // says so ("3 balances hidden · Show"): shown until the search is cleared, the setting as it is.
+    const [smallShown, setSmallShown] = useState(false);
+    const searchField = useRef<HTMLInputElement>(null);
+    useEffect(() => { if (!query) setSmallShown(false); }, [query]);
+    const [groups, smallFound] = useMemo(() => {
+        const namesOf = (h: Valued) => searchNames(h, coins);
+        const shown = new Set(valued.map((h) => h.id));
+        const small = query ? allValued.filter((h) => !shown.has(h.id)) : [];
+        return [sidebarGroups(smallShown ? [...valued, ...small] : valued, query, namesOf),
+            smallShown ? 0 : sidebarGroups(small, query, namesOf).reduce((n, g) => n + g.items.length, 0)];
+    }, [valued, allValued, smallShown, query, coins]);
+    // Addresses just added, whose tokens are being looked for for the first time: nothing of them is here yet
+    // (nor a hidden balance that the search has shown)
+    const found = new Set([...valued.map((h) => h.source.key), ...groups.map((g) => g.k)]);
+    const awaited = trackedAddresses(props.userData.settings).flatMap((a) => {
+        const key = addressSourceKey(a.address);
+        const label = a.name || shortAddress(a.address);
+        const progress = found.has(key) ? null : props.refresh.firstScanOf?.(key);
+        return progress && [label, a.address].some((text) => text.toLowerCase().includes(query.toLowerCase())) ? [{ key, label, progress }] : [];
+    });
+    // (what some address holds isn't known yet: its tokens were never looked for, or can't be shown yet)
+    const unread = walletAddresses(props.userData.settings).some((a) => props.refresh.addressRead?.(a) === false);
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
@@ -136,14 +167,6 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // while amounts are hidden; dots in its place as the wallet first loads (the total is still moving), for
     // a few seconds at most, see below.
     const unit = money.currency.kind === 'fiat' && money.currency.code === USD.code ? 1 : props.priceService.usdOf(money.currency.code, money.currency.kind);
-    // What the list shows counts: a balance gone since is a loss, one come since a gain, one still loading is
-    // as it was. (Each holding, the MetaMask dust hidden from the rest too: a token worth $300 then and a
-    // fraction of a cent now has lost $300; one with no price now is left out of both sides, not counted as
-    // sold, see totalsOf.)
-    const allValued = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending),
-    // (what they answer changes with `valued`)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [valued]);
     // (each in its source in the history: an address's own, MetaMask's too, see historySource)
     const nowHeld = useMemo(() => allValued.map((h) => ({ id: h.id, source: historySource(h.asset), usd: h.usd, priced: h.priced })), [allValued]);
     // (counted again once a point recorded a moment ahead of this device's clock has come, see usePointsDue)
@@ -220,19 +243,25 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
-        id: h.id, code: h.code, kind: h.kind, name: holdingName(h.asset.name, h.code), usd: h.usd, priced: h.priced, source: historySource(h.asset),
+        id: h.id, code: h.code, kind: h.kind, usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inHistory, breakdownOpen, props.totalHistory, allValued, money.currency, unit, historyKind, pointsDue]);
     // a layer as the donut has it: its color, its name, the layer a holding (a row of the list) is in
     const segOf = useMemo(() => new Map([...chart.typeSegs, ...chart.curSegs, ...chart.leafSegs].map((s) => [s.key, s])), [chart]);
+    // (a holding is called what it is and where, whichever it is: in the charts, hidden, without a price, or not
+    // held any more, as the history recorded it)
+    const heldById = useMemo(() => new Map(allValued.map((h) => [h.id, h])), [allValued]);
+    const addressNames = useMemo(() => new Map(trackedAddresses(props.userData.settings).map((a) => [a.address, a.name])), [props.userData.settings]);
     const historyChart = useMemo(() => ({
         colorOf: (key: string) => segOf.get(key)?.color ?? 'var(--line-2)',
         nameOf: (key: string) => {
             const seg = segOf.get(key), layer = series?.layers.find((l) => l.key === key);
             if (key.startsWith('hold:')) {
-                const name = String(seg?.fullName ?? layer?.name ?? layer?.label ?? '');
-                return seg?.srcLabel ? `${name} · ${seg.srcLabel}` : name;
+                const id = key.slice('hold:'.length);
+                const held = heldById.get(id), was = props.totalHistory?.balances.get(id);
+                if (held) return holdingTitle(held.asset, held.code);
+                return was ? pastHoldingTitle(id, was, addressNames, ofMetaMask.split(' ')) : layer?.label ?? '';
             }
             return seg?.label ?? layer?.label ?? '';
         },
@@ -246,7 +275,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         sourceNames: names.ofSources,
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
-    }), [segOf, series, historyKind, money, unit, names, props.deleteHistoryPoint]);
+    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, ofMetaMask, props.totalHistory, props.deleteHistoryPoint]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)
@@ -482,7 +511,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 {!empty && <div className="searchrow">
                     <div className="search">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
-                        <input placeholder="Search assets or sources" value={q} onChange={(e) => setQ(e.target.value)} />
+                        <input ref={searchField} placeholder="Search assets or sources" value={q} onChange={(e) => setQ(e.target.value)}
+                               // (an address is looked for here too: not for the browser's spellcheck)
+                               autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
                     </div>
                     <button className="addbtn" onClick={openAdd}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
@@ -495,7 +526,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <div className="group" key={g.k}>
                             <div className="group__head">
                                 <SourceMark className="group__chip" icon={g.icon} mark={g.mark} tint={g.tint} />
-                                <span className="group__name">{g.label}</span>
+                                <span className="group__name" title={g.label}>{g.label}</span>
                                 {/* next to the name, so the sums stay aligned with the amounts below */}
                                 {g.k !== 'manual' && (
                                     <RefreshButton
@@ -542,17 +573,34 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             ))}
                         </div>
                     ))}
-                    {groups.length === 0 && (
+                    {awaited.map((a) => (
+                        <div className="group" key={a.key}>
+                            <div className="group__head">
+                                <SourceMark className="group__chip" icon={null} mark={ADDRESS_MARK.mark} tint={ADDRESS_MARK.tint} />
+                                <span className="group__name">{a.label}</span>
+                            </div>
+                            <ScanLine label="Searching tokens" progress={a.progress} />
+                        </div>
+                    ))}
+                    {smallFound > 0 && (
+                        <div className="list__small">
+                            {smallFound} balance{smallFound === 1 ? '' : 's'} hidden
+                            {/* (it goes once pressed: the keyboard goes on from the search, see `detail`; a tap
+                                would only bring a phone's keyboard up) */}
+                            <button type="button" onClick={(e) => { setSmallShown(true); if (e.detail === 0) searchField.current?.focus(); }}>Show</button>
+                        </div>
+                    )}
+                    {groups.length === 0 && awaited.length === 0 && smallFound === 0 && (
                         // an empty portfolio: the ways to start are in the overview, so this only says where
                         // holdings will appear (and is left out where the overview sits right above it)
                         <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
                             <div className="emptylist__t">
-                                {empty ? 'No holdings yet' : q ? `No holdings match “${q}”.` : 'Only balances under $0.01'}
+                                {empty ? 'No holdings yet' : query ? `No holdings match “${query}”.` : 'Only hidden balances'}
                             </div>
                             {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
-                            {/* holdings exist, but all of them are hidden as MetaMask dust */}
-                            {!empty && !q && <div className="emptylist__s">To see them, turn off “Hide small balances” in the MetaMask settings.</div>}
+                            {/* holdings exist, but all of them are addresses' hidden balances */}
+                            {!empty && !query && <div className="emptylist__s">They are worth less than $0.01 or have no price. To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
                         </div>
                     )}
                 </div>
@@ -574,7 +622,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </div>
 
                 {empty ? (
-                    <StartPanel sourcesOn={anySourceOn} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} searching={awaited.length > 0 || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {
@@ -673,7 +721,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                             <AmountText amt={amt} code={l.code as string} hidden={hidden} />
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
-                                        <span className="legend__sub">{shortenAddresses(l.name as string)} <small>· {l.srcLabel as string}</small></span>
+                                        <span className="legend__sub">{l.fullName as string} <small>· {l.srcLabel as string}</small></span>
                                         <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, l.notLoaded as NotLoaded | undefined).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );
@@ -692,7 +740,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         {sources.map((s) => (
                             <div className="mini" key={s.key}>
                                 <SourceMark className="group__chip" icon={s.icon} mark={s.mark} tint={s.tint} style={{ marginRight: 2 }} />
-                                <span className="mini__name">{s.label}</span>
+                                <span className="mini__name" title={s.label}>{s.label}</span>
                                 <span className="mini__bar"><i style={{ width: s.pct + '%', background: 'var(--accent)' }} /></span>
                                 <span className="mini__val num">
                                     <span className="mini__usd"><RollingNumber text={money.mask(s.usd, hidden, { cents: false })} /></span>
@@ -710,9 +758,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 }
 
 /** The overview of an empty portfolio: the ways to add what you hold, as on the start screen. */
-function StartPanel({ sourcesOn, store, onAdd, onConnect, onImport }: {
+function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onImport }: {
     /** a source is switched on */
     sourcesOn: boolean;
+    /** the tokens of an address just added are being looked for, for the first time */
+    searching: boolean;
+    /** what an address holds isn't known yet */
+    unread: boolean;
     /** what is loading right now: a switched-on source may still be bringing its balances */
     store: RefreshStore;
     onAdd: () => void;
@@ -722,8 +774,12 @@ function StartPanel({ sourcesOn, store, onAdd, onConnect, onImport }: {
     const loading = headerView(useRefreshStatus(store), Date.now()).spinning;
     const [title, sub] = !sourcesOn
         ? ['Start your portfolio', 'Add what you hold: by hand, from an exchange or wallet, or from a backup.']
+        : searching
+            ? ['Looking for tokens…', 'What the address holds will show up here as it is found, the popular tokens first. You can also add what you hold another way.']
         : loading
             ? ['Syncing your sources…', 'Balances from your connected sources are on their way. You can also add what you hold another way.']
+            : unread
+            ? ['Not checked yet', 'What is on an address of yours isn’t known yet: it will show up here once its tokens are looked for. You can also add what you hold another way.']
             : ['No balances yet', 'Your connected sources report no balances. Add what you hold another way, or check them in Settings.'];
     return (
         <div className="panel-lg startpanel">

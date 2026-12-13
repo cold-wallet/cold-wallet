@@ -189,6 +189,14 @@ describe('TreemapChart', () => {
       rerender(<TreemapChart classes={classes} leafSegs={leafSegs} hot="hold:a" setHot={vi.fn()} hidden={false} />);
       expect(container.querySelector('.tm-tip')).toBeNull();
     });
+    it('says the source of a tile called as another is, though it shows its name and amount', () => {
+      const [one] = leafSegs;
+      const twice = ['Main', 'Savings'].map((srcLabel, i) => ({ ...one, key: 'hold:t' + i, id: 't' + i, srcLabel, usd: 5000, pct: 50 }));
+      const { container } = render(<TreemapChart classes={[{ ...classes[0], usd: 10000 }]} leafSegs={twice} hot="hold:t1" setHot={vi.fn()} hidden={false} />);
+      expect(screen.getAllByText('9,700')).toHaveLength(2);
+      expect([...container.querySelectorAll('.tm-cell[aria-label]')].map((e) => /Main|Savings/.exec(e.getAttribute('aria-label') ?? '')?.[0]).sort()).toEqual(['Main', 'Savings']);
+      expect(container.querySelector('.tm-tip')?.textContent).toContain('Savings');
+    });
     it('shows no amount while amounts are hidden', () => {
       draw(true);
       expect(screen.getByText('USD cash')).toBeTruthy();

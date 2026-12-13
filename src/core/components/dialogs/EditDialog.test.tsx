@@ -143,3 +143,54 @@ describe('EditDialog for an empty wallet', () => {
     expect(screen.queryByText('Import it')).toBeNull();
   });
 });
+
+describe('an address to track, in Add asset', () => {
+  const ADDRESS = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
+  const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Search all currencies/), { target: { value: text } });
+  const open = (over: Partial<Props> = {}) => {
+    const props = makeProps({ saveAddress: vi.fn(), ...over });
+    render(<EditDialog props={props} />);
+    return props;
+  };
+
+  it('is offered under the currencies, and once one is pasted in the search', () => {
+    const props = open();
+    fireEvent.click(screen.getByText('Track a wallet address'));
+    expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); // (back to the choice)
+    expect(props.stateReset).not.toHaveBeenCalled();
+    search(ADDRESS);
+    fireEvent.click(screen.getByText('Track 0xc02a…6cc2'));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Main' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+    expect(props.saveAddress).toHaveBeenCalledWith(ADDRESS.toLowerCase(), 'Main');
+    expect(props.stateReset).toHaveBeenCalled();
+  });
+
+  it('already tracked, or of a network not read yet, is said so', () => {
+    const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: ADDRESS.toLowerCase(), name: 'Main', addedAt: 0 }] });
+    open({ userData: new UserData('u1', settings, []) });
+    search(ADDRESS);
+    expect((screen.getByText('Main').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    search('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa');
+    expect(screen.getByText(/^A Bitcoin address/)).toBeTruthy();
+    // (mistyped, or with something around it)
+    for (const text of [ADDRESS + '.', ADDRESS + '5', `(${ADDRESS})`]) {
+      search(text);
+      expect(screen.getByText(/^Not an address: an EVM one is 0x and 40 characters/)).toBeTruthy();
+    }
+    search('nosuchcoin');
+    expect(screen.queryByText(/address/)).toBeNull();
+  });
+
+  it('in the demo, asks for a wallet of one\'s own', () => {
+    const props = open({ demoPage: true });
+    fireEvent.click(screen.getByText('Track a wallet address'));
+    expect(screen.queryByLabelText('Address')).toBeNull();
+    expect(screen.getByText(/an address of your own/)).toBeTruthy();
+    // a tap beside it closes it alone: Add asset is still there
+    fireEvent.click(screen.getByText('Not in the demo').closest('.scrim') as HTMLElement);
+    expect(screen.queryByText('Not in the demo')).toBeNull();
+    expect(props.stateReset).not.toHaveBeenCalled();
+  });
+});

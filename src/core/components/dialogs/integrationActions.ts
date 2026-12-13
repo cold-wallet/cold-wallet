@@ -9,18 +9,19 @@ import binanceApiClient from '../../integrations/binance/binanceApiClient';
 import okxApiClient from '../../integrations/okx/okxApiClient';
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import Props from '../Props';
+import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { walletAddresses } from '../../integrations/metamask/walletAddresses';
 
-/** True when an integration already has saved credentials, so a quick toggle is meaningful. */
+/** Whether one tap is enough to switch an integration on, so that the list has a switch for it: its keys are
+ *  saved, or, for MetaMask, which asks for nothing here, it is on this device (on, off, locked or never
+ *  connected, whatever addresses the wallet has). Otherwise the row opens its settings, to set it up first. */
 export function isConfigured(props: Props, key: string): boolean {
   const s = props.userData.settings;
   switch (key) {
     case 'binance': return !!(s.binanceIntegrationApiKey && s.binanceIntegrationApiSecret);
     case 'okx': return !!(s.okxIntegrationApiKey && s.okxIntegrationApiSecret && s.okxIntegrationPassPhrase);
     case 'monobank': return !!s.monobankIntegrationToken;
-    // a wallet connection, not inputs: set up once a wallet has been connected, and only where MetaMask is
-    // (elsewhere it can't go on: its row opens its settings, which say so)
-    case 'metamask': return !!props.metaMaskHasProvider && keptMetaMaskAddresses(props).length > 0;
+    case 'metamask': return !!props.metaMaskHasProvider;
     default: { const c = s.integrations && s.integrations[key]; return !!(c && c.apiKey && c.apiSecret); }
   }
 }
@@ -32,13 +33,23 @@ export function keptMetaMaskAddresses(props: Props): string[] {
     : walletAddresses(props.userData.settings);
 }
 
-/** Set the temporary (pending) enabled flag that drives the switch UI. */
+/** The accounts MetaMask gives here, as the dashboard counts them (until it answers on this visit, those it
+ *  gave last time). */
+export const givenHere = (props: Props): string[] => props.metaMaskGiven ?? props.metaMaskWallet?.accounts ?? [];
+
+/** The wallet's addresses MetaMask counts here: those it gives on this device, while it is on. */
+export function metaMaskGives(props: Props): string[] {
+  if (!props.metaMaskSettingsEnabled) return [];
+  const given = givenHere(props);
+  return keptMetaMaskAddresses(props).filter((a) => given.some((m) => sameAddress(m, a)));
+}
+
+/** Set the temporary (pending) enabled flag that drives the switch UI. (Not MetaMask's: see useMetaMaskSwitch.) */
 export function setTempEnabled(props: Props, key: string, v: boolean): void {
   switch (key) {
     case 'binance': props.setBinanceSettingsEnabled(v); break;
     case 'okx': props.setOkxSettingsEnabled(v); break;
     case 'monobank': props.setMonobankSettingsEnabled(v); break;
-    case 'metamask': props.setMetaMaskSettingsEnabled(v); break;
     default: { const set = new Set(props.enabledCcxtIntegrations); v ? set.add(key) : set.delete(key); props.setEnabledCcxtIntegrations(set); }
   }
 }
@@ -51,7 +62,6 @@ export function persistEnabled(props: Props, key: string, v: boolean): void {
     case 'binance': nd.settings.binanceIntegrationEnabled = v; break;
     case 'okx': nd.settings.okxIntegrationEnabled = v; break;
     case 'monobank': nd.settings.monobankIntegrationEnabled = v; break;
-    case 'metamask': nd.settings.metaMask = { ...nd.settings.metaMask, enabled: v }; break;
     default: {
       const integrations = { ...(nd.settings.integrations || {}) };
       if (integrations[key]) integrations[key] = { ...integrations[key], enabled: v };

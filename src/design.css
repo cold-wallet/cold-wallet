@@ -571,6 +571,9 @@ body {
 .emptylist__t { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .emptylist__s { font-size: 12.5px; line-height: 1.5; max-width: 220px; }
 .emptylist .addbtn { margin-top: 12px; }
+/* the search found hidden balances (small, or without a price) */
+.list__small { padding: 14px 16px; text-align: center; font-size: 12.5px; color: var(--ink-3); }
+.list__small button { padding: 6px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 
 /* pinned sidebar footer: grouping toggle + settings */
 .side__foot {
@@ -591,8 +594,11 @@ body {
   width: 20px; height: 20px; border-radius: 6px; flex: none; display: grid; place-items: center;
   font-size: 11px; font-weight: 700; color: #0b0f0e;
 }
+/* (a source may be an address called by the user: a long name goes on two lines, broken where it has no spaces,
+   and leaves the sum its place) */
+.group__name, .mini__name { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .group__name { font-size: 12px; font-weight: 600; color: var(--ink-2); letter-spacing: 0.02em; }
-.group__sum { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+.group__sum { flex: none; margin-left: auto; font-size: 12px; color: var(--ink-3); }
 
 /* ===== Holding row ===== */
 .row {
@@ -909,7 +915,7 @@ body {
 .mini + .mini { border-top: 1px solid var(--line); }
 .mini__bar { flex: 1; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .mini__bar i { display: block; height: 100%; border-radius: 999px; }
-.mini__name { font-size: 12.5px; width: 110px; font-weight: 500; }
+.mini__name { font-size: 12.5px; flex: none; width: 110px; font-weight: 500; }
 .mini__val { font-size: 12px; color: var(--ink-2); width: 78px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; gap: 1px; }
 .mini__pct { font-size: 10px; color: var(--ink-3); }
 /* A phone leaves the bar between name and sum only a few pixels: it goes under the name instead,
@@ -920,7 +926,7 @@ body {
     column-gap: 12px; row-gap: 7px; align-items: center;
   }
   .mini > :first-child { grid-row: 1 / 3; }
-  .mini__name { width: auto; grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini__name { display: block; width: auto; grid-column: 2; white-space: nowrap; text-overflow: ellipsis; }
   .mini__bar { grid-column: 2; grid-row: 2; }
   .mini__val { grid-column: 3; grid-row: 1 / 3; }
 }
@@ -1090,6 +1096,8 @@ body:has(.scrim) { overflow: hidden; }
 .confirm__usd { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
 .confirm__addr { font-family: var(--mono); font-size: 13px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; text-align: center; }
 .confirm__addr span { display: block; }
+.confirm__asset--addr { flex-direction: column; gap: 4px; }
+.confirm__name { max-width: 100%; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* treemap chart */
 /* (only the chart's own corners round, a little: the tiles and the groups in them round there as much, so
@@ -1149,7 +1157,8 @@ body:has(.scrim) { overflow: hidden; }
 .hc-tip__lacks { white-space: normal; overflow-wrap: anywhere; }
 .hc-tip__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 14px; white-space: nowrap; }
 .hc-tip__row > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.hc-tip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* (what it is and where: a long name goes on two lines, its end may be what tells it apart) */
+.hc-tip__name { min-width: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .hc-tip__row b { font-weight: 600; margin-left: auto; }
 .hc-tip__row small { color: var(--ink-3); font-weight: 400; }
 .tm-cell__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
@@ -1294,7 +1303,9 @@ body:has(.scrim) { overflow: hidden; }
 .intg.on { border-color: var(--accent-dim); }
 .intg__chip { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; font-size: 17px; font-weight: 800; color: #0b0f0e; }
 .intg__main { min-width: 0; flex: 1; }
-.intg__name { font-size: 13.5px; font-weight: 600; }
+.intg__name { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+.intg__name:focus-visible { outline: none; }
+.intg:has(.intg__name:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .intg__status { font-size: 11.5px; margin-top: 2px; color: var(--ink-3); display: flex; align-items: center; gap: 5px; }
 .intg__status.live { color: var(--accent); }
 .intg__status .ldot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 22%, transparent); }
@@ -1388,6 +1399,7 @@ body:has(.scrim) { overflow: hidden; }
   background: color-mix(in oklab, var(--accent) 8%, transparent); border: 1px solid var(--accent-dim);
   border-radius: var(--r-sm); font-size: 12px; color: var(--ink-2); line-height: 1.5;
 }
+.cfg-note__link { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .cfg-note svg { width: 16px; height: 16px; color: var(--accent); flex: none; margin-top: 1px; }
 
 .cfg-foot { display: flex; gap: 10px; margin-top: 26px; }
@@ -1405,10 +1417,8 @@ body:has(.scrim) { overflow: hidden; }
 .wallet-card__ico svg { width: 24px; height: 24px; }
 .wallet-card__main { min-width: 0; flex: 1; }
 .wallet-card__label { font-size: 11px; color: var(--ink-3); letter-spacing: .04em; }
-/* each address a row of its own, one as several: the full width of the card, with a line between them and
-   the same height whatever is at its end (a button, the MetaMask mark). Where there is a pointer, the row
-   under it is lit, and the row whose trash button it is on is tinted; the one asked about is tinted on any
-   screen. Plain which button is whose, on a phone too (where a tap leaves no hover behind to stay lit) */
+/* each address a row of its own, one as several: the full width of the card, with a line between them.
+   Where there is a pointer, the row under it is lit (a tap leaves no hover behind to stay lit) */
 .wallet-card:has(.wallet-card__addr) { overflow: hidden; padding-bottom: 6px; }
 .wallet-card__addr {
   display: flex; align-items: center; gap: 8px;
@@ -1418,16 +1428,9 @@ body:has(.scrim) { overflow: hidden; }
 .wallet-card__addr + .wallet-card__addr { border-top: 1px solid var(--line); }
 @media (hover: hover) {
   .wallet-card__addr:hover { background: var(--card-hi); }
-  .wallet-card__addr:has(.wallet-card__rm:hover) { background: color-mix(in oklab, var(--danger) 9%, transparent); }
-  .copybtn.wallet-card__rm:hover { color: var(--danger); border-color: var(--danger); }
 }
-@media (hover: none) {
-  .copybtn.wallet-card__rm:hover { color: var(--ink-3); border-color: var(--line-2); }
-}
-.wallet-card__addr:has(.wallet-card__rm.on) { background: color-mix(in oklab, var(--danger) 9%, transparent); }
 /* the address: as much as fits (see AddressCopy), and a tap copies it; where there is a pointer, the copy
-   mark shows just after it under the pointer, away from the trash button (its place kept, so the address
-   doesn't move) */
+   mark shows just after it under the pointer (its place kept, so the address doesn't move) */
 .addr-copy { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
 .addr-copy__btn {
   flex: 1; width: 100%; min-width: 0; display: flex; align-items: center; gap: 6px;
@@ -1455,11 +1458,49 @@ body:has(.scrim) { overflow: hidden; }
 .scan-row__btn { flex: none; height: 30px; padding: 0 12px; font-size: 12.5px; }
 .scan-row__pct { flex: none; font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
 .wallet-card__src { flex: none; font-size: 11px; font-weight: 600; color: #e2761b; padding: 2px 7px; border-radius: 6px; background: color-mix(in oklab, #e2761b 14%, transparent); }
-/* (after .copybtn's own, and after hover: none above) */
-.copybtn.wallet-card__rm.on { color: var(--danger); border-color: var(--danger); }
 .copybtn { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 1px solid var(--line-2); background: var(--card-hi); color: var(--ink-3); cursor: pointer; display: grid; place-items: center; transition: .12s; }
 .copybtn:hover { color: var(--accent); border-color: var(--accent); }
 .copybtn svg { width: 14px; height: 14px; }
+/* Settings → Addresses: each a row of its name and itself, what it holds, and its buttons under it once asked for */
+.intg--wide { grid-column: 1 / -1; }
+.intg__chip--addr { background: var(--accent-dim); color: var(--accent); }
+.intg__chip--addr svg { width: 19px; height: 19px; }
+.addr-add { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; }
+.addr-add svg { width: 14px; height: 14px; }
+.addr-list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.addr-row { position: relative; display: grid; grid-template-columns: minmax(82px, 1fr) auto auto; align-items: center; column-gap: 12px; padding: 10px 14px; min-height: 58px; }
+.addr-row + .addr-row { border-top: 1px solid var(--line); }
+.addr-row.is-open { background: var(--card-hi); }
+.addr-row__head { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 1px; }
+.addr-row__name { min-width: 0; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addr-row .addr-copy { min-height: 26px; }
+.addr-row__head + .addr-copy code { font-size: 12px; color: var(--ink-3); }
+/* (the address keeps its start and its end, 82px: a sum too wide beside it goes on two lines, its currency's
+   code over it) */
+.addr-row__worth { text-align: right; }
+.addr-row__worth small { white-space: nowrap; }
+.addr-row__worth b { display: block; font-size: 13.5px; font-weight: 600; }
+.addr-row__worth small { font-size: 11.5px; color: var(--ink-3); }
+.addr-row__more { width: 34px; height: 34px; }
+.addr-row__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+.addr-row__bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.addr-row__acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; }
+.addr-row__acts .row__btn { flex: 0 0 auto; text-decoration: none; }
+.addr-row__why { font-size: 11.5px; color: var(--ink-3); }
+.addr-dust { margin: 10px 0 0; }
+/* (the narrowest phones: the address keeps its end beside a long total, and Add its place in the column) */
+@media (max-width: 340px) {
+  .addr-row { column-gap: 8px; padding-inline: 10px; }
+  .addr-row__worth b { font-size: 12px; }
+  .cfg-head:has(.addr-add) { gap: 8px; }
+  .cfg-head .addr-add { padding: 0 10px; }
+}
+.addr-form__address { font-family: var(--mono) !important; }
+.addr-form__opt { margin-left: 6px; letter-spacing: 0; text-transform: none; font-weight: 400; }
+.addr-form__whole { display: block; margin-bottom: 16px; font-family: var(--mono); font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.cfg-link { display: inline-flex; align-items: center; gap: 4px; margin: 14px 0 0; padding: 6px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cfg-link:hover, .cfg-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.cfg-link svg { width: 14px; height: 14px; }
 .chainrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .chip-mini { font-size: 11px; font-weight: 500; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 10px; }
 
@@ -1874,6 +1915,7 @@ body:has(.scrim) { overflow: hidden; }
 .asset-search input:focus { border-color: var(--accent); }
 .asset-search svg { position: absolute; left: 13px; top: 14px; width: 16px; height: 16px; color: var(--ink-3); }
 .pop-label { font-size: 11px; color: var(--ink-3); letter-spacing: .14em; text-transform: uppercase; margin: 4px 0 12px; }
+.pop-label.pop-label--next { margin-top: 18px; }
 .asset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .asset-card {
   display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 16px 8px; cursor: pointer;
@@ -1894,6 +1936,12 @@ body:has(.scrim) { overflow: hidden; }
 .asset-li__main { flex: 1; min-width: 0; }
 .asset-li__code { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .asset-li__name { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asset-li--addr { width: 100%; flex: none; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.asset-li--addr:disabled { cursor: default; opacity: .6; }
+.asset-li--addr .asset-li__ico { background: var(--accent-dim); color: var(--accent); }
+.asset-li--addr .asset-li__ico svg { width: 18px; height: 18px; }
+.asset-li--addr .asset-li__main > span { display: block; }
+.asset-list__said { margin: 0; padding: 20px 14px; font-size: 13px; line-height: 1.5; color: var(--ink-2); text-align: center; }
 .asset-li__kind { font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 7px; }
 /* the currency the sums are shown in (CurrencyDialog) */
 .cur-list { max-height: min(420px, 58vh); }
@@ -1913,6 +1961,7 @@ body:has(.scrim) { overflow: hidden; }
   background: var(--card); border: 1px dashed var(--line-2); border-radius: var(--r-md);
   color: var(--ink); font-family: var(--ui); cursor: pointer; transition: .15s; text-align: left;
 }
+.connect-cta--addr { border-style: solid; margin-top: 0; }
 .connect-cta:hover { border-color: var(--accent); background: var(--card-hi); }
 .connect-cta__ico { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--accent-dim); color: var(--accent); }
 .connect-cta__ico svg { width: 19px; height: 19px; }

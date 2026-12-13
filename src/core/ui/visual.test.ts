@@ -1,4 +1,4 @@
-import { assetSource, assetSym, currencyFullName, glyphWidth, historySource, holdingName, isLongCode, isManual, rowName, sourceLabel, wordIndexOf } from './visual';
+import { assetSource, assetSym, currencyFullName, glyphWidth, historySource, holdingName, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -133,5 +133,20 @@ describe('the source of a balance read from an address', () => {
   it('is never Cash / Manual', () => {
     expect(isManual(read(false))).toBe(false);
     expect(isManual(read(true))).toBe(false);
+  });
+});
+
+describe('the name of a holding on an address', () => {
+  const address = '0x00000000000000000000000000000000000000aa';
+  const held = (addressName: string | undefined, metaMask: boolean) => Object.assign(
+    new AssetDTO('metamask ETH Base ' + address, 'ETH', '1', 'ETH Base ' + address.toUpperCase().replace('0X', '0x'), 8, AssetType.crypto,
+      false, false, false, false, null, metaMask), { address, addressName });
+
+  it('calls the address as the user does; under its own heading, not at all', () => {
+    expect(nameWithAddress(held('Main $&', true))).toBe('ETH Base Main $&');
+    expect(nameWithAddress(held('Main', true), true)).toBe('ETH Base Main'); // (MetaMask's heading doesn't say which)
+    expect(nameWithAddress(held('Main', false), true)).toBe('ETH Base');
+    expect(nameWithAddress(held(shortAddress(address), false))).toBe('ETH Base 0x' + 'AA'.padStart(40, '0'));
+    expect(nameWithAddress(new AssetDTO('a', 'ETH', '1', 'Ledger', 8, AssetType.crypto))).toBe('Ledger');
   });
 });

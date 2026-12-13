@@ -474,6 +474,37 @@ describe('the addresses kept with the wallet', () => {
     expect(result.current.metaMaskScan).toBeNull();
   }, 15_000);
 
+  it('taken off and added again while a batch is on its way, an address is searched from its start', async () => {
+    const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => ['T' + i, { id: 't' + i, symbol: 't' + i, name: 'T' + i,
+      platforms: { ethereum: '0x' + (i + 4096).toString(16).padStart(40, '0') } }])) as unknown as typeof coinList;
+    let batches = 0;
+    let answer: (() => void) | undefined;
+    chain.readContracts.mockImplementation(async (_config: unknown, { contracts }: { contracts: { functionName: string }[] }) => {
+      // (the second batch of the search waits)
+      if (contracts[0].functionName === 'balanceOf' && ++batches === 2) await new Promise<void>((r) => { answer = r; });
+      return contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 0n }));
+    });
+    const storage = new InMemoryStorage();
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const holding = (list: string[]) => {
+      const user = new UserData('u1');
+      user.settings.addresses = list.map((address) => ({ network: 'evm', address, addedAt: 0 }));
+      return user;
+    };
+    const { result, rerender } = renderHook(({ user }) => MetaMaskLoader(false, true, binance, many, {},
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { user: holding([WALLET]) } });
+    const scan = () => JSON.parse(storage.getItem('metamaskScan') || '{}')[WALLET];
+    await waitFor(() => expect(answer).toBeTruthy(), { timeout: 8_000 });
+    expect(result.current.metaMaskAssets.map((a) => a.currency)).toEqual(['ETH']);
+    act(() => { result.current.forgetMetaMaskAddress(WALLET); });
+    rerender({ user: holding([]) });
+    rerender({ user: holding([WALLET]) });
+    await act(async () => { answer?.(); await new Promise((r) => setTimeout(r, 10)); });
+    expect(scan()).toBeUndefined(); // (the late answer is of the search before)
+    await waitFor(() => expect(scan()?.completedAt).toBeGreaterThan(0), { timeout: 10_000 });
+    expect(result.current.metaMaskAssets.map((a) => a.currency)).toEqual(['ETH']);
+  }, 20_000);
+
   it('a search saved for one address before each had its own goes on where it was', () => {
     const storage = new InMemoryStorage();
     storage.setItem('metamaskScan', JSON.stringify({ sig: WALLET, index: 0, completedAt: Date.now() - 60_000, updatedAt: 0, searched: true }));
@@ -639,6 +670,8 @@ describe('the addresses kept with the wallet', () => {
     expect(asRead(binance)).toEqual([true, true, false]);
     // (without Binance's coins no balance is shown: the first one's isn't in the point)
     expect(asRead(null)).toEqual([false, true, false]);
+    // (as Settings is told: one that shows nothing isn't said to hold nothing before it was read)
+    expect([WALLET, OTHER, NEW].map(open(null).addressRead)).toEqual([false, true, false]);
   });
 
   it('take the accounts MetaMask gives this site that the wallet has not kept yet', async () => {
@@ -669,16 +702,16 @@ describe('the addresses kept with the wallet', () => {
 
   it('connecting on a device without MetaMask does nothing, and says no account was given', async () => {
     const { result } = opened([WALLET]);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
-    expect(connected).toBe(false);
-    expect(result.current.metaMaskIsError).toBe(false);
+    expect(connected).toBe('refused');
   });
 
   it.each([
-    ['gives its accounts', async () => [OTHER], true],
-    ['is turned down', async () => { throw new Error('User rejected the request.'); }, false],
-    ['gives none', async () => [], false],
+    ['gives its accounts', async () => [OTHER], 'given'],
+    ['is turned down', async () => { throw Object.assign(new Error('User rejected the request.'), { code: 4001 }); }, 'refused'],
+    ['is asking since before', async () => { throw Object.assign(new Error('Already pending'), { code: -32002 }); }, 'asking'],
+    ['gives none', async () => [], 'refused'],
   ])('connecting says whether MetaMask gave accounts: when it %s', async (_, accounts, expected) => {
     browser.provider = {};
     (window as unknown as { ethereum: unknown }).ethereum = {
@@ -687,7 +720,7 @@ describe('the addresses kept with the wallet', () => {
       on: () => undefined, removeListener: () => undefined,
     };
     const { result } = opened([]);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
     expect(connected).toBe(expected);
   });
@@ -704,9 +737,9 @@ describe('the addresses kept with the wallet', () => {
     };
     const { result, keep } = opened([]);
     await settledOpening(result);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
-    expect(connected).toBe(true);
+    expect(connected).toBe('given');
     expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
     await waitFor(() => expect(keep).toHaveBeenCalledWith([OTHER]));
   });
@@ -723,11 +756,10 @@ describe('the addresses kept with the wallet', () => {
     };
     const { result } = opened([]);
     await settledOpening(result);
-    let connected: boolean | undefined;
+    let connected: string | undefined;
     await act(async () => { connected = await result.current.metaMaskHandleConnect(); });
-    expect(connected).toBe(true);
+    expect(connected).toBe('given');
     expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
-    expect(result.current.metaMaskIsConnecting).toBe(false);
   });
 
   it('all the tokens are searched again when asked, not waiting for the day to pass', () => {
