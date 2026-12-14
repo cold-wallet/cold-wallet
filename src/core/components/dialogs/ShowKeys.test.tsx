@@ -57,6 +57,18 @@ it('are hidden without being a password field, and can not be copied until shown
   vi.unstubAllGlobals();
 });
 
+it('a double-click picks the whole key, not the part up to the next - or /', () => {
+  settingsFor('binance', { userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true } });
+  const key = field('binance API key');
+  expect(key.value).toBe('BINANCE-KEY');
+  for (const shown of [false, true]) {
+    if (shown) show('binance API key');
+    key.setSelectionRange(0, 7);
+    fireEvent.doubleClick(key);
+    expect([key.selectionStart, key.selectionEnd]).toEqual([0, 11]);
+  }
+});
+
 describe('showing saved keys', () => {
   it('keeps API keys and secrets hidden by default', () => {
     settingsFor('binance');

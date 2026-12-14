@@ -182,6 +182,9 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
                 value={demo ? '' : draft[f.id] || ''}
                 placeholder={demo ? 'Not needed in the demo' : f.label}
                 style={{ paddingRight: f.secret ? 44 : 12 }}
+                // a key is one whole, whatever is in it: the browser would pick only the part up to the next - / + or =,
+                // and one longer than the field would be copied cut, unnoticed
+                onDoubleClick={f.secret ? (e) => e.currentTarget.select() : undefined}
                 // Keys/tokens: keep the browser's helpers away — no saving/autofill, no
                 // autocorrect/capitalisation on phones (they'd silently change the key), and no
                 // spellcheck (Chrome's enhanced spellcheck sends field text to Google).
