@@ -22,3 +22,6 @@ export const CCXT_UNSIGNED = -6;
 export const CCXT_PROXY_FAILED = -7;
 export const CCXT_PROXY_BUSY = -8;
 export const CCXT_PROXY_STOPPED = -9;
+/** The keys are limited to IP addresses: ours, that of the proxy, or this device's isn't one of them. */
+export const CCXT_OUR_ADDRESS = -10;
+export const CCXT_YOUR_ADDRESS = -11;

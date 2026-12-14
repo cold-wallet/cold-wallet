@@ -4,7 +4,7 @@ import BinanceApiService from "./BinanceApiService";
 import reduceToObject from "../../utils/reduceToObject";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
-import {exchangeAssetType} from "../../domain/currencyKind";
+import {kindByCode, typeOf} from "../../domain/currencyKind";
 import {flushThrottleStats, runThrottled} from "./proxyThrottle";
 
 // A user-data refresh is split into sections so the slow-changing, throttle-prone ones can be
@@ -256,7 +256,7 @@ function readable(known: BinanceMoney | null): BinanceMoney | null {
 function moneyTypes(known: BinanceMoney | null): (code: string) => AssetType {
     return (code) => {
         const money = known?.odd[code];
-        return money === undefined ? exchangeAssetType(code) : money ? AssetType.fiat : AssetType.crypto;
+        return money === undefined ? typeOf(kindByCode(code)) : money ? AssetType.fiat : AssetType.crypto;
     };
 }
 
@@ -271,7 +271,7 @@ async function askMoney(service: BinanceApiService, store: MoneyStore): Promise<
     try {
         const coins = await runThrottled(() => service.legalMoney(), 'legalMoney');
         const odd = Object.fromEntries(Object.entries(coins)
-            .filter(([coin, money]) => money !== (exchangeAssetType(coin) === AssetType.fiat)));
+            .filter(([coin, money]) => money !== (kindByCode(coin) === 'fiat')));
         store.save({odd, at: now});
         moneyFailedAt = 0;
     } catch (e) {

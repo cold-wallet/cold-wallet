@@ -19,8 +19,10 @@ export const isFiatCode = (code: string): boolean => !!code && !!fiatCurrencies.
 /** what the code alone says */
 export const kindByCode = (code: string): CurrencyKind => (isFiatCode(code) ? 'fiat' : 'crypto');
 
-/** The type of an exchange's balance where the exchange doesn't say: OKX never does, Binance for a coin
- *  missing from its coin list (or while that can't be loaded), ccxt for many exchanges. One there with
- *  a fiat's code is money the account holds (EUR), not a coin of that ticker. The one place a holding's
- *  type is taken from its code; it's kept with the holding from then on. */
-export const exchangeAssetType = (code: string): AssetType => typeOf(kindByCode(code));
+/** Money that exchanges hold. Any other fiat's code there is a coin's ticker: MNT is Mantle, RON Ronin, SCR Scroll. */
+const HELD_MONEY = new Set(('USD EUR GBP CHF CAD AUD NZD JPY TRY BRL MXN PLN CZK HUF SEK DKK UAH KZT AED SAR ILS ZAR NGN KRW TWD HKD '
+    + 'SGD THB IDR INR PHP VND MYR').split(' '));
+
+/** The type of an exchange's balance where the exchange doesn't say: OKX never does, ccxt for many exchanges.
+ *  (Binance does: what it said is kept, see BinanceMoney.) The type is kept with the holding from then on. */
+export const exchangeAssetType = (code: string): AssetType => typeOf(HELD_MONEY.has(code) ? 'fiat' : 'crypto');

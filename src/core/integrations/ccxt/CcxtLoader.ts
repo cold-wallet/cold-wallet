@@ -4,8 +4,8 @@ import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
 import {
-    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
-    CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED,
+    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
+    CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
@@ -24,13 +24,15 @@ const TURNED_DOWN_WAIT_MS = 30 * 60_000;
 const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {
-    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSIGNED, CCXT_UNSUPPORTED].includes(code)
+    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSIGNED, CCXT_UNSUPPORTED,
+        CCXT_OUR_ADDRESS, CCXT_YOUR_ADDRESS].includes(code)
         ? 'fatal' : 'retry';
 }
 /** The reasons that are known, apart from keys turned down and no answer. */
 const WHY: Record<number, Refusal> = {
     [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
     [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported', [CCXT_UNSIGNED]: 'unsigned',
+    [CCXT_OUR_ADDRESS]: 'our-address', [CCXT_YOUR_ADDRESS]: 'your-address',
 };
 /** Those that pass by themselves: said only where it is being switched on, and retried quietly once it is. */
 const PASSES: Record<number, Refusal> = {

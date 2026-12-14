@@ -6,11 +6,13 @@ import {ownFields} from "./integrationKeys";
 
 /** Why it didn't go on: the keys were turned down; nothing came back; it is there, but doesn't let a page in a
  *  browser read its answers; the app no longer knows it; it asks for something that can't be given here, or for
- *  more than was saved; what was saved has characters no request can carry, or a secret nothing can be signed with; its library didn't load; the time here
+ *  more than was saved; what was saved has characters no request can carry, or a secret nothing can be signed with; the keys
+ *  are limited to IP addresses, and our server's, or this device's, isn't one of them; its library didn't load; the time here
  *  is too far from its own; of OKX's two accounts, the sub-account or the trading one isn't given; it answers only once a
  *  minute, and was asked already; our server, which asks it, failed, is too busy, or passes on no keys from here for a
  *  while, after too many wrong ones; or it failed in some other way. */
 export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'unsigned' | 'not-loaded'
+    | 'our-address' | 'your-address'
     | 'clock' | 'no-sub' | 'only-sub' | 'wait'
     | 'proxy-failed' | 'proxy-busy' | 'proxy-stopped' | 'failed';
 
@@ -39,6 +41,8 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'letters': return what === 'token' ? `The token has characters ${title} can’t take. Copy it again, or type it in English letters.`
             : `The keys have characters ${title} can’t take. Copy them again, or type them in English letters.`;
         case 'unsigned': return `This doesn’t look like ${title}’s API secret. Copy it again, all of it.`;
+        case 'our-address': return `These keys are limited to IP addresses, and our server’s isn’t one of them. Make ${title} keys without that limit.`;
+        case 'your-address': return `These keys are limited to IP addresses, and yours isn’t one of them. Check the list on ${title}.`;
         case 'not-loaded': return `Couldn’t load what reads ${title}. Check your connection, or reload the page.`;
         case 'clock': return `${title} turned down the time of this device. Check its clock.`;
         case 'no-sub': return `${title} didn’t give the sub-account’s balances. Check its name and the keys’ permissions.`;

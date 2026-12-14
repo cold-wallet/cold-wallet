@@ -140,6 +140,31 @@ it('an exchange that has a pass-phrase asks for it, as typed', async () => {
   expect(toggle().disabled).toBe(false);
 });
 
+it('one asked through our server says its keys must not be limited to an IP address, while they can be changed', async () => {
+  const about = /Leave the keys without an IP limit/;
+  open('kraken', { integrations: { kraken: exchange() } });
+  await screen.findByText(about);
+  cleanup();
+  open('kraken', { integrations: { kraken: exchange({ enabled: true }) } });
+  await screen.findByText(/requests pass through our server/);
+  expect(screen.queryByText(about)).toBeNull();
+  cleanup();
+  open('bybit');
+  await screen.findByText(/Use read-only keys/);
+  expect(screen.queryByText(about)).toBeNull();
+});
+
+it('Coinone says why it cannot be connected yet, and takes no keys; those saved can be removed', async () => {
+  const t = open('coinone', { integrations: { coinone: exchange() } });
+  await screen.findByText(/Coinone gives keys only for fixed IP addresses/);
+  expect([note(), toggle().disabled]).toEqual(['It can’t be connected yet', true]);
+  expect(screen.queryByPlaceholderText(/coinone/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove keys' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(t.wallet().settings.integrations).toEqual({});
+});
+
 it('keys of an exchange wait to be saved until it is known what it asks for', async () => {
   let answer: (r: string[]) => void = () => undefined;
   connector.getRequiredCredentials.mockReturnValue(new Promise((r) => { answer = r; }));

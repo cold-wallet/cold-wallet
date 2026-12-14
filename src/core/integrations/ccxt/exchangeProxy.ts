@@ -23,6 +23,11 @@ export function proxyAddress(): string | null {
 export const viaProxy = (exchange: string): boolean =>
     Object.prototype.hasOwnProperty.call(PROXY_HOSTS, ccxtName(exchange)) && !!proxyAddress();
 
+/** Those whose keys work only from IP addresses given for them: the proxy has none of its own (AWS gives it another
+ *  every few hours, and several at once). Offered, so that its form says why it can't be connected. */
+const FIXED_ADDRESS = new Set(['coinone']);
+export const needsFixedAddress = (exchange: string): boolean => FIXED_ADDRESS.has(ccxtName(exchange)) && viaProxy(exchange);
+
 /** Whether it is known to answer here at all: only such an exchange is offered. */
 export const answersHere = (exchange: string): boolean => DIRECT.has(ccxtName(exchange)) || viaProxy(exchange);
 

@@ -279,6 +279,7 @@ describe('CcxtLoader', () => {
     expect(await said(-4)).toEqual(['fatal', false, 'missing']);
     expect(await said(-5)).toEqual(['fatal', true, 'unsupported']);
     expect(await said(-6)).toEqual(['fatal', false, 'unsigned']);
+    expect(await said(-10)).toEqual(['fatal', false, 'our-address']);
     expect(await said(404)).toEqual(['fatal', true, 'gone']);
     expect(await said(401)).toEqual(['fatal', false, undefined]);
   });
