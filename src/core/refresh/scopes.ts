@@ -52,7 +52,7 @@ const SOURCE_LABELS: Record<string, string> = {
 /** The source a scope belongs to, as the dashboard names it. */
 export function sourceLabelOf(key: string): string {
     if (key.startsWith('ccxt:')) {
-        const name = key.slice(5);
+        const name = key.slice(5).split('/')[0];
         return name.charAt(0).toUpperCase() + name.slice(1);
     }
     // an address's own: "0x1234…abcd"
@@ -81,6 +81,11 @@ export function scopeLabel(key: string): string {
     if (key === OKX_SPOT) return 'Trading account';
     if (key === OKX_SUB) return 'Sub-account';
     if (key.startsWith(OKX_SPOT + '/')) return key.slice(OKX_SPOT.length + 1);
+    // an exchange's other account: "Funding account"
+    if (key.startsWith('ccxt:') && key.includes('/')) {
+        const account = key.split('/')[1];
+        return `${account.charAt(0).toUpperCase()}${account.slice(1)} account`;
+    }
     if (isAddressScope(key)) {
         // "metamask <SYMBOL> <chain> <address>": chain names can have spaces ("BNB Smart Chain")
         const words = assetIdOfAddressScope(key).split(' ');

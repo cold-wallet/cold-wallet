@@ -269,7 +269,7 @@ it("Coinbase's secret may be as it stands in its file, its line breaks written a
     }
 });
 
-it("KuCoin's balance is of both its accounts; what is public is asked for once, and kept without the keys", async () => {
+it("KuCoin's balances are those of both its accounts; what is public is asked for once, and kept without the keys", async () => {
     let trading = 'trade';
     const own = (type: string, currency: string, balance: string) => ({currency, type, balance, available: balance, holds: '0'});
     exchange = ({url}) => {
@@ -282,16 +282,77 @@ it("KuCoin's balance is of both its accounts; what is public is asked for once, 
     const load = async () => {
         sent = [];
         const {result} = await ccxtConnector.loadUserData('kucoin', 'made-up-key', SECRET, PASS, null);
-        return Object.fromEntries((result ?? []).map((a) => [a.currency, a.amount]));
+        return Object.fromEntries((result ?? []).map((a) => [a.name, a.amount]));
     };
-    expect(await load()).toEqual({BTC: '0.3', ETH: '3'});
+    const all = {'BTC SPOT': '0.1', 'BTC Funding': '0.2', 'ETH Funding': '3'};
+    expect(await load()).toEqual(all);
     const first = sent.length;
     // (its trading account becomes the other kind meanwhile, or other keys are given)
     for (const type of ['trade', 'trade_hf', 'trade_hf']) {
         trading = type;
-        expect(await load()).toEqual({BTC: '0.3', ETH: '3'});
+        expect(await load()).toEqual(all);
         expect(sent.length).toBeLessThan(first);
         expect(sent.map(({url}) => new URL(url).pathname))
             .toEqual(['/api/v1/hf/accounts/opened', '/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts']);
     }
+});
+
+describe('the account coins arrive in, beside the one traded from', () => {
+    type Case = [name: string, path: RegExp, given: unknown, is: string, other?: (path: string) => unknown];
+    const okx = (path: string) => ({code: '0', data: /account\/balance/.test(path) ? [{details: []}] : []});
+    const list = (path: string) => (/spot\/balance/.test(path) ? [] : {});
+    const bybit = {retCode: 0, result: {list: [], unifiedMarginStatus: 5}};
+    const CASES: Case[] = [
+        ['whitebit', /main-account\/balance/, {BTC: {main_balance: '1.5'}}, 'BTC Main', (p) => (/trade-account|assets/.test(p) ? {} : [])],
+        ['bigone', /fund\/accounts/, {code: 0, data: [{asset_symbol: 'BTC', balance: '1.5', locked_balance: '0'}]}, 'BTC Funding', () => ({code: 0, data: []})],
+        ['bingx', /fund\/v1\/account\/balance/, {code: 0, data: {assets: [{asset: 'BTC', free: '1.5', locked: '0'}]}}, 'BTC Funding', () => ({code: 0, data: {balances: [], symbols: []}})],
+        ['hitbtc', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
+        ['bequant', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
+        ['fmfwio', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
+        ['myokx', /asset\/balances/, {code: '0', data: [{ccy: 'BTC', bal: '1.5', availBal: '1.5', frozenBal: '0'}]}, 'BTC Funding', okx],
+        ['okxus', /asset\/balances/, {code: '0', data: [{ccy: 'BTC', bal: '1.5', availBal: '1.5', frozenBal: '0'}]}, 'BTC Funding', okx],
+        ['bitfinex', /auth\/r\/wallets/, [['funding', 'BTC', 1.5, 0, 1.5], ['margin', 'BTC', 9, 0, 9]], 'BTC Funding', () => []],
+        ['bitget', /v2\/account\/funding-assets/, {code: '00000', data: [{coin: 'BTC', available: '1', frozen: '0.5', balance: '1.5'}]}, 'BTC Funding',
+            (p) => (/v3\/account\/settings/.test(p) ? {code: '40084', msg: 'classic account'} : {code: '00000', data: []})],
+        ['bitget', /v3\/account\/funding-assets/, {code: '00000', data: [{coin: 'BTC', available: '1', frozen: '0.5', balance: '1.5'}]}, 'BTC Funding',
+            (p) => ({code: '00000', data: /v3\/account\/(settings|assets)/.test(p) ? {assets: []} : []})],
+        ['cex', /get_my_account_status_v3/, {ok: 'ok', data: {balancesPerAccounts: {'': {BTC: {balance: '1', balanceOnHold: '0'}}, mine: {BTC: {balance: '0.5', balanceOnHold: '0'}}}}}, 'BTC Trading',
+            (p) => ({ok: 'ok', data: /wallet_balance/.test(p) ? {} : []})],
+        ['blofin', /asset\/balances/, {code: '0', data: [{currency: 'BTC', balance: '1.5', available: '1.5', frozen: '0'}]}, 'BTC Funding', (p) => ({code: '0', data: /account\/balance/.test(p) ? {details: []} : []})],
+        ['bybit', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
+        ['bybiteu', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
+        ['bybitid', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
+    ];
+    const ask = (name: string, answer: (path: string) => Response) => {
+        exchange = ({url}) => answer(new URL(url).pathname);
+        if (!viaProxy(name)) {
+            // (ccxt in Node has a fetch of its own)
+            vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+                this.fetchImplementation = async (url: string) => answer(new URL(url).pathname);
+            });
+        }
+        return ccxtConnector.loadUserData(name, 'made-up-key', SECRET, PASS, null);
+    };
+
+    it.each(CASES)('%s: is asked for too (%s)', async (name, path, given, is, other = () => ({})) => {
+        const {success, result, other: read} = await ask(name, (p) => json(path.test(p) ? given : other(p)));
+        expect([success, read, (result ?? []).map((a) => [a.id, a.amount])]).toEqual([true, 'ok', [[`${name}_${is}`, '1.5']]]);
+    });
+
+    it('is told as not given where the keys may not read it, and as not answered where nothing came; the rest is there', async () => {
+        const whitebit = (no: () => Response) => ask('whitebit', (p) => (/main-account\/balance/.test(p) ? no()
+            : json(/trade-account/.test(p) ? {ETH: {available: '2', freeze: '0'}} : /assets/.test(p) ? {} : [])));
+        for (const [no, is] of [
+            [() => json({code: 10, message: 'This action is unauthorized. Enable your key in API settings', errors: {}}, 403), 'refused'],
+            [() => json('<html>', 503), 'no-answer'],
+            [() => { throw new TypeError('fetch failed'); }, 'no-answer'],
+        ] as [() => Response, string][]) {
+            const {success, result, other} = await whitebit(no);
+            expect([success, other, (result ?? []).map((a) => a.name)]).toEqual([true, is, ['ETH SPOT']]);
+        }
+    });
+
+    it('is not looked for where there is none', async () => {
+        expect(await ask('bitstamp', () => json([]))).not.toHaveProperty('other');
+    });
 });

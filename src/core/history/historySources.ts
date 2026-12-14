@@ -6,13 +6,20 @@ import type {RefreshStatus} from "../refresh/refreshState";
 import type {AccountInfo} from "../integrations/binance/binanceApiClient";
 import type {OkxAccount} from "../integrations/okx/okxApiClient";
 import type AssetDTO from "../domain/AssetDTO";
+import type {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
+import {inOtherAccount, otherAccountScope} from "../integrations/ccxt/exchangeAccounts";
 import {MetaMaskState, metaMaskState, SourceState, sourceState} from "./snapshot";
 
 /** Balances of this refresh scope are on the dashboard (an exchange's section or sub-account). */
-export function scopeHolds(scope: string, binance: AccountInfo | null | undefined, okx: OkxAccount | null | undefined): boolean {
+export function scopeHolds(scope: string, binance: AccountInfo | null | undefined, okx: OkxAccount | null | undefined,
+                           ccxt: CcxtAccountsData = {}): boolean {
     const any = (list: AssetDTO[] | undefined) => !!list?.length;
     if (scope === OKX_SPOT) return any(okx?.spotAccountBalances);
     if (scope === OKX_SUB) return any(okx?.subAccountBalances);
+    if (scope.startsWith('ccxt:')) {
+        return Object.entries(ccxt).some(([exchange, assets]) => otherAccountScope(exchange) === scope
+            && assets.some((a) => inOtherAccount(exchange, a)));
+    }
     if (!scope.startsWith(BINANCE + '/')) return false;
     const section = scope.slice(BINANCE.length + 1);
     if (section === 'spot') return any(binance?.account?.balances);
@@ -42,7 +49,7 @@ export function historySources({status, settings, addresses = [], now, holds}: {
     }
     if (settings.monobankIntegrationEnabled && settings.monobankIntegrationToken) add(MONOBANK, [MONOBANK]);
     Object.entries(settings.integrations || {}).filter(([, i]) => i?.enabled)
-        .forEach(([exchange]) => add(ccxtScope(exchange), [ccxtScope(exchange)]));
+        .forEach(([exchange]) => add(ccxtScope(exchange), [ccxtScope(exchange), otherAccountScope(exchange)].filter((s): s is string => !!s)));
     addresses.forEach(({key, state}) => {
         const found = metaMaskState(key, state, status, now);
         if (found) sources.push(found);

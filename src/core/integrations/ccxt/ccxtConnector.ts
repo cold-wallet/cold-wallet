@@ -9,6 +9,7 @@ import {
     CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
+import {otherAccountBalance, otherAccountTitle} from "./exchangeAccounts";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
@@ -41,8 +42,10 @@ function typeOf(name: string, known: any, currency: string): AssetType {
     if (ALWAYS_MONEY.includes(currency)) return AssetType.fiat;
     // ccxt has every currency of Kraken as a coin. Kraken itself counts money to 4 decimals at most, and coins to more.
     if (name === 'kraken' && known?.info?.decimals) return isFiatCode(currency) && Number(known.info.decimals) <= 4 ? AssetType.fiat : AssetType.crypto;
-    const said = known?.type;
-    return said === 'fiat' ? AssetType.fiat : said === 'crypto' ? AssetType.crypto : exchangeAssetType(currency);
+    if (known?.type === 'fiat') return AssetType.fiat;
+    // (ccxt has every currency of some exchanges as a coin, money too: Backpack's JPY. A coin with such a ticker is on
+    // some network, money is on none.)
+    return known?.type === 'crypto' && Object.keys(known.networks ?? {}).length ? AssetType.crypto : exchangeAssetType(currency);
 }
 
 /** Whether the server behind `url` is there at all: a browser says no more of a request it doesn't let through than
@@ -139,16 +142,15 @@ function askForAllPages(instance: any): void {
     };
 }
 
-/** Accounts ccxt's balance leaves out: KuCoin keeps coins received in one and those traded in another (unless it has
- *  put them all in one, its "unified" account). */
-const otherAccount = (name: string, instance: any): object | null =>
-    name === 'kucoin' && !instance.options?.uta ? {type: 'main'} : null;
-
 /** Asks for what ccxt learns of the account only while it loads the markets, and kept markets leave out: whether
  *  KuCoin's trading account is the "high-frequency" one, which is asked for by another name. */
 const knowAccount = async (name: string, instance: any): Promise<void> => {
     if (name === 'kucoin' && instance.markets) await instance.loadMigrationStatus();
 };
+
+/** An exchange's balances, and how its other account was read (see exchangeAccounts), where it has one: `refused`:
+ *  these keys may not read it; `no-answer`: it is to be asked again. Its balances are then left out. */
+export type CcxtBalances = ApiResponse<AssetDTO[]> & { other?: 'ok' | 'refused' | 'no-answer' };
 
 const ccxtConnector = {
     /** Cached list of the exchanges that can be added (empty until ccxt has finished loading); also kicks off the load. */
@@ -172,7 +174,7 @@ const ccxtConnector = {
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
                        additionalSetting: string | null,
                        /** it hasn't answered before: an exchange closed to browsers is told from no answer */
-                       unheard = false): Promise<ApiResponse<AssetDTO[]>> {
+                       unheard = false): Promise<CcxtBalances> {
         const ccxt = await loadCcxt();
         const name = ccxtName(exchange);
         const exchangeClass = (ccxt as any)[name];
@@ -232,26 +234,31 @@ const ccxtConnector = {
                 await knowAccount(name, exchangeInstance);
                 if (name === 'coinbase') askForAllPages(exchangeInstance);
                 let balances: Balances = await exchangeInstance.fetchTotalBalance()
-                const other = otherAccount(name, exchangeInstance);
-                if (other) {
-                    balances = add(ccxt, balances, await exchangeInstance.fetchTotalBalance(other));
-                }
                 if (unanswered) throw unanswered;
                 if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, exchangeInstance.currencies ?? {}));
-                const nonZeroBalances = {} as { [currency: string]: number }
-                Object.entries(balances)
+                const otherTitle = otherAccountTitle(exchange);
+                let other: CcxtBalances['other'];
+                let otherBalances: Balances = {};
+                if (otherTitle) {
+                    try {
+                        otherBalances = await otherAccountBalance(exchange, exchangeInstance);
+                        other = unanswered ? 'no-answer' : 'ok';
+                    } catch (e) {
+                        console.warn(`could not read the other account of ${exchange}:`, e);
+                        other = ccxt.NetworkError && e instanceof ccxt.NetworkError ? 'no-answer' : 'refused';
+                    }
+                    if (other !== 'ok') otherBalances = {};
+                }
+                const assetsOf = (account: Balances, title: string) => Object.entries(account)
                     .filter(([, total]) => Number(total))
-                    .forEach(([currency, total]) => nonZeroBalances[currency] = total)
-                console.log(`successfully loaded ${exchange} account data`, nonZeroBalances)
-                const assets = Object.entries(nonZeroBalances)
                     .map(([currency, total]) => {
-                        const title = `${currency} SPOT`;
+                        const holding = `${currency} ${title}`;
                         const type = typeOf(name, exchangeInstance.currencies?.[currency], currency);
                         return new AssetDTO(
-                            `${exchange}_${title}`,
+                            `${exchange}_${holding}`,
                             currency,
                             String(total),
-                            title,
+                            holding,
                             // a fiat's minor units (JPY 0, EUR 2); a coin's, even one with a fiat's ticker, 8
                             amountScale(currency, type === AssetType.fiat ? 'fiat' : 'crypto'),
                             type,
@@ -261,8 +268,10 @@ const ccxtConnector = {
                             true,
                             exchange,
                         );
-                    })
-                return ApiResponse.success(200, assets)
+                    });
+                const assets = [...assetsOf(balances, 'SPOT'), ...(otherTitle ? assetsOf(otherBalances, otherTitle) : [])];
+                console.log(`successfully loaded ${exchange} account data`, assets.map((a) => `${a.name}: ${a.amount}`));
+                return Object.assign(ApiResponse.success(200, assets), other && {other});
             } catch (error: any) {
                 console.error(error)
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;

@@ -2,11 +2,12 @@ import StorageFactory from "../../domain/StorageFactory";
 import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
-import ccxtConnector from "./ccxtConnector";
+import ccxtConnector, {CcxtBalances} from "./ccxtConnector";
 import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
+import {inOtherAccount, otherAccountScope} from "./exchangeAccounts";
 import {viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
@@ -17,7 +18,7 @@ import {ConnectAnswer, Refusal} from "../connecting";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 
 const USER_DATA_INTERVAL_MS = 60_000;
-const exchangeOfScope = (key: string) => key.slice('ccxt:'.length);
+const exchangeOfScope = (key: string) => key.slice('ccxt:'.length).split('/')[0];
 /** Keys turned down are asked with again only so often where the proxy asks for everyone: an exchange may turn its
  *  address away for a key it doesn't know (Kraken does). The refresh button asks at once. */
 const TURNED_DOWN_WAIT_MS = 30 * 60_000;
@@ -54,18 +55,21 @@ export function savedEnabledCcxtIntegrations(userData: UserData): string[] {
 }
 
 /** Balances after a sync: each exchange that answered gets exactly what it answered (an empty
- *  list when everything was sold), one that failed keeps its last balances. Answers only count
+ *  list when everything was sold), one that failed keeps its last balances, and so does an account of it that
+ *  couldn't be read (see exchangeAccounts). Answers only count
  *  for exchanges still switched on (`enabled`, as of when they land); every other exchange keeps
  *  what it has, so one switched on meanwhile keeps the balances it was switched on with. Exchanges
  *  switched off are dropped by `keepEnabledCcxt`, not here. */
 export function mergeCcxtSync(
     saved: CcxtAccountsData,
     enabled: string[],
-    answers: [string, ApiResponse<AssetDTO[]>][],
+    answers: [string, CcxtBalances][],
 ): CcxtAccountsData {
     const next: CcxtAccountsData = { ...saved };
     answers.forEach(([exchange, response]) => {
-        if (response.success && enabled.includes(exchange)) next[exchange] = response.result || [];
+        if (!response.success || !enabled.includes(exchange)) return;
+        const unread = response.other === 'refused' || response.other === 'no-answer';
+        next[exchange] = [...response.result || [], ...(unread ? (saved[exchange] || []).filter(a => inOtherAccount(exchange, a)) : [])];
     });
     return next;
 }
@@ -111,6 +115,16 @@ export default function CcxtLoader(
     const runner = useScopedRunner(tracker, false);
     /** found closed to browsers since the page was opened */
     const closed = useRef(new Set<string>());
+    /** How an exchange's other account was read. One these keys may not read is said to be so; one that didn't answer
+     *  is asked again, with the whole exchange. (Its scope is begun with the exchange's.) */
+    const tellOther = (exchange: string, ticket: number, other?: CcxtBalances['other']) => {
+        const scope = otherAccountScope(exchange);
+        if (!scope) return;
+        if (!other) tracker.settle(ticket, scope);
+        else if (other === 'ok') tracker.succeed(ticket, scope);
+        else if (other === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
+        else tracker.fail(ticket, scope, 'No answer', 'retry');
+    };
     /** it has never given its balances here, on an earlier visit either */
     const unheard = (exchange: string) => !ccxtUserData[exchange] && !stateOf(tracker.current(), ccxtScope(exchange)).lastSuccessAt;
 
@@ -123,6 +137,7 @@ export default function CcxtLoader(
         const enabled = savedEnabledCcxtIntegrations(userData).filter(e => exchanges.includes(e));
         if (!enabled.length) return Promise.resolve();
         return runner(enabled.map(ccxtScope), manual, async (keys, settle) => {
+            const ticket = tracker.begin(keys.map(exchangeOfScope).map(otherAccountScope).filter((s): s is string => !!s), manual);
             await Promise.all(keys.map(exchangeOfScope).map(exchange => ccxtConnector.loadUserData(
                 exchange,
                 integrations[exchange].apiKey,
@@ -132,14 +147,19 @@ export default function CcxtLoader(
                 unheard(exchange) && !closed.current.has(exchange),
             ).catch((e: unknown) => {
                 console.info(`could not sync ${exchange}`, e);
-                return ApiResponse.fail<AssetDTO[]>(0, String(e));
+                return ApiResponse.fail<AssetDTO[]>(0, String(e)) as CcxtBalances;
             }).then(response => {
                 const key = ccxtScope(exchange);
                 const enabledNow = savedEnabledCcxtIntegrations(openWallet.current);
                 // (switched off meanwhile, and maybe given other keys: this answer is of the ones it had)
                 if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
-                    savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) { settle.skip(key); return; }
+                    savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) {
+                    settle.skip(key);
+                    tellOther(exchange, ticket);
+                    return;
+                }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
+                tellOther(exchange, ticket, response.other);
                 if (response.success) {
                     settle.ok(key);
                     return;
@@ -173,8 +193,11 @@ export default function CcxtLoader(
         return {
             take: () => {
                 setCcxtUserData((saved) => ({...saved, [exchange]: response.result || []}));
-                tracker.forget((k) => k === ccxtScope(exchange));
-                tracker.succeed(tracker.begin([ccxtScope(exchange)], true), ccxtScope(exchange));
+                tracker.forget((k) => isCcxtScope(k) && exchangeOfScope(k) === exchange);
+                const scope = otherAccountScope(exchange);
+                const ticket = tracker.begin([ccxtScope(exchange), ...(scope ? [scope] : [])], true);
+                tracker.succeed(ticket, ccxtScope(exchange));
+                tellOther(exchange, ticket, response.other);
             },
         };
     };
@@ -196,7 +219,7 @@ export default function CcxtLoader(
     useEffect(loadCcxtUserData, []);
     useInterval(loadCcxtUserData, USER_DATA_INTERVAL_MS);
     useRetry(tracker, '', keys => {
-        const exchanges = keys.filter(isCcxtScope).map(exchangeOfScope);
+        const exchanges = [...new Set(keys.filter(isCcxtScope).map(exchangeOfScope))];
         if (exchanges.length) void loadExchanges(exchanges, false);
     });
 

@@ -7,7 +7,7 @@ const fake = vi.hoisted(() => ({
     needsPass: false,
     needsUid: false,
     askedForBalances: 0,
-    currencies: undefined as Record<string, { type?: string }> | undefined,
+    currencies: undefined as Record<string, { type?: string, networks?: object }> | undefined,
 }));
 vi.mock('ccxt', () => {
     class AuthenticationError extends Error {}
@@ -64,6 +64,16 @@ describe("a ccxt exchange balance's type", () => {
         fake.currencies = {USD: {type: 'crypto'}, EUR: {type: 'crypto'}, GBP: {type: 'crypto'}};
         const {fiat, crypto} = AssetType;
         expect(await types()).toEqual({USD: fiat, EUR: fiat, GBP: fiat, TRY: fiat, MNT: crypto, RON: crypto});
+    });
+
+    it('is money for one ccxt has as a coin that is on no network; a coin with such a ticker is on one', async () => {
+        fake.balances = {JPY: 1, SGD: 1, CAD: 1, INR: 1, MNT: 1};
+        fake.currencies = {
+            JPY: {type: 'crypto', networks: {}}, SGD: {type: 'crypto'}, CAD: {type: 'crypto', networks: {ERC20: {}}},
+            INR: {type: 'crypto', networks: {BEP20: {}}}, MNT: {type: 'crypto', networks: {}},
+        };
+        const {fiat, crypto} = AssetType;
+        expect(await types()).toEqual({JPY: fiat, SGD: fiat, CAD: crypto, INR: crypto, MNT: crypto});
     });
 
     it("keeps a coin's decimals for a coin with a fiat ticker, and the fiat's for fiat", async () => {

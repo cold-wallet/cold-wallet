@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { stateOf } from '../../refresh/refreshState';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
+import { onState } from '../connecting';
 import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, savedEnabledCcxtIntegrations } from './CcxtLoader';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
@@ -53,6 +54,61 @@ describe('mergeCcxtSync', () => {
   it('ignores the answer of an exchange switched off meanwhile, and keeps the others as they are', () => {
     const next = mergeCcxtSync(saved, ['bybit'], [['kraken', ApiResponse.success(200, [coin('kraken', 'XRP')])], ['bybit', ApiResponse.success(200, [])]]);
     expect(currencies(next)).toEqual({ kraken: ['BTC'], bybit: [] });
+  });
+});
+
+describe("an exchange's other account", () => {
+  const main = (currency: string) => new AssetDTO(`whitebit_${currency} Main`, currency, '1', `${currency} Main`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
+  const answer = (other: 'ok' | 'refused' | 'no-answer', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { other });
+  const names = (d: CcxtAccountsData) => d.whitebit.map((a) => a.name);
+
+  it('keeps its last balances while it is not read, and is as it answers once it is', () => {
+    const saved = { whitebit: [coin('whitebit', 'BTC'), main('ETH')] };
+    const after = (other: 'ok' | 'refused' | 'no-answer', ...assets: AssetDTO[]) =>
+      names(mergeCcxtSync(saved, ['whitebit'], [['whitebit', answer(other, ...assets)]]));
+    expect(after('refused', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main']);
+    expect(after('no-answer')).toEqual(['ETH Main']);
+    expect(after('ok', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT']);
+  });
+
+  it('is said to be missing when switched on and later, asked again when it did not answer, and forgotten once off', async () => {
+    const dev = device();
+    const { result, rerender } = renderHook(({ on }) => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(on) }), tracker) };
+    }, { initialProps: { on: false } });
+    const state = () => stateOf(result.current.tracker.current(), 'ccxt:whitebit/main');
+    connector.loadUserData.mockResolvedValueOnce(answer('refused', coin('whitebit', 'BTC')));
+    await act(async () => { const a = await result.current.connectCcxt('whitebit', { key: 'test-key', secret: 'test-secret' }); if ('take' in a) a.take(); });
+    rerender({ on: true });
+    expect(names(result.current.ccxtUserData)).toEqual(['BTC SPOT']);
+    expect(state()).toMatchObject({ running: 0, error: { kind: 'unavailable', why: 'no-account' } });
+    const said = onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys');
+    expect(said).toMatchObject({ state: 'On', failed: true, note: 'WhiteBIT didn’t give the balances of the main account. Check the keys’ permissions.' });
+
+    const later = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms);
+    const clock = later(120_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('no-answer', coin('whitebit', 'BTC')));
+    await act(async () => result.current.refreshCcxt());
+    expect(state()).toMatchObject({ running: 0, error: { kind: 'retry' } });
+    expect(state().error?.why).toBeUndefined();
+    expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').error).toBeNull();
+
+    clock.mockRestore();
+    const after = later(240_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('ok', main('ETH')));
+    await act(async () => result.current.refreshCcxt());
+    expect([names(result.current.ccxtUserData), state().error, state().running]).toEqual([['ETH Main'], null, 0]);
+
+    // (the exchange itself fails: nothing is known of its account, and nothing is on its way)
+    after.mockRestore();
+    const last = later(360_000);
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(503, 'down'));
+    await act(async () => result.current.refreshCcxt());
+    last.mockRestore();
+    expect([names(result.current.ccxtUserData), state().running]).toEqual([['ETH Main'], 0]);
+    rerender({ on: false });
+    await waitFor(() => expect(Object.keys(result.current.tracker.current())).toEqual([]));
   });
 });
 
