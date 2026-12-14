@@ -13,13 +13,13 @@ import {
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
-import {BINANCE_HOST} from "../../../../proxy/exchanges";
+import {BINANCE_HOSTS} from "../../../../proxy/exchanges";
 import {fetchThroughProxy} from "../ccxt/exchangeProxy";
 
 const throughProxy = (): typeof fetch => {
     const ask = fetchThroughProxy('binance');
     // the futures are at addresses that let a page read their answers: the key needn't pass through our server
-    return (url, init) => (new URL(String(url)).hostname === BINANCE_HOST ? ask(String(url), init) : fetch(url, init));
+    return (url, init) => (BINANCE_HOSTS.includes(new URL(String(url)).hostname) ? ask(String(url), init) : fetch(url, init));
 };
 
 // APY/APR rates come back as long floats (e.g. 0.013662290000000001). When we bake them into

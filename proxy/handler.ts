@@ -9,7 +9,7 @@
 // Nothing is logged or kept, apart from what is in memory for a while: how often an address asks, fingerprints of
 // keys Kraken doesn't know, and that Binance asked to wait (see below).
 import { createHash } from 'node:crypto';
-import { ALLOWED_HOSTS, BINANCE_HOST } from './exchanges';
+import { ALLOWED_HOSTS, BINANCE_HOSTS } from './exchanges';
 import { UNKNOWN_KEYS } from './reasons';
 
 export const STATUS_HEADER = 'x-exchange-status';
@@ -65,7 +65,7 @@ const UNKNOWN_KEY_MS = 20 * 60_000;
 
 /** Binance counts what an address asks, with any keys, and bans one that goes on after "too many requests" (429): for
  *  minutes first, for days in the end (418). Here the address is everyone's, so until the time it names it isn't asked,
- *  and what it said is the answer. */
+ *  and what it said is the answer. (Each of its hosts counts for itself.) */
 const WAIT = [429, 418];
 /** where it names no time */
 const WAIT_MS = 60_000;
@@ -141,12 +141,12 @@ export function createProxy({ allowed, fetch: ask = fetch, now = Date.now }: Pro
     return left < 1;
   }
 
-  let binanceWaits: { until: number; answer: ProxyAnswer } | null = null;
-  function waitFor(response: Response, answer: ProxyAnswer): void {
+  const binanceWaits = new Map<string, { until: number; answer: ProxyAnswer }>();
+  function waitFor(host: string, response: Response, answer: ProxyAnswer): void {
     const seconds = Number(response.headers.get('retry-after'));
     const until = now() + (seconds > 0 ? Math.min(seconds * 1000, LONGEST_WAIT_MS) : WAIT_MS);
     // (of several answers on their way at once, the longest wait)
-    if (!binanceWaits || until > binanceWaits.until) binanceWaits = { until, answer };
+    if (until > (binanceWaits.get(host)?.until ?? 0)) binanceWaits.set(host, { until, answer });
   }
 
   return async function proxy(request: ProxyRequest): Promise<ProxyAnswer> {
@@ -190,10 +190,9 @@ export function createProxy({ allowed, fetch: ask = fetch, now = Date.now }: Pro
     const fromHere = sentUnknown.get(request.ip);
     if (fingerprint && stopped(fromHere, UNKNOWN_KEYS_FROM_ONE)) return refuse(429, UNKNOWN_KEYS);
 
-    const binance = asked.url.hostname === BINANCE_HOST;
-    if (binance && binanceWaits && now() < binanceWaits.until) {
-      return { ...binanceWaits.answer, headers: { ...binanceWaits.answer.headers, ...headers } };
-    }
+    const host = asked.url.hostname;
+    const waits = binanceWaits.get(host);
+    if (waits && now() < waits.until) return { ...waits.answer, headers: { ...waits.answer.headers, ...headers } };
 
     try {
       const response = await ask(asked.href, {
@@ -219,7 +218,7 @@ export function createProxy({ allowed, fetch: ask = fetch, now = Date.now }: Pro
         } else if (response.ok && !body.includes('"EGeneral:')) unknownKeys.delete(fingerprint);
       }
       const answer = answered(response.status, response.headers.get('content-type'), body);
-      if (binance && WAIT.includes(response.status)) waitFor(response, answer);
+      if (BINANCE_HOSTS.includes(host) && WAIT.includes(response.status)) waitFor(host, response, answer);
       return answer;
     } catch (error) {
       if ((error as Error)?.name === 'TimeoutError') return refuse(504, 'no answer from the exchange in time');

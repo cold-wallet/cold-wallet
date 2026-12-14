@@ -218,6 +218,16 @@ describe('Binance asking to wait', () => {
     expect(exchange).toHaveBeenCalledTimes(2);
   });
 
+  it.each([['eapi', 'api'], ['api', 'eapi']])('%s asking to wait does not stop %s', async (one, other) => {
+    const proxy = start();
+    const at = (host: string) => ({ ...spot, url: `https://${host}.binance.com/a` });
+    exchange.mockImplementationOnce(busy(429, '60'));
+    expect((await said(proxy, at(one)))[1]).toBe('429');
+    expect((await said(proxy, at(one)))[1]).toBe('429');
+    expect(exchange).toHaveBeenCalledTimes(1);
+    expect((await said(proxy, at(other)))[1]).toBe('200');
+  });
+
   it('a page of ours at another address may read it too', async () => {
     const proxy = createProxy({ allowed: () => true, fetch: exchange as unknown as typeof fetch, now: () => time });
     exchange.mockImplementationOnce(busy(429));
@@ -238,8 +248,8 @@ describe('Binance asking to wait', () => {
   });
 });
 
-it('asks Binance for balances only: its futures are asked by the page itself', async () => {
-  for (const host of ['fapi.binance.com', 'dapi.binance.com', 'api1.binance.com', 'www.binance.com']) {
+it('asks Binance for what a page cannot: not for the futures and the unified account', async () => {
+  for (const host of ['papi.binance.com', 'fapi.binance.com', 'dapi.binance.com', 'api1.binance.com', 'www.binance.com']) {
     expect((await start()(request({ url: `https://${host}/a`, method: 'GET' }))).status).toBe(403);
   }
   expect(exchange).not.toHaveBeenCalled();

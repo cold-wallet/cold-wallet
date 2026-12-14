@@ -67,8 +67,9 @@ export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
     zaif: ['api.zaif.jp'],
 };
 
-/** Binance: not read through ccxt, so not in the list (see src/core/integrations/binance). Only its balances are asked
- *  for here: its prices, and its futures (at addresses of their own), answer a page themselves. */
-export const BINANCE_HOST = 'api.binance.com';
+/** Binance: not read through ccxt, so not in the list (see src/core/integrations/binance). Only its account is asked
+ *  for here: `api` has all of it but the options, which are at `eapi` (the app doesn't read them yet). Its prices, and its
+ *  futures and unified account (fapi, dapi, papi), answer a page themselves. */
+export const BINANCE_HOSTS: readonly string[] = ['api.binance.com', 'eapi.binance.com'];
 
-export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([...Object.values(PROXY_HOSTS).flat(), BINANCE_HOST]);
+export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([...Object.values(PROXY_HOSTS).flat(), ...BINANCE_HOSTS]);
