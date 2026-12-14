@@ -5,16 +5,15 @@ import reduceToObject from "../../utils/reduceToObject";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {kindByCode, typeOf} from "../../domain/currencyKind";
-import {flushThrottleStats, runThrottled} from "./proxyThrottle";
 
-// A user-data refresh is split into sections so the slow-changing, throttle-prone ones can be
-// refreshed less often (see BinanceLoader). Each maps to one signed proxy call / AccountInfo field.
+// A user-data refresh is split into sections so the slow-changing, heavier ones can be
+// refreshed less often (see BinanceLoader). Each maps to one signed request / AccountInfo field.
 export type BinanceSection =
     'spot' | 'marginIsolated' | 'marginCross' | 'futuresUsdM' | 'futuresCoinM' | 'funding'
     | 'lockedDeFiStaking' | 'flexibleDefiStaking' | 'savingsFixed' | 'savingsFlexible';
 
 // Core balances move with trades → refresh every cycle. Staking / simple-earn change slowly and
-// are the endpoints that 429 most → refresh on a longer cadence.
+// count the most against Binance's limits → refresh on a longer cadence.
 export const CORE_SECTIONS: BinanceSection[] = ['spot', 'marginIsolated', 'marginCross', 'futuresUsdM', 'futuresCoinM', 'funding'];
 export const HEAVY_SECTIONS: BinanceSection[] = ['lockedDeFiStaking', 'flexibleDefiStaking', 'savingsFixed', 'savingsFlexible'];
 const ALL_SECTIONS = new Set<BinanceSection>([...CORE_SECTIONS, ...HEAVY_SECTIONS]);
@@ -100,7 +99,7 @@ const binanceApiClient = {
         binanceApiService.typeOf = moneyTypes(readable(money.known()));
         // Spread preserves the fields of any section we're NOT refreshing this cycle (staggering).
         const accountInfo = binanceUserData ? {...binanceUserData} : new AccountInfo()
-        // lockedStaking is disabled (Binance removed the endpoint) — no proxy call, no section.
+        // lockedStaking is disabled (Binance removed the endpoint) — no request, no section.
         accountInfo.lockedStaking = []
         // the Flexible Simple Earn positions were loaded during this refresh already (see 'spot')
         let flexibleLoaded = false;
@@ -108,7 +107,7 @@ const binanceApiClient = {
         // Replacement: Simple Earn products (savingsFixed and savingsFlexible) provide similar functionality
         const loaders: [BinanceSection, () => Promise<void>][] = [
             ['spot', async () => {
-                const account: Account = await runThrottled(() => binanceApiService.accountInfo(), 'spot');
+                const account: Account = await binanceApiService.accountInfo();
                 const held = account.balances.filter(balance => +balance.free + +balance.locked);
                 // An LD name that neither the Flexible Simple Earn positions as last loaded nor the
                 // market list explain: money just put into Earn, or a coin of its own? The positions
@@ -118,7 +117,7 @@ const binanceApiClient = {
                 if (unclear.length) {
                     unclear.forEach(a => earnCheckedAt.set(a, Date.now()));
                     try {
-                        accountInfo.savingsFlexible = await runThrottled(() => binanceApiService.savingsFlexible(), 'savingsFlexible');
+                        accountInfo.savingsFlexible = await binanceApiService.savingsFlexible();
                         flexibleLoaded = true;
                         unclear.filter(a => earnUnclear(a, binanceCurrencies, accountInfo.savingsFlexible)).forEach(a => earnCoins.add(a));
                     } catch (e) {
@@ -146,33 +145,33 @@ const binanceApiClient = {
                 } as SpotAccount
             }],
             ['marginIsolated', async () => {
-                accountInfo.marginIsolated = await runThrottled(() => binanceApiService.isolatedMarginAssets(), 'marginIsolated')
+                accountInfo.marginIsolated = await binanceApiService.isolatedMarginAssets()
             }],
             ['marginCross', async () => {
-                accountInfo.marginCross = await runThrottled(() => binanceApiService.crossMarginAssets(), 'marginCross')
+                accountInfo.marginCross = await binanceApiService.crossMarginAssets()
             }],
             ['futuresUsdM', async () => {
-                accountInfo.futuresUsdM = await runThrottled(() => binanceApiService.futuresBalancesUsdM(), 'futuresUsdM')
+                accountInfo.futuresUsdM = await binanceApiService.futuresBalancesUsdM()
             }],
             ['futuresCoinM', async () => {
-                accountInfo.futuresCoinM = await runThrottled(() => binanceApiService.futuresBalancesCoinM(), 'futuresCoinM')
+                accountInfo.futuresCoinM = await binanceApiService.futuresBalancesCoinM()
             }],
             ['funding', async () => {
-                accountInfo.funding = await runThrottled(() => binanceApiService.fundingAssets(), 'funding')
+                accountInfo.funding = await binanceApiService.fundingAssets()
             }],
             ['lockedDeFiStaking', async () => {
-                accountInfo.lockedDeFiStaking = await runThrottled(() => binanceApiService.lockedDeFiStaking(), 'lockedDeFiStaking')
+                accountInfo.lockedDeFiStaking = await binanceApiService.lockedDeFiStaking()
             }],
             ['flexibleDefiStaking', async () => {
-                accountInfo.flexibleDefiStaking = await runThrottled(() => binanceApiService.flexibleDefiStaking(), 'flexibleDefiStaking')
+                accountInfo.flexibleDefiStaking = await binanceApiService.flexibleDefiStaking()
             }],
             ['savingsFixed', async () => {
-                accountInfo.savingsFixed = await runThrottled(() => binanceApiService.savingsFixed(), 'savingsFixed')
+                accountInfo.savingsFixed = await binanceApiService.savingsFixed()
             }],
             ['savingsFlexible', async () => {
                 // loaded a moment ago for the spot balances: not asked for twice
                 if (flexibleLoaded) return;
-                accountInfo.savingsFlexible = await runThrottled(() => binanceApiService.savingsFlexible(), 'savingsFlexible')
+                accountInfo.savingsFlexible = await binanceApiService.savingsFlexible()
             }],
         ];
         for (const [section, load] of loaders) {
@@ -185,12 +184,8 @@ const binanceApiClient = {
                 onSection?.(section, {...accountInfo}, e);
             }
         }
-        // After the balances, for the next refresh. Not waited for, so the loader's queue goes on at once;
-        // its proxy call still takes its turn on the shared throttle chain (runThrottled) like any other,
-        // and a throttled one delays the calls behind it as any throttled call does.
+        // After the balances, for the next refresh. Not waited for, so the loader's queue goes on at once.
         void askMoney(binanceApiService, money);
-        const stats = flushThrottleStats();
-        if (stats.retries) console.warn(`binance refresh: ${stats.calls} proxy calls, ${stats.retries} throttle-retries`);
         return accountInfo
     },
 }
@@ -269,7 +264,7 @@ async function askMoney(service: BinanceApiService, store: MoneyStore): Promise<
     if (moneyAsking || now - moneyFailedAt < MONEY_RETRY_MS) return;
     moneyAsking = true;
     try {
-        const coins = await runThrottled(() => service.legalMoney(), 'legalMoney');
+        const coins = await service.legalMoney();
         const odd = Object.fromEntries(Object.entries(coins)
             .filter(([coin, money]) => money !== (kindByCode(coin) === 'fiat')));
         store.save({odd, at: now});

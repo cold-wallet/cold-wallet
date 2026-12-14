@@ -1,9 +1,9 @@
 import {useEffect, useRef, useState} from "react";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
-import {isRetryable} from "./proxyThrottle";
+import {binanceFailKind, binanceRefusal, clockOff} from "./binanceErrors";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refresh/refreshState";
+import {dueForPoll, planManual, stateOf, unanswered} from "../../refresh/refreshState";
 import {BINANCE, binanceLimits, binanceScope, binanceSectionOfScope} from "../../refresh/scopeKeys";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import useInterval from "../../../core/utils/useInterval";
@@ -11,12 +11,12 @@ import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import type {Keys} from "../integrationKeys";
-import {ConnectAnswer, refusalOf} from "../connecting";
+import {ConnectAnswer} from "../connecting";
 import {sendableKeys} from "../sendable";
 import {createDemoBinanceAssets} from "../../utils/DemoAssetsGenerator";
 
-// Heavy (staking / simple-earn) sections change slowly and 429 the most — refresh them at most
-// this often, while core balances refresh every 60s tick. Cuts heavy-endpoint proxy load ~5x.
+// Heavy (staking / simple-earn) sections change slowly and count the most against Binance's limits, which are
+// our server's address's, so everyone's — refresh them at most this often, while core balances refresh every 60s tick.
 const HEAVY_INTERVAL_MS = 5 * 60_000;
 const CORE_INTERVAL_MS = 60_000;
 const PRICES_INTERVAL_MS = 15_000;
@@ -26,16 +26,6 @@ const PAIRS_SCOPE = 'prices/binance-markets';
 const sectionOfScope = binanceSectionOfScope;
 const isHeavy = (section: BinanceSection) => HEAVY_SECTIONS.includes(section);
 const ALL: BinanceSection[] = [...CORE_SECTIONS, ...HEAVY_SECTIONS];
-
-/** Binance turned down the time the request was made at: it passes once the clock here is right. */
-const clockOff = (e: unknown) => (e as any)?.code === -1021;
-
-/** Retry or give up: a throttle or network error is retried. Any other error on the spot account
- *  means the keys don't work; on another section, that the key or account doesn't offer it. */
-export function binanceFailKind(section: BinanceSection, e: unknown): FailKind {
-    if (isRetryable(e) || clockOff(e)) return 'retry';
-    return section === 'spot' ? 'fatal' : 'unavailable';
-}
 
 const message = (e: unknown) => (e as any)?.message || String(e);
 
@@ -190,7 +180,7 @@ const BinanceLoader = (
 
     const forgetAll = () => tracker.forget(k => k === BINANCE || k.startsWith(BINANCE + '/'));
 
-    /** Load `sections` (one proxy call each, queued behind any load already running). */
+    /** Load `sections` (one request each, queued behind any load already running). */
     const loadSections = (sections: BinanceSection[], manual: boolean): Promise<void> => {
         if (isDemoMode) {
             // the demo holdings stay as they are: the buttons just show a refresh
@@ -239,7 +229,7 @@ const BinanceLoader = (
         await binanceApiClient.getUserInfoAsync(key, secret, live.current.binanceCurrencies, latest.current,
             new Set<BinanceSection>(['spot']),
             (_, accountInfo, error) => { if (error) failed = error; else loadedInfo = accountInfo; }, money);
-        if (!loadedInfo) return {refused: clockOff(failed) ? 'clock' : refusalOf(binanceFailKind('spot', failed))};
+        if (!loadedInfo) return {refused: binanceRefusal(failed)};
         const info: AccountInfo = loadedInfo;
         return {
             take: () => {

@@ -3,6 +3,7 @@ import {
     Account,
     Binance,
     FundingWallet,
+    HttpMethod,
     IsolatedAsset,
     IsolatedAssetSingle,
     IsolatedCrossAccount,
@@ -12,13 +13,14 @@ import {
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {exchangeAssetType} from "../../domain/currencyKind";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
-import OldSpot from "./connector/spot";
-// import Spot from './@binance/connector/src/spot'
+import {BINANCE_HOST} from "../../../../proxy/exchanges";
+import {fetchThroughProxy} from "../ccxt/exchangeProxy";
 
-const proxyUrl = "https://ntrocp887e.execute-api.eu-central-1.amazonaws.com/prod/binance"
-//"https://api.binance.com"
-// 'https://corsproxy.io/?url=' + encodeURIComponent("https://api.binance.com")
-//     "https://proxy.corsfix.com/?https://api.binance.com"
+const throughProxy = (): typeof fetch => {
+    const ask = fetchThroughProxy('binance');
+    // the futures are at addresses that let a page read their answers: the key needn't pass through our server
+    return (url, init) => (new URL(String(url)).hostname === BINANCE_HOST ? ask(String(url), init) : fetch(url, init));
+};
 
 // APY/APR rates come back as long floats (e.g. 0.013662290000000001). When we bake them into
 // a human-readable product name, round the percentage to 3 decimals and drop trailing zeros.
@@ -38,6 +40,8 @@ export async function allEarnPositions<T>(
     const rows: T[] = [];
     for (let current = 1; current <= EARN_MAX_PAGES; current++) {
         const page = await load({current, size: EARN_PAGE_SIZE});
+        // (what isn't a list of positions mustn't read as having none)
+        if (!page.rows && page.total === undefined) throw new Error('Binance answered something else than positions');
         const got = page.rows || [];
         rows.push(...got);
         if (got.length < EARN_PAGE_SIZE || rows.length >= +(page.total ?? 0)) break;
@@ -47,9 +51,7 @@ export async function allEarnPositions<T>(
 
 class BinanceApiService {
 
-    // newClient: Spot
     client: Binance
-    customClient: SpotClient
     binanceCurrencies: { [p: string]: BinanceCurrencyResponse } | null;
     /** the type of a balance in a coin: what Binance says it is (see binanceApiClient), else by its code */
     typeOf: (code: string) => AssetType = exchangeAssetType;
@@ -59,10 +61,8 @@ class BinanceApiService {
         apiSecret: string,
         binanceCurrencies: { [index: string]: BinanceCurrencyResponse } | null
     ) {
-        this.client = BinanceApi({apiKey, apiSecret, httpBase: proxyUrl})
+        this.client = BinanceApi({apiKey, apiSecret, fetch: throughProxy()})
         this.binanceCurrencies = binanceCurrencies;
-        this.customClient = new OldSpot(apiKey, apiSecret, {baseURL: proxyUrl}) as SpotClient
-        // this.newClient = new Spot(apiKey, apiSecret)
     }
 
     accountInfo(): Promise<Account> {
@@ -138,7 +138,6 @@ class BinanceApiService {
     }
 
     async futuresBalancesCoinM(): Promise<AssetDTO[]> {
-        // let response: Response<FuturesAssetCoinM[]> = await this.customClient.futuresCoinMBalance();
         let response: FuturesAssetCoinM[] = await this.client.deliveryAccountBalance();
         return response.filter((f: FuturesAssetCoinM) => +f.balance)
             .map((balance) => {
@@ -177,7 +176,6 @@ class BinanceApiService {
     // replaced by earning fixed
     // async lockedStaking(): Promise<AssetDTO[]> {
     //`STAKING` - for Locked Staking
-    // let response: Response<StakingPosition[]> = await this.customClient.stakingProductPosition('STAKING');
     // return response.data.map((balance) => {
     //     const name = `${balance.asset} Staking Locked`
     //     const id = `binance ${name}`;
@@ -193,10 +191,15 @@ class BinanceApiService {
     // })
     // }
 
+    /** (the library has no call of its own for it) */
+    private stakingPositions(product: string): Promise<StakingPosition[]> {
+        return this.client.privateRequest('GET' as HttpMethod, '/sapi/v1/staking/position', {product}) as Promise<StakingPosition[]>;
+    }
+
     async lockedDeFiStaking(): Promise<AssetDTO[]> {
         //`L_DEFI` - for locked DeFi Staking
-        let response: Response<StakingPosition[]> = await this.customClient.stakingProductPosition('L_DEFI');
-        return response.data.map((balance) => {
+        const positions = await this.stakingPositions('L_DEFI');
+        return positions.map((balance) => {
             const name = `${balance.asset} Staking Locked DeFi`
             const id = `binance ${name}`;
             return new AssetDTO(
@@ -213,8 +216,8 @@ class BinanceApiService {
 
     async flexibleDefiStaking(): Promise<AssetDTO[]> {
         //`F_DEFI` - for flexible DeFi Staking
-        let response: Response<StakingPosition[]> = await this.customClient.stakingProductPosition('F_DEFI');
-        return response.data.map((balance) => {
+        const positions = await this.stakingPositions('F_DEFI');
+        return positions.map((balance) => {
             const name = `${balance.asset} Staking Flexible DeFi`
             const id = `binance ${name}`;
             return new AssetDTO(
@@ -301,10 +304,6 @@ class BinanceApiService {
     }
 }
 
-interface Response<T> {
-    data: T
-}
-
 interface StakingPosition {
     amount: string // "0.0001"
     apy: string // "0.0279"
@@ -324,49 +323,6 @@ interface StakingPosition {
 // DEPRECATED: Removed LiquidityFarmingPool and LiquidityFarmingPosition interfaces
 // These were used for bswap endpoints that Binance discontinued in January 2024
 
-interface SavingFlexiblePosition {
-    canRedeem: true
-    annualInterestRate: string // "0.1"
-    asset: string // "BUSD"
-    avgAnnualInterestRate: string // "0.09999905"
-    dailyInterestRate: string // "0.00027397"
-    freeAmount: string // "5107.93758204"
-    freezeAmount: string // "0"
-    lockedAmount: string // "0"
-    productId: string // "BUSD001"
-    productName: string // "BUSD"
-    redeemingAmount: string // "0"
-    tierAnnualInterestRate: {
-        [key: string]: string
-    }
-    // 0-2000BUSD: "0.10000000"
-    // 2000-20000BUSD: "0.02000000"
-    // >20000BUSD: "0.01000000"
-    todayPurchasedAmount: string // "0.7181452"
-    totalAmount: string // "5107.93758204"
-    totalInterest: string // "13.89538537"
-}
-
-interface SavingFixedPosition {
-    asset: string // "USDT"
-    canTransfer: boolean // true
-    createTimestamp: number // 1654195447000
-    duration: number // 30
-    endTime: number // 1656806400000
-    interest: string // "41.09589"
-    interestRate: string // "0.05"
-    lot: number // 100
-    positionId: number // 2598969
-    principal: string // "10000"
-    projectId: string // "CUSDT30DAYSS001"
-    projectName: string // "USDT"
-    purchaseTime: number // 1654195448000
-    redeemDate: string // "2022-07-03"
-    startTime: number // 1654214400000
-    status: string // "HOLDING"
-    type: string // "CUSTOMIZED_FIXED"
-}
-
 interface FuturesAssetCoinM {
     accountAlias: string // "XqAuFzAuAuXq"
     asset: string // "BNB"
@@ -376,14 +332,6 @@ interface FuturesAssetCoinM {
     crossWalletBalance: string // "0.00000001"
     updateTime: number // 1654974424727
     withdrawAvailable: string // "0.00000001"
-}
-
-interface SpotClient {
-    futuresCoinMBalance: () => Promise<Response<FuturesAssetCoinM[]>>
-    stakingProductPosition: (p: string) => Promise<Response<StakingPosition[]>>
-    // bswapLiquidity: () => Promise<Response<LiquidityFarmingPool[]>> // DEPRECATED: Binance discontinued in Jan 2024
-    savingsCustomizedPosition: (a: string) => Promise<Response<SavingFixedPosition[]>>
-    savingsFlexibleProductPosition: (a: string) => Promise<Response<SavingFlexiblePosition[]>>
 }
 
 export default BinanceApiService

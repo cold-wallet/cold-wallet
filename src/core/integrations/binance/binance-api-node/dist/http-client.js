@@ -124,10 +124,13 @@ var sendResult = function sendResult(call) {
 
         error = new Error(json.msg || "".concat(res.status, " ").concat(res.statusText));
         error.code = json.code;
+        error.status = res.status;
         error.url = res.url;
       } catch (e) {
         // The body was not JSON parseable, assume it is proxy error
-        error = new Error("".concat(res.status, " ").concat(res.statusText, " ").concat(text));
+        // (the page itself is left out of the message: it is shown to the user)
+        error = new Error("Binance answered ".concat(res.status));
+        error.status = res.status;
         error.response = res;
         error.responseText = text;
       }
@@ -168,11 +171,12 @@ var checkParams = function checkParams(name, payload) {
 
 var publicCall = function publicCall(_ref) {
   var proxy = _ref.proxy,
+      ask = _ref.fetch || fetch,
       endpoints = _ref.endpoints;
   return function (path, data) {
     var method = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : 'GET';
     var headers = arguments.length > 3 && arguments[3] !== undefined ? arguments[3] : {};
-    return sendResult(fetch("".concat(path.includes('/fapi') || path.includes('/futures') ? endpoints.futures : path.includes('/dapi') ? endpoints.delivery : endpoints.base).concat(path).concat(makeQueryString(data)), _objectSpread({
+    return sendResult(ask("".concat(path.includes('/fapi') || path.includes('/futures') ? endpoints.futures : path.includes('/dapi') ? endpoints.delivery : endpoints.base).concat(path).concat(makeQueryString(data)), _objectSpread({
       method: method,
       json: true,
       headers: headers
@@ -219,6 +223,7 @@ var keyCall = function keyCall(_ref2) {
 
 var privateCall = function privateCall(_ref3) {
   var apiKey = _ref3.apiKey,
+      ask = _ref3.fetch || fetch,
       apiSecret = _ref3.apiSecret,
       proxy = _ref3.proxy,
       endpoints = _ref3.endpoints,
@@ -251,7 +256,7 @@ var privateCall = function privateCall(_ref3) {
         signature: signature
       });
       let url = "".concat(path.includes('/fapi') || path.includes('/futures') ? endpoints.futures : path.includes('/dapi') ? endpoints.delivery : endpoints.base).concat(path).concat(noData ? '' : makeQueryString(newData));
-      let call = fetch(url, _objectSpread({
+      let call = ask(url, _objectSpread({
         method: method,
         headers: {
           'X-MBX-APIKEY': apiKey

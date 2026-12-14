@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import BinanceLoader, { binanceFailKind } from './BinanceLoader';
+import BinanceLoader from './BinanceLoader';
+import { binanceFailKind } from './binanceErrors';
 import { AccountInfo, BinanceSection, type MoneyStore } from './binanceApiClient';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { activeUnder, stateOf } from '../../refresh/refreshState';

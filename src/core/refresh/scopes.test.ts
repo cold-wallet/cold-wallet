@@ -3,7 +3,7 @@ import { AccountInfo, SpotAccount } from '../integrations/binance/binanceApiClie
 import { assetRefreshScope, refreshMinGap, scopeLabel, sourceLabelOf } from './scopes';
 import { assetView, balancesComing, headerView, sourceView } from './describe';
 import { begin, fail, succeed } from './refreshState';
-import { binanceFailKind } from '../integrations/binance/BinanceLoader';
+import { binanceFailKind } from '../integrations/binance/binanceErrors';
 import { okxFailKind } from '../integrations/okx/OkxLoader';
 import { monobankFailKind } from '../integrations/monobank/MonobankLoader';
 import { ccxtFailKind } from '../integrations/ccxt/CcxtLoader';
