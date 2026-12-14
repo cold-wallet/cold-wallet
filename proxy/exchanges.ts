@@ -4,7 +4,7 @@
 // addresses and no others; the app sends through it only what goes to them (see ccxt/exchangeProxy).
 //
 // Not here, though closed to browsers: those that turn away a country or an address (binanceus, bithumb, gemini,
-// latoken), and those the secret itself would have to be sent to (alpaca, luno, probit, timex).
+// latoken), and those sent the secret itself, which must not come here (alpaca, bitteam, luno, probit, timex).
 
 /** The ccxt this list, and that of the exchanges asked directly (ccxt/exchangeProxy), were checked with: with made-up
  *  keys, each exchange answered that they are wrong. Another ccxt may ask at other addresses, in another way, or
@@ -26,7 +26,6 @@ export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
     bitrue: ['www.bitrue.com', 'fapi.bitrue.com'],
     bitso: ['bitso.com'],
     bitstamp: ['www.bitstamp.net'],
-    bitteam: ['bit.team'],
     bittrade: ['api-cloud.bittrade.co.jp'],
     bitvavo: ['api.bitvavo.com'],
     btcbox: ['www.btcbox.co.jp'],

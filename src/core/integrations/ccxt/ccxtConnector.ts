@@ -86,6 +86,12 @@ const aboutKeys = (answer: unknown) => typeof answer === 'string' && answer.leng
 const otherAccount = (name: string, instance: any): object | null =>
     name === 'kucoin' && !instance.options?.uta ? {type: 'main'} : null;
 
+/** Asks for what ccxt learns of the account only while it loads the markets, and kept markets leave out: whether
+ *  KuCoin's trading account is the "high-frequency" one, which is asked for by another name. */
+const knowAccount = async (name: string, instance: any): Promise<void> => {
+    if (name === 'kucoin' && instance.markets) await instance.loadMigrationStatus();
+};
+
 const ccxtConnector = {
     /** Cached list of the exchanges that can be added (empty until ccxt has finished loading); also kicks off the load. */
     getExchanges(): string[] {
@@ -147,6 +153,7 @@ const ccxtConnector = {
                 if (!exchangeInstance.checkRequiredCredentials(false) && !ccxtFields(exchange, requiredOf(exchangeInstance))) {
                     return ApiResponse.fail(CCXT_UNSUPPORTED, `${exchange} asks for what can't be given here`);
                 }
+                await knowAccount(name, exchangeInstance);
                 const balances: { [currency: string]: number } = await exchangeInstance.fetchTotalBalance()
                 const other = otherAccount(name, exchangeInstance);
                 if (other) {

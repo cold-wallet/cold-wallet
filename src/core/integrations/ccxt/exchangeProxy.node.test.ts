@@ -12,6 +12,10 @@ const PAGE = 'https://wallet.test';
 const SECRET = Buffer.from('made-up-secret-made-up-secret-32').toString('base64');
 const PASS = 'made-up-pass';
 
+/** Everything in what is sent that can be read: as it is, and with what is in base64 decoded (also within another). */
+const readable = (text: string, depth = 3): string => depth === 0 ? text : [text, ...(text.match(/[\w+/-]{8,}=*/g) ?? [])
+    .map((part) => readable(Buffer.from(part, 'base64').toString('latin1'), depth - 1))].join('\n');
+
 interface Sent { url: string, method: string, headers: Record<string, string>, body?: string }
 /** ccxt as it is → the app's side of the proxy → the proxy as it is → `exchange`. */
 let exchange: (sent: Sent) => Response | Promise<Response>;
@@ -56,7 +60,7 @@ describe.each(Object.keys(PROXY_HOSTS))('%s', (name) => {
         expect(sent.length).toBeGreaterThan(0);
         for (const one of sent) {
             expect(PROXY_HOSTS[name]).toContain(new URL(one.url).hostname);
-            const all = decodeURIComponent(JSON.stringify(one));
+            const all = readable(decodeURIComponent(JSON.stringify(one)));
             expect(all).not.toContain(SECRET);
             expect(all).not.toContain('made-up-secret');
             if (all.includes(PASS)) expect(proxySees(name)).toContain('pass-phrase');
@@ -78,7 +82,7 @@ it('the exchanges were checked with the ccxt that is used (if not: check them, s
 it('only exchanges that answer are offered, and those through the proxy only where there is one', async () => {
     const offered = await ccxtConnector.getExchangesAsync();
     expect(offered).toEqual(expect.arrayContaining(['bybit', 'kraken', 'coinbase', ...Object.keys(PROXY_HOSTS)]));
-    ['gemini', 'alpaca', 'hyperliquid', 'binance'].forEach((name) => expect(offered).not.toContain(name));
+    ['gemini', 'alpaca', 'bitteam', 'hyperliquid', 'binance'].forEach((name) => expect(offered).not.toContain(name));
     expect([viaProxy('huobi'), viaProxy('bybit'), viaProxy('constructor')]).toEqual([true, false, false]);
     vi.stubEnv('VITE_EXCHANGE_PROXY', '');
     vi.stubEnv('DEV', false);
@@ -155,20 +159,28 @@ it("Coinbase's secret may be as it stands in its file, its line breaks written a
 });
 
 it("KuCoin's balance is of both its accounts; what is public is asked for once, and kept without the keys", async () => {
+    let trading = 'trade';
+    const own = (type: string, currency: string, balance: string) => ({currency, type, balance, available: balance, holds: '0'});
     exchange = ({url}) => {
         const {pathname, searchParams} = new URL(url);
-        if (pathname === '/api/v1/accounts') {
-            return json({code: '200000', data: searchParams.get('type') === 'main'
-                ? [{currency: 'BTC', type: 'main', balance: '0.2', available: '0.2', holds: '0'}, {currency: 'ETH', type: 'main', balance: '3', available: '3', holds: '0'}]
-                : [{currency: 'BTC', type: 'trade', balance: '0.1', available: '0.1', holds: '0'}]});
-        }
-        return json({code: '200000', data: pathname.endsWith('/account/mode') ? {selfAccountMode: 'CLASSIC'} : []});
+        return json({code: '200000', data: pathname === '/api/v1/accounts'
+            ? [own('main', 'BTC', '0.2'), own('main', 'ETH', '3'), own(trading, 'BTC', '0.1')].filter(({type}) => type === searchParams.get('type'))
+            : pathname.endsWith('/account/mode') ? {selfAccountMode: 'CLASSIC'}
+                : pathname.endsWith('/hf/accounts/opened') ? trading === 'trade_hf' : []});
     };
-    const load = async () => Object.fromEntries(((await ccxtConnector.loadUserData('kucoin', 'made-up-key', SECRET, PASS, null)).result ?? []).map((a) => [a.currency, a.amount]));
+    const load = async () => {
+        sent = [];
+        const {result} = await ccxtConnector.loadUserData('kucoin', 'made-up-key', SECRET, PASS, null);
+        return Object.fromEntries((result ?? []).map((a) => [a.currency, a.amount]));
+    };
     expect(await load()).toEqual({BTC: '0.3', ETH: '3'});
     const first = sent.length;
-    sent = [];
-    expect(await load()).toEqual({BTC: '0.3', ETH: '3'});
-    expect(sent.length).toBeLessThan(first);
-    expect(sent.map(({url}) => new URL(url).pathname)).toEqual(['/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts']);
+    // (its trading account becomes the other kind meanwhile, or other keys are given)
+    for (const type of ['trade', 'trade_hf', 'trade_hf']) {
+        trading = type;
+        expect(await load()).toEqual({BTC: '0.3', ETH: '3'});
+        expect(sent.length).toBeLessThan(first);
+        expect(sent.map(({url}) => new URL(url).pathname))
+            .toEqual(['/api/v1/hf/accounts/opened', '/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts']);
+    }
 });
