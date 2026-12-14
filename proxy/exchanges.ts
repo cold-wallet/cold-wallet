@@ -6,6 +6,12 @@
 // Not here, though closed to browsers: those that turn away a country or an address (binanceus, bithumb, gemini,
 // latoken), and those the secret itself would have to be sent to (alpaca, luno, probit, timex).
 
+/** The ccxt this list, and that of the exchanges asked directly (ccxt/exchangeProxy), were checked with: with made-up
+ *  keys, each exchange answered that they are wrong. Another ccxt may ask at other addresses, in another way, or
+ *  overlook a refusal: ask them all again (through the proxy in AWS: some turn a home address away), then put the new
+ *  version and date here. A test fails until then. */
+export const CHECKED_WITH = { ccxt: '4.5.92', on: '2026-12-14' };
+
 export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
     apex: ['omni.apex.exchange'],
     backpack: ['api.backpack.exchange'],

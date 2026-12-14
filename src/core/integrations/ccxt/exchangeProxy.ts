@@ -5,7 +5,8 @@ import {LOCAL_PATH} from "../../../../proxy/localPath";
 import {sendableHeaders} from "../sendable";
 import {ccxtName} from "./ccxtNames";
 
-/** Those that let a page read their answers (asked from a browser with made-up keys, 14 December 2026). */
+/** Those that let a page read their answers (asked from a browser with made-up keys; with which ccxt and when: CHECKED_WITH in
+ *  proxy/exchanges). */
 const DIRECT = new Set(['bitopro', 'blockchaincom', 'blofin', 'bybit', 'bybiteu', 'bybitid', 'delta', 'deribit', 'okx', 'paymium', 'upbit', 'woo']);
 /** Those that are sent the pass-phrase as it is: it goes through the proxy too. */
 const PASS_PHRASE_SENT = new Set(['apex', 'bitget', 'myokx', 'okxus']);

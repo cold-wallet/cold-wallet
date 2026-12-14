@@ -1,7 +1,8 @@
 // @vitest-environment node
 import ccxt from 'ccxt';
 import {createProxy} from '../../../../proxy/handler';
-import {PROXY_HOSTS} from '../../../../proxy/exchanges';
+import {CHECKED_WITH, PROXY_HOSTS} from '../../../../proxy/exchanges';
+import {dependencies} from '../../../../package.json';
 import {CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNSIGNED} from './ccxtErrors';
 import ccxtConnector from './ccxtConnector';
 import {answersHere, fetchThroughProxy, proxySees, viaProxy} from './exchangeProxy';
@@ -66,6 +67,11 @@ describe.each(Object.keys(PROXY_HOSTS))('%s', (name) => {
         const known = JSON.stringify([urls.api, urls.hostnames]).replaceAll('{hostname}', new (ccxt as any)[name]().hostname);
         PROXY_HOSTS[name].forEach((host) => expect(known).toContain(host));
     });
+});
+
+it('the exchanges were checked with the ccxt that is used', () => {
+    // (by package.json: ccxt 4.5.92 itself says it is 4.5.91)
+    expect(CHECKED_WITH.ccxt, 'another ccxt: check the exchanges with it, see CHECKED_WITH in proxy/exchanges.ts').toBe(dependencies.ccxt);
 });
 
 it('only exchanges that answer are offered, and those through the proxy only where there is one', async () => {
