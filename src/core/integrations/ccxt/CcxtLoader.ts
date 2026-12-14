@@ -116,11 +116,12 @@ export default function CcxtLoader(
     /** found closed to browsers since the page was opened */
     const closed = useRef(new Set<string>());
     /** How an exchange's other account was read. One these keys may not read, or that failed, is said to be so; one that didn't answer
-     *  is asked again, with the whole exchange. (Its scope is begun with the exchange's.) */
+     *  is asked again, with the whole exchange. It is read with the exchange and has only outcomes of its own: it is
+     *  never loading by itself, and once the exchange fails (no `other`) that says when both are asked again. */
     const tellOther = (exchange: string, ticket: number, other?: CcxtBalances['other']) => {
         const scope = otherAccountScope(exchange);
         if (!scope) return;
-        if (!other) tracker.settle(ticket, scope);
+        if (!other) tracker.stopRetry(ticket, scope);
         else if (other === 'ok') tracker.succeed(ticket, scope);
         else if (other === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
         else if (other === 'failed') tracker.fail(ticket, scope, 'Not read', 'unavailable', false, 'account-failed');
@@ -138,7 +139,7 @@ export default function CcxtLoader(
         const enabled = savedEnabledCcxtIntegrations(userData).filter(e => exchanges.includes(e));
         if (!enabled.length) return Promise.resolve();
         return runner(enabled.map(ccxtScope), manual, async (keys, settle) => {
-            const ticket = tracker.begin(keys.map(exchangeOfScope).map(otherAccountScope).filter((s): s is string => !!s), manual);
+            const ticket = tracker.ticket();
             await Promise.all(keys.map(exchangeOfScope).map(exchange => ccxtConnector.loadUserData(
                 exchange,
                 integrations[exchange].apiKey,
@@ -156,7 +157,6 @@ export default function CcxtLoader(
                 if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
                     savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) {
                     settle.skip(key);
-                    tellOther(exchange, ticket);
                     return;
                 }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
@@ -195,8 +195,7 @@ export default function CcxtLoader(
             take: () => {
                 setCcxtUserData((saved) => ({...saved, [exchange]: response.result || []}));
                 tracker.forget((k) => isCcxtScope(k) && exchangeOfScope(k) === exchange);
-                const scope = otherAccountScope(exchange);
-                const ticket = tracker.begin([ccxtScope(exchange), ...(scope ? [scope] : [])], true);
+                const ticket = tracker.begin([ccxtScope(exchange)], true);
                 tracker.succeed(ticket, ccxtScope(exchange));
                 tellOther(exchange, ticket, response.other);
             },

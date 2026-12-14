@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { stateOf } from '../../refresh/refreshState';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
+import { balancesComing } from '../../refresh/describe';
+import { sourceState } from '../../history/snapshot';
 import { onState } from '../connecting';
 import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, savedEnabledCcxtIntegrations } from './CcxtLoader';
 import StorageFactory from '../../domain/StorageFactory';
@@ -119,6 +121,73 @@ describe("an exchange's other account", () => {
     expect([names(result.current.ccxtUserData), state().running]).toEqual([['ETH Main'], 0]);
     rerender({ on: false });
     await waitFor(() => expect(Object.keys(result.current.tracker.current())).toEqual([]));
+  });
+
+  describe('while the exchange itself fails', () => {
+    const [WHOLE, OTHER] = ['ccxt:whitebit', 'ccxt:whitebit/main'];
+    const down = ApiResponse.fail(503, 'down'), turnedDown = ApiResponse.fail(401, 'no');
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    /** WhiteBIT polled for `seconds`, a third of a second each time: `first` its first answers, `then` all later ones.
+     *  What it looks like goes by `look`, twice a second. */
+    const polled = async (seconds: number, first: unknown[], then: unknown, look: (seen: ReturnType<typeof view>) => void = () => undefined) => {
+      const soon = (a: unknown) => () => new Promise((r) => { setTimeout(() => r(a), 300); });
+      connector.loadUserData.mockImplementation(soon(then));
+      first.forEach((a) => connector.loadUserData.mockImplementationOnce(soon(a)));
+      const dev = device();
+      const { result, unmount } = renderHook(() => {
+        const tracker = useRefreshTracker();
+        return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+      });
+      for (let i = 0; i < seconds * 2; i++) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+        look(view(result.current.tracker.current()));
+      }
+      const seen = view(result.current.tracker.current());
+      unmount();
+      return { ...seen, asked: connector.loadUserData.mock.calls.length };
+    };
+    const view = (status: ReturnType<ReturnType<typeof useRefreshTracker>['current']>) => ({
+      coming: balancesComing(status),
+      other: stateOf(status, OTHER),
+      history: sourceState(WHOLE, [WHOLE, OTHER], status, Date.now()),
+    });
+
+    it.each([
+      ['turned down', turnedDown, 2],
+      ['down', down, 8],
+    ])('it is asked no more often for an account that had not answered: %s', async (_, fails, times) => {
+      const { asked, other } = await polled(300, [answer('no-answer', coin('whitebit', 'BTC'))], fails);
+      expect(asked).toBe(times);
+      expect(other.error).toBeNull();
+      // (as often as after one that had)
+      connector.loadUserData.mockReset();
+      expect((await polled(300, [answer('ok', coin('whitebit', 'BTC'))], fails)).asked).toBe(times);
+    });
+
+    it('its balances are on their way only the first time', async () => {
+      connector.loadUserData.mockReset();
+      const seen: boolean[] = [];
+      const { asked } = await polled(120, [], down, ({ coming }) => seen.push(coming));
+      expect(asked).toBeGreaterThan(2);
+      expect(seen).not.toContain(true); // (the first try is over by the first look)
+    });
+
+    it.each(['ok', 'refused', 'failed'] as const)('what is known of the account stays through a failure that passes: %s', async (was) => {
+      const unknown: number[] = [];
+      let at = 0;
+      const { other, asked } = await polled(130, [answer(was, coin('whitebit', 'BTC')), down], answer(was, coin('whitebit', 'BTC')),
+        ({ history }) => { at++; if (!history.known) unknown.push(at); });
+      expect(asked).toBe(3);
+      expect(unknown).toEqual([]);
+      expect(other.error?.why).toBe(was === 'ok' ? undefined : was === 'refused' ? 'no-account' : 'account-failed');
+    });
+
+    it('history waits for neither once the keys are turned down, and for both while it gives no answer', async () => {
+      expect((await polled(5, [], turnedDown)).history).toMatchObject({ known: false, settled: true });
+      expect((await polled(5, [], down)).history).toMatchObject({ known: false, settled: false });
+    });
   });
 });
 
