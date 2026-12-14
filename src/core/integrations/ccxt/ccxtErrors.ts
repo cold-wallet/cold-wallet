@@ -15,3 +15,5 @@ export const CCXT_LETTERS = -3;
 export const CCXT_MISSING = -4;
 /** It asks for something the app has no field for (a user id, a wallet's key). */
 export const CCXT_UNSUPPORTED = -5;
+/** The secret isn't in the form this exchange gives it in: no request could be signed, and none was sent. */
+export const CCXT_UNSIGNED = -6;

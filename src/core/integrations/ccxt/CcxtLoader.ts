@@ -5,8 +5,9 @@ import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
 import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
-    CCXT_UNSUPPORTED,
+    CCXT_UNSIGNED, CCXT_UNSUPPORTED,
 } from "./ccxtErrors";
+import {viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
@@ -17,16 +18,19 @@ import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshSt
 
 const USER_DATA_INTERVAL_MS = 60_000;
 const exchangeOfScope = (key: string) => key.slice('ccxt:'.length);
+/** Keys turned down are asked with again only so often where the proxy asks for everyone: an exchange may turn its
+ *  address away for a key it doesn't know (Kraken does). The refresh button asks at once. */
+const TURNED_DOWN_WAIT_MS = 30 * 60_000;
 const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {
-    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSUPPORTED].includes(code)
+    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSIGNED, CCXT_UNSUPPORTED].includes(code)
         ? 'fatal' : 'retry';
 }
 /** The reasons that are known, apart from keys turned down and no answer. */
 const WHY: Record<number, Refusal> = {
     [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
-    [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported',
+    [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported', [CCXT_UNSIGNED]: 'unsigned',
 };
 /** Those the user can do nothing about. */
 const NOTHING_TO_DO = [CCXT_CLOSED, CCXT_UNSUPPORTED, CCXT_UNKNOWN_EXCHANGE];
@@ -175,7 +179,11 @@ export default function CcxtLoader(
         const now = Date.now();
         const status = tracker.current();
         void loadExchanges(savedEnabledCcxtIntegrations(userData)
-            .filter(exchange => dueForPoll(stateOf(status, ccxtScope(exchange)), now, USER_DATA_INTERVAL_MS)), false);
+            .filter(exchange => {
+                const state = stateOf(status, ccxtScope(exchange));
+                const turnedDown = state.error?.kind === 'fatal' && viaProxy(exchange) && now - state.error.at < TURNED_DOWN_WAIT_MS;
+                return !turnedDown && dueForPoll(state, now, USER_DATA_INTERVAL_MS);
+            }), false);
     };
     // on start (a wallet already open), then every minute; ColdWallet also calls it right after
     // an unlock or an import, like the other exchanges

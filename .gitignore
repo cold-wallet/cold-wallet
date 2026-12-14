@@ -12,6 +12,7 @@
 
 # production
 /build
+/build-proxy
 /dist
 
 # misc

@@ -139,9 +139,13 @@ export default function Terms() {
                                 The User acknowledges and agrees that, after providing us Access Data to Third-Party
                                 Services, our Service is able and will fetch Received Information.
                                 However, our Service will encrypt and store both Access Data and Received Information on
-                                User's device, specifically in local and session storage of used web-browser, and will
-                                not send Access Data nor Received Information to our servers. Received Information will
-                                never be sent anywhere.
+                                User's device, specifically in local and session storage of used web-browser.
+                                Secret API-keys will never be sent to our servers.
+                                Some Third-Party Services can't be reached from a web-browser directly. Requests to them
+                                pass through our server, which receives public API-keys, pass-phrases where the
+                                Third-Party Service requires them, and Received Information, only to pass them on between
+                                the User's device and that Third-Party Service, and doesn't store them. Received
+                                Information will never be sent anywhere else.
                             </div>
                         </li>
                     </ul>

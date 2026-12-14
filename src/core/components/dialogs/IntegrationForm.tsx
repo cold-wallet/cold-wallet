@@ -9,6 +9,7 @@ import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import {
   anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
 } from '../../integrations/integrationKeys';
+import { proxySees } from '../../integrations/ccxt/exchangeProxy';
 import { goneText, incompleteText, onState, refusalText } from '../../integrations/connecting';
 import { useRefreshStatus } from '../../refresh/useRefreshTracker';
 import ConfirmWallet from '../passkey/ConfirmWallet';
@@ -131,6 +132,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   }
   const next = justSaved && ready && !locked && !refusal;
   const help = KEY_HELP[name];
+  const sees = proxySees(name);
 
   return (
     <div className="dlg__body">
@@ -218,6 +220,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
               : locked ? `Turn it off to change the ${what}.`
                 : what === 'token' ? 'The token gives read-only access. It is encrypted and stored on this device.'
                   : 'Use read-only keys. They are encrypted and stored on this device.'}
+            {sees && fields && ` ${title} can’t be reached from a browser directly, so requests pass through our server. It sees ${sees} and the balances, not the secret, and stores nothing.`}
           </div>
         )}
       </div>
