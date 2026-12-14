@@ -113,7 +113,7 @@ it('what is typed and not saved goes with the form', () => {
   type('binance API key', 'k2');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: 'Binance' }));
-  expect(field('binance API key').value).toBe('k');
+  expect(field('binance API key').value).toBe('•'); // (the saved one, hidden)
   expect(t.saved().key).toBe('k');
 });
 

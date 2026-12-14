@@ -8,7 +8,8 @@ const cssMasks = () => typeof CSS !== 'undefined' && typeof CSS.supports === 'fu
 const stop = (e: SyntheticEvent) => e.preventDefault();
 
 /** An input's attributes while its text is hidden: with CSS where the browser can, as a password field elsewhere.
- *  As from a password field, the text can't be copied or dragged out: a saved key is shown only to who unlocks it. */
+ *  As from a password field, the text can't be copied or dragged out. A screen reader does read it, so a saved key isn't
+ *  put there until it is unlocked (see IntegrationForm). */
 export function maskedInput(hidden: boolean): InputHTMLAttributes<HTMLInputElement> {
   if (!hidden) return { type: 'text' };
   return { type: cssMasks() ? 'text' : 'password', className: 'is-masked', onCopy: stop, onCut: stop, onDragStart: stop };

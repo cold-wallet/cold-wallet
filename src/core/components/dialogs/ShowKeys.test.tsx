@@ -60,13 +60,39 @@ it('are hidden without being a password field, and can not be copied until shown
 it('a double-click picks the whole key, not the part up to the next - or /', () => {
   settingsFor('binance', { userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true } });
   const key = field('binance API key');
-  expect(key.value).toBe('BINANCE-KEY');
   for (const shown of [false, true]) {
     if (shown) show('binance API key');
     key.setSelectionRange(0, 7);
     fireEvent.doubleClick(key);
     expect([key.selectionStart, key.selectionEnd]).toEqual([0, 11]);
   }
+});
+
+// (a screen reader says what is in the field)
+it('a hidden saved key is not in its field; what is typed there is a new one', () => {
+  const saveIntegrationKeys = vi.fn();
+  const { userData } = settingsFor('binance', { saveIntegrationKeys, userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true },
+    userData: { id: 'u', assets: [], settings: { binanceIntegrationApiKey: 'BINANCE-KEY', binanceIntegrationApiSecret: 'BINANCE-SECRET' } } }).props;
+  expect(userData.settings.binanceIntegrationEnabled).toBeFalsy();
+  const [key, secret] = [field('binance API key'), field('binance API secret')];
+  expect([key.value, secret.value]).toEqual(['•'.repeat(11), '•'.repeat(14)]);
+  const save = () => screen.getByRole('button', { name: /^Saved?$/ }) as HTMLButtonElement;
+  expect(save().disabled).toBe(true);
+  show('binance API key');
+  expect(key.value).toBe('BINANCE-KEY');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide binance API key' }));
+  expect(key.value).toBe('•'.repeat(11));
+  // typed at the end of the dots, then on
+  fireEvent.change(key, { target: { value: '•'.repeat(11) + 'N' } });
+  expect(key.value).toBe('N');
+  fireEvent.change(key, { target: { value: 'NEW' } });
+  fireEvent.click(save());
+  expect(saveIntegrationKeys).toHaveBeenCalledWith('binance', expect.objectContaining({ key: 'NEW', secret: 'BINANCE-SECRET' }));
+  expect(key.value).toBe('•••');
+  // one taken away: none is left of the old
+  fireEvent.change(secret, { target: { value: '•'.repeat(13) } });
+  expect(secret.value).toBe('');
+  expect(save().disabled).toBe(true);
 });
 
 describe('showing saved keys', () => {

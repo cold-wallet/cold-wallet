@@ -62,6 +62,8 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   const saved = savedKeys(settings, name);
   const [draft, setDraft] = useState<Keys>(saved);
   const changed = !sameKeys(draft, saved);
+  /** fields changed since they were saved */
+  const [edited, setEdited] = useState<Record<string, boolean>>({});
   const removable = anythingSaved(settings, name);
   const on = isSwitchedOn(settings, name);
   const connecting = switches.connecting(name);
@@ -79,6 +81,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
 
   function save() {
     props.saveIntegrationKeys(name, draft);
+    setEdited({});
     setJustSaved(true);
   }
   // what comes next is the switch at the top: on a phone it may be out of view
@@ -98,6 +101,10 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
     if (!showAllowed) { setAskingPinFor(id); return; }
     setShown((sh) => ({ ...sh, [id]: true }));
   }
+
+  /** What stands in the field in place of a saved key that is hidden: a screen reader says what is in it. Typing or
+   *  pasting there starts a new key. */
+  const dots = (f: KeyField) => (f.secret && !shown[f.id] && !edited[f.id] ? '•'.repeat((draft[f.id] || '').length) : '');
 
   const doing = onState(status, name, title, what);
 
@@ -179,7 +186,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
                 disabled={demo}
                 // (not disabled while it is on: a key shown can be selected and copied)
                 readOnly={locked}
-                value={demo ? '' : draft[f.id] || ''}
+                value={demo ? '' : dots(f) || draft[f.id] || ''}
                 placeholder={demo ? 'Not needed in the demo' : f.label}
                 style={{ paddingRight: f.secret ? 44 : 12 }}
                 // a key is one whole, whatever is in it: the browser would pick only the part up to the next - / + or =,
@@ -194,8 +201,10 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
                 spellCheck={false}
                 // A pasted key often carries a trailing space/newline → "invalid key" with no hint.
                 onChange={(e) => {
-                  const typed = f.verbatim ? e.target.value : e.target.value.trim();
+                  const text = dots(f) ? e.target.value.replaceAll('•', '') : e.target.value;
+                  const typed = f.verbatim ? text : text.trim();
                   setDraft((d) => ({ ...d, [f.id]: typed }));
+                  setEdited((d) => ({ ...d, [f.id]: true }));
                   setJustSaved(false);
                 }}
               />
