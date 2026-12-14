@@ -28,10 +28,12 @@ export default class AssetDTO {
         public ccxtExchangeName: string | null = null,
         public isMetaMaskAsset: boolean = false,
     ) {
-        // decimalScale 0 is valid (JPY, KRW and other currencies without minor units). A bank card spent
-        // into its credit line holds less than nothing: a Monobank amount may be negative, never zero.
+        // decimalScale 0 is valid (JPY, KRW and other currencies without minor units). What is
+        // owed to a bank (a card spent into its credit line) or an exchange (a loan) is an amount below zero. What
+        // is typed in, or held at an address, is never below it, and nothing is zero.
+        const mayOwe = isBinanceAsset || isMonobankAsset || isOkxAsset || isCcxtAsset;
         if (!id || !currency || !amount || !name || typeof decimalScale !== 'number' || decimalScale < 0
-            || ((+amount) <= 0 && !(isMonobankAsset && (+amount) < 0))) {
+            || ((+amount) <= 0 && !(mayOwe && (+amount) < 0))) {
             throw new Error(`invalid asset parameters: ${id}, ${currency}, ${amount}, ${name}, ${decimalScale}`)
         }
         this.id = id;

@@ -6,11 +6,16 @@ import {ownFields} from "./integrationKeys";
 
 /** Why it didn't go on: the keys were turned down; nothing came back; it is there, but doesn't let a page in a
  *  browser read its answers; the app no longer knows it; it asks for something that can't be given here, or for
- *  more than was saved; what was saved has characters no request can carry; its library didn't load; the time here
+ *  more than was saved; what was saved has characters no request can carry, or a secret nothing can be signed with; the keys
+ *  are limited to IP addresses, and our server's, or this device's, isn't one of them; its library didn't load; the time here
  *  is too far from its own; of OKX's two accounts, the sub-account or the trading one isn't given; it answers only once a
- *  minute, and was asked already; or it failed in some other way. */
-export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'not-loaded'
-    | 'clock' | 'no-sub' | 'only-sub' | 'wait' | 'failed';
+ *  minute, and was asked already; one of its accounts isn't given to these keys, or couldn't be read, while the rest is;
+ *  our server, which asks it, failed, is too busy, or passes on no keys from here for a
+ *  while, after too many wrong ones; or it failed in some other way. */
+export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'unsigned' | 'not-loaded'
+    | 'our-address' | 'your-address'
+    | 'clock' | 'no-sub' | 'only-sub' | 'no-account' | 'account-failed' | 'wait'
+    | 'proxy-failed' | 'proxy-busy' | 'proxy-stopped' | 'failed';
 
 /** `take`: put its balances on the dashboard. Called only if it is still waited for (see useIntegrationSwitches),
  *  so an answer for an integration switched off, locked or given other keys meanwhile changes nothing. */
@@ -24,8 +29,8 @@ export const refusalOf = (kind: FailKind): Refusal => (kind === 'retry' ? 'no-an
 
 export const goneText = (title: string): string => `${title} is no longer supported here.`;
 
-/** What is said of it, in the list and over the keys. */
-export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'token'): string {
+/** What is said of it, in the list and over the keys. `account`: the one that isn't given. */
+export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'token', account = 'other'): string {
     switch (refusal) {
         case 'rejected': return what === 'token' ? `${title} didn’t accept the token. Check it and try again.`
             : `${title} didn’t accept the keys. Check them and their permissions.`;
@@ -36,11 +41,19 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'missing': return `${title} asks for more than is saved. Open it and fill in what is missing.`;
         case 'letters': return what === 'token' ? `The token has characters ${title} can’t take. Copy it again, or type it in English letters.`
             : `The keys have characters ${title} can’t take. Copy them again, or type them in English letters.`;
+        case 'unsigned': return `This doesn’t look like ${title}’s API secret. Copy it again, all of it.`;
+        case 'our-address': return `These keys are limited to IP addresses, and our server’s isn’t one of them. Make ${title} keys without that limit.`;
+        case 'your-address': return `These keys are limited to IP addresses, and yours isn’t one of them. Check the list on ${title}.`;
         case 'not-loaded': return `Couldn’t load what reads ${title}. Check your connection, or reload the page.`;
         case 'clock': return `${title} turned down the time of this device. Check its clock.`;
         case 'no-sub': return `${title} didn’t give the sub-account’s balances. Check its name and the keys’ permissions.`;
         case 'only-sub': return `These keys open only ${title}’s sub-account, not the trading account.`;
+        case 'no-account': return `${title} didn’t give the balances of the ${account} account. Check the keys’ permissions.`;
+        case 'account-failed': return `Couldn’t read the ${account} account of ${title}, so its balances may be missing or out of date.`;
         case 'wait': return `${title} answers once a minute. Try again in a minute.`;
+        case 'proxy-failed': return `Our server couldn’t ask ${title}. Try again in a while.`;
+        case 'proxy-busy': return `Our server has too many requests now. Try ${title} again in a minute.`;
+        case 'proxy-stopped': return `Too many wrong keys for ${title} came from your network. Try again in 20 minutes.`;
         default: return `Couldn’t connect ${title}. Check the ${what} and try again.`;
     }
 }
@@ -55,7 +68,7 @@ export function onState(status: RefreshStatus, name: string, title: string, what
     const source = ownFields(name) ? name : ccxtScope(name);
     const errors = errorsUnder(status, source);
     const said = errors.find((e) => e.kind === 'fatal') ?? errors.find((e) => e.why);
-    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what), failed: true, why: said.why};
+    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what, said.key.split('/')[1]), failed: true, why: said.why};
     // (one that is retried quietly reads as loading, see ScopeError.quiet)
     if (errors.some((e) => e.kind === 'retry' && !e.quiet)) return {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
     return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};

@@ -9,6 +9,7 @@ import {useCallback, useMemo, useRef, useSyncExternalStore} from "react";
 import useInterval from "../utils/useInterval";
 import {
     begin as beginRun,
+    stopRetry as stopRetryOf,
     FailKind,
     fail as failRun,
     forget as forgetScopes,
@@ -43,6 +44,8 @@ export interface RefreshTracker extends RefreshStore {
     succeed: (ticket: number, key: string) => void;
     fail: (ticket: number, key: string, message: string, kind: FailKind, quiet?: boolean, why?: Refusal) => void;
     settle: (ticket: number, key: string) => void;
+    /** a part read with the whole: the whole failed, so it isn't retried by itself (see refreshState) */
+    stopRetry: (ticket: number, key: string) => void;
     /** answer a click from fresh data: the buttons spin briefly, nothing is requested */
     pulse: (keys: string[]) => void;
     /** forget scopes (an integration switched off) */
@@ -88,6 +91,9 @@ export default function useRefreshTracker(): RefreshTracker {
     const settle = useCallback((t: number, key: string) => {
         if (counts(t, key)) apply(settleRun(ref.current, key));
     }, [apply]);
+    const stopRetry = useCallback((t: number, key: string) => {
+        if (counts(t, key)) apply(stopRetryOf(ref.current, key));
+    }, [apply]);
     const pulse = useCallback((keys: string[]) => {
         if (!keys.length) return;
         apply(beginRun(ref.current, keys, Date.now(), true, false));
@@ -100,8 +106,8 @@ export default function useRefreshTracker(): RefreshTracker {
         apply(forgetScopes(ref.current, (key) => !isMarketScope(key)));
     }, [apply]);
 
-    return useMemo(() => ({current, subscribe, ticket, begin, succeed, fail, settle, pulse, forget, reset}),
-        [current, subscribe, ticket, begin, succeed, fail, settle, pulse, forget, reset]);
+    return useMemo(() => ({current, subscribe, ticket, begin, succeed, fail, settle, stopRetry, pulse, forget, reset}),
+        [current, subscribe, ticket, begin, succeed, fail, settle, stopRetry, pulse, forget, reset]);
 }
 
 export type Settle = {

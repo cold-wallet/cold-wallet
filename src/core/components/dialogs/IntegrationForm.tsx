@@ -9,11 +9,13 @@ import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import {
   anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
 } from '../../integrations/integrationKeys';
+import { needsFixedAddress, proxySees } from '../../integrations/ccxt/exchangeProxy';
 import { goneText, incompleteText, onState, refusalText } from '../../integrations/connecting';
 import { useRefreshStatus } from '../../refresh/useRefreshTracker';
 import ConfirmWallet from '../passkey/ConfirmWallet';
 import { SourceMark } from '../dashboard/AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
+import { maskedInput } from '../../ui/maskedInput';
 import AskRealWallet from './AskRealWallet';
 import ConfirmRemove from './ConfirmRemove';
 import DemoNote from './DemoNote';
@@ -55,11 +57,15 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   const switches = props.integrationSwitches;
   const { name: title, mark, tint } = integrationLook(name);
   const what = name === 'monobank' ? 'token' as const : 'keys' as const;
-  const { fields, known, gone } = useFields(name, demo);
+  const { fields: asks, known, gone } = useFields(name, demo);
+  const noAddress = !demo && needsFixedAddress(name);
+  const fields = noAddress ? null : asks;
 
   const saved = savedKeys(settings, name);
   const [draft, setDraft] = useState<Keys>(saved);
   const changed = !sameKeys(draft, saved);
+  /** fields changed since they were saved */
+  const [edited, setEdited] = useState<Record<string, boolean>>({});
   const removable = anythingSaved(settings, name);
   const on = isSwitchedOn(settings, name);
   const connecting = switches.connecting(name);
@@ -77,6 +83,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
 
   function save() {
     props.saveIntegrationKeys(name, draft);
+    setEdited({});
     setJustSaved(true);
   }
   // what comes next is the switch at the top: on a phone it may be out of view
@@ -96,6 +103,10 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
     if (!showAllowed) { setAskingPinFor(id); return; }
     setShown((sh) => ({ ...sh, [id]: true }));
   }
+
+  /** What stands in the field in place of a saved key that is hidden: a screen reader says what is in it. Typing or
+   *  pasting there starts a new key. */
+  const dots = (f: KeyField) => (f.secret && !shown[f.id] && !edited[f.id] ? '•'.repeat((draft[f.id] || '').length) : '');
 
   const doing = onState(status, name, title, what);
 
@@ -131,6 +142,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   }
   const next = justSaved && ready && !locked && !refusal;
   const help = KEY_HELP[name];
+  const sees = proxySees(name);
 
   return (
     <div className="dlg__body">
@@ -171,14 +183,17 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
             <label>{f.label}{f.optional && <span style={{ color: 'var(--ink-3)', fontWeight: 400, marginLeft: 6 }}>optional</span>}</label>
             <div style={{ position: 'relative' }}>
               <input
-                type={f.secret && !shown[f.id] && !demo ? 'password' : 'text'}
+                {...maskedInput(!!f.secret && !shown[f.id] && !demo)}
                 // the demo's keys are not needed, and real ones are never typed into it
                 disabled={demo}
                 // (not disabled while it is on: a key shown can be selected and copied)
                 readOnly={locked}
-                value={demo ? '' : draft[f.id] || ''}
+                value={demo ? '' : dots(f) || draft[f.id] || ''}
                 placeholder={demo ? 'Not needed in the demo' : f.label}
                 style={{ paddingRight: f.secret ? 44 : 12 }}
+                // a key is one whole, whatever is in it: the browser would pick only the part up to the next - / + or =,
+                // and one longer than the field would be copied cut, unnoticed
+                onDoubleClick={f.secret ? (e) => e.currentTarget.select() : undefined}
                 // Keys/tokens: keep the browser's helpers away — no saving/autofill, no
                 // autocorrect/capitalisation on phones (they'd silently change the key), and no
                 // spellcheck (Chrome's enhanced spellcheck sends field text to Google).
@@ -188,8 +203,10 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
                 spellCheck={false}
                 // A pasted key often carries a trailing space/newline → "invalid key" with no hint.
                 onChange={(e) => {
-                  const typed = f.verbatim ? e.target.value : e.target.value.trim();
+                  const text = dots(f) ? e.target.value.replaceAll('•', '') : e.target.value;
+                  const typed = f.verbatim ? text : text.trim();
                   setDraft((d) => ({ ...d, [f.id]: typed }));
+                  setEdited((d) => ({ ...d, [f.id]: true }));
                   setJustSaved(false);
                 }}
               />
@@ -214,10 +231,14 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
         {!demo && (
           <div className="cfg-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-            {gone ? goneText(title) : !fields ? `${title} asks for more than an API key and a secret, so it can’t be connected here yet.`
+            {gone ? goneText(title)
+              : noAddress ? `${title} gives keys only for fixed IP addresses. Requests to it pass through our server, whose address changes, so it can’t be connected here yet.`
+              : !fields ? `${title} asks for more than an API key and a secret, so it can’t be connected here yet.`
               : locked ? `Turn it off to change the ${what}.`
                 : what === 'token' ? 'The token gives read-only access. It is encrypted and stored on this device.'
                   : 'Use read-only keys. They are encrypted and stored on this device.'}
+            {sees && fields && ` ${title} can’t be reached from a browser directly, so requests pass through our server. It sees ${sees} and the balances, not the secret, and stores nothing.`}
+            {sees && fields && !locked && ' Leave the keys without an IP limit: our server’s address changes.'}
           </div>
         )}
       </div>

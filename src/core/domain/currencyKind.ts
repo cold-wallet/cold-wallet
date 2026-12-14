@@ -19,8 +19,70 @@ export const isFiatCode = (code: string): boolean => !!code && !!fiatCurrencies.
 /** what the code alone says */
 export const kindByCode = (code: string): CurrencyKind => (isFiatCode(code) ? 'fiat' : 'crypto');
 
-/** The type of an exchange's balance where the exchange doesn't say: OKX never does, Binance for a coin
- *  missing from its coin list (or while that can't be loaded), ccxt for many exchanges. One there with
- *  a fiat's code is money the account holds (EUR), not a coin of that ticker. The one place a holding's
- *  type is taken from its code; it's kept with the holding from then on. */
-export const exchangeAssetType = (code: string): AssetType => typeOf(kindByCode(code));
+/** These are money at any exchange, whatever it or ccxt makes of them. */
+const ALWAYS_MONEY = new Set(['USD', 'EUR', 'GBP']);
+
+/** Money that exchanges hold: for a fiat's code an exchange tells nothing of. Any other is a coin's ticker then: MNT
+ *  is Mantle, RON Ronin, SCR Scroll. */
+const HELD_MONEY = new Set(('CHF CAD AUD NZD JPY TRY BRL MXN PLN CZK HUF SEK DKK UAH KZT AED SAR ILS ZAR NGN KRW TWD HKD '
+    + 'SGD THB IDR INR PHP VND MYR').split(' '));
+
+/** Coins that would look like money where they are in an exchange's list with nothing to tell them by: BOB at Bitget,
+ *  ERN at Coinbase; the others once one that gives no networks, as Kraken, stops trading them. */
+const UNTOLD_COINS = new Set(['BOB', 'ERN', 'MNT', 'RON', 'SCR']);
+
+/** What an exchange tells of a currency. Nothing: its list didn't come, or it has none. */
+export interface CurrencySigns {
+    /** it says itself that this is money */
+    money?: boolean;
+    /** others are bought for it */
+    pays?: boolean;
+    /** it is bought and sold itself */
+    traded?: boolean;
+    /** its full name ("Ronin") */
+    name?: string;
+    /** the networks it is sent by */
+    networks?: string[];
+    /** it is in the exchange's own list of currencies */
+    listed?: boolean;
+}
+
+/** (precious metals and the like have codes too, but nobody pays with them: they have no minor unit) */
+const isMoneyCode = (code: string): boolean => typeof fiatCurrencies.getByStringCode(code)?.afterDecimalPoint === 'number';
+
+/** The code alone could be money's or a coin's: what the exchange tells of it decides. */
+export const isUnclearCode = (code: string): boolean => isMoneyCode(code) && !ALWAYS_MONEY.has(code);
+
+/** The words of a name by their first letters: "Polish złoty" and "Zloty", "Mexican peso" and "Mexico Peso" share one. */
+const wordsOf = (name: string): string[] => (name.toLowerCase().replace(/ł/g, 'l').replace(/đ/g, 'd')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z]{3,}/g) ?? []).map((word) => word.slice(0, 4));
+
+/** The name is another thing's than the fiat's with this code (RON: "Ronin"). One that only repeats the code says nothing. */
+function namedOtherwise(code: string, name = ''): boolean {
+    const given = wordsOf(name.replace(new RegExp(`\\b${code}(usd[tc]?)?\\b`, 'gi'), ' '));
+    const fiat = wordsOf(fiatCurrencies.getByStringCode(code)?.name ?? '');
+    return given.length > 0 && !given.some((word) => fiat.includes(word));
+}
+
+/**
+ * The type of an exchange's balance, by what the exchange tells of the currency; kept with the holding from then on.
+ * Only a fiat's code (ISO 4217) is in question, and the first sign there is decides. (Not for Binance, which says of
+ * each whether it is money: see BinanceMoney.)
+ *
+ * Not signs, as they mislead: that ccxt has it as a coin (it has Backpack's yen as one), how many decimals it has, and
+ * a name like the fiat's ("Steem Dollars").
+ *
+ * What exchanges tell, with prices to check this by: ccxt/currencySigns.fixture.json.
+ */
+export function exchangeAssetType(code: string, signs: CurrencySigns = {}): AssetType {
+    if (ALWAYS_MONEY.has(code) || signs.money) return AssetType.fiat;
+    if (!isMoneyCode(code)) return AssetType.crypto;
+    if (signs.pays) return AssetType.fiat;
+    if (namedOtherwise(code, signs.name)) return AssetType.crypto;
+    const networks = signs.networks ?? [];
+    // (LBank has a "network" of the same name for money: "jpy". A coin's own network may be named so too)
+    if (networks.some((network) => network.toLowerCase() !== code.toLowerCase())) return AssetType.crypto;
+    // neither sent nor traded: money one pays in and out
+    if (signs.listed && !signs.traded && !networks.length) return UNTOLD_COINS.has(code) ? AssetType.crypto : AssetType.fiat;
+    return HELD_MONEY.has(code) ? AssetType.fiat : AssetType.crypto;
+}

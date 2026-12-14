@@ -1,12 +1,17 @@
 import ApiResponse from "../../domain/ApiResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
-import {exchangeAssetType} from "../../domain/currencyKind";
+import {exchangeAssetType, isUnclearCode} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
 import {ccxtFields} from "../integrationKeys";
 import {sendableHeaders} from "../sendable";
 import {
-    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSUPPORTED,
+    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
+    CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
+import {ccxtName} from "./ccxtNames";
+import {currencySigns} from "./currencySigns";
+import {otherAccountBalance, otherAccountTitle} from "./exchangeAccounts";
+import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -29,12 +34,6 @@ function loadCcxt(): Promise<any> {
 }
 
 
-/** A balance's type: what the exchange says of the currency (ccxt's `type`, which some fill in from
- *  the exchange's own data and many leave out), else by its code. */
-function typeOf(said: unknown, currency: string): AssetType {
-    return said === 'fiat' ? AssetType.fiat : said === 'crypto' ? AssetType.crypto : exchangeAssetType(currency);
-}
-
 /** Whether the server behind `url` is there at all: a browser says no more of a request it doesn't let through than
  *  of one nobody answered. Asked without its path: that may hold the key. */
 async function serverAnswers(url: unknown): Promise<boolean> {
@@ -55,56 +54,220 @@ const requiredOf = (instance: any): string[] => {
     return Object.keys(required).filter((name) => required[name]);
 };
 
+/** An exchange's markets and currencies, without the keys they were loaded with. They are megabytes in up to 20
+ *  requests, and the same from minute to minute: only the balances are asked for each time. */
+const MARKETS_MS = 6 * 60 * 60_000;
+const marketsOf = new Map<string, { at: number, kept: any }>();
+
+function takeMarkets(name: string, instance: any): void {
+    const known = marketsOf.get(name);
+    if (known && Date.now() - known.at < MARKETS_MS) instance.setMarketsFromExchange(known.kept);
+}
+
+function keepMarkets(name: string, instance: any): void {
+    if (!instance?.markets || !instance.setMarketsFromExchange || instance.markets === marketsOf.get(name)?.kept.markets) return;
+    marketsOf.set(name, {at: Date.now(), kept: new instance.constructor().setMarketsFromExchange(instance)});
+}
+
+/** Some exchanges' balances are asked for without their markets, which tell money from coins (see exchangeAssetType).
+ *  Where they don't come either, those that came last, so that a holding stays what it was. */
+async function needMarkets(name: string, instance: any): Promise<void> {
+    if (instance.markets) return;
+    try {
+        await instance.loadMarkets();
+    } catch (e) {
+        console.warn(`could not load the currencies of ${name}:`, e);
+        const last = marketsOf.get(name);
+        if (last) instance.setMarketsFromExchange(last.kept);
+    }
+}
+
+/** A key as it stands in a file (Coinbase gives it in one), its line breaks written as \\n. */
+const asKey = (secret: string | null) => secret?.includes('-----BEGIN') ? secret.replace(/\\r?\\n|\\n/g, '\n') : secret;
+
+/** An exchange's answer that is about the keys, where ccxt doesn't know its words for that. */
+const ABOUT_KEYS = /(api|access)[ _-]?(key|token|credential)|credential|signature|unauthori[sz]ed/i;
+// (a refusal is short; a list of markets may have any word in it)
+const aboutKeys = (answer: unknown) => typeof answer === 'string' && answer.length < 2_000 && ABOUT_KEYS.test(answer);
+
+/** A refusal that says the keys aren't for the address asked from. */
+const ABOUT_ADDRESS = [/(^|[^a-z])ip([^a-z]|$)/i, /white.?list|allow|bound|bind|trust|restrict|authori[sz]|match|invalid|illegal|permi/i];
+/** …but not one that lists what may be wrong ("API-key, IP, or permissions"), or is about too many requests or a country. */
+const NOT_ADDRESS = /,\s*ip\b|\bor ip\b|\bip( address)?(,| or) |frequen|too many|rate.?limit|region|countr/i;
+const aboutAddress = (answer: unknown) => typeof answer === 'string' && answer.length < 2_000
+    && ABOUT_ADDRESS.every((words) => words.test(answer)) && !NOT_ADDRESS.test(answer);
+/** XT says it by a code alone (DigiFinex too, but ccxt puts it in words). */
+const ADDRESS_CODE: Record<string, string> = {xt: '"AUTH_104"'};
+
+/** Kraken's coins that earn, are staked, locked or on hold are balances of their own (XBT.F, DOT28.S, ETH2): how much
+ *  of which coin. Not those on another network (ETH.INK), nor shares (AAPL.T). */
+const KRAKEN_PART = /^(.+)\.(F|B|M|S|P|HOLD)$/;
+
+function krakenCoin(code: string, known: object): string {
+    const coin = KRAKEN_PART.exec(code)?.[1] ?? code;
+    if (coin === 'ETH2') return 'ETH';
+    if (coin === code) return code;
+    // (the days it is locked for: DOT28, FLOWH)
+    return [coin, coin.replace(/(\d+|H)$/, '')].find((c) => c in known) ?? code;
+}
+
+type Balances = Record<string, number>;
+
+/** `more` put to `balances`, to the last digit. */
+function add(ccxt: any, balances: Balances, more: Balances, coinOf = (code: string) => code): Balances {
+    const sum = {...balances};
+    Object.entries(more).forEach(([code, total]) => {
+        const coin = coinOf(code);
+        sum[coin] = Number(ccxt.Precise.stringAdd(String(sum[coin] ?? 0), String(total ?? 0)));
+    });
+    return sum;
+}
+
+/** Coinbase gives its accounts by pages of at most 100, and ccxt asks only for the first. */
+function askForAllPages(instance: any): void {
+    const page = instance.v2PrivateGetAccounts.bind(instance);
+    instance.v2PrivateGetAccounts = async (request: object) => {
+        // (by their ids: were a page given twice, its accounts would count once)
+        const accounts = new Map<string, unknown>();
+        let after: string | undefined;
+        for (;;) {
+            const answer = await page({...request, limit: 100, ...(after ? {starting_after: after} : {})});
+            const given: { id: string }[] = answer.data ?? [];
+            const before = accounts.size;
+            given.forEach((account) => accounts.set(account.id, account));
+            if (!answer.pagination?.next_uri || accounts.size === before) return {...answer, data: [...accounts.values()]};
+            after = given[given.length - 1].id;
+        }
+    };
+}
+
+/** Asks for what ccxt learns of the account only while it loads the markets, and kept markets leave out: whether
+ *  KuCoin's trading account is the "high-frequency" one, which is asked for by another name. */
+const knowAccount = async (name: string, instance: any): Promise<void> => {
+    if (name === 'kucoin' && instance.markets) await instance.loadMigrationStatus();
+};
+
+/** An exchange's balances, and how its other account was read (see exchangeAccounts), where it has one: `refused`:
+ *  these keys may not read it; `no-answer`: it is to be asked again; `failed`: it couldn't be read for another reason.
+ *  Its balances are then left out. */
+export type CcxtBalances = ApiResponse<AssetDTO[]> & { other?: 'ok' | 'refused' | 'no-answer' | 'failed' };
+
 const ccxtConnector = {
-    /** Cached exchange list (empty until ccxt has finished loading); also kicks off the load. */
+    /** Cached list of the exchanges that can be added (empty until ccxt has finished loading); also kicks off the load. */
     getExchanges(): string[] {
         void loadCcxt();
-        return exchangesCache;
+        return exchangesCache.filter(answersHere);
     },
-    /** Awaits ccxt, then returns the full exchange list. */
+    /** Awaits ccxt, then returns the exchanges that can be added: those known to answer here. */
     async getExchangesAsync(): Promise<string[]> {
         await loadCcxt();
-        return exchangesCache;
+        return exchangesCache.filter(answersHere);
     },
     /** What the exchange's API asks for, by ccxt's names (`apiKey`, `secret`, `password`…); null for one it
      *  doesn't know (any more). */
     async getRequiredCredentials(exchange: string): Promise<string[] | null> {
         const ccxt = await loadCcxt();
-        if (!exchangesCache.includes(exchange)) return null;
-        return requiredOf(new ccxt[exchange]());
+        const name = ccxtName(exchange);
+        if (!exchangesCache.includes(name)) return null;
+        return requiredOf(new ccxt[name]());
     },
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
                        additionalSetting: string | null,
                        /** it hasn't answered before: an exchange closed to browsers is told from no answer */
-                       unheard = false): Promise<ApiResponse<AssetDTO[]>> {
+                       unheard = false): Promise<CcxtBalances> {
         const ccxt = await loadCcxt();
-        const exchangeClass = (ccxt as any)[exchange];
+        const name = ccxtName(exchange);
+        const exchangeClass = (ccxt as any)[name];
+        if (needsFixedAddress(exchange)) return ApiResponse.fail(CCXT_UNSUPPORTED, `${exchange} takes keys only from an address that doesn't change`);
         if (exchangeClass) {
             let exchangeInstance: any;
+            let unsigned = false;
+            let proxyFailed: number | null = null;
+            /** A question about the account left without an answer. ccxt asks Gate and Bitget which kind of account it is,
+             *  takes no answer for "the old one", and gives that one's balance: none. So balances count only once all
+             *  of these are answered. (Public ones may stay without: BTCBOX never answers one of them.) */
+            let unanswered: unknown = null;
+            let aboutAccount = false;
             try {
                 exchangeInstance = new exchangeClass({
                     apiKey: apiKey,
-                    secret: apiSecret,
+                    secret: asKey(apiSecret),
                     password: password,
                 });
+                if (viaProxy(exchange)) {
+                    const ask = fetchThroughProxy(exchange);
+                    // (ccxt makes an error of its own of it, and leaves the reason out)
+                    exchangeInstance.fetchImplementation = (url: string, init: RequestInit) => ask(url, init).catch((e) => {
+                        if (e instanceof ProxyError) {
+                            console.warn(`could not ask ${exchange}:`, e.message);
+                            proxyFailed = e.code ?? proxyFailed;
+                        }
+                        throw e;
+                    });
+                }
+                const request = exchangeInstance.fetch;
+                exchangeInstance.fetch = async function (...asked: unknown[]) {
+                    // (ccxt signs a request right before it sends it)
+                    const account = aboutAccount;
+                    try {
+                        const answer = await request.apply(this, asked);
+                        // (ccxt passes on what isn't data as it is, a page that says "maintenance", and finds no balances in it)
+                        if (account && typeof answer === 'string') throw new ccxt.ExchangeNotAvailable(`${exchange} answered with something other than data`);
+                        return answer;
+                    } catch (e) {
+                        if (account && ccxt.NetworkError && e instanceof ccxt.NetworkError) unanswered = e;
+                        throw e;
+                    }
+                };
+                const sign = exchangeInstance.sign;
+                exchangeInstance.sign = function (...request: unknown[]) {
+                    // (Bitbns calls its own "v1" and "v2", and the public one "www")
+                    aboutAccount = name === 'bitbns' ? !/^www/.test(String(request[1])) : /private/i.test(String(request[1]));
+                    try {
+                        return sign.apply(this, request);
+                    } catch (e) {
+                        // (ccxt's own say what is wrong: something it needs isn't there)
+                        unsigned = !(ccxt.BaseError && e instanceof ccxt.BaseError);
+                        throw e;
+                    }
+                };
+                takeMarkets(name, exchangeInstance);
                 if (!exchangeInstance.checkRequiredCredentials(false) && !ccxtFields(exchange, requiredOf(exchangeInstance))) {
                     return ApiResponse.fail(CCXT_UNSUPPORTED, `${exchange} asks for what can't be given here`);
                 }
-                const balances: { [currency: string]: number } = await exchangeInstance.fetchTotalBalance()
-                const nonZeroBalances = {} as { [currency: string]: number }
-                Object.entries(balances)
+                await knowAccount(name, exchangeInstance);
+                if (name === 'coinbase') askForAllPages(exchangeInstance);
+                let balances: Balances = await exchangeInstance.fetchTotalBalance()
+                if (unanswered) throw unanswered;
+                if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, exchangeInstance.currencies ?? {}));
+                const otherTitle = otherAccountTitle(exchange);
+                let other: CcxtBalances['other'];
+                let otherBalances: Balances = {};
+                if (otherTitle) {
+                    try {
+                        otherBalances = await otherAccountBalance(exchange, exchangeInstance);
+                        other = unanswered ? 'no-answer' : 'ok';
+                    } catch (e) {
+                        console.warn(`could not read the other account of ${exchange}:`, e);
+                        other = ccxt.OperationFailed && e instanceof ccxt.OperationFailed ? 'no-answer'
+                            : ccxt.AuthenticationError && e instanceof ccxt.AuthenticationError || aboutKeys(exchangeInstance.last_http_response)
+                                ? 'refused' : 'failed';
+                    }
+                    if (other !== 'ok') otherBalances = {};
+                }
+                if ([balances, otherBalances].some((held) => Object.keys(held).some((code) => Number(held[code]) && isUnclearCode(code)))) {
+                    await needMarkets(name, exchangeInstance);
+                }
+                const assetsOf = (account: Balances, title: string) => Object.entries(account)
                     .filter(([, total]) => Number(total))
-                    .forEach(([currency, total]) => nonZeroBalances[currency] = total)
-                console.log(`successfully loaded ${exchange} account data`, nonZeroBalances)
-                const assets = Object.entries(nonZeroBalances)
                     .map(([currency, total]) => {
-                        const name = `${currency} SPOT`;
-                        const type = typeOf(exchangeInstance.currencies?.[currency]?.type, currency);
+                        const holding = `${currency} ${title}`;
+                        const type = exchangeAssetType(currency, currencySigns(exchangeInstance, currency));
                         return new AssetDTO(
-                            `${exchange}_${name}`,
+                            `${exchange}_${holding}`,
                             currency,
                             String(total),
-                            name,
+                            holding,
                             // a fiat's minor units (JPY 0, EUR 2); a coin's, even one with a fiat's ticker, 8
                             amountScale(currency, type === AssetType.fiat ? 'fiat' : 'crypto'),
                             type,
@@ -114,28 +277,38 @@ const ccxtConnector = {
                             true,
                             exchange,
                         );
-                    })
-                return ApiResponse.success(200, assets)
+                    });
+                const assets = [...assetsOf(balances, 'SPOT'), ...(otherTitle ? assetsOf(otherBalances, otherTitle) : [])];
+                console.log(`successfully loaded ${exchange} account data`, assets.map((a) => `${a.name}: ${a.amount}`));
+                return Object.assign(ApiResponse.success(200, assets), other && {other});
             } catch (error: any) {
                 console.error(error)
-                // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
-                const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError;
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;
+                // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
+                const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError
+                    || !unreachable && ccxt.BaseError && error instanceof ccxt.BaseError && aboutKeys(exchangeInstance?.last_http_response);
+                const address = !unreachable && ccxt.BaseError && error instanceof ccxt.BaseError
+                    && ([exchangeInstance?.last_http_response, error.message].some(aboutAddress)
+                        || !!ADDRESS_CODE[name] && String(error.message).includes(ADDRESS_CODE[name]));
                 // (a kind of NetworkError too, though it did answer)
                 const clock = ccxt.InvalidNonce && error instanceof ccxt.InvalidNonce;
                 // (not a timeout, nor an answer that says it is busy: those are kinds of it)
                 const noResponse = unreachable && error.constructor === ccxt.NetworkError;
                 const letters = noResponse && !sendableHeaders(exchangeInstance?.last_request_headers);
-                const closed = unheard && noResponse && !letters && await serverAnswers(exchangeInstance?.last_request_url);
+                const closed = unheard && noResponse && !letters && !viaProxy(exchange) && await serverAnswers(exchangeInstance?.last_request_url);
                 // Said only of one that can be reached: to one that can't, more keys are no help. (ccxt itself asks
                 // for no balances without them; the public data it asks for first says whether it answers.)
                 if (!unreachable && exchangeInstance && !exchangeInstance.checkRequiredCredentials(false)) {
                     return ApiResponse.fail(CCXT_MISSING, `${exchange} asks for more than is saved`);
                 }
                 return ApiResponse.fail(
-                    letters ? CCXT_LETTERS : closed ? CCXT_CLOSED : clock ? CCXT_CLOCK : rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
+                    letters ? CCXT_LETTERS : unsigned ? CCXT_UNSIGNED : closed ? CCXT_CLOSED : clock ? CCXT_CLOCK
+                        : address ? (viaProxy(exchange) ? CCXT_OUR_ADDRESS : CCXT_YOUR_ADDRESS) : rejected ? CCXT_REJECTED
+                        : noResponse && proxyFailed !== null ? proxyFailed : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
                     error.message || error.response?.data?.errorDescription,
                 )
+            } finally {
+                keepMarkets(name, exchangeInstance);
             }
         }
         return ApiResponse.fail(CCXT_UNKNOWN_EXCHANGE, `unknown exchange ${exchange}`);

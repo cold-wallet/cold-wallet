@@ -9,7 +9,7 @@ import PriceService from "../services/PriceService";
 import {isPriced} from "../ui/portfolio";
 import {historySource} from "../ui/visual";
 import {SHOWN_COINS, SHOWN_FIAT} from "../ui/money";
-import {isUnder, RefreshStatus, stateOf} from "../refresh/refreshState";
+import {isUnder, RefreshStatus, ScopeState, stateOf} from "../refresh/refreshState";
 import {BalanceHistory, HistoryBalance, HistoryPoint, priceKey} from "./balanceHistory";
 
 /** The balances of a source that is switched on. */
@@ -41,6 +41,9 @@ export const loadedLately = (status: RefreshStatus, scope: string, now: number):
     return at > 0 && now >= at && now - at < LATELY_MS;
 };
 
+/** It failed, and won't load until something changes. */
+const stopped = (s: ScopeState) => !!s.error && s.error.kind !== 'retry';
+
 /** A source whose balances come with the requests of `scopes`. `holds`: balances of that scope are on the
  *  dashboard (kept from when it was last read). */
 export function sourceState(key: string, scopes: string[], status: RefreshStatus, now: number,
@@ -53,8 +56,9 @@ export function sourceState(key: string, scopes: string[], status: RefreshStatus
         // (…unless it held something before: those balances aren't as they are now)
         partial: states.some((s) => !s.lately && s.error?.kind === 'unavailable' && holds(s.scope)),
         // An answer of over 15 minutes ago (a connection lost meanwhile) is waited for again. Nor is
-        // something that came but couldn't be read being asked for again (a Monobank account).
-        settled: states.every((s) => s.lately || (!!s.error && s.error.kind !== 'retry'))
+        // something that came but couldn't be read being asked for again (a Monobank account), nor a part of
+        // a source that won't load as a whole.
+        settled: states.every((s) => s.lately || stopped(s) || stopped(stateOf(status, key)))
             && !Object.entries(status).some(([k, s]) => k !== key && isUnder(k, key) && s.error?.kind === 'retry'
                 && !s.lastSuccessAt),
     };

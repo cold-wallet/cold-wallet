@@ -7,7 +7,7 @@ const fake = vi.hoisted(() => ({
     needsPass: false,
     needsUid: false,
     askedForBalances: 0,
-    currencies: undefined as Record<string, { type?: string }> | undefined,
+    currencies: undefined as Record<string, { type?: string, networks?: object }> | undefined,
 }));
 vi.mock('ccxt', () => {
     class AuthenticationError extends Error {}
@@ -31,7 +31,7 @@ vi.mock('ccxt', () => {
             return Promise.resolve(fake.balances);
         }
     }
-    return {default: {exchanges: ['fakex'], fakex, AuthenticationError, NetworkError, InvalidNonce}};
+    return {default: {exchanges: ['fakex', 'gate'], fakex, gate: fakex, AuthenticationError, NetworkError, InvalidNonce}};
 });
 
 import ccxtConnector from "./ccxtConnector";
@@ -56,7 +56,24 @@ describe("a ccxt exchange balance's type", () => {
 
     it("goes by the code where the exchange doesn't say", async () => {
         fake.currencies = {ALL: {}, BTC: {type: 'other'}};
-        expect(await types()).toEqual({ALL: AssetType.fiat, EUR: AssetType.fiat, BTC: AssetType.crypto});
+        expect(await types()).toEqual({ALL: AssetType.crypto, EUR: AssetType.fiat, BTC: AssetType.crypto});
+    });
+
+    it('is money for dollars, euros and pounds, whatever ccxt says; a fiat code no exchange holds is a coin', async () => {
+        fake.balances = {USD: 1, EUR: 1, GBP: 1, TRY: 1, MNT: 1, RON: 1};
+        fake.currencies = {USD: {type: 'crypto'}, EUR: {type: 'crypto'}, GBP: {type: 'crypto'}};
+        const {fiat, crypto} = AssetType;
+        expect(await types()).toEqual({USD: fiat, EUR: fiat, GBP: fiat, TRY: fiat, MNT: crypto, RON: crypto});
+    });
+
+    it('is money for one ccxt has as a coin that is on no network; a coin with such a ticker is on one', async () => {
+        fake.balances = {JPY: 1, SGD: 1, CAD: 1, INR: 1, MNT: 1};
+        fake.currencies = {
+            JPY: {type: 'crypto', networks: {}}, SGD: {type: 'crypto'}, CAD: {type: 'crypto', networks: {ERC20: {}}},
+            INR: {type: 'crypto', networks: {BEP20: {}}}, MNT: {type: 'crypto', networks: {}},
+        };
+        const {fiat, crypto} = AssetType;
+        expect(await types()).toEqual({JPY: fiat, SGD: fiat, CAD: crypto, INR: crypto, MNT: crypto});
     });
 
     it("keeps a coin's decimals for a coin with a fiat ticker, and the fiat's for fiat", async () => {
@@ -68,7 +85,7 @@ describe("a ccxt exchange balance's type", () => {
     });
 
     it('goes by the code when the exchange has no currency list', async () => {
-        expect(await types()).toEqual({ALL: AssetType.fiat, EUR: AssetType.fiat, BTC: AssetType.crypto});
+        expect(await types()).toEqual({ALL: AssetType.crypto, EUR: AssetType.fiat, BTC: AssetType.crypto});
     });
 });
 
@@ -145,5 +162,12 @@ describe('what an exchange is asked with', () => {
             fake.needsPass = fake.needsUid = false;
             vi.unstubAllGlobals();
         }
+    });
+
+    it('is asked for by its present name where it is saved under one ccxt dropped', async () => {
+        const r = await ccxtConnector.loadUserData('gateio', 'k', 's', 'p', null);
+        expect(r.result?.map((a) => a.id)).toContain('gateio_BTC SPOT'); // (its holdings stay the same ones)
+        expect(await ccxtConnector.getRequiredCredentials('gateio')).toEqual(['apiKey', 'secret', 'password']);
+        expect(await ccxtConnector.getRequiredCredentials('gone')).toBeNull();
     });
 });

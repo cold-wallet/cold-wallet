@@ -663,7 +663,7 @@ export default function ColdWallet(
                 sources: historySources({
                     status, settings: userData.settings, now,
                     addresses: addressSources,
-                    holds: (scope) => scopeHolds(scope, binanceUserData, okxUserData),
+                    holds: (scope) => scopeHolds(scope, binanceUserData, okxUserData, ccxtUserData),
                 }),
                 fresh: new PriceService(
                     (fresh('binance') && binancePrices) || {},

@@ -41,7 +41,7 @@ const seconds = (ms: number) => `${Math.max(1, Math.ceil(ms / 1000))} s`;
 type KeyedError = ScopeError & { key: string };
 
 /** What is said of it: the reason, where it is known. */
-const saidOf = (e: KeyedError): string => (e.why ? refusalText(e.why, sourceLabelOf(e.key.split('/')[0]), 'keys') : e.message);
+const saidOf = (e: KeyedError): string => (e.why ? refusalText(e.why, sourceLabelOf(e.key.split('/')[0]), 'keys', e.key.split('/')[1]) : e.message);
 
 /** A retry the button doesn't colour (see ScopeError.quiet): it reads as loading. */
 const loudRetry = (e: ScopeError) => e.kind === 'retry' && !e.quiet;

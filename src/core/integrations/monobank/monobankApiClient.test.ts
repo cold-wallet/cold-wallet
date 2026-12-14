@@ -100,11 +100,14 @@ describe('a Monobank answer that cannot be read', () => {
 });
 
 describe('a holding', () => {
-  it('may be negative only for a bank account, and is never zero', () => {
-    const make = (amount: string, bank: boolean) => () => new AssetDTO('id', 'UAH', amount, 'UAH card', 2, fiat, false, bank);
-    expect(make('-10', true)).not.toThrow();
-    expect(make('-10', false)).toThrow();
-    expect(make('0', true)).toThrow();
-    expect(make('0', false)).toThrow();
+  it('may be negative only at a bank or an exchange, and is never zero', () => {
+    const make = (amount: string, ...source: boolean[]) => () => new AssetDTO('id', 'UAH', amount, 'UAH card', 2, fiat, ...source as []);
+    const sources = [[true], [false, true], [false, false, true], [false, false, false, true]];
+    sources.forEach((source) => {
+      expect(make('-10', ...source)).not.toThrow();
+      expect(make('0', ...source)).toThrow();
+    });
+    expect(make('-10')).toThrow();
+    expect(make('0')).toThrow();
   });
 });

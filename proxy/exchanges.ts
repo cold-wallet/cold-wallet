@@ -1,0 +1,70 @@
+// proxy/exchanges.ts — the exchanges asked through the proxy, and the addresses each is asked at.
+//
+// They answer anyone but a page in a browser: nothing in their answer lets one read it. The proxy asks these
+// addresses and no others; the app sends through it only what goes to them (see ccxt/exchangeProxy).
+//
+// Not here, though closed to browsers: those that turn away a country or an address (binanceus, bithumb, gemini,
+// latoken), and those sent the secret itself, which must not come here (alpaca, bitteam, luno, probit, timex).
+
+/** The ccxt this list, and that of the exchanges asked directly (ccxt/exchangeProxy), were checked with: with made-up
+ *  keys, each exchange answered that they are wrong. Another ccxt may ask at other addresses, in another way, or
+ *  overlook a refusal: ask them all again (through the proxy in AWS: some turn a home address away), then put the new
+ *  version and date here. A test fails until then. And run scripts/currencySigns.ts: it shows what they tell money
+ *  from coins by now. */
+export const CHECKED_WITH = { ccxt: '4.5.92', on: '2026-12-14' };
+
+export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
+    apex: ['omni.apex.exchange'],
+    backpack: ['api.backpack.exchange'],
+    bequant: ['api.bequant.io'],
+    bigone: ['big.one'],
+    bingx: ['open-api.bingx.com'],
+    bitbank: ['api.bitbank.cc'],
+    bitbns: ['bitbns.com', 'api.bitbns.com'],
+    bitfinex: ['api-pub.bitfinex.com', 'api.bitfinex.com'],
+    bitflyer: ['api.bitflyer.com'],
+    bitget: ['api.bitget.com'],
+    bitrue: ['www.bitrue.com', 'fapi.bitrue.com'],
+    bitso: ['bitso.com'],
+    bitstamp: ['www.bitstamp.net'],
+    bittrade: ['api-cloud.bittrade.co.jp'],
+    bitvavo: ['api.bitvavo.com'],
+    btcbox: ['www.btcbox.co.jp'],
+    btcmarkets: ['api.btcmarkets.net'],
+    btcturk: ['api.btcturk.com'],
+    cex: ['trade.cex.io'],
+    coinbase: ['api.coinbase.com'],
+    coincheck: ['coincheck.com'],
+    coinone: ['api.coinone.co.kr'],
+    coinsph: ['api.pro.coins.ph'],
+    coinspot: ['www.coinspot.com.au'],
+    cryptocom: ['api.crypto.com'],
+    digifinex: ['openapi.digifinex.com'],
+    fmfwio: ['api.fmfw.io'],
+    foxbit: ['api.foxbit.com.br'],
+    gate: ['api.gateio.ws'],
+    hashkey: ['api-glb.hashkey.com'],
+    hitbtc: ['api.hitbtc.com'],
+    hollaex: ['api.hollaex.com'],
+    htx: ['api.huobi.pro', 'api.hbdm.vn'],
+    independentreserve: ['api.independentreserve.com'],
+    indodax: ['indodax.com'],
+    kraken: ['api.kraken.com'],
+    krakenfutures: ['futures.kraken.com'],
+    kucoin: ['api.kucoin.com', 'api-futures.kucoin.com'],
+    kucoinfutures: ['api.kucoin.com', 'api-futures.kucoin.com'],
+    lbank: ['api.lbank.info', 'lbkperp.lbank.com'],
+    mexc: ['api.mexc.com'],
+    myokx: ['eea.okx.com'],
+    okxus: ['us.okx.com'],
+    p2b: ['api.p2pb2b.com'],
+    phemex: ['api.phemex.com'],
+    poloniex: ['api.poloniex.com'],
+    tokocrypto: ['www.tokocrypto.com'],
+    toobit: ['api.toobit.com'],
+    whitebit: ['whitebit.com'],
+    xt: ['sapi.xt.com', 'dapi.xt.com', 'fapi.xt.com'],
+    zaif: ['api.zaif.jp'],
+};
+
+export const ALLOWED_HOSTS: ReadonlySet<string> = new Set(Object.values(PROXY_HOSTS).flat());

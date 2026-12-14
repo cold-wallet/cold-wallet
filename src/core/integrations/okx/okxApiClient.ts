@@ -2,7 +2,8 @@ import ApiResponse from "../../domain/ApiResponse";
 import {AccountBalance, Instrument, RestClient, SubAccountBalances, Ticker} from 'okx-api';
 import axios from 'axios';
 import AssetDTO from "../../domain/AssetDTO";
-import {exchangeAssetType} from "../../domain/currencyKind";
+import {exchangeAssetType, isFiatCode} from "../../domain/currencyKind";
+import {amountScale} from "../../utils/amount";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
 
 const okxApiClient = {
@@ -43,8 +44,8 @@ const okxApiClient = {
                 params: { instType: 'SPOT' }
             });
             const instruments: Instrument[] = response.data.data;
-            const currencies = instruments
-                .filter(instrument => instrument.state !== "preopen")
+            const traded = instruments.filter(instrument => instrument.state !== "preopen");
+            const currencies = traded
                 .reduce((merged: { [p: string]: OkxCurrencyResponse }, instrument) => {
                     merged[instrument.baseCcy] = {
                         symbol: instrument.baseCcy,
@@ -52,6 +53,14 @@ const okxApiClient = {
                     };
                     return merged;
                 }, {});
+            // money isn't sold there: it is what others are bought for
+            traded.filter(({quoteCcy}) => isFiatCode(quoteCcy)).forEach(({quoteCcy}) => {
+                currencies[quoteCcy] = {
+                    symbol: quoteCcy,
+                    precision: currencies[quoteCcy]?.precision ?? amountScale(quoteCcy, 'fiat'),
+                    pays: true,
+                };
+            });
             return ApiResponse.success(200, currencies,)
         } catch (error: any) {
             console.warn('Error fetching currencies from OKX:', error.message || error);
@@ -121,7 +130,8 @@ function extractOkxAsset(type: string, balance: { ccy: string, eq: string },
         String(balance.eq),
         `${balance.ccy} ${type} OKX`,
         decimalScale,
-        exchangeAssetType(balance.ccy),
+        // (OKX says no more of a currency to a page in a browser)
+        exchangeAssetType(balance.ccy, {pays: okxCurrencies?.[balance.ccy]?.pays}),
         false,
         false,
         true,

@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { stateOf } from '../../refresh/refreshState';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
+import { balancesComing } from '../../refresh/describe';
+import { sourceState } from '../../history/snapshot';
+import { onState } from '../connecting';
 import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, savedEnabledCcxtIntegrations } from './CcxtLoader';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
@@ -53,6 +56,138 @@ describe('mergeCcxtSync', () => {
   it('ignores the answer of an exchange switched off meanwhile, and keeps the others as they are', () => {
     const next = mergeCcxtSync(saved, ['bybit'], [['kraken', ApiResponse.success(200, [coin('kraken', 'XRP')])], ['bybit', ApiResponse.success(200, [])]]);
     expect(currencies(next)).toEqual({ kraken: ['BTC'], bybit: [] });
+  });
+});
+
+describe("an exchange's other account", () => {
+  const main = (currency: string) => new AssetDTO(`whitebit_${currency} Main`, currency, '1', `${currency} Main`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
+  const answer = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { other });
+  const names = (d: CcxtAccountsData) => d.whitebit.map((a) => a.name);
+
+  it('keeps its last balances while it is not read, and is as it answers once it is', () => {
+    const saved = { whitebit: [coin('whitebit', 'BTC'), main('ETH')] };
+    const after = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) =>
+      names(mergeCcxtSync(saved, ['whitebit'], [['whitebit', answer(other, ...assets)]]));
+    expect(after('refused', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main']);
+    expect(after('no-answer')).toEqual(['ETH Main']);
+    expect(after('failed')).toEqual(['ETH Main']);
+    expect(after('ok', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT']);
+  });
+
+  it('is said to be missing when switched on and later, asked again when it did not answer, and forgotten once off', async () => {
+    const dev = device();
+    const { result, rerender } = renderHook(({ on }) => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(on) }), tracker) };
+    }, { initialProps: { on: false } });
+    const state = () => stateOf(result.current.tracker.current(), 'ccxt:whitebit/main');
+    connector.loadUserData.mockResolvedValueOnce(answer('refused', coin('whitebit', 'BTC')));
+    await act(async () => { const a = await result.current.connectCcxt('whitebit', { key: 'test-key', secret: 'test-secret' }); if ('take' in a) a.take(); });
+    rerender({ on: true });
+    expect(names(result.current.ccxtUserData)).toEqual(['BTC SPOT']);
+    expect(state()).toMatchObject({ running: 0, error: { kind: 'unavailable', why: 'no-account' } });
+    const said = onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys');
+    expect(said).toMatchObject({ state: 'On', failed: true, note: 'WhiteBIT didn’t give the balances of the main account. Check the keys’ permissions.' });
+
+    const later = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms);
+    const clock = later(120_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('no-answer', coin('whitebit', 'BTC')));
+    await act(async () => result.current.refreshCcxt());
+    expect(state()).toMatchObject({ running: 0, error: { kind: 'retry' } });
+    expect(state().error?.why).toBeUndefined();
+    expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').error).toBeNull();
+
+    // (it failed at the exchange: the keys aren't blamed)
+    clock.mockRestore();
+    const failed = later(180_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('failed', coin('whitebit', 'BTC')));
+    await act(async () => result.current.refreshCcxt());
+    failed.mockRestore();
+    expect(state()).toMatchObject({ running: 0, error: { kind: 'unavailable', why: 'account-failed' } });
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys').note)
+      .toBe('Couldn’t read the main account of WhiteBIT, so its balances may be missing or out of date.');
+
+    const after = later(240_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('ok', main('ETH')));
+    await act(async () => result.current.refreshCcxt());
+    expect([names(result.current.ccxtUserData), state().error, state().running]).toEqual([['ETH Main'], null, 0]);
+
+    // (the exchange itself fails: nothing is known of its account, and nothing is on its way)
+    after.mockRestore();
+    const last = later(360_000);
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(503, 'down'));
+    await act(async () => result.current.refreshCcxt());
+    last.mockRestore();
+    expect([names(result.current.ccxtUserData), state().running]).toEqual([['ETH Main'], 0]);
+    rerender({ on: false });
+    await waitFor(() => expect(Object.keys(result.current.tracker.current())).toEqual([]));
+  });
+
+  describe('while the exchange itself fails', () => {
+    const [WHOLE, OTHER] = ['ccxt:whitebit', 'ccxt:whitebit/main'];
+    const down = ApiResponse.fail(503, 'down'), turnedDown = ApiResponse.fail(401, 'no');
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    /** WhiteBIT polled for `seconds`, a third of a second each time: `first` its first answers, `then` all later ones.
+     *  What it looks like goes by `look`, twice a second. */
+    const polled = async (seconds: number, first: unknown[], then: unknown, look: (seen: ReturnType<typeof view>) => void = () => undefined) => {
+      const soon = (a: unknown) => () => new Promise((r) => { setTimeout(() => r(a), 300); });
+      connector.loadUserData.mockImplementation(soon(then));
+      first.forEach((a) => connector.loadUserData.mockImplementationOnce(soon(a)));
+      const dev = device();
+      const { result, unmount } = renderHook(() => {
+        const tracker = useRefreshTracker();
+        return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+      });
+      for (let i = 0; i < seconds * 2; i++) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+        look(view(result.current.tracker.current()));
+      }
+      const seen = view(result.current.tracker.current());
+      unmount();
+      return { ...seen, asked: connector.loadUserData.mock.calls.length };
+    };
+    const view = (status: ReturnType<ReturnType<typeof useRefreshTracker>['current']>) => ({
+      coming: balancesComing(status),
+      other: stateOf(status, OTHER),
+      history: sourceState(WHOLE, [WHOLE, OTHER], status, Date.now()),
+    });
+
+    it.each([
+      ['turned down', turnedDown, 2],
+      ['down', down, 8],
+    ])('it is asked no more often for an account that had not answered: %s', async (_, fails, times) => {
+      const { asked, other } = await polled(300, [answer('no-answer', coin('whitebit', 'BTC'))], fails);
+      expect(asked).toBe(times);
+      expect(other.error).toBeNull();
+      // (as often as after one that had)
+      connector.loadUserData.mockReset();
+      expect((await polled(300, [answer('ok', coin('whitebit', 'BTC'))], fails)).asked).toBe(times);
+    });
+
+    it('its balances are on their way only the first time', async () => {
+      connector.loadUserData.mockReset();
+      const seen: boolean[] = [];
+      const { asked } = await polled(120, [], down, ({ coming }) => seen.push(coming));
+      expect(asked).toBeGreaterThan(2);
+      expect(seen).not.toContain(true); // (the first try is over by the first look)
+    });
+
+    it.each(['ok', 'refused', 'failed'] as const)('what is known of the account stays through a failure that passes: %s', async (was) => {
+      const unknown: number[] = [];
+      let at = 0;
+      const { other, asked } = await polled(130, [answer(was, coin('whitebit', 'BTC')), down], answer(was, coin('whitebit', 'BTC')),
+        ({ history }) => { at++; if (!history.known) unknown.push(at); });
+      expect(asked).toBe(3);
+      expect(unknown).toEqual([]);
+      expect(other.error?.why).toBe(was === 'ok' ? undefined : was === 'refused' ? 'no-account' : 'account-failed');
+    });
+
+    it('history waits for neither once the keys are turned down, and for both while it gives no answer', async () => {
+      expect((await polled(5, [], turnedDown)).history).toMatchObject({ known: false, settled: true });
+      expect((await polled(5, [], down)).history).toMatchObject({ known: false, settled: false });
+    });
   });
 });
 
@@ -162,6 +297,7 @@ describe('CcxtLoader', () => {
     };
     expect(await why(401)).toEqual({ refused: 'rejected' });
     expect(await why(503)).toEqual({ refused: 'no-answer' });
+    expect([await why(-7), await why(-8), await why(-9)]).toEqual([{ refused: 'proxy-failed' }, { refused: 'proxy-busy' }, { refused: 'proxy-stopped' }]);
     expect(await why(-1)).toEqual({ refused: 'closed' });
     expect(await why(-2)).toEqual({ refused: 'clock' });
     expect(await why(-3)).toEqual({ refused: 'letters' });
@@ -206,10 +342,10 @@ describe('CcxtLoader', () => {
       const dev = device(saved);
       return renderHook(() => {
         const tracker = useRefreshTracker();
-        return { tracker, ...CcxtLoader(true, dev, wallet('w', { kraken: integration(true) }), tracker) };
+        return { tracker, ...CcxtLoader(true, dev, wallet('w', { gemini: integration(true) }), tracker) };
       });
     };
-    const error = (r: ReturnType<typeof start>) => stateOf(r.result.current.tracker.current(), 'ccxt:kraken').error;
+    const error = (r: ReturnType<typeof start>) => stateOf(r.result.current.tracker.current(), 'ccxt:gemini').error;
     const lookedInto = () => connector.loadUserData.mock.calls.map((c) => c[5]);
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(-1, 'x'));
     const t = start();
@@ -219,9 +355,9 @@ describe('CcxtLoader', () => {
     expect(lookedInto()).toEqual([true, false]);
     expect(error(t)).toMatchObject({ kind: 'fatal', quiet: true, why: 'closed' });
     // (it is asked on, so one that opens is there by itself)
-    connector.loadUserData.mockResolvedValueOnce(ApiResponse.success(200, [coin('kraken', 'BTC')]));
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.success(200, [coin('gemini', 'BTC')]));
     await act(async () => t.result.current.loadCcxtUserData());
-    expect([error(t), currencies(t.result.current.ccxtUserData)]).toEqual([null, { kraken: ['BTC'] }]);
+    expect([error(t), currencies(t.result.current.ccxtUserData)]).toEqual([null, { gemini: ['BTC'] }]);
     // (it isn't closed, then: no answer is only that)
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(503, 'x'));
     const later = Date.now() + 120_000;
@@ -234,9 +370,31 @@ describe('CcxtLoader', () => {
 
     // one whose balances were here before isn't closed: it just doesn't answer now
     connector.loadUserData.mockReset().mockResolvedValue(ApiResponse.fail(503, 'x'));
-    const before = start({ kraken: [coin('kraken', 'BTC')] });
+    const before = start({ gemini: [coin('gemini', 'BTC')] });
     await waitFor(() => expect(error(before)?.kind).toBe('retry'));
     expect(lookedInto()).toEqual([false]);
+  });
+
+  it('keys turned down are asked with again after half an hour where the proxy asks for everyone, or by hand', async () => {
+    connector.loadUserData.mockResolvedValue(ApiResponse.fail(401, 'x'));
+    const dev = device();
+    // kraken is asked through the proxy, bybit directly
+    const { result, unmount } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { kraken: integration(true), bybit: integration(true) }), tracker) };
+    });
+    const asked = () => connector.loadUserData.mock.calls.splice(0).map((c) => c[0]).sort();
+    await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:kraken').error).toBeTruthy());
+    expect(asked()).toEqual(['bybit', 'kraken']);
+    await act(async () => result.current.loadCcxtUserData());
+    expect(asked()).toEqual(['bybit']);
+    await act(async () => result.current.refreshCcxt(['kraken']));
+    expect(asked()).toEqual(['kraken']);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 60_000);
+    await act(async () => result.current.loadCcxtUserData());
+    clock.mockRestore();
+    expect(asked()).toEqual(['bybit', 'kraken']);
+    unmount();
   });
 
   it('one that is on says what it lacks; where the user can do nothing about it, it is not raised as an error', async () => {
@@ -255,6 +413,8 @@ describe('CcxtLoader', () => {
     };
     expect(await said(-4)).toEqual(['fatal', false, 'missing']);
     expect(await said(-5)).toEqual(['fatal', true, 'unsupported']);
+    expect(await said(-6)).toEqual(['fatal', false, 'unsigned']);
+    expect(await said(-10)).toEqual(['fatal', false, 'our-address']);
     expect(await said(404)).toEqual(['fatal', true, 'gone']);
     expect(await said(401)).toEqual(['fatal', false, undefined]);
   });

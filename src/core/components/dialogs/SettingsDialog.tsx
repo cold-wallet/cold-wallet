@@ -10,6 +10,7 @@ import Props from "../Props";
 import { useBackupImport } from "../settings/ImportData/useBackupImport";
 import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
+import { ccxtName } from "../../integrations/ccxt/ccxtNames";
 import { givenHere, isConfigured, keptMetaMaskAddresses, metaMaskGives } from "./integrationActions";
 import { PARTNERS, integrationLook, titleCase } from "./partners";
 import IntegrationForm from "./IntegrationForm";
@@ -373,7 +374,7 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
 
   const query = q.trim().toLowerCase();
   const matches = (exchanges || [])
-    .filter((e) => !taken.includes(e) && (!query || e.toLowerCase().includes(query)))
+    .filter((e) => !taken.some((name) => ccxtName(name) === e) && (!query || e.toLowerCase().includes(query)))
     // names starting with what was typed come first
     .sort((a, b) => Number(!a.toLowerCase().startsWith(query)) - Number(!b.toLowerCase().startsWith(query)));
 

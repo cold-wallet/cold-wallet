@@ -2,11 +2,13 @@ import StorageFactory from "../../domain/StorageFactory";
 import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
-import ccxtConnector from "./ccxtConnector";
+import ccxtConnector, {CcxtBalances} from "./ccxtConnector";
 import {
-    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
-    CCXT_UNSUPPORTED,
+    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
+    CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
+import {inOtherAccount, otherAccountScope} from "./exchangeAccounts";
+import {viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
@@ -16,17 +18,26 @@ import {ConnectAnswer, Refusal} from "../connecting";
 import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
 
 const USER_DATA_INTERVAL_MS = 60_000;
-const exchangeOfScope = (key: string) => key.slice('ccxt:'.length);
+const exchangeOfScope = (key: string) => key.slice('ccxt:'.length).split('/')[0];
+/** Keys turned down are asked with again only so often where the proxy asks for everyone: an exchange may turn its
+ *  address away for a key it doesn't know (Kraken does). The refresh button asks at once. */
+const TURNED_DOWN_WAIT_MS = 30 * 60_000;
 const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {
-    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSUPPORTED].includes(code)
+    return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSIGNED, CCXT_UNSUPPORTED,
+        CCXT_OUR_ADDRESS, CCXT_YOUR_ADDRESS].includes(code)
         ? 'fatal' : 'retry';
 }
 /** The reasons that are known, apart from keys turned down and no answer. */
 const WHY: Record<number, Refusal> = {
     [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
-    [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported',
+    [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported', [CCXT_UNSIGNED]: 'unsigned',
+    [CCXT_OUR_ADDRESS]: 'our-address', [CCXT_YOUR_ADDRESS]: 'your-address',
+};
+/** Those that pass by themselves: said only where it is being switched on, and retried quietly once it is. */
+const PASSES: Record<number, Refusal> = {
+    [CCXT_NO_ANSWER]: 'no-answer', [CCXT_PROXY_FAILED]: 'proxy-failed', [CCXT_PROXY_BUSY]: 'proxy-busy', [CCXT_PROXY_STOPPED]: 'proxy-stopped',
 };
 /** Those the user can do nothing about. */
 const NOTHING_TO_DO = [CCXT_CLOSED, CCXT_UNSUPPORTED, CCXT_UNKNOWN_EXCHANGE];
@@ -44,18 +55,21 @@ export function savedEnabledCcxtIntegrations(userData: UserData): string[] {
 }
 
 /** Balances after a sync: each exchange that answered gets exactly what it answered (an empty
- *  list when everything was sold), one that failed keeps its last balances. Answers only count
+ *  list when everything was sold), one that failed keeps its last balances, and so does an account of it that
+ *  couldn't be read (see exchangeAccounts). Answers only count
  *  for exchanges still switched on (`enabled`, as of when they land); every other exchange keeps
  *  what it has, so one switched on meanwhile keeps the balances it was switched on with. Exchanges
  *  switched off are dropped by `keepEnabledCcxt`, not here. */
 export function mergeCcxtSync(
     saved: CcxtAccountsData,
     enabled: string[],
-    answers: [string, ApiResponse<AssetDTO[]>][],
+    answers: [string, CcxtBalances][],
 ): CcxtAccountsData {
     const next: CcxtAccountsData = { ...saved };
     answers.forEach(([exchange, response]) => {
-        if (response.success && enabled.includes(exchange)) next[exchange] = response.result || [];
+        if (!response.success || !enabled.includes(exchange)) return;
+        const unread = !!response.other && response.other !== 'ok';
+        next[exchange] = [...response.result || [], ...(unread ? (saved[exchange] || []).filter(a => inOtherAccount(exchange, a)) : [])];
     });
     return next;
 }
@@ -101,6 +115,18 @@ export default function CcxtLoader(
     const runner = useScopedRunner(tracker, false);
     /** found closed to browsers since the page was opened */
     const closed = useRef(new Set<string>());
+    /** How an exchange's other account was read. One these keys may not read, or that failed, is said to be so; one that didn't answer
+     *  is asked again, with the whole exchange. It is read with the exchange and has only outcomes of its own: it is
+     *  never loading by itself, and once the exchange fails (no `other`) that says when both are asked again. */
+    const tellOther = (exchange: string, ticket: number, other?: CcxtBalances['other']) => {
+        const scope = otherAccountScope(exchange);
+        if (!scope) return;
+        if (!other) tracker.stopRetry(ticket, scope);
+        else if (other === 'ok') tracker.succeed(ticket, scope);
+        else if (other === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
+        else if (other === 'failed') tracker.fail(ticket, scope, 'Not read', 'unavailable', false, 'account-failed');
+        else tracker.fail(ticket, scope, 'No answer', 'retry');
+    };
     /** it has never given its balances here, on an earlier visit either */
     const unheard = (exchange: string) => !ccxtUserData[exchange] && !stateOf(tracker.current(), ccxtScope(exchange)).lastSuccessAt;
 
@@ -113,6 +139,7 @@ export default function CcxtLoader(
         const enabled = savedEnabledCcxtIntegrations(userData).filter(e => exchanges.includes(e));
         if (!enabled.length) return Promise.resolve();
         return runner(enabled.map(ccxtScope), manual, async (keys, settle) => {
+            const ticket = tracker.ticket();
             await Promise.all(keys.map(exchangeOfScope).map(exchange => ccxtConnector.loadUserData(
                 exchange,
                 integrations[exchange].apiKey,
@@ -122,14 +149,18 @@ export default function CcxtLoader(
                 unheard(exchange) && !closed.current.has(exchange),
             ).catch((e: unknown) => {
                 console.info(`could not sync ${exchange}`, e);
-                return ApiResponse.fail<AssetDTO[]>(0, String(e));
+                return ApiResponse.fail<AssetDTO[]>(0, String(e)) as CcxtBalances;
             }).then(response => {
                 const key = ccxtScope(exchange);
                 const enabledNow = savedEnabledCcxtIntegrations(openWallet.current);
                 // (switched off meanwhile, and maybe given other keys: this answer is of the ones it had)
                 if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
-                    savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) { settle.skip(key); return; }
+                    savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) {
+                    settle.skip(key);
+                    return;
+                }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
+                tellOther(exchange, ticket, response.other);
                 if (response.success) {
                     settle.ok(key);
                     return;
@@ -158,14 +189,15 @@ export default function CcxtLoader(
         const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
         const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
         if (!response.success) {
-            return {refused: WHY[response.code] ?? (response.code === CCXT_NO_ANSWER ? 'no-answer'
-                : response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
+            return {refused: WHY[response.code] ?? PASSES[response.code] ?? (response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
         }
         return {
             take: () => {
                 setCcxtUserData((saved) => ({...saved, [exchange]: response.result || []}));
-                tracker.forget((k) => k === ccxtScope(exchange));
-                tracker.succeed(tracker.begin([ccxtScope(exchange)], true), ccxtScope(exchange));
+                tracker.forget((k) => isCcxtScope(k) && exchangeOfScope(k) === exchange);
+                const ticket = tracker.begin([ccxtScope(exchange)], true);
+                tracker.succeed(ticket, ccxtScope(exchange));
+                tellOther(exchange, ticket, response.other);
             },
         };
     };
@@ -175,7 +207,11 @@ export default function CcxtLoader(
         const now = Date.now();
         const status = tracker.current();
         void loadExchanges(savedEnabledCcxtIntegrations(userData)
-            .filter(exchange => dueForPoll(stateOf(status, ccxtScope(exchange)), now, USER_DATA_INTERVAL_MS)), false);
+            .filter(exchange => {
+                const state = stateOf(status, ccxtScope(exchange));
+                const turnedDown = state.error?.kind === 'fatal' && viaProxy(exchange) && now - state.error.at < TURNED_DOWN_WAIT_MS;
+                return !turnedDown && dueForPoll(state, now, USER_DATA_INTERVAL_MS);
+            }), false);
     };
     // on start (a wallet already open), then every minute; ColdWallet also calls it right after
     // an unlock or an import, like the other exchanges
@@ -183,7 +219,7 @@ export default function CcxtLoader(
     useEffect(loadCcxtUserData, []);
     useInterval(loadCcxtUserData, USER_DATA_INTERVAL_MS);
     useRetry(tracker, '', keys => {
-        const exchanges = keys.filter(isCcxtScope).map(exchangeOfScope);
+        const exchanges = [...new Set(keys.filter(isCcxtScope).map(exchangeOfScope))];
         if (exchanges.length) void loadExchanges(exchanges, false);
     });
 

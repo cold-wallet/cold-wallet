@@ -1,0 +1,446 @@
+// @vitest-environment node
+import ccxt from 'ccxt';
+import {createProxy} from '../../../../proxy/handler';
+import {CHECKED_WITH, PROXY_HOSTS} from '../../../../proxy/exchanges';
+import {dependencies} from '../../../../package.json';
+import {
+    CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNSIGNED,
+    CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
+} from './ccxtErrors';
+import {AssetType} from '../../domain/AssetDTO';
+import ccxtConnector from './ccxtConnector';
+import {answersHere, fetchThroughProxy, proxySees, viaProxy} from './exchangeProxy';
+
+const {generateKeyPairSync} = process.getBuiltinModule('node:crypto');
+const PAGE = 'https://wallet.test';
+const SECRET = Buffer.from('made-up-secret-made-up-secret-32').toString('base64');
+const PASS = 'made-up-pass';
+
+/** Everything in what is sent that can be read: as it is, and with what is in base64 decoded (also within another). */
+const readable = (text: string, depth = 3): string => depth === 0 ? text : [text, ...(text.match(/[\w+/-]{8,}=*/g) ?? [])
+    .map((part) => readable(Buffer.from(part, 'base64').toString('latin1'), depth - 1))].join('\n');
+
+interface Sent { url: string, method: string, headers: Record<string, string>, body?: string }
+/** ccxt as it is → the app's side of the proxy → the proxy as it is → `exchange`. */
+let exchange: (sent: Sent) => Response | Promise<Response>;
+let sent: Sent[] = [];
+const json = (body: unknown, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), {status, headers: {'content-type': 'application/json'}});
+
+beforeEach(() => {
+    vi.stubGlobal('window', {location: {hostname: 'wallet.test'}});
+    vi.stubEnv('VITE_EXCHANGE_PROXY', 'https://proxy.test/');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    sent = [];
+    const proxy = createProxy({
+        allowed: (origin) => origin === PAGE,
+        fetch: (async (url: string, init: any) => {
+            const one = {url, method: init.method, headers: init.headers, body: init.body};
+            sent.push(one);
+            return exchange(one);
+        }) as unknown as typeof fetch,
+    });
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        expect(url).toBe('https://proxy.test/');
+        // what the page itself sends says nothing of the keys but in the body
+        expect(init.headers).toEqual({'content-type': 'application/json'});
+        const answer = await proxy({method: init.method!, origin: PAGE, ip: '1.1.1.1', body: String(init.body)});
+        return new Response(new Uint8Array(answer.body), {status: answer.status, headers: answer.headers});
+    });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+describe.each(Object.keys(PROXY_HOSTS))('%s', (name) => {
+    it('is asked for balances only at the addresses the proxy knows, and is never sent the secret', async () => {
+        // (LBank takes one this long for an RSA key)
+        const secret = name === 'lbank' ? 'made-up-secret-made-up-secret-32' : SECRET;
+        const instance = new (ccxt as any)[name]({apiKey: 'made-up-key', secret, password: PASS});
+        // (its markets are public, and many)
+        Object.assign(instance, {loadMarkets: async () => ({}), markets: {}, markets_by_id: {}, currencies: {}, currencies_by_id: {}, throttle: async () => undefined});
+        instance.fetchImplementation = fetchThroughProxy(name);
+        exchange = () => json({});
+        await instance.fetchTotalBalance().catch(() => undefined);
+        expect(sent.length).toBeGreaterThan(0);
+        for (const one of sent) {
+            expect(PROXY_HOSTS[name]).toContain(new URL(one.url).hostname);
+            const all = readable(decodeURIComponent(JSON.stringify(one)));
+            expect(all).not.toContain(SECRET);
+            expect(all).not.toContain('made-up-secret');
+            if (all.includes(PASS)) expect(proxySees(name)).toContain('pass-phrase');
+        }
+    });
+
+    it('is asked at addresses ccxt still has', () => {
+        const {urls} = new (ccxt as any)[name]();
+        const known = JSON.stringify([urls.api, urls.hostnames]).replaceAll('{hostname}', new (ccxt as any)[name]().hostname);
+        PROXY_HOSTS[name].forEach((host) => expect(known).toContain(host));
+    });
+});
+
+it('the exchanges were checked with the ccxt that is used (if not: check them, see CHECKED_WITH in proxy/exchanges.ts)', () => {
+    // (by package.json: ccxt 4.5.92 itself says it is 4.5.91)
+    expect(CHECKED_WITH.ccxt).toBe(dependencies.ccxt);
+});
+
+it('only exchanges that answer are offered, and those through the proxy only where there is one', async () => {
+    const offered = await ccxtConnector.getExchangesAsync();
+    expect(offered).toEqual(expect.arrayContaining(['bybit', 'kraken', 'coinbase', ...Object.keys(PROXY_HOSTS)]));
+    ['gemini', 'alpaca', 'bitteam', 'hyperliquid', 'binance'].forEach((name) => expect(offered).not.toContain(name));
+    expect([viaProxy('huobi'), viaProxy('bybit'), viaProxy('constructor')]).toEqual([true, false, false]);
+    vi.stubEnv('VITE_EXCHANGE_PROXY', '');
+    vi.stubEnv('DEV', false);
+    expect([answersHere('kraken'), answersHere('bybit')]).toEqual([false, true]);
+    expect(await ccxtConnector.getExchangesAsync()).not.toContain('kraken');
+});
+
+const code = async (name: string, secret = SECRET, key = 'made-up-key') =>
+    (await ccxtConnector.loadUserData(name, key, secret, PASS, null, true)).code;
+
+it.each([
+    // in ccxt's own words, and in words it doesn't know
+    ['bequant', 401, '{"error":{"code":1002,"message":"Authorization is required or has been failed"}}'],
+    ['tokocrypto', 200, '{"code":3700,"msg":"Invalid API-key","timestamp":1797199262623}'],
+    ['mexc', 400, '{"code":10072,"msg":"Api key info invalid"}'],
+])('keys turned down are told as such: %s', async (name, status, body) => {
+    exchange = ({headers, url}) => (Object.keys(headers).length || /signature/i.test(url) ? json(body, status) : json({code: 0, data: [], result: 'success', currencies: [], markets: []}));
+    expect(await code(name)).toBe(CCXT_REJECTED);
+});
+
+it("Coinone's refusal isn't taken for an empty balance; it isn't asked while the proxy has no fixed address", async () => {
+    exchange = () => json({result: 'error', errorCode: '12', errorMsg: 'Invalid access_token'});
+    const coinone = new ccxt.coinone({apiKey: 'made-up-key', secret: SECRET});
+    Object.assign(coinone, {markets: {}, loadMarkets: async () => ({}), fetchImplementation: fetchThroughProxy('coinone')});
+    await expect(coinone.fetchTotalBalance()).rejects.toThrow('Invalid access_token');
+    sent = [];
+    expect(await code('coinone')).toBe(CCXT_UNSUPPORTED);
+    expect(sent).toEqual([]);
+});
+
+it.each([
+    ['kucoin', 200, '{"code":"400006","msg":"The requested ip address is not in the api whitelist"}', CCXT_OUR_ADDRESS],
+    ['bitget', 400, '{"code":"40018","msg":"Invalid IP"}', CCXT_OUR_ADDRESS],
+    ['phemex', 401, '{"code":"401","msg":"401 Request IP mismatch."}', CCXT_OUR_ADDRESS],
+    ['digifinex', 200, '{"code":10007}', CCXT_OUR_ADDRESS],
+    ['xt', 200, '{"rc":1,"mc":"AUTH_104","ma":[],"result":null}', CCXT_OUR_ADDRESS],
+    ['xt', 200, '{"rc":1,"mc":"AUTH_103","ma":[],"result":null}', CCXT_REJECTED],
+    // (what it may be: as likely the key)
+    ['tokocrypto', 200, '{"code":-2015,"msg":"Invalid API-key, IP, or permissions for action."}', CCXT_REJECTED],
+] as const)('keys limited to other IP addresses are told as such where the exchange says so: %s', async (name, status, body, is) => {
+    exchange = ({headers, url}) => (Object.keys(headers).some((h) => /key|sign/i.test(h)) || /signature/i.test(url) ? json(body, status)
+        : json({code: name === 'bitget' ? '00000' : name === 'kucoin' ? '200000' : 0, data: name === 'phemex' ? {} : []}));
+    expect(await code(name)).toBe(is);
+});
+
+it("the same for an exchange asked directly, where the address is the user's", async () => {
+    // (ccxt in Node has a fetch of its own)
+    vi.spyOn(ccxt.upbit.prototype as any, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+        this.fetchImplementation = async (url: string) => (url.includes('/v1/accounts')
+            ? json({error: {name: 'no_authorization_ip', message: 'This is not a verified IP.'}}, 401) : json([]));
+    });
+    expect(await code('upbit')).toBe(CCXT_YOUR_ADDRESS);
+});
+
+const holdings = async (name: string, secret = SECRET, key = 'made-up-key') => {
+    const {success, code: was, result} = await ccxtConnector.loadUserData(name, key, secret, PASS, null);
+    return success ? Object.fromEntries((result ?? []).map((a) => [a.currency, a.type === AssetType.fiat ? `${a.amount} money` : a.amount])) : was;
+};
+
+describe('a question about the account left without an answer', () => {
+    const busy = () => json({label: 'SERVER_ERROR', message: 'busy'}, 503);
+    const account = {
+        gate: (kind: Response) => ({url}: Sent) => (url.includes('/account/detail') ? kind.clone()
+            : url.includes('/unified/accounts') ? json({balances: {BTC: {available: '3', freeze: '0', borrowed: '0', equity: '3'}}})
+                : url.includes('/spot/accounts') ? json([{currency: 'ETH', available: '1', locked: '0'}]) : json([])),
+        bitget: (kind: Response) => ({url}: Sent) => (url.includes('/account/settings') ? kind.clone()
+            : json({code: '00000', data: url.includes('/v3/account/assets') ? {assets: [{coin: 'BTC', equity: '3', balance: '3', available: '3', locked: '0'}]}
+                : url.includes('/spot/account/assets') ? [{coin: 'ETH', available: '1', frozen: '0', locked: '0'}] : []})),
+    };
+    it.each([
+        ['gate', json({key: {mode: 2}}), json({label: 'FORBIDDEN', message: 'no permission'}, 403)],
+        ['bitget', json({code: '00000', data: {}}), json({code: '40084', msg: 'You are in Classic Account mode'}, 400)],
+    ] as const)('is no balance of the other kind of account: %s', async (name, unified, classic) => {
+        const of = account[name];
+        // (asked first with nothing kept, then with the markets kept)
+        exchange = of(busy());
+        expect(await holdings(name)).toBe(CCXT_NO_ANSWER);
+        exchange = of(unified);
+        expect(await holdings(name)).toEqual({BTC: '3'});
+        exchange = of(busy());
+        expect(await holdings(name)).toBe(CCXT_NO_ANSWER);
+        exchange = of(classic);
+        expect(await holdings(name)).toEqual({ETH: '1'});
+    });
+});
+
+it('a public question left without an answer blocks no balance', async () => {
+    exchange = ({url}) => (url.includes('/coinInfo') ? json('busy', 503) : json(url.includes('/tickers') ? {BTC_JPY: {last: '1'}} : {btc_balance: '2', btc_lock: '0'}));
+    expect(await holdings('btcbox')).toEqual({BTC: '2'});
+    expect(sent.some(({url}) => url.includes('/coinInfo'))).toBe(true);
+});
+
+it("Kraken's coins that earn, are staked or on hold are the same coins; its money is money", async () => {
+    const asset = (altname: string, decimals = 10) => ({aclass: 'currency', altname, decimals, display_decimals: 5, status: 'enabled'});
+    const balances = {
+        XXBT: '1', 'XBT.F': '0.0000002', ZUSD: '10', 'USD.F': '20', 'USD.HOLD': '5', CHF: '7', 'ETH.F': '5', 'ETH2.S': '0.1', ETH2: '0.2', DOT: '0.1',
+        'DOT28.S': '0.2', 'FLOWH.S': '4', MNT: '7', '1INCH': '8', 'AAPL.T': '1', 'ETH.INK': '2', 'NEW.F': '3',
+    };
+    exchange = ({url}) => json({error: [], result: url.includes('/BalanceEx') ? Object.fromEntries(Object.entries(balances).map(([c, balance]) => [c, {balance, hold_trade: '0'}]))
+        : url.includes('/Assets') ? {XXBT: asset('XBT'), ZUSD: asset('USD', 4), CHF: asset('CHF', 4), XETH: asset('ETH'), DOT: asset('DOT'), FLOW: asset('FLOW'), MNT: asset('MNT', 6), '1INCH': asset('1INCH')} : {}});
+    expect(await holdings('kraken')).toEqual({
+        BTC: '1.0000002', USD: '35 money', CHF: '7 money', ETH: '5.3', DOT: '0.3', FLOW: '4', MNT: '7', '1INCH': '8', 'AAPL.T': '1', 'ETH.INK': '2', 'NEW.F': '3',
+    });
+});
+
+describe("Coinbase's accounts", () => {
+    const {privateKey} = generateKeyPairSync('ec', {namedCurve: 'prime256v1', privateKeyEncoding: {type: 'sec1', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}});
+    const all = Array.from({length: 240}, (_, n) => ({id: `id${n}`, type: 'wallet', balance: {amount: n === 0 || n === 239 ? '0.1' : '0', currency: n % 239 ? `C${n}` : 'BTC'}}));
+    const pages = () => sent.filter(({url}) => url.includes('/v2/accounts')).map(({url}) => new URL(url).search);
+
+    it('are asked for to the last page', async () => {
+        exchange = ({url}) => {
+            const {pathname, searchParams} = new URL(url);
+            if (pathname !== '/v2/accounts') return json({data: [], products: []});
+            const at = all.findIndex(({id}) => id === searchParams.get('starting_after')) + 1;
+            return json({data: all.slice(at, at + 100), pagination: {next_uri: at + 100 < all.length ? '/v2/accounts?more' : null}});
+        };
+        expect(await holdings('coinbase', privateKey, 'organizations/a/apiKeys/b')).toEqual({BTC: '0.2'});
+        expect(pages()).toEqual(['?limit=100', '?limit=100&starting_after=id99', '?limit=100&starting_after=id199']);
+    });
+
+    it('count once where a page comes again', async () => {
+        exchange = ({url}) => json(url.includes('/v2/accounts') ? {data: all.slice(0, 2), pagination: {next_uri: '/v2/accounts?more'}} : {data: [], products: []});
+        expect(await holdings('coinbase', privateKey, 'organizations/a/apiKeys/b')).toEqual({BTC: '0.1'});
+        expect(pages()).toHaveLength(2);
+    });
+});
+
+it('no answer, from the exchange or the proxy, says nothing of the keys, and which of them it was', async () => {
+    vi.stubGlobal('navigator', {onLine: true});
+    exchange = () => { throw new TypeError('failed'); };
+    expect(await code('bequant')).toBe(CCXT_NO_ANSWER);
+    exchange = () => new Response(null, {status: 302, headers: {location: '/'}});
+    expect(await code('bequant')).toBe(CCXT_NO_ANSWER);
+    const proxySays = (status: number, body: string) => vi.stubGlobal('fetch', async () => new Response(body, {status}));
+    for (const [status, body, is] of [
+        [429, '{"message":"Too Many Requests"}', CCXT_PROXY_BUSY],
+        [429, '{"error":"too many requests"}', CCXT_PROXY_BUSY],
+        [504, '{"error":"no answer from the exchange in time"}', CCXT_NO_ANSWER],
+        [400, '{"error":"not a request to an exchange"}', CCXT_PROXY_FAILED],
+        // the gateway's, with no proxy behind it
+        [503, '{"message":"Service Unavailable"}', CCXT_PROXY_FAILED],
+        [502, '<html>', CCXT_PROXY_FAILED],
+        [200, '{}', CCXT_PROXY_FAILED],
+    ] as const) {
+        proxySays(status, body);
+        expect([status, body, await code('bequant')]).toEqual([status, body, is]);
+    }
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    expect(await code('bequant')).toBe(CCXT_PROXY_FAILED);
+    vi.stubGlobal('navigator', {onLine: false});
+    expect(await code('bequant')).toBe(CCXT_NO_ANSWER);
+});
+
+it('too many unknown keys from here are told as such', async () => {
+    exchange = ({url}) => json(url.includes('/private/') ? {error: ['EAPI:Invalid key']} : {error: [], result: {}});
+    for (let i = 0; i < 9; i++) expect(await code('kraken', SECRET, `made-up-key-${i}`)).toBe(CCXT_REJECTED);
+    expect(await code('kraken', SECRET, 'another')).toBe(CCXT_PROXY_STOPPED);
+});
+
+it('keys with letters no request can carry stop in the browser', async () => {
+    exchange = () => json({});
+    expect(await code('kucoin', SECRET, 'ключ')).toBe(CCXT_LETTERS);
+    expect(sent.filter(({headers}) => Object.values(headers).includes('ключ'))).toEqual([]);
+});
+
+it('a secret nothing can be signed with is told apart, and nothing is signed', async () => {
+    exchange = () => json({error: [], result: {}});
+    expect(await code('kraken', 'not a secret of Kraken!')).toBe(CCXT_UNSIGNED);
+    expect(sent.filter(({url}) => url.includes('/private/'))).toEqual([]);
+});
+
+it("Coinbase's secret may be as it stands in its file, its line breaks written as \\n", async () => {
+    exchange = ({url}) => json(url.includes('accounts') ? {accounts: [], pagination: {}} : {data: [], products: []});
+    const {privateKey} = generateKeyPairSync('ec', {namedCurve: 'prime256v1', privateKeyEncoding: {type: 'sec1', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}});
+    for (const secret of [privateKey, privateKey.replace(/\n/g, ''), privateKey.replace(/\n/g, '\\n')]) {
+        sent = [];
+        expect(await code('coinbase', secret, 'organizations/a/apiKeys/b')).toBe(200);
+        expect(sent.some(({headers}) => /^Bearer \w+\.\w+\./.test(headers.Authorization ?? ''))).toBe(true);
+    }
+});
+
+it("KuCoin's balances are those of both its accounts; what is public is asked for once, and kept without the keys", async () => {
+    let trading = 'trade';
+    const own = (type: string, currency: string, balance: string) => ({currency, type, balance, available: balance, holds: '0'});
+    exchange = ({url}) => {
+        const {pathname, searchParams} = new URL(url);
+        return json({code: '200000', data: pathname === '/api/v1/accounts'
+            ? [own('main', 'BTC', '0.2'), own('main', 'ETH', '3'), own(trading, 'BTC', '0.1')].filter(({type}) => type === searchParams.get('type'))
+            : pathname.endsWith('/account/mode') ? {selfAccountMode: 'CLASSIC'}
+                : pathname.endsWith('/hf/accounts/opened') ? trading === 'trade_hf' : []});
+    };
+    const load = async () => {
+        sent = [];
+        const {result} = await ccxtConnector.loadUserData('kucoin', 'made-up-key', SECRET, PASS, null);
+        return Object.fromEntries((result ?? []).map((a) => [a.name, a.amount]));
+    };
+    const all = {'BTC SPOT': '0.1', 'BTC Funding': '0.2', 'ETH Funding': '3'};
+    expect(await load()).toEqual(all);
+    const first = sent.length;
+    // (its trading account becomes the other kind meanwhile, or other keys are given)
+    for (const type of ['trade', 'trade_hf', 'trade_hf']) {
+        trading = type;
+        expect(await load()).toEqual(all);
+        expect(sent.length).toBeLessThan(first);
+        expect(sent.map(({url}) => new URL(url).pathname))
+            .toEqual(['/api/v1/hf/accounts/opened', '/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts']);
+    }
+});
+
+const askAt = (name: string, answer: (path: string) => Response) => {
+    exchange = ({url}) => answer(new URL(url).pathname);
+    if (!viaProxy(name)) {
+        // (ccxt in Node has a fetch of its own)
+        vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+            this.fetchImplementation = async (url: string) => answer(new URL(url).pathname);
+        });
+    }
+    return ccxtConnector.loadUserData(name, 'made-up-key', SECRET, PASS, null);
+};
+
+describe('the account coins arrive in, beside the one traded from', () => {
+    type Case = [name: string, path: RegExp, given: unknown, is: string, other?: (path: string) => unknown];
+    const okx = (path: string) => ({code: '0', data: /account\/balance/.test(path) ? [{details: []}] : []});
+    const list = (path: string) => (/spot\/balance/.test(path) ? [] : {});
+    const bybit = {retCode: 0, result: {list: [], unifiedMarginStatus: 5}};
+    const CASES: Case[] = [
+        ['whitebit', /main-account\/balance/, {BTC: {main_balance: '1.5'}}, 'BTC Main', (p) => (/trade-account|assets/.test(p) ? {} : [])],
+        ['bigone', /fund\/accounts/, {code: 0, data: [{asset_symbol: 'BTC', balance: '1.5', locked_balance: '0'}]}, 'BTC Funding', () => ({code: 0, data: []})],
+        ['bingx', /fund\/v1\/account\/balance/, {code: 0, data: {assets: [{asset: 'BTC', free: '1.5', locked: '0'}]}}, 'BTC Funding', () => ({code: 0, data: {balances: [], symbols: []}})],
+        ['hitbtc', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
+        ['bequant', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
+        ['fmfwio', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
+        ['myokx', /asset\/balances/, {code: '0', data: [{ccy: 'BTC', bal: '1.5', availBal: '1.5', frozenBal: '0'}]}, 'BTC Funding', okx],
+        ['okxus', /asset\/balances/, {code: '0', data: [{ccy: 'BTC', bal: '1.5', availBal: '1.5', frozenBal: '0'}]}, 'BTC Funding', okx],
+        ['bitfinex', /auth\/r\/wallets/, [['funding', 'BTC', 1.5, 0, 1.5], ['margin', 'BTC', 9, 0, 9]], 'BTC Funding', () => []],
+        ['bitget', /v2\/account\/funding-assets/, {code: '00000', data: [{coin: 'BTC', available: '1', frozen: '0.5', balance: '1.5'}]}, 'BTC Funding',
+            (p) => (/v3\/account\/settings/.test(p) ? {code: '40084', msg: 'classic account'} : {code: '00000', data: []})],
+        ['bitget', /v3\/account\/funding-assets/, {code: '00000', data: [{coin: 'BTC', available: '1', frozen: '0.5', balance: '1.5'}]}, 'BTC Funding',
+            (p) => ({code: '00000', data: /v3\/account\/(settings|assets)/.test(p) ? {assets: []} : []})],
+        ['cex', /get_my_account_status_v3/, {ok: 'ok', data: {balancesPerAccounts: {'': {BTC: {balance: '1', balanceOnHold: '0'}}, mine: {BTC: {balance: '0.5', balanceOnHold: '0'}}}}}, 'BTC Trading',
+            (p) => ({ok: 'ok', data: /wallet_balance/.test(p) ? {} : []})],
+        ['blofin', /asset\/balances/, {code: '0', data: [{currency: 'BTC', balance: '1.5', available: '1.5', frozen: '0'}]}, 'BTC Funding', (p) => ({code: '0', data: /account\/balance/.test(p) ? {details: []} : []})],
+        ['bybit', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
+        ['bybiteu', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
+        ['bybitid', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
+    ];
+    it.each(CASES)('%s: is asked for too (%s)', async (name, path, given, is, other = () => ({})) => {
+        const {success, result, other: read} = await askAt(name, (p) => json(path.test(p) ? given : other(p)));
+        expect([success, read, (result ?? []).map((a) => [a.id, a.amount])]).toEqual([true, 'ok', [[`${name}_${is}`, '1.5']]]);
+    });
+
+    it('is told as not given where the keys may not read it, and as not answered where nothing came; the rest is there', async () => {
+        const whitebit = (no: () => Response) => askAt('whitebit', (p) => (/main-account\/balance/.test(p) ? no()
+            : json(/trade-account/.test(p) ? {ETH: {available: '2', freeze: '0'}} : /assets/.test(p) ? {} : [])));
+        for (const [no, is] of [
+            [() => json({code: 10, message: 'This action is unauthorized. Enable your key in API settings', errors: {}}, 403), 'refused'],
+            [() => json('<html>', 503), 'no-answer'],
+            [() => json('<html>Maintenance</html>'), 'no-answer'],
+            [() => json({code: 1, message: 'Something went wrong'}, 400), 'failed'],
+            [() => { throw new TypeError('fetch failed'); }, 'no-answer'],
+        ] as [() => Response, string][]) {
+            const {success, result, other} = await whitebit(no);
+            expect([success, other, (result ?? []).map((a) => a.name)]).toEqual([true, is, ['ETH SPOT']]);
+        }
+    });
+
+    it('is not looked for where there is none', async () => {
+        expect(await askAt('bitstamp', () => json([]))).not.toHaveProperty('other');
+    });
+});
+
+describe('an answer that is no data', () => {
+    const PAGE_OF_WORDS = '<!DOCTYPE html><html><body>Scheduled maintenance</body></html>';
+    // (these say what is wrong in other ways: coinone isn't asked, lbank can't sign with such a secret)
+    const names = [...Object.keys(PROXY_HOSTS), 'bitopro', 'blockchaincom', 'blofin', 'bybit', 'delta', 'deribit', 'paymium', 'upbit', 'woo']
+        .filter((name) => !['coinone', 'lbank'].includes(name));
+
+    it.each(names)('%s: is no answer, and not an empty account', async (name) => {
+        vi.spyOn((ccxt as any)[name].prototype, 'loadMarkets').mockImplementation(async function (this: any) {
+            Object.assign(this, {markets: {}, markets_by_id: {}, currencies: {}, currencies_by_id: {}});
+        });
+        for (const answer of [PAGE_OF_WORDS, '']) {
+            exchange = () => json(answer);
+            vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+                this.fetchImplementation = async () => json(answer);
+            });
+            const key = name === 'coinbase' ? 'organizations/made-up/apiKeys/made-up' : 'made-up-key';
+            const {success, code: was} = await ccxtConnector.loadUserData(name, key, SECRET, PASS, null);
+            // (cex and cryptocom: ccxt itself says it isn't an answer, as an error of the exchange)
+            expect([success, was]).toEqual([false, ['cex', 'cryptocom'].includes(name) ? undefined : CCXT_NO_ANSWER]);
+        }
+    });
+});
+
+describe('money is told from coins by what the exchange makes known of them', () => {
+    const PUBLIC = {
+        // (BOB is a coin by its network, CLP money as it is neither sent nor traded, PLN a coin by its name; PEN is what is paid with)
+        BOB: {full_name: 'BOB', crypto: true, payin_enabled: true, payout_enabled: true, transfer_enabled: true, precision_transfer: '0.01',
+            networks: [{network: 'ETH', payin_enabled: true, payout_enabled: true, default: true, precision_payout: '0.01', payout_fee: '1'}]},
+        CLP: {full_name: 'CLP', crypto: false, payin_enabled: true, payout_enabled: true, transfer_enabled: true, precision_transfer: '0.01', networks: []},
+        PLN: {full_name: 'Pollen', crypto: true, payin_enabled: true, payout_enabled: true, transfer_enabled: true, precision_transfer: '0.01', networks: []},
+    };
+    const PEN = {BTCPEN: {type: 'spot', base_currency: 'BTC', quote_currency: 'PEN', status: 'working', quantity_increment: '0.01', tick_size: '0.01', take_rate: '0.001', make_rate: '0.001', fee_currency: 'PEN'}};
+    const asked: string[] = [];
+    const load = async (listed: boolean, name = 'hitbtc') => {
+        asked.length = 0;
+        const {success, result} = await askAt(name, (p) => {
+            asked.push(p);
+            if (/spot\/balance/.test(p)) return json(['BOB', 'CLP', 'PLN', 'PEN', 'BTC'].map((currency) => ({currency, available: '5', reserved: '0'})));
+            if (/wallet\/balance/.test(p)) return json([]);
+            if (!listed) return json('', 503);
+            return json(/currency$/.test(p) ? PUBLIC : /symbol$/.test(p) ? PEN : {});
+        });
+        return [success, Object.fromEntries((result ?? []).map((a) => [a.currency, a.type === AssetType.fiat ? 'money' : 'coin']))];
+    };
+    const known = {BOB: 'coin', CLP: 'money', PLN: 'coin', PEN: 'money', BTC: 'coin'};
+
+    it('which is asked for where the balances come without it; where it does not come, by the code, and the balances are there', async () => {
+        expect(await load(false)).toEqual([true, {BOB: 'coin', CLP: 'coin', PLN: 'money', PEN: 'coin', BTC: 'coin'}]);
+        expect(await load(true)).toEqual([true, known]);
+        // (kept: not asked for again)
+        expect(await load(true)).toEqual([true, known]);
+        expect(asked.filter((p) => /currency|symbol/.test(p))).toEqual([]);
+    });
+
+    it('and stays what it was when it is time to ask again and nothing comes', async () => {
+        vi.useFakeTimers({now: Date.now() + 7 * 60 * 60_000, toFake: ['Date']});
+        try {
+            expect(await load(false)).toEqual([true, known]);
+            expect(asked.some((p) => /currency/.test(p))).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('is not asked for where nothing is unclear', async () => {
+        const paths: string[] = [];
+        await askAt('bequant', (p) => { paths.push(p); return json(/spot\/balance/.test(p) ? [{currency: 'USD', available: '5', reserved: '0'}, {currency: 'BTC', available: '5', reserved: '0'}] : []); });
+        expect(paths.filter((p) => /currency|symbol/.test(p))).toEqual([]);
+    });
+
+    it('Kraken: BOB is a coin and the pesos are money, though it has them all as the same', async () => {
+        const asset = (altname: string, decimals: number) => ({aclass: 'currency', altname, decimals, display_decimals: 2, status: 'enabled'});
+        const {result} = await askAt('kraken', (p) => json({error: [], result: /Assets/.test(p) ? {BOB: asset('BOB', 4), MXN: asset('MXN', 4), ZUSD: asset('USD', 4)}
+            : /AssetPairs/.test(p) ? {BOBUSD: {altname: 'BOBUSD', wsname: 'BOB/USD', aclass_base: 'currency', base: 'BOB', aclass_quote: 'currency', quote: 'ZUSD', pair_decimals: 6, lot_decimals: 4, lot_multiplier: 1, leverage_buy: [], leverage_sell: [], fees: [[0, 0.4]], fees_maker: [[0, 0.25]], ordermin: '1', costmin: '0.5', tick_size: '0.000001', status: 'online'}}
+                : /BalanceEx/.test(p) ? Object.fromEntries(['BOB', 'MXN', 'ZUSD'].map((code) => [code, {balance: '5', hold_trade: '0'}])) : {}}));
+        expect((result ?? []).map((a) => [a.currency, a.type === AssetType.fiat])).toEqual([['BOB', false], ['MXN', true], ['USD', true]]);
+    });
+});
+
+it('what is owed to an exchange is an amount below zero, and the rest is there', async () => {
+    const coins = [{coin: 'ETH', walletBalance: '3', equity: '3', locked: '0'}, {coin: 'USDT', walletBalance: '-100', equity: '-100', locked: '0', borrowAmount: '100'}];
+    const {result} = await askAt('bybit', (p) => json(/query-account-coins-balance/.test(p) ? {retCode: 0, result: {balance: []}}
+        : /wallet-balance/.test(p) ? {retCode: 0, result: {list: [{accountType: 'UNIFIED', coin: coins}]}} : {retCode: 0, result: {list: [], unifiedMarginStatus: 5}}));
+    expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([['ETH SPOT', '3'], ['USDT SPOT', '-100']]);
+});

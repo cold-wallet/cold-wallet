@@ -103,6 +103,12 @@ export function settle(status: RefreshStatus, key: string): RefreshStatus {
     return update(status, key, (s) => ({ ...s, ...done(s) }));
 }
 
+/** A part that comes with the request of a whole isn't retried by itself any more: the whole has failed, and is asked
+ *  again (or not) as that says. What else is known of the part stays: when it was last read, what it isn't given. */
+export function stopRetry(status: RefreshStatus, key: string): RefreshStatus {
+    return stateOf(status, key).error?.kind === 'retry' ? update(status, key, (s) => ({...s, failures: 0, error: null})) : status;
+}
+
 /** Forget the scopes matching `drop` (an integration switched off, an asset that went away). */
 export function forget(status: RefreshStatus, drop: (key: string) => boolean): RefreshStatus {
     const keys = Object.keys(status).filter(drop);

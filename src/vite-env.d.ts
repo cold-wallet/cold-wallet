@@ -2,6 +2,8 @@
 
 interface ImportMetaEnv {
   readonly VITE_APP_TITLE: string
+  /** where the proxy to exchanges closed to browsers is (proxy/handler); without it they aren't offered */
+  readonly VITE_EXCHANGE_PROXY?: string
   // more env variables...
 }
 

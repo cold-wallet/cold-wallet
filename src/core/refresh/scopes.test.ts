@@ -106,6 +106,7 @@ describe('when a failure is retried', () => {
     expect(ccxtFailKind(401)).toBe('fatal');
     expect(ccxtFailKind(404)).toBe('fatal');
     expect(ccxtFailKind(0)).toBe('retry');
+    expect([-7, -8, -9].map(ccxtFailKind)).toEqual(['retry', 'retry', 'retry']);
   });
 });
 
@@ -257,6 +258,9 @@ describe('a failure whose reason is known', () => {
     expect(sub().title).not.toContain('ub-account');
     expect([sub('no-sub').title.includes('Check its name'), sub('no-sub').tone]).toEqual([true, 'idle']);
     expect(headerView(fail({}, 'binance/spot', T, 'Invalid API-key', 'fatal'), T).tone).toBe('error');
+    const main = headerView(fail({}, 'ccxt:whitebit/main', T, 'x', 'unavailable', false, 'no-account'), T);
+    expect(main.title).toContain('Whitebit didn’t give the balances of the main account.');
+    expect(sourceView(fail({}, 'ccxt:whitebit/main', T, 'No answer', 'retry'), 'ccxt:whitebit', T).title).toContain('Main account failed: No answer');
   });
 
   it('is said once for all the parts it stopped, with the first retry', () => {

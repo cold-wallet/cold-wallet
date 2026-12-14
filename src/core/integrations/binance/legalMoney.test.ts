@@ -164,10 +164,10 @@ describe('BinanceApiService', () => {
         const Service = (await real()).default as unknown as typeof BinanceApiService;
         const service = new Service('k', 's', null);
         (service as unknown as { client: unknown }).client = {
-            marginAccountInfo: async () => ({userAssets: [{asset: 'ALL', netAsset: '2'}, {asset: 'EUR', netAsset: '3'}]}),
+            marginAccountInfo: async () => ({userAssets: [{asset: 'ALL', netAsset: '2'}, {asset: 'EUR', netAsset: '3'}, {asset: 'USDT', netAsset: '-50'}]}),
         };
         service.typeOf = (code: string) => (code === 'EUR' ? AssetType.fiat : AssetType.crypto);
         expect((await service.crossMarginAssets()).map((a) => [a.currency, a.type]))
-            .toEqual([['ALL', AssetType.crypto], ['EUR', AssetType.fiat]]);
+            .toEqual([['ALL', AssetType.crypto], ['EUR', AssetType.fiat], ['USDT', AssetType.crypto]]); // (a loan)
     });
 });

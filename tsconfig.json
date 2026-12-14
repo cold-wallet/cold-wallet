@@ -37,8 +37,8 @@
   },
   "include": [
     "src",
+    "proxy",
     "src/resources/currencies-iso-4217.json",
     "src/resources/currencies-iso-4217-code.json"
-  ],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  ]
 }

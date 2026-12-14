@@ -6,10 +6,7 @@
 // The words are hidden except in the field being typed in, unless shown with the button.
 import React, { useEffect, useRef, useState } from 'react';
 import { GENERATED_WORDS, hasForeignLetters, loadGeneratedWordSet } from '../../services/passPhrase';
-
-/** Hidden with CSS where the browser can (no password manager or "save password" prompts); as a
- *  password field elsewhere. */
-const cssMasking = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
+import { maskedInput } from '../../ui/maskedInput';
 
 const lettersOf = (text: string) => text.toLowerCase().split(/[^a-z]+/u).filter(Boolean);
 
@@ -103,8 +100,7 @@ export default function WordGridInput({ count = GENERATED_WORDS, onSubmit, busy 
             <span className="phrase-grid__n" aria-hidden="true">{i + 1}</span>
             <input
               ref={(el) => { fields.current[i] = el; }}
-              type={!visible && focused !== i && !cssMasking ? 'password' : 'text'}
-              className={!visible && focused !== i ? 'is-masked' : ''}
+              {...maskedInput(!visible && focused !== i)}
               aria-label={`Word ${i + 1}`}
               value={w}
               onChange={(e) => change(i, e.target.value)}
