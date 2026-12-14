@@ -39,6 +39,24 @@ function settingsFor(name: string, over: Record<string, unknown> = {}) {
 const field = (label: string) => screen.getByPlaceholderText(label) as HTMLInputElement;
 const show = (label: string) => fireEvent.click(screen.getByRole('button', { name: `Show ${label}` }));
 
+// (a browser offers to save what is typed into a password field)
+it('are hidden without being a password field, and can not be copied until shown', async () => {
+  vi.stubGlobal('CSS', { supports: (name: string) => name === '-webkit-text-security' });
+  settingsFor('binance');
+  const key = field('binance API key');
+  expect([key.type, key.className, key.autocomplete]).toEqual(['text', 'is-masked', 'off']);
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  // (false: the browser is told not to)
+  expect([fireEvent.copy(key), fireEvent.cut(key), fireEvent.dragStart(key), fireEvent.paste(key)]).toEqual([false, false, false, true]);
+  show('binance API key');
+  typePin('2580');
+  await waitFor(() => expect(key.className).toBe(''));
+  expect(key.type).toBe('text');
+  expect(fireEvent.copy(key)).toBe(true);
+  expect(field('binance API secret').className).toBe('is-masked');
+  vi.unstubAllGlobals();
+});
+
 describe('showing saved keys', () => {
   it('keeps API keys and secrets hidden by default', () => {
     settingsFor('binance');

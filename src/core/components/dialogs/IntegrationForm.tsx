@@ -15,6 +15,7 @@ import { useRefreshStatus } from '../../refresh/useRefreshTracker';
 import ConfirmWallet from '../passkey/ConfirmWallet';
 import { SourceMark } from '../dashboard/AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
+import { maskedInput } from '../../ui/maskedInput';
 import AskRealWallet from './AskRealWallet';
 import ConfirmRemove from './ConfirmRemove';
 import DemoNote from './DemoNote';
@@ -173,7 +174,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
             <label>{f.label}{f.optional && <span style={{ color: 'var(--ink-3)', fontWeight: 400, marginLeft: 6 }}>optional</span>}</label>
             <div style={{ position: 'relative' }}>
               <input
-                type={f.secret && !shown[f.id] && !demo ? 'password' : 'text'}
+                {...maskedInput(!!f.secret && !shown[f.id] && !demo)}
                 // the demo's keys are not needed, and real ones are never typed into it
                 disabled={demo}
                 // (not disabled while it is on: a key shown can be selected and copied)
