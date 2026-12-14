@@ -1,6 +1,10 @@
 #!/bin/sh
-# Sets up or updates the proxy in AWS: proxy/deploy.sh dev | prod (with the AWS profile and region in the environment).
+# Sets up or updates the proxy in AWS: proxy/deploy.sh dev | prod
+# Run by someone signed in to AWS as the profile below (aws sso login --sso-session cold-wallet): there are no keys here.
 set -eu
+# always this account, whatever the terminal is set to
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+export AWS_PROFILE=cold-wallet AWS_REGION=eu-central-1 AWS_PAGER=
 cd "$(dirname "$0")/.."
 case "${1:-}" in
   dev) origins=https://dev.cold-wallet.app ;;
