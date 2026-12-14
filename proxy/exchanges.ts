@@ -67,4 +67,8 @@ export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
     zaif: ['api.zaif.jp'],
 };
 
-export const ALLOWED_HOSTS: ReadonlySet<string> = new Set(Object.values(PROXY_HOSTS).flat());
+/** Binance: not read through ccxt, so not in the list (see src/core/integrations/binance). Only its balances are asked
+ *  for here: its prices, and its futures (at addresses of their own), answer a page themselves. */
+export const BINANCE_HOST = 'api.binance.com';
+
+export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([...Object.values(PROXY_HOSTS).flat(), BINANCE_HOST]);
