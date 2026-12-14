@@ -43,7 +43,7 @@ Resources:
       Handler: index.handler
       Role: !GetAtt Role.Arn
       MemorySize: 1024
-      # (more than the proxy waits for an exchange, 9 s)
+      # (more than the proxy waits for an exchange: TIMEOUT_MS in handler.ts)
       Timeout: 15
       Environment:
         Variables: { ORIGINS: !Join [',', !Ref Origins] }
