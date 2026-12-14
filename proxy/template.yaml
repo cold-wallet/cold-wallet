@@ -1,0 +1,95 @@
+# The proxy to exchanges in AWS (see handler.ts): one stack for dev, one for production. Set up and updated with
+# proxy/deploy.sh. It keeps no access log, and the function writes nothing but AWS's own start and end lines.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Passes the app's signed requests on to exchanges closed to browsers
+
+Parameters:
+  Origins:
+    Type: String
+    Description: The pages that may ask, by comma
+
+Resources:
+  Log:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}
+      RetentionInDays: 7
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: write-own-log
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: !GetAtt Log.Arn
+
+  Function:
+    Type: AWS::Lambda::Function
+    DependsOn: Log
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      Role: !GetAtt Role.Arn
+      MemorySize: 1024
+      # (more than the proxy waits for an exchange, 9 s)
+      Timeout: 15
+      Environment:
+        Variables: { ORIGINS: !Ref Origins }
+      # only until deploy.sh puts the built file here
+      Code: { ZipFile: "exports.handler = async () => ({ statusCode: 503 });" }
+
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: HTTP
+
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Function.Arn
+      PayloadFormatVersion: '2.0'
+
+  Post:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: { ApiId: !Ref Api, RouteKey: POST /, Target: !Sub 'integrations/${Integration}' }
+
+  Options:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: { ApiId: !Ref Api, RouteKey: OPTIONS /, Target: !Sub 'integrations/${Integration}' }
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: $default
+      AutoDeploy: true
+      # of everyone together (the proxy has a limit for each)
+      DefaultRouteSettings: { ThrottlingRateLimit: 50, ThrottlingBurstLimit: 200 }
+
+  MayCall:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*'
+
+Outputs:
+  Address:
+    Description: VITE_EXCHANGE_PROXY of the branch in Amplify
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/'
