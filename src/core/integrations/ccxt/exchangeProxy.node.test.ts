@@ -382,6 +382,62 @@ describe('an answer that is no data', () => {
     });
 });
 
+describe('money is told from coins by what the exchange makes known of them', () => {
+    const PUBLIC = {
+        // (BOB is a coin by its network, CLP money as it is neither sent nor traded, PLN a coin by its name; PEN is what is paid with)
+        BOB: {full_name: 'BOB', crypto: true, payin_enabled: true, payout_enabled: true, transfer_enabled: true, precision_transfer: '0.01',
+            networks: [{network: 'ETH', payin_enabled: true, payout_enabled: true, default: true, precision_payout: '0.01', payout_fee: '1'}]},
+        CLP: {full_name: 'CLP', crypto: false, payin_enabled: true, payout_enabled: true, transfer_enabled: true, precision_transfer: '0.01', networks: []},
+        PLN: {full_name: 'Pollen', crypto: true, payin_enabled: true, payout_enabled: true, transfer_enabled: true, precision_transfer: '0.01', networks: []},
+    };
+    const PEN = {BTCPEN: {type: 'spot', base_currency: 'BTC', quote_currency: 'PEN', status: 'working', quantity_increment: '0.01', tick_size: '0.01', take_rate: '0.001', make_rate: '0.001', fee_currency: 'PEN'}};
+    const asked: string[] = [];
+    const load = async (listed: boolean, name = 'hitbtc') => {
+        asked.length = 0;
+        const {success, result} = await askAt(name, (p) => {
+            asked.push(p);
+            if (/spot\/balance/.test(p)) return json(['BOB', 'CLP', 'PLN', 'PEN', 'BTC'].map((currency) => ({currency, available: '5', reserved: '0'})));
+            if (/wallet\/balance/.test(p)) return json([]);
+            if (!listed) return json('', 503);
+            return json(/currency$/.test(p) ? PUBLIC : /symbol$/.test(p) ? PEN : {});
+        });
+        return [success, Object.fromEntries((result ?? []).map((a) => [a.currency, a.type === AssetType.fiat ? 'money' : 'coin']))];
+    };
+    const known = {BOB: 'coin', CLP: 'money', PLN: 'coin', PEN: 'money', BTC: 'coin'};
+
+    it('which is asked for where the balances come without it; where it does not come, by the code, and the balances are there', async () => {
+        expect(await load(false)).toEqual([true, {BOB: 'coin', CLP: 'coin', PLN: 'money', PEN: 'coin', BTC: 'coin'}]);
+        expect(await load(true)).toEqual([true, known]);
+        // (kept: not asked for again)
+        expect(await load(true)).toEqual([true, known]);
+        expect(asked.filter((p) => /currency|symbol/.test(p))).toEqual([]);
+    });
+
+    it('and stays what it was when it is time to ask again and nothing comes', async () => {
+        vi.useFakeTimers({now: Date.now() + 7 * 60 * 60_000, toFake: ['Date']});
+        try {
+            expect(await load(false)).toEqual([true, known]);
+            expect(asked.some((p) => /currency/.test(p))).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('is not asked for where nothing is unclear', async () => {
+        const paths: string[] = [];
+        await askAt('bequant', (p) => { paths.push(p); return json(/spot\/balance/.test(p) ? [{currency: 'USD', available: '5', reserved: '0'}, {currency: 'BTC', available: '5', reserved: '0'}] : []); });
+        expect(paths.filter((p) => /currency|symbol/.test(p))).toEqual([]);
+    });
+
+    it('Kraken: BOB is a coin and the pesos are money, though it has them all as the same', async () => {
+        const asset = (altname: string, decimals: number) => ({aclass: 'currency', altname, decimals, display_decimals: 2, status: 'enabled'});
+        const {result} = await askAt('kraken', (p) => json({error: [], result: /Assets/.test(p) ? {BOB: asset('BOB', 4), MXN: asset('MXN', 4), ZUSD: asset('USD', 4)}
+            : /AssetPairs/.test(p) ? {BOBUSD: {altname: 'BOBUSD', wsname: 'BOB/USD', aclass_base: 'currency', base: 'BOB', aclass_quote: 'currency', quote: 'ZUSD', pair_decimals: 6, lot_decimals: 4, lot_multiplier: 1, leverage_buy: [], leverage_sell: [], fees: [[0, 0.4]], fees_maker: [[0, 0.25]], ordermin: '1', costmin: '0.5', tick_size: '0.000001', status: 'online'}}
+                : /BalanceEx/.test(p) ? Object.fromEntries(['BOB', 'MXN', 'ZUSD'].map((code) => [code, {balance: '5', hold_trade: '0'}])) : {}}));
+        expect((result ?? []).map((a) => [a.currency, a.type === AssetType.fiat])).toEqual([['BOB', false], ['MXN', true], ['USD', true]]);
+    });
+});
+
 it('what is owed to an exchange is an amount below zero, and the rest is there', async () => {
     const coins = [{coin: 'ETH', walletBalance: '3', equity: '3', locked: '0'}, {coin: 'USDT', walletBalance: '-100', equity: '-100', locked: '0', borrowAmount: '100'}];
     const {result} = await askAt('bybit', (p) => json(/query-account-coins-balance/.test(p) ? {retCode: 0, result: {balance: []}}

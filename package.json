@@ -63,6 +63,7 @@
     "build": "tsc && npm run build:bundle",
     "build:bundle": "node --max-old-space-size=8192 ./node_modules/.bin/vite build",
     "build:proxy": "esbuild proxy/lambda.ts --bundle --platform=node --target=node22 --format=esm --outfile=build-proxy/index.mjs",
+    "currency-signs": "esbuild scripts/currencySigns.ts --bundle --platform=node --target=node22 --format=esm --external:ccxt --outfile=build-proxy/currencySigns.mjs && node build-proxy/currencySigns.mjs",
     "typecheck": "tsc && tsc -p tsconfig.node.json",
     "preview": "vite preview",
     "test": "vitest",

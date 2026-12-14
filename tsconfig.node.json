@@ -2,9 +2,10 @@
   "compilerOptions": {
     "noEmit": true,
     "skipLibCheck": true,
+    "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true
   },
-  "include": ["vite.config.ts", "scripts/*.ts"]
+  "include": ["vite.config.ts", "scripts/*.ts", "src/vite-env.d.ts"]
 }

@@ -1,6 +1,6 @@
 import ApiResponse from "../../domain/ApiResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
-import {exchangeAssetType, isFiatCode} from "../../domain/currencyKind";
+import {exchangeAssetType, isUnclearCode} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
 import {ccxtFields} from "../integrationKeys";
 import {sendableHeaders} from "../sendable";
@@ -9,6 +9,7 @@ import {
     CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
+import {currencySigns} from "./currencySigns";
 import {otherAccountBalance, otherAccountTitle} from "./exchangeAccounts";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
@@ -32,21 +33,6 @@ function loadCcxt(): Promise<any> {
     return ccxtPromise;
 }
 
-
-/** These are money at any exchange: ccxt has them as coins at some (Gate, Bitget). */
-const ALWAYS_MONEY = ['USD', 'EUR', 'GBP'];
-
-/** A balance's type: what the exchange says of the currency (ccxt's `type`, which some fill in from
- *  the exchange's own data and many leave out), else by its code. */
-function typeOf(name: string, known: any, currency: string): AssetType {
-    if (ALWAYS_MONEY.includes(currency)) return AssetType.fiat;
-    // ccxt has every currency of Kraken as a coin. Kraken itself counts money to 4 decimals at most, and coins to more.
-    if (name === 'kraken' && known?.info?.decimals) return isFiatCode(currency) && Number(known.info.decimals) <= 4 ? AssetType.fiat : AssetType.crypto;
-    if (known?.type === 'fiat') return AssetType.fiat;
-    // (ccxt has every currency of some exchanges as a coin, money too: Backpack's JPY. A coin with such a ticker is on
-    // some network, money is on none.)
-    return known?.type === 'crypto' && Object.keys(known.networks ?? {}).length ? AssetType.crypto : exchangeAssetType(currency);
-}
 
 /** Whether the server behind `url` is there at all: a browser says no more of a request it doesn't let through than
  *  of one nobody answered. Asked without its path: that may hold the key. */
@@ -81,6 +67,19 @@ function takeMarkets(name: string, instance: any): void {
 function keepMarkets(name: string, instance: any): void {
     if (!instance?.markets || !instance.setMarketsFromExchange || instance.markets === marketsOf.get(name)?.kept.markets) return;
     marketsOf.set(name, {at: Date.now(), kept: new instance.constructor().setMarketsFromExchange(instance)});
+}
+
+/** Some exchanges' balances are asked for without their markets, which tell money from coins (see exchangeAssetType).
+ *  Where they don't come either, those that came last, so that a holding stays what it was. */
+async function needMarkets(name: string, instance: any): Promise<void> {
+    if (instance.markets) return;
+    try {
+        await instance.loadMarkets();
+    } catch (e) {
+        console.warn(`could not load the currencies of ${name}:`, e);
+        const last = marketsOf.get(name);
+        if (last) instance.setMarketsFromExchange(last.kept);
+    }
 }
 
 /** A key as it stands in a file (Coinbase gives it in one), its line breaks written as \\n. */
@@ -256,11 +255,14 @@ const ccxtConnector = {
                     }
                     if (other !== 'ok') otherBalances = {};
                 }
+                if ([balances, otherBalances].some((held) => Object.keys(held).some((code) => Number(held[code]) && isUnclearCode(code)))) {
+                    await needMarkets(name, exchangeInstance);
+                }
                 const assetsOf = (account: Balances, title: string) => Object.entries(account)
                     .filter(([, total]) => Number(total))
                     .map(([currency, total]) => {
                         const holding = `${currency} ${title}`;
-                        const type = typeOf(name, exchangeInstance.currencies?.[currency], currency);
+                        const type = exchangeAssetType(currency, currencySigns(exchangeInstance, currency));
                         return new AssetDTO(
                             `${exchange}_${holding}`,
                             currency,
