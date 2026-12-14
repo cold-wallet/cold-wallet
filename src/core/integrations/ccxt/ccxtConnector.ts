@@ -94,6 +94,8 @@ const ABOUT_ADDRESS = [/(^|[^a-z])ip([^a-z]|$)/i, /white.?list|allow|bound|bind|
 const NOT_ADDRESS = /,\s*ip\b|\bor ip\b|\bip( address)?(,| or) |frequen|too many|rate.?limit|region|countr/i;
 const aboutAddress = (answer: unknown) => typeof answer === 'string' && answer.length < 2_000
     && ABOUT_ADDRESS.every((words) => words.test(answer)) && !NOT_ADDRESS.test(answer);
+/** XT says it by a code alone (DigiFinex too, but ccxt puts it in words). */
+const ADDRESS_CODE: Record<string, string> = {xt: '"AUTH_104"'};
 
 /** Kraken's coins that earn, are staked, locked or on hold are balances of their own (XBT.F, DOT28.S, ETH2): how much
  *  of which coin. Not those on another network (ETH.INK), nor shares (AAPL.T). */
@@ -267,7 +269,9 @@ const ccxtConnector = {
                 // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
                 const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError
                     || !unreachable && ccxt.BaseError && error instanceof ccxt.BaseError && aboutKeys(exchangeInstance?.last_http_response);
-                const address = !unreachable && ccxt.BaseError && error instanceof ccxt.BaseError && aboutAddress(exchangeInstance?.last_http_response);
+                const address = !unreachable && ccxt.BaseError && error instanceof ccxt.BaseError
+                    && ([exchangeInstance?.last_http_response, error.message].some(aboutAddress)
+                        || !!ADDRESS_CODE[name] && String(error.message).includes(ADDRESS_CODE[name]));
                 // (a kind of NetworkError too, though it did answer)
                 const clock = ccxt.InvalidNonce && error instanceof ccxt.InvalidNonce;
                 // (not a timeout, nor an answer that says it is busy: those are kinds of it)

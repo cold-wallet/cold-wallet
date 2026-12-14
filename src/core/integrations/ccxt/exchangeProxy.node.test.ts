@@ -121,6 +121,9 @@ it.each([
     ['kucoin', 200, '{"code":"400006","msg":"The requested ip address is not in the api whitelist"}', CCXT_OUR_ADDRESS],
     ['bitget', 400, '{"code":"40018","msg":"Invalid IP"}', CCXT_OUR_ADDRESS],
     ['phemex', 401, '{"code":"401","msg":"401 Request IP mismatch."}', CCXT_OUR_ADDRESS],
+    ['digifinex', 200, '{"code":10007}', CCXT_OUR_ADDRESS],
+    ['xt', 200, '{"rc":1,"mc":"AUTH_104","ma":[],"result":null}', CCXT_OUR_ADDRESS],
+    ['xt', 200, '{"rc":1,"mc":"AUTH_103","ma":[],"result":null}', CCXT_REJECTED],
     // (what it may be: as likely the key)
     ['tokocrypto', 200, '{"code":-2015,"msg":"Invalid API-key, IP, or permissions for action."}', CCXT_REJECTED],
 ] as const)('keys limited to other IP addresses are told as such where the exchange says so: %s', async (name, status, body, is) => {
