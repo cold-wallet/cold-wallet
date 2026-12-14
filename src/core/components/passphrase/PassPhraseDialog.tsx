@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { warmUpKeyDerivation } from '../../services/PinVault';
 import { PhraseIcon } from './PhraseIcon';
 import useBackCloses from '../../utils/useBackCloses';
+import { maskedInput } from '../../ui/maskedInput';
 
 interface PassPhraseDialogProps {
   title: string;
@@ -72,7 +73,8 @@ export default function PassPhraseDialog({ title, intro, status, statusError, st
   return bare ? dialog : <div className="scrim" style={{ zIndex: 80 }}>{dialog}</div>;
 }
 
-/** A pass-phrase field: hidden by default, with a button to show it; no autocorrect, autocapitalise
+/** A pass-phrase field: hidden by default, with a button to show it; the browser doesn't offer to save it as a
+ *  password (what opens the wallet stays with the user); no autocorrect, autocapitalise
  *  or spellcheck, which phones would otherwise apply to the words. */
 export function PhraseInput({ value, onChange, onEnter, label, autoFocus, disabled, invalid, id }: {
   value: string;
@@ -89,7 +91,7 @@ export function PhraseInput({ value, onChange, onEnter, label, autoFocus, disabl
     <div className={'phrase-field' + (invalid ? ' is-bad' : '')}>
       <input
         id={id}
-        type={visible ? 'text' : 'password'}
+        {...maskedInput(!visible)}
         aria-label={label}
         placeholder={label}
         value={value}
