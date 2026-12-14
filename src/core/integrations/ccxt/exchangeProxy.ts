@@ -2,8 +2,10 @@
 // lets no page read its answers, through our proxy (see proxy/handler).
 import {PROXY_HOSTS} from "../../../../proxy/exchanges";
 import {LOCAL_PATH} from "../../../../proxy/localPath";
+import {UNKNOWN_KEYS} from "../../../../proxy/reasons";
 import {sendableHeaders} from "../sendable";
 import {ccxtName} from "./ccxtNames";
+import {CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED} from "./ccxtErrors";
 
 /** Those that let a page read their answers (asked from a browser with made-up keys; with which ccxt and when: CHECKED_WITH in
  *  proxy/exchanges). */
@@ -41,7 +43,23 @@ function inCcxtWords(exchange: string, body: string): string {
     return body;
 }
 
-/** `fetch` for ccxt, through the proxy: the exchange's own answer, or a TypeError, as for any request that failed. */
+/** The proxy gave no answer of the exchange. (A TypeError, as for any request that failed: ccxt knows it by that.) */
+export class ProxyError extends TypeError {
+    constructor(message: string, /** one of CCXT_PROXY_…; null: it asked, and the exchange didn't answer */ readonly code: number | null) {
+        super(message);
+    }
+}
+
+/** What the proxy itself said, or the gateway before it, which says it in other words. */
+async function proxyError(response: Response): Promise<ProxyError> {
+    const said = await response.json().catch(() => null);
+    const error = typeof said?.error === 'string' ? said.error : null;
+    const code = response.status === 429 ? (error === UNKNOWN_KEYS ? CCXT_PROXY_STOPPED : CCXT_PROXY_BUSY)
+        : error && [502, 504].includes(response.status) ? null : CCXT_PROXY_FAILED;
+    return new ProxyError(`the proxy answered ${response.status}: ${error ?? said?.message ?? 'no reason given'}`, code);
+}
+
+/** `fetch` for ccxt, through the proxy: the exchange's own answer, or a ProxyError. */
 export const fetchThroughProxy = (exchange: string, proxy = proxyAddress() ?? LOCAL_PATH) => async (url: string, init: RequestInit = {}): Promise<Response> => {
     const {method = 'GET', headers, body, signal} = init;
     // (what no request can carry stops here, as it would in the browser)
@@ -54,10 +72,13 @@ export const fetchThroughProxy = (exchange: string, proxy = proxyAddress() ?? LO
             headers: Object.fromEntries(Object.entries(headers ?? {}).map(([name, value]) => [name, String(value)])),
         }),
         signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error',
+    }).catch((e: unknown) => {
+        // (given up by ccxt, or offline: nothing to say of the proxy)
+        if (signal?.aborted || !navigator.onLine) throw e;
+        throw new ProxyError(`the proxy can't be reached: ${(e as Error)?.message}`, CCXT_PROXY_FAILED);
     });
     const status = Number(response.headers.get('x-exchange-status'));
-    // the proxy's own: nothing is known of the exchange
-    if (!response.ok || !(status >= 200 && status <= 599)) throw new TypeError(`the proxy answered ${response.status}`);
+    if (!response.ok || !(status >= 200 && status <= 599)) throw await proxyError(response);
     const type = response.headers.get('content-type');
     const text = inCcxtWords(ccxtName(exchange), await response.text());
     return new Response([204, 205, 304].includes(status) ? null : text, {status, headers: type ? {'content-type': type} : {}});

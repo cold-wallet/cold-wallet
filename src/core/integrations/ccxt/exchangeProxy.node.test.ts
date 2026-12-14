@@ -3,7 +3,7 @@ import ccxt from 'ccxt';
 import {createProxy} from '../../../../proxy/handler';
 import {CHECKED_WITH, PROXY_HOSTS} from '../../../../proxy/exchanges';
 import {dependencies} from '../../../../package.json';
-import {CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNSIGNED} from './ccxtErrors';
+import {CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNSIGNED} from './ccxtErrors';
 import ccxtConnector from './ccxtConnector';
 import {answersHere, fetchThroughProxy, proxySees, viaProxy} from './exchangeProxy';
 
@@ -23,6 +23,7 @@ beforeEach(() => {
     vi.stubEnv('VITE_EXCHANGE_PROXY', 'https://proxy.test/');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     sent = [];
     const proxy = createProxy({
         allowed: (origin) => origin === PAGE,
@@ -99,13 +100,36 @@ it.each([
     expect(await code(name)).toBe(CCXT_REJECTED);
 });
 
-it('no answer, from the exchange or the proxy, says nothing of the keys', async () => {
+it('no answer, from the exchange or the proxy, says nothing of the keys, and which of them it was', async () => {
+    vi.stubGlobal('navigator', {onLine: true});
     exchange = () => { throw new TypeError('failed'); };
     expect(await code('bequant')).toBe(CCXT_NO_ANSWER);
     exchange = () => new Response(null, {status: 302, headers: {location: '/'}});
     expect(await code('bequant')).toBe(CCXT_NO_ANSWER);
-    vi.stubGlobal('fetch', async () => new Response('{"message":"Too Many Requests"}', {status: 429}));
+    const proxySays = (status: number, body: string) => vi.stubGlobal('fetch', async () => new Response(body, {status}));
+    for (const [status, body, is] of [
+        [429, '{"message":"Too Many Requests"}', CCXT_PROXY_BUSY],
+        [429, '{"error":"too many requests"}', CCXT_PROXY_BUSY],
+        [504, '{"error":"no answer from the exchange in time"}', CCXT_NO_ANSWER],
+        [400, '{"error":"not a request to an exchange"}', CCXT_PROXY_FAILED],
+        // the gateway's, with no proxy behind it
+        [503, '{"message":"Service Unavailable"}', CCXT_PROXY_FAILED],
+        [502, '<html>', CCXT_PROXY_FAILED],
+        [200, '{}', CCXT_PROXY_FAILED],
+    ] as const) {
+        proxySays(status, body);
+        expect([status, body, await code('bequant')]).toEqual([status, body, is]);
+    }
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    expect(await code('bequant')).toBe(CCXT_PROXY_FAILED);
+    vi.stubGlobal('navigator', {onLine: false});
     expect(await code('bequant')).toBe(CCXT_NO_ANSWER);
+});
+
+it('too many unknown keys from here are told as such', async () => {
+    exchange = ({url}) => json(url.includes('/private/') ? {error: ['EAPI:Invalid key']} : {error: [], result: {}});
+    for (let i = 0; i < 9; i++) expect(await code('kraken', SECRET, `made-up-key-${i}`)).toBe(CCXT_REJECTED);
+    expect(await code('kraken', SECRET, 'another')).toBe(CCXT_PROXY_STOPPED);
 });
 
 it('keys with letters no request can carry stop in the browser', async () => {

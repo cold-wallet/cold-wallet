@@ -2,13 +2,15 @@
 //
 // The app sends one POST: what to ask an exchange ({url, method, headers, body}), already signed on the user's
 // device; the secret never comes here. The exchange's answer goes back as it is, with its status in a header of its
-// own: any other status is the proxy's, and says nothing of the exchange. So keys are in no address, a signed
+// own: any other status is the proxy's, with the reason in {error}: 502 and 504 where the exchange gave no answer
+// that can be passed on, the rest where it wasn't asked. So keys are in no address, a signed
 // address is passed on letter for letter, and a browser asks once, not at every request, whether it may send it.
 //
 // Nothing is logged or kept, apart from what is in memory for minutes: how often an address asks, and
 // fingerprints of keys Kraken doesn't know (see below).
 import { createHash } from 'node:crypto';
 import { ALLOWED_HOSTS } from './exchanges';
+import { UNKNOWN_KEYS } from './reasons';
 
 export const STATUS_HEADER = 'x-exchange-status';
 
@@ -35,8 +37,8 @@ export interface ProxyOptions {
   now?: () => number;
 }
 
-/** less than ccxt waits for an answer (10 s), so that it hears of it */
-const TIMEOUT_MS = 9_000;
+/** less than ccxt waits for an answer (10 s, with the way here and back), so that it hears of it */
+const TIMEOUT_MS = 8_000;
 const MAX_REQUEST = 64 * 1024;
 /** the biggest answer is 4.4 MB (14 December 2026) */
 const MAX_ANSWER = 16 * 1024 * 1024;
@@ -94,20 +96,24 @@ function remember<T>(map: Map<string, T>, key: string, value: T): void {
 async function readAnswer(response: Response): Promise<Buffer | null> {
   const chunks: Uint8Array[] = [];
   let size = 0;
-  if (response.body) {
-    const reader = response.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > MAX_ANSWER) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
+  for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > MAX_ANSWER) return null; // (leaving the loop drops the rest)
+    chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+/** Where a redirect leads: the host alone, as the rest may hold a key. */
+function leadsTo(response: Response, from: URL): string {
+  const to = response.headers.get('location');
+  return to && URL.canParse(to, from.href) ? new URL(to, from.href).host : 'nowhere';
+}
+
+/** Why an exchange couldn't be asked: the code alone (ENOTFOUND, ECONNRESET), as the message may hold a key. */
+function codeOf(error: unknown): string {
+  const { code } = ((error as { cause?: unknown })?.cause ?? {}) as { code?: unknown };
+  return typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code) ? ` (${code})` : '';
 }
 
 export function createProxy({ allowed, fetch: ask = fetch, now = Date.now }: ProxyOptions) {
@@ -165,20 +171,21 @@ export function createProxy({ allowed, fetch: ask = fetch, now = Date.now }: Pro
       return answered(200, 'application/json', Buffer.from(JSON.stringify({ error: [KRAKEN_UNKNOWN_KEY] })));
     }
     const fromHere = sentUnknown.get(request.ip);
-    if (fingerprint && stopped(fromHere, UNKNOWN_KEYS_FROM_ONE)) return refuse(429, 'too many unknown keys');
+    if (fingerprint && stopped(fromHere, UNKNOWN_KEYS_FROM_ONE)) return refuse(429, UNKNOWN_KEYS);
 
     try {
       const response = await ask(asked.href, {
         method: asked.method,
         headers: { ...asked.headers, ...(request.userAgent ? { 'user-agent': request.userAgent } : {}) },
         body: asked.body,
-        // (it may lead anywhere, and ccxt takes the page it leads to for an answer)
+        // Not followed, as ccxt doesn't either: the key and the signature would go along to whatever host it leads to,
+        // and an exchange's API has no reason to (it is maintenance, or a block by country).
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (response.status >= 300 && response.status < 400) {
         await response.body?.cancel();
-        return refuse(502, 'the exchange has moved');
+        return refuse(502, `the exchange redirects: ${response.status} to ${leadsTo(response, asked.url)}`);
       }
       const body = await readAnswer(response);
       if (!body) return refuse(502, 'the answer is too long');
@@ -190,9 +197,9 @@ export function createProxy({ allowed, fetch: ask = fetch, now = Date.now }: Pro
         } else if (response.ok && !body.includes('"EGeneral:')) unknownKeys.delete(fingerprint);
       }
       return answered(response.status, response.headers.get('content-type'), body);
-    } catch {
-      // (not what it was: a message may hold the address, and with it a key)
-      return refuse(502, 'no answer from the exchange');
+    } catch (error) {
+      if ((error as Error)?.name === 'TimeoutError') return refuse(504, 'no answer from the exchange in time');
+      return refuse(502, `no answer from the exchange${codeOf(error)}`);
     }
   };
 }

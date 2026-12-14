@@ -106,6 +106,7 @@ describe('when a failure is retried', () => {
     expect(ccxtFailKind(401)).toBe('fatal');
     expect(ccxtFailKind(404)).toBe('fatal');
     expect(ccxtFailKind(0)).toBe('retry');
+    expect([-7, -8, -9].map(ccxtFailKind)).toEqual(['retry', 'retry', 'retry']);
   });
 });
 

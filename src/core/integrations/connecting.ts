@@ -8,9 +8,11 @@ import {ownFields} from "./integrationKeys";
  *  browser read its answers; the app no longer knows it; it asks for something that can't be given here, or for
  *  more than was saved; what was saved has characters no request can carry, or a secret nothing can be signed with; its library didn't load; the time here
  *  is too far from its own; of OKX's two accounts, the sub-account or the trading one isn't given; it answers only once a
- *  minute, and was asked already; or it failed in some other way. */
+ *  minute, and was asked already; our server, which asks it, failed, is too busy, or passes on no keys from here for a
+ *  while, after too many wrong ones; or it failed in some other way. */
 export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'unsigned' | 'not-loaded'
-    | 'clock' | 'no-sub' | 'only-sub' | 'wait' | 'failed';
+    | 'clock' | 'no-sub' | 'only-sub' | 'wait'
+    | 'proxy-failed' | 'proxy-busy' | 'proxy-stopped' | 'failed';
 
 /** `take`: put its balances on the dashboard. Called only if it is still waited for (see useIntegrationSwitches),
  *  so an answer for an integration switched off, locked or given other keys meanwhile changes nothing. */
@@ -42,6 +44,9 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'no-sub': return `${title} didn’t give the sub-account’s balances. Check its name and the keys’ permissions.`;
         case 'only-sub': return `These keys open only ${title}’s sub-account, not the trading account.`;
         case 'wait': return `${title} answers once a minute. Try again in a minute.`;
+        case 'proxy-failed': return `Our server couldn’t ask ${title}. Try again in a while.`;
+        case 'proxy-busy': return `Our server has too many requests now. Try ${title} again in a minute.`;
+        case 'proxy-stopped': return `Too many wrong keys for ${title} came from your network. Try again in 20 minutes.`;
         default: return `Couldn’t connect ${title}. Check the ${what} and try again.`;
     }
 }

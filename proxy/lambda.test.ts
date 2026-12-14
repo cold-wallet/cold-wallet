@@ -1,6 +1,7 @@
 // @vitest-environment node
 export {};
 const { gunzipSync } = process.getBuiltinModule('node:zlib');
+const { randomBytes } = process.getBuiltinModule('node:crypto');
 
 const event = (asked: object, headers: Record<string, string> = {}, base64 = false) => {
   const body = JSON.stringify(asked);
@@ -28,6 +29,13 @@ it('the Lambda answers the pages it is set up for, big answers compressed', asyn
   const plain = await handler(event(ASKED, { 'accept-encoding': 'identity' }));
   expect(plain.headers).not.toHaveProperty('content-encoding');
   expect(Buffer.from(plain.body, 'base64').toString()).toBe(big);
+
+  // (more than a Lambda may answer with, even compressed)
+  asked.mockResolvedValueOnce(new Response(new Uint8Array(randomBytes(5_000_000))));
+  const huge = await handler(event(ASKED));
+  expect([huge.statusCode, huge.body]).toEqual([502, '{"error":"the answer is too long"}']);
+  expect(huge.headers).toHaveProperty('access-control-allow-origin', 'https://b.test');
+  expect(huge.headers).not.toHaveProperty('x-exchange-status');
 
   asked.mockClear();
   expect((await handler(event(ASKED, { origin: 'https://c.test' }))).statusCode).toBe(403);

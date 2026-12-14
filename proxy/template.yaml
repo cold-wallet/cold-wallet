@@ -5,7 +5,7 @@ Description: Passes the app's signed requests on to exchanges closed to browsers
 
 Parameters:
   Origins:
-    Type: String
+    Type: CommaDelimitedList
     Description: The pages that may ask, by comma
 
 Resources:
@@ -46,7 +46,7 @@ Resources:
       # (more than the proxy waits for an exchange, 9 s)
       Timeout: 15
       Environment:
-        Variables: { ORIGINS: !Ref Origins }
+        Variables: { ORIGINS: !Join [',', !Ref Origins] }
       # only until deploy.sh puts the built file here
       Code: { ZipFile: "exports.handler = async () => ({ statusCode: 503 });" }
 
@@ -55,6 +55,14 @@ Resources:
     Properties:
       Name: !Ref AWS::StackName
       ProtocolType: HTTP
+      # The gateway answers OPTIONS itself, and puts these on every answer to POST /, its own "too many requests" too:
+      # without them a browser hides the answer from the page, and with it what went wrong.
+      CorsConfiguration:
+        AllowOrigins: !Ref Origins
+        AllowMethods: [POST]
+        AllowHeaders: [content-type]
+        ExposeHeaders: [x-exchange-status]
+        MaxAge: 7200
 
   Integration:
     Type: AWS::ApiGatewayV2::Integration
@@ -67,10 +75,6 @@ Resources:
   Post:
     Type: AWS::ApiGatewayV2::Route
     Properties: { ApiId: !Ref Api, RouteKey: POST /, Target: !Sub 'integrations/${Integration}' }
-
-  Options:
-    Type: AWS::ApiGatewayV2::Route
-    Properties: { ApiId: !Ref Api, RouteKey: OPTIONS /, Target: !Sub 'integrations/${Integration}' }
 
   Stage:
     Type: AWS::ApiGatewayV2::Stage

@@ -9,7 +9,7 @@ import {
     CCXT_UNSUPPORTED,
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
-import {answersHere, fetchThroughProxy, viaProxy} from "./exchangeProxy";
+import {answersHere, fetchThroughProxy, ProxyError, viaProxy} from "./exchangeProxy";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -115,13 +115,24 @@ const ccxtConnector = {
         if (exchangeClass) {
             let exchangeInstance: any;
             let unsigned = false;
+            let proxyFailed: number | null = null;
             try {
                 exchangeInstance = new exchangeClass({
                     apiKey: apiKey,
                     secret: asKey(apiSecret),
                     password: password,
                 });
-                if (viaProxy(exchange)) exchangeInstance.fetchImplementation = fetchThroughProxy(exchange);
+                if (viaProxy(exchange)) {
+                    const ask = fetchThroughProxy(exchange);
+                    // (ccxt makes an error of its own of it, and leaves the reason out)
+                    exchangeInstance.fetchImplementation = (url: string, init: RequestInit) => ask(url, init).catch((e) => {
+                        if (e instanceof ProxyError) {
+                            console.warn(`could not ask ${exchange}:`, e.message);
+                            proxyFailed = e.code ?? proxyFailed;
+                        }
+                        throw e;
+                    });
+                }
                 const sign = exchangeInstance.sign;
                 exchangeInstance.sign = function (...request: unknown[]) {
                     try {
@@ -187,7 +198,8 @@ const ccxtConnector = {
                     return ApiResponse.fail(CCXT_MISSING, `${exchange} asks for more than is saved`);
                 }
                 return ApiResponse.fail(
-                    letters ? CCXT_LETTERS : unsigned ? CCXT_UNSIGNED : closed ? CCXT_CLOSED : clock ? CCXT_CLOCK : rejected ? CCXT_REJECTED : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
+                    letters ? CCXT_LETTERS : unsigned ? CCXT_UNSIGNED : closed ? CCXT_CLOSED : clock ? CCXT_CLOCK : rejected ? CCXT_REJECTED
+                        : noResponse && proxyFailed !== null ? proxyFailed : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
                     error.message || error.response?.data?.errorDescription,
                 )
             } finally {

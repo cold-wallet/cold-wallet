@@ -4,8 +4,8 @@ import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector from "./ccxtConnector";
 import {
-    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
-    CCXT_UNSIGNED, CCXT_UNSUPPORTED,
+    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
+    CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED,
 } from "./ccxtErrors";
 import {viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
@@ -31,6 +31,10 @@ export function ccxtFailKind(code: number): FailKind {
 const WHY: Record<number, Refusal> = {
     [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
     [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported', [CCXT_UNSIGNED]: 'unsigned',
+};
+/** Those that pass by themselves: said only where it is being switched on, and retried quietly once it is. */
+const PASSES: Record<number, Refusal> = {
+    [CCXT_NO_ANSWER]: 'no-answer', [CCXT_PROXY_FAILED]: 'proxy-failed', [CCXT_PROXY_BUSY]: 'proxy-busy', [CCXT_PROXY_STOPPED]: 'proxy-stopped',
 };
 /** Those the user can do nothing about. */
 const NOTHING_TO_DO = [CCXT_CLOSED, CCXT_UNSUPPORTED, CCXT_UNKNOWN_EXCHANGE];
@@ -162,8 +166,7 @@ export default function CcxtLoader(
         const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
         const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
         if (!response.success) {
-            return {refused: WHY[response.code] ?? (response.code === CCXT_NO_ANSWER ? 'no-answer'
-                : response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
+            return {refused: WHY[response.code] ?? PASSES[response.code] ?? (response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
         }
         return {
             take: () => {

@@ -2,7 +2,7 @@
 // Built with `npm run build:proxy`. ORIGINS: the pages that may ask, by comma. Logs nothing.
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import { createProxy } from './handler';
+import { createProxy, STATUS_HEADER } from './handler';
 
 interface LambdaRequest {
   headers: Record<string, string | undefined>;
@@ -10,6 +10,9 @@ interface LambdaRequest {
   body?: string;
   isBase64Encoded?: boolean;
 }
+
+/** A Lambda's answer is at most 6 MB, as base64 in JSON. AWS fails a bigger one, and doesn't say why. */
+const MAX_BASE64 = 6_000_000;
 
 const compress = promisify(gzip);
 const origins = new Set((process.env.ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean));
@@ -23,12 +26,18 @@ export async function handler(event: LambdaRequest) {
     userAgent: event.headers['user-agent'],
     body: event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString() : event.body ?? '',
   });
-  // (a Lambda's answer is at most 6 MB; lists of markets are up to 4.4 MB, and a tenth of it compressed)
+  // (lists of markets are up to 4.4 MB, and a tenth of it compressed)
   const small = body.length < 1024 || !/\bgzip\b/.test(event.headers['accept-encoding'] ?? '');
+  const sent = (small ? body : await compress(body)).toString('base64');
+  if (sent.length > MAX_BASE64) {
+    const own: Record<string, string> = { ...headers, 'content-type': 'application/json' };
+    delete own[STATUS_HEADER];
+    return { statusCode: 502, headers: own, body: JSON.stringify({ error: 'the answer is too long' }) };
+  }
   return {
     statusCode: status,
     headers: small ? headers : { ...headers, 'content-encoding': 'gzip' },
-    body: (small ? body : await compress(body)).toString('base64'),
+    body: sent,
     isBase64Encoded: true,
   };
 }

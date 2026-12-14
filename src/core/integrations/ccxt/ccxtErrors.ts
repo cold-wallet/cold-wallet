@@ -17,3 +17,8 @@ export const CCXT_MISSING = -4;
 export const CCXT_UNSUPPORTED = -5;
 /** The secret isn't in the form this exchange gives it in: no request could be signed, and none was sent. */
 export const CCXT_UNSIGNED = -6;
+/** Our proxy didn't ask it: it failed or can't be reached; it has too many requests; or too many keys the exchange
+ *  doesn't know came from here, and it passes on none for a while. Nothing is known of the exchange or the keys. */
+export const CCXT_PROXY_FAILED = -7;
+export const CCXT_PROXY_BUSY = -8;
+export const CCXT_PROXY_STOPPED = -9;

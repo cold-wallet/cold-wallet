@@ -162,6 +162,7 @@ describe('CcxtLoader', () => {
     };
     expect(await why(401)).toEqual({ refused: 'rejected' });
     expect(await why(503)).toEqual({ refused: 'no-answer' });
+    expect([await why(-7), await why(-8), await why(-9)]).toEqual([{ refused: 'proxy-failed' }, { refused: 'proxy-busy' }, { refused: 'proxy-stopped' }]);
     expect(await why(-1)).toEqual({ refused: 'closed' });
     expect(await why(-2)).toEqual({ refused: 'clock' });
     expect(await why(-3)).toEqual({ refused: 'letters' });

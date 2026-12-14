@@ -78,21 +78,29 @@ it('turns down a request that is no JSON, too long, or not a POST', async () => 
   expect(exchange).not.toHaveBeenCalled();
 });
 
-it('an answer that leads elsewhere, is too long or never came is a failure of its own, and tells no keys', async () => {
+it('an answer that leads elsewhere, is too long or never came is a failure of its own: it says why, and tells no keys', async () => {
   const proxy = start();
   const huge = new ReadableStream({ pull: (c) => c.enqueue(new Uint8Array(4 * 1024 * 1024)) });
-  for (const answer of [
-    async () => new Response(null, { status: 302, headers: { location: 'https://other.test/' } }),
-    async () => new Response(huge),
-    async () => { throw new TypeError(`could not reach ${ASKED} with k`); },
-  ]) {
+  const elsewhere = (location?: string) => async () => new Response(null, { status: 302, headers: location ? { location } : {} });
+  const failed = (cause?: object) => async () => { throw Object.assign(new TypeError(`could not reach ${ASKED} with SECRET`), { cause }); };
+  const late = async () => { throw new DOMException(`SECRET`, 'TimeoutError'); };
+  for (const [answer, code, why] of [
+    [elsewhere('https://user:SECRET@other.test/a?key=SECRET'), 502, 'the exchange redirects: 302 to other.test'],
+    [elsewhere('/login?key=SECRET'), 502, 'the exchange redirects: 302 to api.kraken.com'],
+    [elsewhere(), 502, 'the exchange redirects: 302 to nowhere'],
+    [async () => new Response(huge), 502, 'the answer is too long'],
+    [failed({ code: 'ENOTFOUND', message: 'SECRET' }), 502, 'no answer from the exchange (ENOTFOUND)'],
+    [failed({ code: 'https://a.test/?key=SECRET' }), 502, 'no answer from the exchange'],
+    [failed(), 502, 'no answer from the exchange'],
+    [late, 504, 'no answer from the exchange in time'],
+  ] as [() => Promise<Response>, number, string][]) {
     exchange.mockImplementationOnce(answer);
     const { status, headers, body } = await proxy(request(balance()));
-    expect(status).toBe(502);
+    expect(status).toBe(code);
     expect(headers).not.toHaveProperty(STATUS_HEADER);
     // (the page may read it all the same)
     expect(headers).toHaveProperty('access-control-allow-origin', PAGE);
-    expect(body.toString()).not.toMatch(/kraken|other/);
+    expect(JSON.parse(body.toString())).toEqual({ error: why });
   }
 });
 
