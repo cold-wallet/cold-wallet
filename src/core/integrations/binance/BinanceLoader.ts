@@ -1,9 +1,10 @@
 import {useEffect, useRef, useState} from "react";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
-import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
+import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, DIRECT_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
 import {binanceFailKind, binanceRefusal, clockOff} from "./binanceErrors";
+import {TURNED_DOWN_WAIT_MS} from "../ccxt/exchangeProxy";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, planManual, stateOf, unanswered} from "../../refresh/refreshState";
+import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refresh/refreshState";
 import {BINANCE, binanceLimits, binanceScope, binanceSectionOfScope} from "../../refresh/scopeKeys";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import useInterval from "../../../core/utils/useInterval";
@@ -20,6 +21,8 @@ import {createDemoBinanceAssets} from "../../utils/DemoAssetsGenerator";
 const HEAVY_INTERVAL_MS = 5 * 60_000;
 const CORE_INTERVAL_MS = 60_000;
 const PRICES_INTERVAL_MS = 15_000;
+/** Keys turned down this often in a row are asked with less often (TURNED_DOWN_WAIT_MS): once may be a slip of Binance's. */
+const TURNED_DOWN_TIMES = 3;
 
 const PRICES_SCOPE = 'prices/binance';
 const PAIRS_SCOPE = 'prices/binance-markets';
@@ -178,6 +181,25 @@ const BinanceLoader = (
     const live = useRef({configured, allowed: loadingUserDataAllowed, key: binanceIntegrationApiKey, secret: binanceIntegrationApiSecret, binanceCurrencies});
     live.current = {configured, allowed: loadingUserDataAllowed, key: binanceIntegrationApiKey, secret: binanceIntegrationApiSecret, binanceCurrencies};
 
+    /** the keys the spot account turned down, and how often since it last answered */
+    const turnedDown = useRef<{ key: string | null, secret: string | null, times: number } | null>(null);
+    const noteSpot = (key: string | null, secret: string | null, kind: FailKind | null) => {
+        const was = turnedDown.current;
+        if (kind === null) turnedDown.current = null;
+        else if (kind === 'fatal') {
+            turnedDown.current = {key, secret, times: was?.key === key && was.secret === secret ? was.times + 1 : 1};
+        }
+        // (no answer says nothing of the keys)
+    };
+    /** Keys that don't work wait, for our server's address is everyone's. Not others given since, nor when the last
+     *  answer was anything else, nor after the wallet was opened anew (nothing is known of them then). */
+    const keysWait = (now: number): boolean => {
+        const was = turnedDown.current;
+        const error = stateOf(tracker.current(), binanceScope('spot')).error;
+        return !!was && was.times >= TURNED_DOWN_TIMES && was.key === live.current.key && was.secret === live.current.secret
+            && error?.kind === 'fatal' && now - error.at < TURNED_DOWN_WAIT_MS;
+    };
+
     const forgetAll = () => tracker.forget(k => k === BINANCE || k.startsWith(BINANCE + '/'));
 
     /** Load `sections` (one request each, queued behind any load already running). */
@@ -208,9 +230,11 @@ const BinanceLoader = (
                         || live.current.key !== now.key || live.current.secret !== now.secret) {
                         settle.skip(binanceScope(section));
                     } else if (error) {
-                        settle.fail(binanceScope(section), message(error), binanceFailKind(section, error), false,
-                            clockOff(error) ? 'clock' : undefined);
+                        const kind = binanceFailKind(section, error);
+                        if (section === 'spot') noteSpot(now.key, now.secret, kind);
+                        settle.fail(binanceScope(section), message(error), kind, false, clockOff(error) ? 'clock' : undefined);
                     } else {
+                        if (section === 'spot') noteSpot(now.key, now.secret, null);
                         store(accountInfo);
                         settle.ok(binanceScope(section));
                     }
@@ -236,6 +260,7 @@ const BinanceLoader = (
                 store(info);
                 // only this section counts as loaded now, not what was when it was last on
                 forgetAll();
+                turnedDown.current = null;
                 tracker.succeed(tracker.begin([binanceScope('spot')], true), binanceScope('spot'));
             },
         };
@@ -253,7 +278,9 @@ const BinanceLoader = (
     const dueSections = () => {
         const now = Date.now();
         const status = tracker.current();
+        const wait = keysWait(now);
         return ALL.filter(section => {
+            if (wait && !DIRECT_SECTIONS.includes(section)) return false;
             const s = stateOf(status, binanceScope(section));
             return isHeavy(section)
                 ? s.running === 0 && now - s.lastAttemptAt >= HEAVY_INTERVAL_MS

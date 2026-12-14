@@ -382,3 +382,88 @@ describe('Binance switched on', () => {
     expect(sectionsAsked()).toEqual([['A', 1], ['A', 9]]);
   });
 });
+
+describe('Binance keys turned down while it is on', () => {
+  const DIRECT = ['futuresUsdM', 'futuresCoinM'];
+  const refused = Object.assign(new Error('Invalid API-key'), { code: -2015, status: 401 });
+  const noNetwork = new TypeError('Failed to fetch');
+  let now = 0;
+  let spot: unknown;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] }); // (the polls are made by hand)
+    now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    spot = refused;
+    api.getUserInfoAsync.mockImplementation(async (...a: unknown[]) => {
+      (a[4] as Set<BinanceSection>).forEach((section) =>
+        (a[5] as OnSection)(section, new AccountInfo(), DIRECT.includes(section) ? undefined : spot));
+    });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  /** on, its first load done; `poll`: the sections asked for a minute (or so) later */
+  const start = async () => {
+    const view = render(device());
+    await act(async () => { await Promise.resolve(); });
+    const poll = async (after = 61_000) => {
+      api.getUserInfoAsync.mockClear();
+      now += after;
+      await act(async () => { view.result.current.loadBinanceUserData(); await Promise.resolve(); });
+      return api.getUserInfoAsync.mock.calls.flatMap((c) => [...c[4]] as string[]);
+    };
+    return { ...view, poll };
+  };
+  /** …turned down three times in a row */
+  const waiting = async () => {
+    const view = await start();
+    expect(await view.poll()).toContain('spot');
+    expect(await view.poll()).toContain('spot');
+    expect(await view.poll()).toEqual(DIRECT);
+    return view;
+  };
+
+  it('are asked with every half an hour after three refusals; the futures, asked from here, go on', async () => {
+    const { poll } = await waiting();
+    expect(await poll(20 * 60_000)).toEqual(DIRECT);
+    expect(await poll(10 * 60_000)).toHaveLength(10);
+    expect(await poll()).toEqual(DIRECT);
+  });
+
+  it('others given meanwhile are asked with at the next poll', async () => {
+    const { poll, rerender } = await waiting();
+    rerender({ key: 'new-key', secret: 'test-secret' });
+    expect(await poll()).toContain('spot');
+    expect(api.getUserInfoAsync.mock.calls[0][0]).toBe('new-key');
+    expect(await poll()).toContain('spot'); // (counted anew)
+  });
+
+  it('are asked with at once by hand, and when the wallet is opened anew; ones that work again are asked as ever', async () => {
+    const { poll, result } = await waiting();
+    act(() => result.current.tracker.reset());
+    expect(await poll(1_000)).toContain('spot');
+    expect(await poll()).toEqual(DIRECT);
+    api.getUserInfoAsync.mockClear();
+    spot = undefined;
+    await act(async () => { await result.current.refreshBinance(['spot']); });
+    expect(api.getUserInfoAsync).toHaveBeenCalledTimes(1);
+    expect(await poll()).toContain('spot');
+    spot = refused;
+    expect(await poll()).toContain('spot');
+    expect(await poll()).toContain('spot');
+  });
+
+  it('no answer never makes them wait', async () => {
+    spot = noNetwork;
+    const { poll, result } = await start();
+    for (let i = 0; i < 5; i++) expect(await poll()).toContain('spot');
+    spot = refused;
+    expect(await poll()).toContain('spot');
+    expect(await poll()).toContain('spot');
+    expect(await poll()).toContain('spot');
+    expect(await poll()).toEqual(DIRECT);
+    // (waiting already, and asked by hand with no network: it is known of them no longer)
+    spot = noNetwork;
+    await act(async () => { await result.current.refreshBinance(['spot']); });
+    expect(await poll()).toContain('spot');
+  });
+});

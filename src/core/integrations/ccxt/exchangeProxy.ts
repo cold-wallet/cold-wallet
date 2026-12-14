@@ -23,6 +23,10 @@ export function proxyAddress(): string | null {
 export const viaProxy = (exchange: string): boolean =>
     Object.prototype.hasOwnProperty.call(PROXY_HOSTS, ccxtName(exchange)) && !!proxyAddress();
 
+/** Keys turned down are asked with again only so often where the proxy asks for everyone: an exchange may turn its
+ *  address away for a key it doesn't know (Kraken does). The refresh button asks at once. */
+export const TURNED_DOWN_WAIT_MS = 30 * 60_000;
+
 /** Those whose keys work only from IP addresses given for them: the proxy has none of its own (AWS gives it another
  *  every few hours, and several at once). Offered, so that its form says why it can't be connected. */
 const FIXED_ADDRESS = new Set(['coinone']);

@@ -16,6 +16,8 @@ export type BinanceSection =
 // count the most against Binance's limits → refresh on a longer cadence.
 export const CORE_SECTIONS: BinanceSection[] = ['spot', 'marginIsolated', 'marginCross', 'futuresUsdM', 'futuresCoinM', 'funding'];
 export const HEAVY_SECTIONS: BinanceSection[] = ['lockedDeFiStaking', 'flexibleDefiStaking', 'savingsFixed', 'savingsFlexible'];
+/** Asked from the page itself: their addresses let it read the answers. The rest goes through our proxy. */
+export const DIRECT_SECTIONS: BinanceSection[] = ['futuresUsdM', 'futuresCoinM'];
 const ALL_SECTIONS = new Set<BinanceSection>([...CORE_SECTIONS, ...HEAVY_SECTIONS]);
 
 /** What each section is called in the UI. */

@@ -4,6 +4,7 @@ import {createProxy} from '../../../../proxy/handler';
 import {CCXT_PROXY_BUSY} from '../ccxt/ccxtErrors';
 import {ProxyError} from '../ccxt/exchangeProxy';
 import binanceApiClient, {type AccountInfo, type BinanceSection, CORE_SECTIONS, HEAVY_SECTIONS} from './binanceApiClient';
+import {ANSWER_TIMEOUT_MS} from './BinanceApiService';
 import {binanceFailKind, binanceRefusal} from './binanceErrors';
 
 const {createHmac} = process.getBuiltinModule('node:crypto');
@@ -101,6 +102,9 @@ it.each([
     ['the address turned away before Binance', () => new Response('<html>', {status: 403}), 'no-answer'],
     ['a place Binance does not serve', () => json({code: 0, msg: 'restricted location'}, 451), 'no-answer'],
     ['the time of this device', refusal(-1021, 400), 'clock'],
+    ['Binance failing, with a status that blames the request', refusal(-3000, 400), 'no-answer'],
+    ['an address Binance turned away in its own words', refusal(-1011, 403), 'proxy-failed'],
+    ['a service taken away', refusal(-1016, 400), 'no-answer'],
     ['keys it does not know', refusal(-2008, 400), 'rejected'],
     ['a wrong secret', refusal(-1022, 400), 'rejected'],
 ])('%s', async (_what, answer, why) => {
@@ -109,6 +113,37 @@ it.each([
     expect(binanceRefusal(spot)).toBe(why);
     expect(binanceFailKind('spot', spot)).toBe(why === 'rejected' ? 'fatal' : 'retry');
     expect((spot as Error).message).not.toContain('<');
+});
+
+it.each([[-3000, 'retry'], [-1011, 'retry'], [-1016, 'unavailable']])('%i on another section: %s', async (code, kind) => {
+    binance = refusal(code, 400);
+    const came = await load(['funding', 'lockedDeFiStaking']);
+    expect(Object.entries(came).map(([section, e]) => binanceFailKind(section as BinanceSection, e))).toEqual([kind, kind]);
+});
+
+it.each([['never comes', true], ['stops halfway', false]])('an answer that %s is given up in time, and the rest is asked', async (_what, atOnce) => {
+    const given: number[] = [];
+    const late = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => { given.push(ms); return given.length <= 2 ? late.signal : new AbortController().signal; });
+    const answer = globalThis.fetch;
+    let asked = 0;
+    binance = ({url}) => json(ANSWERS[url.pathname]);
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+        if (++asked > 2) return answer(url, init);
+        const failed = new Promise<never>((_, reject) => { init.signal!.addEventListener('abort', () => reject(new DOMException('browser words', 'TimeoutError'))); });
+        setTimeout(() => late.abort(), 10);
+        if (init.signal!.aborted) return Promise.reject(new DOMException('browser words', 'TimeoutError'));
+        return atOnce ? failed : Promise.resolve(new Response(new ReadableStream({start: (c) => { failed.catch((e) => c.error(e)); }}), {headers: {'x-exchange-status': '200'}}));
+    });
+    // (spot goes through the proxy, the futures don't)
+    const came = await load(['spot', 'futuresUsdM', 'funding']);
+    expect(given.slice(0, 3)).toEqual([ANSWER_TIMEOUT_MS, ANSWER_TIMEOUT_MS, ANSWER_TIMEOUT_MS]); // (then the proxy's own)
+    for (const section of ['spot', 'futuresUsdM'] as BinanceSection[]) {
+        expect((came[section] as Error).message).toBe('no answer in time');
+        expect(binanceFailKind(section, came[section])).toBe('retry');
+    }
+    expect(binanceRefusal(came.spot)).toBe('no-answer');
+    expect(came.funding).toBe(1);
 });
 
 it('staking says of the clock what the rest says', async () => {
