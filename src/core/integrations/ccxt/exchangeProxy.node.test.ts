@@ -69,9 +69,9 @@ describe.each(Object.keys(PROXY_HOSTS))('%s', (name) => {
     });
 });
 
-it('the exchanges were checked with the ccxt that is used', () => {
+it('the exchanges were checked with the ccxt that is used (if not: check them, see CHECKED_WITH in proxy/exchanges.ts)', () => {
     // (by package.json: ccxt 4.5.92 itself says it is 4.5.91)
-    expect(CHECKED_WITH.ccxt, 'another ccxt: check the exchanges with it, see CHECKED_WITH in proxy/exchanges.ts').toBe(dependencies.ccxt);
+    expect(CHECKED_WITH.ccxt).toBe(dependencies.ccxt);
 });
 
 it('only exchanges that answer are offered, and those through the proxy only where there is one', async () => {
