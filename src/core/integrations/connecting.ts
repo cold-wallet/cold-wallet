@@ -9,11 +9,12 @@ import {ownFields} from "./integrationKeys";
  *  more than was saved; what was saved has characters no request can carry, or a secret nothing can be signed with; the keys
  *  are limited to IP addresses, and our server's, or this device's, isn't one of them; its library didn't load; the time here
  *  is too far from its own; of OKX's two accounts, the sub-account or the trading one isn't given; it answers only once a
- *  minute, and was asked already; one of its accounts isn't given, while the rest is; our server, which asks it, failed, is too busy, or passes on no keys from here for a
+ *  minute, and was asked already; one of its accounts isn't given to these keys, or couldn't be read, while the rest is;
+ *  our server, which asks it, failed, is too busy, or passes on no keys from here for a
  *  while, after too many wrong ones; or it failed in some other way. */
 export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'unsigned' | 'not-loaded'
     | 'our-address' | 'your-address'
-    | 'clock' | 'no-sub' | 'only-sub' | 'no-account' | 'wait'
+    | 'clock' | 'no-sub' | 'only-sub' | 'no-account' | 'account-failed' | 'wait'
     | 'proxy-failed' | 'proxy-busy' | 'proxy-stopped' | 'failed';
 
 /** `take`: put its balances on the dashboard. Called only if it is still waited for (see useIntegrationSwitches),
@@ -48,6 +49,7 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'no-sub': return `${title} didn’t give the sub-account’s balances. Check its name and the keys’ permissions.`;
         case 'only-sub': return `These keys open only ${title}’s sub-account, not the trading account.`;
         case 'no-account': return `${title} didn’t give the balances of the ${account} account. Check the keys’ permissions.`;
+        case 'account-failed': return `Couldn’t read the ${account} account of ${title}, so its balances may be missing or out of date.`;
         case 'wait': return `${title} answers once a minute. Try again in a minute.`;
         case 'proxy-failed': return `Our server couldn’t ask ${title}. Try again in a while.`;
         case 'proxy-busy': return `Our server has too many requests now. Try ${title} again in a minute.`;

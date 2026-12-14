@@ -59,15 +59,16 @@ describe('mergeCcxtSync', () => {
 
 describe("an exchange's other account", () => {
   const main = (currency: string) => new AssetDTO(`whitebit_${currency} Main`, currency, '1', `${currency} Main`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
-  const answer = (other: 'ok' | 'refused' | 'no-answer', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { other });
+  const answer = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { other });
   const names = (d: CcxtAccountsData) => d.whitebit.map((a) => a.name);
 
   it('keeps its last balances while it is not read, and is as it answers once it is', () => {
     const saved = { whitebit: [coin('whitebit', 'BTC'), main('ETH')] };
-    const after = (other: 'ok' | 'refused' | 'no-answer', ...assets: AssetDTO[]) =>
+    const after = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) =>
       names(mergeCcxtSync(saved, ['whitebit'], [['whitebit', answer(other, ...assets)]]));
     expect(after('refused', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main']);
     expect(after('no-answer')).toEqual(['ETH Main']);
+    expect(after('failed')).toEqual(['ETH Main']);
     expect(after('ok', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT']);
   });
 
@@ -94,7 +95,16 @@ describe("an exchange's other account", () => {
     expect(state().error?.why).toBeUndefined();
     expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').error).toBeNull();
 
+    // (it failed at the exchange: the keys aren't blamed)
     clock.mockRestore();
+    const failed = later(180_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('failed', coin('whitebit', 'BTC')));
+    await act(async () => result.current.refreshCcxt());
+    failed.mockRestore();
+    expect(state()).toMatchObject({ running: 0, error: { kind: 'unavailable', why: 'account-failed' } });
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys').note)
+      .toBe('Couldn’t read the main account of WhiteBIT, so its balances may be missing or out of date.');
+
     const after = later(240_000);
     connector.loadUserData.mockResolvedValueOnce(answer('ok', main('ETH')));
     await act(async () => result.current.refreshCcxt());

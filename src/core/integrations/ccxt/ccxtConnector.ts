@@ -149,8 +149,9 @@ const knowAccount = async (name: string, instance: any): Promise<void> => {
 };
 
 /** An exchange's balances, and how its other account was read (see exchangeAccounts), where it has one: `refused`:
- *  these keys may not read it; `no-answer`: it is to be asked again. Its balances are then left out. */
-export type CcxtBalances = ApiResponse<AssetDTO[]> & { other?: 'ok' | 'refused' | 'no-answer' };
+ *  these keys may not read it; `no-answer`: it is to be asked again; `failed`: it couldn't be read for another reason.
+ *  Its balances are then left out. */
+export type CcxtBalances = ApiResponse<AssetDTO[]> & { other?: 'ok' | 'refused' | 'no-answer' | 'failed' };
 
 const ccxtConnector = {
     /** Cached list of the exchanges that can be added (empty until ccxt has finished loading); also kicks off the load. */
@@ -210,7 +211,10 @@ const ccxtConnector = {
                     // (ccxt signs a request right before it sends it)
                     const account = aboutAccount;
                     try {
-                        return await request.apply(this, asked);
+                        const answer = await request.apply(this, asked);
+                        // (ccxt passes on what isn't data as it is, a page that says "maintenance", and finds no balances in it)
+                        if (account && typeof answer === 'string') throw new ccxt.ExchangeNotAvailable(`${exchange} answered with something other than data`);
+                        return answer;
                     } catch (e) {
                         if (account && ccxt.NetworkError && e instanceof ccxt.NetworkError) unanswered = e;
                         throw e;
@@ -218,7 +222,8 @@ const ccxtConnector = {
                 };
                 const sign = exchangeInstance.sign;
                 exchangeInstance.sign = function (...request: unknown[]) {
-                    aboutAccount = /private/i.test(String(request[1]));
+                    // (Bitbns calls its own "v1" and "v2", and the public one "www")
+                    aboutAccount = name === 'bitbns' ? !/^www/.test(String(request[1])) : /private/i.test(String(request[1]));
                     try {
                         return sign.apply(this, request);
                     } catch (e) {
@@ -245,7 +250,9 @@ const ccxtConnector = {
                         other = unanswered ? 'no-answer' : 'ok';
                     } catch (e) {
                         console.warn(`could not read the other account of ${exchange}:`, e);
-                        other = ccxt.NetworkError && e instanceof ccxt.NetworkError ? 'no-answer' : 'refused';
+                        other = ccxt.OperationFailed && e instanceof ccxt.OperationFailed ? 'no-answer'
+                            : ccxt.AuthenticationError && e instanceof ccxt.AuthenticationError || aboutKeys(exchangeInstance.last_http_response)
+                                ? 'refused' : 'failed';
                     }
                     if (other !== 'ok') otherBalances = {};
                 }

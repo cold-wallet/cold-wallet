@@ -68,7 +68,7 @@ export function mergeCcxtSync(
     const next: CcxtAccountsData = { ...saved };
     answers.forEach(([exchange, response]) => {
         if (!response.success || !enabled.includes(exchange)) return;
-        const unread = response.other === 'refused' || response.other === 'no-answer';
+        const unread = !!response.other && response.other !== 'ok';
         next[exchange] = [...response.result || [], ...(unread ? (saved[exchange] || []).filter(a => inOtherAccount(exchange, a)) : [])];
     });
     return next;
@@ -115,7 +115,7 @@ export default function CcxtLoader(
     const runner = useScopedRunner(tracker, false);
     /** found closed to browsers since the page was opened */
     const closed = useRef(new Set<string>());
-    /** How an exchange's other account was read. One these keys may not read is said to be so; one that didn't answer
+    /** How an exchange's other account was read. One these keys may not read, or that failed, is said to be so; one that didn't answer
      *  is asked again, with the whole exchange. (Its scope is begun with the exchange's.) */
     const tellOther = (exchange: string, ticket: number, other?: CcxtBalances['other']) => {
         const scope = otherAccountScope(exchange);
@@ -123,6 +123,7 @@ export default function CcxtLoader(
         if (!other) tracker.settle(ticket, scope);
         else if (other === 'ok') tracker.succeed(ticket, scope);
         else if (other === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
+        else if (other === 'failed') tracker.fail(ticket, scope, 'Not read', 'unavailable', false, 'account-failed');
         else tracker.fail(ticket, scope, 'No answer', 'retry');
     };
     /** it has never given its balances here, on an earlier visit either */

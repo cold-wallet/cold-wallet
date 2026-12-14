@@ -297,6 +297,17 @@ it("KuCoin's balances are those of both its accounts; what is public is asked fo
     }
 });
 
+const askAt = (name: string, answer: (path: string) => Response) => {
+    exchange = ({url}) => answer(new URL(url).pathname);
+    if (!viaProxy(name)) {
+        // (ccxt in Node has a fetch of its own)
+        vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+            this.fetchImplementation = async (url: string) => answer(new URL(url).pathname);
+        });
+    }
+    return ccxtConnector.loadUserData(name, 'made-up-key', SECRET, PASS, null);
+};
+
 describe('the account coins arrive in, beside the one traded from', () => {
     type Case = [name: string, path: RegExp, given: unknown, is: string, other?: (path: string) => unknown];
     const okx = (path: string) => ({code: '0', data: /account\/balance/.test(path) ? [{details: []}] : []});
@@ -323,28 +334,19 @@ describe('the account coins arrive in, beside the one traded from', () => {
         ['bybiteu', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
         ['bybitid', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
     ];
-    const ask = (name: string, answer: (path: string) => Response) => {
-        exchange = ({url}) => answer(new URL(url).pathname);
-        if (!viaProxy(name)) {
-            // (ccxt in Node has a fetch of its own)
-            vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
-                this.fetchImplementation = async (url: string) => answer(new URL(url).pathname);
-            });
-        }
-        return ccxtConnector.loadUserData(name, 'made-up-key', SECRET, PASS, null);
-    };
-
     it.each(CASES)('%s: is asked for too (%s)', async (name, path, given, is, other = () => ({})) => {
-        const {success, result, other: read} = await ask(name, (p) => json(path.test(p) ? given : other(p)));
+        const {success, result, other: read} = await askAt(name, (p) => json(path.test(p) ? given : other(p)));
         expect([success, read, (result ?? []).map((a) => [a.id, a.amount])]).toEqual([true, 'ok', [[`${name}_${is}`, '1.5']]]);
     });
 
     it('is told as not given where the keys may not read it, and as not answered where nothing came; the rest is there', async () => {
-        const whitebit = (no: () => Response) => ask('whitebit', (p) => (/main-account\/balance/.test(p) ? no()
+        const whitebit = (no: () => Response) => askAt('whitebit', (p) => (/main-account\/balance/.test(p) ? no()
             : json(/trade-account/.test(p) ? {ETH: {available: '2', freeze: '0'}} : /assets/.test(p) ? {} : [])));
         for (const [no, is] of [
             [() => json({code: 10, message: 'This action is unauthorized. Enable your key in API settings', errors: {}}, 403), 'refused'],
             [() => json('<html>', 503), 'no-answer'],
+            [() => json('<html>Maintenance</html>'), 'no-answer'],
+            [() => json({code: 1, message: 'Something went wrong'}, 400), 'failed'],
             [() => { throw new TypeError('fetch failed'); }, 'no-answer'],
         ] as [() => Response, string][]) {
             const {success, result, other} = await whitebit(no);
@@ -353,6 +355,36 @@ describe('the account coins arrive in, beside the one traded from', () => {
     });
 
     it('is not looked for where there is none', async () => {
-        expect(await ask('bitstamp', () => json([]))).not.toHaveProperty('other');
+        expect(await askAt('bitstamp', () => json([]))).not.toHaveProperty('other');
     });
+});
+
+describe('an answer that is no data', () => {
+    const PAGE_OF_WORDS = '<!DOCTYPE html><html><body>Scheduled maintenance</body></html>';
+    // (these say what is wrong in other ways: coinone isn't asked, lbank can't sign with such a secret)
+    const names = [...Object.keys(PROXY_HOSTS), 'bitopro', 'blockchaincom', 'blofin', 'bybit', 'delta', 'deribit', 'paymium', 'upbit', 'woo']
+        .filter((name) => !['coinone', 'lbank'].includes(name));
+
+    it.each(names)('%s: is no answer, and not an empty account', async (name) => {
+        vi.spyOn((ccxt as any)[name].prototype, 'loadMarkets').mockImplementation(async function (this: any) {
+            Object.assign(this, {markets: {}, markets_by_id: {}, currencies: {}, currencies_by_id: {}});
+        });
+        for (const answer of [PAGE_OF_WORDS, '']) {
+            exchange = () => json(answer);
+            vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+                this.fetchImplementation = async () => json(answer);
+            });
+            const key = name === 'coinbase' ? 'organizations/made-up/apiKeys/made-up' : 'made-up-key';
+            const {success, code: was} = await ccxtConnector.loadUserData(name, key, SECRET, PASS, null);
+            // (cex and cryptocom: ccxt itself says it isn't an answer, as an error of the exchange)
+            expect([success, was]).toEqual([false, ['cex', 'cryptocom'].includes(name) ? undefined : CCXT_NO_ANSWER]);
+        }
+    });
+});
+
+it('what is owed to an exchange is an amount below zero, and the rest is there', async () => {
+    const coins = [{coin: 'ETH', walletBalance: '3', equity: '3', locked: '0'}, {coin: 'USDT', walletBalance: '-100', equity: '-100', locked: '0', borrowAmount: '100'}];
+    const {result} = await askAt('bybit', (p) => json(/query-account-coins-balance/.test(p) ? {retCode: 0, result: {balance: []}}
+        : /wallet-balance/.test(p) ? {retCode: 0, result: {list: [{accountType: 'UNIFIED', coin: coins}]}} : {retCode: 0, result: {list: [], unifiedMarginStatus: 5}}));
+    expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([['ETH SPOT', '3'], ['USDT SPOT', '-100']]);
 });
