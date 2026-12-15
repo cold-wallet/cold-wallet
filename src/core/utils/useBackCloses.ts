@@ -2,7 +2,9 @@
 // on top: a window, or a step of one that has a Back of its own, as its close or Back button would.
 // Escape does the same. A window gives its box: the keyboard goes into it as it opens, Tab goes round
 // what is in it and never out to the page under it, and on closing the keyboard is back where it was.
-// (What handles a key itself first, a menu or a list, takes it: Escape or Tab is then left to it.)
+// (What handles a key itself first, a menu or a list, takes it: Escape or Tab is then left to it. Escape in
+// a field leaves the field first, what is typed in it kept: the next one closes. One press closes one: a
+// key held doesn't go on closing what is under it.)
 //
 // Each of them has one entry in the browser's history while it is open, and the page goes back over it
 // when it closes, whichever way (its button, Escape, a tap beside it, Back), and before the page is left
@@ -172,18 +174,46 @@ function fromTop(): Layer[] {
   return [...opening, ...layers.slice().reverse()];
 }
 
+/** inputs that take no typing */
+const NOT_TYPED = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image', 'hidden']);
+/** a field something is typed in */
+function typedIn(el: Element | null): el is HTMLElement {
+  return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !NOT_TYPED.has(el.type))
+    || (el instanceof HTMLElement && el.isContentEditable);
+}
+
 /** Escape closes what is on top, as Back does; Tab stays in the window on top. Last of all, on the window: a
  *  key that something took already (a menu, a list) is left to it. */
 function onKey(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
   const open = fromTop();
   if (!open.length) return;
+  const box = open.map((l) => l.box()).find((b) => b?.isConnected) ?? null;
   if (e.key === 'Escape') {
     e.preventDefault();
+    if (e.repeat) return;
+    const at = document.activeElement;
+    if (typedIn(at)) {
+      if (box) box.focus({ preventScroll: true }); else at.blur();
+      return;
+    }
     if (!open[0].blocked()) open[0].close();
   } else if (e.key === 'Tab') {
-    keepTabInside(e, open.map((l) => l.box()).find((b) => b?.isConnected) ?? null);
+    keepTabInside(e, box);
   }
+}
+
+/** where the keyboard went back to as a window closed, by its box: for a window opened from a button in it,
+ *  which is gone with it (one window taking another's place) */
+const openerOf = new WeakMap<Element, Element>();
+/** `el`, or where one gone with a window it was in (as far as windows closed tell) went back to */
+function stillThere(el: Element | null): HTMLElement | null {
+  for (let i = 0; el && !el.isConnected && i < 10; i++) {
+    let up: Element | null = el;
+    while (up && !openerOf.has(up)) up = up.parentElement;
+    el = up ? openerOf.get(up) ?? null : null;
+  }
+  return el?.isConnected ? el as HTMLElement : null;
 }
 
 /** an entry of ours added; one added by anything else (the router) takes away those ahead */
@@ -279,11 +309,12 @@ export default function useBackCloses(close: (() => void) | null | undefined | f
     // (not where what is in it took the keyboard already)
     if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return () => {
-      const back = opener.current as HTMLElement | null;
+      const back = stillThere(opener.current);
       opener.current = null;
+      if (el && back) openerOf.set(el, back);
       // (not where the keyboard went on to something else since: another window, a field)
       const at = document.activeElement;
-      if (back?.isConnected && (!at || at === document.body || !at.isConnected || !!el?.contains(at))) back.focus({ preventScroll: true });
+      if (back && (!at || at === document.body || !at.isConnected || !!el?.contains(at))) back.focus({ preventScroll: true });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on]);

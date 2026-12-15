@@ -59,7 +59,9 @@ export default function SettingsDialog({ props }: { props: Props }) {
   useEffect(() => {
     const left = viewWas.current;
     viewWas.current = view;
-    if (left === view || (document.activeElement && document.activeElement !== document.body)) return;
+    // (where the keyboard is nowhere in particular: the page, or the window's box, as after Escape in a field)
+    const at = document.activeElement;
+    if (left === view || (at && at !== document.body && at !== dialog.current)) return;
     const to = view ? dialog.current?.querySelector<HTMLElement>('.backbtn')
       : [...dialog.current?.querySelectorAll<HTMLElement>('[data-view]') ?? []].find((b) => b.dataset.view === left)
         // (an exchange with no keys saved has no row: where it was, or would be, added)

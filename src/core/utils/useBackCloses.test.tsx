@@ -405,8 +405,65 @@ describe('a window and the keyboard', () => {
     key('Tab', { altKey: true });
     expect(onOuter).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(field);
+    // (one no one took: it leaves the field, then the next closes)
+    key('Escape', { shiftKey: true });
     key('Escape', { shiftKey: true });
     expect(onOuter).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape in a field leaves the field, what is typed kept, the keyboard on the window; the next one closes it', () => {
+    const onOuter = vi.fn();
+    render(<Windows onOuter={onOuter} />);
+    fireEvent.click(screen.getByText('open'));
+    const field = screen.getByLabelText('outer field') as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: 'a long key' } });
+    expect(key('Escape')).toBe(false);
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'outer' }));
+    expect(field.value).toBe('a long key');
+    // (Tab goes on from the window: into it again)
+    key('Tab');
+    expect(focused()).toBe('outer first');
+    key('Escape');
+    expect(onOuter).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape held: one window closes, not the one under it', () => {
+    const onOuter = vi.fn();
+    render(<Windows onOuter={onOuter} />);
+    fireEvent.click(screen.getByText('open'));
+    fireEvent.click(screen.getByText('open inner'));
+    key('Escape');
+    expect(screen.queryByRole('dialog', { name: 'inner' })).toBeNull();
+    expect(key('Escape', { repeat: true })).toBe(false);
+    key('Escape', { repeat: true });
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'outer' })).toBeTruthy();
+  });
+
+  it('a window opened from one that closes as it opens: on closing, the keyboard goes back where that one\'s did', () => {
+    function Swap() {
+      const [shown, setShown] = useState<'none' | 'first' | 'second'>('none');
+      return (
+        <>
+          <button onClick={() => setShown('first')}>open</button>
+          {shown === 'first' && <Box name="first" onClose={() => setShown('none')}><button onClick={() => setShown('second')}>next</button></Box>}
+          {shown === 'second' && <Box name="second" onClose={() => setShown('none')} />}
+        </>
+      );
+    }
+    render(<Swap />);
+    const opener = screen.getByText('open');
+    opener.focus();
+    fireEvent.click(opener);
+    const next = screen.getByText('next');
+    next.focus();
+    fireEvent.click(next);
+    expect(screen.getByRole('dialog', { name: 'second' }).contains(document.activeElement)).toBe(true);
+    key('Escape');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
   it('a field that takes the keyboard as it opens keeps it, and closing still gives it back', () => {
@@ -424,6 +481,7 @@ describe('a window and the keyboard', () => {
     opener.focus();
     fireEvent.click(opener);
     expect(document.activeElement).toBe(screen.getByLabelText('typed'));
+    key('Escape');
     key('Escape');
     expect(document.activeElement).toBe(opener);
   });

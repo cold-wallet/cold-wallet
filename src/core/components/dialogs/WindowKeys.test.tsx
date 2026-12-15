@@ -51,6 +51,16 @@ function settings(over: Record<string, unknown> = {}) {
 
 const press = (key: string, shiftKey = false) => fireEvent.keyDown(document.activeElement ?? window, { key, shiftKey });
 
+/** Escape where Back would go: from a field it leaves the field first, the keyboard on the window, nothing closed */
+function escape() {
+  const at = document.activeElement;
+  if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) {
+    press('Escape');
+    expect(document.activeElement).toBe(at.closest('[tabindex="-1"]'));
+  }
+  press('Escape');
+}
+
 /** Tab, then Shift+Tab, as many times as there are things to go to and more: the focus never leaves `box`,
  *  and comes round to where it started */
 function tabStaysIn(box: HTMLElement) {
@@ -87,16 +97,28 @@ describe('Escape and Tab in the windows', () => {
     const box = document.querySelector('.dialog') as HTMLElement;
     expect(box.contains(document.activeElement)).toBe(true);
     tabStaysIn(box);
-    press('Escape');
+    escape();
     expect(props.stateReset).toHaveBeenCalledTimes(1);
     opener.remove();
+  });
+
+  it('Settings on an integration, Escape in its field: the field left, then back to the list, the keyboard on its row', () => {
+    const props = settings({ integrationWindowNameSelected: 'binance' });
+    const { rerender } = render(<SettingsDialog props={props} />);
+    const field = document.querySelector<HTMLInputElement>('.dialog input:not([type="checkbox"])') as HTMLInputElement;
+    field.focus();
+    escape();
+    expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith(null);
+    (props as unknown as Record<string, unknown>).integrationWindowNameSelected = null;
+    rerender(<SettingsDialog props={{ ...props } as Props} />);
+    expect((document.activeElement as HTMLElement).dataset.view).toBe('binance');
   });
 
   it('Settings on an integration: Escape goes back to the list, not out of Settings', () => {
     const props = settings({ integrationWindowNameSelected: 'binance' });
     render(<SettingsDialog props={props} />);
     tabStaysIn(document.querySelector('.dialog') as HTMLElement);
-    press('Escape');
+    escape();
     expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith(null);
     expect(props.stateReset).not.toHaveBeenCalled();
   });
@@ -107,10 +129,11 @@ describe('Escape and Tab in the windows', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
     await act(async () => undefined);
     expect(screen.getByRole('combobox', { name: 'Search exchanges' })).toBeTruthy();
+    // (its search is its own: Escape there closes the list)
     press('Escape');
     expect(screen.queryByRole('combobox', { name: 'Search exchanges' })).toBeNull();
     expect(props.stateReset).not.toHaveBeenCalled();
-    press('Escape');
+    escape();
     expect(props.stateReset).toHaveBeenCalledTimes(1);
   });
 
@@ -130,12 +153,12 @@ describe('Escape and Tab in the windows', () => {
     });
     const { rerender } = render(<EditDialog props={props} />);
     tabStaysIn(document.querySelector('.dialog') as HTMLElement);
-    press('Escape');
+    escape();
     expect(props.setNewAssetCurrency).toHaveBeenCalledWith(null);
     expect(props.stateReset).not.toHaveBeenCalled();
     (props as unknown as Record<string, unknown>).newAssetCurrency = null;
     rerender(<EditDialog props={{ ...props } as Props} />);
-    press('Escape');
+    escape();
     expect(props.stateReset).toHaveBeenCalledTimes(1);
   });
 
@@ -157,7 +180,7 @@ describe('Escape and Tab in the windows', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
     press('Tab');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
-    press('Escape');
+    escape();
     expect(props.stateReset).toHaveBeenCalledTimes(1);
     expect(props.changeUserData).not.toHaveBeenCalled();
   });
@@ -169,7 +192,7 @@ describe('Escape and Tab in the windows', () => {
     // (its field takes the keyboard as it opens: kept)
     expect(document.activeElement?.tagName).toBe('TEXTAREA');
     tabStaysIn(document.querySelector('.dialog') as HTMLElement);
-    press('Escape');
+    escape();
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
@@ -178,11 +201,11 @@ describe('Escape and Tab in the windows', () => {
     const pinStep = (busy: boolean) => <PinDialog title="Set a PIN" step="Step 2 of 2" onBack={onBack} busy={busy}
                                              pin={null} setPin={() => undefined} onAccept={() => undefined} />;
     const { rerender } = render(pinStep(true));
-    press('Escape');
+    escape();
     expect(onBack).not.toHaveBeenCalled();
     rerender(pinStep(false));
     tabStaysIn(screen.getByRole('dialog'));
-    press('Escape');
+    escape();
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
@@ -190,7 +213,7 @@ describe('Escape and Tab in the windows', () => {
     const onBack = vi.fn();
     render(<PassPhraseDialog title="Enter pass-phrase" onBack={onBack} />);
     tabStaysIn(screen.getByRole('dialog'));
-    press('Escape');
+    escape();
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 });
