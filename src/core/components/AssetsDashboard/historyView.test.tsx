@@ -83,6 +83,19 @@ describe('the History view', () => {
     expect(within(allocation()).queryByRole('group', { name: 'Heatmap over' })).toBeNull();
   });
 
+  it('drawing the total, has no list of holdings beside it (it is the worth of them all); in layers, and in the other views, it has', () => {
+    const list = () => allocation().querySelector('.legend--holdings');
+    const solo = () => allocation().querySelector('.chartwrap')?.classList.contains('chartwrap--solo');
+    render(<Dashboard />);
+    expect([list(), solo()]).toEqual([null, true]);
+    fireEvent.click(within(kinds()).getByRole('menuitemradio', { name: 'By currency' }));
+    expect([list() === null, solo()]).toEqual([false, false]);
+    fireEvent.click(within(kinds()).getByRole('menuitemradio', { name: 'Total' }));
+    expect(list()).toBeNull();
+    fireEvent.click(within(within(allocation()).getByRole('group', { name: 'View' })).getByRole('button', { name: 'Donut' }));
+    expect([list() === null, solo()]).toEqual([false, false]);
+  });
+
   it('has its choice of what it draws where the periods would be: layers that add up to the total', () => {
     const onKind = vi.fn();
     render(<Dashboard onKind={onKind} />);
