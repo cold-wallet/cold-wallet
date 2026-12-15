@@ -170,7 +170,11 @@ function coverage(held: HoldingNow[]): (point: HistoryPoint, unpriced: string[] 
         let without = 0;
         const lacks = new Set<string>();
         if (!point.complete) {
-            const may = mayLack(point);
+            // (one from before points said which hadn't loaded is counted as it is, but what it lacks still
+            // counts against it here: of two of a rung, the one that has a source that didn't answer for the
+            // other is taken)
+            const has = pointSources(point.sources);
+            const may = point.unloaded ? mayLack(point) : (source: string) => !has.has(source);
             bySource.forEach((sum, source) => {
                 if (!may(source)) return;
                 lacks.add(source);

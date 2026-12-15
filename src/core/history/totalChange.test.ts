@@ -283,6 +283,21 @@ describe('the change of the total', () => {
       .toEqual([[NOW - DAY, []]]);
   });
 
+  it('takes, of two points from before points said which sources hadn\'t loaded, the one that has more of today\'s', () => {
+    const balancesOf = new Map([...history().balances, ['card', { currency: 'UAH', name: 'Card', kind: 'fiat' as const, source: 'monobank' }]]);
+    // at the period's start, without the bank (it didn't answer then); an hour later, with it: neither complete
+    const noCard = point(NOW - DAY, { complete: false });
+    const withIt = { ...point(NOW - DAY + HOUR, { complete: false }), sources: ['manual', 'monobank'] };
+    withIt.amounts.set('card', -40_000);
+    withIt.prices.set('fiat:UAH', 0.025);
+    const withCard = [...HELD, { id: 'card', source: 'monobank', usd: 1_000, priced: true }];
+    expect(totalChanges({ balances: balancesOf, points: [noCard, withIt] }, withCard, USD, 1, NOW).map((c) => [c.since, c.change, c.without]))
+      .toEqual([[NOW - DAY + HOUR, 2_000, []]]);
+    // the only one there is: taken as it is, the bank all new
+    expect(totalChanges({ balances: balancesOf, points: [noCard] }, withCard, USD, 1, NOW).map((c) => [c.since, c.change, c.without]))
+      .toEqual([[NOW - DAY, 1_000, []]]);
+  });
+
   it('keeps to the rung nearest the period unless a shorter one counts much more of what there is now (5%)', () => {
     // a coin priced only lately: no older point has a price for it
     const balancesOf = new Map([...history().balances, ['tok', { currency: 'TOK', name: 'Token', kind: 'crypto' as const, source: 'manual' }]]);
