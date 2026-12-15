@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
-import okxApiClient, {OkxAccount, OkxCredentials, withOkxSpotCurrency} from "./okxApiClient";
+import okxApiClient, {CLOCK_OKX_CODES, OkxAccount, OkxCredentials, okxRefused, withOkxSpotCurrency} from "./okxApiClient";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
@@ -21,19 +21,13 @@ const USER_DATA_INTERVAL_MS = 60_000;
 const EARN_INTERVAL_MS = 5 * 60_000;
 const PRICES_INTERVAL_MS = 15_000;
 
-// OKX error codes worth retrying: rate limit, system busy, service unavailable, timeouts.
-// The time here is too far from OKX's own: it passes once the clock is right.
-const CLOCK_OKX_CODES = ['50102', '50112'];
 const clockOff = (e: unknown) => CLOCK_OKX_CODES.includes(String((e as any)?.code));
-const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', ...CLOCK_OKX_CODES]);
 
 /** Retry or give up. Network errors and throttling are retried. Any other error on the trading
  *  account means the keys don't work; on another account or a single coin, that it isn't there (or these keys
  *  may not read it). */
 export function okxFailKind(scope: string, e: unknown): FailKind {
-    const code = e && typeof e === 'object' && 'code' in e ? String((e as any).code) : '';
-    const apiError = /^\d+$/.test(code);
-    if (typeof e !== 'string' && (!apiError || RETRYABLE_OKX_CODES.has(code))) return 'retry';
+    if (!okxRefused(e)) return 'retry';
     return scope === OKX_SPOT ? 'fatal' : 'unavailable';
 }
 const sameCredentials = (a: OkxCredentials, b: OkxCredentials) =>

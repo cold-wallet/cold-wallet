@@ -412,20 +412,24 @@ describe('CcxtLoader', () => {
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(-1, 'x'));
     const t = start();
     await waitFor(() => expect(error(t)).toMatchObject({ kind: 'fatal', quiet: true, why: 'closed' }));
+    // (polls a minute apart: one turned down for good is asked as often as one that loaded)
+    const base = Date.now();
+    const pollAt = async (ms: number) => {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(base + ms);
+      await act(async () => t.result.current.loadCcxtUserData());
+      clock.mockRestore();
+    };
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(503, 'x'));
-    await act(async () => t.result.current.loadCcxtUserData());
+    await pollAt(61_000);
     expect(lookedInto()).toEqual([true, false]);
     expect(error(t)).toMatchObject({ kind: 'fatal', quiet: true, why: 'closed' });
     // (it is asked on, so one that opens is there by itself)
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.success(200, [coin('gemini', 'BTC')]));
-    await act(async () => t.result.current.loadCcxtUserData());
+    await pollAt(122_000);
     expect([error(t), currencies(t.result.current.ccxtUserData)]).toEqual([null, { gemini: ['BTC'] }]);
     // (it isn't closed, then: no answer is only that)
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(503, 'x'));
-    const later = Date.now() + 120_000;
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
-    await act(async () => t.result.current.loadCcxtUserData());
-    clock.mockRestore();
+    await pollAt(300_000);
     expect(error(t)).toMatchObject({ kind: 'retry' });
     expect(error(t)?.why).toBeUndefined();
     t.unmount();
@@ -448,7 +452,10 @@ describe('CcxtLoader', () => {
     const asked = () => connector.loadUserData.mock.calls.splice(0).map((c) => c[0]).sort();
     await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:kraken').error).toBeTruthy());
     expect(asked()).toEqual(['bybit', 'kraken']);
+    // (a minute on: the poll)
+    const minute = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
     await act(async () => result.current.loadCcxtUserData());
+    minute.mockRestore();
     expect(asked()).toEqual(['bybit']);
     await act(async () => result.current.refreshCcxt(['kraken']));
     expect(asked()).toEqual(['kraken']);

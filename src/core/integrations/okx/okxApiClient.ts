@@ -95,16 +95,22 @@ const okxApiClient = {
         return balances.filter(b => Number(b.bal))
             .map(b => extractOkxAsset('funding', {ccy: b.ccy, eq: b.bal}, okxCurrencies));
     },
-    /** What is in Earn: Simple Earn flexible (lent out, its earnings in it) and on-chain earn (what each order put in;
-     *  its earnings come to the funding account). Not ETH or SOL staking, nor Stable Rewards: their coins (BETH,
-     *  OKSOL, USDG…) are in the trading and funding accounts, so they are counted there. */
+    /** What is in Earn: Simple Earn flexible (lent out, its earnings in it) and on-chain earn (what each order put in:
+     *  a flexible one pays its earnings to the funding account day by day, a fixed-term one at its end, so what that
+     *  has earned so far isn't counted). Not ETH or SOL staking, nor Stable Rewards: their coins (BETH, OKSOL,
+     *  USDG…) are in the trading and funding accounts, so they are counted there.
+     *  One of the two OKX refuses (not offered to this account) holds nothing; any other failure fails both, so
+     *  the balances shown stay as they are. */
     async fetchEarnBalances(
         credentials: OkxCredentials,
         okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
     ): Promise<AssetDTO[]> {
         const client = new RestClient(credentials, undefined, {}, inTime());
-        const [savings, orders] = await Promise.all([client.getSavingBalance(), client.getActiveStakingOrders()]);
-        return earnAssets(listed(savings, 'Simple Earn'), listed(orders, 'on-chain earn'), okxCurrencies);
+        const [savings, orders] = await Promise.allSettled([client.getSavingBalance(), client.getActiveStakingOrders()]);
+        if (savings.status === 'rejected' && orders.status === 'rejected') throw savings.reason;
+        [savings, orders].forEach(r => { if (r.status === 'rejected' && !okxRefused(r.reason)) throw r.reason; });
+        return earnAssets(savings.status === 'fulfilled' ? listed(savings.value, 'Simple Earn') : [],
+            orders.status === 'fulfilled' ? listed(orders.value, 'on-chain earn') : [], okxCurrencies);
     },
     async fetchSubAccountBalances(
         credentials: OkxCredentials,
@@ -119,6 +125,17 @@ const okxApiClient = {
             .filter(balance => Number(balance.eq))
             .map(asset => extractOkxAsset("sub", asset, okxCurrencies))
     },
+}
+
+// OKX error codes worth retrying: rate limit, system busy, service unavailable, timeouts.
+// The time here is too far from OKX's own: it passes once the clock is right.
+export const CLOCK_OKX_CODES = ['50102', '50112'];
+const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', ...CLOCK_OKX_CODES]);
+
+/** OKX said no, and asking again won't change it (not the network, throttling or the clock). */
+export function okxRefused(e: unknown): boolean {
+    const code = e && typeof e === 'object' && 'code' in e ? String((e as any).code) : '';
+    return typeof e === 'string' || (/^\d+$/.test(code) && !RETRYABLE_OKX_CODES.has(code));
 }
 
 /** An answer that is a list (be it empty: nothing there). Anything else isn't one OKX gives (see accountDetails). */

@@ -198,6 +198,11 @@ describe('OKX switched on', () => {
       expect([stateOf(status, OKX_SPOT).error, stateOf(status, OKX_FUNDING).error]).toEqual([null, null]);
       // (what it held is kept)
       expect(result.current.okxUserData?.earnBalances?.map((a) => a.amount)).toEqual(['200']);
+      // not offered: asked again as often as one that loads, not on every tick
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * 61_000); });
+      expect(api.fetchEarnBalances).toHaveBeenCalledTimes(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3 * 61_000); });
+      expect(api.fetchEarnBalances).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }

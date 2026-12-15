@@ -858,7 +858,7 @@ export default function MetaMaskLoader(
         const now = Date.now();
         const due = [...refreshableIds].filter((id) => {
             const s = stateOf(status, scopeOf(id));
-            return s.error?.kind !== 'retry' && now - s.lastAttemptAt >= KNOWN_INTERVAL_MS && dueForPoll(s, now, KNOWN_INTERVAL_MS);
+            return s.error?.kind !== 'retry' && dueForPoll(s, now, KNOWN_INTERVAL_MS);
         });
         if (due.length) void loadBalances(due, false);
     };

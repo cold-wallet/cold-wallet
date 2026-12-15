@@ -38,6 +38,20 @@ describe("OKX's funding account and earn", () => {
     expect(earnAssets([{ ccy: 'BTC', amt: '0.0000001' }, { ccy: 'ETH', amt: '0' }], [], known).map((a) => a.amount)).toEqual(['0.0000001']);
   });
 
+  it('one of the two OKX refuses holds nothing, the other is there; a failure for now, or both refused, fails it all', async () => {
+    const refused = { code: '51000', msg: 'not offered' };
+    const savings = vi.spyOn(RestClient.prototype, 'getSavingBalance').mockResolvedValue([{ ccy: 'USDT', amt: '500' }] as never);
+    const orders = vi.spyOn(RestClient.prototype, 'getActiveStakingOrders').mockRejectedValue(refused);
+    expect((await okxApiClient.fetchEarnBalances(credentials, known)).map((a) => [a.currency, a.amount])).toEqual([['USDT', '500']]);
+    orders.mockRejectedValue({ code: '50011', msg: 'Too Many Requests' });
+    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toMatchObject({ code: '50011' });
+    orders.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toThrow('Failed to fetch');
+    savings.mockRejectedValue(refused);
+    orders.mockRejectedValue(refused);
+    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toBe(refused);
+  });
+
   it('an answer that is no list is an error: the balances shown stay', async () => {
     vi.spyOn(RestClient.prototype, 'getBalances').mockResolvedValue(undefined as never);
     await expect(okxApiClient.fetchFundingBalances(credentials, known)).rejects.toThrow('without the funding account');
