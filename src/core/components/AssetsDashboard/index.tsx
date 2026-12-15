@@ -244,6 +244,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // layers (see historySeries). (Counted for the expanded view too, which can be turned to it.)
     const historyKind = isHistoryKind(props.historyKind) ? props.historyKind : 'total';
     const inHistory = view === 'history';
+    // the History view's total line is the worth of them all: no holding of it to point at, so no list beside it
+    const totalOnly = inHistory && historyKind === 'total';
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
         id: h.id, code: h.code, kind: h.kind, usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
@@ -700,14 +702,14 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         /* the history still being read */
                         <div className="chart-pending" role="status" aria-label="History loading"><PendingValue /></div>
                     ) : (
-                    <div className="chartwrap">
+                    <div className={'chartwrap' + (totalOnly ? ' chartwrap--solo' : '')}>
                         {inHistory && series
                             ? <HistoryChart series={series} kind={historyKind} hidden={hidden} hot={hot} setHot={setHot} now={series.times[series.times.length - 1] ?? Date.now()} {...historyChart} />
                             : view !== 'donut'
                             ? <TreemapChart classes={classes} leafSegs={inChange ? allocSegs : chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden}
                                             change={inChange ? treemapChange : undefined} />
                             : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
-                        <div className="legend legend--holdings">
+                        {!totalOnly && <div className="legend legend--holdings">
                             {[...(inChange ? allocSegs : chart.leafSegs)].sort((a, b) => b.usd - a.usd).map((l) => {
                                 const amt = amountDisplay(l.amount as string, l.scale as number, l.unitUsd as number | undefined);
                                 return (
@@ -728,7 +730,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                     </div>
                                 );
                             })}
-                        </div>
+                        </div>}
                     </div>
                     )}
                 </div></div>
