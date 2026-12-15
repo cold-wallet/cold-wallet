@@ -179,3 +179,78 @@ describe("a key Kraken doesn't know", () => {
     expect(exchange).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Binance asking to wait', () => {
+  const spot = { url: 'https://api.binance.com/api/v3/account?timestamp=1&signature=s', method: 'GET', headers: { 'X-MBX-APIKEY': 'k' } };
+  const busy = (status: number, after?: string) => async () => new Response('{"code":-1003}', {
+    status, headers: { 'content-type': 'application/json', ...(after ? { 'retry-after': after } : {}) } });
+  const said = async (proxy: ReturnType<typeof start>, asked: unknown = spot, more = {}) => {
+    const answer = await proxy(request(asked, more));
+    return [answer.status, answer.headers[STATUS_HEADER], answer.body.toString()];
+  };
+
+  it.each([[429, '7', 7_000], [418, '600', 600_000], [429, undefined, 60_000], [429, 'soon', 60_000], [418, '999999999', 3 * 24 * 3_600_000]])(
+    '%s, for %s: nobody asks it until then, with any keys; all hear the same', async (status, after, ms) => {
+      const proxy = start();
+      exchange.mockImplementationOnce(busy(status, after));
+      const refusal = [200, String(status), '{"code":-1003}'];
+      expect(await said(proxy)).toEqual(refusal);
+      time += ms - 1;
+      expect(await said(proxy, { ...spot, headers: { 'X-MBX-APIKEY': 'other' } }, { ip: '2.2.2.2' })).toEqual(refusal);
+      expect(exchange).toHaveBeenCalledTimes(1);
+      // other exchanges are asked
+      expect((await said(proxy, balance()))[1]).toBe('200');
+      time += 1;
+      expect(await said(proxy)).toEqual([200, '200', '{"error":[]}']);
+    });
+
+  it('a shorter wait, told later, does not cut the longer one', async () => {
+    const proxy = start();
+    let late = () => undefined as void;
+    exchange.mockImplementationOnce(() => new Promise((done) => { late = () => void busy(429, '5')().then(done); }));
+    exchange.mockImplementationOnce(busy(418, '600'));
+    const first = said(proxy);
+    await said(proxy);
+    late();
+    await first;
+    time += 10_000;
+    expect((await said(proxy))[1]).toBe('418');
+    expect(exchange).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([['eapi', 'api'], ['api', 'eapi']])('%s asking to wait does not stop %s', async (one, other) => {
+    const proxy = start();
+    const at = (host: string) => ({ ...spot, url: `https://${host}.binance.com/a` });
+    exchange.mockImplementationOnce(busy(429, '60'));
+    expect((await said(proxy, at(one)))[1]).toBe('429');
+    expect((await said(proxy, at(one)))[1]).toBe('429');
+    expect(exchange).toHaveBeenCalledTimes(1);
+    expect((await said(proxy, at(other)))[1]).toBe('200');
+  });
+
+  it('a page of ours at another address may read it too', async () => {
+    const proxy = createProxy({ allowed: () => true, fetch: exchange as unknown as typeof fetch, now: () => time });
+    exchange.mockImplementationOnce(busy(429));
+    await proxy(request(spot));
+    const { headers } = await proxy(request(spot, { origin: 'https://www.wallet.test' }));
+    expect(headers).toMatchObject({ 'access-control-allow-origin': 'https://www.wallet.test', [STATUS_HEADER]: '429' });
+  });
+
+  it('an ordinary refusal, or another exchange too busy, stops nothing', async () => {
+    const proxy = start();
+    exchange.mockImplementationOnce(async () => new Response('{"code":-2015}', { status: 401 }));
+    await said(proxy);
+    exchange.mockImplementationOnce(busy(429, '60'));
+    await said(proxy, balance());
+    await said(proxy);
+    await said(proxy, balance());
+    expect(exchange).toHaveBeenCalledTimes(4);
+  });
+});
+
+it('asks Binance for what a page cannot: not for the futures and the unified account', async () => {
+  for (const host of ['papi.binance.com', 'fapi.binance.com', 'dapi.binance.com', 'api1.binance.com', 'www.binance.com']) {
+    expect((await start()(request({ url: `https://${host}/a`, method: 'GET' }))).status).toBe(403);
+  }
+  expect(exchange).not.toHaveBeenCalled();
+});

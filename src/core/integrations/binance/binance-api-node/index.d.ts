@@ -4,6 +4,8 @@ declare module 'binance-api-node' {
     apiKey?: string
     apiSecret?: string
     getTime?: () => number | Promise<number>
+    /** asks in place of the browser's own (added here: not in the library) */
+    fetch?: typeof fetch
     httpBase?: string
     httpFutures?: string
     wsBase?: string

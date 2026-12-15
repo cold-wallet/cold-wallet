@@ -8,7 +8,7 @@ import {
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {inOtherAccount, otherAccountScope} from "./exchangeAccounts";
-import {viaProxy} from "./exchangeProxy";
+import {TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
@@ -19,9 +19,6 @@ import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshSt
 
 const USER_DATA_INTERVAL_MS = 60_000;
 const exchangeOfScope = (key: string) => key.slice('ccxt:'.length).split('/')[0];
-/** Keys turned down are asked with again only so often where the proxy asks for everyone: an exchange may turn its
- *  address away for a key it doesn't know (Kraken does). The refresh button asks at once. */
-const TURNED_DOWN_WAIT_MS = 30 * 60_000;
 const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {

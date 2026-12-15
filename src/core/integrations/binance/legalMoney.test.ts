@@ -27,10 +27,6 @@ vi.mock('./BinanceApiService', async (importOriginal) => {
         },
     };
 });
-vi.mock('./proxyThrottle', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('./proxyThrottle')>()),
-    runThrottled: <T,>(fn: () => Promise<T>) => fn(),
-}));
 
 import binanceApiClient, {BinanceMoney, resetLegalMoneyForTests} from "./binanceApiClient";
 import BinanceApiService from "./BinanceApiService";
