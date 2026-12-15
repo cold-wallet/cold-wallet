@@ -316,6 +316,29 @@ it('deletes a point of its history from the History view, and draws the history 
   });
 });
 
+it("offers to delete a point where three are kept, one of them these 15 minutes' (drawn as now)", async () => {
+  const db = memoryHistoryDb();
+  const key = newCacheKey();
+  const DAY = 86_400_000;
+  const balance = { currency: 'BTC', name: 'Trezor', kind: 'crypto' as const, source: 'manual' };
+  const at = [2, 1].map((d) => Date.now() - d * DAY);
+  for (const [k, t] of at.entries()) {
+    await createHistoryStore(db).add(key, { at: t, amounts: new Map([['mine', 0.5]]), prices: new Map([['crypto:BTC', [20_000, 55_000][k]]]),
+      sources: ['manual'], complete: true }, new Map([['mine', balance]]));
+  }
+  const { historyStore } = await restoreWallet(key, db);
+  fireEvent.click(await screen.findByRole('button', { name: 'History' }));
+  await run(15);
+  await waitFor(async () => expect(await pointsOf(historyStore, key)).toHaveLength(3));
+  const svg = await waitFor(() => document.querySelector('.allocation .histchart svg') as SVGSVGElement & HTMLElement);
+  svg.getBoundingClientRect = () => new DOMRect(0, 0, 600, 300);
+  // the first ($10 000), at the left edge
+  fireEvent.pointerDown(svg, { clientX: 0, clientY: 150, pointerType: 'mouse', buttons: 1 });
+  fireEvent.pointerUp(svg, { pointerType: 'mouse' });
+  expect(document.querySelector('.hc-tip')?.textContent).toContain('$10,000.00');
+  expect(screen.getByRole('button', { name: 'Delete this point' })).toBeTruthy();
+});
+
 describe('a wallet restored on a device without its history', () => {
   it('opens as usual, keeps its key, and records from then on', async () => {
     const fromBackup = newCacheKey();

@@ -218,8 +218,8 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
       ? (high ? { bottom: size.h - y1 + 4 } : { top: y0 })
       : { left, top: y0, maxWidth: size.w };
     // (only a point of the history, not now; only where more than two are drawn, and two at least would be
-    // left: those next to it may be dips without it)
-    const deletable = pinned && !pressed && !!onDelete && i < series.recorded && series.recorded > KEEP_POINTS
+    // left: those next to it may be dips without it. One that gave way to now counts: it is kept.)
+    const deletable = pinned && !pressed && !!onDelete && i < series.recorded && series.recorded + series.gaveWay > KEEP_POINTS
       && (series.leftAfter[i] ?? 0) >= KEEP_POINTS;
     const lacks = i < series.recorded ? series.lacks[i] ?? [] : [];
     return (

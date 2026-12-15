@@ -55,6 +55,9 @@ export interface HistorySeries {
     layers: HistoryLayer[];
     /** how many of `times`, from the first, are points of the history (the rest: now) */
     recorded: number;
+    /** 1 where the last point of the history drawn gave way to now (it is from these 15 minutes): it is still
+     *  one of the history's, as `leftAfter` counts it */
+    gaveWay: number;
     /** for each of those, the sources of now it lacks: it was taken before they had loaded (not complete) */
     lacks: string[][];
     /** for each of those, how many points would be drawn without it: those next to it may then be dips, or
@@ -174,6 +177,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
         }
     }
     let recorded = times.length;
+    let gaveWay = 0;
 
     // now, as the dashboard shows it (where there is a rate for the currency)
     if (isFinite(unitNow) && unitNow > 0) {
@@ -192,7 +196,9 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
         // of (see withPoint), and as now it isn't drawn twice, a moment apart, with a step between (one taken
         // before every source had loaded, or before a price moved).
         const slot = (at: number) => Math.floor(at / POINT_EVERY);
-        if (recorded && (times[recorded - 1] >= now || slot(times[recorded - 1]) === slot(now))) { times.pop(); totals.pop(); rows.pop(); lacks.pop(); leftAfter.pop(); recorded--; }
+        if (recorded && (times[recorded - 1] >= now || slot(times[recorded - 1]) === slot(now))) {
+            times.pop(); totals.pop(); rows.pop(); lacks.pop(); leftAfter.pop(); recorded--; gaveWay = 1;
+        }
         times.push(now);
         totals.push(total);
         rows.push(row);
@@ -217,7 +223,7 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
         || (by === 'holding' ? currencyOf(a).localeCompare(currencyOf(b)) : 0)
         || ((last?.get(b) ?? 0) - (last?.get(a) ?? 0)) || (most(b) - most(a)) || a.localeCompare(b))
         .map(([key, d]) => ({key, ...d, values: rows.map((r) => r.get(key) ?? 0)}));
-    return {times, totals, layers, recorded, lacks, leftAfter};
+    return {times, totals, layers, recorded, gaveWay, lacks, leftAfter};
 }
 
 const kindLabel = (kind: CurrencyKind) => (kind === 'fiat' ? 'Fiat' : 'Crypto');
