@@ -31,6 +31,10 @@ export interface HistoryPoint {
     /** Those of `prices` that are as a point a little earlier had them (see lastKnownPrices): none had come
      *  on this visit yet (the point isn't complete then). Never taken again from this one. */
     borrowed?: string[];
+    /** Those switched on then that aren't in `sources`: their balances weren't known yet, and may have been
+     *  anything. Whatever else isn't in it wasn't switched on (connected since, or switched off then). Points
+     *  before there was this have none (undefined, not []): what isn't in one of those may be either. */
+    unloaded?: string[];
     /** every source switched on is in it, with every price; one with something missing never takes the
      *  place of a complete one */
     complete: boolean;
@@ -204,6 +208,11 @@ interface Packed {
     /** the prices as an earlier point had them (see HistoryPoint.borrowed), joined with a space; only where
      *  there are some. (A build from before it reads the rest as it is, and saves it without.) */
     o?: string;
+    /** 1: the point says which sources switched on hadn't loaded (see HistoryPoint.unloaded), be it none;
+     *  only where there is one. (A build from before it reads the rest as it is, and saves it without.) */
+    w?: string;
+    /** those sources, joined with a space; only where there are some */
+    l?: string;
 }
 
 const namesIn = (points: HistoryPoint[], of: (p: HistoryPoint) => Map<string, number>) =>
@@ -229,6 +238,8 @@ export function packHistory({balances, points}: BalanceHistory): Uint8Array {
     if (points.some((p) => p.unsure)) packed.u = pack(points, (p) => p.unsure ? '1' : undefined);
     if (points.some((p) => p.kept?.length)) packed.k = pack(points, (p) => p.kept?.join(' ') || undefined);
     if (points.some((p) => p.borrowed?.length)) packed.o = pack(points, (p) => p.borrowed?.join(' ') || undefined);
+    if (points.some((p) => p.unloaded)) packed.w = pack(points, (p) => p.unloaded ? '1' : undefined);
+    if (points.some((p) => p.unloaded?.length)) packed.l = pack(points, (p) => p.unloaded?.join(' ') || undefined);
     return deflateSync(new TextEncoder().encode(JSON.stringify(packed)));
 }
 
@@ -255,5 +266,7 @@ export function unpackHistory(bytes: Uint8Array): BalanceHistory {
     if (packed.u) unpack(packed.u, points.length, (n, value) => { if (value === '1') points[n].unsure = true; });
     if (packed.k) unpack(packed.k, points.length, (n, value) => { points[n].kept = value.split(' '); });
     if (packed.o) unpack(packed.o, points.length, (n, value) => { points[n].borrowed = value.split(' '); });
+    if (packed.w) unpack(packed.w, points.length, (n, value) => { if (value === '1') points[n].unloaded = []; });
+    if (packed.l) unpack(packed.l, points.length, (n, value) => { if (points[n].unloaded) points[n].unloaded = value.split(' '); });
     return {balances, points};
 }

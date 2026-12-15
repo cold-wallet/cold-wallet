@@ -148,6 +148,18 @@ describe('packing', () => {
     expect(packed).not.toHaveProperty('k');
   });
 
+  it('keeps which sources switched on a point lacks, none told apart from not said (a point from before), and adds nothing where none says', () => {
+    const points = [point(NOW - HOUR), point(NOW - 45 * MIN, { complete: false, unloaded: ['binance', 'ccxt:kraken'] }),
+      point(NOW - 30 * MIN, { complete: false, unloaded: ['binance', 'ccxt:kraken'] }), point(NOW - 15 * MIN, { unloaded: [] }), point(NOW)];
+    const history = { balances: new Map([['a', btc]]), points };
+    expect(unpackHistory(packHistory(history))).toEqual(history);
+    const none = { balances: new Map([['a', btc]]), points: [point(NOW - HOUR, { unloaded: [] }), point(NOW)] };
+    expect(unpackHistory(packHistory(none))).toEqual(none);
+    const packed = JSON.parse(new TextDecoder().decode(inflateSync(packHistory({ balances: new Map([['a', btc]]), points: [point(NOW)] }))));
+    expect(packed).not.toHaveProperty('w');
+    expect(packed).not.toHaveProperty('l');
+  });
+
   it('keeps which prices a point took from an earlier one, and adds nothing where none did', () => {
     const points = [point(NOW - HOUR), point(NOW, { complete: false, borrowed: ['crypto:BTC'] })];
     const history = { balances: new Map([['a', btc]]), points };

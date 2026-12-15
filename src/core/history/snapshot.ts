@@ -235,7 +235,10 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     });
     if (!settled && !s.waited) return null;
 
-    const point: HistoryPoint = {at: s.at, amounts: new Map(), prices, sources: [...known, ...kept], complete};
+    // (switched on, but neither known nor kept: what it held isn't known; whatever else isn't in the point
+    // wasn't switched on)
+    const unloaded = s.sources.map((x) => x.key).filter((key) => !known.has(key) && !kept.includes(key));
+    const point: HistoryPoint = {at: s.at, amounts: new Map(), prices, sources: [...known, ...kept], unloaded, complete};
     if (kept.length) point.kept = kept;
     if (borrowed.length) point.borrowed = borrowed;
     const balances = new Map<string, HistoryBalance>();

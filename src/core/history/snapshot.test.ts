@@ -84,13 +84,15 @@ describe('when there is enough to record', () => {
   it('keeps a source only part of which is known as it was last read (as the dashboard shows it), and says so', () => {
     const late = takeSnapshot(input({ assets: [coin('a', 'BTC', '1'), coin('x', 'ETH', '2', 'binance')], sources: [binance(false, false)], waited: true }))!;
     expect([...late.point.amounts.keys()]).toEqual(['a', 'x']);
-    expect([late.point.sources, late.point.kept, late.point.complete]).toEqual([['manual', 'binance'], ['binance'], false]);
-    // one that never loaded has nothing on the dashboard: it isn't in the point
+    expect([late.point.sources, late.point.kept, late.point.unloaded, late.point.complete]).toEqual([['manual', 'binance'], ['binance'], [], false]);
+    // one that never loaded has nothing on the dashboard: it isn't in the point, which says it was switched on
     const never = takeSnapshot(input({ assets: [coin('a', 'BTC', '1')], sources: [binance(false, false)], waited: true })) as Snapshot;
-    expect([never.point.sources, never.point.kept]).toEqual([['manual'], undefined]);
-    // read again: nothing kept
+    expect([never.point.sources, never.point.kept, never.point.unloaded]).toEqual([['manual'], undefined, ['binance']]);
+    // read again: nothing kept, nothing unloaded
     const now = takeSnapshot(input({ assets: [coin('a', 'BTC', '1'), coin('x', 'ETH', '2', 'binance')], sources: [binance(true, true)] })) as Snapshot;
-    expect([now.point.sources, now.point.kept]).toEqual([['manual', 'binance'], undefined]);
+    expect([now.point.sources, now.point.kept, now.point.unloaded]).toEqual([['manual', 'binance'], undefined, []]);
+    // (none switched on but what is by hand: nothing unloaded either)
+    expect(takeSnapshot(input({ assets: [coin('a', 'BTC', '1')], sources: [] }))?.point.unloaded).toEqual([]);
   });
 
   it('does not wait for a source that failed for good, but has something missing without it', () => {
