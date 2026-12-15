@@ -11,7 +11,7 @@ import {
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
-import {accountBalance, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
+import {accountBalance, type Balances, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
@@ -115,7 +115,6 @@ function krakenCoin(code: string, known: object): string {
     return [coin, coin.replace(/(\d+|H)$/, '')].find((c) => c in known) ?? code;
 }
 
-type Balances = Record<string, number>;
 
 /** `more` put to `balances`, to the last digit. */
 function add(ccxt: any, balances: Balances, more: Balances, coinOf = (code: string) => code): Balances {
@@ -126,6 +125,10 @@ function add(ccxt: any, balances: Balances, more: Balances, coinOf = (code: stri
     });
     return sum;
 }
+
+/** An amount as it is saved: as the exchange gave it, or a number without an exponent (1e-7 is "0.0000001"). */
+export const written = (total: number | string): string => (typeof total === 'string' || !/e/i.test(String(total)) ? String(total)
+    : total.toLocaleString('en-US', {useGrouping: false, maximumFractionDigits: 20}));
 
 /** Coinbase gives its accounts by pages of at most 100, and ccxt asks only for the first. */
 function askForAllPages(instance: any): void {
@@ -158,7 +161,11 @@ const knowAccount = async (name: string, instance: any): Promise<void> => {
 export type AccountRead = 'ok' | 'none' | 'refused' | 'no-answer' | 'failed' | 'kept';
 
 /** An exchange's balances, and how each of its accounts beside the main one was read, by its title. */
-export type CcxtBalances = ApiResponse<AssetDTO[]> & { accounts?: Record<string, AccountRead> };
+export type CcxtBalances = ApiResponse<AssetDTO[]> & {
+    accounts?: Record<string, AccountRead>,
+    /** `refused`: these keys may not read the exchange's overview (see exchangeOverview); its accounts were read one by one */
+    overview?: 'refused',
+};
 
 const ccxtConnector = {
     /** On the dev site: the shapes of an exchange's answers about its accounts (see accountProbe). */
@@ -194,7 +201,9 @@ const ccxtConnector = {
                        /** it hasn't answered before: an exchange closed to browsers is told from no answer */
                        unheard = false,
                        /** the titles of accounts not to be asked this time: their balances are kept */
-                       skip: string[] = []): Promise<CcxtBalances> {
+                       skip: string[] = [],
+                       /** its overview isn't to be asked this time (these keys may not read it): the accounts one by one */
+                       noOverview = false): Promise<CcxtBalances> {
         const ccxt = await loadCcxt();
         const name = ccxtName(exchange);
         const exchangeClass = (ccxt as any)[name];
@@ -257,16 +266,19 @@ const ccxtConnector = {
                 }
                 await knowAccount(name, exchangeInstance);
                 if (name === 'coinbase') askForAllPages(exchangeInstance);
-                const overview = exchangeOverview(exchange);
+                const overview = noOverview ? undefined : exchangeOverview(exchange);
                 let read: [title: string, held: Balances][] | null = null;
+                let refused = false;
                 if (overview) {
                     try {
                         read = await overview(exchangeInstance, ccxt);
                     } catch (e) {
-                        // (one that didn't answer is asked again later; one these keys may not read, or that isn't
-                        // there, is read account by account, whose answers say what is wrong if anything is)
-                        if (unanswered || !(ccxt.BaseError && e instanceof ccxt.BaseError) || ccxt.NetworkError && e instanceof ccxt.NetworkError) throw e;
+                        // (only where the exchange said no: these keys may not read it, or it isn't there. The accounts
+                        // are read one by one then, and their answers say what is wrong if anything is. One that didn't
+                        // answer, or failed otherwise ("system error, try again later"), is asked again later.)
+                        if (![ccxt.AuthenticationError, ccxt.BadRequest, ccxt.NotSupported].some((no) => no && e instanceof no)) throw e;
                         console.warn(`could not read the overview of ${exchange}, so its accounts one by one:`, e);
+                        refused = true;
                     }
                 }
                 const overviewed = !!read;
@@ -311,7 +323,7 @@ const ccxtConnector = {
                         return new AssetDTO(
                             `${exchange}_${holding}`,
                             currency,
-                            String(total),
+                            written(total),
                             holding,
                             // a fiat's minor units (JPY 0, EUR 2); a coin's, even one with a fiat's ticker, 8
                             amountScale(currency, type === AssetType.fiat ? 'fiat' : 'crypto'),
@@ -325,7 +337,8 @@ const ccxtConnector = {
                     });
                 const assets = read.flatMap(([title, held]) => assetsOf(held, title));
                 console.log(`successfully loaded ${exchange} account data`, assets.map((a) => `${a.name}: ${a.amount}`));
-                return Object.assign(ApiResponse.success(200, assets), Object.keys(accounts).length ? {accounts} : {});
+                return Object.assign(ApiResponse.success(200, assets), Object.keys(accounts).length ? {accounts} : {},
+                    refused ? {overview: 'refused' as const} : {});
             } catch (error: any) {
                 console.error(error)
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;

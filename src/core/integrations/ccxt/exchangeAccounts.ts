@@ -10,7 +10,8 @@ import {ccxtScope} from "../../refresh/scopeKeys";
 import {ccxtName} from "./ccxtNames";
 import type AssetDTO from "../../domain/AssetDTO";
 
-export type Balances = Record<string, number>;
+/** Each coin's amount: a number, as ccxt gives it, or the exchange's own exact one, where it is read as given. */
+export type Balances = Record<string, number | string>;
 
 export interface ExchangeAccount {
     /** as the exchange calls it: in a holding's name ("BTC Funding") and, in lower case, in its refresh scope */
@@ -75,9 +76,9 @@ async function whitebitCollateral(instance: any, ccxt: any): Promise<Balances> {
 const blofinUnified = async (instance: any): Promise<boolean> =>
     String((await (instance.blofinConfig ??= instance.privateGetAccountConfig()))?.data?.accountLevel) !== '0';
 
-/** A BloFin account that only one not unified has. */
-const blofinApart = (accountType: string) => async (instance: any): Promise<Balances> =>
-    ((await blofinUnified(instance)) ? {} : instance.fetchTotalBalance({accountType}));
+/** A BloFin account that only one not unified has, asked as ccxt's balance is asked with `ask`. */
+const blofinApart = (ask: object) => async (instance: any): Promise<Balances> =>
+    ((await blofinUnified(instance)) ? {} : instance.fetchTotalBalance(ask));
 
 const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bequant: [WALLET],
@@ -85,9 +86,10 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bingx: [FUNDING],
     bitfinex: [FUNDING],
     bitget: [{title: 'Funding', ask: bitgetFunding}],
-    // (its main one is that of USDT futures; USDC and coin-margined ones are apart)
-    blofin: [{title: 'Funding', ask: {accountType: 'funding'}}, {title: 'Spot', ask: blofinApart('spot')},
-        {title: 'USDC Futures', ask: blofinApart('usdc_contract')}, {title: 'Inverse Futures', ask: blofinApart('inverse_contract')},
+    // (its main one is that of USDT futures; USDC and coin-margined ones are apart, each with what its open positions
+    // gain or lose, as the main one: asked as it is)
+    blofin: [{title: 'Funding', ask: {accountType: 'funding'}}, {title: 'Spot', ask: blofinApart({accountType: 'spot'})},
+        {title: 'USDC Futures', ask: blofinApart({productType: 'USDC-FUTURES'})}, {title: 'Inverse Futures', ask: blofinApart({productType: 'COIN-FUTURES'})},
         {title: 'Copy Trading', ask: {accountType: 'copy_trading'}}, {title: 'Earn', ask: {accountType: 'earn'}, every: EARN_EVERY}],
     // (where its overview can't be read: see OVERVIEWS)
     bybit: [FUNDING],
@@ -124,8 +126,8 @@ interface BybitHolding { coin?: string, equity?: string, extMap?: { equityUnit?:
 interface BybitAccount { accountType: string, coinDetail?: BybitHolding[], categories?: { coinDetail?: BybitHolding[] }[] }
 
 /** Bybit's overview of all the accounts of these keys: unified trading, funding, earn, bots, copy trading, loans (what
- *  is owed, below zero)… An account's parts (its earn products, its kinds of bots) are summed. A pool's share is told
- *  in what it is worth (USD), not in its coins. */
+ *  is owed, below zero)… An account's parts (its earn products, its kinds of bots) are summed, exactly. A pool's share
+ *  is told in what it is worth (USD), not in its coins. */
 async function bybitOverview(instance: any, ccxt: any): Promise<[string, Balances][]> {
     await instance.loadMarkets();
     const accounts: BybitAccount[] | undefined = (await instance.privateGetV5AssetAssetOverview())?.result?.list;
@@ -142,7 +144,7 @@ async function bybitOverview(instance: any, ccxt: any): Promise<[string, Balance
         });
         read.set(title, held);
     });
-    return [...read].map(([title, held]) => [title, Object.fromEntries(Object.entries(held).map(([code, total]) => [code, Number(total)]))]);
+    return [...read];
 }
 
 /** An overview of all of an exchange's accounts, read instead of the main one and those beside it (which are then

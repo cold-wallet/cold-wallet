@@ -62,6 +62,9 @@ export const notDue = (exchange: string, accounts: ExchangeAccount[], status: Re
         })
         .map(({title}) => title));
 
+/** How long an exchange's overview these keys may not read is not asked for again (see exchangeOverview). */
+export const OVERVIEW_AGAIN_MS = 60 * 60_000;
+
 /** How an account was read, as far as the wallet goes: one the exchange says there is none of, though balances of it
  *  are here, wasn't read (ccxt says so too where the exchange only can't give it in this mode: OKX's 51010). */
 export function accountRead(exchange: string, read: AccountRead | undefined, title: string, saved: AssetDTO[] = []): AccountRead | undefined {
@@ -152,6 +155,10 @@ export default function CcxtLoader(
     const runner = useScopedRunner(tracker, false);
     /** found closed to browsers since the page was opened */
     const closed = useRef(new Set<string>());
+    /** exchanges whose overview these keys may not read (see exchangeOverview), with when that was found: their
+     *  accounts are read one by one meanwhile, and the overview asked for again once OVERVIEW_AGAIN_MS have passed */
+    const overviewRefused = useRef(new Map<string, number>());
+    const noOverview = (exchange: string) => Date.now() - (overviewRefused.current.get(exchange) ?? -Infinity) < OVERVIEW_AGAIN_MS;
     /** How an exchange's accounts beside the main one were read. One these keys may not read, or that failed, is said to
      *  be so; one there is none of is nothing to say (see accountRead); one that didn't answer is asked again, with the whole exchange; one not asked this time stays as it was.
      *  Each is read with the exchange and has only outcomes of its own: it is never loading by itself, and once the
@@ -188,6 +195,7 @@ export default function CcxtLoader(
                 integrations[exchange].additionalSetting,
                 unheard(exchange) && !closed.current.has(exchange),
                 notDue(exchange, exchangeAccounts(exchange), tracker.current(), Date.now(), manual),
+                noOverview(exchange),
             ).catch((e: unknown) => {
                 console.info(`could not sync ${exchange}`, e);
                 return ApiResponse.fail<AssetDTO[]>(0, String(e)) as CcxtBalances;
@@ -200,6 +208,7 @@ export default function CcxtLoader(
                     settle.skip(key);
                     return;
                 }
+                if (response.overview === 'refused') overviewRefused.current.set(exchange, Date.now());
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
                 tellAccounts(exchange, ticket, response.accounts, shownBalances.current[exchange]);
                 if (response.success) {
@@ -236,6 +245,8 @@ export default function CcxtLoader(
             take: () => {
                 setCcxtUserData((saved) => ({...saved, [exchange]: response.result || []}));
                 tracker.forget((k) => isCcxtScope(k) && exchangeOfScope(k) === exchange);
+                // (other keys: they may read it)
+                overviewRefused.current.delete(exchange);
                 const ticket = tracker.begin([ccxtScope(exchange)], true);
                 tracker.succeed(ticket, ccxtScope(exchange));
                 tellAccounts(exchange, ticket, response.accounts, response.result || []);
