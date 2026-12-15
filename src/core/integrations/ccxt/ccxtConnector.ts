@@ -4,6 +4,7 @@ import {exchangeAssetType, isUnclearCode} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
 import {ccxtFields} from "../integrationKeys";
 import {sendableHeaders} from "../sendable";
+import {giveUpAfter} from "../answerTime";
 import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
     CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
@@ -37,14 +38,16 @@ function loadCcxt(): Promise<any> {
 /** Whether the server behind `url` is there at all: a browser says no more of a request it doesn't let through than
  *  of one nobody answered. Asked without its path: that may hold the key. */
 async function serverAnswers(url: unknown): Promise<boolean> {
+    const giving = giveUpAfter(5_000);
     try {
         await fetch(new URL(String(url)).origin + '/', {
-            mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
-            signal: AbortSignal.timeout(5_000),
+            mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: giving.signal,
         });
         return true;
     } catch {
         return false;
+    } finally {
+        giving.done();
     }
 }
 

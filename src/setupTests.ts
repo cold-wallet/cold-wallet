@@ -41,9 +41,12 @@ beforeEach(() => resetCoinGeckoGateForTests());
 // the app's code opens no connection through them.) Real requests from every test run add
 // up, and services such as Monobank block an address that sends too many. A test that needs an
 // answer mocks it.
-import axios, { AxiosError } from 'axios';
-axios.defaults.adapter = (config) =>
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+const offline = (config: InternalAxiosRequestConfig) =>
   Promise.reject(new AxiosError('No network in tests', AxiosError.ERR_NETWORK, config));
+axios.defaults.adapter = offline;
+// (a library that `require`s axios, as OKX's does, has a copy of its own: its defaults are apart)
+(process.getBuiltinModule('node:module').createRequire(import.meta.url)('axios') as typeof axios).defaults.adapter = offline;
 globalThis.fetch = (() => Promise.reject(new TypeError('No network in tests'))) as typeof fetch;
 // (a test file in the node environment has no XMLHttpRequest)
 if (typeof XMLHttpRequest !== 'undefined') {

@@ -97,6 +97,16 @@ describe('a Monobank answer that cannot be read', () => {
     const r = await monobankApiClient.getUserInfo('token');
     expect([r.success, r.code, r.error]).toEqual([false, 429, 'Too many requests']);
   });
+
+  it.each([
+    ['given up in time, as such', new axios.AxiosError('no answer in time', axios.AxiosError.ECONNABORTED), 'no answer in time'],
+    ['failed on the way, in no words of its own', new axios.AxiosError('Network Error', axios.AxiosError.ERR_NETWORK), ''],
+  ])('a request that got no answer is said %s', async (_what, error, said) => {
+    vi.spyOn(axios, 'get').mockRejectedValue(error);
+    for (const r of [await monobankApiClient.getUserInfo('token'), await monobankApiClient.fetchMonobankRatesAndCurrencies()]) {
+      expect([r.success, r.code, r.error]).toEqual([false, 0, said]);
+    }
+  });
 });
 
 describe('a holding', () => {

@@ -15,27 +15,13 @@ import {exchangeAssetType} from "../../domain/currencyKind";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import {BINANCE_HOSTS} from "../../../../proxy/exchanges";
 import {fetchThroughProxy} from "../ccxt/exchangeProxy";
+import {fetchInTime} from "../answerTime";
 
-/** How long an answer is waited for (as ccxt waits; our proxy waits less for Binance). The sections are asked one after
- *  another, so one that never answered would hold back the rest, and every later refresh. */
-export const ANSWER_TIMEOUT_MS = 10_000;
-
+/** (The sections are asked one after another: one that never answered would hold back the rest too.) */
 const throughProxy = (): typeof fetch => {
     const ask = fetchThroughProxy('binance');
-    return async (url, init) => {
-        const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
-        const timed = {...init, signal};
-        try {
-            // the futures are at addresses that let a page read their answers: the key needn't pass through our server
-            const response = BINANCE_HOSTS.includes(new URL(String(url)).hostname) ? await ask(String(url), timed) : await fetch(url, timed);
-            // (read here, so that an answer that stops halfway is given up too)
-            const body = await response.text();
-            return new Response([204, 205, 304].includes(response.status) ? null : body, {status: response.status, headers: response.headers});
-        } catch (e) {
-            // (in words of our own: each browser has others for it, and they are shown)
-            throw signal.aborted ? new Error('no answer in time') : e;
-        }
-    };
+    // the futures are at addresses that let a page read their answers: the key needn't pass through our server
+    return fetchInTime((url, init) => (BINANCE_HOSTS.includes(new URL(String(url)).hostname) ? ask(String(url), init) : fetch(url, init)));
 };
 
 // APY/APR rates come back as long floats (e.g. 0.013662290000000001). When we bake them into

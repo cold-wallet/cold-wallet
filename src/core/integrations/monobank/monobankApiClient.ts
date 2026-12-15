@@ -1,4 +1,5 @@
-import axios, {AxiosResponse} from "axios";
+import axios, {AxiosError, AxiosResponse} from "axios";
+import {inTime} from "../answerTime";
 import fiatCurrencies from "../../fiatCurrencies";
 import MonobankCurrencyResponse from "./MonobankCurrencyResponse";
 import MonobankUserDataResponse, {MonobankAccountResponse, MonobankJarResponse} from "./MonobankUserDataResponse";
@@ -112,10 +113,21 @@ function extractAssetsFromMonobankJars(jars: MonobankJarResponse[], unread: Unre
         }, unread)
 }
 
+/** A request that failed: Monobank's status and words, or (status 0) that no answer came, and whether in time. */
+function failureOf<T>(error: unknown): ApiResponse<T> {
+    const e = axios.isAxiosError<{ errorDescription?: string }>(error) ? error : null;
+    return ApiResponse.fail<T>(
+        e?.response?.status ?? 0,
+        e?.response ? e.response.data?.errorDescription ?? ''
+            // (the network's own failure is said by the loader: only one given up has words of ours)
+            : e?.code === AxiosError.ECONNABORTED ? e.message : '',
+    );
+}
+
 const monobankApiClient = {
     fetchMonobankRatesAndCurrencies: async (): Promise<ApiResponse<MonobankPublicDataResponse | any>> => {
         try {
-            const response: AxiosResponse<MonobankCurrencyResponse[]> = await axios.get(urlMonobankRates);
+            const response: AxiosResponse<MonobankCurrencyResponse[]> = await axios.get(urlMonobankRates, inTime());
             if (response.data?.length) {
                 let monobankCurrencies: { [index: string]: FiatCurrency } = reduceToObject(
                     response.data, (rate: MonobankCurrencyResponse) => {
@@ -144,15 +156,13 @@ const monobankApiClient = {
                 )
             }
         } catch (error: any) {
-            return ApiResponse.fail(
-                error.response?.status ?? 0, // 0: no answer at all (network)
-                error.response?.data?.errorDescription,
-            )
+            return failureOf(error)
         }
     },
     getUserInfo: async (token: string): Promise<ApiResponse<MonobankUserInfo>> => {
         try {
             const response: AxiosResponse<MonobankUserDataResponse> = await axios.get(urlMonobankClientInfo, {
+                ...inTime(),
                 headers: {
                     "X-Token": token,
                 }
@@ -174,10 +184,7 @@ const monobankApiClient = {
                 console.error(MONOBANK_UNREADABLE, error instanceof Error ? error.message : '');
                 return ApiResponse.fail(0, MONOBANK_UNREADABLE)
             }
-            return ApiResponse.fail(
-                error.response?.status ?? 0, // 0: no answer at all (network)
-                error.response?.data?.errorDescription,
-            )
+            return failureOf(error)
         }
     },
 }
