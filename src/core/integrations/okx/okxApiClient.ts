@@ -85,6 +85,27 @@ const okxApiClient = {
             .filter(balance => !ccy || balance.ccy === ccy)
             .map(asset => extractOkxAsset("spot", asset, okxCurrencies))
     },
+    /** The funding account's balances (OKX gives only those above zero). */
+    async fetchFundingBalances(
+        credentials: OkxCredentials,
+        okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
+    ): Promise<AssetDTO[]> {
+        const client = new RestClient(credentials, undefined, {}, inTime());
+        const balances = listed(await client.getBalances(), 'funding account');
+        return balances.filter(b => Number(b.bal))
+            .map(b => extractOkxAsset('funding', {ccy: b.ccy, eq: b.bal}, okxCurrencies));
+    },
+    /** What is in Earn: Simple Earn flexible (lent out, its earnings in it) and on-chain earn (what each order put in;
+     *  its earnings come to the funding account). Not ETH or SOL staking, nor Stable Rewards: their coins (BETH,
+     *  OKSOL, USDG…) are in the trading and funding accounts, so they are counted there. */
+    async fetchEarnBalances(
+        credentials: OkxCredentials,
+        okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
+    ): Promise<AssetDTO[]> {
+        const client = new RestClient(credentials, undefined, {}, inTime());
+        const [savings, orders] = await Promise.all([client.getSavingBalance(), client.getActiveStakingOrders()]);
+        return earnAssets(listed(savings, 'Simple Earn'), listed(orders, 'on-chain earn'), okxCurrencies);
+    },
     async fetchSubAccountBalances(
         credentials: OkxCredentials,
         subAccountName: string,
@@ -98,6 +119,28 @@ const okxApiClient = {
             .filter(balance => Number(balance.eq))
             .map(asset => extractOkxAsset("sub", asset, okxCurrencies))
     },
+}
+
+/** An answer that is a list (be it empty: nothing there). Anything else isn't one OKX gives (see accountDetails). */
+function listed<T>(answer: T[] | undefined, what: string): T[] {
+    if (!Array.isArray(answer)) throw new Error(`OKX answered without the ${what} balances`);
+    return answer;
+}
+
+/** Earn's holdings, a coin's parts added up. */
+export function earnAssets(savings: { ccy: string, amt: string }[],
+                           orders: { investData?: { ccy: string, amt: string }[] }[],
+                           okxCurrencies: { [index: string]: OkxCurrencyResponse } | null): AssetDTO[] {
+    const sums = new Map<string, number>();
+    const add = (ccy: string, amt: string) => {
+        const n = Number(amt);
+        if (ccy && isFinite(n) && n) sums.set(ccy, (sums.get(ccy) ?? 0) + n);
+    };
+    savings.forEach(s => add(s.ccy, s.amt));
+    orders.forEach(o => (o.investData ?? []).forEach(i => add(i.ccy, i.amt)));
+    // (written out in full: a speck isn't "1e-7")
+    const plain = (n: number) => n.toLocaleString('en-US', {useGrouping: false, maximumFractionDigits: 20});
+    return [...sums].map(([ccy, n]) => extractOkxAsset('earn', {ccy, eq: plain(n)}, okxCurrencies));
 }
 
 /** The coin balances of an OKX balance answer. OKX always answers with the account (`data: [{…,
@@ -123,7 +166,7 @@ function extractOkxAsset(type: string, balance: { ccy: string, eq: string },
         return 8
     })());
     if (!+(+balance.eq).toFixed(decimalScale)) {
-        decimalScale = balance.eq.split(".")[1].length
+        decimalScale = balance.eq.split(".")[1]?.length ?? decimalScale
     }
     return new AssetDTO(
         `okx_${type}_${balance.ccy}`,
@@ -139,10 +182,12 @@ function extractOkxAsset(type: string, balance: { ccy: string, eq: string },
     )
 }
 
-/** The coin an OKX holding is for, and whether it sits in the trading account or the sub-account. */
-export function okxAssetPart(assetId: string): { part: 'spot' | 'sub', ccy: string } | null {
-    const m = /^okx_(spot|sub)_(.+)$/.exec(assetId);
-    return m ? {part: m[1] as 'spot' | 'sub', ccy: m[2]} : null;
+export type OkxPart = 'spot' | 'sub' | 'funding' | 'earn';
+
+/** The coin an OKX holding is for, and the account it sits in: trading, sub-account, funding or earn. */
+export function okxAssetPart(assetId: string): { part: OkxPart, ccy: string } | null {
+    const m = /^okx_(spot|sub|funding|earn)_(.+)$/.exec(assetId);
+    return m ? {part: m[1] as OkxPart, ccy: m[2]} : null;
 }
 
 /** The trading account with `ccy`'s balance replaced by `fresh` (none: that coin is gone). */
@@ -157,17 +202,16 @@ export class OkxAccount {
     constructor(
         public spotAccountBalances?: AssetDTO[],
         public subAccountBalances?: AssetDTO[],
+        public fundingBalances?: AssetDTO[],
+        public earnBalances?: AssetDTO[],
     ) {
     }
 
-    static assetsExist = (accountInfo: OkxAccount | null): boolean => {
-        return !!(accountInfo && (accountInfo.spotAccountBalances?.length
-            || accountInfo.subAccountBalances?.length))
-    }
+    static assetsExist = (accountInfo: OkxAccount | null): boolean => OkxAccount.getAllAssets(accountInfo).length > 0
 
     static getAllAssets = (accountInfo: OkxAccount | null): AssetDTO[] => {
-        return accountInfo ? [...accountInfo.spotAccountBalances || []]
-                .concat(accountInfo.subAccountBalances || [])
+        return accountInfo ? [...accountInfo.spotAccountBalances || [], ...accountInfo.subAccountBalances || [],
+                ...accountInfo.fundingBalances || [], ...accountInfo.earnBalances || []]
             : []
     }
 }

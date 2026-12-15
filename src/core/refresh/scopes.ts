@@ -9,10 +9,14 @@ import {
     ADDRESS_SOURCE, addressScope, addressSourceKey, assetIdOfAddressScope, BINANCE, binanceLimits, binanceScope,
     isAddressScope, isAddressSource, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
     MONOBANK_RATES, MONOBANK_RETRY_DELAYS_MS,
-    OKX, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS, COINGECKO_RATES,
+    OKX, OKX_EARN, OKX_FUNDING, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS, COINGECKO_RATES,
 } from "./scopeKeys";
 import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
 import {shortAddress} from "../ui/visual";
+
+/** The scope an OKX holding's own refresh loads: its coin in the trading account, or its whole other account. */
+export const okxPartScope = ({part, ccy}: { part: string, ccy: string }): string =>
+    part === 'spot' ? okxCoinScope(ccy) : part === 'sub' ? OKX_SUB : part === 'funding' ? OKX_FUNDING : OKX_EARN;
 
 /** The scope a holding's own refresh button loads (null: its source has no per-holding refresh). */
 export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo | null,
@@ -24,7 +28,7 @@ export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo 
     if (asset.isOkxAsset) {
         const part = okxAssetPart(asset.id);
         if (!part) return null;
-        return part.part === 'spot' ? okxCoinScope(part.ccy) : OKX_SUB;
+        return okxPartScope(part);
     }
     if (!isAddressAsset(asset) || !metaMaskRefreshable(asset.id)) return null;
     // under its address, whichever source counts it (the demo's samples have none: MetaMask's)
@@ -80,6 +84,8 @@ export function scopeLabel(key: string): string {
     }
     if (key === OKX_SPOT) return 'Trading account';
     if (key === OKX_SUB) return 'Sub-account';
+    if (key === OKX_FUNDING) return 'Funding account';
+    if (key === OKX_EARN) return 'Earn';
     if (key.startsWith(OKX_SPOT + '/')) return key.slice(OKX_SPOT.length + 1);
     // an exchange's other account: "Funding account"
     if (key.startsWith('ccxt:') && key.includes('/')) {

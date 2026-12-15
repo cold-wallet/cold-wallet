@@ -21,6 +21,10 @@ export const binanceLimits = {
 export const OKX = 'okx';
 export const OKX_SPOT = `${OKX}/spot`;
 export const OKX_SUB = `${OKX}/sub`;
+/** where coins arrive and wait to be moved to trade */
+export const OKX_FUNDING = `${OKX}/funding`;
+/** Simple Earn and on-chain earn: changes slowly, read less often (see OkxLoader) */
+export const OKX_EARN = `${OKX}/earn`;
 export const okxCoinScope = (ccy: string) => `${OKX_SPOT}/${ccy}`;
 
 export const MONOBANK = 'monobank';
