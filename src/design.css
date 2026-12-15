@@ -1320,6 +1320,7 @@ body:has(.scrim) { overflow: hidden; }
 .switch:disabled { opacity: .45; cursor: not-allowed; }
 
 .addintg { display: flex; gap: 10px; margin-top: 10px; }
+.intg-grid--after { margin-top: 10px; }
 .addintg select { flex: 1; height: 44px; padding: 0 14px; border-radius: var(--r-md); background: var(--card); border: 1px dashed var(--line-2); color: var(--ink-2); font-family: var(--ui); font-size: 13.5px; outline: none; cursor: pointer; }
 .addintg select:focus { border-color: var(--accent); }
 

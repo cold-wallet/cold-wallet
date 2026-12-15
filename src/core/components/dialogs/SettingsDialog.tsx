@@ -251,10 +251,13 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
               </div>
             );
           })}
-          <AddressesRow props={props} />
         </div>
+        {/* (more exchanges are added right under them; addresses, which are no exchange, come after) */}
         <div className="addintg">
           <ExchangePicker props={props} taken={rows.map((r) => r.key)} />
+        </div>
+        <div className="intg-grid intg-grid--after">
+          <AddressesRow props={props} />
         </div>
       </div>
 
