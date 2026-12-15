@@ -25,7 +25,7 @@ it('every request of the integrations is given up in time: the lists of megabyte
         asked.push([new URL(url).pathname, init.signal ? -1 : undefined]);
         return Promise.reject(new TypeError('No network in tests'));
     });
-    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const timer = vi.spyOn(globalThis, 'setTimeout');
     try {
         const okx = {apiKey: 'k', apiSecret: 's', apiPass: 'p'};
         await Promise.all([
@@ -50,11 +50,13 @@ it('every request of the integrations is given up in time: the lists of megabyte
     });
     expect(asked.filter(([path]) => path === '/api/v3/simple/price')).toHaveLength(2);
     // (Binance's: its prices, then its market list)
-    expect(timeout.mock.calls.map(([ms]) => ms).sort()).toEqual([ANSWER_MS, LIST_MS].sort());
+    expect(timer.mock.calls.map(([, ms]) => ms).filter((ms) => ms === ANSWER_MS || ms === LIST_MS).sort()).toEqual([ANSWER_MS, LIST_MS].sort());
 });
 
 describe('fetch given up in time', () => {
+    // (as fetch: one whose signal is stopped already isn't sent)
     const never = (_url: unknown, init?: RequestInit) => new Promise<Response>((_, fail) => {
+        if (init!.signal!.aborted) fail(new DOMException('browser words', 'AbortError'));
         init!.signal!.addEventListener('abort', () => fail(new DOMException('browser words', 'TimeoutError')));
     });
     const halfway = async (_url: unknown, init?: RequestInit) => new Response(new ReadableStream({
@@ -72,6 +74,30 @@ describe('fetch given up in time', () => {
         await expect(fetchInTime(async () => { throw new TypeError('Failed to fetch'); }, 20)('https://x.test/')).rejects.toThrow('Failed to fetch');
     });
 
+    it('works in browsers without AbortSignal.timeout and .any (Safari before 16, as in MetaMask on iOS 15)', async () => {
+        const {timeout, any} = AbortSignal;
+        Object.assign(AbortSignal, {timeout: undefined, any: undefined});
+        try {
+            await expect(fetchInTime(never as typeof fetch, 20)('https://x.test/')).rejects.toThrow(NO_ANSWER_IN_TIME);
+            const own = new AbortController();
+            const asked = fetchInTime(never as typeof fetch, 10_000)('https://x.test/', {signal: own.signal});
+            own.abort();
+            await expect(asked).rejects.toThrow('browser words');
+            expect((await fetchInTime(async () => new Response('1'), 20)('https://x.test/')).status).toBe(200);
+        } finally {
+            Object.assign(AbortSignal, {timeout, any});
+        }
+    });
+
+    it('leaves nothing behind once over: its timer, its hold on the caller\'s signal', async () => {
+        const cleared = vi.spyOn(globalThis, 'clearTimeout');
+        const own = new AbortController();
+        const remove = vi.spyOn(own.signal, 'removeEventListener');
+        await fetchInTime(async () => new Response('1'), 10_000)('https://x.test/', {signal: own.signal});
+        await expect(fetchInTime(async () => { throw new TypeError('Failed to fetch'); }, 10_000)('https://x.test/', {signal: own.signal})).rejects.toThrow();
+        expect([cleared.mock.calls.length, remove.mock.calls.length]).toEqual([2, 2]);
+    });
+
     it("the caller's own signal stops it too, and is said as its own", async () => {
         const own = new AbortController();
         const asked = fetchInTime(never as typeof fetch, 10_000)('https://x.test/', {signal: own.signal});
@@ -79,5 +105,9 @@ describe('fetch given up in time', () => {
         await expect(asked).rejects.toThrow('browser words');
         // (and the time still counts where the caller gave one)
         await expect(fetchInTime(never as typeof fetch, 20)('https://x.test/', {signal: new AbortController().signal})).rejects.toThrow(NO_ANSWER_IN_TIME);
+        // (and one stopped before it is asked is not asked as if in time)
+        const stopped = new AbortController();
+        stopped.abort();
+        await expect(fetchInTime(never as typeof fetch, 10_000)('https://x.test/', {signal: stopped.signal})).rejects.toThrow('browser words');
     });
 });

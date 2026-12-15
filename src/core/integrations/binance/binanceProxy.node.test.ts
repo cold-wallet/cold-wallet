@@ -122,22 +122,26 @@ it.each([[-3000, 'retry'], [-1011, 'retry'], [-1016, 'unavailable']])('%i on ano
 });
 
 it.each([['never comes', true], ['stops halfway', false]])('an answer that %s is given up in time, and the rest is asked', async (_what, atOnce) => {
+    // (the first two given up at once, as if their time ran out; the rest keep theirs)
     const given: number[] = [];
-    const late = new AbortController();
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => { given.push(ms); return given.length <= 2 ? late.signal : new AbortController().signal; });
+    const timer = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
+        if (ms !== ANSWER_MS) return timer(run, ms);
+        given.push(ms);
+        return timer(run, given.length <= 2 ? 10 : ms);
+    }) as typeof setTimeout);
     const answer = globalThis.fetch;
     let asked = 0;
     binance = ({url}) => json(ANSWERS[url.pathname]);
     vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
         if (++asked > 2) return answer(url, init);
         const failed = new Promise<never>((_, reject) => { init.signal!.addEventListener('abort', () => reject(new DOMException('browser words', 'TimeoutError'))); });
-        setTimeout(() => late.abort(), 10);
         if (init.signal!.aborted) return Promise.reject(new DOMException('browser words', 'TimeoutError'));
         return atOnce ? failed : Promise.resolve(new Response(new ReadableStream({start: (c) => { failed.catch((e) => c.error(e)); }}), {headers: {'x-exchange-status': '200'}}));
     });
     // (spot goes through the proxy, the futures don't)
     const came = await load(['spot', 'futuresUsdM', 'funding']);
-    expect(given.slice(0, 3)).toEqual([ANSWER_MS, ANSWER_MS, ANSWER_MS]); // (then the proxy's own)
+    expect(given).toEqual([ANSWER_MS, ANSWER_MS, ANSWER_MS]);
     for (const section of ['spot', 'futuresUsdM'] as BinanceSection[]) {
         expect((came[section] as Error).message).toBe('no answer in time');
         expect(binanceFailKind(section, came[section])).toBe('retry');
