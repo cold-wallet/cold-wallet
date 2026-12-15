@@ -62,6 +62,12 @@ export const notDue = (exchange: string, accounts: ExchangeAccount[], status: Re
         })
         .map(({title}) => title));
 
+/** How an account was read, as far as the wallet goes: one the exchange says there is none of, though balances of it
+ *  are here, wasn't read (ccxt says so too where the exchange only can't give it in this mode: OKX's 51010). */
+export function accountRead(exchange: string, read: AccountRead | undefined, title: string, saved: AssetDTO[] = []): AccountRead | undefined {
+    return read === 'none' && saved.some((a) => holdingAccount(exchange, a) === title) ? 'failed' : read;
+}
+
 /** Balances after a sync: each exchange that answered gets exactly what it answered (an empty
  *  list when everything was sold), one that failed keeps its last balances, and so does an account of it that
  *  couldn't be read, or wasn't asked this time (see exchangeAccounts). Answers only count
@@ -78,7 +84,7 @@ export function mergeCcxtSync(
         if (!response.success || !enabled.includes(exchange)) return;
         const unread = (a: AssetDTO) => {
             const title = holdingAccount(exchange, a);
-            const read = title && response.accounts?.[title];
+            const read = title && accountRead(exchange, response.accounts?.[title], title, saved[exchange]);
             return !!read && read !== 'ok' && read !== 'none';
         };
         next[exchange] = [...response.result || [], ...(saved[exchange] || []).filter(unread)];
@@ -143,13 +149,13 @@ export default function CcxtLoader(
     /** found closed to browsers since the page was opened */
     const closed = useRef(new Set<string>());
     /** How an exchange's accounts beside the main one were read. One these keys may not read, or that failed, is said to
-     *  be so; one there is none of is nothing to say; one that didn't answer is asked again, with the whole exchange; one not asked this time stays as it was.
+     *  be so; one there is none of is nothing to say (see accountRead); one that didn't answer is asked again, with the whole exchange; one not asked this time stays as it was.
      *  Each is read with the exchange and has only outcomes of its own: it is never loading by itself, and once the
      *  exchange fails (no `accounts`) that says when all are asked again. */
-    const tellAccounts = (exchange: string, ticket: number, accounts?: Record<string, AccountRead>) => {
+    const tellAccounts = (exchange: string, ticket: number, accounts: Record<string, AccountRead> | undefined, saved: AssetDTO[]) => {
         exchangeAccounts(exchange).forEach(({title}) => {
             const scope = accountScope(exchange, title);
-            const read = accounts?.[title];
+            const read = accountRead(exchange, accounts?.[title], title, saved);
             if (!read) tracker.stopRetry(ticket, scope);
             else if (read === 'ok' || read === 'none') tracker.succeed(ticket, scope);
             else if (read === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
@@ -191,7 +197,7 @@ export default function CcxtLoader(
                     return;
                 }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
-                tellAccounts(exchange, ticket, response.accounts);
+                tellAccounts(exchange, ticket, response.accounts, ccxtUserData[exchange]);
                 if (response.success) {
                     settle.ok(key);
                     return;
@@ -228,7 +234,7 @@ export default function CcxtLoader(
                 tracker.forget((k) => isCcxtScope(k) && exchangeOfScope(k) === exchange);
                 const ticket = tracker.begin([ccxtScope(exchange)], true);
                 tracker.succeed(ticket, ccxtScope(exchange));
-                tellAccounts(exchange, ticket, response.accounts);
+                tellAccounts(exchange, ticket, response.accounts, response.result || []);
             },
         };
     };

@@ -4,7 +4,7 @@ import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { balancesComing } from '../../refresh/describe';
 import { sourceState } from '../../history/snapshot';
 import { onState } from '../connecting';
-import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, savedEnabledCcxtIntegrations } from './CcxtLoader';
+import CcxtLoader, { accountRead, CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, savedEnabledCcxtIntegrations } from './CcxtLoader';
 import type { RefreshStatus, ScopeState } from '../../refresh/refreshState';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
@@ -63,7 +63,7 @@ describe('mergeCcxtSync', () => {
 
 describe("an exchange's other account", () => {
   const main = (currency: string) => new AssetDTO(`whitebit_${currency} Main`, currency, '1', `${currency} Main`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
-  const answer = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { accounts: { Main: other } });
+  const answer = (other: AccountRead, ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { accounts: { Main: other } });
   const names = (d: CcxtAccountsData) => d.whitebit.map((a) => a.name);
 
   it('keeps its last balances while it is not read, and is as it answers once it is', () => {
@@ -82,8 +82,16 @@ describe("an exchange's other account", () => {
     const after = (accounts: Record<string, AccountRead>, ...assets: AssetDTO[]) =>
       names(mergeCcxtSync(saved, ['whitebit'], [['whitebit', Object.assign(ApiResponse.success(200, assets), { accounts })]]));
     expect(after({ Main: 'ok', Collateral: 'failed' }, coin('whitebit', 'SOL'), held('Main', 'DOT'))).toEqual(['SOL SPOT', 'DOT Main', 'USDT Collateral']);
-    expect(after({ Main: 'kept', Collateral: 'none' }, coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main']);
+    expect(after({ Main: 'kept', Collateral: 'none' }, coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main', 'USDT Collateral']);
+    expect(names(mergeCcxtSync({ whitebit: [held('Main', 'ETH')] }, ['whitebit'],
+      [['whitebit', Object.assign(ApiResponse.success(200, []), { accounts: { Main: 'ok', Collateral: 'none' } as Record<string, AccountRead> })]]))).toEqual([]);
     expect(after({ Main: 'refused', Collateral: 'ok' }, held('Collateral', 'BTC'))).toEqual(['BTC Collateral', 'ETH Main']);
+  });
+
+  it('one there is none of is so only while none of its balances are here (OKX says so of one it can\'t give in this mode)', () => {
+    expect([accountRead('whitebit', 'none', 'Main', [coin('whitebit', 'BTC')]), accountRead('whitebit', 'none', 'Main', [main('ETH')]),
+      accountRead('whitebit', 'refused', 'Main', [main('ETH')]), accountRead('whitebit', undefined, 'Main', [main('ETH')])])
+      .toEqual(['none', 'failed', 'refused', undefined]);
   });
 
   it('one read less often is not asked while it was read lately, unless asked for by hand or it failed since', () => {
@@ -136,6 +144,13 @@ describe("an exchange's other account", () => {
     connector.loadUserData.mockResolvedValueOnce(answer('ok', main('ETH')));
     await act(async () => result.current.refreshCcxt());
     expect([names(result.current.ccxtUserData), state().error, state().running]).toEqual([['ETH Main'], null, 0]);
+
+    // (said to be none while its balances are here: it wasn't read, and they are kept)
+    const none = later(300_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('none'));
+    await act(async () => result.current.refreshCcxt());
+    none.mockRestore();
+    expect([names(result.current.ccxtUserData), state().error?.why]).toEqual([['ETH Main'], 'account-failed']);
 
     // (the exchange itself fails: nothing is known of its account, and nothing is on its way)
     after.mockRestore();

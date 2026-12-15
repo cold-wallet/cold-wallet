@@ -5,10 +5,11 @@ describe('the probe of an exchange\'s accounts', () => {
     expect(shapeOf({
       USDT: {balance: '123.45', borrow: '-7', available: 0, status: 'active'},
       list: [{id: '8f3a9c1e-77aa', name: 'My savings', amount: 5, ccy: 'BTC'}, {}, {}, {}, {}],
-      '1234567': 'x',
+      '1234567': 'x', Savings: 'x', TRADING2: 'x', 'WBT-HOLD': 'x',
       ok: true, none: null,
-    })).toEqual({
+    }, 0, '', new Set(['USDT', 'WBT']))).toEqual({
       USDT: {balance: '+', borrow: '-', available: '0', status: 'active'},
+      'WBT-HOLD': 'x',
       list: [{id: 's', name: 's', amount: '+', ccy: 'BTC'}, {}, {}, '…5 in all'],
       k: 'x',
       ok: true, none: null,
@@ -29,15 +30,17 @@ describe('the probe of an exchange\'s accounts', () => {
   it('asks only what reads, each on its own: one that fails takes nothing from the rest', async () => {
     expect(PROBES.whitebit.map(([m]) => m).filter((m) => /Invest$|Close|Withdraw|Transfer|Create|Delete|Edit|Order|Block/.test(m))).toEqual([]);
     const asked: string[] = [];
-    const instance = Object.fromEntries(PROBES.whitebit.map(([m]) => [m, async () => {
+    const instance: Record<string, unknown> = Object.fromEntries(PROBES.whitebit.map(([m]) => [m, async () => {
       asked.push(m);
       if (m === 'v4PrivatePostMainAccountSmartInvestments') throw new Error('not allowed');
-      return {BTC: '1'};
+      return {BTC: '1', A1B2C3: '1'};
     }]));
+    // (its currencies are known once its markets are: those keys are said)
+    instance.loadMarkets = async function (this: Record<string, unknown>) { this.currencies = {BTC: {id: 'BTC'}}; };
     const found = await probe('whitebit', instance);
     expect(asked).toEqual(PROBES.whitebit.map(([m]) => m));
     expect(found.v4PrivatePostMainAccountSmartInvestments).toEqual({error: 'Error', said: 'not allowed'});
-    expect(found.v4PrivatePostCollateralAccountBalance).toEqual({BTC: '+'});
+    expect(found.v4PrivatePostCollateralAccountBalance).toEqual({BTC: '+', k: '+'});
   });
 
   it('is only on the dev site and this computer', () => {

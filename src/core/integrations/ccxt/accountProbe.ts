@@ -20,7 +20,6 @@ export const PROBES: Record<string, [method: string, params?: object][]> = {
 };
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
-const CODE = /^[A-Z0-9]{1,12}$/;
 const WORD = /^[a-z][a-z_-]{0,23}$/i;
 const ITEMS = 3;
 const DEPTH = 8;
@@ -31,8 +30,15 @@ const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '-' : '0');
 const CODE_KEY = /^(asset|ticker|currency|ccy|coin|symbol|market)s?$/i;
 const MARKET = /^[A-Z0-9]{1,12}([_/-][A-Z0-9]{1,12})?$/;
 
-/** `value` without what is the user's own: see the head of the file. `key`: what it is under. */
-export function shapeOf(value: unknown, depth = 0, key = ''): unknown {
+/** A key said as it is: a field's name (in lower case, or camelCase) or a currency ccxt knows (`codes`), also as a part
+ *  of one (WBT-HOLD, XBT.F). Any other (a name, an id) is "k". */
+const FIELD = /^[a-z][a-zA-Z0-9_]{0,31}$/;
+const keyOf = (key: string, codes: ReadonlySet<string>): string =>
+    (FIELD.test(key) || codes.has(key) || codes.has(key.split(/[-.]/)[0]) ? key : 'k');
+
+/** `value` without what is the user's own: see the head of the file. `key`: what it is under; `codes`: the currencies
+ *  ccxt knows of the exchange. */
+export function shapeOf(value: unknown, depth = 0, key = '', codes: ReadonlySet<string> = new Set()): unknown {
     if (value === null || value === undefined || typeof value === 'boolean') return value;
     if (typeof value === 'number') return sign(value);
     if (typeof value === 'string') {
@@ -43,13 +49,11 @@ export function shapeOf(value: unknown, depth = 0, key = ''): unknown {
     }
     if (depth >= DEPTH) return '…';
     if (Array.isArray(value)) {
-        const shown = value.slice(0, ITEMS).map((v) => shapeOf(v, depth + 1, key));
+        const shown = value.slice(0, ITEMS).map((v) => shapeOf(v, depth + 1, key, codes));
         return value.length > ITEMS ? [...shown, `…${value.length} in all`] : shown;
     }
     if (typeof value === 'object') {
-        // (a key that is a number or an id is said as such: an asset's code stays)
-        return Object.fromEntries(Object.entries(value as object).map(([k, v]) =>
-            [(CODE.test(k) && !/^\d+$/.test(k)) || WORD.test(k) ? k : 'k', shapeOf(v, depth + 1, k)]));
+        return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [keyOf(k, codes), shapeOf(v, depth + 1, k, codes)]));
     }
     return typeof value;
 }
@@ -65,6 +69,18 @@ export function errorShape(e: unknown): { error: string, said: string } {
 /** Each probe of `exchange` asked of `instance`, its answer's shape or its error's. */
 export async function probe(exchange: string, instance: Record<string, unknown>): Promise<Record<string, unknown>> {
     const found: Record<string, unknown> = {};
+    // (the currencies it has, by their codes and the exchange's own names: the keys that are said as they are)
+    const codes = new Set<string>();
+    try {
+        const load = instance.loadMarkets;
+        if (typeof load === 'function') await load.call(instance);
+        Object.entries((instance.currencies ?? {}) as Record<string, { id?: string }>).forEach(([code, c]) => {
+            codes.add(code);
+            if (c?.id) codes.add(c.id);
+        });
+    } catch (e) {
+        found.currencies = errorShape(e);
+    }
     for (const [method, params] of PROBES[exchange] ?? []) {
         const ask = instance[method];
         if (typeof ask !== 'function') {
@@ -72,7 +88,7 @@ export async function probe(exchange: string, instance: Record<string, unknown>)
             continue;
         }
         try {
-            found[method] = shapeOf(await ask.call(instance, params ?? {}));
+            found[method] = shapeOf(await ask.call(instance, params ?? {}), 0, '', codes);
         } catch (e) {
             found[method] = errorShape(e);
         }
