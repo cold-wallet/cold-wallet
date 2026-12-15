@@ -308,6 +308,46 @@ describe('CcxtLoader', () => {
     expect(connector.loadUserData).toHaveBeenCalledTimes(5);
   });
 
+  describe('an overview refused is of the keys it was refused to', () => {
+    const refusedWithout = () => connector.loadUserData.mockImplementation(async (...asked: unknown[]) =>
+      Object.assign(ApiResponse.success(200, [coin('bybit', 'BTC')]), asked[7] ? {} : { overview: 'refused' }));
+    const keyed = (apiKey: string) => wallet('w', { bybit: { ...integration(true), apiKey } });
+    const lastAsked = () => connector.loadUserData.mock.calls[connector.loadUserData.mock.calls.length - 1];
+    const later = async (refresh: () => Promise<void>, ms: number) => {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms);
+      await act(async () => { await refresh(); });
+      clock.mockRestore();
+    };
+
+    it('other keys ask for it at once, and so do the same keys once the wallet was locked', async () => {
+      refusedWithout();
+      const { result, rerender } = renderHook(({ allowed, user }) => useCcxt(allowed, device(), user),
+        { initialProps: { allowed: true, user: keyed('a') } });
+      await waitFor(() => expect(currencies(result.current.ccxtUserData)).toEqual({ bybit: ['BTC'] }));
+      // (other keys, as from another wallet or a backup)
+      rerender({ allowed: true, user: keyed('b') });
+      await later(() => result.current.refreshCcxt(), 120_000);
+      expect([lastAsked()[1], lastAsked()[7]]).toEqual(['b', false]);
+      await later(() => result.current.refreshCcxt(), 240_000);
+      expect([lastAsked()[1], lastAsked()[7]]).toEqual(['b', true]);
+      rerender({ allowed: false, user: keyed('b') });
+      rerender({ allowed: true, user: keyed('b') });
+      await later(() => result.current.refreshCcxt(), 360_000);
+      expect([lastAsked()[1], lastAsked()[7]]).toEqual(['b', false]);
+    });
+
+    it('keys being connected that it is refused to are not asked for it again', async () => {
+      const { result } = renderHook(() => useCcxt(true, device(), keyed('test-key')));
+      await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(1));
+      refusedWithout();
+      await act(async () => { const a = await result.current.connectCcxt('bybit', { key: 'test-key', secret: 'test-secret' }); if ('take' in a) a.take(); });
+      // (asked for while connecting)
+      expect(lastAsked()[7]).toBeFalsy();
+      await later(() => result.current.refreshCcxt(), 120_000);
+      expect(lastAsked()[7]).toBe(true);
+    });
+  });
+
   it('after an unlock: a sync keeps an enabled exchange', async () => {
     connector.loadUserData.mockResolvedValue(ApiResponse.success(200, [coin('kraken', 'BTC'), coin('kraken', 'XRP')]));
     const saved = { kraken: [coin('kraken', 'BTC')] };
