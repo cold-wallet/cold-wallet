@@ -160,7 +160,7 @@ describe('the change of the total', () => {
     const address = '0x00000000000000000000000000000000000000ab';
     const usdc = Object.assign(new AssetDTO(`metamask USDC Polygon ${address}`, 'BTC', '0.1', `USDC Polygon ${address}`, 8,
       AssetType.crypto, false, false, false, false, null, true), { address });
-    const missing: BalanceHistory = { ...year, points: [{ ...point(DAY, 45_000), complete: false }] };
+    const missing: BalanceHistory = { ...year, points: [{ ...point(DAY, 45_000), complete: false, unloaded: [`address:${address}`] }] };
     const failed = storeOf({ [`address:${address}/${usdc.id}`]: { running: 0, loud: false, lastAttemptAt: Date.now(), lastAttemptManual: true,
       lastSuccessAt: 1, failures: 1, error: { at: Date.now(), message: 'The network did not answer', kind: 'retry' } } });
     render(<Dashboard history={missing} held={[...assets, usdc]} status={failed} />);

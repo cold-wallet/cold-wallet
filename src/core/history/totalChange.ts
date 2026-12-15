@@ -75,12 +75,21 @@ export interface TotalChange {
  *  history: 'manual', 'binance'…) and whether it has a price (one without is worth 0 in the total). */
 export interface HoldingNow { id: string; source: string; usd: number; priced: boolean }
 
-/** The sources of today a point may lack what they held then: it was taken before they had loaded (it isn't
- *  complete, and they aren't in it; a complete one without a source is from before it was connected). */
+/** Whether a point may lack what a source held then: the point says it was switched on, but hadn't loaded
+ *  (see HistoryPoint.unloaded; a source is switched on only once it has answered). Whatever else it lacks
+ *  wasn't switched on then: all it holds now is new. A point from before there was this is taken as it is:
+ *  what it lacks wasn't there. */
+function mayLack(point: HistoryPoint): (source: string) => boolean {
+    if (point.complete || !point.unloaded?.length) return () => false;
+    const has = pointSources(point.sources);
+    const unloaded = pointSources(point.unloaded);
+    return (source) => !has.has(source) && unloaded.has(source);
+}
+
+/** The sources of today a point may lack what they held then (see mayLack). */
 function leftOut(point: HistoryPoint, held: HoldingNow[]): Set<string> {
-    if (point.complete) return new Set();
-    const sources = pointSources(point.sources);
-    return new Set(held.filter((h) => h.priced && !sources.has(h.source)).map((h) => h.source));
+    const lacks = mayLack(point);
+    return new Set(held.filter((h) => h.priced && lacks(h.source)).map((h) => h.source));
 }
 
 /** The total now and the total in a point, in `currency` (its units): all there was then against all there
@@ -161,9 +170,13 @@ function coverage(held: HoldingNow[]): (point: HistoryPoint, unpriced: string[] 
         let without = 0;
         const lacks = new Set<string>();
         if (!point.complete) {
+            // (one from before points said which hadn't loaded is counted as it is, but what it lacks still
+            // counts against it here: of two of a rung, the one that has a source that didn't answer for the
+            // other is taken)
             const has = pointSources(point.sources);
+            const may = point.unloaded ? mayLack(point) : (source: string) => !has.has(source);
             bySource.forEach((sum, source) => {
-                if (has.has(source)) return;
+                if (!may(source)) return;
                 lacks.add(source);
                 missing += sum;
                 without++;
