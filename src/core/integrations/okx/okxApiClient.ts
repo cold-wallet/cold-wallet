@@ -178,6 +178,9 @@ export interface OkxCredentials {
     apiPass: string,
 }
 
+/** how a holding's account reads in its name, where its id's word isn't one ("DOT on-chain earn OKX") */
+const NAMED: Record<string, string> = {onchain: 'on-chain earn'};
+
 function extractOkxAsset(type: string, balance: { ccy: string, eq: string },
                          okxCurrencies: { [index: string]: OkxCurrencyResponse } | null) {
     let decimalScale = (okxCurrencies && okxCurrencies[balance.ccy]?.precision) || ((() => {
@@ -191,7 +194,7 @@ function extractOkxAsset(type: string, balance: { ccy: string, eq: string },
         `okx_${type}_${balance.ccy}`,
         balance.ccy,
         String(balance.eq),
-        `${balance.ccy} ${type} OKX`,
+        `${balance.ccy} ${NAMED[type] ?? type} OKX`,
         decimalScale,
         // (OKX says no more of a currency to a page in a browser)
         exchangeAssetType(balance.ccy, {pays: okxCurrencies?.[balance.ccy]?.pays}),

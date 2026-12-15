@@ -36,7 +36,8 @@ describe("OKX's funding account and earn", () => {
     expect((await okxApiClient.fetchEarnBalances(credentials, known)).map((a) => [a.id, a.amount, a.name]))
       .toEqual([['okx_earn_USDT', '11.0010737453457821', 'USDT earn OKX']]);
     const onchain = await okxApiClient.fetchOnchainBalances(credentials, known);
-    expect(onchain.map((a) => [a.id, a.amount])).toEqual([['okx_onchain_USDT', '150.5'], ['okx_onchain_DOT', '2']]);
+    expect(onchain.map((a) => [a.id, a.amount, a.name]))
+      .toEqual([['okx_onchain_USDT', '150.5', 'USDT on-chain earn OKX'], ['okx_onchain_DOT', '2', 'DOT on-chain earn OKX']]);
     expect(okxAssetPart(onchain[0].id)).toEqual({ part: 'onchain', ccy: 'USDT' });
     // (a speck is written out, nothing is left at zero)
     expect(summed('onchain', [{ ccy: 'BTC', amt: '0.00000005' }, { ccy: 'BTC', amt: '0.00000005' }, { ccy: 'ETH', amt: '0' }], known)
