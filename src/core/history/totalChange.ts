@@ -75,37 +75,20 @@ export interface TotalChange {
  *  history: 'manual', 'binance'…) and whether it has a price (one without is worth 0 in the total). */
 export interface HoldingNow { id: string; source: string; usd: number; priced: boolean }
 
-/** When the history first has each source asked of it (by history read): Infinity for one it never has. */
-const firstOf = new WeakMap<BalanceHistory, Map<string, number>>();
-function firstHad(history: BalanceHistory, source: string): number {
-    let known = firstOf.get(history);
-    if (!known) firstOf.set(history, known = new Map());
-    let at = known.get(source);
-    if (at === undefined) {
-        at = history.points.find((p) => pointSources(p.sources).has(source))?.at ?? Infinity;
-        known.set(source, at);
-    }
-    return at;
-}
-
-/** Whether a point may lack what a source held then: it was switched on, but hadn't loaded. The point says
- *  so of its own (see HistoryPoint.unloaded); one recorded before there was this, by the history: a source it
- *  lacks that the history had already, by then or before, was connected then; one it first has after that
- *  point was connected since. Either way one that wasn't switched on then holds nothing of then: all of it is
- *  new. (A point isn't complete for more than a source: a price still coming, a source kept as last read.) */
-function mayLack(point: HistoryPoint, history: BalanceHistory): (source: string) => boolean {
-    if (point.complete) return () => false;
+/** Whether a point may lack what a source held then: the point says it was switched on, but hadn't loaded
+ *  (see HistoryPoint.unloaded; a source is switched on only once it has answered). Whatever else it lacks
+ *  wasn't switched on then: all it holds now is new. A point from before there was this is taken as it is:
+ *  what it lacks wasn't there. */
+function mayLack(point: HistoryPoint): (source: string) => boolean {
+    if (point.complete || !point.unloaded?.length) return () => false;
     const has = pointSources(point.sources);
-    if (point.unloaded) {
-        const unloaded = pointSources(point.unloaded);
-        return (source) => !has.has(source) && unloaded.has(source);
-    }
-    return (source) => !has.has(source) && firstHad(history, source) <= point.at;
+    const unloaded = pointSources(point.unloaded);
+    return (source) => !has.has(source) && unloaded.has(source);
 }
 
 /** The sources of today a point may lack what they held then (see mayLack). */
-function leftOut(point: HistoryPoint, history: BalanceHistory, held: HoldingNow[]): Set<string> {
-    const lacks = mayLack(point, history);
+function leftOut(point: HistoryPoint, held: HoldingNow[]): Set<string> {
+    const lacks = mayLack(point);
     return new Set(held.filter((h) => h.priced && lacks(h.source)).map((h) => h.source));
 }
 
@@ -119,7 +102,7 @@ export function totalsOf(point: HistoryPoint, history: BalanceHistory, held: Hol
     const unit = currency.kind === 'fiat' && currency.code === 'USD' ? 1 : point.prices.get(priceKey(currency.code, currency.kind));
     if (!(unit !== undefined && isFinite(unit) && unit > 0)) return null;
     // (what the point has of them is nothing: it holds only the sources listed in it)
-    const without = leftOut(point, history, held);
+    const without = leftOut(point, held);
     const unpricedNow = new Set(held.filter((h) => !h.priced).map((h) => h.id));
     const unpricedThen = new Set<string>();
     let then = 0;
@@ -169,7 +152,7 @@ function unpricedIn(history: BalanceHistory): Map<HistoryPoint, string[]> {
  *  priced holding, debts too (a card in credit left out is as much missing as a coin), less those of a
  *  source it lacks (see leftOut) and those that had no price then (see totalsOf). A few additions a point:
  *  the change is counted again at every price. */
-function coverage(held: HoldingNow[], history: BalanceHistory): (point: HistoryPoint, unpriced: string[] | undefined) => { covered: number; without: number } {
+function coverage(held: HoldingNow[]): (point: HistoryPoint, unpriced: string[] | undefined) => { covered: number; without: number } {
     const worth = new Map<string, number>();
     const bySource = new Map<string, number>();
     let all = 0;
@@ -187,7 +170,7 @@ function coverage(held: HoldingNow[], history: BalanceHistory): (point: HistoryP
         let without = 0;
         const lacks = new Set<string>();
         if (!point.complete) {
-            const may = mayLack(point, history);
+            const may = mayLack(point);
             bySource.forEach((sum, source) => {
                 if (!may(source)) return;
                 lacks.add(source);
@@ -221,7 +204,7 @@ export function totalChanges(history: BalanceHistory | null, held: HoldingNow[],
     const usd = currency.kind === 'fiat' && currency.code === 'USD';
     const rateKey = priceKey(currency.code, currency.kind);
     const unpriced = unpricedIn(history);
-    const countOf = coverage(held, history);
+    const countOf = coverage(held);
     // (one with no rate for the currency can't be counted from)
     const aged = history.points.filter((p) => p.at <= now && (usd || p.prices.has(rateKey)))
         .map((point) => ({point, rung: rungAt(now - point.at), ...countOf(point, unpriced.get(point))}));
@@ -276,7 +259,7 @@ export function holdingChanges(point: HistoryPoint, history: BalanceHistory, hel
     const out = new Map<string, HoldingChange>();
     const unit = currency.kind === 'fiat' && currency.code === 'USD' ? 1 : point.prices.get(priceKey(currency.code, currency.kind));
     if (!(unit !== undefined && isFinite(unit) && unit > 0 && isFinite(unitNow) && unitNow > 0)) return out;
-    const without = leftOut(point, history, held);
+    const without = leftOut(point, held);
     held.forEach((h) => {
         if (!h.priced || !isFinite(h.usd) || without.has(h.source)) return;
         const now = h.usd / unitNow;

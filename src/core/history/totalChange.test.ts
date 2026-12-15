@@ -24,9 +24,8 @@ const history = (...points: HistoryPoint[]): BalanceHistory => ({
   ]),
   points,
 });
-/** a point long ago with `sources` (the history had them then: they were connected), too old to be counted
- *  from */
-const longAgo = (...sources: string[]): HistoryPoint => ({ ...point(NOW - 1000 * DAY), sources: ['manual', ...sources] });
+/** a point that isn't complete, which says that these sources were switched on but hadn't loaded */
+const lacking = (p: HistoryPoint, ...unloaded: string[]): HistoryPoint => ({ ...p, complete: false, unloaded });
 /** now: the same 1 BTC at $50 000 and 1 000 EUR at $1.25, $51 250 (41 000 EUR) */
 const HELD: HoldingNow[] = [
   { id: 'btc', source: 'manual', usd: 50_000, priced: true },
@@ -74,16 +73,19 @@ describe('the totals of now and of a point', () => {
     expect(totalsOf(own, h, [...HELD, { id: 'eth', source: 'metamask', usd: 9_000, priced: true }], USD, 1))
       .toEqual({ now: 60_250, then: 60_250, without: [] });
     // an address the point didn't have (taken before it had loaded) is still left out of both
-    expect(totalsOf(own, h, [...held, { id: 'usdc', source: 'address:0xb', usd: 500, priced: true }], USD, 1))
+    expect(totalsOf(lacking(own, 'address:0xb'), h, [...held, { id: 'usdc', source: 'address:0xb', usd: 500, priced: true }], USD, 1))
       .toEqual({ now: 60_250, then: 60_250, without: ['address:0xb'] });
+    // (MetaMask switched on, not loaded, in a point from when it read every address: each of them)
+    const mm = lacking({ ...then, sources: ['manual'] }, 'metamask');
+    expect(totalsOf(mm, h, [...HELD, { id: 'usdc', source: 'address:0xb', usd: 500, priced: true }], USD, 1)?.without).toEqual(['address:0xb']);
   });
 
   it('leave out, then and now, a source of today that a point taken before it had loaded lacks', () => {
-    const h = history(longAgo('binance'), point(NOW - DAY, { btc: 40_000, complete: false }));
-    const at = h.points[1];
+    const at = lacking(point(NOW - DAY, { btc: 40_000 }), 'binance');
+    const h = history(at);
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
-    // not complete, and without the exchange, which the history had before: it may have held all of that then
-    // (an exchange whose keys stopped working never loads, and every point since lacks it)
+    // switched on, not loaded: it may have held all of that then (an exchange whose keys stopped working
+    // never loads, and every point since lacks it)
     expect(totalsOf(at, h, more, USD, 1)).toEqual({ now: 51_250, then: 41_250, without: ['binance'] });
     // complete without it: it was connected since, all of it a gain
     expect(totalsOf({ ...at, complete: true }, h, more, USD, 1)).toEqual({ now: 60_250, then: 41_250, without: [] });
@@ -93,29 +95,18 @@ describe('the totals of now and of a point', () => {
     expect(totalsOf(at, h, [...HELD, { ...more[2], usd: 0, priced: false }], USD, 1)).toEqual({ now: 51_250, then: 41_250, without: [] });
   });
 
-  it("count all of a source the history first has after a point that isn't complete as a gain: it was connected since", () => {
-    // not complete for something else (a price borrowed, a source kept as last read)
-    const then = point(NOW - DAY, { btc: 40_000, complete: false });
+  it('count all of a source a point lacks as a gain where it doesn\'t say the source was switched on: connected since', () => {
+    // not complete for something else (a price borrowed, a source kept as last read), nothing unloaded
+    const then = lacking(point(NOW - DAY, { btc: 40_000 }));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
-    const since = { ...point(NOW - HOUR), sources: ['manual', 'binance'] };
-    since.amounts.set('eth', 3);
-    expect(totalsOf(then, history(then, since), more, USD, 1)).toEqual({ now: 60_250, then: 41_250, without: [] });
-    // never in the history yet (connected a moment ago, no point since): the same
     expect(totalsOf(then, history(then), more, USD, 1)).toEqual({ now: 60_250, then: 41_250, without: [] });
-    // in it before: left out
-    expect(totalsOf(then, history(longAgo('binance'), then, since), more, USD, 1)?.without).toEqual(['binance']);
-    // a point that says which sources switched on hadn't loaded goes by that, not by the history: one it
-    // doesn't name wasn't switched on, though the history had it before (switched off then, on since)
-    const says = (unloaded: string[]) => ({ ...then, unloaded });
-    expect(totalsOf(says([]), history(longAgo('binance'), says([])), more, USD, 1)).toEqual({ now: 60_250, then: 41_250, without: [] });
-    expect(totalsOf(says(['binance']), history(says(['binance'])), more, USD, 1)?.without).toEqual(['binance']);
-    expect(totalsOf(says(['metamask']), history(says(['metamask'])), [...HELD, { id: 'u', source: 'address:0xb', usd: 500, priced: true }], USD, 1)?.without)
-      .toEqual(['address:0xb']);
-    expect(holdingChanges(says(['binance']), history(says(['binance'])), more, USD, 1).has('eth')).toBe(false);
-    expect(holdingChanges(says([]), history(longAgo('binance'), says([])), more, USD, 1).get('eth')?.isNew).toBe(true);
-    // an address the history first has since, of a wallet whose points were under 'metamask' before: had
-    expect(totalsOf(then, history(longAgo('metamask'), then), [...HELD, { id: 'u', source: 'address:0xb', usd: 500, priced: true }], USD, 1)?.without)
-      .toEqual(['address:0xb']);
+    expect(holdingChanges(then, history(then), more, USD, 1).get('eth')).toEqual({ change: 9_000, pct: null, isNew: true, then: 0 });
+    // another source unloaded: this one still connected since
+    const other = lacking(then, 'okx');
+    expect(totalsOf(other, history(other), more, USD, 1)).toEqual({ now: 60_250, then: 41_250, without: [] });
+    // a point from before points said it: taken as it is, what it lacks wasn't there
+    const old = point(NOW - DAY, { btc: 40_000, complete: false });
+    expect(totalsOf(old, history(old), more, USD, 1)).toEqual({ now: 60_250, then: 41_250, without: [] });
   });
 
   it('leave out a balance that had no price then, or has none now', () => {
@@ -151,16 +142,13 @@ describe('each holding\'s part in the change', () => {
   });
 
   it('is unknown for a holding of a source the point may lack (taken before it had loaded), not new', () => {
-    const h = history(longAgo('binance'), point(NOW - DAY, { complete: false }));
+    const h = history(lacking(point(NOW - DAY), 'binance'));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
-    const parts = holdingChanges(h.points[1], h, more, USD, 1);
+    const parts = holdingChanges(h.points[0], h, more, USD, 1);
     expect(parts.has('eth')).toBe(false);
     expect(parts.get('btc')?.isNew).toBe(false);
     // complete without it: connected since, new
-    expect(holdingChanges({ ...h.points[1], complete: true }, h, more, USD, 1).get('eth')?.isNew).toBe(true);
-    // not complete, but the history first has the exchange after it: connected since, new
-    const fresh = history(point(NOW - DAY, { complete: false }));
-    expect(holdingChanges(fresh.points[0], fresh, more, USD, 1).get('eth')).toEqual({ change: 9_000, pct: null, isNew: true, then: 0 });
+    expect(holdingChanges({ ...h.points[0], complete: true }, h, more, USD, 1).get('eth')?.isNew).toBe(true);
   });
 
   it('is none in a currency the point has no rate for', () => {
@@ -246,25 +234,24 @@ describe('the change of the total', () => {
   it('takes a point of a shorter rung where the nearer one leaves out a source worth 5% or more, not for less; where all leave something out, the one that counts the most', () => {
     // 7 days ago: taken before the exchange had loaded; 6 days ago: complete, the exchange in it (3 ETH)
     const balancesOf = history().balances;
-    const early = { ...point(NOW - 7 * DAY, { complete: false }), sources: ['manual'] };
+    const early = lacking(point(NOW - 7 * DAY), 'binance');
     const full = { ...point(NOW - 6 * DAY, { btc: 40_000 }), sources: ['manual', 'binance'] };
     full.amounts.set('eth', 3);
     full.prices.set('crypto:ETH', 3_000);
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
-    const long = longAgo('binance');
-    expect(totalChanges({ balances: balancesOf, points: [long, early, full] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.change, c.without]))
+    expect(totalChanges({ balances: balancesOf, points: [early, full] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.change, c.without]))
       .toEqual([['6d', 10_000, []]]);
     // the exchange worth under 5% of the whole: 7 days, without it
     const less = [...HELD, { id: 'eth', source: 'binance', usd: 1_500, priced: true }];
-    expect(totalChanges({ balances: balancesOf, points: [long, early, full] }, less, USD, 1, NOW).map((c) => [c.rung.key, c.without]))
+    expect(totalChanges({ balances: balancesOf, points: [early, full] }, less, USD, 1, NOW).map((c) => [c.rung.key, c.without]))
       .toEqual([['7d', ['binance']]]);
-    // the history's first with the exchange (connected 6 days ago): 7 days, all it holds a gain
-    expect(totalChanges({ balances: balancesOf, points: [early, full] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.change, c.without]))
+    // the exchange connected 6 days ago (not switched on 7 days ago): 7 days, all it holds a gain
+    expect(totalChanges({ balances: balancesOf, points: [lacking(early), full] }, more, USD, 1, NOW).map((c) => [c.rung.key, c.change, c.without]))
       .toEqual([['7d', 9_000, []]]);
     // only points that leave something out: the one counting the most of what there is now, though farther
     const kraken = [...more, { id: 'k', source: 'ccxt:kraken', usd: 100, priced: true }];
-    const lacksOne = { ...point(NOW - 6 * DAY, { complete: false }), sources: ['manual', 'binance'] };
-    expect(totalChanges({ balances: balancesOf, points: [longAgo('binance', 'ccxt:kraken'), early, lacksOne] }, kraken, USD, 1, NOW).map((c) => [c.rung.key, c.without]))
+    const lacksOne = lacking({ ...point(NOW - 6 * DAY), sources: ['manual', 'binance'] }, 'ccxt:kraken');
+    expect(totalChanges({ balances: balancesOf, points: [lacking(early, 'binance', 'ccxt:kraken'), lacksOne] }, kraken, USD, 1, NOW).map((c) => [c.rung.key, c.without]))
       .toEqual([['6d', ['ccxt:kraken']]]);
   });
 
@@ -290,7 +277,7 @@ describe('the change of the total', () => {
     const full = { ...point(NOW - DAY), sources: ['manual', 'monobank'] };
     full.amounts.set('card', -40_000);
     full.prices.set('fiat:UAH', 0.025);
-    const noCard = point(NOW - DAY + HOUR, { complete: false });
+    const noCard = lacking(point(NOW - DAY + HOUR), 'monobank');
     const withCard = [...HELD, { id: 'card', source: 'monobank', usd: -1_000, priced: true }];
     expect(totalChanges({ balances: balancesOf, points: [full, noCard] }, withCard, USD, 1, NOW).map((c) => [c.since, c.without]))
       .toEqual([[NOW - DAY, []]]);
@@ -314,7 +301,7 @@ describe('the change of the total', () => {
   });
 
   it('says which sources it leaves out', () => {
-    const h = history(longAgo('binance'), point(NOW - DAY, { btc: 40_000, complete: false }));
+    const h = history(lacking(point(NOW - DAY, { btc: 40_000 }), 'binance'));
     const more = [...HELD, { id: 'eth', source: 'binance', usd: 9_000, priced: true }];
     expect(totalChanges(h, more, USD, 1, NOW).map((c) => [c.change, c.without])).toEqual([[10_000, ['binance']]]);
   });
@@ -324,8 +311,8 @@ describe('the change of the total', () => {
     const h = history({ ...point(NOW - DAY, { eurRate: false }), amounts: new Map([['eur', 1000]]) });
     expect(totalChanges(h, [{ ...HELD[1], usd: 0, priced: false }], USD, 1, NOW)).toEqual([]);
     // the only source left out: nothing is left to compare either
-    const lacking = history({ ...longAgo('binance'), amounts: new Map() }, { ...point(NOW - DAY, { complete: false }), amounts: new Map() });
-    expect(totalChanges(lacking, [{ id: 'eth', source: 'binance', usd: 9_000, priced: true }], USD, 1, NOW)).toEqual([]);
+    const none = history({ ...lacking(point(NOW - DAY), 'binance'), amounts: new Map() });
+    expect(totalChanges(none, [{ id: 'eth', source: 'binance', usd: 9_000, priced: true }], USD, 1, NOW)).toEqual([]);
     // the next point of the rung is taken in its place
     const next = history({ ...point(NOW - DAY - HOUR, { eurRate: false }), amounts: new Map([['eur', 1000]]) }, point(NOW - DAY));
     expect(totalChanges(next, HELD, USD, 1, NOW).map((c) => c.since)).toEqual([NOW - DAY]);
