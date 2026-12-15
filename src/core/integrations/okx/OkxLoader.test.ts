@@ -3,7 +3,7 @@ import OkxLoader from './OkxLoader';
 import { accountDetails, OkxAccount } from './okxApiClient';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { stateOf } from '../../refresh/refreshState';
-import { okxCoinScope } from '../../refresh/scopeKeys';
+import { OKX_EARN, OKX_FUNDING, OKX_ONCHAIN, OKX_SPOT, okxCoinScope } from '../../refresh/scopeKeys';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
@@ -11,7 +11,8 @@ import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 
 const { api } = vi.hoisted(() => ({
-  api: { fetchPrices: vi.fn(), fetchCurrencies: vi.fn(), fetchSpotBalances: vi.fn(), fetchSubAccountBalances: vi.fn() },
+  api: { fetchPrices: vi.fn(), fetchCurrencies: vi.fn(), fetchSpotBalances: vi.fn(), fetchSubAccountBalances: vi.fn(),
+    fetchFundingBalances: vi.fn(), fetchEarnBalances: vi.fn(), fetchOnchainBalances: vi.fn() },
 }));
 vi.mock('./okxApiClient', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./okxApiClient')>();
@@ -42,6 +43,9 @@ beforeEach(() => {
   api.fetchCurrencies.mockReset().mockResolvedValue(ApiResponse.success(200, { BTC: { symbol: 'BTC', precision: 8 } }));
   api.fetchSpotBalances.mockReset();
   api.fetchSubAccountBalances.mockReset();
+  api.fetchFundingBalances.mockReset().mockResolvedValue([]);
+  api.fetchEarnBalances.mockReset().mockResolvedValue([]);
+  api.fetchOnchainBalances.mockReset().mockResolvedValue([]);
 });
 
 describe('OKX refresh', () => {
@@ -170,6 +174,45 @@ describe('OKX switched on', () => {
     rerender({ on: true, key: 'k2', sub: null });
     await act(async () => { answer([coin('spot', 'OLD')]); });
     expect(amounts(result.current.okxUserData)).toEqual({ NEW: '1' });
+  });
+
+  it('reads the funding account and earn once it is on, earn every 5 minutes; one these keys may not read is quiet and takes nothing from the rest', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      api.fetchSpotBalances.mockResolvedValue([coin('spot', 'BTC')]);
+      api.fetchFundingBalances.mockResolvedValue([coin('funding', 'USDT', '50')]);
+      api.fetchEarnBalances.mockResolvedValue([coin('earn', 'USDT', '200')]);
+      api.fetchOnchainBalances.mockResolvedValue([coin('onchain', 'DOT', '2')]);
+      const { result, rerender } = loader();
+      await act(async () => { const a = await result.current.connectOkx(keys); if ('take' in a) a.take(); });
+      rerender({ on: true, key: 'k', sub: null });
+      await waitFor(() => expect(result.current.okxUserData?.earnBalances?.map((a) => a.amount)).toEqual(['200']));
+      await waitFor(() => expect(OkxAccount.getAllAssets(result.current.okxUserData).map((a) => a.id))
+        .toEqual(['okx_spot_BTC', 'okx_funding_USDT', 'okx_earn_USDT', 'okx_onchain_DOT']));
+      const calls = () => [api.fetchFundingBalances, api.fetchEarnBalances, api.fetchOnchainBalances].map((f) => f.mock.calls.length);
+      expect(calls()).toEqual([1, 1, 1]);
+      // a minute on: funding again, earn not yet; five: earn too
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+      expect(calls()).toEqual([2, 1, 1]);
+      api.fetchEarnBalances.mockRejectedValue(apiError('50120'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(4 * 61_000); });
+      expect(api.fetchEarnBalances).toHaveBeenCalledTimes(2);
+      const status = result.current.tracker.current();
+      expect(stateOf(status, OKX_EARN).error?.kind).toBe('unavailable');
+      // (on-chain earn is there as ever)
+      expect([OKX_SPOT, OKX_FUNDING, OKX_ONCHAIN].map((k) => stateOf(status, k).error)).toEqual([null, null, null]);
+      expect(api.fetchOnchainBalances).toHaveBeenCalledTimes(2);
+      expect(result.current.okxUserData?.onchainBalances?.map((a) => a.amount)).toEqual(['2']);
+      // (what it held is kept)
+      expect(result.current.okxUserData?.earnBalances?.map((a) => a.amount)).toEqual(['200']);
+      // not offered: asked again as often as one that loads, not on every tick
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * 61_000); });
+      expect(api.fetchEarnBalances).toHaveBeenCalledTimes(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3 * 61_000); });
+      expect(api.fetchEarnBalances).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a sub-account that fails then is not asked again at once', async () => {

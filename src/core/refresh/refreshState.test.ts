@@ -149,6 +149,17 @@ describe('polling', () => {
         expect(dueForPoll(stateOf({}, 'ccxt:kraken'), T, 60_000)).toBe(true);
     });
 
+    it('a part that failed is asked again after its interval since that answer, as one that loaded', () => {
+        const failed = (kind: 'fatal' | 'unavailable' | 'retry') => stateOf(fail(begin({}, ['okx/earn'], T, false), 'okx/earn', T, 'no', kind), 'okx/earn');
+        (['fatal', 'unavailable'] as const).forEach((kind) => {
+            expect(dueForPoll(failed(kind), T + 60_000, 300_000)).toBe(false);
+            expect(dueForPoll(failed(kind), T + 296_000, 300_000)).toBe(true);
+        });
+        // (one that failed for now: its retry asks in between)
+        expect(dueForPoll(failed('retry'), T + 60_000, 300_000)).toBe(false);
+        expect(dueForPoll(failed('retry'), T + 296_000, 300_000)).toBe(true);
+    });
+
     it('an answer from fresh data does not count as a request', () => {
         const s = settle(begin({}, ['okx/spot'], T, true, false), 'okx/spot');
         expect(stateOf(s, 'okx/spot')).toMatchObject({running: 0, lastAttemptAt: 0, lastSuccessAt: 0});

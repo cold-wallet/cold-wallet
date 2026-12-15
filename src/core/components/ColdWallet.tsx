@@ -38,11 +38,11 @@ import usePassPhraseJustSet from "./passphrase/usePassPhraseJustSet";
 import type {ImportedWallet} from "../services/UserDataService";
 import type {PasskeyCandidate} from "../services/passkey";
 import useRefreshTracker from "../refresh/useRefreshTracker";
-import {assetRefreshScope} from "../refresh/scopes";
+import {assetRefreshScope, okxPartScope} from "../refresh/scopes";
 import {binanceSectionOf} from "../integrations/binance/binanceApiClient";
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {isCacheKey, newCacheKey} from "../utils/cacheKey";
-import {isAddressSource, METAMASK, OKX_SUB, okxCoinScope} from "../refresh/scopeKeys";
+import {isAddressSource, METAMASK} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
@@ -739,7 +739,7 @@ export default function ColdWallet(
             if (section) void refreshBinance([section]);
         } else if (asset.isOkxAsset) {
             const part = okxAssetPart(asset.id);
-            if (part) void refreshOkx([part.part === 'spot' ? okxCoinScope(part.ccy) : OKX_SUB]);
+            if (part) void refreshOkx([okxPartScope(part)]);
         } else if (isAddressAsset(asset)) {
             void refreshMetaMaskAsset(asset.id);
         }

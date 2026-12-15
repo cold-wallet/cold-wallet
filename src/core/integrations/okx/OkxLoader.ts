@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from "react";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
-import okxApiClient, {OkxAccount, OkxCredentials, withOkxSpotCurrency} from "./okxApiClient";
+import okxApiClient, {CLOCK_OKX_CODES, OkxAccount, OkxCredentials, okxRefused, withOkxSpotCurrency} from "./okxApiClient";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
-import {OKX, OKX_SPOT, OKX_SUB} from "../../refresh/scopeKeys";
+import {OKX, OKX_EARN, OKX_FUNDING, OKX_ONCHAIN, OKX_SPOT, OKX_SUB} from "../../refresh/scopeKeys";
 import useInterval from "../../../core/utils/useInterval";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
@@ -13,24 +13,34 @@ import type {Keys} from "../integrationKeys";
 import {ConnectAnswer, refusalOf} from "../connecting";
 import {sendableKeys} from "../sendable";
 import {createDemoOkxAssets} from "../../utils/DemoAssetsGenerator";
+import type AssetDTO from "../../domain/AssetDTO";
+
+type OkxCurrencies = { [index: string]: OkxCurrencyResponse } | null;
 
 const PRICES_SCOPE = 'prices/okx';
 const PAIRS_SCOPE = 'prices/okx-markets';
 const USER_DATA_INTERVAL_MS = 60_000;
+/** Earn changes slowly: read every 5 minutes (as Binance's earn), at once on a manual refresh */
+const EARN_INTERVAL_MS = 5 * 60_000;
+const SLOW_PARTS = [OKX_EARN, OKX_ONCHAIN];
+
+/** Each of OKX's accounts read whole: where its balances are kept, and how they are asked. */
+const ACCOUNTS: Record<string, [keyof OkxAccount, (c: OkxCredentials, m: OkxCurrencies, sub: string) => Promise<AssetDTO[]>]> = {
+    [OKX_SPOT]: ['spotAccountBalances', (c, m) => okxApiClient.fetchSpotBalances(c, m)],
+    [OKX_SUB]: ['subAccountBalances', (c, m, sub) => okxApiClient.fetchSubAccountBalances(c, sub, m)],
+    [OKX_FUNDING]: ['fundingBalances', (c, m) => okxApiClient.fetchFundingBalances(c, m)],
+    [OKX_EARN]: ['earnBalances', (c, m) => okxApiClient.fetchEarnBalances(c, m)],
+    [OKX_ONCHAIN]: ['onchainBalances', (c, m) => okxApiClient.fetchOnchainBalances(c, m)],
+};
 const PRICES_INTERVAL_MS = 15_000;
 
-// OKX error codes worth retrying: rate limit, system busy, service unavailable, timeouts.
-// The time here is too far from OKX's own: it passes once the clock is right.
-const CLOCK_OKX_CODES = ['50102', '50112'];
 const clockOff = (e: unknown) => CLOCK_OKX_CODES.includes(String((e as any)?.code));
-const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', ...CLOCK_OKX_CODES]);
 
 /** Retry or give up. Network errors and throttling are retried. Any other error on the trading
- *  account means the keys don't work; on the sub-account or a single coin, that it isn't there. */
+ *  account means the keys don't work; on another account or a single coin, that it isn't there (or these keys
+ *  may not read it). */
 export function okxFailKind(scope: string, e: unknown): FailKind {
-    const code = e && typeof e === 'object' && 'code' in e ? String((e as any).code) : '';
-    const apiError = /^\d+$/.test(code);
-    if (typeof e !== 'string' && (!apiError || RETRYABLE_OKX_CODES.has(code))) return 'retry';
+    if (!okxRefused(e)) return 'retry';
     return scope === OKX_SPOT ? 'fatal' : 'unavailable';
 }
 const sameCredentials = (a: OkxCredentials, b: OkxCredentials) =>
@@ -175,7 +185,7 @@ const OkxLoader = (
     const configured = okxIntegrationEnabled && !!okxIntegrationApiKey && !!okxIntegrationApiSecret
         && !!okxIntegrationPassPhrase;
     const runner = useScopedRunner(tracker, true);
-    const parts = () => okxIntegrationSubAccountName ? [OKX_SPOT, OKX_SUB] : [OKX_SPOT];
+    const parts = () => Object.keys(ACCOUNTS).filter(k => k !== OKX_SUB || okxIntegrationSubAccountName);
     // what a queued load sends with: the settings as they are when it runs, not when it was queued
     const settingsNow = {
         configured, allowed: loadingUserDataAllowed, okxCurrencies, sub: okxIntegrationSubAccountName,
@@ -190,7 +200,7 @@ const OkxLoader = (
 
     const forgetAll = () => tracker.forget(k => k === OKX || k.startsWith(OKX + '/'));
 
-    /** Load these scopes (the trading account, the sub-account, single coins), one after another. */
+    /** Load these scopes (the trading account, the sub-account, funding, earn, single coins), one after another. */
     const loadScopes = (keys: string[], manual: boolean): Promise<void> => {
         if (isDemoMode) {
             // the demo holdings stay as they are: the buttons just show a refresh
@@ -215,15 +225,15 @@ const OkxLoader = (
                 try {
                     if (!asWhenSent()) { settle.skip(key); continue; }
                     if (key === OKX_SUB && !sub) { settle.skip(key); continue; }
-                    const ccy = key === OKX_SPOT || key === OKX_SUB ? undefined : key.slice(OKX_SPOT.length + 1);
-                    const balances = key === OKX_SUB
-                        ? await okxApiClient.fetchSubAccountBalances(credentials, sub as string, okxCurrencies)
+                    const account = ACCOUNTS[key];
+                    const ccy = account ? undefined : key.slice(OKX_SPOT.length + 1);
+                    const balances = account
+                        ? await account[1](credentials, okxCurrencies, sub as string)
                         : await okxApiClient.fetchSpotBalances(credentials, okxCurrencies, ccy);
                     // the wallet was locked or replaced meanwhile, or OKX switched off (and maybe given
                     // other keys): its balances must not land
                     if (!settle.live() || !asWhenSent()) { settle.skip(key); continue; }
-                    if (key === OKX_SPOT) store({...(latest.current || new OkxAccount()), spotAccountBalances: balances});
-                    else if (key === OKX_SUB) store({...(latest.current || new OkxAccount()), subAccountBalances: balances});
+                    if (account) store({...(latest.current || new OkxAccount()), [account[0]]: balances});
                     else store(withOkxSpotCurrency(latest.current, ccy as string, balances));
                     settle.ok(key);
                 } catch (e) {
@@ -282,11 +292,11 @@ const OkxLoader = (
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isDemoMode]);
 
-    // polling every minute; parts that loaded meanwhile (a manual refresh) wait for the next tick
+    // polling every minute, earn every 5; parts that loaded meanwhile (a manual refresh) wait for the next tick
     const dueParts = () => {
         const now = Date.now();
         const status = tracker.current();
-        return parts().filter(k => dueForPoll(stateOf(status, k), now, USER_DATA_INTERVAL_MS));
+        return parts().filter(k => dueForPoll(stateOf(status, k), now, SLOW_PARTS.includes(k) ? EARN_INTERVAL_MS : USER_DATA_INTERVAL_MS));
     };
     let loadOkxUserData = () => {
         if (isDemoMode) return;

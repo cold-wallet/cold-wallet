@@ -281,10 +281,7 @@ const BinanceLoader = (
         const wait = keysWait(now);
         return ALL.filter(section => {
             if (wait && !DIRECT_SECTIONS.includes(section)) return false;
-            const s = stateOf(status, binanceScope(section));
-            return isHeavy(section)
-                ? s.running === 0 && now - s.lastAttemptAt >= HEAVY_INTERVAL_MS
-                : dueForPoll(s, now, CORE_INTERVAL_MS);
+            return dueForPoll(stateOf(status, binanceScope(section)), now, isHeavy(section) ? HEAVY_INTERVAL_MS : CORE_INTERVAL_MS);
         });
     };
     let loadBinanceUserData = () => {
