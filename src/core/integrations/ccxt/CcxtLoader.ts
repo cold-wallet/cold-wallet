@@ -118,6 +118,10 @@ export default function CcxtLoader(
     // meanwhile is dropped, and the others count only for exchanges still switched on.
     const openWallet = useRef(userData);
     openWallet.current = userData;
+    // The balances shown now, for an answer that lands later: an account said not to exist is judged on the same ones
+    // its balances are kept by (see accountRead). (One exchange is asked once at a time, so the last answer's are in.)
+    const shownBalances = useRef(ccxtUserData);
+    shownBalances.current = ccxtUserData;
 
     // On the dev site, in the console: coldWalletProbe('whitebit') shows how the exchange's answers about its accounts
     // look, asked with the keys saved in the open wallet, without an amount (see accountProbe).
@@ -197,7 +201,7 @@ export default function CcxtLoader(
                     return;
                 }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
-                tellAccounts(exchange, ticket, response.accounts, ccxtUserData[exchange]);
+                tellAccounts(exchange, ticket, response.accounts, shownBalances.current[exchange]);
                 if (response.success) {
                     settle.ok(key);
                     return;

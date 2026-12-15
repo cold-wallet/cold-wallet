@@ -94,6 +94,28 @@ describe("an exchange's other account", () => {
       .toEqual(['none', 'failed', 'refused', undefined]);
   });
 
+  it('one there is none of is judged on the balances there are when the answer lands, not when it was asked for', async () => {
+    const dev = device();
+    connector.loadUserData.mockResolvedValueOnce(answer('ok'));
+    const { result } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+    });
+    await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').lastSuccessAt).toBeGreaterThan(0));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+    let land: (a: unknown) => void = () => undefined;
+    connector.loadUserData.mockImplementationOnce(() => new Promise((r) => { land = r; }));
+    let asked: Promise<void> = Promise.resolve();
+    act(() => { asked = result.current.refreshCcxt(); });
+    await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(2));
+    // (its balances come meanwhile)
+    act(() => result.current.setCcxtUserData({ whitebit: [main('ETH')] }));
+    await act(async () => { land(answer('none')); await asked; });
+    clock.mockRestore();
+    expect([names(result.current.ccxtUserData), stateOf(result.current.tracker.current(), 'ccxt:whitebit/main').error?.why])
+      .toEqual([['ETH Main'], 'account-failed']);
+  });
+
   it('one read less often is not asked while it was read lately, unless asked for by hand or it failed since', () => {
     const accounts = [{ title: 'Main', ask: {} }, { title: 'Earn', ask: {}, every: 600_000 }];
     const read = (at: number, failed = false): RefreshStatus => ({
