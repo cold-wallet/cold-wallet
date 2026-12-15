@@ -314,7 +314,8 @@ describe('the account coins arrive in, beside the one traded from', () => {
     const list = (path: string) => (/spot\/balance/.test(path) ? [] : {});
     const bybit = {retCode: 0, result: {list: [], unifiedMarginStatus: 5}};
     const CASES: Case[] = [
-        ['whitebit', /main-account\/balance/, {BTC: {main_balance: '1.5'}}, 'BTC Main', (p) => (/trade-account|assets/.test(p) ? {} : [])],
+        ['whitebit', /main-account\/balance/, {BTC: {main_balance: '1.5'}}, 'BTC Main', (p) => (/account\/balance|assets/.test(p) ? {} : [])],
+        ['whitebit', /collateral-account\/balance/, {BTC: '1.5'}, 'BTC Collateral', (p) => (/account\/balance|assets/.test(p) ? {} : [])],
         ['bigone', /fund\/accounts/, {code: 0, data: [{asset_symbol: 'BTC', balance: '1.5', locked_balance: '0'}]}, 'BTC Funding', () => ({code: 0, data: []})],
         ['bingx', /fund\/v1\/account\/balance/, {code: 0, data: {assets: [{asset: 'BTC', free: '1.5', locked: '0'}]}}, 'BTC Funding', () => ({code: 0, data: {balances: [], symbols: []}})],
         ['hitbtc', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
@@ -335,8 +336,20 @@ describe('the account coins arrive in, beside the one traded from', () => {
         ['bybitid', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
     ];
     it.each(CASES)('%s: is asked for too (%s)', async (name, path, given, is, other = () => ({})) => {
-        const {success, result, other: read} = await askAt(name, (p) => json(path.test(p) ? given : other(p)));
-        expect([success, read, (result ?? []).map((a) => [a.id, a.amount])]).toEqual([true, 'ok', [[`${name}_${is}`, '1.5']]]);
+        const {success, result, accounts} = await askAt(name, (p) => json(path.test(p) ? given : other(p)));
+        expect([success, [...new Set(Object.values(accounts ?? {}))], (result ?? []).map((a) => [a.id, a.amount])]).toEqual([true, ['ok'], [[`${name}_${is}`, '1.5']]]);
+    });
+
+    it('has a debt as a balance below zero', async () => {
+        const {result} = await askAt('whitebit', (p) => json(/collateral-account\/balance/.test(p) ? {BTC: '0.1', USDT: '-250.5'}
+            : /account\/balance|assets/.test(p) ? {} : []));
+        expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([['BTC Collateral', '0.1'], ['USDT Collateral', '-250.5']]);
+    });
+
+    it('is nothing to say where the exchange has none of it', async () => {
+        const {success, accounts, result} = await askAt('myokx', (p) => json(/asset\/balances/.test(p)
+            ? {code: '51010', msg: 'The current account mode does not support this API interface.', data: []} : {code: '0', data: /account\/balance/.test(p) ? [{details: [{ccy: 'ETH', eq: '2', cashBal: '2'}]}] : []}));
+        expect([success, accounts, (result ?? []).map((a) => a.name)]).toEqual([true, {Funding: 'none'}, ['ETH SPOT']]);
     });
 
     it('is told as not given where the keys may not read it, and as not answered where nothing came; the rest is there', async () => {
@@ -349,8 +362,8 @@ describe('the account coins arrive in, beside the one traded from', () => {
             [() => json({code: 1, message: 'Something went wrong'}, 400), 'failed'],
             [() => { throw new TypeError('fetch failed'); }, 'no-answer'],
         ] as [() => Response, string][]) {
-            const {success, result, other} = await whitebit(no);
-            expect([success, other, (result ?? []).map((a) => a.name)]).toEqual([true, is, ['ETH SPOT']]);
+            const {success, result, accounts} = await whitebit(no);
+            expect([success, accounts, (result ?? []).map((a) => a.name)]).toEqual([true, {Main: is, Collateral: 'ok'}, ['ETH SPOT']]);
         }
     });
 

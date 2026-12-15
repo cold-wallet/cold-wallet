@@ -10,6 +10,7 @@ import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFact
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
+import type { AccountRead } from './ccxtConnector';
 import UserData, { IntegrationSettingsData } from '../../domain/UserData';
 
 const { connector } = vi.hoisted(() => ({ connector: { loadUserData: vi.fn(), getRequiredCredentials: vi.fn() } }));
@@ -61,7 +62,7 @@ describe('mergeCcxtSync', () => {
 
 describe("an exchange's other account", () => {
   const main = (currency: string) => new AssetDTO(`whitebit_${currency} Main`, currency, '1', `${currency} Main`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
-  const answer = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { other });
+  const answer = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { accounts: { Main: other } });
   const names = (d: CcxtAccountsData) => d.whitebit.map((a) => a.name);
 
   it('keeps its last balances while it is not read, and is as it answers once it is', () => {
@@ -72,6 +73,16 @@ describe("an exchange's other account", () => {
     expect(after('no-answer')).toEqual(['ETH Main']);
     expect(after('failed')).toEqual(['ETH Main']);
     expect(after('ok', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT']);
+  });
+
+  it('each keeps its own: one not read keeps its balances, one there is none of has none, one read is as it answers', () => {
+    const held = (title: string, currency: string, amount = '1') => new AssetDTO(`whitebit_${currency} ${title}`, currency, amount, `${currency} ${title}`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
+    const saved = { whitebit: [coin('whitebit', 'BTC'), held('Main', 'ETH'), held('Collateral', 'USDT', '-20')] };
+    const after = (accounts: Record<string, AccountRead>, ...assets: AssetDTO[]) =>
+      names(mergeCcxtSync(saved, ['whitebit'], [['whitebit', Object.assign(ApiResponse.success(200, assets), { accounts })]]));
+    expect(after({ Main: 'ok', Collateral: 'failed' }, coin('whitebit', 'SOL'), held('Main', 'DOT'))).toEqual(['SOL SPOT', 'DOT Main', 'USDT Collateral']);
+    expect(after({ Main: 'kept', Collateral: 'none' }, coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main']);
+    expect(after({ Main: 'refused', Collateral: 'ok' }, held('Collateral', 'BTC'))).toEqual(['BTC Collateral', 'ETH Main']);
   });
 
   it('is said to be missing when switched on and later, asked again when it did not answer, and forgotten once off', async () => {
@@ -227,7 +238,7 @@ describe('CcxtLoader', () => {
 
     rerender({ allowed: true, user: wallet('w1', { kraken: integration(true) }) });
     await act(async () => result.current.loadCcxtUserData());
-    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, false);
+    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, false, []);
     expect(currencies(result.current.ccxtUserData)).toEqual({ kraken: ['BTC', 'XRP'] });
   });
 
