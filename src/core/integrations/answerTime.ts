@@ -11,14 +11,16 @@ export const NO_ANSWER_IN_TIME = 'no answer in time';
 /** For axios: given up after `ms`, in our words. */
 export const inTime = (ms = ANSWER_MS) => ({timeout: ms, timeoutErrorMessage: NO_ANSWER_IN_TIME});
 
-/** `fetch`, given up after `ms`, also while its answer is read (it is read here, whole). */
+/** `fetch`, given up after `ms`, also while its answer is read (it is read here, whole). A signal of the caller's
+ *  stops it too, and is said as its own. */
 export const fetchInTime = (ask: typeof fetch = fetch, ms = ANSWER_MS): typeof fetch => async (url, init) => {
-    const signal = AbortSignal.timeout(ms);
+    const late = AbortSignal.timeout(ms);
+    const signal = init?.signal ? AbortSignal.any([init.signal, late]) : late;
     try {
         const response = await ask(url, {...init, signal});
         const body = await response.text();
         return new Response([204, 205, 304].includes(response.status) ? null : body, {status: response.status, headers: response.headers});
     } catch (e) {
-        throw signal.aborted ? new Error(NO_ANSWER_IN_TIME) : e;
+        throw late.aborted && !init?.signal?.aborted ? new Error(NO_ANSWER_IN_TIME) : e;
     }
 };

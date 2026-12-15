@@ -71,4 +71,13 @@ describe('fetch given up in time', () => {
         expect((await fetchInTime(async () => new Response(null, {status: 204}), 20)('https://x.test/')).status).toBe(204);
         await expect(fetchInTime(async () => { throw new TypeError('Failed to fetch'); }, 20)('https://x.test/')).rejects.toThrow('Failed to fetch');
     });
+
+    it("the caller's own signal stops it too, and is said as its own", async () => {
+        const own = new AbortController();
+        const asked = fetchInTime(never as typeof fetch, 10_000)('https://x.test/', {signal: own.signal});
+        own.abort();
+        await expect(asked).rejects.toThrow('browser words');
+        // (and the time still counts where the caller gave one)
+        await expect(fetchInTime(never as typeof fetch, 20)('https://x.test/', {signal: new AbortController().signal})).rejects.toThrow(NO_ANSWER_IN_TIME);
+    });
 });
