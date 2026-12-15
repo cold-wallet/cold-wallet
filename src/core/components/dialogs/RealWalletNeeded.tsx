@@ -5,42 +5,21 @@
 // start screen, or the wallet that is there.)
 import React, { useEffect, useRef } from 'react';
 import { page } from '../../utils/page';
-import keepTabInside from '../../utils/keepTabInside';
 import useBackCloses from '../../utils/useBackCloses';
 
 export default function RealWalletNeeded({ what, onStay }: { what: string; onStay: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
-  useBackCloses(onStay);
-  const close = useRef(onStay);
-  close.current = onStay;
+  // (Escape closes this one, not the Settings window under it; Tab stays in it: see useBackCloses)
+  useBackCloses(onStay, false, box);
   // once, on opening: the page re-renders often (prices), and focus must not jump back meanwhile
-  useEffect(() => {
-    // where the keyboard was (the button that opened this), to go back there on closing
-    const opener = document.activeElement as HTMLElement | null;
-    stay.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        // Escape closes this one, not the Settings window under it
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        close.current();
-      } else if (keepTabInside(e, box.current)) {
-        e.stopImmediatePropagation();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      if (opener && opener.isConnected) opener.focus();
-    };
-  }, []);
+  useEffect(() => { stay.current?.focus(); }, []);
 
   // (a tap beside it closes only it, not the window it may be in)
   return (
     <div className="scrim" onClick={(e) => { e.stopPropagation(); onStay(); }}>
       <div className="dialog confirm" style={{ width: 380 }} role="dialog" aria-modal="true" aria-labelledby="real-wallet-title"
-           aria-describedby="real-wallet-text" ref={box} onClick={(e) => e.stopPropagation()}>
+           aria-describedby="real-wallet-text" ref={box} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="confirm__ico confirm__ico--info">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M3 10h18M16 15h2" /></svg>
         </div>

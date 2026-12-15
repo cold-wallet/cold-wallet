@@ -294,3 +294,221 @@ describe('useBackCloses', () => {
     expect(depth()).toBe(0);
   });
 });
+
+/** a window with a box: its own buttons and a field, one button off and one hidden */
+function Box({ name, onClose, blocked, children }: { name: string; onClose: () => void; blocked?: boolean; children?: React.ReactNode }) {
+  const box = React.useRef<HTMLDivElement>(null);
+  useBackCloses(onClose, blocked, box);
+  return (
+    <div role="dialog" aria-label={name} ref={box} tabIndex={-1}>
+      <button>{name} first</button>
+      <button disabled>{name} off</button>
+      <input aria-label={`${name} field`} />
+      <code tabIndex={-1}>{name} text</code>
+      <button hidden>{name} hidden</button>
+      <a href="#x">{name} last</a>
+      {children}
+    </div>
+  );
+}
+
+function Windows({ onOuter = () => undefined, blocked = false }: { onOuter?: () => void; blocked?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [inner, setInner] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>open</button>
+      <button>under</button>
+      {open && (
+        <Box name="outer" onClose={() => { onOuter(); setOpen(false); }} blocked={blocked}>
+          <button onClick={() => setInner(true)}>open inner</button>
+          {inner && <Box name="inner" onClose={() => setInner(false)} />}
+        </Box>
+      )}
+    </>
+  );
+}
+
+const focused = () => (document.activeElement as HTMLElement | null)?.textContent || document.activeElement?.getAttribute('aria-label');
+const key = (key: string, more: Partial<KeyboardEventInit> = {}) => fireEvent.keyDown(document.activeElement ?? window, { key, ...more });
+
+describe('a window and the keyboard', () => {
+  it('Escape closes the one on top, the keyboard back on what opened it; then the one under it', () => {
+    render(<Windows />);
+    const opener = screen.getByText('open');
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'outer' }));
+    // (opened right after, without a pause: still the one on top)
+    screen.getByText('open inner').focus();
+    fireEvent.click(screen.getByText('open inner'));
+    expect(key('Escape')).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'inner' })).toBeNull();
+    expect(focused()).toBe('open inner');
+    key('Escape');
+    expect(screen.queryByRole('dialog', { name: 'outer' })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    // (nothing open: Escape is no one's)
+    expect(key('Escape')).toBe(true);
+  });
+
+  it('Tab goes round what is in the window on top, skipping what is off or hidden, and never out to the page', () => {
+    render(<Windows />);
+    fireEvent.click(screen.getByText('open'));
+    const seen = [];
+    for (let i = 0; i < 5; i++) { expect(key('Tab')).toBe(false); seen.push(focused()); }
+    expect(seen).toEqual(['outer first', 'outer field', 'outer last', 'open inner', 'outer first']);
+    key('Tab', { shiftKey: true });
+    expect(focused()).toBe('open inner');
+    // from outside it (a tap on the page under it took the focus): into it
+    screen.getByText('under').focus();
+    key('Tab', { shiftKey: true });
+    expect(focused()).toBe('open inner');
+    // (from what Tab doesn't stop at, between them: on to the one after it, or back to the one before it)
+    const text = screen.getByText('outer text');
+    text.focus();
+    key('Tab');
+    expect(focused()).toBe('outer last');
+    text.focus();
+    key('Tab', { shiftKey: true });
+    expect(focused()).toBe('outer field');
+    fireEvent.click(screen.getByText('open inner'));
+    const inner = [];
+    for (let i = 0; i < 4; i++) { key('Tab'); inner.push(focused()); }
+    expect(inner).toEqual(['inner first', 'inner field', 'inner last', 'inner first']);
+  });
+
+  it('with nothing in it to go to (all off while it works), Tab takes the keyboard into the window and keeps it there', () => {
+    function Busy() {
+      const box = React.useRef<HTMLDivElement>(null);
+      useBackCloses(() => undefined, true, box);
+      return <div role="dialog" aria-label="busy" ref={box} tabIndex={-1}><button disabled>Cancel</button></div>;
+    }
+    render(<><button>under</button><Busy /></>);
+    screen.getByText('under').focus();
+    expect(key('Tab')).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'busy' }));
+    key('Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'busy' }));
+  });
+
+  it('while it can\'t be left, Escape does nothing and isn\'t passed on', () => {
+    const onOuter = vi.fn();
+    render(<Windows onOuter={onOuter} blocked />);
+    fireEvent.click(screen.getByText('open'));
+    expect(key('Escape')).toBe(false);
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'outer' })).toBeTruthy();
+  });
+
+  it('leaves a key that something in it took already (a list, a menu), and one typed with a modifier or while composing', () => {
+    const onOuter = vi.fn();
+    render(<Windows onOuter={onOuter} />);
+    fireEvent.click(screen.getByText('open'));
+    const field = screen.getByLabelText('outer field');
+    field.focus();
+    field.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape' && !(e as KeyboardEvent).shiftKey) e.preventDefault(); });
+    key('Escape');
+    key('Escape', { isComposing: true, shiftKey: true });
+    key('Escape', { ctrlKey: true, shiftKey: true });
+    key('Tab', { altKey: true });
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+    // (one no one took: it leaves the field, then the next closes)
+    key('Escape', { shiftKey: true });
+    key('Escape', { shiftKey: true });
+    expect(onOuter).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape in a field leaves the field, what is typed kept, the keyboard on the window; the next one closes it', () => {
+    const onOuter = vi.fn();
+    render(<Windows onOuter={onOuter} />);
+    fireEvent.click(screen.getByText('open'));
+    const field = screen.getByLabelText('outer field') as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: 'a long key' } });
+    expect(key('Escape')).toBe(false);
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'outer' }));
+    expect(field.value).toBe('a long key');
+    // (Tab goes on from the field left: to the one after it, or back to the one before it)
+    key('Tab');
+    expect(focused()).toBe('outer last');
+    field.focus();
+    key('Escape');
+    key('Tab', { shiftKey: true });
+    expect(focused()).toBe('outer first');
+    key('Escape');
+    expect(onOuter).toHaveBeenCalledTimes(1);
+  });
+
+  it('under StrictMode (its effects taken off and put on again as it opens), closing still gives the keyboard back, each time', () => {
+    render(<React.StrictMode><Windows /></React.StrictMode>);
+    const opener = screen.getByText('open');
+    for (let i = 0; i < 2; i++) {
+      opener.focus();
+      fireEvent.click(opener);
+      expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'outer' }));
+      key('Escape');
+      expect(screen.queryByRole('dialog', { name: 'outer' })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    }
+  });
+
+  it('Escape held: one window closes, not the one under it', () => {
+    const onOuter = vi.fn();
+    render(<Windows onOuter={onOuter} />);
+    fireEvent.click(screen.getByText('open'));
+    fireEvent.click(screen.getByText('open inner'));
+    key('Escape');
+    expect(screen.queryByRole('dialog', { name: 'inner' })).toBeNull();
+    expect(key('Escape', { repeat: true })).toBe(false);
+    key('Escape', { repeat: true });
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'outer' })).toBeTruthy();
+  });
+
+  it('a window opened from one that closes as it opens: on closing, the keyboard goes back where that one\'s did', () => {
+    function Swap() {
+      const [shown, setShown] = useState<'none' | 'first' | 'second'>('none');
+      return (
+        <>
+          <button onClick={() => setShown('first')}>open</button>
+          {shown === 'first' && <Box name="first" onClose={() => setShown('none')}><button onClick={() => setShown('second')}>next</button></Box>}
+          {shown === 'second' && <Box name="second" onClose={() => setShown('none')} />}
+        </>
+      );
+    }
+    render(<Swap />);
+    const opener = screen.getByText('open');
+    opener.focus();
+    fireEvent.click(opener);
+    const next = screen.getByText('next');
+    next.focus();
+    fireEvent.click(next);
+    expect(screen.getByRole('dialog', { name: 'second' }).contains(document.activeElement)).toBe(true);
+    key('Escape');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('a field that takes the keyboard as it opens keeps it, and closing still gives it back', () => {
+    function WithField({ onClose }: { onClose: () => void }) {
+      const box = React.useRef<HTMLDivElement>(null);
+      useBackCloses(onClose, false, box);
+      return <div ref={box} tabIndex={-1}><input aria-label="typed" autoFocus /></div>;
+    }
+    function P() {
+      const [open, setOpen] = useState(false);
+      return <><button onClick={() => setOpen(true)}>open</button>{open && <WithField onClose={() => setOpen(false)} />}</>;
+    }
+    render(<P />);
+    const opener = screen.getByText('open');
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByLabelText('typed'));
+    key('Escape');
+    key('Escape');
+    expect(document.activeElement).toBe(opener);
+  });
+});

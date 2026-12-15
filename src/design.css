@@ -1592,6 +1592,8 @@ body:has(.scrim) { overflow: hidden; }
 /* PIN dialog — one look for every PIN screen (new wallet, no-PIN wallet, unlock, change PIN) */
 .pin-dialog { width: 380px; max-width: calc(100vw - 32px); }
 .pin-dialog:focus { outline: none; }
+/* a window's box takes the keyboard as it opens (see useBackCloses): what is in it shows where it is, not the box */
+.dialog[tabindex="-1"]:focus { outline: none; }
 /* below the Back row as much room as above it (the dialog's own padding), also on short screens */
 .pin-dialog__head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 24px; }
 .pin-dialog__head + .pin-dialog__title { margin-top: 0; }

@@ -43,7 +43,9 @@ const GearIcon = () => (
 );
 export default function SettingsDialog({ props }: { props: Props }) {
   const close = () => props.stateReset();
-  useBackCloses(close);
+  // (Back and Escape close it, or the integration open in it; Tab stays in it)
+  const dialog = useRef<HTMLDivElement>(null);
+  useBackCloses(close, false, dialog);
   const [realWanted, setRealWanted] = useState<string | null>(null);
   // the PIN note is scrolled into view once per save: not again on coming Back from an integration,
   // Export or Import (the main view mounts anew each time); changing the PIN again does it again
@@ -52,13 +54,14 @@ export default function SettingsDialog({ props }: { props: Props }) {
 
   // The button that opened a view, or left it, goes with the view it was on: the keyboard goes on from Back,
   // or from the row of the view left, not from the page under the window.
-  const dialog = useRef<HTMLDivElement>(null);
   const view = props.integrationWindowNameSelected || props.importOrExportSettingRequested || '';
   const viewWas = useRef(view);
   useEffect(() => {
     const left = viewWas.current;
     viewWas.current = view;
-    if (left === view || (document.activeElement && document.activeElement !== document.body)) return;
+    // (where the keyboard is nowhere in particular: the page, or the window's box, as after Escape in a field)
+    const at = document.activeElement;
+    if (left === view || (at && at !== document.body && at !== dialog.current)) return;
     const to = view ? dialog.current?.querySelector<HTMLElement>('.backbtn')
       : [...dialog.current?.querySelectorAll<HTMLElement>('[data-view]') ?? []].find((b) => b.dataset.view === left)
         // (an exchange with no keys saved has no row: where it was, or would be, added)
@@ -95,9 +98,10 @@ export default function SettingsDialog({ props }: { props: Props }) {
   return (
     <AskRealWallet.Provider value={setRealWanted}>
     <div className="scrim" onClick={close}>
-      <div className="dialog dialog--lg" ref={dialog} onClick={(e) => e.stopPropagation()}>
+      <div className="dialog dialog--lg" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="settings-title"
+           onClick={(e) => e.stopPropagation()}>
         <div className="dlg__head">
-          <h3>
+          <h3 id="settings-title">
             <span className="brand__mark" style={{ width: 28, height: 28, borderRadius: 8 }}><GearIcon /></span>
             Settings
           </h3>
@@ -374,6 +378,8 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
       .catch(() => { setFailed(true); requested.current = false; });
   }
   const hide = () => setOpen(false);
+  // Back closes the list, as Escape does, not the Settings window it is in
+  useBackCloses(open && hide);
 
   const query = q.trim().toLowerCase();
   const matches = (exchanges || [])

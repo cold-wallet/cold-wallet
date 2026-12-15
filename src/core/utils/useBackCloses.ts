@@ -1,5 +1,10 @@
 // utils/useBackCloses.ts — Back (a phone's back gesture or button, the browser's Back) closes what is open
 // on top: a window, or a step of one that has a Back of its own, as its close or Back button would.
+// Escape does the same. A window gives its box: the keyboard goes into it as it opens, Tab goes round
+// what is in it and never out to the page under it, and on closing the keyboard is back where it was.
+// (What handles a key itself first, a menu or a list, takes it: Escape or Tab is then left to it. Escape in
+// a field leaves the field first, what is typed in it kept: the next one closes. One press closes one: a
+// key held doesn't go on closing what is under it.)
 //
 // Each of them has one entry in the browser's history while it is open, and the page goes back over it
 // when it closes, whichever way (its button, Escape, a tap beside it, Back), and before the page is left
@@ -17,7 +22,8 @@
 // straight back. In these entries the browser doesn't put back where the page was scrolled: the page
 // under a window stays where it is.)
 
-import { useEffect, useRef, useState } from 'react';
+import { RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import keepTabInside from './keepTabInside';
 
 interface Layer {
   close(): void;
@@ -25,6 +31,8 @@ interface Layer {
   blocked(): boolean;
   /** taken off by Back: what is still open there opens a layer anew */
   dropped(): void;
+  /** a window's box (a step of one has none: its window's is used) */
+  box(): HTMLElement | null;
 }
 
 /** what is open, the last on top */
@@ -32,6 +40,9 @@ const layers: Layer[] = [];
 /** opened since the last settle: React opens what is inside before what holds it, so these go on in
  *  the reverse order (a window opened straight onto a step of its own: the step on top) */
 let opening: Layer[] = [];
+/** a render has been put on the page since a layer last opened: what opens now is on top of those opened
+ *  before (not settled yet, where nothing waited in between, as a click right after a click) */
+let committed = false;
 /** a move through the history of ours is under way */
 let moving = false;
 /** moves through the history seen (popstate) */
@@ -158,6 +169,59 @@ function onPop() {
   settle();
 }
 
+/** what is open from the top: those opened since the last settle are on top, the inner first */
+function fromTop(): Layer[] {
+  return [...opening, ...layers.slice().reverse()];
+}
+
+/** inputs that take no typing */
+const NOT_TYPED = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image', 'hidden']);
+/** a field something is typed in */
+function typedIn(el: Element | null): el is HTMLElement {
+  return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !NOT_TYPED.has(el.type))
+    || (el instanceof HTMLElement && el.isContentEditable);
+}
+
+/** Escape closes what is on top, as Back does; Tab stays in the window on top. Last of all, on the window: a
+ *  key that something took already (a menu, a list) is left to it. */
+/** a field left with Escape (the keyboard put on its window's box): Tab goes on from it */
+let fieldLeft: Element | null = null;
+
+function onKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const open = fromTop();
+  if (!open.length) return;
+  const box = open.map((l) => l.box()).find((b) => b?.isConnected) ?? null;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (e.repeat) return;
+    const at = document.activeElement;
+    if (typedIn(at)) {
+      fieldLeft = at;
+      if (box) box.focus({ preventScroll: true }); else at.blur();
+      return;
+    }
+    if (!open[0].blocked()) open[0].close();
+  } else if (e.key === 'Tab') {
+    const at = document.activeElement;
+    keepTabInside(e, box, at === box && fieldLeft?.isConnected && box?.contains(fieldLeft) ? fieldLeft : at);
+    fieldLeft = null;
+  }
+}
+
+/** where the keyboard went back to as a window closed, by its box: for a window opened from a button in it,
+ *  which is gone with it (one window taking another's place) */
+const openerOf = new WeakMap<Element, Element>();
+/** `el`, or where one gone with a window it was in (as far as windows closed tell) went back to */
+function stillThere(el: Element | null): HTMLElement | null {
+  for (let i = 0; el && !el.isConnected && i < 10; i++) {
+    let up: Element | null = el;
+    while (up && !openerOf.has(up)) up = up.parentElement;
+    el = up ? openerOf.get(up) ?? null : null;
+  }
+  return el?.isConnected ? el as HTMLElement : null;
+}
+
 /** an entry of ours added; one added by anything else (the router) takes away those ahead */
 let ownPush: (state: unknown) => void = () => undefined;
 let unload = () => undefined as void;
@@ -170,6 +234,7 @@ if (typeof window !== 'undefined') {
     return push.apply(this, args);
   };
   window.addEventListener('popstate', onPop);
+  window.addEventListener('keydown', onKey);
   // entries ahead taken away other than by pushState: a link within the page (#…), or the page left and
   // come back to as it was (the back-forward cache) after a page gone to from it
   const unknown = () => { known = 0; };
@@ -178,6 +243,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pageshow', shown);
   unload = () => {
     window.removeEventListener('popstate', onPop);
+    window.removeEventListener('keydown', onKey);
     window.removeEventListener('hashchange', unknown);
     window.removeEventListener('pageshow', shown);
     window.history.pushState = push;
@@ -219,6 +285,7 @@ export function stay() {
 export function forgetAllForTests() {
   layers.length = 0;
   opening = [];
+  committed = false;
   moving = false;
   queued = false;
   leaving = null;
@@ -228,20 +295,50 @@ export function forgetAllForTests() {
 /** For tests only that load this module anew: this copy stops listening and leaves pushState as it was. */
 export function unloadForTests() { unload(); }
 
-/** While `close` is given, Back calls it (and nothing under it) instead of leaving the page. `blocked`:
- *  Back does nothing for now. Of two in one component, the inner one (a step of a window) is called
- *  first: what opens at once is put on top in the reverse order. */
-export default function useBackCloses(close: (() => void) | null | undefined | false, blocked = false) {
-  const latest = useRef({ close, blocked });
-  useEffect(() => { latest.current = { close, blocked }; });
+/** While `close` is given, Back and Escape call it (and nothing under it) instead of leaving the page.
+ *  `blocked`: they do nothing for now. Of two in one component, the inner one (a step of a window) is
+ *  called first: what opens at once is put on top in the reverse order. `box`: a window's (with
+ *  tabIndex -1), which the keyboard goes into and stays in while it is open (see the head of the file). */
+export default function useBackCloses(close: (() => void) | null | undefined | false, blocked = false,
+                                      box?: RefObject<HTMLElement | null>) {
+  const latest = useRef({ close, blocked, box });
+  useEffect(() => { latest.current = { close, blocked, box }; });
   const [opened, setOpened] = useState(0);
   const on = !!close;
+  // where the keyboard was as it opened (the button that opened it): taken as it renders, before what is in
+  // it takes the keyboard (a field's autoFocus), and kept while it is open (React may take its effects off
+  // and put them on again meanwhile, as StrictMode does: the window is still open then)
+  const opener = useRef<Element | null>(null);
+  const wasOn = useRef(false);
+  if (box && on && !wasOn.current) opener.current = document.activeElement;
+  wasOn.current = on;
+  useEffect(() => {
+    if (!on || !box) return;
+    const el = box.current;
+    // (not where what is in it took the keyboard already)
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    return () => {
+      const back = stillThere(opener.current);
+      if (el && back) openerOf.set(el, back);
+      // (not where the keyboard went on to something else since: another window, a field)
+      const at = document.activeElement;
+      if (back && (!at || at === document.body || !at.isConnected || !!el?.contains(at))) back.focus({ preventScroll: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+  useLayoutEffect(() => { committed = true; });
   useEffect(() => {
     if (!on) return;
+    if (committed) {
+      committed = false;
+      layers.push(...opening.reverse());
+      opening = [];
+    }
     const layer: Layer = {
       close: () => { const c = latest.current.close; if (c) c(); },
       blocked: () => latest.current.blocked,
       dropped: () => setOpened((n) => n + 1),
+      box: () => latest.current.box?.current ?? null,
     };
     opening.push(layer);
     soon();

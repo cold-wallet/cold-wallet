@@ -393,8 +393,9 @@ export default function PinCodeOnLogin(
         setForgotFrom(from);
         setStep('forgot');
     }
-    // Back on "Forgot …?" goes where its Cancel does
-    useBackCloses(step === 'forgot' && (() => setStep(forgotFrom)));
+    // Back and Escape on "Forgot …?" go where its Cancel does; Tab stays in it
+    const forgotBox = useRef<HTMLDivElement>(null);
+    useBackCloses(step === 'forgot' && (() => setStep(forgotFrom)), false, forgotBox);
 
     if (step === 'phrase') {
         return <PassPhraseEntry
@@ -574,7 +575,7 @@ export default function PinCodeOnLogin(
     const offerPasskey = hasPasskey && !demo && forgotFrom !== 'passkey';
     return (
         <div className="scrim" style={{ zIndex: 80 }}>
-            <div className="dialog pin-dialog pin-reset-confirm" role="alertdialog" aria-labelledby="pin-reset-title">
+            <div className="dialog pin-dialog pin-reset-confirm" ref={forgotBox} tabIndex={-1} role="alertdialog" aria-labelledby="pin-reset-title">
                 <h3 id="pin-reset-title">{hasPassPhrase ? 'Forgot the pass-phrase too?' : forgotFrom === 'passkey' || !walletHasPin ? 'Can’t use the passkey?' : 'Forgot the PIN?'}</h3>
                 {offerPasskey && (
                     <p className="data-desc">A passkey of this wallet still opens it ({passkeyWays()}).</p>

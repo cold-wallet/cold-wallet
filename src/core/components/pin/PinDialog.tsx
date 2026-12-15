@@ -37,8 +37,8 @@ export default function PinDialog({ title, intro, status, statusError, step, onB
   // (e.g. the import token textarea).
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.focus(); }, []);
-  // Back goes where its Back button does (not while that is disabled)
-  useBackCloses(onBack, busy);
+  // Back and Escape go where its Back button does (not while that is disabled); Tab stays in it
+  useBackCloses(onBack, busy, box);
   // every PIN screen ends in a PIN check: get it ready while the PIN is typed, so the first check
   // after a page load isn't slower than the rest
   useEffect(() => { void warmUpKeyDerivation(); }, []);

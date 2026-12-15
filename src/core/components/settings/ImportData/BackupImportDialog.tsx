@@ -1,7 +1,7 @@
 // BackupImportDialog — paste a backup token (and its PIN, if it has one) to import a wallet, in a
 // dialog of its own. Used by the start screen's "Import wallet", also when it is shown over a locked
 // wallet after "Forgot PIN?". Nothing is replaced until the token decrypts and validates.
-import React, { type ReactNode } from "react";
+import React, { type ReactNode, useRef } from "react";
 import Props from "../../Props";
 import { useBackupImport } from "./useBackupImport";
 import BackupImportFields from "./BackupImportFields";
@@ -19,7 +19,9 @@ interface BackupImportDialogProps {
 export default function BackupImportDialog({ props, title, intro, submitLabel, onCancel, onImported }: BackupImportDialogProps) {
     const state = useBackupImport(props, onImported);
     const { text, setText } = state;
-    useBackCloses(onCancel);
+    // (Back and Escape close it; Tab stays in it)
+    const box = useRef<HTMLDivElement>(null);
+    useBackCloses(onCancel, false, box);
 
     async function paste() {
         try {
@@ -30,8 +32,9 @@ export default function BackupImportDialog({ props, title, intro, submitLabel, o
 
     return (
         <div className="scrim" onClick={onCancel}>
-            <div className="dialog" style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
-                <h3>{title}</h3>
+            <div className="dialog" style={{ width: 520 }} ref={box} tabIndex={-1} role="dialog" aria-modal="true"
+                 aria-labelledby="import-title" onClick={(e) => e.stopPropagation()}>
+                <h3 id="import-title">{title}</h3>
                 <p className="data-desc">{intro}</p>
                 <BackupImportFields state={state} autoFocus />
                 <div className="data-actbar">
