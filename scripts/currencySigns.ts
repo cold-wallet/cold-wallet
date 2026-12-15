@@ -85,7 +85,7 @@ await Promise.all(
     for (const code of Object.keys(iso).filter((c) => isUnclearCode(c) && exchange.currencies[c])) {
       const signs = told(currencySigns(exchange, code));
       // (one the exchange itself says is money needs no checking)
-      if (signs.money) continue;
+      if (signs.money && !signs.guessed) continue;
       const price = rates[code] ? await priceOf(exchange, code, 1 / rates.EUR) : null;
       const is = exchangeAssetType(code, signs) === AssetType.fiat ? 'money' : 'coin';
       rows.push([name, code, signs, is, ...((price ? [Number((price * rates[code]).toPrecision(3))] : []) as [number?])]);

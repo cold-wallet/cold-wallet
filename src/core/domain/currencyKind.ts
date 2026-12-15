@@ -35,6 +35,9 @@ const UNTOLD_COINS = new Set(['BOB', 'ERN', 'MNT', 'RON', 'SCR']);
 export interface CurrencySigns {
     /** it says itself that this is money */
     money?: boolean;
+    /** `money` is ccxt's guess, not the exchange's word (at KuCoin: it is sent by no network), so a coin whose networks
+     *  are all gone would be money: a name that is another thing's says otherwise */
+    guessed?: boolean;
     /** others are bought for it */
     pays?: boolean;
     /** it is bought and sold itself */
@@ -57,10 +60,13 @@ export const isUnclearCode = (code: string): boolean => isMoneyCode(code) && !AL
 const wordsOf = (name: string): string[] => (name.toLowerCase().replace(/ł/g, 'l').replace(/đ/g, 'd')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z]{3,}/g) ?? []).map((word) => word.slice(0, 4));
 
+/** Names exchanges give money by, beside its own: KuCoin's leu is the "New Ley". */
+const ALSO_NAMED: Record<string, string> = {RON: 'Ley'};
+
 /** The name is another thing's than the fiat's with this code (RON: "Ronin"). One that only repeats the code says nothing. */
 function namedOtherwise(code: string, name = ''): boolean {
     const given = wordsOf(name.replace(new RegExp(`\\b${code}(usd[tc]?)?\\b`, 'gi'), ' '));
-    const fiat = wordsOf(fiatCurrencies.getByStringCode(code)?.name ?? '');
+    const fiat = wordsOf(`${fiatCurrencies.getByStringCode(code)?.name ?? ''} ${ALSO_NAMED[code] ?? ''}`);
     return given.length > 0 && !given.some((word) => fiat.includes(word));
 }
 
@@ -75,9 +81,9 @@ function namedOtherwise(code: string, name = ''): boolean {
  * What exchanges tell, with prices to check this by: ccxt/currencySigns.fixture.json.
  */
 export function exchangeAssetType(code: string, signs: CurrencySigns = {}): AssetType {
-    if (ALWAYS_MONEY.has(code) || signs.money) return AssetType.fiat;
+    if (ALWAYS_MONEY.has(code) || (signs.money && !signs.guessed)) return AssetType.fiat;
     if (!isMoneyCode(code)) return AssetType.crypto;
-    if (signs.pays) return AssetType.fiat;
+    if (signs.pays || (signs.money && !namedOtherwise(code, signs.name))) return AssetType.fiat;
     if (namedOtherwise(code, signs.name)) return AssetType.crypto;
     const networks = signs.networks ?? [];
     // (LBank has a "network" of the same name for money: "jpy". A coin's own network may be named so too)

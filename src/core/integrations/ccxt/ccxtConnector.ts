@@ -11,7 +11,8 @@ import {
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
-import {otherAccountBalance, otherAccountTitle} from "./exchangeAccounts";
+import {accountBalance, exchangeAccounts} from "./exchangeAccounts";
+import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
@@ -150,12 +151,26 @@ const knowAccount = async (name: string, instance: any): Promise<void> => {
     if (name === 'kucoin' && instance.markets) await instance.loadMigrationStatus();
 };
 
-/** An exchange's balances, and how its other account was read (see exchangeAccounts), where it has one: `refused`:
- *  these keys may not read it; `no-answer`: it is to be asked again; `failed`: it couldn't be read for another reason.
- *  Its balances are then left out. */
-export type CcxtBalances = ApiResponse<AssetDTO[]> & { other?: 'ok' | 'refused' | 'no-answer' | 'failed' };
+/** How an account beside the main one was read (see exchangeAccounts): `none`: the exchange says there is no such
+ *  account (never opened), so nothing is in it; `refused`: these keys may not read it; `no-answer`: it is to be asked
+ *  again; `failed`: it couldn't be read for another reason; `kept`: it wasn't asked this time (see
+ *  ExchangeAccount.every). Its balances are left out of the answer unless `ok`. */
+export type AccountRead = 'ok' | 'none' | 'refused' | 'no-answer' | 'failed' | 'kept';
+
+/** An exchange's balances, and how each of its accounts beside the main one was read, by its title. */
+export type CcxtBalances = ApiResponse<AssetDTO[]> & { accounts?: Record<string, AccountRead> };
 
 const ccxtConnector = {
+    /** On the dev site: the shapes of an exchange's answers about its accounts (see accountProbe). */
+    async probeAccounts(exchange: string, apiKey: string, apiSecret: string | null, password: string | null): Promise<Record<string, unknown>> {
+        if (!onDevSite()) throw new Error('only on the dev site');
+        const name = ccxtName(exchange);
+        if (!PROBES[name]) throw new Error(`nothing to ask of ${exchange}; there is: ${Object.keys(PROBES).join(', ')}`);
+        const ccxt = await loadCcxt();
+        const instance = new ccxt[name]({apiKey, secret: asKey(apiSecret), password});
+        if (viaProxy(exchange)) instance.fetchImplementation = fetchThroughProxy(exchange);
+        return probe(name, instance);
+    },
     /** Cached list of the exchanges that can be added (empty until ccxt has finished loading); also kicks off the load. */
     getExchanges(): string[] {
         void loadCcxt();
@@ -177,7 +192,9 @@ const ccxtConnector = {
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
                        additionalSetting: string | null,
                        /** it hasn't answered before: an exchange closed to browsers is told from no answer */
-                       unheard = false): Promise<CcxtBalances> {
+                       unheard = false,
+                       /** the titles of accounts not to be asked this time: their balances are kept */
+                       skip: string[] = []): Promise<CcxtBalances> {
         const ccxt = await loadCcxt();
         const name = ccxtName(exchange);
         const exchangeClass = (ccxt as any)[name];
@@ -243,22 +260,27 @@ const ccxtConnector = {
                 let balances: Balances = await exchangeInstance.fetchTotalBalance()
                 if (unanswered) throw unanswered;
                 if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, exchangeInstance.currencies ?? {}));
-                const otherTitle = otherAccountTitle(exchange);
-                let other: CcxtBalances['other'];
-                let otherBalances: Balances = {};
-                if (otherTitle) {
+                const read: [title: string, held: Balances][] = [['SPOT', balances]];
+                const accounts: Record<string, AccountRead> = {};
+                for (const account of exchangeAccounts(exchange)) {
+                    if (skip.includes(account.title)) {
+                        accounts[account.title] = 'kept';
+                        continue;
+                    }
+                    unanswered = null;
                     try {
-                        otherBalances = await otherAccountBalance(exchange, exchangeInstance);
-                        other = unanswered ? 'no-answer' : 'ok';
+                        const held = await accountBalance(account, exchangeInstance, ccxt);
+                        accounts[account.title] = unanswered ? 'no-answer' : 'ok';
+                        if (!unanswered) read.push([account.title, held]);
                     } catch (e) {
-                        console.warn(`could not read the other account of ${exchange}:`, e);
-                        other = ccxt.OperationFailed && e instanceof ccxt.OperationFailed ? 'no-answer'
+                        console.warn(`could not read the ${account.title} account of ${exchange}:`, e);
+                        accounts[account.title] = ccxt.AccountNotEnabled && e instanceof ccxt.AccountNotEnabled ? 'none'
+                            : ccxt.OperationFailed && e instanceof ccxt.OperationFailed ? 'no-answer'
                             : ccxt.AuthenticationError && e instanceof ccxt.AuthenticationError || aboutKeys(exchangeInstance.last_http_response)
                                 ? 'refused' : 'failed';
                     }
-                    if (other !== 'ok') otherBalances = {};
                 }
-                if ([balances, otherBalances].some((held) => Object.keys(held).some((code) => Number(held[code]) && isUnclearCode(code)))) {
+                if (read.some(([, held]) => Object.keys(held).some((code) => Number(held[code]) && isUnclearCode(code)))) {
                     await needMarkets(name, exchangeInstance);
                 }
                 const assetsOf = (account: Balances, title: string) => Object.entries(account)
@@ -281,9 +303,9 @@ const ccxtConnector = {
                             exchange,
                         );
                     });
-                const assets = [...assetsOf(balances, 'SPOT'), ...(otherTitle ? assetsOf(otherBalances, otherTitle) : [])];
+                const assets = read.flatMap(([title, held]) => assetsOf(held, title));
                 console.log(`successfully loaded ${exchange} account data`, assets.map((a) => `${a.name}: ${a.amount}`));
-                return Object.assign(ApiResponse.success(200, assets), other && {other});
+                return Object.assign(ApiResponse.success(200, assets), Object.keys(accounts).length ? {accounts} : {});
             } catch (error: any) {
                 console.error(error)
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;

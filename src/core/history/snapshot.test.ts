@@ -309,13 +309,16 @@ describe('the sources of a wallet', () => {
     expect(scopeHolds('binance/spot', Object.assign(new AccountInfo(), { account: { balances: [fut] } }), null)).toBe(true);
     expect(scopeHolds('binance/futuresUsdM', null, null)).toBe(false);
     const whitebit = (name: string) => scopeHolds('ccxt:whitebit/main', null, null, { whitebit: [Object.assign(coin('w', 'BTC', '1', 'manual'), { name })] });
-    expect([whitebit('BTC Main'), whitebit('BTC SPOT')]).toEqual([true, false]);
+    expect([whitebit('BTC Main'), whitebit('BTC SPOT'), whitebit('BTC Collateral')]).toEqual([true, false, false]);
+    expect(scopeHolds('ccxt:whitebit/collateral', null, null, { whitebit: [Object.assign(coin('w', 'USDT', '5', 'manual'), { name: 'USDT Collateral' })] })).toBe(true);
   });
 
-  it('know an exchange with two accounts only with both', () => {
+  it('know an exchange with accounts beside the main one only with all of them', () => {
     const of = (status: RefreshStatus) => sources({ status, settings: settings({ integrations: { whitebit: { enabled: true } } as unknown as UserSettings['integrations'] }) })[0];
-    expect(of(loaded({}, 'ccxt:whitebit'))).toMatchObject({ known: false });
-    expect(of(loaded(loaded({}, 'ccxt:whitebit'), 'ccxt:whitebit/main'))).toMatchObject({ key: 'ccxt:whitebit', known: true, settled: true });
+    const main = loaded(loaded({}, 'ccxt:whitebit'), 'ccxt:whitebit/main');
+    expect([of(loaded({}, 'ccxt:whitebit')), of(main)]).toMatchObject([{ known: false }, { known: false }]);
+    expect(of(loaded(main, 'ccxt:whitebit/collateral'))).toMatchObject({ known: false });
+    expect(of(loaded(loaded(main, 'ccxt:whitebit/collateral'), 'ccxt:whitebit/hold'))).toMatchObject({ key: 'ccxt:whitebit', known: true, settled: true });
   });
 
   it('know OKX only with its sub-account', () => {

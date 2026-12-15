@@ -2,12 +2,13 @@ import StorageFactory from "../../domain/StorageFactory";
 import {useEffect, useRef} from "react";
 import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
-import ccxtConnector, {CcxtBalances} from "./ccxtConnector";
+import ccxtConnector, {AccountRead, CcxtBalances} from "./ccxtConnector";
 import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
-import {inOtherAccount, otherAccountScope} from "./exchangeAccounts";
+import {accountScope, ExchangeAccount, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
+import {onDevSite} from "./accountProbe";
 import {TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
@@ -15,7 +16,7 @@ import ApiResponse from "../../domain/ApiResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {ccxtFields, Keys, sameKeys, savedKeys} from "../integrationKeys";
 import {ConnectAnswer, Refusal} from "../connecting";
-import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, FailKind, planManual, RefreshStatus, stateOf} from "../../refresh/refreshState";
 
 const USER_DATA_INTERVAL_MS = 60_000;
 const exchangeOfScope = (key: string) => key.slice('ccxt:'.length).split('/')[0];
@@ -51,9 +52,25 @@ export function savedEnabledCcxtIntegrations(userData: UserData): string[] {
         .sort();
 }
 
+/** The titles of an exchange's accounts not to be asked now: read lately, without a failure since, and not asked for by
+ *  hand (see ExchangeAccount.every). */
+export const notDue = (exchange: string, accounts: ExchangeAccount[], status: RefreshStatus, now: number, manual: boolean): string[] =>
+    (manual ? [] : accounts
+        .filter(({title, every}) => {
+            const state = stateOf(status, accountScope(exchange, title));
+            return !!every && !state.error && !!state.lastSuccessAt && now - state.lastSuccessAt < every;
+        })
+        .map(({title}) => title));
+
+/** How an account was read, as far as the wallet goes: one the exchange says there is none of, though balances of it
+ *  are here, wasn't read (ccxt says so too where the exchange only can't give it in this mode: OKX's 51010). */
+export function accountRead(exchange: string, read: AccountRead | undefined, title: string, saved: AssetDTO[] = []): AccountRead | undefined {
+    return read === 'none' && saved.some((a) => holdingAccount(exchange, a) === title) ? 'failed' : read;
+}
+
 /** Balances after a sync: each exchange that answered gets exactly what it answered (an empty
  *  list when everything was sold), one that failed keeps its last balances, and so does an account of it that
- *  couldn't be read (see exchangeAccounts). Answers only count
+ *  couldn't be read, or wasn't asked this time (see exchangeAccounts). Answers only count
  *  for exchanges still switched on (`enabled`, as of when they land); every other exchange keeps
  *  what it has, so one switched on meanwhile keeps the balances it was switched on with. Exchanges
  *  switched off are dropped by `keepEnabledCcxt`, not here. */
@@ -65,8 +82,12 @@ export function mergeCcxtSync(
     const next: CcxtAccountsData = { ...saved };
     answers.forEach(([exchange, response]) => {
         if (!response.success || !enabled.includes(exchange)) return;
-        const unread = !!response.other && response.other !== 'ok';
-        next[exchange] = [...response.result || [], ...(unread ? (saved[exchange] || []).filter(a => inOtherAccount(exchange, a)) : [])];
+        const unread = (a: AssetDTO) => {
+            const title = holdingAccount(exchange, a);
+            const read = title && accountRead(exchange, response.accounts?.[title], title, saved[exchange]);
+            return !!read && read !== 'ok' && read !== 'none';
+        };
+        next[exchange] = [...response.result || [], ...(saved[exchange] || []).filter(unread)];
     });
     return next;
 }
@@ -97,6 +118,25 @@ export default function CcxtLoader(
     // meanwhile is dropped, and the others count only for exchanges still switched on.
     const openWallet = useRef(userData);
     openWallet.current = userData;
+    // The balances shown now, for an answer that lands later: an account said not to exist is judged on the same ones
+    // its balances are kept by (see accountRead). (One exchange is asked once at a time, so the last answer's are in.)
+    const shownBalances = useRef(ccxtUserData);
+    shownBalances.current = ccxtUserData;
+
+    // On the dev site, in the console: coldWalletProbe('whitebit') shows how the exchange's answers about its accounts
+    // look, asked with the keys saved in the open wallet, without an amount (see accountProbe).
+    useEffect(() => {
+        if (!onDevSite()) return;
+        const holder = window as unknown as { coldWalletProbe?: (exchange: string) => Promise<string> };
+        holder.coldWalletProbe = async (exchange: string) => {
+            const saved = openWallet.current.settings.integrations?.[exchange];
+            if (!saved?.apiKey) throw new Error(`no keys of ${exchange} in the open wallet`);
+            const found = JSON.stringify(await ccxtConnector.probeAccounts(exchange, saved.apiKey, saved.apiSecret, saved.password), null, 1);
+            console.log(found);
+            return found;
+        };
+        return () => { delete holder.coldWalletProbe; };
+    }, []);
 
     // Balances of an exchange switched off go once its saved flag says so (also right after an
     // unlock or an import, for the settings just opened). Not while the wallet is locked: its
@@ -112,17 +152,20 @@ export default function CcxtLoader(
     const runner = useScopedRunner(tracker, false);
     /** found closed to browsers since the page was opened */
     const closed = useRef(new Set<string>());
-    /** How an exchange's other account was read. One these keys may not read, or that failed, is said to be so; one that didn't answer
-     *  is asked again, with the whole exchange. It is read with the exchange and has only outcomes of its own: it is
-     *  never loading by itself, and once the exchange fails (no `other`) that says when both are asked again. */
-    const tellOther = (exchange: string, ticket: number, other?: CcxtBalances['other']) => {
-        const scope = otherAccountScope(exchange);
-        if (!scope) return;
-        if (!other) tracker.stopRetry(ticket, scope);
-        else if (other === 'ok') tracker.succeed(ticket, scope);
-        else if (other === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
-        else if (other === 'failed') tracker.fail(ticket, scope, 'Not read', 'unavailable', false, 'account-failed');
-        else tracker.fail(ticket, scope, 'No answer', 'retry');
+    /** How an exchange's accounts beside the main one were read. One these keys may not read, or that failed, is said to
+     *  be so; one there is none of is nothing to say (see accountRead); one that didn't answer is asked again, with the whole exchange; one not asked this time stays as it was.
+     *  Each is read with the exchange and has only outcomes of its own: it is never loading by itself, and once the
+     *  exchange fails (no `accounts`) that says when all are asked again. */
+    const tellAccounts = (exchange: string, ticket: number, accounts: Record<string, AccountRead> | undefined, saved: AssetDTO[]) => {
+        exchangeAccounts(exchange).forEach(({title}) => {
+            const scope = accountScope(exchange, title);
+            const read = accountRead(exchange, accounts?.[title], title, saved);
+            if (!read) tracker.stopRetry(ticket, scope);
+            else if (read === 'ok' || read === 'none') tracker.succeed(ticket, scope);
+            else if (read === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
+            else if (read === 'failed') tracker.fail(ticket, scope, 'Not read', 'unavailable', false, 'account-failed');
+            else if (read === 'no-answer') tracker.fail(ticket, scope, 'No answer', 'retry');
+        });
     };
     /** it has never given its balances here, on an earlier visit either */
     const unheard = (exchange: string) => !ccxtUserData[exchange] && !stateOf(tracker.current(), ccxtScope(exchange)).lastSuccessAt;
@@ -144,6 +187,7 @@ export default function CcxtLoader(
                 integrations[exchange].password,
                 integrations[exchange].additionalSetting,
                 unheard(exchange) && !closed.current.has(exchange),
+                notDue(exchange, exchangeAccounts(exchange), tracker.current(), Date.now(), manual),
             ).catch((e: unknown) => {
                 console.info(`could not sync ${exchange}`, e);
                 return ApiResponse.fail<AssetDTO[]>(0, String(e)) as CcxtBalances;
@@ -157,7 +201,7 @@ export default function CcxtLoader(
                     return;
                 }
                 setCcxtUserData(saved => mergeCcxtSync(saved, enabledNow, [[exchange, response]]));
-                tellOther(exchange, ticket, response.other);
+                tellAccounts(exchange, ticket, response.accounts, shownBalances.current[exchange]);
                 if (response.success) {
                     settle.ok(key);
                     return;
@@ -194,7 +238,7 @@ export default function CcxtLoader(
                 tracker.forget((k) => isCcxtScope(k) && exchangeOfScope(k) === exchange);
                 const ticket = tracker.begin([ccxtScope(exchange)], true);
                 tracker.succeed(ticket, ccxtScope(exchange));
-                tellOther(exchange, ticket, response.other);
+                tellAccounts(exchange, ticket, response.accounts, response.result || []);
             },
         };
     };

@@ -4,12 +4,14 @@ import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { balancesComing } from '../../refresh/describe';
 import { sourceState } from '../../history/snapshot';
 import { onState } from '../connecting';
-import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, savedEnabledCcxtIntegrations } from './CcxtLoader';
+import CcxtLoader, { accountRead, CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, savedEnabledCcxtIntegrations } from './CcxtLoader';
+import type { RefreshStatus, ScopeState } from '../../refresh/refreshState';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
+import type { AccountRead } from './ccxtConnector';
 import UserData, { IntegrationSettingsData } from '../../domain/UserData';
 
 const { connector } = vi.hoisted(() => ({ connector: { loadUserData: vi.fn(), getRequiredCredentials: vi.fn() } }));
@@ -61,7 +63,7 @@ describe('mergeCcxtSync', () => {
 
 describe("an exchange's other account", () => {
   const main = (currency: string) => new AssetDTO(`whitebit_${currency} Main`, currency, '1', `${currency} Main`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
-  const answer = (other: 'ok' | 'refused' | 'no-answer' | 'failed', ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { other });
+  const answer = (other: AccountRead, ...assets: AssetDTO[]) => Object.assign(ApiResponse.success(200, assets), { accounts: { Main: other } });
   const names = (d: CcxtAccountsData) => d.whitebit.map((a) => a.name);
 
   it('keeps its last balances while it is not read, and is as it answers once it is', () => {
@@ -72,6 +74,59 @@ describe("an exchange's other account", () => {
     expect(after('no-answer')).toEqual(['ETH Main']);
     expect(after('failed')).toEqual(['ETH Main']);
     expect(after('ok', coin('whitebit', 'SOL'))).toEqual(['SOL SPOT']);
+  });
+
+  it('each keeps its own: one not read keeps its balances, one there is none of has none, one read is as it answers', () => {
+    const held = (title: string, currency: string, amount = '1') => new AssetDTO(`whitebit_${currency} ${title}`, currency, amount, `${currency} ${title}`, 8, AssetType.crypto, false, false, false, true, 'whitebit');
+    const saved = { whitebit: [coin('whitebit', 'BTC'), held('Main', 'ETH'), held('Collateral', 'USDT', '-20')] };
+    const after = (accounts: Record<string, AccountRead>, ...assets: AssetDTO[]) =>
+      names(mergeCcxtSync(saved, ['whitebit'], [['whitebit', Object.assign(ApiResponse.success(200, assets), { accounts })]]));
+    expect(after({ Main: 'ok', Collateral: 'failed' }, coin('whitebit', 'SOL'), held('Main', 'DOT'))).toEqual(['SOL SPOT', 'DOT Main', 'USDT Collateral']);
+    expect(after({ Main: 'kept', Collateral: 'none' }, coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main', 'USDT Collateral']);
+    expect(names(mergeCcxtSync({ whitebit: [held('Main', 'ETH')] }, ['whitebit'],
+      [['whitebit', Object.assign(ApiResponse.success(200, []), { accounts: { Main: 'ok', Collateral: 'none' } as Record<string, AccountRead> })]]))).toEqual([]);
+    expect(after({ Main: 'refused', Collateral: 'ok' }, held('Collateral', 'BTC'))).toEqual(['BTC Collateral', 'ETH Main']);
+  });
+
+  it('one there is none of is so only while none of its balances are here (OKX says so of one it can\'t give in this mode)', () => {
+    expect([accountRead('whitebit', 'none', 'Main', [coin('whitebit', 'BTC')]), accountRead('whitebit', 'none', 'Main', [main('ETH')]),
+      accountRead('whitebit', 'refused', 'Main', [main('ETH')]), accountRead('whitebit', undefined, 'Main', [main('ETH')])])
+      .toEqual(['none', 'failed', 'refused', undefined]);
+  });
+
+  it('one there is none of is judged on the balances there are when the answer lands, not when it was asked for', async () => {
+    const dev = device();
+    connector.loadUserData.mockResolvedValueOnce(answer('ok'));
+    const { result } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+    });
+    await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').lastSuccessAt).toBeGreaterThan(0));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+    let land: (a: unknown) => void = () => undefined;
+    connector.loadUserData.mockImplementationOnce(() => new Promise((r) => { land = r; }));
+    let asked: Promise<void> = Promise.resolve();
+    act(() => { asked = result.current.refreshCcxt(); });
+    await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(2));
+    // (its balances come meanwhile)
+    act(() => result.current.setCcxtUserData({ whitebit: [main('ETH')] }));
+    await act(async () => { land(answer('none')); await asked; });
+    clock.mockRestore();
+    expect([names(result.current.ccxtUserData), stateOf(result.current.tracker.current(), 'ccxt:whitebit/main').error?.why])
+      .toEqual([['ETH Main'], 'account-failed']);
+  });
+
+  it('one read less often is not asked while it was read lately, unless asked for by hand or it failed since', () => {
+    const accounts = [{ title: 'Main', ask: {} }, { title: 'Earn', ask: {}, every: 600_000 }];
+    const read = (at: number, failed = false): RefreshStatus => ({
+      'ccxt:whitebit/earn': { running: 0, loud: false, lastAttemptAt: at, lastAttemptManual: false, lastSuccessAt: at, failures: 0,
+        error: failed ? { message: 'Not read', kind: 'unavailable' } : null } as unknown as ScopeState,
+    });
+    const NOW = 10_000_000;
+    expect([notDue('whitebit', accounts, read(NOW - 599_000), NOW, false), notDue('whitebit', accounts, read(NOW - 600_000), NOW, false)])
+      .toEqual([['Earn'], []]);
+    expect([notDue('whitebit', accounts, read(NOW - 1_000), NOW, true), notDue('whitebit', accounts, read(NOW - 1_000, true), NOW, false),
+      notDue('whitebit', accounts, {}, NOW, false)]).toEqual([[], [], []]);
   });
 
   it('is said to be missing when switched on and later, asked again when it did not answer, and forgotten once off', async () => {
@@ -111,6 +166,13 @@ describe("an exchange's other account", () => {
     connector.loadUserData.mockResolvedValueOnce(answer('ok', main('ETH')));
     await act(async () => result.current.refreshCcxt());
     expect([names(result.current.ccxtUserData), state().error, state().running]).toEqual([['ETH Main'], null, 0]);
+
+    // (said to be none while its balances are here: it wasn't read, and they are kept)
+    const none = later(300_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('none'));
+    await act(async () => result.current.refreshCcxt());
+    none.mockRestore();
+    expect([names(result.current.ccxtUserData), state().error?.why]).toEqual([['ETH Main'], 'account-failed']);
 
     // (the exchange itself fails: nothing is known of its account, and nothing is on its way)
     after.mockRestore();
@@ -227,7 +289,7 @@ describe('CcxtLoader', () => {
 
     rerender({ allowed: true, user: wallet('w1', { kraken: integration(true) }) });
     await act(async () => result.current.loadCcxtUserData());
-    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, false);
+    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, false, []);
     expect(currencies(result.current.ccxtUserData)).toEqual({ kraken: ['BTC', 'XRP'] });
   });
 
