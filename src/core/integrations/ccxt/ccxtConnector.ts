@@ -269,7 +269,7 @@ const ccxtConnector = {
                     }
                     unanswered = null;
                     try {
-                        const held = await accountBalance(account, exchangeInstance);
+                        const held = await accountBalance(account, exchangeInstance, ccxt);
                         accounts[account.title] = unanswered ? 'no-answer' : 'ok';
                         if (!unanswered) read.push([account.title, held]);
                     } catch (e) {

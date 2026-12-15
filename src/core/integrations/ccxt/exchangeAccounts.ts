@@ -14,7 +14,7 @@ export interface ExchangeAccount {
     /** as the exchange calls it: in a holding's name ("BTC Funding") and, in lower case, in its refresh scope */
     title: string;
     /** what ccxt's balance is asked with to be this account's, or a way of its own */
-    ask: object | ((instance: any) => Promise<Balances>);
+    ask: object | ((instance: any, ccxt: any) => Promise<Balances>);
     /** read at most this often (ms; earning changes slowly, and is many requests at some): its balances are kept
      *  meanwhile. A manual refresh reads it at once. */
     every?: number;
@@ -42,6 +42,25 @@ async function cexTrading(instance: any): Promise<Balances> {
     return sum;
 }
 
+/** WhiteBIT's main account, asked once for both its parts: a coin kept in its Hold program (WBT-HOLD) is that coin. */
+const whitebitMain = (instance: any): Promise<Balances> =>
+    (instance.whitebitMain ??= instance.fetchTotalBalance({account: 'main'}));
+const HELD = /^(.+)-HOLD$/;
+
+const whitebitPart = (held: boolean) => async (instance: any): Promise<Balances> =>
+    Object.fromEntries(Object.entries(await whitebitMain(instance)).flatMap(([code, total]) => {
+        const coin = HELD.exec(code)?.[1];
+        return held === !!coin ? [[coin ?? code, total]] : [];
+    }));
+
+/** WhiteBIT's collateral account, which futures and margin trade with: what is borrowed there is told apart from the
+ *  balance (a balance goes below zero only by fees, funding or a loss), and is taken from it. */
+async function whitebitCollateral(instance: any, ccxt: any): Promise<Balances> {
+    const rows: { asset: string, balance: string, borrow: string }[] = await instance.v4PrivatePostCollateralAccountBalanceSummary();
+    return Object.fromEntries(rows.map(({asset, balance, borrow}) =>
+        [instance.safeCurrencyCode(asset), Number(ccxt.Precise.stringSub(balance ?? '0', borrow ?? '0'))]));
+}
+
 const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bequant: [WALLET],
     bigone: [FUNDING],
@@ -58,9 +77,8 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     kucoin: [{title: 'Funding', ask: {type: 'main'}}],
     myokx: [FUNDING],
     okxus: [FUNDING],
-    // (the collateral one holds what futures and margin trade with. What is borrowed there and the profit of open
-    // positions are told apart from it, and are not in it yet)
-    whitebit: [{title: 'Main', ask: {account: 'main'}}, {title: 'Collateral', ask: {type: 'swap'}}],
+    // (the profit of open futures positions is not read: WhiteBIT's own sum of it may hold margin ones, whose coins are here)
+    whitebit: [{title: 'Main', ask: whitebitPart(false)}, {title: 'Hold', ask: whitebitPart(true)}, {title: 'Collateral', ask: whitebitCollateral}],
 };
 
 /** The exchange's accounts beside the main one, in the order they are read. */
@@ -69,8 +87,8 @@ export function exchangeAccounts(exchange: string): ExchangeAccount[] {
     return Object.prototype.hasOwnProperty.call(ACCOUNTS, name) ? ACCOUNTS[name] : [];
 }
 
-export async function accountBalance(account: ExchangeAccount, instance: any): Promise<Balances> {
-    return typeof account.ask === 'function' ? account.ask(instance) : instance.fetchTotalBalance(account.ask);
+export async function accountBalance(account: ExchangeAccount, instance: any, ccxt: any): Promise<Balances> {
+    return typeof account.ask === 'function' ? account.ask(instance, ccxt) : instance.fetchTotalBalance(account.ask);
 }
 
 /** The refresh scope of an account, under the exchange's own. */

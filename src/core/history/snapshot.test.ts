@@ -317,7 +317,8 @@ describe('the sources of a wallet', () => {
     const of = (status: RefreshStatus) => sources({ status, settings: settings({ integrations: { whitebit: { enabled: true } } as unknown as UserSettings['integrations'] }) })[0];
     const main = loaded(loaded({}, 'ccxt:whitebit'), 'ccxt:whitebit/main');
     expect([of(loaded({}, 'ccxt:whitebit')), of(main)]).toMatchObject([{ known: false }, { known: false }]);
-    expect(of(loaded(main, 'ccxt:whitebit/collateral'))).toMatchObject({ key: 'ccxt:whitebit', known: true, settled: true });
+    expect(of(loaded(main, 'ccxt:whitebit/collateral'))).toMatchObject({ known: false });
+    expect(of(loaded(loaded(main, 'ccxt:whitebit/collateral'), 'ccxt:whitebit/hold'))).toMatchObject({ key: 'ccxt:whitebit', known: true, settled: true });
   });
 
   it('know OKX only with its sub-account', () => {
