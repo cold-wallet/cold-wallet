@@ -53,12 +53,16 @@ const whitebitPart = (held: boolean) => async (instance: any): Promise<Balances>
         return held === !!coin ? [[coin ?? code, total]] : [];
     }));
 
+/** WhiteBIT's bonus for futures: it can't be withdrawn or moved, losses are taken from it first, and it expires. No one's
+ *  money, though a coin of the same ticker (Ethena's USDtb) costs a dollar. */
+const WHITEBIT_BONUS = 'USDTB';
+
 /** WhiteBIT's collateral account, which futures and margin trade with: what is borrowed there is told apart from the
- *  balance (a balance goes below zero only by fees, funding or a loss), and is taken from it. */
+ *  balance (a balance goes below zero only by fees, funding or a loss), and is taken from it. Its bonus is left out. */
 async function whitebitCollateral(instance: any, ccxt: any): Promise<Balances> {
-    const rows: { asset: string, balance: string, borrow: string }[] = await instance.v4PrivatePostCollateralAccountBalanceSummary();
-    return Object.fromEntries(rows.map(({asset, balance, borrow}) =>
-        [instance.safeCurrencyCode(asset), Number(ccxt.Precise.stringSub(balance ?? '0', borrow ?? '0'))]));
+    const rows: { asset: string, balance: string | number, borrow: string | number }[] = await instance.v4PrivatePostCollateralAccountBalanceSummary();
+    return Object.fromEntries(rows.filter(({asset}) => asset !== WHITEBIT_BONUS).map(({asset, balance, borrow}) =>
+        [instance.safeCurrencyCode(asset), Number(ccxt.Precise.stringSub(String(balance ?? 0), String(borrow ?? 0)))]));
 }
 
 const ACCOUNTS: Record<string, ExchangeAccount[]> = {

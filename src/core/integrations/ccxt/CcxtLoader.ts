@@ -7,7 +7,7 @@ import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
-import {accountScope, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
+import {accountScope, ExchangeAccount, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
 import {onDevSite} from "./accountProbe";
 import {TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
@@ -16,7 +16,7 @@ import ApiResponse from "../../domain/ApiResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {ccxtFields, Keys, sameKeys, savedKeys} from "../integrationKeys";
 import {ConnectAnswer, Refusal} from "../connecting";
-import {dueForPoll, FailKind, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, FailKind, planManual, RefreshStatus, stateOf} from "../../refresh/refreshState";
 
 const USER_DATA_INTERVAL_MS = 60_000;
 const exchangeOfScope = (key: string) => key.slice('ccxt:'.length).split('/')[0];
@@ -51,6 +51,16 @@ export function savedEnabledCcxtIntegrations(userData: UserData): string[] {
         .map(([name]) => name)
         .sort();
 }
+
+/** The titles of an exchange's accounts not to be asked now: read lately, without a failure since, and not asked for by
+ *  hand (see ExchangeAccount.every). */
+export const notDue = (exchange: string, accounts: ExchangeAccount[], status: RefreshStatus, now: number, manual: boolean): string[] =>
+    (manual ? [] : accounts
+        .filter(({title, every}) => {
+            const state = stateOf(status, accountScope(exchange, title));
+            return !!every && !state.error && !!state.lastSuccessAt && now - state.lastSuccessAt < every;
+        })
+        .map(({title}) => title));
 
 /** Balances after a sync: each exchange that answered gets exactly what it answered (an empty
  *  list when everything was sold), one that failed keeps its last balances, and so does an account of it that
@@ -147,13 +157,6 @@ export default function CcxtLoader(
             else if (read === 'no-answer') tracker.fail(ticket, scope, 'No answer', 'retry');
         });
     };
-    /** The accounts of an exchange not to be asked now: read lately, and not asked for by hand (see ExchangeAccount.every). */
-    const notDue = (exchange: string, manual: boolean, now: number): string[] => (manual ? [] : exchangeAccounts(exchange)
-        .filter(({title, every}) => {
-            const state = stateOf(tracker.current(), accountScope(exchange, title));
-            return !!every && !state.error && !!state.lastSuccessAt && now - state.lastSuccessAt < every;
-        })
-        .map(({title}) => title));
     /** it has never given its balances here, on an earlier visit either */
     const unheard = (exchange: string) => !ccxtUserData[exchange] && !stateOf(tracker.current(), ccxtScope(exchange)).lastSuccessAt;
 
@@ -174,7 +177,7 @@ export default function CcxtLoader(
                 integrations[exchange].password,
                 integrations[exchange].additionalSetting,
                 unheard(exchange) && !closed.current.has(exchange),
-                notDue(exchange, manual, Date.now()),
+                notDue(exchange, exchangeAccounts(exchange), tracker.current(), Date.now(), manual),
             ).catch((e: unknown) => {
                 console.info(`could not sync ${exchange}`, e);
                 return ApiResponse.fail<AssetDTO[]>(0, String(e)) as CcxtBalances;

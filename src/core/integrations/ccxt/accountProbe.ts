@@ -1,7 +1,8 @@
 // integrations/ccxt/accountProbe.ts — on the dev site only: what an exchange's answers about its accounts look like,
 // to read an account we have no keys of our own for. Asked with the keys saved in the open wallet, only what reads
 // (a list fixed here: nothing that moves, invests or closes), and shown without an amount, an id or a name: a number is
-// told only as above, below or at zero, a code as it is (USDT), one word as it is (active), the rest as "s" (a name too).
+// told only as above, below or at zero, an asset's code as it is (USDT, under "asset" and the like, or as a key), one
+// word as it is (active), the rest as "s" (a name and an id too).
 
 /** What is asked of each exchange: ccxt's method, and what it is asked with. */
 export const PROBES: Record<string, [method: string, params?: object][]> = {
@@ -26,24 +27,29 @@ const DEPTH = 8;
 
 const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '-' : '0');
 
-/** `value` without what is the user's own: see the head of the file. */
-export function shapeOf(value: unknown, depth = 0): unknown {
+/** Where a value is an asset's code or a market's, and so is said as it is (elsewhere a code may be an id or a name). */
+const CODE_KEY = /^(asset|ticker|currency|ccy|coin|symbol|market)s?$/i;
+const MARKET = /^[A-Z0-9]{1,12}([_/-][A-Z0-9]{1,12})?$/;
+
+/** `value` without what is the user's own: see the head of the file. `key`: what it is under. */
+export function shapeOf(value: unknown, depth = 0, key = ''): unknown {
     if (value === null || value === undefined || typeof value === 'boolean') return value;
     if (typeof value === 'number') return sign(value);
     if (typeof value === 'string') {
         if (NUMBER.test(value.trim())) return sign(Number(value));
-        if (CODE.test(value) && !/^\d+$/.test(value)) return value;
-        return WORD.test(value) ? value : 's';
+        if (CODE_KEY.test(key) && MARKET.test(value) && !/^\d+$/.test(value)) return value;
+        // (a word in lower case is a state or a kind; one in capitals may be a name: SAVINGS)
+        return WORD.test(value) && value === value.toLowerCase() ? value : 's';
     }
     if (depth >= DEPTH) return '…';
     if (Array.isArray(value)) {
-        const shown = value.slice(0, ITEMS).map((v) => shapeOf(v, depth + 1));
+        const shown = value.slice(0, ITEMS).map((v) => shapeOf(v, depth + 1, key));
         return value.length > ITEMS ? [...shown, `…${value.length} in all`] : shown;
     }
     if (typeof value === 'object') {
         // (a key that is a number or an id is said as such: an asset's code stays)
         return Object.fromEntries(Object.entries(value as object).map(([k, v]) =>
-            [(CODE.test(k) && !/^\d+$/.test(k)) || WORD.test(k) ? k : 'k', shapeOf(v, depth + 1)]));
+            [(CODE.test(k) && !/^\d+$/.test(k)) || WORD.test(k) ? k : 'k', shapeOf(v, depth + 1, k)]));
     }
     return typeof value;
 }

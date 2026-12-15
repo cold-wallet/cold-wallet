@@ -13,7 +13,10 @@ describe('the probe of an exchange\'s accounts', () => {
       k: 'x',
       ok: true, none: null,
     });
-    // (one word is said; a name, one with digits or a long one isn't)
+    // (an asset's code is said under a key for one; elsewhere a code may be an id or a name)
+    expect(shapeOf([{asset: 'USDT', market: 'BTC_PERP', alias: 'SAVINGS2', id: 'A1B2C3D4', label: 'Savings', state: 'open'}]))
+      .toEqual([{asset: 'USDT', market: 'BTC_PERP', alias: 's', id: 's', label: 's', state: 'open'}]);
+    // (one word in lower case is said; a name, one with digits or a long one isn't)
     expect([shapeOf('Savings 2024'), shapeOf('a'.repeat(30)), shapeOf('1e-8'), shapeOf('42')]).toEqual(['s', 's', '+', '+']);
   });
 

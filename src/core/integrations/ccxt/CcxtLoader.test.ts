@@ -4,7 +4,8 @@ import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { balancesComing } from '../../refresh/describe';
 import { sourceState } from '../../history/snapshot';
 import { onState } from '../connecting';
-import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, savedEnabledCcxtIntegrations } from './CcxtLoader';
+import CcxtLoader, { CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, savedEnabledCcxtIntegrations } from './CcxtLoader';
+import type { RefreshStatus, ScopeState } from '../../refresh/refreshState';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
@@ -83,6 +84,19 @@ describe("an exchange's other account", () => {
     expect(after({ Main: 'ok', Collateral: 'failed' }, coin('whitebit', 'SOL'), held('Main', 'DOT'))).toEqual(['SOL SPOT', 'DOT Main', 'USDT Collateral']);
     expect(after({ Main: 'kept', Collateral: 'none' }, coin('whitebit', 'SOL'))).toEqual(['SOL SPOT', 'ETH Main']);
     expect(after({ Main: 'refused', Collateral: 'ok' }, held('Collateral', 'BTC'))).toEqual(['BTC Collateral', 'ETH Main']);
+  });
+
+  it('one read less often is not asked while it was read lately, unless asked for by hand or it failed since', () => {
+    const accounts = [{ title: 'Main', ask: {} }, { title: 'Earn', ask: {}, every: 600_000 }];
+    const read = (at: number, failed = false): RefreshStatus => ({
+      'ccxt:whitebit/earn': { running: 0, loud: false, lastAttemptAt: at, lastAttemptManual: false, lastSuccessAt: at, failures: 0,
+        error: failed ? { message: 'Not read', kind: 'unavailable' } : null } as unknown as ScopeState,
+    });
+    const NOW = 10_000_000;
+    expect([notDue('whitebit', accounts, read(NOW - 599_000), NOW, false), notDue('whitebit', accounts, read(NOW - 600_000), NOW, false)])
+      .toEqual([['Earn'], []]);
+    expect([notDue('whitebit', accounts, read(NOW - 1_000), NOW, true), notDue('whitebit', accounts, read(NOW - 1_000, true), NOW, false),
+      notDue('whitebit', accounts, {}, NOW, false)]).toEqual([[], [], []]);
   });
 
   it('is said to be missing when switched on and later, asked again when it did not answer, and forgotten once off', async () => {

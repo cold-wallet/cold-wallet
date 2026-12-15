@@ -297,7 +297,7 @@ it("KuCoin's balances are those of both its accounts; what is public is asked fo
     }
 });
 
-const askAt = (name: string, answer: (path: string) => Response) => {
+const askAt = (name: string, answer: (path: string) => Response, skip: string[] = []) => {
     exchange = ({url}) => answer(new URL(url).pathname);
     if (!viaProxy(name)) {
         // (ccxt in Node has a fetch of its own)
@@ -305,7 +305,7 @@ const askAt = (name: string, answer: (path: string) => Response) => {
             this.fetchImplementation = async (url: string) => answer(new URL(url).pathname);
         });
     }
-    return ccxtConnector.loadUserData(name, 'made-up-key', SECRET, PASS, null);
+    return ccxtConnector.loadUserData(name, 'made-up-key', SECRET, PASS, null, false, skip);
 };
 
 describe('the account coins arrive in, beside the one traded from', () => {
@@ -341,11 +341,23 @@ describe('the account coins arrive in, beside the one traded from', () => {
         expect([success, [...new Set(Object.values(accounts ?? {}))], (result ?? []).map((a) => [a.id, a.amount])]).toEqual([true, ['ok'], [[`${name}_${is}`, '1.5']]]);
     });
 
-    it('has a debt as a balance below zero: WhiteBIT\'s borrowed is taken from the balance', async () => {
+    it('has a debt as a balance below zero: WhiteBIT\'s borrowed is taken from the balance; its bonus is no one\'s money', async () => {
         const {result} = await askAt('whitebit', (p) => json(/balance-summary/.test(p)
-            ? [{asset: 'BTC', balance: '0.1', borrow: '0'}, {asset: 'USDT', balance: '100.1', borrow: '350.6'}, {asset: 'ETH', balance: '0', borrow: '0'}]
+            ? [{asset: 'BTC', balance: 0.1, borrow: 0}, {asset: 'USDT', balance: '100.1', borrow: '350.6'}, {asset: 'ETH', balance: '0', borrow: '0'},
+                {asset: 'USDTB', balance: '100', borrow: '0'}]
             : /account\/balance|assets/.test(p) ? {} : []));
         expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([['BTC Collateral', '0.1'], ['USDT Collateral', '-250.5']]);
+    });
+
+    it('keeps an account not to be asked this time as it was, unasked', async () => {
+        const asked: string[] = [];
+        const {accounts, result} = await askAt('whitebit', (p) => {
+            asked.push(p);
+            return json(/main-account\/balance/.test(p) ? {USD: {main_balance: '12'}} : /balance-summary/.test(p) ? [{asset: 'BTC', balance: '1', borrow: '0'}]
+                : /account\/balance|assets/.test(p) ? {} : []);
+        }, ['Collateral']);
+        expect([accounts, (result ?? []).map((a) => a.name), asked.some((p) => /collateral/.test(p))])
+            .toEqual([{Main: 'ok', Hold: 'ok', Collateral: 'kept'}, ['USD Main'], false]);
     });
 
     it('has WhiteBIT\'s coins in Hold apart from the rest of its main account, asked for once', async () => {
