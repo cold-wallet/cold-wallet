@@ -856,10 +856,7 @@ export default function MetaMaskLoader(
     const readKnown = () => {
         const status = tracker.current();
         const now = Date.now();
-        const due = [...refreshableIds].filter((id) => {
-            const s = stateOf(status, scopeOf(id));
-            return s.error?.kind !== 'retry' && dueForPoll(s, now, KNOWN_INTERVAL_MS);
-        });
+        const due = [...refreshableIds].filter((id) => dueForPoll(stateOf(status, scopeOf(id)), now, KNOWN_INTERVAL_MS));
         if (due.length) void loadBalances(due, false);
     };
     useInterval(readKnown, !isDemoMode && loadingUserDataAllowed && reading && searched && coinGeckoCurrencies

@@ -1,7 +1,7 @@
 // history/historySources.ts — the integrations switched on, and how much is known of each one's balances.
 import type {UserSettings} from "../domain/UserData";
 import {CORE_SECTIONS, HEAVY_SECTIONS} from "../integrations/binance/binanceApiClient";
-import {BINANCE, binanceScope, ccxtScope, MONOBANK, OKX, OKX_EARN, OKX_FUNDING, OKX_SPOT, OKX_SUB} from "../refresh/scopeKeys";
+import {BINANCE, binanceScope, ccxtScope, MONOBANK, OKX, OKX_EARN, OKX_FUNDING, OKX_ONCHAIN, OKX_SPOT, OKX_SUB} from "../refresh/scopeKeys";
 import type {RefreshStatus} from "../refresh/refreshState";
 import type {AccountInfo} from "../integrations/binance/binanceApiClient";
 import type {OkxAccount} from "../integrations/okx/okxApiClient";
@@ -18,6 +18,7 @@ export function scopeHolds(scope: string, binance: AccountInfo | null | undefine
     if (scope === OKX_SUB) return any(okx?.subAccountBalances);
     if (scope === OKX_FUNDING) return any(okx?.fundingBalances);
     if (scope === OKX_EARN) return any(okx?.earnBalances);
+    if (scope === OKX_ONCHAIN) return any(okx?.onchainBalances);
     if (scope.startsWith('ccxt:')) {
         return Object.entries(ccxt).some(([exchange, assets]) => assets.some((a) => {
             const title = holdingAccount(exchange, a);
@@ -49,7 +50,7 @@ export function historySources({status, settings, addresses = [], now, holds}: {
     }
     if (settings.okxIntegrationEnabled && settings.okxIntegrationApiKey && settings.okxIntegrationApiSecret
         && settings.okxIntegrationPassPhrase) {
-        add(OKX, [OKX_SPOT, ...(settings.okxIntegrationSubAccountName ? [OKX_SUB] : []), OKX_FUNDING, OKX_EARN]);
+        add(OKX, [OKX_SPOT, ...(settings.okxIntegrationSubAccountName ? [OKX_SUB] : []), OKX_FUNDING, OKX_EARN, OKX_ONCHAIN]);
     }
     if (settings.monobankIntegrationEnabled && settings.monobankIntegrationToken) add(MONOBANK, [MONOBANK]);
     Object.entries(settings.integrations || {}).filter(([, i]) => i?.enabled)

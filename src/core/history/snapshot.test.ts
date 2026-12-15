@@ -323,12 +323,13 @@ describe('the sources of a wallet', () => {
     expect(of(loaded(loaded(main, 'ccxt:whitebit/collateral'), 'ccxt:whitebit/hold'))).toMatchObject({ key: 'ccxt:whitebit', known: true, settled: true });
   });
 
-  it('know OKX only with its sub-account, funding account and earn', () => {
+  it('know OKX only with its sub-account, funding account, Simple Earn and on-chain earn', () => {
     const okx = settings({ okxIntegrationEnabled: true, okxIntegrationSubAccountName: 'savings', ...keys });
     const spot = loaded({}, 'okx/spot');
     expect(sources({ settings: okx, status: spot })[0]).toMatchObject({ known: false, settled: false });
-    const all = loaded(loaded(loaded(spot, 'okx/sub'), 'okx/funding'), 'okx/earn');
-    expect(sources({ settings: okx, status: loaded(loaded(spot, 'okx/sub'), 'okx/funding') })[0]).toMatchObject({ known: false });
+    const almost = loaded(loaded(loaded(spot, 'okx/sub'), 'okx/funding'), 'okx/earn');
+    const all = loaded(almost, 'okx/onchain');
+    expect(sources({ settings: okx, status: almost })[0]).toMatchObject({ known: false });
     expect(sources({ settings: okx, status: all })[0]).toMatchObject({ known: true, settled: true });
   });
 

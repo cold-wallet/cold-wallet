@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { RestClient } from 'okx-api';
 import { AssetType } from '../../domain/AssetDTO';
-import okxApiClient, { earnAssets, okxAssetPart } from './okxApiClient';
+import okxApiClient, { okxAssetPart, okxRefused, summed } from './okxApiClient';
 
 describe("OKX's balances", () => {
   it('what is owed is an amount below zero, and the rest is there', async () => {
@@ -26,38 +26,35 @@ describe("OKX's funding account and earn", () => {
     expect(okxAssetPart(assets[0].id)).toEqual({ part: 'funding', ccy: 'USDT' });
   });
 
-  it('earn: Simple Earn with its earnings, and what on-chain earn orders put in, a coin\'s parts added up', async () => {
+  it('Simple Earn with its earnings, and on-chain earn: what its orders put in, a coin\'s orders added up, each a holding of its own', async () => {
     vi.spyOn(RestClient.prototype, 'getSavingBalance').mockResolvedValue([
       { ccy: 'USDT', amt: '11.0010737453457821', earnings: '0.0010737', loanAmt: '11.00106307', pendingAmt: '0.0000106745' }] as never);
     vi.spyOn(RestClient.prototype, 'getActiveStakingOrders').mockResolvedValue([
       { ordId: '1', ccy: 'USDT', state: '1', investData: [{ ccy: 'USDT', amt: '100' }], earningData: [{ ccy: 'USDT', earningType: '0', earnings: '0.5' }] },
-      { ordId: '2', ccy: 'DOT', state: '9', investData: [{ ccy: 'DOT', amt: '2' }] }] as never);
-    const assets = await okxApiClient.fetchEarnBalances(credentials, known);
-    expect(assets.map((a) => [a.id, a.amount])).toEqual([['okx_earn_USDT', '111.00107374534578'], ['okx_earn_DOT', '2']]);
+      { ordId: '2', ccy: 'DOT', state: '9', investData: [{ ccy: 'DOT', amt: '2' }] },
+      { ordId: '3', ccy: 'USDT', state: '1', investData: [{ ccy: 'USDT', amt: '50.5' }] }] as never);
+    expect((await okxApiClient.fetchEarnBalances(credentials, known)).map((a) => [a.id, a.amount, a.name]))
+      .toEqual([['okx_earn_USDT', '11.0010737453457821', 'USDT earn OKX']]);
+    const onchain = await okxApiClient.fetchOnchainBalances(credentials, known);
+    expect(onchain.map((a) => [a.id, a.amount])).toEqual([['okx_onchain_USDT', '150.5'], ['okx_onchain_DOT', '2']]);
+    expect(okxAssetPart(onchain[0].id)).toEqual({ part: 'onchain', ccy: 'USDT' });
     // (a speck is written out, nothing is left at zero)
-    expect(earnAssets([{ ccy: 'BTC', amt: '0.0000001' }, { ccy: 'ETH', amt: '0' }], [], known).map((a) => a.amount)).toEqual(['0.0000001']);
+    expect(summed('onchain', [{ ccy: 'BTC', amt: '0.00000005' }, { ccy: 'BTC', amt: '0.00000005' }, { ccy: 'ETH', amt: '0' }], known)
+      .map((a) => a.amount)).toEqual(['0.0000001']);
   });
 
-  it('one of the two OKX refuses holds nothing, the other is there; a failure for now, or both refused, fails it all', async () => {
-    const refused = { code: '51000', msg: 'not offered' };
-    const savings = vi.spyOn(RestClient.prototype, 'getSavingBalance').mockResolvedValue([{ ccy: 'USDT', amt: '500' }] as never);
-    const orders = vi.spyOn(RestClient.prototype, 'getActiveStakingOrders').mockRejectedValue(refused);
-    expect((await okxApiClient.fetchEarnBalances(credentials, known)).map((a) => [a.currency, a.amount])).toEqual([['USDT', '500']]);
-    orders.mockRejectedValue({ code: '50011', msg: 'Too Many Requests' });
-    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toMatchObject({ code: '50011' });
-    orders.mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toThrow('Failed to fetch');
-    savings.mockRejectedValue(refused);
-    orders.mockRejectedValue(refused);
-    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toBe(refused);
+  it("OKX's \"too frequent\" and \"temporarily unavailable\" are tried again, not taken for a no", () => {
+    expect(['50040', '50046', '50061', '51054', '58007', '50011'].map((code) => okxRefused({ code, msg: 'x' }))).toEqual(Array(6).fill(false));
+    expect([okxRefused({ code: '50120', msg: 'x' }), okxRefused(new TypeError('Failed to fetch'))]).toEqual([true, false]);
   });
 
   it('an answer that is no list is an error: the balances shown stay', async () => {
     vi.spyOn(RestClient.prototype, 'getBalances').mockResolvedValue(undefined as never);
     await expect(okxApiClient.fetchFundingBalances(credentials, known)).rejects.toThrow('without the funding account');
-    vi.spyOn(RestClient.prototype, 'getSavingBalance').mockResolvedValue([] as never);
+    vi.spyOn(RestClient.prototype, 'getSavingBalance').mockResolvedValue({} as never);
+    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toThrow('without the Simple Earn');
     vi.spyOn(RestClient.prototype, 'getActiveStakingOrders').mockResolvedValue({} as never);
-    await expect(okxApiClient.fetchEarnBalances(credentials, known)).rejects.toThrow('without the on-chain earn');
+    await expect(okxApiClient.fetchOnchainBalances(credentials, known)).rejects.toThrow('without the on-chain earn');
   });
 });
 

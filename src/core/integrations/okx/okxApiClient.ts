@@ -95,22 +95,26 @@ const okxApiClient = {
         return balances.filter(b => Number(b.bal))
             .map(b => extractOkxAsset('funding', {ccy: b.ccy, eq: b.bal}, okxCurrencies));
     },
-    /** What is in Earn: Simple Earn flexible (lent out, its earnings in it) and on-chain earn (what each order put in:
-     *  a flexible one pays its earnings to the funding account day by day, a fixed-term one at its end, so what that
-     *  has earned so far isn't counted). Not ETH or SOL staking, nor Stable Rewards: their coins (BETH, OKSOL,
-     *  USDG…) are in the trading and funding accounts, so they are counted there.
-     *  One of the two OKX refuses (not offered to this account) holds nothing; any other failure fails both, so
-     *  the balances shown stay as they are. */
+    /** Simple Earn flexible: what is lent out, its earnings in it.
+     *  (Not ETH or SOL staking, nor Stable Rewards: their coins, BETH, OKSOL, USDG…, are in the trading and funding
+     *  accounts, so they are counted there.) */
     async fetchEarnBalances(
         credentials: OkxCredentials,
         okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
     ): Promise<AssetDTO[]> {
         const client = new RestClient(credentials, undefined, {}, inTime());
-        const [savings, orders] = await Promise.allSettled([client.getSavingBalance(), client.getActiveStakingOrders()]);
-        if (savings.status === 'rejected' && orders.status === 'rejected') throw savings.reason;
-        [savings, orders].forEach(r => { if (r.status === 'rejected' && !okxRefused(r.reason)) throw r.reason; });
-        return earnAssets(savings.status === 'fulfilled' ? listed(savings.value, 'Simple Earn') : [],
-            orders.status === 'fulfilled' ? listed(orders.value, 'on-chain earn') : [], okxCurrencies);
+        const savings = listed(await client.getSavingBalance(), 'Simple Earn');
+        return summed('earn', savings, okxCurrencies);
+    },
+    /** On-chain earn: what each order put in. A flexible one pays its earnings to the funding account day by day,
+     *  a fixed-term one at its end, so what that has earned so far isn't counted. */
+    async fetchOnchainBalances(
+        credentials: OkxCredentials,
+        okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
+    ): Promise<AssetDTO[]> {
+        const client = new RestClient(credentials, undefined, {}, inTime());
+        const orders = listed(await client.getActiveStakingOrders(), 'on-chain earn');
+        return summed('onchain', orders.flatMap(o => o.investData ?? []), okxCurrencies);
     },
     async fetchSubAccountBalances(
         credentials: OkxCredentials,
@@ -130,7 +134,9 @@ const okxApiClient = {
 // OKX error codes worth retrying: rate limit, system busy, service unavailable, timeouts.
 // The time here is too far from OKX's own: it passes once the clock is right.
 export const CLOCK_OKX_CODES = ['50102', '50112'];
-const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', ...CLOCK_OKX_CODES]);
+// (as OKX's error list has them: busy, too frequent, timed out, "temporarily unavailable", the assets interface down)
+const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026', '50040', '50046', '50061', '51054',
+    '58007', ...CLOCK_OKX_CODES]);
 
 /** OKX said no, and asking again won't change it (not the network, throttling or the clock). */
 export function okxRefused(e: unknown): boolean {
@@ -144,20 +150,16 @@ function listed<T>(answer: T[] | undefined, what: string): T[] {
     return answer;
 }
 
-/** Earn's holdings, a coin's parts added up. */
-export function earnAssets(savings: { ccy: string, amt: string }[],
-                           orders: { investData?: { ccy: string, amt: string }[] }[],
-                           okxCurrencies: { [index: string]: OkxCurrencyResponse } | null): AssetDTO[] {
-    const sums = new Map<string, number>();
-    const add = (ccy: string, amt: string) => {
-        const n = Number(amt);
-        if (ccy && isFinite(n) && n) sums.set(ccy, (sums.get(ccy) ?? 0) + n);
-    };
-    savings.forEach(s => add(s.ccy, s.amt));
-    orders.forEach(o => (o.investData ?? []).forEach(i => add(i.ccy, i.amt)));
-    // (written out in full: a speck isn't "1e-7")
+/** Holdings of amounts by coin, a coin's amounts added up (none left at zero). One amount is kept as OKX gives it. */
+export function summed(type: OkxPart, amounts: { ccy: string, amt: string }[],
+                       okxCurrencies: { [index: string]: OkxCurrencyResponse } | null): AssetDTO[] {
+    const byCoin = new Map<string, string[]>();
+    amounts.filter(({ccy, amt}) => ccy && isFinite(Number(amt)) && Number(amt))
+        .forEach(({ccy, amt}) => byCoin.set(ccy, [...byCoin.get(ccy) ?? [], amt]));
+    // (a sum written out in full: a speck isn't "1e-7")
     const plain = (n: number) => n.toLocaleString('en-US', {useGrouping: false, maximumFractionDigits: 20});
-    return [...sums].map(([ccy, n]) => extractOkxAsset('earn', {ccy, eq: plain(n)}, okxCurrencies));
+    return [...byCoin].map(([ccy, amts]) => extractOkxAsset(type,
+        {ccy, eq: amts.length === 1 ? amts[0] : plain(amts.reduce((s, a) => s + Number(a), 0))}, okxCurrencies));
 }
 
 /** The coin balances of an OKX balance answer. OKX always answers with the account (`data: [{…,
@@ -199,11 +201,12 @@ function extractOkxAsset(type: string, balance: { ccy: string, eq: string },
     )
 }
 
-export type OkxPart = 'spot' | 'sub' | 'funding' | 'earn';
+export type OkxPart = 'spot' | 'sub' | 'funding' | 'earn' | 'onchain';
 
-/** The coin an OKX holding is for, and the account it sits in: trading, sub-account, funding or earn. */
+/** The coin an OKX holding is for, and the account it sits in: trading, sub-account, funding, Simple Earn or
+ *  on-chain earn. */
 export function okxAssetPart(assetId: string): { part: OkxPart, ccy: string } | null {
-    const m = /^okx_(spot|sub|funding|earn)_(.+)$/.exec(assetId);
+    const m = /^okx_(spot|sub|funding|earn|onchain)_(.+)$/.exec(assetId);
     return m ? {part: m[1] as OkxPart, ccy: m[2]} : null;
 }
 
@@ -221,6 +224,7 @@ export class OkxAccount {
         public subAccountBalances?: AssetDTO[],
         public fundingBalances?: AssetDTO[],
         public earnBalances?: AssetDTO[],
+        public onchainBalances?: AssetDTO[],
     ) {
     }
 
@@ -228,7 +232,7 @@ export class OkxAccount {
 
     static getAllAssets = (accountInfo: OkxAccount | null): AssetDTO[] => {
         return accountInfo ? [...accountInfo.spotAccountBalances || [], ...accountInfo.subAccountBalances || [],
-                ...accountInfo.fundingBalances || [], ...accountInfo.earnBalances || []]
+                ...accountInfo.fundingBalances || [], ...accountInfo.earnBalances || [], ...accountInfo.onchainBalances || []]
             : []
     }
 }

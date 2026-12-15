@@ -183,13 +183,12 @@ export function retryAt(s: ScopeState, minGapMs = 0, delays: number[] = RETRY_DE
 export const retryDue = (s: ScopeState, now: number, minGapMs = 0, delays: number[] = RETRY_DELAYS_MS): boolean =>
     s.running === 0 && s.error?.kind === 'retry' && now >= retryAt(s, minGapMs, delays);
 
-/** A polling tick asks once its interval (less 5 s of slack) has passed since the last answer: a manual
- *  refresh moves the next automatic one back instead of being followed by it at once, and a part that failed
- *  for good (bad keys, not offered to this account) is asked again only as often as one that loaded. One that
- *  failed for now (the network, throttling) is asked on every tick, its retry in between. */
+/** A polling tick asks once its interval (less 5 s of slack) has passed since the last answer, whatever it was:
+ *  a manual refresh moves the next automatic one back instead of being followed by it at once, and a part that
+ *  failed is asked again no more often than one that loaded (one that failed for now has its retry, which backs
+ *  off, in between). */
 export const dueForPoll = (s: ScopeState, now: number, intervalMs: number): boolean => {
     if (s.running > 0) return false;
-    if (s.error?.kind === 'retry') return true;
     const answered = s.error ? s.error.at : s.lastSuccessAt;
     return !(answered > 0 && now - answered < intervalMs - 5_000);
 };

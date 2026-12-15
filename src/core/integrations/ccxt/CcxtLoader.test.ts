@@ -194,7 +194,8 @@ describe("an exchange's other account", () => {
     /** WhiteBIT polled for `seconds`, a third of a second each time: `first` its first answers, `then` all later ones.
      *  What it looks like goes by `look`, twice a second. */
     const polled = async (seconds: number, first: unknown[], then: unknown, look: (seen: ReturnType<typeof view>) => void = () => undefined) => {
-      const soon = (a: unknown) => () => new Promise((r) => { setTimeout(() => r(a), 300); });
+      const askedAt: number[] = [];
+      const soon = (a: unknown) => () => { askedAt.push(Date.now()); return new Promise((r) => { setTimeout(() => r(a), 300); }); };
       connector.loadUserData.mockImplementation(soon(then));
       first.forEach((a) => connector.loadUserData.mockImplementationOnce(soon(a)));
       const dev = device();
@@ -208,7 +209,7 @@ describe("an exchange's other account", () => {
       }
       const seen = view(result.current.tracker.current());
       unmount();
-      return { ...seen, asked: connector.loadUserData.mock.calls.length };
+      return { ...seen, asked: connector.loadUserData.mock.calls.length, askedAt };
     };
     const view = (status: ReturnType<ReturnType<typeof useRefreshTracker>['current']>) => ({
       coming: balancesComing(status),
@@ -216,16 +217,19 @@ describe("an exchange's other account", () => {
       history: sourceState(WHOLE, [WHOLE, OTHER], status, Date.now()),
     });
 
+    // (how often, from its first failure on: an account that had not answered is asked again sooner, which only
+    // moves that first failure earlier)
+    const sinceFailing = (askedAt: number[]) => askedAt.filter((t) => t >= askedAt[1] && t < askedAt[1] + 240_000).length;
     it.each([
-      ['turned down', turnedDown, 2],
-      ['down', down, 8],
+      ['turned down', turnedDown, 1],
+      ['down', down, 6],
     ])('it is asked no more often for an account that had not answered: %s', async (_, fails, times) => {
-      const { asked, other } = await polled(300, [answer('no-answer', coin('whitebit', 'BTC'))], fails);
-      expect(asked).toBe(times);
+      const { askedAt, other } = await polled(300, [answer('no-answer', coin('whitebit', 'BTC'))], fails);
+      expect(sinceFailing(askedAt)).toBe(times);
       expect(other.error).toBeNull();
       // (as often as after one that had)
       connector.loadUserData.mockReset();
-      expect((await polled(300, [answer('ok', coin('whitebit', 'BTC'))], fails)).asked).toBe(times);
+      expect(sinceFailing((await polled(300, [answer('ok', coin('whitebit', 'BTC'))], fails)).askedAt)).toBe(times);
     });
 
     it('its balances are on their way only the first time', async () => {

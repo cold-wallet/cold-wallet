@@ -38,6 +38,7 @@ describe('which part a holding refresh loads', () => {
     // (the funding account and earn load whole)
     expect(assetRefreshScope(okx('okx_funding_USDT', 'USDT'), null)).toBe('okx/funding');
     expect(assetRefreshScope(okx('okx_earn_USDT', 'USDT'), null)).toBe('okx/earn');
+    expect(assetRefreshScope(okx('okx_onchain_DOT', 'DOT'), null)).toBe('okx/onchain');
   });
 
   it('MetaMask: the token itself; Monobank and ccxt exchanges: none (they load everything at once)', () => {
@@ -62,7 +63,7 @@ describe('names and limits', () => {
   it('names scopes the way the dashboard does', () => {
     expect(scopeLabel('binance/futuresUsdM')).toBe('USDⓈ-M futures');
     expect(scopeLabel('okx/sub')).toBe('Sub-account');
-    expect([scopeLabel('okx/funding'), scopeLabel('okx/earn')]).toEqual(['Funding account', 'Earn']);
+    expect(['okx/funding', 'okx/earn', 'okx/onchain'].map(scopeLabel)).toEqual(['Funding account', 'Simple Earn', 'On-chain earn']);
     expect(scopeLabel('okx/spot/BTC')).toBe('BTC');
     expect(scopeLabel('metamask/metamask USDC base 0xabc')).toBe('USDC on base');
     expect(scopeLabel('metamask/metamask USDC BNB Smart Chain 0xabc')).toBe('USDC on BNB Smart Chain');
