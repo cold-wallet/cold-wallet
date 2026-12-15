@@ -8,6 +8,7 @@ import {
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {inOtherAccount, otherAccountScope} from "./exchangeAccounts";
+import {onDevSite} from "./accountProbe";
 import {TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
@@ -97,6 +98,21 @@ export default function CcxtLoader(
     // meanwhile is dropped, and the others count only for exchanges still switched on.
     const openWallet = useRef(userData);
     openWallet.current = userData;
+
+    // On the dev site, in the console: coldWalletProbe('whitebit') shows how the exchange's answers about its accounts
+    // look, asked with the keys saved in the open wallet, without an amount (see accountProbe).
+    useEffect(() => {
+        if (!onDevSite()) return;
+        const holder = window as unknown as { coldWalletProbe?: (exchange: string) => Promise<string> };
+        holder.coldWalletProbe = async (exchange: string) => {
+            const saved = openWallet.current.settings.integrations?.[exchange];
+            if (!saved?.apiKey) throw new Error(`no keys of ${exchange} in the open wallet`);
+            const found = JSON.stringify(await ccxtConnector.probeAccounts(exchange, saved.apiKey, saved.apiSecret, saved.password), null, 1);
+            console.log(found);
+            return found;
+        };
+        return () => { delete holder.coldWalletProbe; };
+    }, []);
 
     // Balances of an exchange switched off go once its saved flag says so (also right after an
     // unlock or an import, for the settings just opened). Not while the wallet is locked: its

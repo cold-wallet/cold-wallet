@@ -12,6 +12,7 @@ import {
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
 import {otherAccountBalance, otherAccountTitle} from "./exchangeAccounts";
+import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
@@ -156,6 +157,16 @@ const knowAccount = async (name: string, instance: any): Promise<void> => {
 export type CcxtBalances = ApiResponse<AssetDTO[]> & { other?: 'ok' | 'refused' | 'no-answer' | 'failed' };
 
 const ccxtConnector = {
+    /** On the dev site: the shapes of an exchange's answers about its accounts (see accountProbe). */
+    async probeAccounts(exchange: string, apiKey: string, apiSecret: string | null, password: string | null): Promise<Record<string, unknown>> {
+        if (!onDevSite()) throw new Error('only on the dev site');
+        const name = ccxtName(exchange);
+        if (!PROBES[name]) throw new Error(`nothing to ask of ${exchange}; there is: ${Object.keys(PROBES).join(', ')}`);
+        const ccxt = await loadCcxt();
+        const instance = new ccxt[name]({apiKey, secret: asKey(apiSecret), password});
+        if (viaProxy(exchange)) instance.fetchImplementation = fetchThroughProxy(exchange);
+        return probe(name, instance);
+    },
     /** Cached list of the exchanges that can be added (empty until ccxt has finished loading); also kicks off the load. */
     getExchanges(): string[] {
         void loadCcxt();
