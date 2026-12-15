@@ -560,6 +560,12 @@ describe("Bybit's overview", () => {
         expect([success, overview]).toEqual([true, 'refused']);
     });
 
+    it.each([[{}], [{list: null}], [null]])('where it comes without a list of accounts (%j), the accounts one by one', async (result) => {
+        const {success, overview, result: held} = await askAt('bybit', (p) => json(/asset-overview/.test(p) ? {retCode: 0, retMsg: 'OK', result}
+            : /query-account-coins-balance/.test(p) ? {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}} : NONE));
+        expect([success, overview, (held ?? []).map((a) => a.name)]).toEqual([true, 'refused', ['BTC Funding']]);
+    });
+
     it.each([[10016, 'System error. Please try again later.'], [5004, 'Server Timeout']])('where it fails for a while (%s), is asked again, not read account by account', async (retCode, retMsg) => {
         const asked: string[] = [];
         const {success, overview} = await askAt('bybit', (p) => { asked.push(p); return json(/asset-overview/.test(p) ? {retCode, retMsg, result: {}} : NONE); });

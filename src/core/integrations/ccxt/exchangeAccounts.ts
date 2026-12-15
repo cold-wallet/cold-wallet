@@ -131,7 +131,8 @@ interface BybitAccount { accountType: string, coinDetail?: BybitHolding[], categ
 async function bybitOverview(instance: any, ccxt: any): Promise<[string, Balances][]> {
     await instance.loadMarkets();
     const accounts: BybitAccount[] | undefined = (await instance.privateGetV5AssetAssetOverview())?.result?.list;
-    if (!Array.isArray(accounts)) throw new ccxt.ExchangeError('bybit gave no list of accounts');
+    // (not there in a form read here: the accounts are read one by one instead, see OVERVIEWS)
+    if (!Array.isArray(accounts)) throw new ccxt.NotSupported('bybit gave no list of accounts');
     const read = new Map<string, Record<string, string>>();
     accounts.forEach(({accountType, coinDetail, categories}) => {
         const title = bybitTitle(String(accountType));
