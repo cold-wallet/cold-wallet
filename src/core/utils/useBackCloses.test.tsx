@@ -304,6 +304,7 @@ function Box({ name, onClose, blocked, children }: { name: string; onClose: () =
       <button>{name} first</button>
       <button disabled>{name} off</button>
       <input aria-label={`${name} field`} />
+      <code tabIndex={-1}>{name} text</code>
       <button hidden>{name} hidden</button>
       <a href="#x">{name} last</a>
       {children}
@@ -363,6 +364,14 @@ describe('a window and the keyboard', () => {
     screen.getByText('under').focus();
     key('Tab', { shiftKey: true });
     expect(focused()).toBe('open inner');
+    // (from what Tab doesn't stop at, between them: on to the one after it, or back to the one before it)
+    const text = screen.getByText('outer text');
+    text.focus();
+    key('Tab');
+    expect(focused()).toBe('outer last');
+    text.focus();
+    key('Tab', { shiftKey: true });
+    expect(focused()).toBe('outer field');
     fireEvent.click(screen.getByText('open inner'));
     const inner = [];
     for (let i = 0; i < 4; i++) { key('Tab'); inner.push(focused()); }
@@ -422,11 +431,28 @@ describe('a window and the keyboard', () => {
     expect(onOuter).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'outer' }));
     expect(field.value).toBe('a long key');
-    // (Tab goes on from the window: into it again)
+    // (Tab goes on from the field left: to the one after it, or back to the one before it)
     key('Tab');
+    expect(focused()).toBe('outer last');
+    field.focus();
+    key('Escape');
+    key('Tab', { shiftKey: true });
     expect(focused()).toBe('outer first');
     key('Escape');
     expect(onOuter).toHaveBeenCalledTimes(1);
+  });
+
+  it('under StrictMode (its effects taken off and put on again as it opens), closing still gives the keyboard back, each time', () => {
+    render(<React.StrictMode><Windows /></React.StrictMode>);
+    const opener = screen.getByText('open');
+    for (let i = 0; i < 2; i++) {
+      opener.focus();
+      fireEvent.click(opener);
+      expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'outer' }));
+      key('Escape');
+      expect(screen.queryByRole('dialog', { name: 'outer' })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    }
   });
 
   it('Escape held: one window closes, not the one under it', () => {

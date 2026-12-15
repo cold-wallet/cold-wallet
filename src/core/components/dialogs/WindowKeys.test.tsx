@@ -94,7 +94,8 @@ describe('Escape and Tab in the windows', () => {
     opener.focus();
     const props = settings();
     render(<SettingsDialog props={props} />);
-    const box = document.querySelector('.dialog') as HTMLElement;
+    // (a window, named, for a screen reader)
+    const box = screen.getByRole('dialog', { name: 'Settings' });
     expect(box.contains(document.activeElement)).toBe(true);
     tabStaysIn(box);
     escape();
@@ -152,7 +153,7 @@ describe('Escape and Tab in the windows', () => {
       stateReset: vi.fn(),
     });
     const { rerender } = render(<EditDialog props={props} />);
-    tabStaysIn(document.querySelector('.dialog') as HTMLElement);
+    tabStaysIn(screen.getByRole('dialog', { name: 'New asset' }));
     escape();
     expect(props.setNewAssetCurrency).toHaveBeenCalledWith(null);
     expect(props.stateReset).not.toHaveBeenCalled();
@@ -172,7 +173,7 @@ describe('Escape and Tab in the windows', () => {
       stateReset: vi.fn(),
     });
     render(<ConfirmDelete props={props} />);
-    const box = document.querySelector('.dialog') as HTMLElement;
+    const box = screen.getByRole('alertdialog', { name: 'Delete asset?' });
     expect(document.activeElement).toBe(box);
     press('Tab');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
@@ -191,7 +192,7 @@ describe('Escape and Tab in the windows', () => {
                                onCancel={onCancel} onImported={() => undefined} />);
     // (its field takes the keyboard as it opens: kept)
     expect(document.activeElement?.tagName).toBe('TEXTAREA');
-    tabStaysIn(document.querySelector('.dialog') as HTMLElement);
+    tabStaysIn(screen.getByRole('dialog', { name: 'Import a backup' }));
     escape();
     expect(onCancel).toHaveBeenCalledTimes(1);
   });

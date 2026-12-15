@@ -98,9 +98,10 @@ export default function SettingsDialog({ props }: { props: Props }) {
   return (
     <AskRealWallet.Provider value={setRealWanted}>
     <div className="scrim" onClick={close}>
-      <div className="dialog dialog--lg" ref={dialog} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="dialog dialog--lg" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="settings-title"
+           onClick={(e) => e.stopPropagation()}>
         <div className="dlg__head">
-          <h3>
+          <h3 id="settings-title">
             <span className="brand__mark" style={{ width: 28, height: 28, borderRadius: 8 }}><GearIcon /></span>
             Settings
           </h3>

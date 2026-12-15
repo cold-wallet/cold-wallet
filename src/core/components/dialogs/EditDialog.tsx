@@ -147,17 +147,18 @@ export default function EditDialog({ props }: { props: Props }) {
 
   return (
     <div className="scrim" onClick={close}>
-      <div className="dialog" style={{ width: 480 }} ref={box} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="dialog" style={{ width: 480 }} ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="edit-title"
+           onClick={(e) => e.stopPropagation()}>
         {stage === 'address' ? (
           <>
-            <h3>Track an address</h3>
+            <h3 id="edit-title">Track an address</h3>
             <AddressForm tracked={trackedAddresses(props.userData.settings)} initial={address ?? ''}
                          onCancel={() => setAddress(null)}
                          onSave={(a, name) => { props.saveAddress(a, name); close(); }} />
           </>
         ) : stage === 'pick' ? (
           <>
-            <h3>Add asset</h3>
+            <h3 id="edit-title">Add asset</h3>
             <div className="asset-search">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
               <input placeholder="Search all currencies & coins…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus
@@ -237,7 +238,7 @@ export default function EditDialog({ props }: { props: Props }) {
           </>
         ) : (
           <>
-            <h3>{editing ? 'Edit holding' : 'New asset'}</h3>
+            <h3 id="edit-title">{editing ? 'Edit holding' : 'New asset'}</h3>
             <div className="sel-chip">
               <CoinChip className="sel-chip__ico" code={cur} kind={kind} color={color} />
               <div className="sel-chip__main">

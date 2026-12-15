@@ -32,8 +32,9 @@ export default function BackupImportDialog({ props, title, intro, submitLabel, o
 
     return (
         <div className="scrim" onClick={onCancel}>
-            <div className="dialog" style={{ width: 520 }} ref={box} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-                <h3>{title}</h3>
+            <div className="dialog" style={{ width: 520 }} ref={box} tabIndex={-1} role="dialog" aria-modal="true"
+                 aria-labelledby="import-title" onClick={(e) => e.stopPropagation()}>
+                <h3 id="import-title">{title}</h3>
                 <p className="data-desc">{intro}</p>
                 <BackupImportFields state={state} autoFocus />
                 <div className="data-actbar">

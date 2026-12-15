@@ -184,6 +184,9 @@ function typedIn(el: Element | null): el is HTMLElement {
 
 /** Escape closes what is on top, as Back does; Tab stays in the window on top. Last of all, on the window: a
  *  key that something took already (a menu, a list) is left to it. */
+/** a field left with Escape (the keyboard put on its window's box): Tab goes on from it */
+let fieldLeft: Element | null = null;
+
 function onKey(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
   const open = fromTop();
@@ -194,12 +197,15 @@ function onKey(e: KeyboardEvent) {
     if (e.repeat) return;
     const at = document.activeElement;
     if (typedIn(at)) {
+      fieldLeft = at;
       if (box) box.focus({ preventScroll: true }); else at.blur();
       return;
     }
     if (!open[0].blocked()) open[0].close();
   } else if (e.key === 'Tab') {
-    keepTabInside(e, box);
+    const at = document.activeElement;
+    keepTabInside(e, box, at === box && fieldLeft?.isConnected && box?.contains(fieldLeft) ? fieldLeft : at);
+    fieldLeft = null;
   }
 }
 
@@ -300,9 +306,12 @@ export default function useBackCloses(close: (() => void) | null | undefined | f
   const [opened, setOpened] = useState(0);
   const on = !!close;
   // where the keyboard was as it opened (the button that opened it): taken as it renders, before what is in
-  // it takes the keyboard (a field's autoFocus)
+  // it takes the keyboard (a field's autoFocus), and kept while it is open (React may take its effects off
+  // and put them on again meanwhile, as StrictMode does: the window is still open then)
   const opener = useRef<Element | null>(null);
-  if (box && on && !opener.current) opener.current = document.activeElement;
+  const wasOn = useRef(false);
+  if (box && on && !wasOn.current) opener.current = document.activeElement;
+  wasOn.current = on;
   useEffect(() => {
     if (!on || !box) return;
     const el = box.current;
@@ -310,7 +319,6 @@ export default function useBackCloses(close: (() => void) | null | undefined | f
     if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return () => {
       const back = stillThere(opener.current);
-      opener.current = null;
       if (el && back) openerOf.set(el, back);
       // (not where the keyboard went on to something else since: another window, a field)
       const at = document.activeElement;
