@@ -55,6 +55,13 @@ describe('Settings in the demo', () => {
     expect(props.integrationSwitches.turn).toHaveBeenCalledWith('binance', false);
   });
 
+  it('offers to add an exchange right under the integrations, and addresses after it', () => {
+    demoSettings(null);
+    const add = screen.getByText(/Add exchange integration/);
+    const addresses = screen.getByRole('button', { name: 'Addresses' });
+    expect(add.compareDocumentPosition(addresses) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('switches a sample integration from the list without connecting anything', () => {
     const props = demoSettings(null);
     const switchOf = (name: string) => screen.getAllByRole('button').find((b) => b.classList.contains('switch') && b.closest('.intg')?.textContent?.includes(name)) as HTMLElement;
