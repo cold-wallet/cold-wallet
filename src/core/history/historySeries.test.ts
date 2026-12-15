@@ -119,7 +119,17 @@ describe('the history drawn', () => {
     expect(none.lacks).toEqual([['binance', 'kraken'], ['binance', 'kraken']]);
     // a point at now gives way to now: not one of them
     const at = historySeries(history(point(NOW - DAY), point(NOW)), held, USD, 1, NOW, 'total');
-    expect([at.recorded, at.times.length, at.lacks.length]).toEqual([1, 2, 1]);
+    expect([at.recorded, at.gaveWay, at.times.length, at.lacks.length]).toEqual([1, 1, 2, 1]);
+    // and so does one from the same 15 minutes, as it is recorded again in place of it: a minute before, of
+    // other prices (or not all loaded yet), it is no step beside now; one from the 15 minutes before is a point
+    const MINUTE = 60_000;
+    for (const [at, drawn] of [[NOW + 14 * MINUTE - 1, false], [NOW + MINUTE, false], [NOW - 1, true], [NOW - 14 * MINUTE, true]] as const) {
+      const s = historySeries(history(point(NOW - DAY), point(at, { btc: 61_000 })), held, USD, 1, NOW + 14 * MINUTE, 'total');
+      expect([at - NOW, s.times]).toEqual([at - NOW, drawn ? [NOW - DAY, at, NOW + 14 * MINUTE] : [NOW - DAY, NOW + 14 * MINUTE]]);
+      expect([s.recorded, s.gaveWay, s.lacks.length, s.leftAfter.length]).toEqual(drawn ? [2, 0, 2, 2] : [1, 1, 1, 1]);
+      // (and is counted among those left without the other)
+      expect(s.leftAfter[0]).toBe(1);
+    }
     // no rate now: all of them are
     expect(historySeries(history(point(NOW - DAY)), held, EUR, NaN, NOW, 'total').recorded).toBe(1);
   });
@@ -166,6 +176,6 @@ describe('the history drawn', () => {
 
   it('is only the history where there is no rate for the currency now, and only now without a history', () => {
     expect(historySeries(history(point(NOW - DAY)), HELD, EUR, NaN, NOW, 'total').times).toEqual([NOW - DAY]);
-    expect(historySeries(null, HELD, USD, 1, NOW, 'total')).toEqual({ times: [NOW], totals: [67_250], layers: [], recorded: 0, lacks: [], leftAfter: [] });
+    expect(historySeries(null, HELD, USD, 1, NOW, 'total')).toEqual({ times: [NOW], totals: [67_250], layers: [], recorded: 0, gaveWay: 0, lacks: [], leftAfter: [] });
   });
 });
