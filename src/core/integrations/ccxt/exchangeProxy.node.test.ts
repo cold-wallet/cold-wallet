@@ -297,16 +297,19 @@ it("KuCoin's balances are those of both its accounts; what is public is asked fo
     }
 });
 
-const askAt = (name: string, answer: (path: string) => Response, skip: string[] = []) => {
-    exchange = ({url}) => answer(new URL(url).pathname);
+/** `answer`: by the whole address asked (see askAt). */
+const askAtUrl = (name: string, answer: (url: URL) => Response, skip: string[] = []) => {
+    exchange = ({url}) => answer(new URL(url));
     if (!viaProxy(name)) {
         // (ccxt in Node has a fetch of its own)
         vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
-            this.fetchImplementation = async (url: string) => answer(new URL(url).pathname);
+            this.fetchImplementation = async (url: string) => answer(new URL(url));
         });
     }
     return ccxtConnector.loadUserData(name, 'made-up-key', SECRET, PASS, null, false, skip);
 };
+
+const askAt = (name: string, answer: (path: string) => Response, skip: string[] = []) => askAtUrl(name, (url) => answer(url.pathname), skip);
 
 describe('the account coins arrive in, beside the one traded from', () => {
     type Case = [name: string, path: RegExp, given: unknown, is: string, other?: (path: string) => unknown];
@@ -331,8 +334,8 @@ describe('the account coins arrive in, beside the one traded from', () => {
             (p) => ({code: '00000', data: /v3\/account\/(settings|assets)/.test(p) ? {assets: []} : []})],
         ['cex', /get_my_account_status_v3/, {ok: 'ok', data: {balancesPerAccounts: {'': {BTC: {balance: '1', balanceOnHold: '0'}}, mine: {BTC: {balance: '0.5', balanceOnHold: '0'}}}}}, 'BTC Trading',
             (p) => ({ok: 'ok', data: /wallet_balance/.test(p) ? {} : []})],
-        ['blofin', /asset\/balances/, {code: '0', data: [{currency: 'BTC', balance: '1.5', available: '1.5', frozen: '0'}]}, 'BTC Funding', (p) => ({code: '0', data: /account\/balance/.test(p) ? {details: []} : []})],
-        ['bybit', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
+        // (its overview has them all: see "Bybit's overview")
+        ['bybit', /asset-overview/, {retCode: 0, result: {list: [{accountType: 'FundingAccount', coinDetail: [{coin: 'BTC', equity: '1.5'}]}]}}, 'BTC Funding', () => bybit],
         ['bybiteu', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
         ['bybitid', /query-account-coins-balance/, {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}, 'BTC Funding', () => bybit],
     ];
@@ -478,7 +481,88 @@ describe('money is told from coins by what the exchange makes known of them', ()
 
 it('what is owed to an exchange is an amount below zero, and the rest is there', async () => {
     const coins = [{coin: 'ETH', walletBalance: '3', equity: '3', locked: '0'}, {coin: 'USDT', walletBalance: '-100', equity: '-100', locked: '0', borrowAmount: '100'}];
-    const {result} = await askAt('bybit', (p) => json(/query-account-coins-balance/.test(p) ? {retCode: 0, result: {balance: []}}
+    // (Bybit's accounts one by one: its overview isn't for these keys)
+    const {result} = await askAt('bybit', (p) => json(/asset-overview/.test(p) ? {retCode: 10005, retMsg: 'Permission denied, please check your API key permissions.', result: {}}
+        : /query-account-coins-balance/.test(p) ? {retCode: 0, result: {balance: []}}
         : /wallet-balance/.test(p) ? {retCode: 0, result: {list: [{accountType: 'UNIFIED', coin: coins}]}} : {retCode: 0, result: {list: [], unifiedMarginStatus: 5}}));
     expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([['ETH SPOT', '3'], ['USDT SPOT', '-100']]);
+});
+
+describe("Bybit's overview", () => {
+    const NONE = {retCode: 0, result: {list: [], unifiedMarginStatus: 5}};
+    const coins = (...held: [string, string][]) => held.map(([coin, equity]) => ({coin, equity}));
+    // (as Bybit's API documents it)
+    const OVERVIEW = {retCode: 0, retMsg: 'Success', result: {totalEquity: '1', list: [
+        {accountType: 'UnifiedTradingAccount', categories: [{category: 'crypto', coinDetail: coins(['BTC', '0.5'], ['USDT', '-100'])}, {category: 'stocks', coinDetail: []}]},
+        {accountType: 'FundingAccount', coinDetail: coins(['BTC', '0.25'], ['ETH', '0'])},
+        {accountType: 'Earn', categories: [{category: 'Easy Earn', coinDetail: coins(['USDT', '0.1'])}, {category: 'On-chain Earn', coinDetail: coins(['USDT', '0.2'])}]},
+        {accountType: 'CopyTrading', categories: [{category: 'Copy Trading Classic', coinDetail: coins(['USDT', '1379.2463'])}]},
+        {accountType: 'CryptoLoans', coinDetail: coins(['BTC', '-0.00100377'], ['USDT', '50'])},
+        {accountType: 'CryptoLoans_legacy', coinDetail: coins(['USDT', '-1000.5547'])},
+        {accountType: 'MarginStakedSOL', coinDetail: coins(['SOL', '34.05211088'])},
+        {accountType: 'Alpha', categories: [{category: 'farm', coinDetail: [{coin: 'SOL-USDC', equity: '3.4268', extMap: {equityUnit: 'USD'}}, {coin: 'JLP-USDC', equity: '3.3879', extMap: {equityUnit: 'USD'}}]}]},
+    ]}};
+
+    it('has every account of these keys, each by its name, what is owed below zero; nothing else is asked for', async () => {
+        const asked: string[] = [];
+        const {success, result, accounts} = await askAt('bybit', (p) => { asked.push(p); return json(/asset-overview/.test(p) ? OVERVIEW : NONE); });
+        expect([success, accounts]).toEqual([true, {Funding: 'ok'}]);
+        expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([
+            ['BTC Unified Trading', '0.5'], ['USDT Unified Trading', '-100'], ['BTC Funding', '0.25'], ['USDT Earn', '0.3'],
+            ['USDT Copy Trading', '1379.2463'], ['BTC Crypto Loans', '-0.00100377'], ['USDT Crypto Loans', '-950.5547'],
+            ['SOL Margin Staked SOL', '34.05211088'], ['USD Alpha', '6.8147'],
+        ]);
+        expect(asked.filter((p) => /wallet-balance|query-account-coins-balance/.test(p))).toEqual([]);
+    });
+
+    it('where these keys may not read it, has the accounts one by one', async () => {
+        const {success, result, accounts} = await askAt('bybit', (p) => json(/asset-overview/.test(p) ? {retCode: 10005, retMsg: 'Permission denied', result: {}}
+            : /query-account-coins-balance/.test(p) ? {retCode: 0, result: {balance: [{coin: 'BTC', walletBalance: '1.5', transferBalance: '1.5'}]}}
+            : /wallet-balance/.test(p) ? {retCode: 0, result: {list: [{accountType: 'UNIFIED', coin: [{coin: 'ETH', walletBalance: '3', equity: '3', locked: '0'}]}]}} : NONE));
+        expect([success, accounts, (result ?? []).map((a) => a.name)]).toEqual([true, {Funding: 'ok'}, ['ETH SPOT', 'BTC Funding']]);
+    });
+
+    it('where it gives no answer, is asked again, not read account by account', async () => {
+        const asked: string[] = [];
+        const {success} = await askAt('bybit', (p) => { asked.push(p); return /asset-overview/.test(p) ? json('busy', 503) : json(NONE); });
+        expect(success).toBe(false);
+        expect(asked.filter((p) => /wallet-balance|query-account-coins-balance/.test(p))).toEqual([]);
+    });
+
+    it('is not asked of its regional sites', async () => {
+        const asked: string[] = [];
+        await askAt('bybiteu', (p) => { asked.push(p); return json(NONE); });
+        expect(asked.some((p) => /asset-overview/.test(p))).toBe(false);
+        expect(asked.some((p) => /query-account-coins-balance/.test(p))).toBe(true);
+    });
+});
+
+describe("BloFin's accounts", () => {
+    const held = (currency: string, balance: string) => ({currency, balance, available: balance, frozen: '0'});
+    const blofin = (level: unknown, asked: string[] = []) => askAtUrl('blofin', (url) => {
+        const type = url.searchParams.get('accountType');
+        asked.push(type ?? url.pathname);
+        if (/account\/config/.test(url.pathname)) return json({code: '0', msg: 'success', data: level === undefined ? {} : {accountLevel: level}});
+        if (/account\/balance/.test(url.pathname)) return json({code: '0', msg: 'success', data: {ts: '1', details: [{currency: 'USDT', equity: '12.5', balance: '10', available: '10'}]}});
+        const coins: Record<string, unknown[]> = {funding: [held('BTC', '1')], spot: [held('ETH', '2')], usdc_contract: [held('USDC', '3')],
+            inverse_contract: [held('BTC', '0.5')], copy_trading: [held('USDT', '4')], earn: [held('USDT', '5')]};
+        return json({code: '0', msg: 'success', data: /asset\/balances/.test(url.pathname) ? coins[type ?? ''] ?? [] : []});
+    });
+
+    it('has the futures one as the main, and spot and the other futures apart where the account is not unified', async () => {
+        const {success, result, accounts} = await blofin('0');
+        expect(success).toBe(true);
+        expect(new Set(Object.values(accounts ?? {}))).toEqual(new Set(['ok']));
+        expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([['USDT Futures', '12.5'], ['BTC Funding', '1'], ['ETH Spot', '2'],
+            ['USDC USDC Futures', '3'], ['BTC Inverse Futures', '0.5'], ['USDT Copy Trading', '4'], ['USDT Earn', '5']]);
+    });
+
+    it.each([['1'], ['2'], ['3'], [undefined]])('where it is unified (level %s), has its futures one only: spot and the rest of futures are in it', async (level) => {
+        const asked: string[] = [];
+        const {result, accounts} = await blofin(level, asked);
+        expect(accounts).toEqual({Funding: 'ok', Spot: 'ok', 'USDC Futures': 'ok', 'Inverse Futures': 'ok', 'Copy Trading': 'ok', Earn: 'ok'});
+        expect((result ?? []).map((a) => a.name)).toEqual(['USDT Futures', 'BTC Funding', 'USDT Copy Trading', 'USDT Earn']);
+        expect(asked.filter((type) => ['spot', 'usdc_contract', 'inverse_contract'].includes(type))).toEqual([]);
+        expect(asked.filter((p) => /account\/config/.test(p))).toHaveLength(1);
+    });
 });

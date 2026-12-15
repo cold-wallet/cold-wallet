@@ -64,6 +64,9 @@ describe('names and limits', () => {
     expect(scopeLabel('binance/futuresUsdM')).toBe('USDⓈ-M futures');
     expect(scopeLabel('okx/sub')).toBe('Sub-account');
     expect(['okx/funding', 'okx/earn', 'okx/onchain'].map(scopeLabel)).toEqual(['Funding account', 'Simple Earn', 'On-chain earn']);
+    // an exchange's account, as it calls it
+    expect(['ccxt:blofin/usdc futures', 'ccxt:blofin/copy trading', 'ccxt:bybit/funding', 'ccxt:kraken/other'].map(scopeLabel))
+      .toEqual(['USDC Futures account', 'Copy Trading account', 'Funding account', 'Other account']);
     expect(scopeLabel('okx/spot/BTC')).toBe('BTC');
     expect(scopeLabel('metamask/metamask USDC base 0xabc')).toBe('USDC on base');
     expect(scopeLabel('metamask/metamask USDC BNB Smart Chain 0xabc')).toBe('USDC on BNB Smart Chain');

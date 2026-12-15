@@ -11,7 +11,7 @@ import {
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
-import {accountBalance, exchangeAccounts} from "./exchangeAccounts";
+import {accountBalance, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
@@ -257,12 +257,32 @@ const ccxtConnector = {
                 }
                 await knowAccount(name, exchangeInstance);
                 if (name === 'coinbase') askForAllPages(exchangeInstance);
-                let balances: Balances = await exchangeInstance.fetchTotalBalance()
+                const overview = exchangeOverview(exchange);
+                let read: [title: string, held: Balances][] | null = null;
+                if (overview) {
+                    try {
+                        read = await overview(exchangeInstance, ccxt);
+                    } catch (e) {
+                        // (one that didn't answer is asked again later; one these keys may not read, or that isn't
+                        // there, is read account by account, whose answers say what is wrong if anything is)
+                        if (unanswered || !(ccxt.BaseError && e instanceof ccxt.BaseError) || ccxt.NetworkError && e instanceof ccxt.NetworkError) throw e;
+                        console.warn(`could not read the overview of ${exchange}, so its accounts one by one:`, e);
+                    }
+                }
+                const overviewed = !!read;
+                if (!read) {
+                    let balances: Balances = await exchangeInstance.fetchTotalBalance();
+                    if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, exchangeInstance.currencies ?? {}));
+                    read = [[mainTitle(exchange), balances]];
+                }
                 if (unanswered) throw unanswered;
-                if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, exchangeInstance.currencies ?? {}));
-                const read: [title: string, held: Balances][] = [['SPOT', balances]];
                 const accounts: Record<string, AccountRead> = {};
                 for (const account of exchangeAccounts(exchange)) {
+                    // (its balances are in the overview, under its title)
+                    if (overviewed) {
+                        accounts[account.title] = 'ok';
+                        continue;
+                    }
                     if (skip.includes(account.title)) {
                         accounts[account.title] = 'kept';
                         continue;

@@ -5,6 +5,7 @@
 import AssetDTO, {isAddressAsset} from "../domain/AssetDTO";
 import {AccountInfo, BINANCE_SECTION_LABELS, BinanceSection, binanceSectionOf} from "../integrations/binance/binanceApiClient";
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
+import {exchangeAccounts} from "../integrations/ccxt/exchangeAccounts";
 import {
     ADDRESS_SOURCE, addressScope, addressSourceKey, assetIdOfAddressScope, BINANCE, binanceLimits, binanceScope,
     isAddressScope, isAddressSource, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
@@ -88,10 +89,12 @@ export function scopeLabel(key: string): string {
     if (key === OKX_EARN) return 'Simple Earn';
     if (key === OKX_ONCHAIN) return 'On-chain earn';
     if (key.startsWith(OKX_SPOT + '/')) return key.slice(OKX_SPOT.length + 1);
-    // an exchange's other account: "Funding account"
+    // an exchange's other account, as the exchange calls it: "Funding account", "USDC Futures account"
     if (key.startsWith('ccxt:') && key.includes('/')) {
-        const account = key.split('/')[1];
-        return `${account.charAt(0).toUpperCase()}${account.slice(1)} account`;
+        const [source, account] = key.split('/');
+        const title = exchangeAccounts(source.slice(5)).find((a) => a.title.toLowerCase() === account)?.title
+            ?? `${account.charAt(0).toUpperCase()}${account.slice(1)}`;
+        return `${title} account`;
     }
     if (isAddressScope(key)) {
         // "metamask <SYMBOL> <chain> <address>": chain names can have spaces ("BNB Smart Chain")
