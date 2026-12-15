@@ -12,7 +12,6 @@ import RollingNumber from './RollingNumber';
 import DonutChart from './DonutChart';
 import DonutLabels from './DonutLabels';
 import { donutRings } from './donutRings';
-import keepTabInside from '../../utils/keepTabInside';
 import useBackCloses from '../../utils/useBackCloses';
 import useLingeringHover from './useLingeringHover';
 import TreemapChart from './TreemapChart';
@@ -93,26 +92,11 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
   const setHot = useLingeringHover(setHotKey);
   const hot = focus?.key ?? null;
 
-  // Escape closes the view. It takes the keyboard on opening, so that Enter or Space doesn't press the
-  // button under it again, keeps Tab on its own buttons (the page under it isn't seen), and gives it
-  // back on closing.
+  // Escape and Back close the view. It takes the keyboard on opening, so that Enter or Space doesn't press
+  // the button under it again, keeps Tab on its own buttons (the page under it isn't seen), and gives it
+  // back on closing (see useBackCloses).
   const box = useRef<HTMLDivElement>(null);
-  useBackCloses(onClose);
-  const close = useRef(onClose);
-  useEffect(() => { close.current = onClose; });
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      // (not where what is open in it, a menu, took it: that closes alone)
-      if (e.key === 'Escape') { if (!e.defaultPrevented) { e.preventDefault(); close.current(); } } else keepTabInside(e, box.current);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
+  useBackCloses(onClose, false, box);
 
   /** what the pointer is on: a holding's name, source and amount, or a group's name and how many holdings it has */
   const about = (s: ArcSeg): string[] => {

@@ -33,8 +33,8 @@ interface PassPhraseDialogProps {
 
 export default function PassPhraseDialog({ title, intro, status, statusError, step, onBack, busy = false, mark, bare = false, shake = 0, warmUp = false, footer, children }: PassPhraseDialogProps) {
   const box = useRef<HTMLDivElement>(null);
-  // Back goes where its Back button does (not while that is disabled)
-  useBackCloses(onBack, busy);
+  // Back and Escape go where its Back button does (not while that is disabled); Tab stays in it
+  useBackCloses(onBack, busy, box);
   useEffect(() => { if (warmUp) void warmUpKeyDerivation(); }, [warmUp]);
   const shown = useRef(shake);
   useEffect(() => {

@@ -4,7 +4,6 @@
 // (Escape closes it, not the view under it; Tab goes round its own buttons, not those under it).
 import React, { useEffect, useRef, useState } from 'react';
 import useBackCloses from '../../utils/useBackCloses';
-import keepTabInside from '../../utils/keepTabInside';
 import { NewerHistoryError } from '../../history/balanceHistory';
 
 interface ConfirmPointDeleteProps {
@@ -22,33 +21,11 @@ export default function ConfirmPointDelete({ when, total, onDelete, onClose }: C
   /** why it couldn't be deleted: 'newer' (saved by a newer version: trying again won't do), or any other */
   const [failed, setFailed] = useState<'newer' | 'other' | null>(null);
   // (not while it is being deleted: it would look undone)
-  useBackCloses(onClose, busy);
+  // (Escape too; Tab goes round its own buttons, even while both are off as it is deleted, not those under it)
   const box = useRef<HTMLDivElement>(null);
-  const latest = useRef({ busy, onClose });
-  useEffect(() => { latest.current = { busy, onClose }; });
-  useEffect(() => {
-    // (focus to Cancel; on closing, back where it was, where that is still there)
-    const opener = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>('.btn')?.focus();
-    // (before the expanded view's own, on the window: what is on top has the keys)
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!latest.current.busy) latest.current.onClose();
-      } else if (e.key === 'Tab') {
-        // (its own buttons, even while both are off as it is deleted: not those under it)
-        e.preventDefault();
-        e.stopPropagation();
-        keepTabInside(e, box.current);
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
+  useBackCloses(onClose, busy, box);
+  // (focus to Cancel)
+  useEffect(() => { box.current?.querySelector<HTMLElement>('.btn')?.focus(); }, []);
   function confirm() {
     setBusy(true);
     setFailed(null);
@@ -60,7 +37,7 @@ export default function ConfirmPointDelete({ when, total, onDelete, onClose }: C
   return (
     // (scrim--point: the chart keeps its point chosen as this is pressed, see HistoryChart)
     <div className="scrim scrim--point" onClick={busy ? undefined : onClose}>
-      <div ref={box} className="dialog confirm" style={{ width: 380 }} onClick={(e) => e.stopPropagation()} role="dialog"
+      <div ref={box} tabIndex={-1} className="dialog confirm" style={{ width: 380 }} onClick={(e) => e.stopPropagation()} role="dialog"
            aria-modal="true" aria-labelledby="point-delete-title">
         <div className="confirm__ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>

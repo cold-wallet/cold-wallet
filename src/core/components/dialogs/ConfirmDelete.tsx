@@ -1,5 +1,5 @@
 // components/dialogs/ConfirmDelete.tsx — delete-confirm modal (new look, old delete mechanics).
-import React from 'react';
+import React, { useRef } from 'react';
 import Props from '../Props';
 import { kindOf } from '../../domain/currencyKind';
 import { amountDisplay } from '../../ui/format';
@@ -24,7 +24,9 @@ export default function ConfirmDelete({ props }: { props: Props }) {
   function cancel() {
     props.stateReset();
   }
-  useBackCloses(cancel);
+  // (Back and Escape cancel; Tab stays in it)
+  const box = useRef<HTMLDivElement>(null);
+  useBackCloses(cancel, false, box);
   function confirm() {
     props.changeUserData((now) => ({ ...now, assets: now.assets.filter((x) => x.id !== a.id) }));
     // deleting the last holding leaves the empty dashboard, which offers ways to add one
@@ -33,7 +35,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
 
   return (
     <div className="scrim" onClick={cancel}>
-      <div className="dialog confirm" style={{ width: 380 }} onClick={(e) => e.stopPropagation()}>
+      <div className="dialog confirm" style={{ width: 380 }} ref={box} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="confirm__ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
         </div>

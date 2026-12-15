@@ -96,20 +96,22 @@ describe('Settings in the demo', () => {
   });
 
   it('"Not in the demo" takes the focus, keeps Escape to itself and gives the focus back', () => {
-    demoSettings(null);
+    const props = demoSettings(null);
     const opener = screen.getByRole('button', { name: /Add exchange integration/ });
     opener.focus();
     fireEvent.click(opener);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay in demo' }));
-    // whatever listens for Escape under it (the window) doesn't hear it
-    const under = vi.fn();
+    // the Settings window under it stays: Escape is this one's (what else hears it, hears it taken)
+    const taken: boolean[] = [];
+    const under = (e: KeyboardEvent) => taken.push(e.defaultPrevented);
     window.addEventListener('keydown', under);
     try {
       fireEvent.keyDown(window, { key: 'Escape' });
     } finally {
       window.removeEventListener('keydown', under);
     }
-    expect(under).not.toHaveBeenCalled();
+    expect(taken).toEqual([true]);
+    expect(props.stateReset).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: 'Not in the demo' })).toBeNull();
     expect(document.activeElement).toBe(opener);
   });

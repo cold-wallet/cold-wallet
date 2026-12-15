@@ -3,7 +3,6 @@
 // Opened over the Settings window: Escape, Back and a tap beside it close this one, not that.
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import keepTabInside from '../../utils/keepTabInside';
 import useBackCloses from '../../utils/useBackCloses';
 
 export default function ConfirmRemove({ title, text, children, onRemove, onCancel }:
@@ -11,29 +10,10 @@ export default function ConfirmRemove({ title, text, children, onRemove, onCance
     onRemove: () => void; onCancel: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
-  useBackCloses(onCancel);
-  const close = useRef(onCancel);
-  close.current = onCancel;
-  // once, on opening: the page re-renders often (prices), and focus must not jump back meanwhile
-  useEffect(() => {
-    // where the keyboard was (the button that opened this), to go back there on closing
-    const opener = document.activeElement as HTMLElement | null;
-    keep.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        close.current();
-      } else if (keepTabInside(e, box.current)) {
-        e.stopImmediatePropagation();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      if (opener && opener.isConnected) opener.focus();
-    };
-  }, []);
+  // (Escape and Tab as in any window: see useBackCloses)
+  useBackCloses(onCancel, false, box);
+  // once, on opening, the keyboard to Cancel: the page re-renders often (prices), and it must not jump back
+  useEffect(() => { keep.current?.focus(); }, []);
 
   // a tap beside it closes it: pressed there too, not a drag out of the box (selecting the address), whose
   // click lands on the scrim all the same
@@ -45,7 +25,7 @@ export default function ConfirmRemove({ title, text, children, onRemove, onCance
          onPointerDown={(e) => { pressedBeside.current = e.target === e.currentTarget; }}
          onClick={(e) => { e.stopPropagation(); if (pressedBeside.current && e.target === e.currentTarget) onCancel(); }}>
       <div className="dialog confirm" style={{ width: 380 }} role="dialog" aria-modal="true" aria-labelledby="rm-title"
-           aria-describedby="rm-text" ref={box} onClick={(e) => e.stopPropagation()}>
+           aria-describedby="rm-text" ref={box} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="confirm__ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
         </div>

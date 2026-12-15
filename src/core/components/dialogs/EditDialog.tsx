@@ -1,7 +1,7 @@
 // components/dialogs/EditDialog.tsx — add / edit a manual asset (new look, old mechanics).
 // Drives the real ColdWallet new-asset state (Props) + changeUserData. Two add stages:
 // pick currency → details; edit jumps straight to details.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import AmountInput from './AmountInput';
 import Props from '../Props';
 import type { CurrencyChoice } from '../../services/CurrencyService';
@@ -87,7 +87,9 @@ export default function EditDialog({ props }: { props: Props }) {
   // opens at once is put on top in the reverse order, see useBackCloses.)
   useBackCloses(!editing && stage === 'details' && back);
   useBackCloses(stage === 'address' && (() => setAddress(null)));
-  useBackCloses(close);
+  // (Escape as Back; Tab stays in it)
+  const box = useRef<HTMLDivElement>(null);
+  useBackCloses(close, false, box);
   function pick(picked: CurrencyPick) {
     props.setNewAssetCurrency({ code: picked.code, kind: picked.kind });
     props.setShowCreateNewAssetWindow(false);
@@ -145,7 +147,7 @@ export default function EditDialog({ props }: { props: Props }) {
 
   return (
     <div className="scrim" onClick={close}>
-      <div className="dialog" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
+      <div className="dialog" style={{ width: 480 }} ref={box} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         {stage === 'address' ? (
           <>
             <h3>Track an address</h3>
