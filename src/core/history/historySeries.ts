@@ -8,7 +8,7 @@
 // worth nothing there. A point that lacks a source the points on both sides of it have (taken before that
 // source had loaded, see HistoryPoint.complete) is left out: it would draw a dip of all that source holds.
 import type {CurrencyKind, CurrencyPick} from "../domain/currencyKind";
-import {BalanceHistory, HistoryPoint, pointSources, priceKey} from "./balanceHistory";
+import {BalanceHistory, HistoryPoint, POINT_EVERY, pointSources, priceKey} from "./balanceHistory";
 
 export type HistoryKind = 'total' | 'type' | 'currency' | 'holding';
 
@@ -188,8 +188,11 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
             about.set(key, describe(h.code, h.kind));
             add(row, key, value);
         });
-        // (a point of the history from the same moment gives way to it)
-        if (times.length && times[times.length - 1] >= now) { times.pop(); totals.pop(); rows.pop(); lacks.pop(); leftAfter.pop(); recorded--; }
+        // A point of the history from these 15 minutes gives way to it: it is the one now is recorded in place
+        // of (see withPoint), and as now it isn't drawn twice, a moment apart, with a step between (one taken
+        // before every source had loaded, or before a price moved).
+        const slot = (at: number) => Math.floor(at / POINT_EVERY);
+        if (recorded && (times[recorded - 1] >= now || slot(times[recorded - 1]) === slot(now))) { times.pop(); totals.pop(); rows.pop(); lacks.pop(); leftAfter.pop(); recorded--; }
         times.push(now);
         totals.push(total);
         rows.push(row);

@@ -276,8 +276,14 @@ it('draws a point on the History view as it is recorded, while it is looked at',
   await waitFor(() => expect(vertices()).toBe(3));
   await run(15);
   await waitFor(async () => expect(await pointsOf(historyStore, key)).toHaveLength(3));
-  // the one just recorded, beside now, without anything being done
-  await waitFor(() => expect(vertices()).toBe(4));
+  // the one just recorded is these 15 minutes' and gives way to now (it is recorded again in place of it):
+  // no step a moment before now
+  await run(5);
+  expect(vertices()).toBe(3);
+  // the next 15 minutes: it is a point of the history, drawn beside now without anything being done
+  vi.setSystemTime(Math.ceil(Date.now() / POINT_EVERY) * POINT_EVERY + 1_000);
+  await runUntil(() => vertices() === 4, 30_000);
+  expect(vertices()).toBe(4);
 });
 
 it('deletes a point of its history from the History view, and draws the history without it', async () => {
