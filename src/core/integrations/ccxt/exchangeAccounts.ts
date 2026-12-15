@@ -58,7 +58,8 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     kucoin: [{title: 'Funding', ask: {type: 'main'}}],
     myokx: [FUNDING],
     okxus: [FUNDING],
-    // (the collateral one holds what futures and margin trade with: a debt there is a balance below zero)
+    // (the collateral one holds what futures and margin trade with. What is borrowed there and the profit of open
+    // positions are told apart from it, and are not in it yet)
     whitebit: [{title: 'Main', ask: {account: 'main'}}, {title: 'Collateral', ask: {type: 'swap'}}],
 };
 

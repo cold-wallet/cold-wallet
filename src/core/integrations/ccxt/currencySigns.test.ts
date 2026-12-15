@@ -31,6 +31,13 @@ describe('what exchanges really tell of currencies with a fiat code (scripts/cur
 });
 
 describe('money or a coin', () => {
+    it('a guess of money is so unless the name is another thing\'s, or the code no money\'s (KuCoin: no networks)', () => {
+        const guessed = (name: string, traded = false) => ({money: true, guessed: true, name, traded, listed: true});
+        expect([is('SCR', guessed('Scroll', true)), is('RON', guessed('New Ley', true)), is('NOK', guessed('Norwegian Krone', true)),
+            is('TRY', guessed('Turkish Lira')), is('KYD', guessed('kyd')), is('KCUSD', guessed('KCUSD'))])
+            .toEqual(['coin', 'money', 'money', 'money', 'money', 'coin']);
+    });
+
     it('a code no money has is a coin, unless the exchange says otherwise; dollars, euros and pounds are money', () => {
         expect([is('BTC', {pays: true, listed: true}), is('USDT', {pays: true}), is('NEW', {money: true})]).toEqual(['coin', 'coin', 'money']);
         ['USD', 'EUR', 'GBP'].forEach((code) => expect(is(code, {name: 'Something else', networks: ['ERC20'], traded: true})).toBe('money'));
@@ -73,9 +80,12 @@ it('is read from what ccxt has: a list it made up itself of the markets is not t
         'BTC/TRY': {spot: true, base: 'BTC', quote: 'TRY'}, 'MNT/TRY': {spot: true, base: 'MNT', quote: 'TRY'}, 'CHF/USD:USD': {spot: false, base: 'CHF', quote: 'USD'},
     };
     const currencies = {TRY: {type: 'fiat', info: {}}, MNT: {name: 'Mantle', networks: {ERC20: {}}, info: {}}, CHF: {info: undefined}};
-    const nothing = {money: false, pays: false, traded: false, name: undefined, networks: [], listed: false};
+    const nothing = {money: false, guessed: false, pays: false, traded: false, name: undefined, networks: [], listed: false};
     expect(currencySigns({markets, currencies}, 'TRY')).toEqual({...nothing, money: true, pays: true, listed: true});
     expect(currencySigns({markets, currencies}, 'MNT')).toEqual({...nothing, traded: true, name: 'Mantle', networks: ['ERC20'], listed: true});
     expect(currencySigns({markets, currencies}, 'CHF')).toEqual({...nothing, traded: true});
     expect(currencySigns({}, 'CHF')).toEqual(nothing);
+    // (KuCoin's word on money is ccxt's guess: it is sent by no network)
+    const kucoin = {id: 'kucoin', markets: {}, currencies: {SCR: {type: 'fiat', name: 'Scroll', info: {}}}};
+    expect(currencySigns(kucoin, 'SCR')).toEqual({...nothing, money: true, guessed: true, name: 'Scroll', listed: true});
 });
