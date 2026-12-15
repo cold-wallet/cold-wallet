@@ -1,4 +1,5 @@
 import axios, {AxiosResponse} from "axios";
+import {inTime} from "../answerTime";
 import fiatCurrencies from "../../fiatCurrencies";
 import MonobankCurrencyResponse from "./MonobankCurrencyResponse";
 import MonobankUserDataResponse, {MonobankAccountResponse, MonobankJarResponse} from "./MonobankUserDataResponse";
@@ -115,7 +116,7 @@ function extractAssetsFromMonobankJars(jars: MonobankJarResponse[], unread: Unre
 const monobankApiClient = {
     fetchMonobankRatesAndCurrencies: async (): Promise<ApiResponse<MonobankPublicDataResponse | any>> => {
         try {
-            const response: AxiosResponse<MonobankCurrencyResponse[]> = await axios.get(urlMonobankRates);
+            const response: AxiosResponse<MonobankCurrencyResponse[]> = await axios.get(urlMonobankRates, inTime());
             if (response.data?.length) {
                 let monobankCurrencies: { [index: string]: FiatCurrency } = reduceToObject(
                     response.data, (rate: MonobankCurrencyResponse) => {
@@ -153,6 +154,7 @@ const monobankApiClient = {
     getUserInfo: async (token: string): Promise<ApiResponse<MonobankUserInfo>> => {
         try {
             const response: AxiosResponse<MonobankUserDataResponse> = await axios.get(urlMonobankClientInfo, {
+                ...inTime(),
                 headers: {
                     "X-Token": token,
                 }

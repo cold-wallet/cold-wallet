@@ -1,5 +1,7 @@
 import ApiResponse from "../../domain/ApiResponse";
-import Binance, {Account, Symbol, TradingType, TradingType_LT} from 'binance-api-node'
+import {Account, Symbol, TradingType, TradingType_LT} from 'binance-api-node'
+import Binance from './binance-api-node/dist'
+import {fetchInTime, LIST_MS} from "../answerTime";
 import BinanceApiService from "./BinanceApiService";
 import reduceToObject from "../../utils/reduceToObject";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
@@ -49,7 +51,7 @@ export function binanceSectionOf(info: AccountInfo | null, assetId: string): Bin
 const binanceApiClient = {
     fetchBinancePrices: async (): Promise<ApiResponse<{ [p: string]: string } | any>> => {
         try {
-            const prices = await Binance().prices();
+            const prices = await Binance({fetch: fetchInTime()}).prices();
             return ApiResponse.success(200, prices,)
         } catch (error: any) {
             console.warn('Error fetching prices from binance:', error.message || error);
@@ -64,7 +66,7 @@ const binanceApiClient = {
             // without the permission sets of every pair: they are most of the reply (17 MB → 7 MB)
             // and nothing here reads them
             // (the library passes any query on; its typings only know `symbol`)
-            const exchangeInfo = Binance().exchangeInfo as unknown as
+            const exchangeInfo = Binance({fetch: fetchInTime(fetch, LIST_MS)}).exchangeInfo as unknown as
                 (q: { showPermissionSets: boolean }) => ReturnType<ReturnType<typeof Binance>['exchangeInfo']>;
             const response = await exchangeInfo({showPermissionSets: false});
             const binanceCurrenciesLoaded: {

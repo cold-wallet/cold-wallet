@@ -4,7 +4,7 @@ import {createProxy} from '../../../../proxy/handler';
 import {CCXT_PROXY_BUSY} from '../ccxt/ccxtErrors';
 import {ProxyError} from '../ccxt/exchangeProxy';
 import binanceApiClient, {type AccountInfo, type BinanceSection, CORE_SECTIONS, HEAVY_SECTIONS} from './binanceApiClient';
-import {ANSWER_TIMEOUT_MS} from './BinanceApiService';
+import {ANSWER_MS} from '../answerTime';
 import {binanceFailKind, binanceRefusal} from './binanceErrors';
 
 const {createHmac} = process.getBuiltinModule('node:crypto');
@@ -137,7 +137,7 @@ it.each([['never comes', true], ['stops halfway', false]])('an answer that %s is
     });
     // (spot goes through the proxy, the futures don't)
     const came = await load(['spot', 'futuresUsdM', 'funding']);
-    expect(given.slice(0, 3)).toEqual([ANSWER_TIMEOUT_MS, ANSWER_TIMEOUT_MS, ANSWER_TIMEOUT_MS]); // (then the proxy's own)
+    expect(given.slice(0, 3)).toEqual([ANSWER_MS, ANSWER_MS, ANSWER_MS]); // (then the proxy's own)
     for (const section of ['spot', 'futuresUsdM'] as BinanceSection[]) {
         expect((came[section] as Error).message).toBe('no answer in time');
         expect(binanceFailKind(section, came[section])).toBe('retry');

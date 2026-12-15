@@ -1,5 +1,6 @@
 import ApiResponse from "../../domain/ApiResponse";
 import axios, {AxiosResponse} from "axios";
+import {inTime, LIST_MS} from "../answerTime";
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import PLATFORM_CHAINID from "./platforms";
@@ -65,6 +66,7 @@ const apiClient = {
             const urlPrices = apiBaseUrl + apiPrefix + "/simple/price";
             const pricesResponse: AxiosResponse<CoinGeckoPriceResponse>
                 = await axios.get(urlPrices, {
+                ...inTime(),
                 params: {
                     ids: currenciesParam,
                     vs_currencies: vsCurrencies,
@@ -98,6 +100,7 @@ const apiClient = {
             // token scan (covers tokens the small Uniswap list omits, e.g. XAUT/Tether Gold).
             const url = apiBaseUrl + apiPrefix + "/coins/list";
             const response: AxiosResponse<CoinGeckoCurrencyResponse[]> = await axios.get(url, {
+                ...inTime(LIST_MS),
                 params: {include_platform: true},
             });
             if (response.data?.length) {
@@ -151,7 +154,7 @@ const apiClient = {
         try {
             const response: AxiosResponse<{ [id: string]: { usd?: number } }> = await axios.get(
                 apiBaseUrl + apiPrefix + "/simple/price",
-                {params: {ids: ids.join(","), vs_currencies: "usd", precision: "full"}},
+                {...inTime(), params: {ids: ids.join(","), vs_currencies: "usd", precision: "full"}},
             );
             const prices: { [id: string]: number } = {};
             Object.entries(response.data || {}).forEach(([id, p]) => {
@@ -168,7 +171,7 @@ const apiClient = {
     async fetchFiatRates(): Promise<ApiResponse<FiatRates | any>> {
         try {
             const response: AxiosResponse<{ rates?: { [code: string]: { value?: number, type?: string } } }> =
-                await axios.get(apiBaseUrl + apiPrefix + "/exchange_rates");
+                await axios.get(apiBaseUrl + apiPrefix + "/exchange_rates", inTime());
             const all = response.data?.rates ?? {};
             const usd = all.usd?.value;
             if (!(typeof usd === "number" && usd > 0 && isFinite(usd))) return ApiResponse.fail(0, "no USD rate");
@@ -189,7 +192,7 @@ const apiClient = {
     async fetchSubCurrencies(): Promise<ApiResponse<string[] | any>> {
         try {
             const urlVsCurrencies = apiBaseUrl + apiPrefix + "/simple/supported_vs_currencies";
-            const response: AxiosResponse<string[]> = await axios.get(urlVsCurrencies);
+            const response: AxiosResponse<string[]> = await axios.get(urlVsCurrencies, inTime());
             if (response.data?.length) {
                 return ApiResponse.success(200, response.data,)
             } else {

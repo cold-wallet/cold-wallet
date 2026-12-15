@@ -1,6 +1,7 @@
 import ApiResponse from "../../domain/ApiResponse";
 import {AccountBalance, Instrument, RestClient, SubAccountBalances, Ticker} from 'okx-api';
 import axios from 'axios';
+import {inTime, LIST_MS} from "../answerTime";
 import AssetDTO from "../../domain/AssetDTO";
 import {exchangeAssetType, isFiatCode} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
@@ -10,7 +11,7 @@ const okxApiClient = {
     fetchPrices: async (): Promise<ApiResponse<{ [p: string]: string } | any>> => {
         try {
             const response = await axios.get('https://www.okx.com/api/v5/market/tickers', {
-                params: { instType: 'SPOT' }
+                ...inTime(), params: { instType: 'SPOT' }
             });
             const tickers: Ticker[] = response.data.data;
             const prices = tickers.reduce((merged: { [p: string]: string }, ticker) => {
@@ -41,7 +42,7 @@ const okxApiClient = {
                 }
             }
             const response = await axios.get('https://www.okx.com/api/v5/public/instruments', {
-                params: { instType: 'SPOT' }
+                ...inTime(LIST_MS), params: { instType: 'SPOT' }
             });
             const instruments: Instrument[] = response.data.data;
             const traded = instruments.filter(instrument => instrument.state !== "preopen");
@@ -77,7 +78,7 @@ const okxApiClient = {
         okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
         ccy?: string,
     ): Promise<AssetDTO[]> {
-        const client = new RestClient(credentials);
+        const client = new RestClient(credentials, undefined, {}, inTime());
         const balances: AccountBalance[] = await client.getBalance(ccy ? {ccy} : undefined);
         return accountDetails(balances, 'trading account')
             .filter(balance => Number(balance.eq))
@@ -89,7 +90,7 @@ const okxApiClient = {
         subAccountName: string,
         okxCurrencies: { [index: string]: OkxCurrencyResponse } | null,
     ): Promise<AssetDTO[]> {
-        const client = new RestClient(credentials);
+        const client = new RestClient(credentials, undefined, {}, inTime());
         const subAccountBalances: SubAccountBalances[] = await client.getSubAccountBalances({
             subAcct: subAccountName
         });
