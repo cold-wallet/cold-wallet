@@ -5,7 +5,7 @@ import {CHECKED_WITH, PROXY_HOSTS} from '../../../../proxy/exchanges';
 import {dependencies} from '../../../../package.json';
 import {
     CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNSIGNED,
-    CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
+    CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, refusalIn,
 } from './ccxtErrors';
 import {AssetType} from '../../domain/AssetDTO';
 import ccxtConnector from './ccxtConnector';
@@ -425,6 +425,52 @@ describe('an answer that is no data', () => {
     });
 });
 
+describe('an answer that says no where ccxt lets it pass', () => {
+    it.each([
+        ['bitfinex', ['error', 10100, 'apikey: invalid']],
+        ['woo', {success: false, code: -1999, message: 'something new'}],
+        ['coinspot', {status: 'error', message: 'something new'}],
+        ['coinone', {result: 'error', errorCode: '107', errorMsg: 'Parameter error'}],
+        // (its futures v5: a code only, which ccxt doesn't know; the older ones say it by `status`)
+        ['htx', {code: 4002, message: 'something new', data: null}],
+        ['htx', {code: '4002', message: 'something new', data: null}],
+        ['hashkey', {code: -1001, msg: 'something new'}],
+    ])('%s: %j is a refusal', (name, answer) => {
+        expect(refusalIn(name, answer)).not.toBeNull();
+    });
+
+    it.each([
+        // (when all is well: as each says it, or says nothing)
+        ['bitfinex', [['exchange', 'BTC', 1.5, 0, 1.5]]],
+        ['woo', {success: true, data: {holding: []}}],
+        ['mexc', {success: true, code: 0, data: []}],
+        ['coinone', {result: 'success', errorCode: '0', balances: []}],
+        ['p2b', {success: true, errorCode: '', message: '', result: {}}],
+        ['htx', {code: 200, message: 'Success', data: {details: []}}],
+        ['htx', {code: '200', data: {details: []}}],
+        ['htx', {status: 'ok', code: 200, data: {list: []}}],
+        ['htx', {status: 'ok', data: [{symbol: 'BTC', margin_balance: 1}]}],
+        ['hashkey', [{asset: 'USDT', balance: '1'}]],
+        ['hashkey', {code: '0000', balances: []}],
+        ['hashkey', {balances: [], userId: '1'}],
+        // (a code that is no refusal where only HTX's and HashKey's say it so: WhiteBIT's 0 ccxt reads itself)
+        ['kucoin', {code: '200000', data: []}],
+        ['whitebit', {BTC: {main_balance: '1'}}],
+        ['gate', []],
+        ['bitstamp', [{currency: 'btc', total: '1'}]],
+        ['bybit', {retCode: 0, result: {}}],
+        ['okx', {code: '0', data: []}],
+        ['digifinex', {code: 200, data: []}],
+        ['xt', {rc: 0, mc: 'SUCCESS', result: {assets: []}}],
+        ['coinbase', {accounts: [], has_next: false}],
+        ['kraken', {error: [], result: {}}],
+        ['htx', 'not data'],
+        ['htx', null],
+    ])('%s: %j is not', (name, answer) => {
+        expect(refusalIn(name, answer)).toBeNull();
+    });
+});
+
 describe('money is told from coins by what the exchange makes known of them', () => {
     const PUBLIC = {
         // (BOB is a coin by its network, CLP money as it is neither sent nor traded, PLN a coin by its name; PEN is what is paid with)
@@ -684,6 +730,27 @@ describe('futures and margin', () => {
         // (one not opened: none)
         expect([success, error ?? null, Object.entries(accounts ?? {}).filter(([, read]) => read !== 'ok' && read !== 'none'),
             (result ?? []).map((a) => [a.name, a.amount])]).toEqual([true, null, [], is]);
+    });
+
+    it('an account whose answer says no is not read, and keeps what it had; the others are read', async () => {
+        const [, answer, , known] = CASES.find(([name]) => name === 'htx')!;
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 7 * 86_400_000);
+        vi.spyOn((ccxt as any).htx.prototype, 'loadMarkets').mockImplementation(async function (this: any) {
+            return this.setMarkets({}, Object.fromEntries(known!.map((id) => [id.toUpperCase(), {id, code: id.toUpperCase(), valueScale: 8, precision: 0.00000001}])));
+        });
+        // (a code ccxt doesn't know of, and no `status`)
+        const {success, accounts, result} = await askAtUrl('htx', (url) => json(/v5\/account\/balance/.test(url.pathname)
+            ? {code: 4002, message: 'something new', data: null} : answer(url)));
+        expect([success, accounts?.Futures, (result ?? []).some((a) => a.name === 'USDT Futures'), (result ?? []).some((a) => a.name === 'BTC Coin Futures')])
+            .toEqual([true, 'failed', false, true]);
+    });
+
+    it('a main account whose answer says no is a failure, not an empty account', async () => {
+        vi.spyOn((ccxt as any).woo.prototype, 'loadMarkets').mockImplementation(async function (this: any) {
+            Object.assign(this, {markets: {}, markets_by_id: {}, currencies: {}, currencies_by_id: {}});
+        });
+        const {success} = await askAtUrl('woo', () => json({success: false, code: -1999, message: 'something new'}));
+        expect(success).toBe(false);
     });
 
     it.each([

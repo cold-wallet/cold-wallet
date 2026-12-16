@@ -7,7 +7,7 @@ import {sendableHeaders} from "../sendable";
 import {giveUpAfter} from "../answerTime";
 import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
-    CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
+    CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, refusalIn,
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
@@ -242,6 +242,9 @@ const ccxtConnector = {
                         const answer = await request.apply(this, asked);
                         // (ccxt passes on what isn't data as it is, a page that says "maintenance", and finds no balances in it)
                         if (account && typeof answer === 'string') throw new ccxt.ExchangeNotAvailable(`${exchange} answered with something other than data`);
+                        // (one that says no in a way ccxt doesn't know of, which it passes on as an answer: no balances in it)
+                        const no = account ? refusalIn(name, answer) : null;
+                        if (no) throw new ccxt.ExchangeError(`${exchange} said no (${no}): ${JSON.stringify(answer).slice(0, 300)}`);
                         return answer;
                     } catch (e) {
                         if (account && ccxt.NetworkError && e instanceof ccxt.NetworkError) unanswered = e;

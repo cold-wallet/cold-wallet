@@ -25,3 +25,25 @@ export const CCXT_PROXY_STOPPED = -9;
 /** The keys are limited to IP addresses: ours, that of the proxy, or this device's isn't one of them. */
 export const CCXT_OUR_ADDRESS = -10;
 export const CCXT_YOUR_ADDRESS = -11;
+
+/** Where an exchange says only by a code that it says no: what it says when all is well (ccxt throws only for the codes
+ *  it knows of these). HTX's newer answers (its futures v5) have no `status`, only a code; HashKey's come as all is well. */
+const FINE_CODES: Record<string, string[]> = {htx: ['200'], hashkey: ['0', '0000']};
+
+/** How an answer to a question about the account says no where ccxt lets it pass: none of the exchanges sends these when
+ *  all is well. An answer with none of them is taken as it is: many say nothing when all is well (a list, or the coins
+ *  themselves). Null: it doesn't say no. */
+export function refusalIn(name: string, answer: unknown): string | null {
+    // (Bitfinex: ["error", 10100, "apikey: invalid"])
+    if (Array.isArray(answer)) return answer[0] === 'error' ? 'an error' : null;
+    if (!answer || typeof answer !== 'object') return null;
+    const said = answer as Record<string, unknown>;
+    if (said.success === false) return 'success: false';
+    if (said.status === 'error') return 'status: error';
+    // (Coinone: "0" when all is well; P2B: "")
+    if (said.errorCode !== undefined && said.errorCode !== null && !['', '0'].includes(String(said.errorCode))) return `errorCode ${said.errorCode}`;
+    const fine = Object.prototype.hasOwnProperty.call(FINE_CODES, name) ? FINE_CODES[name] : null;
+    // (HTX's older answers say it by their `status`)
+    if (fine && !('status' in said) && 'code' in said && !fine.includes(String(said.code))) return `code ${said.code}`;
+    return null;
+}
