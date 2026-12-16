@@ -7,7 +7,7 @@ import {sendableHeaders} from "../sendable";
 import {giveUpAfter} from "../answerTime";
 import {
     CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
-    CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
+    CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, answerOf, refusalIn, tieAnswers, told,
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
@@ -223,6 +223,7 @@ const ccxtConnector = {
                     secret: asKey(apiSecret),
                     password: password,
                 });
+                tieAnswers(exchangeInstance);
                 if (viaProxy(exchange)) {
                     const ask = fetchThroughProxy(exchange);
                     // (ccxt makes an error of its own of it, and leaves the reason out)
@@ -241,7 +242,18 @@ const ccxtConnector = {
                     try {
                         const answer = await request.apply(this, asked);
                         // (ccxt passes on what isn't data as it is, a page that says "maintenance", and finds no balances in it)
-                        if (account && typeof answer === 'string') throw new ccxt.ExchangeNotAvailable(`${exchange} answered with something other than data`);
+                        if (account && typeof answer === 'string') {
+                            const page = new ccxt.ExchangeNotAvailable(`${exchange} answered with something other than data`);
+                            told(page, answer);
+                            throw page;
+                        }
+                        // (one that says no in a way ccxt doesn't know of, which it passes on as an answer: no balances in it)
+                        const no = account ? refusalIn(name, answer) : null;
+                        if (no) {
+                            const refusal = new ccxt.ExchangeError(`${exchange} said no (${no}): ${JSON.stringify(answer).slice(0, 300)}`);
+                            told(refusal, answer);
+                            throw refusal;
+                        }
                         return answer;
                     } catch (e) {
                         if (account && ccxt.NetworkError && e instanceof ccxt.NetworkError) unanswered = e;
@@ -308,7 +320,8 @@ const ccxtConnector = {
                         console.warn(`could not read the ${account.title} account of ${exchange}:`, e);
                         accounts[account.title] = ccxt.AccountNotEnabled && e instanceof ccxt.AccountNotEnabled ? 'none'
                             : ccxt.OperationFailed && e instanceof ccxt.OperationFailed ? 'no-answer'
-                            : ccxt.AuthenticationError && e instanceof ccxt.AuthenticationError || aboutKeys(exchangeInstance.last_http_response)
+                            // (its own answer: others of the exchange's may be asked at once)
+                            : ccxt.AuthenticationError && e instanceof ccxt.AuthenticationError || aboutKeys(answerOf(e))
                                 ? 'refused' : 'failed';
                     }
                 }

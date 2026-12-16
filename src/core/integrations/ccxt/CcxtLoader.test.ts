@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { stateOf } from '../../refresh/refreshState';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
-import { balancesComing } from '../../refresh/describe';
+import { balancesComing, headerView, sourceView } from '../../refresh/describe';
 import { sourceState } from '../../history/snapshot';
 import { onState } from '../connecting';
 import CcxtLoader, { accountRead, CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, OVERVIEW_AGAIN_MS, savedEnabledCcxtIntegrations } from './CcxtLoader';
@@ -152,20 +152,33 @@ describe("an exchange's other account", () => {
     expect(state().error?.why).toBeUndefined();
     expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').error).toBeNull();
 
-    // (it failed at the exchange: the keys aren't blamed)
+    // (it failed at the exchange, with no balances of it here: none may be missing or out of date, most likely it
+    // isn't opened. Said only where the exchange's own are looked at: not as a failure of the connection)
     clock.mockRestore();
     const failed = later(180_000);
     connector.loadUserData.mockResolvedValueOnce(answer('failed', coin('whitebit', 'BTC')));
     await act(async () => result.current.refreshCcxt());
     failed.mockRestore();
-    expect(state()).toMatchObject({ running: 0, error: { kind: 'unavailable', why: 'account-failed' } });
-    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys').note)
-      .toBe('Couldn’t read the main account of WhiteBIT, so its balances may be missing or out of date.');
+    expect(state()).toMatchObject({ running: 0, error: { kind: 'unavailable' } });
+    expect(state().error?.why).toBeUndefined();
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys')).toMatchObject({ note: 'Balances update automatically' });
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys').failed).toBeUndefined();
+    expect(headerView(result.current.tracker.current(), Date.now()).title).not.toMatch(/main/i);
+    expect(sourceView(result.current.tracker.current(), 'ccxt:whitebit', Date.now()).title).toMatch(/Not available: /);
 
     const after = later(240_000);
     connector.loadUserData.mockResolvedValueOnce(answer('ok', main('ETH')));
     await act(async () => result.current.refreshCcxt());
     expect([names(result.current.ccxtUserData), state().error, state().running]).toEqual([['ETH Main'], null, 0]);
+
+    // (it failed with balances of it here, kept: they may be out of date. The keys aren't blamed)
+    const failedWith = later(270_000);
+    connector.loadUserData.mockResolvedValueOnce(answer('failed'));
+    await act(async () => result.current.refreshCcxt());
+    failedWith.mockRestore();
+    expect([names(result.current.ccxtUserData), state().error]).toEqual([['ETH Main'], expect.objectContaining({ kind: 'unavailable', why: 'account-failed' })]);
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys').note)
+      .toBe('Couldn’t read the main account of WhiteBIT, so its balances may be missing or out of date.');
 
     // (said to be none while its balances are here: it wasn't read, and they are kept)
     const none = later(300_000);
@@ -247,7 +260,9 @@ describe("an exchange's other account", () => {
         ({ history }) => { at++; if (!history.known) unknown.push(at); });
       expect(asked).toBe(3);
       expect(unknown).toEqual([]);
-      expect(other.error?.why).toBe(was === 'ok' ? undefined : was === 'refused' ? 'no-account' : 'account-failed');
+      // (one that failed with no balances of it here is said only where the exchange's own are looked at)
+      expect(other.error?.why).toBe(was === 'refused' ? 'no-account' : undefined);
+      expect(other.error?.kind).toBe(was === 'ok' ? undefined : 'unavailable');
     });
 
     it('history waits for neither once the keys are turned down, and for both while it gives no answer', async () => {

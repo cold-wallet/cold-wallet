@@ -25,3 +25,57 @@ export const CCXT_PROXY_STOPPED = -9;
 /** The keys are limited to IP addresses: ours, that of the proxy, or this device's isn't one of them. */
 export const CCXT_OUR_ADDRESS = -10;
 export const CCXT_YOUR_ADDRESS = -11;
+
+/** Where an exchange says only by a code that it says no: what it says when all is well (ccxt throws only for the codes
+ *  it knows of these). HTX's newer answers (its futures v5) have no `status`, only a code; HashKey's come as all is well. */
+const FINE_CODES: Record<string, string[]> = {htx: ['200'], hashkey: ['0', '0000']};
+
+/** How an answer to a question about the account says no where ccxt lets it pass: none of the exchanges sends these when
+ *  all is well. An answer with none of them is taken as it is: many say nothing when all is well (a list, or the coins
+ *  themselves). Null: it doesn't say no. */
+export function refusalIn(name: string, answer: unknown): string | null {
+    // (Bitfinex: ["error", 10100, "apikey: invalid"])
+    if (Array.isArray(answer)) return answer[0] === 'error' ? 'an error' : null;
+    if (!answer || typeof answer !== 'object') return null;
+    const said = answer as Record<string, unknown>;
+    if (said.success === false) return 'success: false';
+    if (said.status === 'error') return 'status: error';
+    // (Coinone: "0" when all is well; P2B: "")
+    if (said.errorCode !== undefined && said.errorCode !== null && !['', '0'].includes(String(said.errorCode))) return `errorCode ${said.errorCode}`;
+    const fine = Object.prototype.hasOwnProperty.call(FINE_CODES, name) ? FINE_CODES[name] : null;
+    // (HTX's older answers say it by their `status`)
+    if (fine && !('status' in said) && 'code' in said && !fine.includes(String(said.code))) return `code ${said.code}`;
+    return null;
+}
+
+/** The answer an error came of, as it came (see tieAnswers): none where nothing was answered. */
+export function answerOf(e: unknown): string | undefined {
+    const answer = e && typeof e === 'object' ? (e as { answer?: unknown }).answer : undefined;
+    return typeof answer === 'string' ? answer : undefined;
+}
+
+/** Gives an error the answer it came of, as it came. ccxt keeps only the last answer of all (last_http_response),
+ *  which, with questions asked at once or one that got no answer, may be another's. It looks at each answer for what
+ *  is wrong right as it reads it: there, the answer is that one's own. */
+export function tieAnswers(instance: { handleErrors?: unknown, handleHttpStatusCode?: unknown }): void {
+    const tie = (method: 'handleErrors' | 'handleHttpStatusCode', body: number) => {
+        const check = instance[method];
+        if (typeof check !== 'function') return;
+        instance[method] = function (this: unknown, ...answered: unknown[]) {
+            try {
+                return check.apply(this, answered);
+            } catch (e) {
+                told(e, answered[body]);
+                throw e;
+            }
+        };
+    };
+    tie('handleErrors', 5);
+    tie('handleHttpStatusCode', 4);
+}
+
+/** (not counted among its own: it isn't written out with it) */
+export function told(e: unknown, answer: unknown): void {
+    if (!e || typeof e !== 'object' || answerOf(e) !== undefined || answer === undefined || answer === null) return;
+    Object.defineProperty(e, 'answer', {value: typeof answer === 'string' ? answer : JSON.stringify(answer), enumerable: false});
+}
