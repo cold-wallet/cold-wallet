@@ -409,11 +409,11 @@ const NOT_READ: Record<string, string> = {
     backpack: 'Futures.',
     bigone: 'Futures.',
     bitstamp: 'Earn. Bitstamp doesn’t tell whether the coins in it stay in the balance, so they could count twice.',
-    gate: 'fixed-term lending, Dual Investment, on-chain staking and structured products. Gate doesn’t tell clearly what they hold.',
+    gate: 'Fixed-term lending, Dual Investment, on-chain staking and structured products. Gate doesn’t tell clearly what they hold.',
     kucoin: 'Dual Investment.',
     lbank: 'Futures.',
     mexc: 'Isolated Margin. MEXC gives it one pair at a time.',
-    whitebit: 'Earn. WhiteBIT doesn’t give it to ordinary keys.',
+    whitebit: 'Earn. WhiteBIT opens it to API keys only on request to its support.',
 };
 
 /** What of the exchange isn't read here yet, and why (see NOT_READ). */

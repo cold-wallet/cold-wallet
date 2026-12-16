@@ -37,9 +37,26 @@ describe('what the form says of the accounts of an exchange', () => {
 
     it('names those not given, then those not read; the list of integrations says neither', () => {
         const status = unread(refused(refused({}, 'ccxt:gate/earn'), 'ccxt:gate/isolated margin'), 'ccxt:gate/futures');
-        expect(onState(status, 'gate', 'Gate', 'keys').note).toBe('Gate didn’t give the balances of its Earn and Isolated Margin accounts.'
+        expect(onState(status, 'gate', 'Gate', 'keys').note).toBe('Gate didn’t give the balances of its Isolated Margin and Earn accounts.'
             + ' Check the keys’ permissions. Couldn’t read the Futures account of Gate, so its balances may be missing or out of date.');
         expect(onState(status, 'gate', 'Gate', 'keys', false).failed).toBeUndefined();
+    });
+
+    it('in the order the exchange has them, whichever failed last', () => {
+        const status = fail(refused({}, 'ccxt:gate/futures'), 'ccxt:gate/earn', T + 60_000, 'Not given', 'unavailable', false, 'no-account');
+        expect(onState(status, 'gate', 'Gate', 'keys').note).toBe('Gate didn’t give the balances of its Futures and Earn accounts. Check the keys’ permissions.');
+    });
+
+    it('its own balances retried are said before one of its accounts', () => {
+        const status = fail(refused({}, 'ccxt:gate/earn'), 'ccxt:gate', T + 60_000, 'No answer', 'retry');
+        expect(onState(status, 'gate', 'Gate', 'keys')).toMatchObject({state: 'On', note: 'Couldn’t update all balances. Trying again…'});
+        expect(onState(fail(status, 'ccxt:gate', T + 60_000, 'No answer', 'retry', true), 'gate', 'Gate', 'keys').note)
+            .toBe('Gate didn’t give the balances of its Earn account. Check the keys’ permissions.');
+    });
+
+    it('another of its accounts retried leaves it said', () => {
+        const status = fail(refused({}, 'ccxt:gate/earn'), 'ccxt:gate/futures', T + 60_000, 'No answer', 'retry');
+        expect(onState(status, 'gate', 'Gate', 'keys').note).toBe('Gate didn’t give the balances of its Earn account. Check the keys’ permissions.');
     });
 
     it('only those not read, when every one is given', () => {

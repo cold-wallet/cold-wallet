@@ -3,7 +3,7 @@
 import {errorsUnder, FailKind, lastSuccessUnder, RefreshStatus} from "../refresh/refreshState";
 import {ccxtScope} from "../refresh/scopeKeys";
 import {ownFields} from "./integrationKeys";
-import {accountTitleOf} from "./ccxt/exchangeAccounts";
+import {accountTitleOf, exchangeAccounts} from "./ccxt/exchangeAccounts";
 
 /** Why it didn't go on: the keys were turned down; nothing came back; it is there, but doesn't let a page in a
  *  browser read its answers; the app no longer knows it; it asks for something that can't be given here, or for
@@ -80,14 +80,21 @@ export function onState(status: RefreshStatus, name: string, title: string, what
     const source = ownFields(name) ? name : ccxtScope(name);
     const errors = errorsUnder(status, source).filter((e) => accounts || !ABOUT_AN_ACCOUNT.includes(e.why));
     const said = errors.find((e) => e.kind === 'fatal') ?? errors.find((e) => e.why);
+    // (one that is retried quietly reads as loading, see ScopeError.quiet)
+    const retried = (e: { kind: FailKind, quiet?: boolean }) => e.kind === 'retry' && !e.quiet;
+    const RETRIED = {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
     if (said && ABOUT_AN_ACCOUNT.includes(said.why)) {
-        // (every account, as the exchange calls it: those not given, then those not read)
-        const note = ABOUT_AN_ACCOUNT.map((why) => errors.filter((e) => e.why === why).map((e) => accountTitleOf(e.key)))
+        // (its own balances not coming is more than one of its accounts)
+        if (errors.some((e) => e.key === source && retried(e))) return RETRIED;
+        // (every account, as the exchange calls it and in its order: those not given, then those not read)
+        const order = exchangeAccounts(name).map((a) => a.title);
+        const place = (t: string) => (order.includes(t) ? order.indexOf(t) : order.length);
+        const note = ABOUT_AN_ACCOUNT
+            .map((why) => errors.filter((e) => e.why === why).map((e) => accountTitleOf(e.key)).sort((x, y) => place(x) - place(y)))
             .flatMap((names, i) => (names.length ? [refusalText(ABOUT_AN_ACCOUNT[i] as Refusal, title, what, names)] : []));
         return {state: 'On', note: note.join(' '), failed: true, why: said.why};
     }
     if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what, accountTitleOf(said.key)), failed: true, why: said.why};
-    // (one that is retried quietly reads as loading, see ScopeError.quiet)
-    if (errors.some((e) => e.kind === 'retry' && !e.quiet)) return {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
+    if (errors.some(retried)) return RETRIED;
     return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};
 }
