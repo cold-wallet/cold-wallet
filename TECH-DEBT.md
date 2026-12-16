@@ -69,6 +69,10 @@ account's own mode for that).
 - **Why it is left:** it was so before; reading it from the unified account changes the balance every such user has,
   and Gate's answers can't be checked without a key.
 - **To change it:** with such an account at hand, have ccxt read it as unified where its own mode says so.
+- **Earn beside it:** Simple Earn is read beside a unified account too. Where Earn is used as its margin
+  (`use_funding`), Gate tells its amount in its own `funding` field and gives `available` as principal and what is
+  borrowed, so it shouldn't be in the main balance; it doesn't say so outright. With such an account, compare the main
+  balance and the Earn row with what the site shows.
 
 ### KuCoin futures: one coin's answer fails the account
 
@@ -86,3 +90,48 @@ account.
 - **To change it:** with a KuCoin key whose futures are in USDT only, look at what the overview of USDC answers (the
   dev-site account probe has no KuCoin questions yet). If it is an error with a code of its own, take that code for one
   coin as none of it, as `101030` is for margin.
+
+### Bitstamp: earning not read
+
+Bitstamp's Earn (staking and lending, `/api/v2/earn/subscriptions/`) is not read.
+
+- **When it shows:** coins are in Bitstamp's Earn.
+- **What happens:** if Bitstamp takes them out of the balance, they are missing from the wallet.
+- **Why it is left:** some of its staking is opted into with the coins left in the balance (its ALGO staking was so),
+  some may take them out; read beside the balance, those left in it would count twice. Its documentation doesn't say
+  which is which.
+- **To change it:** with a Bitstamp account with coins in Earn, compare `account_balances` with `earn/subscriptions`
+  for the same coin.
+
+### Gate and KuCoin: earning other than the simple kind
+
+Gate's Simple Earn and KuCoin's savings and staking are read. Gate's fixed-term lending, dual investment, on-chain
+staking and structured products, and KuCoin's dual investment, are not.
+
+- **When it shows:** coins are in one of those.
+- **What happens:** they are missing from the wallet.
+- **Why it is left:**
+  - Gate: which of its orders' statuses still hold coins isn't documented, and on-chain staking gives a coin of its own
+    for some kinds (which is in the balance) and not for others.
+  - KuCoin's dual investment needs a permission of its own on the keys.
+- **To change it:** with an account with coins in them, see which answers list them while they are held.
+
+### Bitfinex margin: what open positions gain or lose
+
+Bitfinex's margin wallet is read as its balance (`fetchBalance({type: 'margin'})` in ccxt).
+
+- **When it shows:** a margin position is open.
+- **What happens:** the margin row is the collateral, without what the position gains or loses.
+- **Why it is left:** Bitfinex tells that as one sum for the wallet (`/auth/r/info/margin`), or per position without
+  saying in which coin.
+- **To change it:** with an open position, see in which coin `/auth/r/positions` gives its profit.
+
+### Crypto.com staking: what waits to be staked or unstaked
+
+Crypto.com's on-chain staking is read as `staked_quantity` of each position.
+
+- **When it shows:** coins are on their way into or out of staking.
+- **What happens:** if they are in neither the balance nor `staked_quantity`, they are missing until they arrive.
+- **Why it is left:** whether `staked_quantity` holds them isn't documented; adding them where it does would count them
+  twice.
+- **To change it:** while staking or unstaking, compare `user-balance` and the staking position with what the site shows.

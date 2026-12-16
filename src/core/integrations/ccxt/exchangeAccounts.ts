@@ -188,6 +188,80 @@ const gateMargin = apart(async (instance, ccxt) => {
         (r) => [r.available, r.locked], (r) => [r.borrowed, r.interest]);
 }, gateUnified);
 
+// Earning is read where the exchange takes its coins from the balance for it; where they stay in the balance (Kraken's
+// earn and staking, Bitvavo's Auto Earn, Bitfinex's lent funding) they are read there, and not again.
+
+/** The rows of all of an answer's pages, at most `most` of them (a page told it is the last, or one not full, is). A
+ *  page without rows (none is an empty list), or more pages than that, is an error: the account would be short of them. */
+async function allPages(ccxt: any, ask: (page: number) => Promise<{ rows: unknown, last: boolean }>, most = 20): Promise<unknown[]> {
+    const rows: unknown[] = [];
+    for (let page = 1; page <= most; page++) {
+        const answer = await ask(page);
+        if (!Array.isArray(answer.rows)) throw new ccxt.ExchangeError(`page ${page} has no rows`);
+        rows.push(...answer.rows);
+        if (answer.last) return rows;
+    }
+    throw new ccxt.ExchangeError(`more than ${most} pages`);
+}
+
+/** KuCoin's earning (savings, staking, its promotions), with what is being redeemed: its ETH staking is left out, as
+ *  the coin it gives for it (ksETH) is in the balance. */
+const kucoinEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin(instance, ccxt,
+    (await allPages(ccxt, async (currentPage) => {
+        const data = (await instance.earnGetEarnHoldAssets({currentPage, pageSize: 500}))?.data;
+        return {rows: data?.items, last: !(currentPage < Number(data?.totalPage))};
+    })).filter((r: any) => r?.productCategory !== 'ETH2'), (r) => r.currency, (r) => [r.holdAmount]);
+
+/** Gate's Simple Earn (lending): what is lent and what waits to be. */
+const GATE_PAGE = 100;
+const gateEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin(instance, ccxt,
+    await allPages(ccxt, async (page) => {
+        const rows = await instance.privateEarnGetUniLends({page, limit: GATE_PAGE});
+        return {rows, last: !Array.isArray(rows) || rows.length < GATE_PAGE};
+    }), (r) => r.currency, (r) => [r.amount]);
+
+/** Crypto.com's coins staked on chain, should its balance list them ("SOL.staked"): that coin. */
+const STAKED = /^(.+)\.STAKED$/i;
+
+/** Crypto.com's balance with its staked coins as those coins (see cryptocomStaking). */
+export function cryptocomMain(instance: any, ccxt: any, balances: Balances): Balances {
+    const sum: Record<string, string> = {};
+    const staked = new Set<string>();
+    Object.entries(balances).forEach(([code, total]) => {
+        const coin = STAKED.exec(code)?.[1];
+        const to = coin ? instance.safeCurrencyCode(coin) : code;
+        // (one listed with nothing is no sign of it)
+        if (coin && Number(exact(total))) staked.add(to);
+        sum[to] = ccxt.Precise.stringAdd(sum[to] ?? '0', exact(total));
+    });
+    instance.stakedInBalance = staked;
+    return sum;
+}
+
+/** Crypto.com's coins staked on chain, which it takes from the balance. A coin its balance lists as staked too is read
+ *  there (cryptocomMain), and not again. Those waiting to be staked or unstaked are left out: whether they are in it
+ *  isn't told. (A coin that earns as staked, TSTON.staked, is told in that coin.) */
+async function cryptocomStaking(instance: any, ccxt: any): Promise<Balances> {
+    const held = byCoin(instance, ccxt, (await instance.v1PrivatePostPrivateStakingGetStakingPosition({}))?.result?.data,
+        (r) => String(r.instrument_name ?? '').replace(STAKED, '$1'), (r) => [r.staked_quantity]);
+    const inBalance: Set<string> = instance.stakedInBalance ?? new Set();
+    return Object.fromEntries(Object.entries(held).filter(([code]) => !inBalance.has(code)));
+}
+
+/** Bitfinex's margin wallet, its balance (what open positions gain or lose isn't told by coin). What derivatives are
+ *  traded with is a coin of its own there (BTCF0): that coin. */
+const DERIVATIVE = /^(.+)F0$/;
+async function bitfinexMargin(instance: any, ccxt: any): Promise<Balances> {
+    const sum: Record<string, string> = {};
+    Object.entries<number | string>(await instance.fetchTotalBalance({type: 'margin'})).forEach(([code, total]) => {
+        const base = DERIVATIVE.exec(code)?.[1];
+        const coin = base && instance.safeCurrencyCode(base);
+        const to = coin && instance.currencies?.[coin] ? coin : code;
+        sum[to] = ccxt.Precise.stringAdd(sum[to] ?? '0', exact(total));
+    });
+    return sum;
+}
+
 /** HTX's margin, by its rows: what can be traded, what is held for orders, and what is borrowed and its interest (rows
  *  below zero). Cross margin is one account, isolated margin one per pair, whose coins are summed. */
 const HTX_HELD = ['trade', 'frozen', 'loan', 'interest'];
@@ -205,7 +279,8 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bingx: [FUNDING,
         {title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.swapV3PrivateGetUserBalance())?.data, (r) => r.asset, (r) => [r.equity])},
         {title: 'Coin Futures', ask: async (i, c) => byCoin(i, c, (await i.cswapV1PrivateGetUserBalance())?.data, (r) => r.asset, (r) => [r.equity])}],
-    bitfinex: [FUNDING],
+    // (what it lends stays in its funding wallet's balance)
+    bitfinex: [FUNDING, {title: 'Margin', ask: bitfinexMargin}],
     // (USDT, USDC and coin-margined futures are apart, each asked by its product type; cross and isolated margin too)
     bitget: [{title: 'Funding', ask: bitgetFunding},
         {title: 'Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'USDT-FUTURES'}), bitgetUnified)},
@@ -213,6 +288,8 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
         {title: 'Coin Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'COIN-FUTURES'}), bitgetUnified)},
         {title: 'Margin', ask: bitgetMargin(false)}, {title: 'Isolated Margin', ask: bitgetMargin(true)}],
     bitrue: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.fapiV2PrivateGetAccount())?.data?.account, (r) => r.marginCoin, (r) => [r.totalEquity])}],
+    // (its Auto Earn stays in the balance; staked for a term, coins are taken from it)
+    bitvavo: [{title: 'Staking', ask: async (i, c) => byCoin(i, c, await i.privateGetStakingBalance(), (r) => r.symbol, (r) => [r.amount]), every: EARN_EVERY}],
     // (its main one is that of USDT futures; USDC and coin-margined ones are apart, each with what its open positions
     // gain or lose, as the main one: asked as it is)
     blofin: [{title: 'Funding', ask: {accountType: 'funding'}}, {title: 'Spot', ask: blofinApart({accountType: 'spot'})},
@@ -223,10 +300,12 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bybiteu: [FUNDING],
     bybitid: [FUNDING],
     cex: [{title: 'Trading', ask: cexTrading}],
+    cryptocom: [{title: 'Staking', ask: cryptocomStaking, every: EARN_EVERY}],
     // (equity: ccxt reads it)
     digifinex: [{title: 'Futures', ask: {type: 'swap'}}],
     fmfwio: [WALLET],
-    gate: [{title: 'Futures', ask: gateFutures('usdt')}, {title: 'BTC Futures', ask: gateFutures('btc')}, {title: 'Isolated Margin', ask: gateMargin}],
+    gate: [{title: 'Futures', ask: gateFutures('usdt')}, {title: 'BTC Futures', ask: gateFutures('btc')}, {title: 'Isolated Margin', ask: gateMargin},
+        {title: 'Earn', ask: gateEarn, every: EARN_EVERY}],
     hashkey: [{title: 'Futures', ask: crossFutures}],
     hitbtc: [WALLET],
     // (USDT-margined futures, in several coins at once; coin-margined ones, each its own; cross and isolated margin)
@@ -239,7 +318,7 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
             return htxMargin((Array.isArray(pairs) ? pairs : []).flatMap((p) => p?.list ?? []), i, c);
         }}],
     kucoin: [{title: 'Funding', ask: {type: 'main'}}, {title: 'Futures', ask: kucoinFutures}, {title: 'Margin', ask: kucoinCrossMargin},
-        {title: 'Isolated Margin', ask: kucoinIsolatedMargin}],
+        {title: 'Isolated Margin', ask: kucoinIsolatedMargin}, {title: 'Earn', ask: kucoinEarn, every: EARN_EVERY}],
     mexc: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.contractPrivateGetAccountAssets())?.data, (r) => r.currency, (r) => [r.equity])}],
     myokx: [FUNDING],
     okxus: [FUNDING],

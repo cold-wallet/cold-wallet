@@ -11,7 +11,7 @@ import {
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
-import {accountBalance, type Balances, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
+import {accountBalance, type Balances, cryptocomMain, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
 
@@ -262,8 +262,9 @@ const ccxtConnector = {
                 };
                 const sign = exchangeInstance.sign;
                 exchangeInstance.sign = function (...request: unknown[]) {
-                    // (Bitbns calls its own "v1" and "v2", and the public one "www")
-                    aboutAccount = name === 'bitbns' ? !/^www/.test(String(request[1])) : /private/i.test(String(request[1]));
+                    // (Bitbns calls its own "v1" and "v2", and the public one "www"; KuCoin's earn is signed too)
+                    const api = String(request[1]);
+                    aboutAccount = name === 'bitbns' ? !/^www/.test(api) : /private/i.test(api) || (name === 'kucoin' && /^earn\b/.test(api));
                     try {
                         return sign.apply(this, request);
                     } catch (e) {
@@ -297,6 +298,7 @@ const ccxtConnector = {
                 if (!read) {
                     let balances: Balances = await exchangeInstance.fetchTotalBalance();
                     if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, exchangeInstance.currencies ?? {}));
+                    if (name === 'cryptocom') balances = cryptocomMain(exchangeInstance, ccxt, balances);
                     read = [[mainTitle(exchange), balances]];
                 }
                 if (unanswered) throw unanswered;
