@@ -69,6 +69,10 @@ account's own mode for that).
 - **Why it is left:** it was so before; reading it from the unified account changes the balance every such user has,
   and Gate's answers can't be checked without a key.
 - **To change it:** with such an account at hand, have ccxt read it as unified where its own mode says so.
+- **Earn beside it:** Simple Earn is read beside a unified account too. Where Earn is used as its margin
+  (`use_funding`), Gate tells its amount in its own `funding` field and gives `available` as principal and what is
+  borrowed, so it shouldn't be in the main balance; it doesn't say so outright. With such an account, compare the main
+  balance and the Earn row with what the site shows.
 
 ### KuCoin futures: one coin's answer fails the account
 

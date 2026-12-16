@@ -738,10 +738,11 @@ describe('futures and margin', () => {
             {instrument_name: 'TSTON.staked', underlying_inst_name: 'TON', staked_quantity: '5', pending_staked_quantity: '0', pending_unstaked_quantity: '0', reward_eligible_quantity: '5'}]
             : at(/user-balance/, u) ? [{position_balances: [{instrument_name: 'SOL', quantity: '1'}]}] : []}}),
         [['SOL SPOT', '1'], ['SOL Staking', '10'], ['TSTON Staking', '5']], ['SOL', 'TSTON']],
-        // (should its balance list the staked coins, they are those coins there, and not read again)
-        ['cryptocom', (u) => ({code: 0, result: {data: at(/get-staking-position/, u) ? [{instrument_name: 'SOL.staked', staked_quantity: '10'}]
+        // (a coin its balance lists as staked is that coin there, and not read again; one it doesn't list is)
+        ['cryptocom', (u) => ({code: 0, result: {data: at(/get-staking-position/, u) ? [{instrument_name: 'SOL.staked', staked_quantity: '10'},
+            {instrument_name: 'TSTON.staked', staked_quantity: '5'}]
             : at(/user-balance/, u) ? [{position_balances: [{instrument_name: 'SOL', quantity: '1'}, {instrument_name: 'SOL.staked', quantity: '10'}]}] : []}}),
-        [['SOL SPOT', '11']], ['SOL']],
+        [['SOL SPOT', '11'], ['TSTON Staking', '5']], ['SOL', 'TSTON']],
         // (the margin wallet's balance; what derivatives are traded with, BTCF0, is bitcoin)
         ['bitfinex', (u) => (at(/auth\/r\/wallets/, u) ? [['exchange', 'USD', 100, 0, 100], ['margin', 'USD', 500, 0, 400], ['margin', 'BTCF0', 0.1, 0, 0.1],
             ['margin', 'BTC', 0.2, 0, 0.2], ['funding', 'USD', 50, 0, 50]] : []),
@@ -806,6 +807,17 @@ describe('futures and margin', () => {
                 : /account-overview/.test(u.pathname) ? {currency: 'USDT', accountEquity: 0} : /margin\/accounts/.test(u.pathname) ? {accounts: []}
                     : /isolated\/accounts/.test(u.pathname) ? {assets: []} : []})));
         expect([success, accounts?.Margin, accounts?.Earn]).toEqual([true, 'ok', 'no-answer']);
+    });
+
+    it.each([
+        ['a page after the first without rows', (page: number) => (page === 1 ? {currentPage: 1, totalPage: 2, items: [{currency: 'USDT', holdAmount: '50'}]} : {})],
+        ['more pages than are read', (page: number) => ({currentPage: page, totalPage: 99, items: [{currency: 'USDT', holdAmount: '1'}]})],
+    ])("KuCoin's earning with %s isn't read: it would be short of them", async (_, earn) => {
+        const {success, accounts, result} = await askAtUrl('kucoin', (u) => json({code: '200000', data: /earn\/hold-assets/.test(u.pathname)
+            ? earn(Number(u.searchParams.get('currentPage'))) : /account\/mode/.test(u.pathname) ? {selfAccountMode: 'CLASSIC'}
+                : /hf\/accounts\/opened/.test(u.pathname) ? false : /account-overview/.test(u.pathname) ? {currency: 'USDT', accountEquity: 0}
+                    : /margin\/accounts/.test(u.pathname) ? {accounts: []} : /isolated\/accounts/.test(u.pathname) ? {assets: []} : []}));
+        expect([success, accounts?.Earn, (result ?? []).filter((a) => / Earn$/.test(a.name))]).toEqual([true, 'failed', []]);
     });
 
     it('an account whose own answer is about the keys, in words ccxt doesn\'t know, is one these keys may not read', async () => {

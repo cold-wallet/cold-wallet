@@ -191,21 +191,26 @@ const gateMargin = apart(async (instance, ccxt) => {
 // Earning is read where the exchange takes its coins from the balance for it; where they stay in the balance (Kraken's
 // earn and staking, Bitvavo's Auto Earn, Bitfinex's lent funding) they are read there, and not again.
 
-/** The rows of all of an answer's pages, at most `most` of them (a page told it is the last, or one not full, is). */
-async function allPages(ask: (page: number) => Promise<{ rows: unknown, last: boolean }>, most = 20): Promise<unknown[]> {
+/** The rows of all of an answer's pages, at most `most` of them (a page told it is the last, or one not full, is). One
+ *  of them without rows after the first, or more pages than that, is an error: the account would be short of them. */
+async function allPages(ccxt: any, ask: (page: number) => Promise<{ rows: unknown, last: boolean }>, most = 20): Promise<unknown[]> {
     const rows: unknown[] = [];
     for (let page = 1; page <= most; page++) {
         const answer = await ask(page);
-        if (Array.isArray(answer.rows)) rows.push(...answer.rows);
-        if (answer.last || !Array.isArray(answer.rows)) break;
+        if (!Array.isArray(answer.rows)) {
+            if (page === 1) return rows;
+            throw new ccxt.ExchangeError(`page ${page} has no rows`);
+        }
+        rows.push(...answer.rows);
+        if (answer.last) return rows;
     }
-    return rows;
+    throw new ccxt.ExchangeError(`more than ${most} pages`);
 }
 
 /** KuCoin's earning (savings, staking, its promotions), with what is being redeemed: its ETH staking is left out, as
  *  the coin it gives for it (ksETH) is in the balance. */
 const kucoinEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin(instance, ccxt,
-    (await allPages(async (currentPage) => {
+    (await allPages(ccxt, async (currentPage) => {
         const data = (await instance.earnGetEarnHoldAssets({currentPage, pageSize: 500}))?.data;
         return {rows: data?.items, last: !(currentPage < Number(data?.totalPage))};
     })).filter((r: any) => r?.productCategory !== 'ETH2'), (r) => r.currency, (r) => [r.holdAmount]);
@@ -213,7 +218,7 @@ const kucoinEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin
 /** Gate's Simple Earn (lending): what is lent and what waits to be. */
 const GATE_PAGE = 100;
 const gateEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin(instance, ccxt,
-    await allPages(async (page) => {
+    await allPages(ccxt, async (page) => {
         const rows = await instance.privateEarnGetUniLends({page, limit: GATE_PAGE});
         return {rows, last: !Array.isArray(rows) || rows.length < GATE_PAGE};
     }), (r) => r.currency, (r) => [r.amount]);
@@ -224,21 +229,26 @@ const STAKED = /^(.+)\.STAKED$/i;
 /** Crypto.com's balance with its staked coins as those coins (see cryptocomStaking). */
 export function cryptocomMain(instance: any, ccxt: any, balances: Balances): Balances {
     const sum: Record<string, string> = {};
+    const staked = new Set<string>();
     Object.entries(balances).forEach(([code, total]) => {
         const coin = STAKED.exec(code)?.[1];
-        if (coin) instance.stakedInBalance = true;
         const to = coin ? instance.safeCurrencyCode(coin) : code;
+        if (coin) staked.add(to);
         sum[to] = ccxt.Precise.stringAdd(sum[to] ?? '0', exact(total));
     });
+    instance.stakedInBalance = staked;
     return sum;
 }
 
-/** Crypto.com's coins staked on chain, which it takes from the balance. Should its balance list them too, they are
- *  read there (cryptocomMain), and not again. Those waiting to be staked or unstaked are left out: whether they are in
- *  it isn't told. (A coin that earns as staked, TSTON.staked, is told in that coin.) */
-const cryptocomStaking = async (instance: any, ccxt: any): Promise<Balances> => (instance.stakedInBalance ? {}
-    : byCoin(instance, ccxt, (await instance.v1PrivatePostPrivateStakingGetStakingPosition({}))?.result?.data,
-        (r) => String(r.instrument_name ?? '').replace(STAKED, '$1'), (r) => [r.staked_quantity]));
+/** Crypto.com's coins staked on chain, which it takes from the balance. A coin its balance lists as staked too is read
+ *  there (cryptocomMain), and not again. Those waiting to be staked or unstaked are left out: whether they are in it
+ *  isn't told. (A coin that earns as staked, TSTON.staked, is told in that coin.) */
+async function cryptocomStaking(instance: any, ccxt: any): Promise<Balances> {
+    const held = byCoin(instance, ccxt, (await instance.v1PrivatePostPrivateStakingGetStakingPosition({}))?.result?.data,
+        (r) => String(r.instrument_name ?? '').replace(STAKED, '$1'), (r) => [r.staked_quantity]);
+    const inBalance: Set<string> = instance.stakedInBalance ?? new Set();
+    return Object.fromEntries(Object.entries(held).filter(([code]) => !inBalance.has(code)));
+}
 
 /** Bitfinex's margin wallet, its balance (what open positions gain or lose isn't told by coin). What derivatives are
  *  traded with is a coin of its own there (BTCF0): that coin. */
