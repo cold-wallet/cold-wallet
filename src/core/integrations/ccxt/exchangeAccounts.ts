@@ -395,6 +395,33 @@ export async function accountBalance(account: ExchangeAccount, instance: any, cc
     return typeof account.ask === 'function' ? account.ask(instance, ccxt) : instance.fetchTotalBalance(account.ask);
 }
 
+/** The title of the account a refresh scope is of, as the exchange calls it ("ccxt:gate/earn": "Earn"); where it is no
+ *  such account, what the scope says of it (none: ''). */
+export function accountTitleOf(key: string): string {
+    const [source, account = ''] = key.split('/');
+    const exchange = source.replace(/^ccxt:/, '');
+    return exchangeAccounts(exchange).find((a) => a.title.toLowerCase() === account)?.title ?? account;
+}
+
+/** What an exchange has that isn't read here, and why: said in its form, so that a sum on the exchange bigger than
+ *  here is no surprise. */
+const NOT_READ: Record<string, string> = {
+    backpack: 'Futures. They can’t be read here yet.',
+    bigone: 'Futures. They can’t be read here yet.',
+    bitstamp: 'Earn. Bitstamp doesn’t tell whether the coins in it stay in the balance, so they could count twice.',
+    gate: 'fixed-term lending, Dual Investment, on-chain staking and structured products. Gate doesn’t tell clearly what they hold.',
+    kucoin: 'Dual Investment. Reading it takes a key permission of its own.',
+    lbank: 'Futures. They can’t be read here yet.',
+    mexc: 'Isolated Margin. MEXC gives it one pair at a time.',
+    whitebit: 'Earn. WhiteBIT doesn’t give it to ordinary keys.',
+};
+
+/** What of the exchange isn't read here, and why (see NOT_READ). */
+export function notReadHere(exchange: string): string | undefined {
+    const name = ccxtName(exchange);
+    return Object.prototype.hasOwnProperty.call(NOT_READ, name) ? NOT_READ[name] : undefined;
+}
+
 /** The refresh scope of an account, under the exchange's own. */
 export const accountScope = (exchange: string, title: string): string => `${ccxtScope(exchange)}/${title.toLowerCase()}`;
 

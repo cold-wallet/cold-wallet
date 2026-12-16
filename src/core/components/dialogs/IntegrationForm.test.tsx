@@ -294,3 +294,12 @@ it('the list says what is wrong with one that is on, as its own settings do', ()
   expect(line('OKX')).toEqual(['API key · read-only', true]);
   expect(line('Monobank')).toEqual(['Token', true]); // (it is asked again by itself)
 });
+
+it('an exchange with something that is not read here says what and why; one with nothing of the kind says nothing', async () => {
+  open('gate');
+  await screen.findByText(/Not read here: fixed-term lending, Dual Investment/);
+  cleanup();
+  open('bybit');
+  await screen.findByText(/Use read-only keys/);
+  expect(screen.queryByText(/Not read here/)).toBeNull();
+});

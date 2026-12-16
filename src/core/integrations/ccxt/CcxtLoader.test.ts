@@ -129,6 +129,19 @@ describe("an exchange's other account", () => {
       notDue('whitebit', accounts, {}, NOW, false)]).toEqual([[], [], []]);
   });
 
+  it('not given, each is named as the exchange calls it, in one line', async () => {
+    const dev = device();
+    const { result } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+    });
+    connector.loadUserData.mockResolvedValueOnce(Object.assign(ApiResponse.success(200, [coin('whitebit', 'BTC')]),
+      { accounts: { Main: 'refused', Hold: 'ok', Collateral: 'refused' } }));
+    await act(async () => result.current.refreshCcxt());
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys').note)
+      .toBe('WhiteBIT didn’t give the balances of its Main and Collateral accounts. Check the keys’ permissions.');
+  });
+
   it('is said to be missing when switched on and later, asked again when it did not answer, and forgotten once off', async () => {
     const dev = device();
     const { result, rerender } = renderHook(({ on }) => {
@@ -142,7 +155,10 @@ describe("an exchange's other account", () => {
     expect(names(result.current.ccxtUserData)).toEqual(['BTC SPOT']);
     expect(state()).toMatchObject({ running: 0, error: { kind: 'unavailable', why: 'no-account' } });
     const said = onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys');
-    expect(said).toMatchObject({ state: 'On', failed: true, note: 'WhiteBIT didn’t give the balances of the main account. Check the keys’ permissions.' });
+    expect(said).toMatchObject({ state: 'On', failed: true, note: 'WhiteBIT didn’t give the balances of its Main account. Check the keys’ permissions.' });
+    // (the list of integrations says nothing of one account: its form does)
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys', false)).toMatchObject({ note: 'Balances update automatically' });
+    expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys', false).failed).toBeUndefined();
 
     const later = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms);
     const clock = later(120_000);
@@ -178,7 +194,7 @@ describe("an exchange's other account", () => {
     failedWith.mockRestore();
     expect([names(result.current.ccxtUserData), state().error]).toEqual([['ETH Main'], expect.objectContaining({ kind: 'unavailable', why: 'account-failed' })]);
     expect(onState(result.current.tracker.current(), 'whitebit', 'WhiteBIT', 'keys').note)
-      .toBe('Couldn’t read the main account of WhiteBIT, so its balances may be missing or out of date.');
+      .toBe('Couldn’t read the Main account of WhiteBIT, so its balances may be missing or out of date.');
 
     // (said to be none while its balances are here: it wasn't read, and they are kept)
     const none = later(300_000);

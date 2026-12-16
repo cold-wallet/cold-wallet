@@ -10,6 +10,7 @@ import {
   anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
 } from '../../integrations/integrationKeys';
 import { needsFixedAddress, proxySees } from '../../integrations/ccxt/exchangeProxy';
+import { notReadHere } from '../../integrations/ccxt/exchangeAccounts';
 import { goneText, incompleteText, onState, refusalText } from '../../integrations/connecting';
 import { useRefreshStatus } from '../../refresh/useRefreshTracker';
 import ConfirmWallet from '../passkey/ConfirmWallet';
@@ -142,6 +143,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   }
   const next = justSaved && ready && !locked && !refusal;
   const help = KEY_HELP[name];
+  const notRead = notReadHere(name);
   const sees = proxySees(name);
 
   return (
@@ -239,6 +241,12 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
                   : 'Use read-only keys. They are encrypted and stored on this device.'}
             {sees && fields && ` ${title} can’t be reached from a browser directly, so requests pass through our server. It sees ${sees} and the balances, not the secret, and stores nothing.`}
             {sees && fields && !locked && ' Leave the keys without an IP limit: our server’s address changes.'}
+          </div>
+        )}
+        {!demo && fields && notRead && (
+          <div className="cfg-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg>
+            Not read here: {notRead}
           </div>
         )}
       </div>
