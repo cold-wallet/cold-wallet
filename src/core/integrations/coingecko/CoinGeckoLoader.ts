@@ -36,6 +36,9 @@ const FAILURE_PAUSE_MS = COINGECKO_FAILURE_PAUSE_MS; // back off after any failu
 const CURRENCIES_TTL_MS = 7 * 24 * 3_600_000;
 // after a failed download, the next try (the saved directory serves meanwhile)
 const CURRENCIES_RETRY_MS = 3_600_000;
+// …and with none saved (the first visit on a device): sooner, for until it comes no address can be searched
+// but for ETH; then as above
+const FIRST_LIST_RETRIES_MS = [60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000];
 // fewer coins than this is a broken reply, not the directory (it lists ~16k)
 const CURRENCIES_MIN = 1_000;
 // What the saved directory holds; a directory saved by a version with another number is loaded again
@@ -76,8 +79,11 @@ export default function CoinGeckoLoader(
         setDirectorySchema
     ] = storageFactory.createStorage<number>("coinGeckoDirectorySchema", () => 0);
 
-    // the directory request failed (it isn't retried this session): no CoinGecko price is coming
+    // the directory request failed (it is tried again later, see listRetryAt): no CoinGecko price is coming meanwhile
     const [currenciesFailed, setCurrenciesFailed] = useState(false);
+    // when the directory is tried again after a failed try (null: it isn't waited for)
+    const [listRetryAt, setListRetryAt] = useState<number | null>(null);
+    const listFailures = useRef(0);
 
     let loadCoinGeckoCurrencies = () => {
         // Sentinel: the corrected map resolves BTC to "bitcoin", and now carries per-chain
@@ -96,7 +102,7 @@ export default function CoinGeckoLoader(
         if (corrected && directorySize && age >= 0 && age < CURRENCIES_TTL_MS) {
             return
         }
-        if (Date.now() - listTriedAt.current < CURRENCIES_RETRY_MS) return;
+        if (Date.now() < listTriedAt.current + listRetryGap()) return;
         // not while CoinGecko is asked to wait after a failure (see gate): checked again with the next tick
         if (coinGeckoPausedFor() > 0) return;
         listTriedAt.current = Date.now();
@@ -107,6 +113,8 @@ export default function CoinGeckoLoader(
                 if (!response.success) coinGeckoFailed();
                 if (response.success && Object.keys(response.result?.currencies || {}).length >= CURRENCIES_MIN) {
                     setCurrenciesFailed(false);
+                    listFailures.current = 0;
+                    setListRetryAt(null);
                     setCoinGeckoCurrencies(response.result.currencies);
                     setCoinGeckoTokens(response.result.tokens);
                     setDirectorySchema(DIRECTORY_SCHEMA);
@@ -114,7 +122,9 @@ export default function CoinGeckoLoader(
                     tracker.succeed(ticket, LIST_SCOPE);
                 } else {
                     setCurrenciesFailed(true);
-                    // not retried this session (see currenciesFailed): nothing to wait for
+                    listFailures.current += 1;
+                    // (not retried by the tracker: by the check of the directory, see listRetryGap)
+                    setListRetryAt(Math.max(listTriedAt.current + listRetryGap(), Date.now() + coinGeckoPausedFor()));
                     // a reply with hardly any coins isn't saved over the directory we have
                     const error = response.success ? 'The coin list came back nearly empty' : response.error;
                     tracker.fail(ticket, LIST_SCOPE, error || 'Coin list did not load', 'unavailable');
@@ -125,6 +135,9 @@ export default function CoinGeckoLoader(
     // Checked once the saved directory has been read (it may make the download unnecessary), on every
     // unlock, and with each polling tick below, so a tab left open for weeks keeps it current too.
     const listTriedAt = useRef(0);
+    /** how long after a try the next one may be: with no directory saved, sooner after the first failures */
+    const listRetryGap = () => (coinGeckoCurrencies || !listFailures.current ? CURRENCIES_RETRY_MS
+        : FIRST_LIST_RETRIES_MS[listFailures.current - 1] ?? CURRENCIES_RETRY_MS);
     const checkDirectory = () => { if (active && currenciesReady && tokensReady) loadCoinGeckoCurrencies(); };
     useEffect(checkDirectory, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -360,6 +373,8 @@ export default function CoinGeckoLoader(
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
+        /** when CoinGecko is asked for the directory again, after it didn't give it (null: none is waited for) */
+        coinListRetryAt: coinGeckoCurrencies ? null : listRetryAt,
         prefetchCoinGeckoPrice,
         refreshCoinGeckoPrices,
     }

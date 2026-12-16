@@ -376,14 +376,15 @@ describe('the token search', () => {
     delete (window as unknown as { ethereum?: unknown }).ethereum;
   });
 
-  function searching(saved: MetaMaskAccount, tokens: CoinGeckoTokenIndex | null) {
+  function searching(saved: MetaMaskAccount, tokens: CoinGeckoTokenIndex | null,
+    lists: { binance: typeof binance | null, coins: typeof coinList | null } = { binance, coins: coinList }) {
     const storage = new InMemoryStorage();
     storage.setItem('metamaskUserData', JSON.stringify(saved));
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
-    const view = renderHook(() => MetaMaskLoader(false, true, binance, coinList, tokens,
-      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
+    const view = renderHook(({ coins }) => MetaMaskLoader(false, true, lists.binance, coins, tokens,
+      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { coins: lists.coins } });
     const done = () => JSON.parse(storage.getItem('metamaskScan') || '{}')[WALLET]?.completedAt > 0;
     return { ...view, done };
   }
@@ -424,6 +425,21 @@ describe('the token search', () => {
     const { result, done } = searching({}, { 137: { WETH: copies } });
     await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
     expect(amounts(result.current.metaMaskAssets)).toContain('WETH 0.01');
+  });
+  it('without the coin lists: ETH is read at once, the address waits for the rest, and Binance\'s coins aren\'t needed', async () => {
+    held = { [POLYGON_WETH]: 10n ** 16n };
+    prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.success(200, { weth: 3000, 'polygon-pos-bridged-weth-polygon-pos': 2996 }));
+    const { result, rerender, done } = searching({}, leftOut, { binance: null, coins: null });
+    await waitFor(() => expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5']), { timeout: 5_000 });
+    expect(chain.readContracts).not.toHaveBeenCalled();
+    expect(done()).toBe(false);
+    expect(result.current.awaitedSearchOf('metamask')).toEqual({ done: 0, total: 0, waiting: true });
+    // the directory comes: the search begins, from its start
+    rerender({ coins: coinList });
+    expect(result.current.awaitedSearchOf('metamask')?.waiting).toBeUndefined();
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5', 'WETH 0.01']);
+    expect(result.current.awaitedSearchOf('metamask')).toBeNull();
   });
 });
 
@@ -670,10 +686,11 @@ describe('the addresses kept with the wallet', () => {
     const asRead = (coins: typeof binance | null) => [WALLET, OTHER, NEW].map((a) => sourceOf(open(coins), a)?.asRead);
     // (the last one was never searched)
     expect(asRead(binance)).toEqual([true, true, false]);
-    // (without Binance's coins no balance is shown: the first one's isn't in the point)
-    expect(asRead(null)).toEqual([false, true, false]);
+    // (without Binance's coins, as where Binance doesn't answer, the balances are shown all the same)
+    expect(asRead(null)).toEqual([true, true, false]);
+    expect(open(null).metaMaskAssets?.map((a) => [a.currency, a.amount, a.decimalScale])).toEqual([['ETH', '1.5', 8]]);
     // (as Settings is told: one that shows nothing isn't said to hold nothing before it was read)
-    expect([WALLET, OTHER, NEW].map(open(null).addressRead)).toEqual([false, true, false]);
+    expect([WALLET, OTHER, NEW].map(open(null).addressRead)).toEqual([true, true, false]);
   });
 
   it('take the accounts MetaMask gives this site that the wallet has not kept yet', async () => {

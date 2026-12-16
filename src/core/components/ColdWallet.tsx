@@ -186,7 +186,7 @@ export default function ColdWallet(
     const {
         coinGeckoPrices, coinGeckoPricesLoaded,
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
-        coinGeckoTokens,
+        coinGeckoTokens, coinListRetryAt,
         prefetchCoinGeckoPrice,
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
@@ -754,6 +754,7 @@ export default function ColdWallet(
         scanOf: searchOfSource,
         scanOfAddress: searchOfAddress,
         awaitedScanOf: awaitedSearchOf,
+        tokenListRetryAt: coinListRetryAt,
         addressRead,
         scopesOf: (sourceKey: string) => (sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };

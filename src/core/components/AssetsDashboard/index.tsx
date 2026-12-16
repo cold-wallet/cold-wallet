@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { page } from "../../utils/page";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
+import type { MetaMaskScanProgress } from "../../integrations/metamask/MetaMaskLoader";
 
 import EditDialog from "../dialogs/EditDialog";
 import ConfirmDelete from "../dialogs/ConfirmDelete";
@@ -560,7 +561,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {(() => {
                                 // the search of the tokens of its addresses (MetaMask's, an address's own)
                                 const scan = props.refresh.scanOf?.(g.k);
-                                return scan ? <ScanLine label="Searching tokens" progress={scan} /> : null;
+                                return scan ? <ScanLine label="Searching tokens" progress={scan} retryAt={props.refresh.tokenListRetryAt} /> : null;
                             })()}
                             {g.items.map((h) => (
                                 <HoldingRow
@@ -583,7 +584,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <SourceMark className="group__chip" icon={a.icon} mark={a.mark} tint={a.tint} />
                                 <span className="group__name">{a.label}</span>
                             </div>
-                            <ScanLine label="Searching tokens" progress={a.progress} />
+                            <ScanLine label="Searching tokens" progress={a.progress} retryAt={props.refresh.tokenListRetryAt} />
                         </div>
                     ))}
                     {smallFound > 0 && (
@@ -808,7 +809,14 @@ function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onI
 }
 
 /** A long background job with a known size (the MetaMask token search): a thin bar and a count. */
-function ScanLine({ label, progress }: { label: string; progress: { done: number; total: number } }) {
+function ScanLine({ label, progress, retryAt }: { label: string; progress: MetaMaskScanProgress; retryAt?: number | null }) {
+    // nothing can be searched yet: the list of tokens isn't here (only ETH is read meanwhile)
+    if (progress.waiting) {
+        const minutes = retryAt ? Math.ceil((retryAt - Date.now()) / 60_000) : 0;
+        const text = !retryAt ? 'Getting the list of tokens to look for…'
+            : `CoinGecko didn’t give the list of tokens to look for. Asking again ${minutes > 0 ? `in ${minutes} min` : 'now'}.`;
+        return <div className="scanline scanline--waiting" role="status" title={text}><span className="scanline__txt">{text}</span></div>;
+    }
     const pct = progress.total ? Math.min(100, (progress.done / progress.total) * 100) : 0;
     const text = `${label} · ${progress.done.toLocaleString('en-US')} / ${progress.total.toLocaleString('en-US')}`;
     return (

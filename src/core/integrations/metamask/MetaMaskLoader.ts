@@ -152,6 +152,10 @@ const REQUEST_DELAY_MS = 2000;
 const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (rate limit etc.)
 const SCAN_INTERVAL_MS = 30 * 60_000;  // the popular tokens are searched again this often (no re-scan per mount)
 const FULL_SCAN_INTERVAL_MS = 24 * 60 * 60_000; // all of them (the long tail too) this often, or when asked
+/** how often ETH is read while there is no list of tokens to search yet (see readFirst) */
+const FIRST_READ_GAP_MS = 60_000;
+/** Within `ms` before now (a time ahead of the clock, set back since, isn't). */
+const within = (at: number | undefined, now: number, ms: number) => !!at && now >= at && now - at < ms;
 const ASK_GAP_MS = 60_000; // a click on refresh searches an address's popular tokens at most this often
 const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read again this often
 
@@ -185,6 +189,8 @@ export interface AddressSource {
 export interface MetaMaskScanProgress {
     done: number;
     total: number;
+    /** nothing can be searched yet: the list of tokens (CoinGecko's directory) isn't here (see readFirst) */
+    waiting?: boolean;
 }
 
 /** MetaMask's answer to a request while the site's earlier one is still open in it (EIP-1474: resource
@@ -430,7 +436,9 @@ export default function MetaMaskLoader(
                 .map(a => a.address ? Object.assign(new AssetDTO(a.id, a.currency, a.amount, a.name, a.decimalScale, a.type),
                     {address: a.address, addressName: addressLabel(a.address, names.get(a.address))}) : a);
         }
-        if (!binanceCurrencies || !reading) {
+        // (Binance's coins only give the decimals shown: without them, 8. A region Binance doesn't answer from
+        // sees the balances too)
+        if (!reading) {
             return []
         }
         // only the wallet's addresses (one taken off takes its balances with it, see forgetMetaMaskAddress)
@@ -444,7 +452,7 @@ export default function MetaMaskLoader(
         return balances.map(balance => {
             const id = balanceAssetId(balance);
             const name = id.replace(/^metamask /, "");
-            const decimalScale = binanceCurrencies[balance.symbol]?.precision || 8;
+            const decimalScale = binanceCurrencies?.[balance.symbol]?.precision || 8;
             const address = balance.address.toLowerCase();
             // The id is the same whichever way it is counted (MetaMask's, or the address's own): a holding
             // keeps its history when MetaMask is switched off, locked, or not on the device the wallet
@@ -713,14 +721,14 @@ export default function MetaMaskLoader(
 
     // The tokens searched for, the same for every address (its own address is put in when searched), the
     // popular ones first (see searchOrder): wait for the CoinGecko token directory — it supplies the
-    // contract addresses to scan — and for Binance's coins, which say which are popular (and without
-    // which the balances aren't shown). The order is fixed once both are here: a search's place in it
-    // is kept.
+    // contract addresses to scan (until it is here, only ETH is read, see readFirst). Binance's coins
+    // add to which are popular; without them (not loaded yet, or a region Binance doesn't answer from)
+    // the top list alone says it. A search's place is kept when the list changes (see tokenPlaces).
     const {list: tokenList, popular: popularTokens, places: tokenListPlaces} = useMemo(() => {
-        if (!coinGeckoCurrencies || !binanceCurrencies) {
+        if (!coinGeckoCurrencies) {
             return {list: [] as BalanceRequest[], popular: 0, places: tokenPlaces([])}
         }
-        const {list, popular} = searchOrder(getAllOptions(''), new Set(Object.keys(binanceCurrencies)));
+        const {list, popular} = searchOrder(getAllOptions(''), new Set(Object.keys(binanceCurrencies || {})));
         return {list, popular, places: tokenPlaces(list)};
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [coinGeckoCurrencies, coinGeckoTokens, binanceCurrencies])
@@ -811,6 +819,32 @@ export default function MetaMaskLoader(
         (reading && loadingUserDataAllowed) ? REQUEST_DELAY_MS : null
     );
 
+    // Until the coin directory is here (the first visit on a device, CoinGecko not giving it yet) there is no
+    // list of tokens to search, but ETH has no contract to look up: it is read meanwhile, so an address
+    // shows it at once. The search itself, and its saved place, begin once the directory is here.
+    const firstReadAt = useRef(new Map<string, number>());
+    const readFirst = async () => {
+        if (coinGeckoCurrencies) return;
+        const now = Date.now();
+        const due = scanAccounts.filter(a => !within(firstReadAt.current.get(a), now, FIRST_READ_GAP_MS));
+        if (!due.length) return;
+        due.forEach(a => firstReadAt.current.set(a, now));
+        const isForgotten = forgottenSince();
+        const results = await fetchAllBalances(due.map(a => ({address: a as `0x${string}`, chainId: 1, symbol: 'ETH'})));
+        // (an address taken off the wallet meanwhile: nothing of it comes back)
+        const kept = results.map(r => (r && !isForgotten(r.address) ? r : null));
+        setMetaMaskUserData(prev => {
+            const updated = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
+            const out = applyBalances(updated, kept) ? updated : prev;
+            latestData.current = out;
+            return out;
+        });
+    };
+    useInterval(
+        () => { readFirst().catch(e => console.warn(e)); },
+        (reading && loadingUserDataAllowed && !isDemoMode && !coinGeckoCurrencies) ? REQUEST_DELAY_MS : null
+    );
+
     // Holdings that can be re-fetched on their own: the token's contract was saved with it, or is in
     // the CoinGecko directory or its left-out coins for that chain (or it's ETH on Ethereum). A balance found under an older directory
     // (a token renamed since, or a bridged copy the directory no longer lists for that chain) can't.
@@ -878,15 +912,17 @@ export default function MetaMaskLoader(
     /** how far the search of the popular tokens is that a click on refresh asked for */
     const askedOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
         ? askedProgress(scanStates, accounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS, popularTokens) : null;
-    /** either of them */
-    const shownSearchOf = (accounts: string[]) => searchOf(accounts) ?? askedOf(accounts);
+    /** an address never searched, while there is no list of tokens to search it by */
+    const waitingOf = (accounts: string[]): MetaMaskScanProgress | null => !isDemoMode && loadingUserDataAllowed && reading
+        && !coinGeckoCurrencies && accounts.some(a => !wasSearched(scanOf(scanStates, a))) ? {done: 0, total: 0, waiting: true} : null;
+    /** any of them */
+    const shownSearchOf = (accounts: string[]) => searchOf(accounts) ?? askedOf(accounts) ?? waitingOf(accounts);
     const metaMaskScan = searchOf(scanAccounts);
 
     // Each address is a source of its own in the history, MetaMask's too (see historySource): for each,
     // whether its balances are all there are. (The demo's samples are MetaMask's.)
-    const ready = !!binanceCurrencies && !!coinGeckoCurrencies;
-    const isRead = (a: string) => wasSearched(scanOf(scanStates, a))
-        && (!!binanceCurrencies || !Object.keys(balancesOf(metaMaskUserData, a)).length);
+    const ready = !!coinGeckoCurrencies;
+    const isRead = (a: string) => wasSearched(scanOf(scanStates, a));
     const historyState = (accounts: string[], own: AssetDTO[]): MetaMaskState => ({
         ready,
         // every token of its addresses was looked for; before the first pass of each is done some are
@@ -894,7 +930,7 @@ export default function MetaMaskLoader(
         searched: accounts.length > 0 && accounts.every(a => wasSearched(scanOf(scanStates, a))),
         tokens: own.map(a => a.id).filter(id => refreshableIds.has(id)).map(scopeOf),
         unchecked: own.map(a => a.id).filter(id => !refreshableIds.has(id)),
-        // searched before, and what was found is shown (it isn't without Binance's coins, see metaMaskAssets)
+        // searched before (what was found is shown)
         asRead: accounts.length > 0 && accounts.every(isRead),
     });
     const addressSources: AddressSource[] = isDemoMode
@@ -915,7 +951,8 @@ export default function MetaMaskLoader(
      *  it yet), or one a click on refresh asked for */
     const awaitedSearchOf = (sourceKey: string) => {
         const accounts = accountsOf(sourceKey);
-        return (accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts)) ?? askedOf(accounts);
+        return (accounts.some(a => wasSearched(scanOf(scanStates, a))) ? null : searchOf(accounts)) ?? askedOf(accounts)
+            ?? waitingOf(accounts);
     };
 
     /** an address's tokens were looked for, and what was found is shown: one that shows none has none */

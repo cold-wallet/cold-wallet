@@ -11,13 +11,13 @@ import { USD } from '../../ui/money';
 const A = '0x00000000000000000000000000000000000000aa';
 const store = (() => { const status = {}; return { current: () => status, subscribe: () => () => undefined }; })();
 
-function show(assets: AssetDTO[], awaitedScanOf: (key: string) => { done: number; total: number } | null, { addressRead = () => true, ...over }: { addressRead?: () => boolean; anyAssetExist?: boolean; metaMaskScan?: object } = {}) {
+function show(assets: AssetDTO[], awaitedScanOf: (key: string) => { done: number; total: number; waiting?: boolean } | null, { addressRead = () => true, ...over }: { addressRead?: () => boolean; anyAssetExist?: boolean; metaMaskScan?: object; tokenListRetryAt?: number | null } = {}) {
   const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, name: 'Main', addedAt: 0 }] });
   return render(<AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: over.anyAssetExist ?? true, userData: new UserData('u', settings, []), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: false,
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }), pricePending: () => false,
-    refresh: { store, assetScope: () => null, metaMaskScan: over.metaMaskScan ?? null, awaitedScanOf, addressRead },
+    refresh: { store, assetScope: () => null, metaMaskScan: over.metaMaskScan ?? null, awaitedScanOf, addressRead, tokenListRetryAt: over.tokenListRetryAt },
     totalCurrency: USD, setTotalCurrency: vi.fn(),
   } as unknown as Props} />);
 }
@@ -65,4 +65,15 @@ it('MetaMask holding nothing yet is there too while its tokens are looked for', 
   show([], (key) => (key === 'metamask' ? { done: 7, total: 100 } : null), { anyAssetExist: false });
   expect(groups()).toEqual(['MetaMask']);
   expect(document.querySelector('.startpanel__title')?.textContent).toBe('Looking for tokens…');
+});
+
+it('waits for the list of tokens to look for with the reason, and when it is asked for again', () => {
+  const waiting = (key: string) => (key === 'metamask' ? null : { done: 0, total: 0, waiting: true });
+  const loading = show([], waiting);
+  expect(groups()).toEqual(['Main']);
+  expect(document.querySelector('.group')?.textContent).toContain('Getting the list of tokens to look for');
+  expect(document.querySelector('[role=progressbar]')).toBeNull();
+  loading.unmount();
+  show([], waiting, { tokenListRetryAt: Date.now() + 90_000 });
+  expect(document.querySelector('.group')?.textContent).toContain('CoinGecko didn’t give the list of tokens to look for. Asking again in 2 min.');
 });

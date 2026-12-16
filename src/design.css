@@ -750,6 +750,8 @@ body {
 .scanline__bar { flex: 1; height: 3px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
 .scanline__bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .4s ease; }
 .scanline__txt { white-space: nowrap; }
+/* (a sentence, not a percentage: it wraps) */
+.scanline--waiting .scanline__txt { white-space: normal; line-height: 1.4; }
 .app:not(.m-classic) .scanline { grid-column: 1 / -1; }
 
 /* ===== Overview ===== */
