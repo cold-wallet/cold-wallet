@@ -336,7 +336,9 @@ it("offers to delete a point where three are kept, one of them these 15 minutes'
   fireEvent.pointerDown(svg, { clientX: 0, clientY: 150, pointerType: 'mouse', buttons: 1 });
   fireEvent.pointerUp(svg, { pointerType: 'mouse' });
   expect(document.querySelector('.hc-tip')?.textContent).toContain('$10,000.00');
-  expect(screen.getByRole('button', { name: 'Delete this point' })).toBeTruthy();
+  // (the chart has the third point once the history is read again after it was saved: a moment later than the
+  // store has it, more on a busy machine; the point chosen stays chosen meanwhile)
+  expect(await screen.findByRole('button', { name: 'Delete this point' }, { timeout: 5_000 })).toBeTruthy();
 });
 
 describe('a wallet restored on a device without its history', () => {

@@ -4,7 +4,7 @@ import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { balancesComing } from '../../refresh/describe';
 import { sourceState } from '../../history/snapshot';
 import { onState } from '../connecting';
-import CcxtLoader, { accountRead, CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, savedEnabledCcxtIntegrations } from './CcxtLoader';
+import CcxtLoader, { accountRead, CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, OVERVIEW_AGAIN_MS, savedEnabledCcxtIntegrations } from './CcxtLoader';
 import type { RefreshStatus, ScopeState } from '../../refresh/refreshState';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
@@ -285,6 +285,92 @@ describe('CcxtLoader', () => {
     expect(currencies(result.current.ccxtUserData)).toEqual({ kraken: ['BTC'] });
   });
 
+  it('an overview these keys may not read is not asked for again for an hour: the accounts are read one by one', async () => {
+    // (refused each time it is asked for)
+    connector.loadUserData.mockImplementation(async (...asked: unknown[]) =>
+      Object.assign(ApiResponse.success(200, [coin('bybit', 'BTC')]), asked[7] ? {} : { overview: 'refused' }));
+    const { result } = renderHook(() => useCcxt(true, device(), wallet('w', { bybit: integration(true) })));
+    await waitFor(() => expect(currencies(result.current.ccxtUserData)).toEqual({ bybit: ['BTC'] }));
+    const start = Date.now();
+    const askedAt = async (ms: number) => {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start + ms);
+      await act(async () => { await result.current.refreshCcxt(); });
+      clock.mockRestore();
+      return connector.loadUserData.mock.calls[connector.loadUserData.mock.calls.length - 1][7];
+    };
+    expect(connector.loadUserData.mock.calls[0][7]).toBe(false);
+    expect(await askedAt(120_000)).toBe(true);
+    // (a minute at least between refreshes)
+    expect(await askedAt(OVERVIEW_AGAIN_MS - 120_000)).toBe(true);
+    // (refused again: an hour more)
+    expect(await askedAt(OVERVIEW_AGAIN_MS + 120_000)).toBe(false);
+    expect(await askedAt(OVERVIEW_AGAIN_MS + 240_000)).toBe(true);
+    expect(connector.loadUserData).toHaveBeenCalledTimes(5);
+  });
+
+  describe('an overview refused is of the keys it was refused to', () => {
+    const refusedWithout = () => connector.loadUserData.mockImplementation(async (...asked: unknown[]) =>
+      Object.assign(ApiResponse.success(200, [coin('bybit', 'BTC')]), asked[7] ? {} : { overview: 'refused' }));
+    const keyed = (apiKey: string) => wallet('w', { bybit: { ...integration(true), apiKey } });
+    const lastAsked = () => connector.loadUserData.mock.calls[connector.loadUserData.mock.calls.length - 1];
+    const later = async (refresh: () => Promise<void>, ms: number) => {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms);
+      await act(async () => { await refresh(); });
+      clock.mockRestore();
+    };
+
+    it('other keys ask for it at once, and so do the same keys once the wallet was locked', async () => {
+      refusedWithout();
+      const { result, rerender } = renderHook(({ allowed, user }) => useCcxt(allowed, device(), user),
+        { initialProps: { allowed: true, user: keyed('a') } });
+      await waitFor(() => expect(currencies(result.current.ccxtUserData)).toEqual({ bybit: ['BTC'] }));
+      // (other keys, as from another wallet or a backup)
+      rerender({ allowed: true, user: keyed('b') });
+      await later(() => result.current.refreshCcxt(), 120_000);
+      expect([lastAsked()[1], lastAsked()[7]]).toEqual(['b', false]);
+      await later(() => result.current.refreshCcxt(), 240_000);
+      expect([lastAsked()[1], lastAsked()[7]]).toEqual(['b', true]);
+      rerender({ allowed: false, user: keyed('b') });
+      rerender({ allowed: true, user: keyed('b') });
+      await later(() => result.current.refreshCcxt(), 360_000);
+      expect([lastAsked()[1], lastAsked()[7]]).toEqual(['b', false]);
+    });
+
+    it('an answer that lands once the wallet was locked is dropped: its balances, and the keys it was refused to', async () => {
+      // (the overview read, until the answer held back)
+      connector.loadUserData.mockResolvedValue(ApiResponse.success(200, [coin('bybit', 'BTC')]));
+      const { result } = renderHook(() => {
+        const tracker = useRefreshTracker();
+        return { tracker, ...CcxtLoader(true, device(), keyed('a'), tracker) };
+      });
+      await waitFor(() => expect(currencies(result.current.ccxtUserData)).toEqual({ bybit: ['BTC'] }));
+      let land: (a: unknown) => void = () => undefined;
+      connector.loadUserData.mockImplementationOnce(() => new Promise((r) => { land = r; }));
+      let asked: Promise<void> = Promise.resolve();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+      act(() => { asked = result.current.refreshCcxt(); });
+      await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(2));
+      // (as on every lock: see ColdWallet)
+      act(() => result.current.tracker.reset());
+      await act(async () => { land(Object.assign(ApiResponse.success(200, [coin('bybit', 'ETH')]), { overview: 'refused' })); await asked; });
+      clock.mockRestore();
+      expect(currencies(result.current.ccxtUserData)).toEqual({ bybit: ['BTC'] });
+      await later(() => result.current.refreshCcxt(), 240_000);
+      expect(lastAsked()[7]).toBe(false);
+    });
+
+    it('keys being connected that it is refused to are not asked for it again', async () => {
+      const { result } = renderHook(() => useCcxt(true, device(), keyed('test-key')));
+      await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(1));
+      refusedWithout();
+      await act(async () => { const a = await result.current.connectCcxt('bybit', { key: 'test-key', secret: 'test-secret' }); if ('take' in a) a.take(); });
+      // (asked for while connecting)
+      expect(lastAsked()[7]).toBeFalsy();
+      await later(() => result.current.refreshCcxt(), 120_000);
+      expect(lastAsked()[7]).toBe(true);
+    });
+  });
+
   it('after an unlock: a sync keeps an enabled exchange', async () => {
     connector.loadUserData.mockResolvedValue(ApiResponse.success(200, [coin('kraken', 'BTC'), coin('kraken', 'XRP')]));
     const saved = { kraken: [coin('kraken', 'BTC')] };
@@ -293,7 +379,7 @@ describe('CcxtLoader', () => {
 
     rerender({ allowed: true, user: wallet('w1', { kraken: integration(true) }) });
     await act(async () => result.current.loadCcxtUserData());
-    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, false, []);
+    expect(connector.loadUserData).toHaveBeenCalledWith('kraken', 'test-key', 'test-secret', null, null, false, [], false);
     expect(currencies(result.current.ccxtUserData)).toEqual({ kraken: ['BTC', 'XRP'] });
   });
 
