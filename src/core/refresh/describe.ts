@@ -15,6 +15,7 @@ import {
 import {refreshMinGap, refreshRetryDelays, scopeLabel, sourceLabelOf} from "./scopes";
 import {isAddressScope} from "./scopeKeys";
 import {refusalText} from "../integrations/connecting";
+import {accountTitleOf} from "../integrations/ccxt/exchangeAccounts";
 
 export interface ButtonView {
     /** something it covers is loading, or failed and will be retried */
@@ -41,7 +42,7 @@ const seconds = (ms: number) => `${Math.max(1, Math.ceil(ms / 1000))} s`;
 type KeyedError = ScopeError & { key: string };
 
 /** What is said of it: the reason, where it is known. */
-const saidOf = (e: KeyedError): string => (e.why ? refusalText(e.why, sourceLabelOf(e.key.split('/')[0]), 'keys', e.key.split('/')[1]) : e.message);
+const saidOf = (e: KeyedError): string => (e.why ? refusalText(e.why, sourceLabelOf(e.key.split('/')[0]), 'keys', accountTitleOf(e.key)) : e.message);
 
 /** A retry the button doesn't colour (see ScopeError.quiet): it reads as loading. */
 const loudRetry = (e: ScopeError) => e.kind === 'retry' && !e.quiet;

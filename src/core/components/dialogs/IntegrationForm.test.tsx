@@ -294,3 +294,12 @@ it('the list says what is wrong with one that is on, as its own settings do', ()
   expect(line('OKX')).toEqual(['API key · read-only', true]);
   expect(line('Monobank')).toEqual(['Token', true]); // (it is asked again by itself)
 });
+
+it('an exchange with something not supported yet says what, and why where there is more to it; one with nothing of the kind says nothing', async () => {
+  open('gate');
+  await screen.findByText(/Not supported yet: Fixed-term lending, Dual Investment/);
+  cleanup();
+  open('bybit');
+  await screen.findByText(/Use read-only keys/);
+  expect(screen.queryByText(/Not supported yet/)).toBeNull();
+});

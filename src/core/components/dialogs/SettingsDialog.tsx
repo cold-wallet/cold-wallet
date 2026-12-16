@@ -220,9 +220,10 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
             const isMM = r.key === 'metamask';
             const refusal = isMM ? null : switches.refused(r.key);
             const what = r.key === 'monobank' ? 'token' : 'keys';
-            // (on, its balances may have stopped coming since)
+            // (on, its balances may have stopped coming since. One of its accounts not given or read is said in its own
+            // form only: the list stays short)
             const trouble = !on || isMM || props.demoPage ? null
-              : keysSaved(props.userData.settings, r.key) ? onState(status, r.key, r.name, what)
+              : keysSaved(props.userData.settings, r.key) ? onState(status, r.key, r.name, what, false)
                 : { failed: true, note: incompleteText(what) };
             const err = isMM ? metaMask.refused && METAMASK_REFUSED
               : refusal ? refusalText(refusal, r.name, what) : trouble?.failed && trouble.note;

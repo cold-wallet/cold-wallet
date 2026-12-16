@@ -3,6 +3,7 @@
 import {errorsUnder, FailKind, lastSuccessUnder, RefreshStatus} from "../refresh/refreshState";
 import {ccxtScope} from "../refresh/scopeKeys";
 import {ownFields} from "./integrationKeys";
+import {accountTitleOf, exchangeAccounts} from "./ccxt/exchangeAccounts";
 
 /** Why it didn't go on: the keys were turned down; nothing came back; it is there, but doesn't let a page in a
  *  browser read its answers; the app no longer knows it; it asks for something that can't be given here, or for
@@ -29,8 +30,15 @@ export const refusalOf = (kind: FailKind): Refusal => (kind === 'retry' ? 'no-an
 
 export const goneText = (title: string): string => `${title} is no longer supported here.`;
 
-/** What is said of it, in the list and over the keys. `account`: the one that isn't given. */
-export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'token', account = 'other'): string {
+/** "Earn", "Earn and Futures", "Earn, Futures and Margin" */
+const listed = (names: string[]): string => (names.length < 2 ? names.join('')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** What is said of it, in the list and over the keys. `accounts`: those not given, or not read, by their titles. */
+export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'token', accounts: string | string[] = []): string {
+    const names = (Array.isArray(accounts) ? accounts : [accounts]).filter(Boolean);
+    const several = names.length > 1;
+    const account = names.length ? `${listed(names)} account${several ? 's' : ''}` : 'other account';
     switch (refusal) {
         case 'rejected': return what === 'token' ? `${title} didn’t accept the token. Check it and try again.`
             : `${title} didn’t accept the keys. Check them and their permissions.`;
@@ -48,8 +56,8 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'clock': return `${title} turned down the time of this device. Check its clock.`;
         case 'no-sub': return `${title} didn’t give the sub-account’s balances. Check its name and the keys’ permissions.`;
         case 'only-sub': return `These keys open only ${title}’s sub-account, not the trading account.`;
-        case 'no-account': return `${title} didn’t give the balances of the ${account} account. Check the keys’ permissions.`;
-        case 'account-failed': return `Couldn’t read the ${account} account of ${title}, so its balances may be missing or out of date.`;
+        case 'no-account': return `${title} didn’t give the balances of its ${account}. Check the keys’ permissions.`;
+        case 'account-failed': return `Couldn’t read the ${account} of ${title}, so ${several ? 'their' : 'its'} balances may be missing or out of date.`;
         case 'wait': return `${title} answers once a minute. Try again in a minute.`;
         case 'proxy-failed': return `Our server couldn’t ask ${title}. Try again in a while.`;
         case 'proxy-busy': return `Our server has too many requests now. Try ${title} again in a minute.`;
@@ -61,15 +69,32 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
 export const incompleteText = (what: 'keys' | 'token'): string =>
     (what === 'token' ? 'No token is saved' : 'The saved keys aren’t complete');
 
+/** Of one of an exchange's accounts, while the rest is read. */
+const ABOUT_AN_ACCOUNT: (Refusal | undefined)[] = ['no-account', 'account-failed'];
+
 /** How an integration that is on is doing, as Settings say it: "Connected" only while its balances really come.
- *  `failed`: the user has to know, or can put it right; `why`: the reason, where it is known. */
-export function onState(status: RefreshStatus, name: string, title: string, what: 'keys' | 'token'):
+ *  `failed`: the user has to know, or can put it right; `why`: the reason, where it is known. `accounts`: what is said
+ *  of one of its accounts too (the integration's own form says it; the list of them doesn't). */
+export function onState(status: RefreshStatus, name: string, title: string, what: 'keys' | 'token', accounts = true):
     { state: string, note: string, failed?: boolean, why?: Refusal } {
     const source = ownFields(name) ? name : ccxtScope(name);
-    const errors = errorsUnder(status, source);
+    const errors = errorsUnder(status, source).filter((e) => accounts || !ABOUT_AN_ACCOUNT.includes(e.why));
     const said = errors.find((e) => e.kind === 'fatal') ?? errors.find((e) => e.why);
-    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what, said.key.split('/')[1]), failed: true, why: said.why};
     // (one that is retried quietly reads as loading, see ScopeError.quiet)
-    if (errors.some((e) => e.kind === 'retry' && !e.quiet)) return {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
+    const retried = (e: { kind: FailKind, quiet?: boolean }) => e.kind === 'retry' && !e.quiet;
+    const RETRIED = {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
+    if (said && ABOUT_AN_ACCOUNT.includes(said.why)) {
+        // (its own balances not coming is more than one of its accounts)
+        if (errors.some((e) => e.key === source && retried(e))) return RETRIED;
+        // (every account, as the exchange calls it and in its order: those not given, then those not read)
+        const order = exchangeAccounts(name).map((a) => a.title);
+        const place = (t: string) => (order.includes(t) ? order.indexOf(t) : order.length);
+        const note = ABOUT_AN_ACCOUNT
+            .map((why) => errors.filter((e) => e.why === why).map((e) => accountTitleOf(e.key)).sort((x, y) => place(x) - place(y)))
+            .flatMap((names, i) => (names.length ? [refusalText(ABOUT_AN_ACCOUNT[i] as Refusal, title, what, names)] : []));
+        return {state: 'On', note: note.join(' '), failed: true, why: said.why};
+    }
+    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what, accountTitleOf(said.key)), failed: true, why: said.why};
+    if (errors.some(retried)) return RETRIED;
     return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};
 }
