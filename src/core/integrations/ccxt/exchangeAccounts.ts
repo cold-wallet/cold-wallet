@@ -403,20 +403,20 @@ export function accountTitleOf(key: string): string {
     return exchangeAccounts(exchange).find((a) => a.title.toLowerCase() === account)?.title ?? account;
 }
 
-/** What an exchange has that isn't read here, and why: said in its form, so that a sum on the exchange bigger than
- *  here is no surprise. */
+/** What an exchange has that isn't read here yet, and why, where there is more to it: said in its form, so that a sum
+ *  on the exchange bigger than here is no surprise, and it is seen that it may be read some day. */
 const NOT_READ: Record<string, string> = {
-    backpack: 'Futures. They can’t be read here yet.',
-    bigone: 'Futures. They can’t be read here yet.',
+    backpack: 'Futures.',
+    bigone: 'Futures.',
     bitstamp: 'Earn. Bitstamp doesn’t tell whether the coins in it stay in the balance, so they could count twice.',
     gate: 'fixed-term lending, Dual Investment, on-chain staking and structured products. Gate doesn’t tell clearly what they hold.',
-    kucoin: 'Dual Investment. Reading it takes a key permission of its own.',
-    lbank: 'Futures. They can’t be read here yet.',
+    kucoin: 'Dual Investment.',
+    lbank: 'Futures.',
     mexc: 'Isolated Margin. MEXC gives it one pair at a time.',
     whitebit: 'Earn. WhiteBIT doesn’t give it to ordinary keys.',
 };
 
-/** What of the exchange isn't read here, and why (see NOT_READ). */
+/** What of the exchange isn't read here yet, and why (see NOT_READ). */
 export function notReadHere(exchange: string): string | undefined {
     const name = ccxtName(exchange);
     return Object.prototype.hasOwnProperty.call(NOT_READ, name) ? NOT_READ[name] : undefined;
