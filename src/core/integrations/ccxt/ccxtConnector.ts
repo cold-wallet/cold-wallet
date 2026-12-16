@@ -315,7 +315,9 @@ const ccxtConnector = {
                 if (read.some(([, held]) => Object.keys(held).some((code) => Number(held[code]) && isUnclearCode(code)))) {
                     await needMarkets(name, exchangeInstance);
                 }
+                // (an amount too small to be written, below 1e-20, is none)
                 const assetsOf = (account: Balances, title: string) => Object.entries(account)
+                    .map(([currency, total]): [string, string] => [currency, written(total)])
                     .filter(([, total]) => Number(total))
                     .map(([currency, total]) => {
                         const holding = `${currency} ${title}`;
@@ -323,7 +325,7 @@ const ccxtConnector = {
                         return new AssetDTO(
                             `${exchange}_${holding}`,
                             currency,
-                            written(total),
+                            total,
                             holding,
                             // a fiat's minor units (JPY 0, EUR 2); a coin's, even one with a fiat's ticker, 8
                             amountScale(currency, type === AssetType.fiat ? 'fiat' : 'crypto'),

@@ -188,7 +188,6 @@ export default function CcxtLoader(
         if (!loadingUserDataAllowed) {
             return Promise.resolve();
         }
-        const startedFor = userData.id;
         const integrations = userData.settings.integrations || {};
         const enabled = savedEnabledCcxtIntegrations(userData).filter(e => exchanges.includes(e));
         if (!enabled.length) return Promise.resolve();
@@ -209,8 +208,9 @@ export default function CcxtLoader(
             }).then(response => {
                 const key = ccxtScope(exchange);
                 const enabledNow = savedEnabledCcxtIntegrations(openWallet.current);
-                // (switched off meanwhile, and maybe given other keys: this answer is of the ones it had)
-                if (openWallet.current.id !== startedFor || !sameKeys(savedKeys(userData.settings, exchange),
+                // (the wallet locked or replaced meanwhile, see Settle.live; or switched off, and maybe given other
+                // keys: this answer is of the ones it had)
+                if (!settle.live() || !sameKeys(savedKeys(userData.settings, exchange),
                     savedKeys(openWallet.current.settings, exchange)) || !enabledNow.includes(exchange)) {
                     settle.skip(key);
                     return;

@@ -149,7 +149,7 @@ async function bybitOverview(instance: any, ccxt: any): Promise<[string, Balance
 }
 
 /** An overview of all of an exchange's accounts, read instead of the main one and those beside it (which are then
- *  read too). Where it can't be read (these keys may not, it isn't there), they are read one by one. Bybit's regional
+ *  not read: their balances are in it). Where it can't be read (these keys may not, it isn't there), they are read one by one. Bybit's regional
  *  sites (bybiteu, bybitid…) have none. */
 const OVERVIEWS: Record<string, Overview> = {bybit: bybitOverview};
 

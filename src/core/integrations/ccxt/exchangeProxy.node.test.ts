@@ -479,8 +479,9 @@ describe('money is told from coins by what the exchange makes known of them', ()
     });
 });
 
-it('a tiny amount is written out, not as a number with an exponent', async () => {
-    const {result} = await askAt('bequant', (p) => json(/spot\/balance/.test(p) ? [{currency: 'BTC', available: '0.0000001', reserved: '0'}] : []));
+it('a tiny amount is written out, not as a number with an exponent; one too small to be written is none', async () => {
+    const {result} = await askAt('bequant', (p) => json(/spot\/balance/.test(p) ? [{currency: 'BTC', available: '0.0000001', reserved: '0'},
+        {currency: 'ETH', available: '0.000000000000000000004', reserved: '0'}] : []));
     expect((result ?? []).map((a) => [a.name, a.amount])).toEqual([['BTC SPOT', '0.0000001']]);
 });
 
