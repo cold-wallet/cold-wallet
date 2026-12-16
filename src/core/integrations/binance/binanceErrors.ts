@@ -8,7 +8,7 @@ import type {BinanceSection} from "./binanceApiClient";
 /** Binance's own codes that pass by themselves: it failed or was cut off, is too busy, or was asked too often. (The
  *  statuses they come with mostly say the same.) */
 const PASSING_CODES = new Set([-1000, -1001, -1003, -1004, -1006, -1007, -1008, -1015, -3000]);
-/** "This IP cannot access this route": of the address that asks (our server's has others every few hours), not the keys. */
+/** "This IP cannot access this route": of the address that asks (the proxy's has others every few hours), not the keys. */
 const ADDRESS_TURNED_AWAY = -1011;
 /** "This service is no longer available": nothing to ask for again, and nothing of the keys. */
 const GONE = -1016;
@@ -46,7 +46,7 @@ export function binanceFailKind(section: BinanceSection, e: unknown): FailKind {
 export function binanceRefusal(e: unknown): Refusal {
     if (clockOff(e)) return 'clock';
     if (e instanceof ProxyError && e.code !== null) return e.code === CCXT_PROXY_BUSY ? 'proxy-busy' : 'proxy-failed';
-    // (the spot account is asked through the proxy: it was our server that asked too often)
+    // (the spot account is asked through the proxy: it was the proxy that asked too often)
     if (TOO_MANY.includes(statusOf(e) ?? 0)) return 'proxy-busy';
     if (codeOf(e) === ADDRESS_TURNED_AWAY) return 'proxy-failed';
     return refusalOf(binanceFailKind('spot', e));

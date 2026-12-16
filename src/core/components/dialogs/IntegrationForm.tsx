@@ -234,13 +234,13 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
           <div className="cfg-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
             {gone ? goneText(title)
-              : noAddress ? `${title} gives keys only for fixed IP addresses. Requests to it pass through our server, whose address changes, so it can’t be connected here yet.`
+              : noAddress ? `${title} gives keys only for fixed IP addresses. Requests to it go through our proxy, whose address changes, so it can’t be connected here yet.`
               : !fields ? `${title} asks for more than an API key and a secret, so it can’t be connected here yet.`
               : locked ? `Turn it off to change the ${what}.`
                 : what === 'token' ? 'The token gives read-only access. It is encrypted and stored on this device.'
                   : 'Use read-only keys. They are encrypted and stored on this device.'}
-            {sees && fields && ` ${title} can’t be reached from a browser directly, so requests pass through our server. It sees ${sees} and the balances, not the secret, and stores nothing.`}
-            {sees && fields && !locked && ' Leave the keys without an IP limit: our server’s address changes.'}
+            {sees && fields && ` ${title} can’t be reached from a browser directly, so requests go through our proxy on AWS. It passes them on and stores nothing.`}
+            {sees && fields && !locked && ' Leave the keys without an IP limit: the proxy’s address changes.'}
           </div>
         )}
         {!demo && fields && notRead && (
