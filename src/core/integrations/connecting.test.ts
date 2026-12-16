@@ -1,4 +1,6 @@
-import {refusalText} from './connecting';
+import {onState, refusalText} from './connecting';
+import {fail} from '../refresh/refreshState';
+import {accountTitleOf} from './ccxt/exchangeAccounts';
 
 describe("what is said of an exchange's accounts", () => {
     it.each([
@@ -14,5 +16,34 @@ describe("what is said of an exchange's accounts", () => {
         expect([refusalText('account-failed', 'Gate', 'keys', 'Earn'), refusalText('account-failed', 'Gate', 'keys', ['Earn', 'Futures'])]).toEqual([
             'Couldn’t read the Earn account of Gate, so its balances may be missing or out of date.',
             'Couldn’t read the Earn and Futures accounts of Gate, so their balances may be missing or out of date.']);
+    });
+});
+
+describe('an account named from its refresh scope', () => {
+    it.each([
+        ['ccxt:gate/isolated margin', 'Isolated Margin'],
+        ['ccxt:gate/btc futures', 'BTC Futures'],
+        ['ccxt:kucoin/earn', 'Earn'],
+        ['ccxt:gate', ''],
+    ])('%s: "%s"', (key, title) => {
+        expect(accountTitleOf(key)).toBe(title);
+    });
+});
+
+describe('what the form says of the accounts of an exchange', () => {
+    const T = 1_700_000_000_000;
+    const refused = (s: Parameters<typeof fail>[0], key: string) => fail(s, key, T, 'Not given', 'unavailable', false, 'no-account');
+    const unread = (s: Parameters<typeof fail>[0], key: string) => fail(s, key, T, 'Not read', 'unavailable', false, 'account-failed');
+
+    it('names those not given, then those not read; the list of integrations says neither', () => {
+        const status = unread(refused(refused({}, 'ccxt:gate/earn'), 'ccxt:gate/isolated margin'), 'ccxt:gate/futures');
+        expect(onState(status, 'gate', 'Gate', 'keys').note).toBe('Gate didn’t give the balances of its Earn and Isolated Margin accounts.'
+            + ' Check the keys’ permissions. Couldn’t read the Futures account of Gate, so its balances may be missing or out of date.');
+        expect(onState(status, 'gate', 'Gate', 'keys', false).failed).toBeUndefined();
+    });
+
+    it('only those not read, when every one is given', () => {
+        expect(onState(unread({}, 'ccxt:gate/futures'), 'gate', 'Gate', 'keys').note)
+            .toBe('Couldn’t read the Futures account of Gate, so its balances may be missing or out of date.');
     });
 });

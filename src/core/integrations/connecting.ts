@@ -80,9 +80,13 @@ export function onState(status: RefreshStatus, name: string, title: string, what
     const source = ownFields(name) ? name : ccxtScope(name);
     const errors = errorsUnder(status, source).filter((e) => accounts || !ABOUT_AN_ACCOUNT.includes(e.why));
     const said = errors.find((e) => e.kind === 'fatal') ?? errors.find((e) => e.why);
-    // (every account it is said of, as the exchange calls it)
-    const of = said && ABOUT_AN_ACCOUNT.includes(said.why) ? errors.filter((e) => e.why === said.why) : said ? [said] : [];
-    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what, of.map((e) => accountTitleOf(e.key))), failed: true, why: said.why};
+    if (said && ABOUT_AN_ACCOUNT.includes(said.why)) {
+        // (every account, as the exchange calls it: those not given, then those not read)
+        const note = ABOUT_AN_ACCOUNT.map((why) => errors.filter((e) => e.why === why).map((e) => accountTitleOf(e.key)))
+            .flatMap((names, i) => (names.length ? [refusalText(ABOUT_AN_ACCOUNT[i] as Refusal, title, what, names)] : []));
+        return {state: 'On', note: note.join(' '), failed: true, why: said.why};
+    }
+    if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what, accountTitleOf(said.key)), failed: true, why: said.why};
     // (one that is retried quietly reads as loading, see ScopeError.quiet)
     if (errors.some((e) => e.kind === 'retry' && !e.quiet)) return {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
     return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};
