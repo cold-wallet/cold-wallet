@@ -191,9 +191,10 @@ const HTX_HELD = ['trade', 'frozen', 'loan', 'interest'];
 const htxMargin = (rows: unknown, instance: any, ccxt: any): Balances =>
     byCoin(instance, ccxt, (Array.isArray(rows) ? rows : []).filter((r) => HTX_HELD.includes(r?.type)), (r) => r.currency, (r) => [r.balance]);
 
-/** Toobit's and HashKey's futures: the balance with what cross positions gain or lose. */
+/** Toobit's and HashKey's futures: the balance with what cross positions gain or lose. (Toobit's documentation names
+ *  the coin `coin`, ccxt `asset`.) */
 const crossFutures = async (instance: any, ccxt: any): Promise<Balances> =>
-    byCoin(instance, ccxt, await instance.privateGetApiV1FuturesBalance(), (r) => r.asset, (r) => [r.balance, r.crossUnRealizedPnl]);
+    byCoin(instance, ccxt, await instance.privateGetApiV1FuturesBalance(), (r) => r.asset ?? r.coin, (r) => [r.balance, r.crossUnRealizedPnl]);
 
 const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bequant: [WALLET],

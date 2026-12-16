@@ -713,6 +713,9 @@ describe('futures and margin', () => {
         [['USDT Futures', '100.25']]],
         ['toobit', (u) => (at(/futures\/balance/, u) ? [{asset: 'USDT', balance: '100', availableBalance: '95', positionMargin: '5', crossUnRealizedPnl: '-2.5'}] : {balances: []}),
         [['USDT Futures', '97.5']]],
+        // (as its documentation names the coin)
+        ['toobit', (u) => (at(/futures\/balance/, u) ? [{coin: 'USDT', balance: '100', availableBalance: '95', positionMargin: '5', crossUnRealizedPnl: '-2.5', coupon: '0'}] : {balances: []}),
+        [['USDT Futures', '97.5']]],
         ['hashkey', (u) => (at(/futures\/balance/, u) ? [{asset: 'USDT', balance: '30.63364672', availableBalance: '28.85635534', positionMargin: '4.3421', orderMargin: '0', crossUnRealizedPnl: '2.5649'}]
             : {balances: []}),
         [['USDT Futures', '33.19854672']], ['USDT']],
