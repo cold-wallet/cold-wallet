@@ -666,7 +666,7 @@ describe('futures and margin', () => {
                         : []}),
         [['USDT Futures', '105.5'], ['BTC Futures', '0.002'], ['USDT Margin', '199.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '49.5']]],
         // (equity: the balance and what open positions gain or lose; an account not opened: none)
-        ['gate', (u) => (at(/account\/detail/, u) ? {key: {mode: 1}} : at(/futures\/usdt\/accounts/, u) ? {currency: 'USDT', total: '100', unrealised_pnl: '-12.5', available: '80'}
+        ['gate', (u) => (at(/account\/detail/, u) ? {key: {mode: 1}} : at(/unified_mode/, u) ? {mode: 'classic', settings: {}} : at(/futures\/usdt\/accounts/, u) ? {currency: 'USDT', total: '100', unrealised_pnl: '-12.5', available: '80'}
             : at(/futures\/btc\/accounts/, u) ? json({label: 'USER_NOT_FOUND', message: 'please transfer funds first to create futures account'}, 400)
                 : at(/margin\/accounts/, u) ? [{currency_pair: 'BTC_USDT', base: {currency: 'BTC', available: '0.1', locked: '0', borrowed: '0', interest: '0'},
                     quote: {currency: 'USDT', available: '300', locked: '20', borrowed: '200', interest: '0.3'}}]
@@ -733,6 +733,30 @@ describe('futures and margin', () => {
         // (one not opened: none)
         expect([success, error ?? null, Object.entries(accounts ?? {}).filter(([, read]) => read !== 'ok' && read !== 'none'),
             (result ?? []).map((a) => [a.name, a.amount])]).toEqual([true, null, [], is]);
+    });
+
+    it.each([
+        // (unified of now: ccxt finds only the older kind, by the keys' mode)
+        ['multi_currency', {mode: 'multi_currency', settings: {}}, 1, []],
+        ['the older kind, where these keys may not ask the mode', json({label: 'FORBIDDEN', message: 'Forbidden'}, 403), 2, []],
+        ['classic, where these keys may not ask the mode', json({label: 'FORBIDDEN', message: 'Forbidden'}, 403), 1, ['/api/v4/futures/usdt/accounts', '/api/v4/futures/btc/accounts', '/api/v4/margin/accounts']],
+    ] as const)("Gate's account of mode %s: its futures and margin are read apart only where it isn't unified", async (_, mode, keys, apartAsked) => {
+        const asked: string[] = [];
+        const {success, accounts} = await askAtUrl('gate', (u) => {
+            asked.push(u.pathname);
+            const given = /unified_mode/.test(u.pathname) ? mode : /account\/detail/.test(u.pathname) ? {key: {mode: keys}}
+                : /unified\/accounts/.test(u.pathname) ? {balances: {USDT: {available: '50', freeze: '0'}}} : /futures\/\w+\/accounts/.test(u.pathname) ? {currency: 'USDT', total: '1'} : [];
+            return given instanceof Response ? given : json(given);
+        });
+        expect([success, asked.filter((p) => /futures\/|margin\//.test(p)), asked.filter((p) => /unified_mode/.test(p)).length, Object.values(accounts ?? {})])
+            .toEqual([true, apartAsked, 1, ['ok', 'ok', 'ok']]);
+    });
+
+    it("Gate's mode not answered: its accounts read apart are no answer, asked again; the main one is read", async () => {
+        const {success, accounts, result} = await askAtUrl('gate', (u) => (/unified_mode/.test(u.pathname) ? json({label: 'SERVER_ERROR', message: 'try again'}, 503)
+            : json(/account\/detail/.test(u.pathname) ? {key: {mode: 1}} : /spot\/accounts/.test(u.pathname) ? [{currency: 'BTC', available: '1', locked: '0'}] : [])));
+        expect([success, accounts, (result ?? []).map((a) => a.name)])
+            .toEqual([true, {Futures: 'no-answer', 'BTC Futures': 'no-answer', 'Isolated Margin': 'no-answer'}, ['BTC SPOT']]);
     });
 
     it('an account whose answer says no is not read, and keeps what it had; the others are read', async () => {

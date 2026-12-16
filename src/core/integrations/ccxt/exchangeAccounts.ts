@@ -104,12 +104,29 @@ function byCoin(instance: any, ccxt: any, rows: unknown, coin: (row: any) => unk
 
 /** An account read apart only where the account isn't unified: a unified one holds it, and is read as the main one
  *  (ccxt reads it so once it finds that these keys' account is unified, which it asks before the main one is read). */
-const apart = (read: (instance: any, ccxt: any) => Promise<Balances>, unified: (instance: any) => boolean) =>
-    async (instance: any, ccxt: any): Promise<Balances> => (unified(instance) ? {} : read(instance, ccxt));
+const apart = (read: (instance: any, ccxt: any) => Promise<Balances>, unified: (instance: any, ccxt: any) => boolean | Promise<boolean>) =>
+    async (instance: any, ccxt: any): Promise<Balances> => ((await unified(instance, ccxt)) ? {} : read(instance, ccxt));
 
 const bitgetUnified = (instance: any) => instance.options?.uta === true;
 const kucoinUnified = (instance: any) => instance.options?.uta === true;
-const gateUnified = (instance: any) => instance.options?.unifiedAccount === true;
+/** Gate's account mode, asked once for all of its accounts read apart. ccxt finds a unified account only of the older
+ *  kind (by its keys' mode); the account's own mode says it of the ones of now too. Where these keys may not ask it,
+ *  what ccxt found; one that didn't answer is no answer of the accounts (they are asked again). */
+const gateModes = new WeakMap<object, Promise<boolean>>();
+const gateUnified = (instance: any, ccxt: any): Promise<boolean> => {
+    let unified = gateModes.get(instance);
+    if (!unified) {
+        const found = () => instance.options?.unifiedAccount === true;
+        unified = Promise.resolve().then(() => instance.privateUnifiedGetUnifiedMode()).then(
+            (answer: any) => (typeof answer?.mode === 'string' ? answer.mode !== 'classic' : found()),
+            (e: unknown) => {
+                if (ccxt.NetworkError && e instanceof ccxt.NetworkError) throw e;
+                return found();
+            });
+        gateModes.set(instance, unified);
+    }
+    return unified;
+};
 
 /** Bitget's margin: what each coin comes to with what is borrowed and its interest taken away. Isolated margin is one
  *  account per pair, whose coins are summed. */
