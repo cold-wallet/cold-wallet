@@ -295,8 +295,8 @@ it("KuCoin's balances are those of both its accounts; what is public is asked fo
         expect(sent.length).toBeLessThan(first);
         expect(sent.map(({url}) => new URL(url).pathname))
             .toEqual(['/api/v1/hf/accounts/opened', '/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts',
-                // (futures in USDT, USDC and bitcoin; margin)
-                ...Array(3).fill('/api/v1/account-overview'), '/api/v3/margin/accounts', '/api/v3/isolated/accounts']);
+                // (futures in USDT, USDC and bitcoin; margin; earning)
+                ...Array(3).fill('/api/v1/account-overview'), '/api/v3/margin/accounts', '/api/v3/isolated/accounts', '/api/v1/earn/hold-assets']);
     }
 });
 
@@ -330,7 +330,8 @@ describe('the account coins arrive in, beside the one traded from', () => {
         ['fmfwio', /wallet\/balance/, [{currency: 'BTC', available: '1.5', reserved: '0'}], 'BTC Wallet', list],
         ['myokx', /asset\/balances/, {code: '0', data: [{ccy: 'BTC', bal: '1.5', availBal: '1.5', frozenBal: '0'}]}, 'BTC Funding', okx],
         ['okxus', /asset\/balances/, {code: '0', data: [{ccy: 'BTC', bal: '1.5', availBal: '1.5', frozenBal: '0'}]}, 'BTC Funding', okx],
-        ['bitfinex', /auth\/r\/wallets/, [['funding', 'BTC', 1.5, 0, 1.5], ['margin', 'BTC', 9, 0, 9]], 'BTC Funding', () => []],
+        // (its margin wallet is an account of its own: see "futures and margin")
+        ['bitfinex', /auth\/r\/wallets/, [['funding', 'BTC', 1.5, 0, 1.5]], 'BTC Funding', () => []],
         ['bitget', /v2\/account\/funding-assets/, {code: '00000', data: [{coin: 'BTC', available: '1', frozen: '0.5', balance: '1.5'}]}, 'BTC Funding',
             (p) => (/v3\/account\/settings/.test(p) ? {code: '40084', msg: 'classic account'} : {code: '00000', data: []})],
         ['bitget', /v3\/account\/funding-assets/, {code: '00000', data: [{coin: 'BTC', available: '1', frozen: '0.5', balance: '1.5'}]}, 'BTC Funding',
@@ -664,15 +665,23 @@ describe('futures and margin', () => {
                     : at(/isolated\/accounts/, u) ? (u.searchParams.get('queryType') === 'ALL' ? {assets: [{symbol: 'BTC-USDT',
                         baseAsset: {currency: 'BTC', total: '0.1', liability: '0', liabilityPrincipal: '0', liabilityInterest: '0'},
                         quoteAsset: {currency: 'USDT', total: '100', liability: '50.5', liabilityPrincipal: '50', liabilityInterest: '0.5'}}]} : {assets: []})
-                        : []}),
-        [['USDT Futures', '105.5'], ['BTC Futures', '0.002'], ['USDT Margin', '199.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '49.5']]],
+                        // (earning, of two pages: what is being redeemed is in what is held; ETH staking's coin is in the balance)
+                        : at(/earn\/hold-assets/, u) ? (u.searchParams.get('currentPage') === '1' ? {currentPage: 1, pageSize: 500, totalNum: 3, totalPage: 2, items: [
+                            {currency: 'USDT', productCategory: 'DEMAND', holdAmount: '50', redeemingAmount: '0', status: 'LOCKED'},
+                            {currency: 'ETH', productCategory: 'ETH2', holdAmount: '1', redeemingAmount: '0', status: 'LOCKED'}]}
+                            : {currentPage: 2, pageSize: 500, totalNum: 3, totalPage: 2, items: [{currency: 'USDT', productCategory: 'STAKING', holdAmount: '10.5', redeemingAmount: '10.5', status: 'REDEEMING'}]})
+                            : []}),
+        [['USDT Futures', '105.5'], ['BTC Futures', '0.002'], ['USDT Margin', '199.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '49.5'],
+            ['USDT Earn', '60.5']]],
         // (equity: the balance and what open positions gain or lose; an account not opened: none)
         ['gate', (u) => (at(/account\/detail/, u) ? {key: {mode: 1}} : at(/unified_mode/, u) ? {mode: 'classic', settings: {}} : at(/futures\/usdt\/accounts/, u) ? {currency: 'USDT', total: '100', unrealised_pnl: '-12.5', available: '80'}
             : at(/futures\/btc\/accounts/, u) ? json({label: 'USER_NOT_FOUND', message: 'please transfer funds first to create futures account'}, 400)
                 : at(/margin\/accounts/, u) ? [{currency_pair: 'BTC_USDT', base: {currency: 'BTC', available: '0.1', locked: '0', borrowed: '0', interest: '0'},
                     quote: {currency: 'USDT', available: '300', locked: '20', borrowed: '200', interest: '0.3'}}]
-                    : []),
-        [['USDT Futures', '87.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '119.7']]],
+                    // (Simple Earn: what is lent is in its amount)
+                    : at(/earn\/uni\/lends/, u) ? [{currency: 'USDT', amount: '200', current_amount: '200', lent_amount: '150', frozen_amount: '0'}]
+                        : []),
+        [['USDT Futures', '87.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '119.7'], ['USDT Earn', '200']]],
         ['mexc', (u) => (at(/private\/account\/assets/, u) ? {success: true, code: 0, data: [{currency: 'USDT', equity: 250.75, cashBalance: 240}, {currency: 'BTC', equity: 0}]}
             : at(/v3\/account$/, u) ? {balances: []} : []),
         [['USDT Futures', '250.75']], ['USDT', 'BTC']],
@@ -720,6 +729,23 @@ describe('futures and margin', () => {
         ['hashkey', (u) => (at(/futures\/balance/, u) ? [{asset: 'USDT', balance: '30.63364672', availableBalance: '28.85635534', positionMargin: '4.3421', orderMargin: '0', crossUnRealizedPnl: '2.5649'}]
             : {balances: []}),
         [['USDT Futures', '33.19854672']], ['USDT']],
+        // (staked for a term; Auto Earn is in the balance)
+        ['bitvavo', (u) => (at(/stakingBalance/, u) ? [{symbol: 'ETH', amount: '1.5'}] : at(/v2\/balance/, u) ? [{symbol: 'ETH', available: '0.5', inOrder: '0'}] : []),
+        [['ETH SPOT', '0.5'], ['ETH Staking', '1.5']], ['ETH']],
+        // (staked on chain: not what waits to be staked; one that earns as staked, in its own coin)
+        ['cryptocom', (u) => ({code: 0, result: {data: at(/get-staking-position/, u) ? [
+            {instrument_name: 'SOL.staked', underlying_inst_name: 'SOL', staked_quantity: '10', pending_staked_quantity: '2', pending_unstaked_quantity: '0', reward_eligible_quantity: '10'},
+            {instrument_name: 'TSTON.staked', underlying_inst_name: 'TON', staked_quantity: '5', pending_staked_quantity: '0', pending_unstaked_quantity: '0', reward_eligible_quantity: '5'}]
+            : at(/user-balance/, u) ? [{position_balances: [{instrument_name: 'SOL', quantity: '1'}]}] : []}}),
+        [['SOL SPOT', '1'], ['SOL Staking', '10'], ['TSTON Staking', '5']], ['SOL', 'TSTON']],
+        // (should its balance list the staked coins, they are those coins there, and not read again)
+        ['cryptocom', (u) => ({code: 0, result: {data: at(/get-staking-position/, u) ? [{instrument_name: 'SOL.staked', staked_quantity: '10'}]
+            : at(/user-balance/, u) ? [{position_balances: [{instrument_name: 'SOL', quantity: '1'}, {instrument_name: 'SOL.staked', quantity: '10'}]}] : []}}),
+        [['SOL SPOT', '11']], ['SOL']],
+        // (the margin wallet's balance; what derivatives are traded with, BTCF0, is bitcoin)
+        ['bitfinex', (u) => (at(/auth\/r\/wallets/, u) ? [['exchange', 'USD', 100, 0, 100], ['margin', 'USD', 500, 0, 400], ['margin', 'BTCF0', 0.1, 0, 0.1],
+            ['margin', 'BTC', 0.2, 0, 0.2], ['funding', 'USD', 50, 0, 50]] : []),
+        [['USD SPOT', '100'], ['USD Funding', '50'], ['USD Margin', '500'], ['BTC Margin', '0.3']], ['btc', 'usd']],
     ];
 
     it.each(CASES)('%s: each its own, with what is owed taken away', async (name, answer, is, known) => {
@@ -755,14 +781,14 @@ describe('futures and margin', () => {
             return given instanceof Response ? given : json(given);
         });
         expect([success, asked.filter((p) => /futures\/|margin\//.test(p)), asked.filter((p) => /unified_mode/.test(p)).length, Object.values(accounts ?? {})])
-            .toEqual([true, apartAsked, 1, ['ok', 'ok', 'ok']]);
+            .toEqual([true, apartAsked, 1, ['ok', 'ok', 'ok', 'ok']]);
     });
 
     it("Gate's mode not answered: its accounts read apart are no answer, asked again; the main one is read", async () => {
         const {success, accounts, result} = await askAtUrl('gate', (u) => (/unified_mode/.test(u.pathname) ? json({label: 'SERVER_ERROR', message: 'try again'}, 503)
             : json(/account\/detail/.test(u.pathname) ? {key: {mode: 1}} : /spot\/accounts/.test(u.pathname) ? [{currency: 'BTC', available: '1', locked: '0'}] : [])));
         expect([success, accounts, (result ?? []).map((a) => a.name)])
-            .toEqual([true, {Futures: 'no-answer', 'BTC Futures': 'no-answer', 'Isolated Margin': 'no-answer'}, ['BTC SPOT']]);
+            .toEqual([true, {Futures: 'no-answer', 'BTC Futures': 'no-answer', 'Isolated Margin': 'no-answer', Earn: 'ok'}, ['BTC SPOT']]);
     });
 
     it("KuCoin's margin not enabled is no margin account, not keys that may not read it", async () => {
@@ -771,6 +797,15 @@ describe('futures and margin', () => {
             : json({code: '200000', data: /account\/mode/.test(u.pathname) ? {selfAccountMode: 'CLASSIC'} : /hf\/accounts\/opened/.test(u.pathname) ? false
                 : /account-overview/.test(u.pathname) ? {currency: 'USDT', accountEquity: 0} : []})));
         expect([success, accounts?.Margin, accounts?.['Isolated Margin']]).toEqual([true, 'none', 'none']);
+    });
+
+    it("KuCoin's earning is asked of its account as the rest are: a page for an answer is none, and not an account with nothing in it", async () => {
+        const {success, accounts} = await askAtUrl('kucoin', (u) => (/earn\/hold-assets/.test(u.pathname)
+            ? new Response('<html><body>Service unavailable</body></html>', {status: 200, headers: {'Content-Type': 'text/html'}})
+            : json({code: '200000', data: /account\/mode/.test(u.pathname) ? {selfAccountMode: 'CLASSIC'} : /hf\/accounts\/opened/.test(u.pathname) ? false
+                : /account-overview/.test(u.pathname) ? {currency: 'USDT', accountEquity: 0} : /margin\/accounts/.test(u.pathname) ? {accounts: []}
+                    : /isolated\/accounts/.test(u.pathname) ? {assets: []} : []})));
+        expect([success, accounts?.Margin, accounts?.Earn]).toEqual([true, 'ok', 'no-answer']);
     });
 
     it('an account whose own answer is about the keys, in words ccxt doesn\'t know, is one these keys may not read', async () => {
