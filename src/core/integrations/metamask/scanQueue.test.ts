@@ -1,4 +1,4 @@
-import { afterBatch, askedProgress, askPopular, balancesOf, tokenId, tokenPlaces, isAddress, nextScan, readScanStates, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
+import { afterBatch, askedProgress, askPopular, balancesOf, tokenId, tokenPlaces, isAddress, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
 
 const A = '0x00000000000000000000000000000000000000a1';
 // a list of `length` tokens named by number, the first 1200 the popular ones; `removed` tokens of the
@@ -318,5 +318,42 @@ describe('the places of the tokens of a list', () => {
     expect(places.find(tokenId(t(2)))).toBe(2);
     expect(places.find(tokenId({ chainId: 1, symbol: 'ETH' }))).toBe(0);
     expect(places.find(tokenId({ ...t(1), chainId: 137 }))).toBe(-1);
+  });
+});
+
+describe('Binance\'s coins coming while a search goes on', () => {
+  const t = (n: number) => ({ chainId: 1, token: '0x' + n.toString(16).padStart(40, '0'), symbol: 'T' + n });
+  const eth = { chainId: 1, symbol: 'ETH' };
+  // without Binance's coins only the first two are popular; with them, T3 and T5 move up among them
+  const before = [eth, t(1), t(2), t(3), t(4), t(5)];
+  const after = [eth, t(1), t(3), t(5), t(2), t(4)];
+  /** searches one token a batch, from `states`, until the address's whole search is done (or `stop` tokens);
+   *  the tokens searched */
+  const run = (states: ReturnType<typeof readScanStates>, list: typeof before, popular: number, stop = 99) => {
+    const places = tokenPlaces(list);
+    const searched: string[] = [];
+    for (let i = 0; i < stop; i++) {
+      const next = nextScan(states, [A], list.length, NOW, REST, popular, DAY, places);
+      if (!next) break;
+      searched.push(tokenId(list[next.index]));
+      const index = next.index + 1;
+      const complete = index >= list.length;
+      states = afterBatch(states, A, index, complete, NOW, complete || index >= next.until, places, popular, next.index);
+      if (complete) break;
+    }
+    return { states, searched };
+  };
+
+  it('a search past the popular tokens goes back to those that moved up among them: none is passed by', () => {
+    const half = run({}, before, 2, 3);   // ETH, T1, T2: T3 is next
+    expect(half.searched).toEqual([eth, t(1), t(2)].map(tokenId));
+    const rest = run(popularGrew(half.states, [A], 2), after, 4);
+    expect(new Set([...half.searched, ...rest.searched])).toEqual(new Set(after.map(tokenId)));
+    expect(wasSearched(scanOf(rest.states, A))).toBe(true);
+  });
+
+  it('one still among the first popular tokens, or not begun, is left as it is', () => {
+    const half = run({}, before, 2, 1);
+    expect(popularGrew(half.states, [A, B], 2)).toBe(half.states);
   });
 });

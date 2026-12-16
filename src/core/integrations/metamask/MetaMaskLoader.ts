@@ -21,7 +21,7 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, askedProgress, askPopular, balancesOf, nextScan, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {afterBatch, askedProgress, askPopular, balancesOf, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
 import type {MetaMaskAnswer} from "./useMetaMaskSwitch";
 import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
@@ -212,6 +212,8 @@ export default function MetaMaskLoader(
     /** put these accounts on the wallet's list of addresses (it goes into its backups): the accounts
      *  MetaMask gives this site that aren't on it yet */
     keepAccounts?: (accounts: string[]) => void,
+    /** the coin directory saved on this device was read (or there is none): until then it may yet be here */
+    savedListRead = true,
 ) {
 
     const [hasProvider, setHasProvider] = useState<boolean>(false)
@@ -732,6 +734,21 @@ export default function MetaMaskLoader(
         return {list, popular, places: tokenPlaces(list)};
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [coinGeckoCurrencies, coinGeckoTokens, binanceCurrencies])
+    // the list as it is now, for a batch that was sent with an earlier one (see scanTick)
+    const listNow = useRef(tokenList);
+    listNow.current = tokenList;
+    // Binance's coins came after the list was made: a search past its popular tokens goes back to the ones
+    // that moved up among them (see popularGrew)
+    const popularBefore = useRef(popularTokens);
+    useEffect(() => {
+        const before = popularBefore.current;
+        popularBefore.current = popularTokens;
+        if (before > 0 && popularTokens > before) {
+            // (every saved search: the wallet's addresses may not be known yet)
+            setScanState((prev: unknown) => { const states = readScanStates(prev); return popularGrew(states, Object.keys(states), before); });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [popularTokens]);
     const optionsCache = useRef<{ list: BalanceRequest[], address: string, options: BalanceRequest[] } | null>(null);
     const optionsFor = (address: string): BalanceRequest[] => {
         const cached = optionsCache.current;
@@ -792,8 +809,12 @@ export default function MetaMaskLoader(
                 return out;
             });
 
-            setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended,
-                tokenListPlaces, popularTokens, index));
+            // (the list changed meanwhile: where this batch ends is a place in the old one. The search goes on
+            // where it is now, and this slice is searched again)
+            if (listNow.current === tokenList) {
+                setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended,
+                    tokenListPlaces, popularTokens, index));
+            }
             if (complete) {
                 console.log(`metamask scan complete: ${options.length} tokens`);
             } else if (index === 0) {
@@ -821,7 +842,8 @@ export default function MetaMaskLoader(
 
     // Until the coin directory is here (the first visit on a device, CoinGecko not giving it yet) there is no
     // list of tokens to search, but ETH has no contract to look up: it is read meanwhile, so an address
-    // shows it at once. The search itself, and its saved place, begin once the directory is here.
+    // shows it at once. The search itself, and its saved place, begin once the directory is here. (Not
+    // while the one saved here is being read: the search reads ETH first anyway.)
     const firstReadAt = useRef(new Map<string, number>());
     const readFirst = async () => {
         if (coinGeckoCurrencies) return;
@@ -842,7 +864,7 @@ export default function MetaMaskLoader(
     };
     useInterval(
         () => { readFirst().catch(e => console.warn(e)); },
-        (reading && loadingUserDataAllowed && !isDemoMode && !coinGeckoCurrencies) ? REQUEST_DELAY_MS : null
+        (reading && loadingUserDataAllowed && !isDemoMode && savedListRead && !coinGeckoCurrencies) ? REQUEST_DELAY_MS : null
     );
 
     // Holdings that can be re-fetched on their own: the token's contract was saved with it, or is in

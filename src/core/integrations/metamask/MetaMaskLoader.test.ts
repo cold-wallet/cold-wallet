@@ -377,16 +377,21 @@ describe('the token search', () => {
   });
 
   function searching(saved: MetaMaskAccount, tokens: CoinGeckoTokenIndex | null,
-    lists: { binance: typeof binance | null, coins: typeof coinList | null } = { binance, coins: coinList }) {
+    lists: { binance: typeof binance | null, coins: typeof coinList | null, read?: boolean } = { binance, coins: coinList },
+    scan?: object) {
     const storage = new InMemoryStorage();
     storage.setItem('metamaskUserData', JSON.stringify(saved));
+    if (scan) storage.setItem('metamaskScan', JSON.stringify({ [WALLET]: scan }));
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
-    const view = renderHook(({ coins }) => MetaMaskLoader(false, true, lists.binance, coins, tokens,
-      { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { coins: lists.coins } });
-    const done = () => JSON.parse(storage.getItem('metamaskScan') || '{}')[WALLET]?.completedAt > 0;
-    return { ...view, done };
+    const view = renderHook(({ coins, read, listed }: { coins: typeof coinList | null, read?: boolean, listed: typeof binance | null }) =>
+      MetaMaskLoader(false, true, listed, coins, tokens,
+        { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, undefined, read),
+    { initialProps: { coins: lists.coins, read: lists.read, listed: lists.binance } as { coins: typeof coinList | null, read?: boolean, listed: typeof binance | null } });
+    const scanNow = () => JSON.parse(storage.getItem('metamaskScan') || '{}')[WALLET];
+    const done = () => scanNow()?.completedAt > 0;
+    return { ...view, done, scanNow };
   }
   const amounts = (assets: { currency: string, amount: string }[]) => assets.map((a) => `${a.currency} ${a.amount}`).sort();
 
@@ -435,12 +440,82 @@ describe('the token search', () => {
     expect(done()).toBe(false);
     expect(result.current.awaitedSearchOf('metamask')).toEqual({ done: 0, total: 0, waiting: true });
     // the directory comes: the search begins, from its start
-    rerender({ coins: coinList });
+    rerender({ coins: coinList, listed: null });
     expect(result.current.awaitedSearchOf('metamask')?.waiting).toBeUndefined();
     await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
     expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5', 'WETH 0.01']);
     expect(result.current.awaitedSearchOf('metamask')).toBeNull();
   });
+
+  it('Binance\'s coins coming while the search is past its popular tokens: it goes back to the ones that moved up', async () => {
+    // two coins of the long tail, that Binance lists
+    const contract = (n: number) => '0x' + n.toString(16).padStart(40, '0');
+    const coins = { ...coinList,
+      ZZA: { id: 'zza', symbol: 'zza', name: 'ZZA', platforms: { ethereum: contract(0xa1) } },
+      ZZB: { id: 'zzb', symbol: 'zzb', name: 'ZZB', platforms: { ethereum: contract(0xb1) } },
+    } as unknown as typeof coinList;
+    const listed = { ...binance, ZZA: { symbol: 'ZZA', precision: 8 }, ZZB: { symbol: 'ZZB', precision: 8 } } as unknown as typeof binance;
+    const length = await (async () => {
+      const { result, unmount } = searching({}, leftOut, { binance: null, coins });
+      await waitFor(() => expect(result.current.awaitedSearchOf('metamask')?.total).toBeGreaterThan(0));
+      const total = result.current.awaitedSearchOf('metamask')?.total ?? 0;
+      unmount();
+      return total;
+    })();
+    expect(length).toBeGreaterThan(3);
+    // the last token is next: the search is well past its popular ones
+    const last = { index: length - 1, completedAt: 0, updatedAt: Date.now(), tailIndex: length - 1 };
+    const same = searching({}, leftOut, { binance: null, coins }, last);
+    same.rerender({ coins, listed: null });
+    expect(same.scanNow().index).toBe(length - 1);
+    // (MetaMask answered which accounts it gives, before it is taken away)
+    await waitFor(() => expect(same.result.current.awaitedSearchOf('metamask')).not.toBeNull());
+    same.unmount();
+    const { result, rerender, scanNow } = searching({}, leftOut, { binance: null, coins }, last);
+    rerender({ coins, listed });
+    expect(scanNow().index).toBeLessThan(length - 2);
+    await waitFor(() => expect(result.current.awaitedSearchOf('metamask')).not.toBeNull());
+  });
+
+  it('a batch sent before Binance\'s coins came doesn\'t move the search on past the ones that moved up', async () => {
+    const contract = (n: number) => '0x' + n.toString(16).padStart(40, '0');
+    const coins = { ...coinList,
+      ZZA: { id: 'zza', symbol: 'zza', name: 'ZZA', platforms: { ethereum: contract(0xa1) } },
+      ZZB: { id: 'zzb', symbol: 'zzb', name: 'ZZB', platforms: { ethereum: contract(0xb1) } },
+    } as unknown as typeof coinList;
+    const listed = { ...binance, ZZA: { symbol: 'ZZA', precision: 8 }, ZZB: { symbol: 'ZZB', precision: 8 } } as unknown as typeof binance;
+    const probe = searching({}, leftOut, { binance: null, coins });
+    await waitFor(() => expect(probe.result.current.awaitedSearchOf('metamask')?.total).toBeGreaterThan(3));
+    const length = probe.result.current.awaitedSearchOf('metamask')?.total ?? 0;
+    probe.unmount();
+    // the chain answers once told to
+    let answer = () => undefined as void;
+    const asked = vi.fn();
+    chain.readContracts.mockImplementation(async (_config: unknown, { contracts }: { contracts: { functionName: string }[] }) => {
+      asked();
+      await new Promise<void>((r) => { answer = r; });
+      return contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 0n }));
+    });
+    const last = { index: length - 1, completedAt: 0, updatedAt: Date.now(), tailIndex: length - 1 };
+    const { rerender, scanNow } = searching({}, leftOut, { binance: null, coins }, last);
+    await waitFor(() => expect(asked).toHaveBeenCalled(), { timeout: 5_000 });
+    rerender({ coins, listed });
+    const back = scanNow().index;
+    expect(back).toBeLessThan(length - 2);
+    await act(async () => { answer(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(scanNow().index).toBe(back);
+    expect(scanNow().completedAt).toBe(0);
+  }, 10_000);
+
+  it('reads ETH on its own only once the directory saved here was read, and there was none', async () => {
+    const { result, rerender } = searching({}, leftOut, { binance: null, coins: null, read: false });
+    // (the address is known: MetaMask gave it)
+    await waitFor(() => expect(result.current.awaitedSearchOf('metamask')?.waiting).toBe(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 2_500)); });
+    expect(chain.getPublicClient).not.toHaveBeenCalled();
+    rerender({ coins: null, read: true, listed: null });
+    await waitFor(() => expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5']), { timeout: 5_000 });
+  }, 15_000);
 });
 
 describe('the addresses kept with the wallet', () => {

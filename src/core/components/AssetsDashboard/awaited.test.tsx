@@ -1,6 +1,6 @@
 // An address just added shows on the dashboard at once, with how far the first search of its tokens is.
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
@@ -76,4 +76,24 @@ it('waits for the list of tokens to look for with the reason, and when it is ask
   loading.unmount();
   show([], waiting, { tokenListRetryAt: Date.now() + 90_000 });
   expect(document.querySelector('.group')?.textContent).toContain('CoinGecko didn’t give the list of tokens to look for. Asking again in 2 min.');
+});
+
+it('counts down to the next request for the list, and an empty wallet isn\'t said to be looking meanwhile', async () => {
+  vi.useFakeTimers();
+  try {
+    const waiting = (key: string) => (key === 'metamask' ? null : { done: 0, total: 0, waiting: true });
+    show([], waiting, { tokenListRetryAt: Date.now() + 150_000, addressRead: () => false, anyAssetExist: false });
+    const line = () => document.querySelector('.scanline')?.textContent;
+    expect(line()).toContain('Asking again in 3 min.');
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(line()).toContain('Asking again in 2 min.');
+    // (asked for with the next check, up to half a minute after its time)
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(line()).toContain('Asking again in under a minute.');
+    await act(async () => { await vi.advanceTimersByTimeAsync(45_000); });
+    expect(line()).toContain('Asking again in under a minute.');
+    expect(document.querySelector('.startpanel__title')?.textContent).toBe('Not checked yet');
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -275,9 +275,10 @@ describe('CoinGecko while the wallet is locked', () => {
   it('with no coin list saved, tries it again after 1, 2, 5 and 15 minutes, then hourly', async () => {
     const gaps = await listAskedAt(device(), 2 * 3600);
     // (each a tick of 30 s, and the pause after a failure, later at most)
+    // (a try off its time shows as how late it was, in seconds)
+    const late = (gap: number, i: number) => (gaps[i] - gap >= 0 && gaps[i] - gap <= 31 ? 'on time' : gaps[i] - gap);
+    expect([0, 60, 120, 300, 900, 3600].map(late)).toEqual(Array(6).fill('on time'));
     expect(gaps.length).toBe(6);
-    const late = (gap: number, i: number) => gaps[i] - gap;
-    expect([0, 60, 120, 300, 900, 3600].map(late).every((s) => s >= 0 && s <= 31)).toBe(true);
   }, 120_000);
 
   it('with an old one saved, an hour after a failed download, not before', async () => {
@@ -289,6 +290,7 @@ describe('CoinGecko while the wallet is locked', () => {
     const gaps = await listAskedAt({ createStorage: repo, createStorageNullable: nullable }, 3600 + 60);
     expect(gaps.length).toBe(2);
     expect(gaps[1]).toBeGreaterThanOrEqual(3600);
+    expect(gaps[1]).toBeLessThanOrEqual(3600 + 31);
   }, 120_000);
 
   it('leaves the coin list and the prices until the wallet opens', async () => {

@@ -2,6 +2,7 @@ import './index.css';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
+import useInterval from "../../utils/useInterval";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
 import type { MetaMaskScanProgress } from "../../integrations/metamask/MetaMaskLoader";
@@ -627,7 +628,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </div>
 
                 {empty ? (
-                    <StartPanel sourcesOn={anySourceOn} searching={awaited.length > 0 || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} searching={awaited.some((a) => !a.progress.waiting) || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {
@@ -766,7 +767,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onImport }: {
     /** a source is switched on */
     sourcesOn: boolean;
-    /** the tokens of an address are being looked for: for the first time, or asked for by a click on refresh */
+    /** the tokens of an address are being looked for: for the first time, or asked for by a click on refresh
+     *  (not while there is no list of tokens to look for yet: its line says so) */
     searching: boolean;
     /** what an address holds isn't known yet */
     unread: boolean;
@@ -808,15 +810,21 @@ function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onI
     );
 }
 
+/** The token search can't begin: the list of tokens to look for isn't here. Says when it is asked for again
+ *  (the time left counts down; the request goes with the next check, up to half a minute after it). */
+function WaitingLine({ retryAt }: { retryAt?: number | null }) {
+    const [, setNow] = useState(0);
+    useInterval(() => setNow(Date.now()), retryAt ? 15_000 : null);
+    const minutes = retryAt ? Math.ceil((retryAt - Date.now()) / 60_000) : 0;
+    const text = !retryAt ? 'Getting the list of tokens to look for…'
+        : `CoinGecko didn’t give the list of tokens to look for. Asking again ${minutes > 1 ? `in ${minutes} min` : 'in under a minute'}.`;
+    return <div className="scanline scanline--waiting" role="status" title={text}><span className="scanline__txt">{text}</span></div>;
+}
+
 /** A long background job with a known size (the MetaMask token search): a thin bar and a count. */
 function ScanLine({ label, progress, retryAt }: { label: string; progress: MetaMaskScanProgress; retryAt?: number | null }) {
     // nothing can be searched yet: the list of tokens isn't here (only ETH is read meanwhile)
-    if (progress.waiting) {
-        const minutes = retryAt ? Math.ceil((retryAt - Date.now()) / 60_000) : 0;
-        const text = !retryAt ? 'Getting the list of tokens to look for…'
-            : `CoinGecko didn’t give the list of tokens to look for. Asking again ${minutes > 0 ? `in ${minutes} min` : 'now'}.`;
-        return <div className="scanline scanline--waiting" role="status" title={text}><span className="scanline__txt">{text}</span></div>;
-    }
+    if (progress.waiting) return <WaitingLine retryAt={retryAt} />;
     const pct = progress.total ? Math.min(100, (progress.done / progress.total) * 100) : 0;
     const text = `${label} · ${progress.done.toLocaleString('en-US')} / ${progress.total.toLocaleString('en-US')}`;
     return (

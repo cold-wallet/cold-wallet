@@ -373,6 +373,8 @@ export default function CoinGeckoLoader(
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
+        /** the directory saved on this device was read (or there is none) */
+        savedCoinListRead: currenciesReady,
         /** when CoinGecko is asked for the directory again, after it didn't give it (null: none is waited for) */
         coinListRetryAt: coinGeckoCurrencies ? null : listRetryAt,
         prefetchCoinGeckoPrice,
