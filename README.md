@@ -10,7 +10,7 @@ Decentralized, anonymous and free open-source financial dashboard running entire
 
 - Front-end as a Service (FaaS): all code runs locally on your machine.
 - Your data is encrypted and stored only on your device. API secrets are never sent to our proxy.
-- Exchanges that can't be asked from a browser are asked through our proxy on AWS. It only passes requests on: it sees the API key (for a few exchanges the pass-phrase too) and the balances, and stores nothing.
+- Exchanges that can't be asked from a browser are asked through our proxy on AWS. It passes requests on: it sees the API key (for a few exchanges the pass-phrase too) and the balances, and stores nothing.
 - Integrations with MetaMask, Binance, OKX, Monobank and top exchanges via CCXT.
 - Manual asset entry for any currency.
 - Ready-to-use MVP at [cold-wallet.app](https://cold-wallet.app).

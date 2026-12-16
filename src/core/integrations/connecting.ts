@@ -50,7 +50,7 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'letters': return what === 'token' ? `The token has characters ${title} can’t take. Copy it again, or type it in English letters.`
             : `The keys have characters ${title} can’t take. Copy them again, or type them in English letters.`;
         case 'unsigned': return `This doesn’t look like ${title}’s API secret. Copy it again, all of it.`;
-        case 'our-address': return `These keys are limited to IP addresses, and the proxy’s isn’t one of them. Make ${title} keys without that limit.`;
+        case 'our-address': return `These keys are limited to IP addresses, and our proxy’s isn’t one of them. Make ${title} keys without that limit.`;
         case 'your-address': return `These keys are limited to IP addresses, and yours isn’t one of them. Check the list on ${title}.`;
         case 'not-loaded': return `Couldn’t load what reads ${title}. Check your connection, or reload the page.`;
         case 'clock': return `${title} turned down the time of this device. Check its clock.`;
@@ -59,7 +59,7 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'no-account': return `${title} didn’t give the balances of its ${account}. Check the keys’ permissions.`;
         case 'account-failed': return `Couldn’t read the ${account} of ${title}, so ${several ? 'their' : 'its'} balances may be missing or out of date.`;
         case 'wait': return `${title} answers once a minute. Try again in a minute.`;
-        case 'proxy-failed': return `Our proxy couldn’t reach ${title}. Try again in a while.`;
+        case 'proxy-failed': return `Our proxy couldn’t get an answer from ${title}. Try again in a while.`;
         case 'proxy-busy': return `Our proxy has too many requests now. Try ${title} again in a minute.`;
         case 'proxy-stopped': return `Too many wrong keys for ${title} came from your network. Try again in 20 minutes.`;
         default: return `Couldn’t connect ${title}. Check the ${what} and try again.`;

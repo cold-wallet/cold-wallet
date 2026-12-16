@@ -239,7 +239,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
               : locked ? `Turn it off to change the ${what}.`
                 : what === 'token' ? 'The token gives read-only access. It is encrypted and stored on this device.'
                   : 'Use read-only keys. They are encrypted and stored on this device.'}
-            {sees && fields && ` ${title} can’t be reached from a browser directly, so requests go through our proxy on AWS. It only passes them on: it sees ${sees} and the balances, not the secret, and stores nothing.`}
+            {sees && fields && ` ${title} can’t be reached from a browser directly, so requests go through our proxy on AWS. It passes them on and stores nothing.`}
             {sees && fields && !locked && ' Leave the keys without an IP limit: the proxy’s address changes.'}
           </div>
         )}
