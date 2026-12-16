@@ -166,18 +166,23 @@ export default function CcxtLoader(
     useEffect(() => {
         if (!loadingUserDataAllowed) overviewRefused.current.clear();
     }, [loadingUserDataAllowed]);
-    /** How an exchange's accounts beside the main one were read. One these keys may not read, or that failed, is said to
-     *  be so; one there is none of is nothing to say (see accountRead); one that didn't answer is asked again, with the whole exchange; one not asked this time stays as it was.
+    /** How an exchange's accounts beside the main one were read. One these keys may not read, or that failed with
+     *  balances of it here, is said to be so; one there is none of is nothing to say (see accountRead); one that didn't answer is asked again, with the whole exchange; one not asked this time stays as it was.
      *  Each is read with the exchange and has only outcomes of its own: it is never loading by itself, and once the
      *  exchange fails (no `accounts`) that says when all are asked again. */
-    const tellAccounts = (exchange: string, ticket: number, accounts: Record<string, AccountRead> | undefined, saved: AssetDTO[]) => {
+    const tellAccounts = (exchange: string, ticket: number, accounts: Record<string, AccountRead> | undefined, saved: AssetDTO[] = []) => {
         exchangeAccounts(exchange).forEach(({title}) => {
             const scope = accountScope(exchange, title);
             const read = accountRead(exchange, accounts?.[title], title, saved);
             if (!read) tracker.stopRetry(ticket, scope);
             else if (read === 'ok' || read === 'none') tracker.succeed(ticket, scope);
             else if (read === 'refused') tracker.fail(ticket, scope, 'Not given', 'unavailable', false, 'no-account');
-            else if (read === 'failed') tracker.fail(ticket, scope, 'Not read', 'unavailable', false, 'account-failed');
+            // (one with no balances here has none that may be missing or out of date: most likely one not opened, which
+            // the exchange says in a way ccxt doesn't know of. It is said only where the exchange's own are looked at.)
+            else if (read === 'failed') {
+                if (saved.some((a) => holdingAccount(exchange, a) === title)) tracker.fail(ticket, scope, 'Not read', 'unavailable', false, 'account-failed');
+                else tracker.fail(ticket, scope, 'Not read', 'unavailable');
+            }
             else if (read === 'no-answer') tracker.fail(ticket, scope, 'No answer', 'retry');
         });
     };

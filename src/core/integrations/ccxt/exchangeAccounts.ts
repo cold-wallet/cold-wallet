@@ -142,16 +142,36 @@ const kucoinFutures = apart(async (instance, ccxt) => {
     return byCoin(instance, ccxt, answers.map((a) => a?.data), (r) => r.currency, (r) => [r.accountEquity]);
 }, kucoinUnified);
 
+/** An account the exchange says, by one of these codes, the user hasn't opened: none, where ccxt takes the code for
+ *  something else (KuCoin's "you haven't yet enabled the margin trading" for keys that may not read it). */
+const opened = (read: (instance: any, ccxt: any) => Promise<Balances>, notOpened: string[]) =>
+    async (instance: any, ccxt: any): Promise<Balances> => {
+        try {
+            return await read(instance, ccxt);
+        } catch (e) {
+            let code: unknown;
+            try {
+                // (ccxt keeps the answer as it came)
+                code = JSON.parse(String(instance.last_http_response))?.code;
+            } catch {
+                throw e;
+            }
+            if (code !== undefined && code !== null && notOpened.includes(String(code))) throw new ccxt.AccountNotEnabled(`${instance.id}: not opened (${code})`);
+            throw e;
+        }
+    };
+
 /** KuCoin's margin, what is borrowed taken away (its `liability` has the interest in it): cross margin is one account,
  *  isolated margin one per pair, whose coins are summed. Both kinds of each, as KuCoin's site shows them: its margin
  *  accounts of the faster kind aren't in the ones it gives unless asked for all. */
-const kucoinCrossMargin = apart(async (instance, ccxt) =>
+const KUCOIN_MARGIN_NOT_OPENED = ['101030'];
+const kucoinCrossMargin = opened(apart(async (instance, ccxt) =>
     byCoin(instance, ccxt, (await instance.privateGetMarginAccounts({queryType: 'ALL'}))?.data?.accounts, (r) => r.currency, (r) => [r.total], (r) => [r.liability]),
-kucoinUnified);
-const kucoinIsolatedMargin = apart(async (instance, ccxt) => {
+kucoinUnified), KUCOIN_MARGIN_NOT_OPENED);
+const kucoinIsolatedMargin = opened(apart(async (instance, ccxt) => {
     const pairs = (await instance.privateGetIsolatedAccounts({queryType: 'ALL'}))?.data?.assets;
     return byCoin(instance, ccxt, Array.isArray(pairs) ? pairs.flatMap((p) => [p?.baseAsset, p?.quoteAsset]) : pairs, (r) => r.currency, (r) => [r.total], (r) => [r.liability]);
-}, kucoinUnified);
+}, kucoinUnified), KUCOIN_MARGIN_NOT_OPENED);
 
 /** Gate's perpetual futures, settled in USDT or in bitcoin: the balance with what open positions gain or lose. */
 const gateFutures = (settle: string) => apart(async (instance, ccxt) =>

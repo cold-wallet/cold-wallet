@@ -759,6 +759,14 @@ describe('futures and margin', () => {
             .toEqual([true, {Futures: 'no-answer', 'BTC Futures': 'no-answer', 'Isolated Margin': 'no-answer'}, ['BTC SPOT']]);
     });
 
+    it("KuCoin's margin not enabled is no margin account, not keys that may not read it", async () => {
+        const notEnabled = () => json({code: '101030', msg: "You haven't yet enabled the margin trading"}, 400);
+        const {success, accounts} = await askAtUrl('kucoin', (u) => (/margin\/accounts|isolated\/accounts/.test(u.pathname) ? notEnabled()
+            : json({code: '200000', data: /account\/mode/.test(u.pathname) ? {selfAccountMode: 'CLASSIC'} : /hf\/accounts\/opened/.test(u.pathname) ? false
+                : /account-overview/.test(u.pathname) ? {currency: 'USDT', accountEquity: 0} : []})));
+        expect([success, accounts?.Margin, accounts?.['Isolated Margin']]).toEqual([true, 'none', 'none']);
+    });
+
     it('an account whose answer says no is not read, and keeps what it had; the others are read', async () => {
         const [, answer, , known] = CASES.find(([name]) => name === 'htx')!;
         vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 7 * 86_400_000);
