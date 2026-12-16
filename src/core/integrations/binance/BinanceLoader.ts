@@ -17,7 +17,7 @@ import {sendableKeys} from "../sendable";
 import {createDemoBinanceAssets} from "../../utils/DemoAssetsGenerator";
 
 // Heavy (staking / simple-earn) sections change slowly and count the most against Binance's limits, which are
-// our server's address's, so everyone's — refresh them at most this often, while core balances refresh every 60s tick.
+// the proxy's address's, so everyone's — refresh them at most this often, while core balances refresh every 60s tick.
 const HEAVY_INTERVAL_MS = 5 * 60_000;
 const CORE_INTERVAL_MS = 60_000;
 const PRICES_INTERVAL_MS = 15_000;
@@ -191,7 +191,7 @@ const BinanceLoader = (
         }
         // (no answer says nothing of the keys)
     };
-    /** Keys that don't work wait, for our server's address is everyone's. Not others given since, nor when the last
+    /** Keys that don't work wait, for the proxy's address is everyone's. Not others given since, nor when the last
      *  answer was anything else, nor after the wallet was opened anew (nothing is known of them then). */
     const keysWait = (now: number): boolean => {
         const was = turnedDown.current;

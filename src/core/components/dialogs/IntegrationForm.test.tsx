@@ -140,13 +140,13 @@ it('an exchange that has a pass-phrase asks for it, as typed', async () => {
   expect(toggle().disabled).toBe(false);
 });
 
-it('one asked through our server says its keys must not be limited to an IP address, while they can be changed', async () => {
+it('one asked through our proxy says its keys must not be limited to an IP address, while they can be changed', async () => {
   const about = /Leave the keys without an IP limit/;
   open('kraken', { integrations: { kraken: exchange() } });
   await screen.findByText(about);
   cleanup();
   open('kraken', { integrations: { kraken: exchange({ enabled: true }) } });
-  await screen.findByText(/requests pass through our server/);
+  await screen.findByText(/requests go through our proxy on AWS/);
   expect(screen.queryByText(about)).toBeNull();
   cleanup();
   open('bybit');

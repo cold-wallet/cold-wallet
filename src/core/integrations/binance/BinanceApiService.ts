@@ -20,7 +20,7 @@ import {fetchInTime} from "../answerTime";
 /** (The sections are asked one after another: one that never answered would hold back the rest too.) */
 const throughProxy = (): typeof fetch => {
     const ask = fetchThroughProxy('binance');
-    // the futures are at addresses that let a page read their answers: the key needn't pass through our server
+    // the futures are at addresses that let a page read their answers: the key needn't pass through the proxy
     return fetchInTime((url, init) => (BINANCE_HOSTS.includes(new URL(String(url)).hostname) ? ask(String(url), init) : fetch(url, init)));
 };
 
