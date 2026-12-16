@@ -69,3 +69,20 @@ account's own mode for that).
 - **Why it is left:** it was so before; reading it from the unified account changes the balance every such user has,
   and Gate's answers can't be checked without a key.
 - **To change it:** with such an account at hand, have ccxt read it as unified where its own mode says so.
+
+### KuCoin futures: one coin's answer fails the account
+
+KuCoin's futures are asked once per coin they are margined in: USDT, USDC and bitcoin (`/api/v1/account-overview`,
+see `kucoinFutures` in `src/core/integrations/ccxt/exchangeAccounts.ts`). Any one of them failing fails the Futures
+account.
+
+- **When it shows:** if KuCoin answers with an error for a coin the user has no futures in. Whether it does, or
+  answers with zeros, it doesn't say.
+- **What happens:** the Futures account is not read at any refresh. Its rows are kept and the amounts stay right; the
+  tooltip says it couldn't be read. (Where futures were never opened at all and no rows of them are here, it is said
+  only on KuCoin's own button.)
+- **Why it is left:** without the code of that answer, taking a coin's error for "none of it" would also take a real
+  failure for it, and remove rows.
+- **To change it:** with a KuCoin key whose futures are in USDT only, look at what the overview of USDC answers (the
+  dev-site account probe has no KuCoin questions yet). If it is an error with a code of its own, take that code for one
+  coin as none of it, as `101030` is for margin.
