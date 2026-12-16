@@ -447,65 +447,78 @@ describe('the token search', () => {
     expect(result.current.awaitedSearchOf('metamask')).toBeNull();
   });
 
+  // the coin lists of the two tests below: a popular coin of the top list (USDT), and two coins of the long
+  // tail that Binance lists, as it does WETH
+  const contract = (n: number) => '0x' + n.toString(16).padStart(40, '0');
+  const USDT = contract(0x7e), ZZA = contract(0xa1), ZZB = contract(0xb1), WETH = '0x00000000000000000000000000000000000000bb';
+  const tailCoins = { ...coinList,
+    USDT: { id: 'tether', symbol: 'usdt', name: 'Tether', platforms: { ethereum: USDT } },
+    ZZA: { id: 'zza', symbol: 'zza', name: 'ZZA', platforms: { ethereum: ZZA } },
+    ZZB: { id: 'zzb', symbol: 'zzb', name: 'ZZB', platforms: { ethereum: ZZB } },
+  } as unknown as typeof coinList;
+  const listedToo = { ...binance, ZZA: { symbol: 'ZZA', precision: 8 }, ZZB: { symbol: 'ZZB', precision: 8 } } as unknown as typeof binance;
+  /** how many tokens an address is searched for, with the coins above */
+  const searchLength = async () => {
+    const probe = searching({}, leftOut, { binance: null, coins: tailCoins });
+    await waitFor(() => expect(probe.result.current.awaitedSearchOf('metamask')?.total).toBeGreaterThan(3));
+    const total = probe.result.current.awaitedSearchOf('metamask')?.total ?? 0;
+    probe.unmount();
+    return total;
+  };
+  /** the contracts asked for balances since `from` (a count of the calls to the chain) */
+  const readSince = (from: number) => new Set(chain.readContracts.mock.calls.slice(from)
+    .flatMap(([, { contracts }]) => contracts.filter((c: { functionName: string }) => c.functionName === 'balanceOf')
+      .map((c: { address: string }) => c.address)));
+
   it('Binance\'s coins coming while the search is past its popular tokens: it goes back to the ones that moved up', async () => {
-    // two coins of the long tail, that Binance lists
-    const contract = (n: number) => '0x' + n.toString(16).padStart(40, '0');
-    const coins = { ...coinList,
-      ZZA: { id: 'zza', symbol: 'zza', name: 'ZZA', platforms: { ethereum: contract(0xa1) } },
-      ZZB: { id: 'zzb', symbol: 'zzb', name: 'ZZB', platforms: { ethereum: contract(0xb1) } },
-    } as unknown as typeof coinList;
-    const listed = { ...binance, ZZA: { symbol: 'ZZA', precision: 8 }, ZZB: { symbol: 'ZZB', precision: 8 } } as unknown as typeof binance;
-    const length = await (async () => {
-      const { result, unmount } = searching({}, leftOut, { binance: null, coins });
-      await waitFor(() => expect(result.current.awaitedSearchOf('metamask')?.total).toBeGreaterThan(0));
-      const total = result.current.awaitedSearchOf('metamask')?.total ?? 0;
-      unmount();
-      return total;
-    })();
-    expect(length).toBeGreaterThan(3);
+    const length = await searchLength();
     // the last token is next: the search is well past its popular ones
     const last = { index: length - 1, completedAt: 0, updatedAt: Date.now(), tailIndex: length - 1 };
-    const same = searching({}, leftOut, { binance: null, coins }, last);
-    same.rerender({ coins, listed: null });
+    const same = searching({}, leftOut, { binance: null, coins: tailCoins }, last);
+    same.rerender({ coins: tailCoins, listed: null });
     expect(same.scanNow().index).toBe(length - 1);
     // (MetaMask answered which accounts it gives, before it is taken away)
     await waitFor(() => expect(same.result.current.awaitedSearchOf('metamask')).not.toBeNull());
     same.unmount();
-    const { result, rerender, scanNow } = searching({}, leftOut, { binance: null, coins }, last);
-    rerender({ coins, listed });
-    expect(scanNow().index).toBeLessThan(length - 2);
-    await waitFor(() => expect(result.current.awaitedSearchOf('metamask')).not.toBeNull());
-  });
+    const from = chain.readContracts.mock.calls.length;
+    const { result, rerender, done } = searching({}, leftOut, { binance: null, coins: tailCoins }, last);
+    rerender({ coins: tailCoins, listed: listedToo });
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    // from the end of the popular ones it had searched (USDT): every coin that moved up is read, USDT isn't again
+    const read = readSince(from);
+    expect([WETH, ZZA, ZZB].filter((c) => !read.has(c))).toEqual([]);
+    expect(read.has(USDT)).toBe(false);
+    await waitFor(() => expect(result.current.awaitedSearchOf('metamask')).toBeNull());
+  }, 10_000);
 
   it('a batch sent before Binance\'s coins came doesn\'t move the search on past the ones that moved up', async () => {
-    const contract = (n: number) => '0x' + n.toString(16).padStart(40, '0');
-    const coins = { ...coinList,
-      ZZA: { id: 'zza', symbol: 'zza', name: 'ZZA', platforms: { ethereum: contract(0xa1) } },
-      ZZB: { id: 'zzb', symbol: 'zzb', name: 'ZZB', platforms: { ethereum: contract(0xb1) } },
-    } as unknown as typeof coinList;
-    const listed = { ...binance, ZZA: { symbol: 'ZZA', precision: 8 }, ZZB: { symbol: 'ZZB', precision: 8 } } as unknown as typeof binance;
-    const probe = searching({}, leftOut, { binance: null, coins });
-    await waitFor(() => expect(probe.result.current.awaitedSearchOf('metamask')?.total).toBeGreaterThan(3));
-    const length = probe.result.current.awaitedSearchOf('metamask')?.total ?? 0;
-    probe.unmount();
+    const length = await searchLength();
     // the chain answers once told to
     let answer = () => undefined as void;
+    let held = true;
     const asked = vi.fn();
+    const zeros = (contracts: { functionName: string }[]) => contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 0n }));
     chain.readContracts.mockImplementation(async (_config: unknown, { contracts }: { contracts: { functionName: string }[] }) => {
       asked();
-      await new Promise<void>((r) => { answer = r; });
-      return contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 0n }));
+      if (held) await new Promise<void>((r) => { answer = r; });
+      return zeros(contracts);
     });
     const last = { index: length - 1, completedAt: 0, updatedAt: Date.now(), tailIndex: length - 1 };
-    const { rerender, scanNow } = searching({}, leftOut, { binance: null, coins }, last);
+    const { rerender, scanNow, done } = searching({}, leftOut, { binance: null, coins: tailCoins }, last);
     await waitFor(() => expect(asked).toHaveBeenCalled(), { timeout: 5_000 });
-    rerender({ coins, listed });
+    const before = chain.readContracts.mock.calls.length;
+    rerender({ coins: tailCoins, listed: listedToo });
     const back = scanNow().index;
-    expect(back).toBeLessThan(length - 2);
+    held = false;
     await act(async () => { answer(); await new Promise((r) => setTimeout(r, 0)); });
     expect(scanNow().index).toBe(back);
     expect(scanNow().completedAt).toBe(0);
-  }, 10_000);
+    // and the search goes on from there: the coins that moved up are read, USDT isn't again
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    const read = readSince(before);
+    expect([WETH, ZZA, ZZB].filter((c) => !read.has(c))).toEqual([]);
+    expect(read.has(USDT)).toBe(false);
+  }, 15_000);
 
   it('reads ETH on its own only once the directory saved here was read, and there was none', async () => {
     const { result, rerender } = searching({}, leftOut, { binance: null, coins: null, read: false });

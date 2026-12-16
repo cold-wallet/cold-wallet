@@ -104,8 +104,15 @@ export default function CoinGeckoLoader(
         }
         if (Date.now() < listTriedAt.current + listRetryGap()) return;
         // not while CoinGecko is asked to wait after a failure (see gate): checked again with the next tick
-        if (coinGeckoPausedFor() > 0) return;
+        // (a try that is waited for moves to the end of that pause)
+        const paused = coinGeckoPausedFor();
+        if (paused > 0) {
+            setListRetryAt((at) => (at === null ? null : Math.max(at, Date.now() + paused)));
+            return;
+        }
         listTriedAt.current = Date.now();
+        // being asked now: not waited for any more
+        setListRetryAt(null);
         const ticket = tracker.begin([LIST_SCOPE], false);
         coinGeckoSent();
         apiClient.fetchCurrencies()

@@ -815,9 +815,10 @@ function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onI
 function WaitingLine({ retryAt }: { retryAt?: number | null }) {
     const [, setNow] = useState(0);
     useInterval(() => setNow(Date.now()), retryAt ? 15_000 : null);
-    const minutes = retryAt ? Math.ceil((retryAt - Date.now()) / 60_000) : 0;
+    // whole minutes left, rounded down: never later than said
+    const minutes = retryAt ? Math.floor((retryAt - Date.now()) / 60_000) : 0;
     const text = !retryAt ? 'Getting the list of tokens to look for…'
-        : `CoinGecko didn’t give the list of tokens to look for. Asking again ${minutes > 1 ? `in ${minutes} min` : 'in under a minute'}.`;
+        : `CoinGecko didn’t give the list of tokens to look for. Asking again ${minutes >= 1 ? `in ${minutes} min` : 'in under a minute'}.`;
     return <div className="scanline scanline--waiting" role="status" title={text}><span className="scanline__txt">{text}</span></div>;
 }
 

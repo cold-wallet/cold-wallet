@@ -8,6 +8,7 @@ import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import { activeUnder } from '../../refresh/refreshState';
+import { coinGeckoFailed } from './gate';
 
 const { api } = vi.hoisted(() => ({ api: { fetchCurrencies: vi.fn(), fetchPrices: vi.fn(), fetchFiatRates: vi.fn() } }));
 vi.mock('./apiClient', () => ({ default: api }));
@@ -280,6 +281,30 @@ describe('CoinGecko while the wallet is locked', () => {
     expect([0, 60, 120, 300, 900, 3600].map(late)).toEqual(Array(6).fill('on time'));
     expect(gaps.length).toBe(6);
   }, 120_000);
+
+  it('says when the coin list is asked for again: not while it is asked, and later after a pause for another failure', async () => {
+    const start = Date.now();
+    const seconds = (at: number | null | undefined) => (at == null ? at : Math.round((at - start) / 1000));
+    let answer: ((r: ApiResponse<unknown>) => void) | undefined;
+    api.fetchCurrencies.mockResolvedValueOnce(ApiResponse.fail(0, 'offline'))
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker(), true));
+    await flush(1_000);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+    expect(seconds(result.current.coinListRetryAt)).toBe(60);
+    // another request to CoinGecko fails just before then: none goes for a minute after it
+    await flush(49_000);
+    coinGeckoFailed();
+    await flush(20_000);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+    expect(seconds(result.current.coinListRetryAt)).toBe(110);
+    // asked with the first check after that pause (a tick of 30 s): not waited for while the answer is on its way
+    await flush(55_000);
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(2);
+    expect(result.current.coinListRetryAt).toBeNull();
+    await act(async () => { answer?.(ApiResponse.fail(0, 'offline')); });
+    expect((result.current.coinListRetryAt ?? 0) - Date.now()).toBeGreaterThan(110_000);
+  });
 
   it('with an old one saved, an hour after a failed download, not before', async () => {
     const stored = new InMemoryStorage();
