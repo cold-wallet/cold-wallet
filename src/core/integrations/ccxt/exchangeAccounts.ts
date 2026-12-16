@@ -8,6 +8,7 @@
 // balance below zero.
 import {ccxtScope} from "../../refresh/scopeKeys";
 import {ccxtName} from "./ccxtNames";
+import {answerOf} from "./ccxtErrors";
 import type AssetDTO from "../../domain/AssetDTO";
 
 /** Each coin's amount: a number, as ccxt gives it, or the exchange's own exact one, where it is read as given. */
@@ -150,10 +151,11 @@ const opened = (read: (instance: any, ccxt: any) => Promise<Balances>, notOpened
         try {
             return await read(instance, ccxt);
         } catch (e) {
+            // (its own answer: none where nothing was answered, as when the question got no answer)
+            const answer = answerOf(e);
             let code: unknown;
             try {
-                // (ccxt keeps the answer as it came)
-                code = JSON.parse(String(instance.last_http_response))?.code;
+                code = answer === undefined ? undefined : JSON.parse(answer)?.code;
             } catch {
                 throw e;
             }

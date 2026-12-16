@@ -47,3 +47,35 @@ export function refusalIn(name: string, answer: unknown): string | null {
     if (fine && !('status' in said) && 'code' in said && !fine.includes(String(said.code))) return `code ${said.code}`;
     return null;
 }
+
+/** The answer an error came of, as it came (see tieAnswers): none where nothing was answered. */
+export function answerOf(e: unknown): string | undefined {
+    const answer = e && typeof e === 'object' ? (e as { answer?: unknown }).answer : undefined;
+    return typeof answer === 'string' ? answer : undefined;
+}
+
+/** Gives an error the answer it came of, as it came. ccxt keeps only the last answer of all (last_http_response),
+ *  which, with questions asked at once or one that got no answer, may be another's. It looks at each answer for what
+ *  is wrong right as it reads it: there, the answer is that one's own. */
+export function tieAnswers(instance: { handleErrors?: unknown, handleHttpStatusCode?: unknown }): void {
+    const tie = (method: 'handleErrors' | 'handleHttpStatusCode', body: number) => {
+        const check = instance[method];
+        if (typeof check !== 'function') return;
+        instance[method] = function (this: unknown, ...answered: unknown[]) {
+            try {
+                return check.apply(this, answered);
+            } catch (e) {
+                told(e, answered[body]);
+                throw e;
+            }
+        };
+    };
+    tie('handleErrors', 5);
+    tie('handleHttpStatusCode', 4);
+}
+
+/** (not counted among its own: it isn't written out with it) */
+export function told(e: unknown, answer: unknown): void {
+    if (!e || typeof e !== 'object' || answerOf(e) !== undefined || answer === undefined || answer === null) return;
+    Object.defineProperty(e, 'answer', {value: typeof answer === 'string' ? answer : JSON.stringify(answer), enumerable: false});
+}

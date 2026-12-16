@@ -5,8 +5,9 @@ import {CHECKED_WITH, PROXY_HOSTS} from '../../../../proxy/exchanges';
 import {dependencies} from '../../../../package.json';
 import {
     CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNSIGNED,
-    CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, refusalIn,
+    CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, refusalIn, told,
 } from './ccxtErrors';
+import {exchangeAccounts} from './exchangeAccounts';
 import {AssetType} from '../../domain/AssetDTO';
 import ccxtConnector from './ccxtConnector';
 import {answersHere, fetchThroughProxy, proxySees, viaProxy} from './exchangeProxy';
@@ -770,6 +771,23 @@ describe('futures and margin', () => {
             : json({code: '200000', data: /account\/mode/.test(u.pathname) ? {selfAccountMode: 'CLASSIC'} : /hf\/accounts\/opened/.test(u.pathname) ? false
                 : /account-overview/.test(u.pathname) ? {currency: 'USDT', accountEquity: 0} : []})));
         expect([success, accounts?.Margin, accounts?.['Isolated Margin']]).toEqual([true, 'none', 'none']);
+    });
+
+    it('an account whose own answer is about the keys, in words ccxt doesn\'t know, is one these keys may not read', async () => {
+        const {success, accounts} = await askAtUrl('bitget', (u) => (/margin\/crossed/.test(u.pathname) ? json({code: '49999', msg: 'apikey permission is not enough'}, 400)
+            // (a classic account: the unified one's settings aren't there)
+            : /v3\/account\/settings/.test(u.pathname) ? json({code: '40085', msg: 'not a unified account'}, 400) : json({code: '00000', data: []})));
+        expect([success, accounts?.Margin, accounts?.['Isolated Margin']]).toEqual([true, 'refused', 'ok']);
+    });
+
+    it("KuCoin's margin not enabled is told by the answer of its own question only", async () => {
+        const isolated = exchangeAccounts('kucoin').find((a) => a.title === 'Isolated Margin')!.ask as (i: unknown, c: unknown) => Promise<unknown>;
+        // (another's answer kept by ccxt as the last; this question got none)
+        const unanswered = {options: {}, last_http_response: '{"code":"101030"}', privateGetIsolatedAccounts: () => Promise.reject(new ccxt.RequestTimeout('kucoin timed out'))};
+        await expect(isolated(unanswered, ccxt)).rejects.toBeInstanceOf(ccxt.RequestTimeout);
+        const said = new ccxt.PermissionDenied('kucoin {"code":"101030"}');
+        told(said, '{"code":"101030","msg":"You haven\'t yet enabled the margin trading"}');
+        await expect(isolated({options: {}, privateGetIsolatedAccounts: () => Promise.reject(said)}, ccxt)).rejects.toBeInstanceOf(ccxt.AccountNotEnabled);
     });
 
     it('an account whose answer says no is not read, and keeps what it had; the others are read', async () => {
