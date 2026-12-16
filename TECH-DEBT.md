@@ -21,3 +21,51 @@ account and Funding.
   check it with, and a wrong guess would count coins twice, which is worse than rows missing.
 - **To change it:** with a Bybit account at hand, name the main account in the one-by-one read as the overview does,
   and keep the rest as not read.
+
+### Futures without what isolated positions gain or lose: Toobit, HashKey
+
+Their futures are read as the balance with what cross positions gain or lose (`crossUnRealizedPnl` of
+`/api/v1/futures/balance`, see `crossFutures` in `src/core/integrations/ccxt/exchangeAccounts.ts`): the answer has no
+field for isolated positions.
+
+- **When it shows:** an isolated position is open.
+- **What happens:** the futures row is the balance without what that position gains or loses.
+- **Why it is left:** that is in their positions (`/api/v1/futures/positions`), one more request at every refresh for
+  every user of theirs. Toobit's gives all positions at once, but what it answers to one who never opened futures isn't
+  known without a key; HashKey's asks for one market at a time (so ccxt has it).
+- **To change it:** with a Toobit key at hand, read the balance with what all its positions gain or lose instead of the
+  cross ones only.
+
+### MEXC futures: whether the trial bonus is in it
+
+MEXC's futures are read as their `equity`. The answer has a trial `bonus` apart, and MEXC doesn't say whether `equity`
+has it in it.
+
+- **When it shows:** a trial bonus in the futures account.
+- **What happens:** if `equity` has it, the bonus, which no one can take out, counts as money (WhiteBIT's is left out
+  for that reason).
+- **Why it is left:** taking it away where `equity` doesn't have it would show less than there is.
+- **To change it:** with a MEXC account that has a bonus, compare `equity` with what the site shows, and take the bonus
+  away if it is in it.
+
+### HTX futures: isolated positions
+
+HTX's USDT futures are read as `equity` of each coin (`/v5/account/balance`). The answer has `isolated_equity` and
+`isolated_profit_unreal` apart, and HTX doesn't say whether `equity` has them in it.
+
+- **When it shows:** an isolated position is open.
+- **What happens:** if `equity` doesn't have it, the futures row is short of what is in isolated positions.
+- **Why it is left:** adding them where `equity` has them would count them twice.
+- **To change it:** with an HTX account with an isolated position, compare `equity` with what the site shows.
+
+### Gate: the main balance of a unified account of now
+
+ccxt finds a unified Gate account only of the older kind (by its keys' `mode`), and reads one of now as a classic one:
+its main balance from the spot account. Futures and margin aren't read apart beside such an account (the app asks the
+account's own mode for that).
+
+- **When it shows:** an account unified in Gate's mode of now.
+- **What happens:** the main balance may not be all of the unified account.
+- **Why it is left:** it was so before; reading it from the unified account changes the balance every such user has,
+  and Gate's answers can't be checked without a key.
+- **To change it:** with such an account at hand, have ccxt read it as unified where its own mode says so.
