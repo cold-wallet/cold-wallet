@@ -191,16 +191,13 @@ const gateMargin = apart(async (instance, ccxt) => {
 // Earning is read where the exchange takes its coins from the balance for it; where they stay in the balance (Kraken's
 // earn and staking, Bitvavo's Auto Earn, Bitfinex's lent funding) they are read there, and not again.
 
-/** The rows of all of an answer's pages, at most `most` of them (a page told it is the last, or one not full, is). One
- *  of them without rows after the first, or more pages than that, is an error: the account would be short of them. */
+/** The rows of all of an answer's pages, at most `most` of them (a page told it is the last, or one not full, is). A
+ *  page without rows (none is an empty list), or more pages than that, is an error: the account would be short of them. */
 async function allPages(ccxt: any, ask: (page: number) => Promise<{ rows: unknown, last: boolean }>, most = 20): Promise<unknown[]> {
     const rows: unknown[] = [];
     for (let page = 1; page <= most; page++) {
         const answer = await ask(page);
-        if (!Array.isArray(answer.rows)) {
-            if (page === 1) return rows;
-            throw new ccxt.ExchangeError(`page ${page} has no rows`);
-        }
+        if (!Array.isArray(answer.rows)) throw new ccxt.ExchangeError(`page ${page} has no rows`);
         rows.push(...answer.rows);
         if (answer.last) return rows;
     }
@@ -233,7 +230,8 @@ export function cryptocomMain(instance: any, ccxt: any, balances: Balances): Bal
     Object.entries(balances).forEach(([code, total]) => {
         const coin = STAKED.exec(code)?.[1];
         const to = coin ? instance.safeCurrencyCode(coin) : code;
-        if (coin) staked.add(to);
+        // (one listed with nothing is no sign of it)
+        if (coin && Number(exact(total))) staked.add(to);
         sum[to] = ccxt.Precise.stringAdd(sum[to] ?? '0', exact(total));
     });
     instance.stakedInBalance = staked;

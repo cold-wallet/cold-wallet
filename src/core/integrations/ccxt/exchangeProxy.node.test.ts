@@ -678,10 +678,12 @@ describe('futures and margin', () => {
             : at(/futures\/btc\/accounts/, u) ? json({label: 'USER_NOT_FOUND', message: 'please transfer funds first to create futures account'}, 400)
                 : at(/margin\/accounts/, u) ? [{currency_pair: 'BTC_USDT', base: {currency: 'BTC', available: '0.1', locked: '0', borrowed: '0', interest: '0'},
                     quote: {currency: 'USDT', available: '300', locked: '20', borrowed: '200', interest: '0.3'}}]
-                    // (Simple Earn: what is lent is in its amount)
-                    : at(/earn\/uni\/lends/, u) ? [{currency: 'USDT', amount: '200', current_amount: '200', lent_amount: '150', frozen_amount: '0'}]
+                    // (Simple Earn, what is lent in its amount: a full page of 100, then one not full)
+                    : at(/earn\/uni\/lends/, u) ? (u.searchParams.get('page') === '1'
+                        ? [{currency: 'USDT', amount: '200', current_amount: '200', lent_amount: '150', frozen_amount: '0'}, ...Array(99).fill({currency: 'BTC', amount: '0.001'})]
+                        : u.searchParams.get('page') === '2' ? [{currency: 'BTC', amount: '0.001'}] : [{currency: 'ETH', amount: '1'}])
                         : []),
-        [['USDT Futures', '87.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '119.7'], ['USDT Earn', '200']]],
+        [['USDT Futures', '87.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '119.7'], ['USDT Earn', '200'], ['BTC Earn', '0.1']]],
         ['mexc', (u) => (at(/private\/account\/assets/, u) ? {success: true, code: 0, data: [{currency: 'USDT', equity: 250.75, cashBalance: 240}, {currency: 'BTC', equity: 0}]}
             : at(/v3\/account$/, u) ? {balances: []} : []),
         [['USDT Futures', '250.75']], ['USDT', 'BTC']],
@@ -743,6 +745,10 @@ describe('futures and margin', () => {
             {instrument_name: 'TSTON.staked', staked_quantity: '5'}]
             : at(/user-balance/, u) ? [{position_balances: [{instrument_name: 'SOL', quantity: '1'}, {instrument_name: 'SOL.staked', quantity: '10'}]}] : []}}),
         [['SOL SPOT', '11'], ['TSTON Staking', '5']], ['SOL', 'TSTON']],
+        // (one its balance lists with nothing isn't a sign of it there)
+        ['cryptocom', (u) => ({code: 0, result: {data: at(/get-staking-position/, u) ? [{instrument_name: 'SOL.staked', staked_quantity: '10'}]
+            : at(/user-balance/, u) ? [{position_balances: [{instrument_name: 'SOL', quantity: '1'}, {instrument_name: 'SOL.staked', quantity: '0'}]}] : []}}),
+        [['SOL SPOT', '1'], ['SOL Staking', '10']], ['SOL']],
         // (the margin wallet's balance; what derivatives are traded with, BTCF0, is bitcoin)
         ['bitfinex', (u) => (at(/auth\/r\/wallets/, u) ? [['exchange', 'USD', 100, 0, 100], ['margin', 'USD', 500, 0, 400], ['margin', 'BTCF0', 0.1, 0, 0.1],
             ['margin', 'BTC', 0.2, 0, 0.2], ['funding', 'USD', 50, 0, 50]] : []),
@@ -811,6 +817,7 @@ describe('futures and margin', () => {
 
     it.each([
         ['a page after the first without rows', (page: number) => (page === 1 ? {currentPage: 1, totalPage: 2, items: [{currency: 'USDT', holdAmount: '50'}]} : {})],
+        ['a first page without rows', () => ({})],
         ['more pages than are read', (page: number) => ({currentPage: page, totalPage: 99, items: [{currency: 'USDT', holdAmount: '1'}]})],
     ])("KuCoin's earning with %s isn't read: it would be short of them", async (_, earn) => {
         const {success, accounts, result} = await askAtUrl('kucoin', (u) => json({code: '200000', data: /earn\/hold-assets/.test(u.pathname)
