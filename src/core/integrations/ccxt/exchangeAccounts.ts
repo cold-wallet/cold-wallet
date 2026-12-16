@@ -125,14 +125,15 @@ const kucoinFutures = apart(async (instance, ccxt) => {
     return byCoin(instance, ccxt, answers.map((a) => a?.data), (r) => r.currency, (r) => [r.accountEquity]);
 }, kucoinUnified);
 
-/** KuCoin's margin, what is borrowed (and in isolated margin, its interest) taken away: cross margin is one account,
- *  isolated margin one per pair, whose coins are summed. */
+/** KuCoin's margin, what is borrowed taken away (its `liability` has the interest in it): cross margin is one account,
+ *  isolated margin one per pair, whose coins are summed. Both kinds of each, as KuCoin's site shows them: its margin
+ *  accounts of the faster kind aren't in the ones it gives unless asked for all. */
 const kucoinCrossMargin = apart(async (instance, ccxt) =>
-    byCoin(instance, ccxt, (await instance.privateGetMarginAccount())?.data?.accounts, (r) => r.currency, (r) => [r.totalBalance], (r) => [r.liability]),
+    byCoin(instance, ccxt, (await instance.privateGetMarginAccounts({queryType: 'ALL'}))?.data?.accounts, (r) => r.currency, (r) => [r.total], (r) => [r.liability]),
 kucoinUnified);
 const kucoinIsolatedMargin = apart(async (instance, ccxt) => {
-    const pairs: any[] = (await instance.privateGetIsolatedAccounts())?.data?.assets ?? [];
-    return byCoin(instance, ccxt, pairs.flatMap((p) => [p?.baseAsset, p?.quoteAsset]), (r) => r.currency, (r) => [r.total], (r) => [r.liability, r.interest]);
+    const pairs = (await instance.privateGetIsolatedAccounts({queryType: 'ALL'}))?.data?.assets;
+    return byCoin(instance, ccxt, Array.isArray(pairs) ? pairs.flatMap((p) => [p?.baseAsset, p?.quoteAsset]) : pairs, (r) => r.currency, (r) => [r.total], (r) => [r.liability]);
 }, kucoinUnified);
 
 /** Gate's perpetual futures, settled in USDT or in bitcoin: the balance with what open positions gain or lose. */

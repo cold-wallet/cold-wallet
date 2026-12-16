@@ -295,7 +295,7 @@ it("KuCoin's balances are those of both its accounts; what is public is asked fo
         expect(sent.map(({url}) => new URL(url).pathname))
             .toEqual(['/api/v1/hf/accounts/opened', '/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts',
                 // (futures in USDT, USDC and bitcoin; margin)
-                ...Array(3).fill('/api/v1/account-overview'), '/api/v1/margin/account', '/api/v3/isolated/accounts']);
+                ...Array(3).fill('/api/v1/account-overview'), '/api/v3/margin/accounts', '/api/v3/isolated/accounts']);
     }
 });
 
@@ -657,9 +657,12 @@ describe('futures and margin', () => {
         // (futures in bitcoin are XBT's)
         ['kucoin', (u) => ({code: '200000', data: at(/account\/mode/, u) ? {selfAccountMode: 'CLASSIC'} : at(/hf\/accounts\/opened/, u) ? false
             : at(/account-overview/, u) ? {USDT: {currency: 'USDT', accountEquity: 105.5}, USDC: {currency: 'USDC', accountEquity: 0}, XBT: {currency: 'XBT', accountEquity: 0.002}}[u.searchParams.get('currency') ?? '']
-                : at(/margin\/account/, u) ? {debtRatio: '0.6', accounts: [{currency: 'USDT', totalBalance: '500', availableBalance: '500', holdBalance: '0', liability: '300.5'}]}
-                    : at(/isolated\/accounts/, u) ? {assets: [{symbol: 'BTC-USDT', baseAsset: {currency: 'BTC', total: '0.1', liability: '0', interest: '0'},
-                        quoteAsset: {currency: 'USDT', total: '100', liability: '50', interest: '0.5'}}]}
+                // (both kinds of margin account, or none of the faster kind: what is owed has its interest in it)
+                : at(/v3\/margin\/accounts/, u) ? (u.searchParams.get('queryType') === 'ALL' ? {debtRatio: '0.6', accounts: [
+                    {currency: 'USDT', total: '500', available: '500', hold: '0', liability: '300.5', liabilityPrincipal: '300', liabilityInterest: '0.5'}]} : {accounts: []})
+                    : at(/isolated\/accounts/, u) ? (u.searchParams.get('queryType') === 'ALL' ? {assets: [{symbol: 'BTC-USDT',
+                        baseAsset: {currency: 'BTC', total: '0.1', liability: '0', liabilityPrincipal: '0', liabilityInterest: '0'},
+                        quoteAsset: {currency: 'USDT', total: '100', liability: '50.5', liabilityPrincipal: '50', liabilityInterest: '0.5'}}]} : {assets: []})
                         : []}),
         [['USDT Futures', '105.5'], ['BTC Futures', '0.002'], ['USDT Margin', '199.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '49.5']]],
         // (equity: the balance and what open positions gain or lose; an account not opened: none)
