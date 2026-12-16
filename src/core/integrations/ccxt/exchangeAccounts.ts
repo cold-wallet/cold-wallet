@@ -110,7 +110,7 @@ const apart = (read: (instance: any, ccxt: any) => Promise<Balances>, unified: (
 const bitgetUnified = (instance: any) => instance.options?.uta === true;
 const kucoinUnified = (instance: any) => instance.options?.uta === true;
 /** Gate's account mode, asked once for all of its accounts read apart. ccxt finds a unified account only of the older
- *  kind (by its keys' mode); the account's own mode says it of the ones of now too. Where these keys may not ask it,
+ *  kind (by its keys' mode); the account's own mode says it of the ones of now too. Unified where either says so. Where these keys may not ask it,
  *  what ccxt found; one that didn't answer is no answer of the accounts (they are asked again). */
 const gateModes = new WeakMap<object, Promise<boolean>>();
 const gateUnified = (instance: any, ccxt: any): Promise<boolean> => {
@@ -118,7 +118,8 @@ const gateUnified = (instance: any, ccxt: any): Promise<boolean> => {
     if (!unified) {
         const found = () => instance.options?.unifiedAccount === true;
         unified = Promise.resolve().then(() => instance.privateUnifiedGetUnifiedMode()).then(
-            (answer: any) => (typeof answer?.mode === 'string' ? answer.mode !== 'classic' : found()),
+            // (either says so: the account's mode may call one of the older kind classic, which ccxt reads as unified)
+            (answer: any) => (typeof answer?.mode === 'string' && answer.mode !== 'classic') || found(),
             (e: unknown) => {
                 if (ccxt.NetworkError && e instanceof ccxt.NetworkError) throw e;
                 return found();

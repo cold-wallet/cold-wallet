@@ -741,6 +741,8 @@ describe('futures and margin', () => {
     it.each([
         // (unified of now: ccxt finds only the older kind, by the keys' mode)
         ['multi_currency', {mode: 'multi_currency', settings: {}}, 1, []],
+        // (one of the older kind, which ccxt reads as unified, though its mode may say classic)
+        ['classic, of keys of the older unified kind', {mode: 'classic', settings: {}}, 2, []],
         ['the older kind, where these keys may not ask the mode', json({label: 'FORBIDDEN', message: 'Forbidden'}, 403), 2, []],
         ['classic, where these keys may not ask the mode', json({label: 'FORBIDDEN', message: 'Forbidden'}, 403), 1, ['/api/v4/futures/usdt/accounts', '/api/v4/futures/btc/accounts', '/api/v4/margin/accounts']],
     ] as const)("Gate's account of mode %s: its futures and margin are read apart only where it isn't unified", async (_, mode, keys, apartAsked) => {
