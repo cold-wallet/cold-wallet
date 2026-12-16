@@ -293,7 +293,9 @@ it("KuCoin's balances are those of both its accounts; what is public is asked fo
         expect(await load()).toEqual(all);
         expect(sent.length).toBeLessThan(first);
         expect(sent.map(({url}) => new URL(url).pathname))
-            .toEqual(['/api/v1/hf/accounts/opened', '/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts']);
+            .toEqual(['/api/v1/hf/accounts/opened', '/api/ua/v1/account/mode', '/api/v1/accounts', '/api/v1/accounts',
+                // (futures in USDT, USDC and bitcoin; margin)
+                ...Array(3).fill('/api/v1/account-overview'), '/api/v1/margin/account', '/api/v3/isolated/accounts']);
     }
 });
 
@@ -586,6 +588,117 @@ describe("Bybit's overview", () => {
         await askAt('bybiteu', (p) => { asked.push(p); return json(NONE); });
         expect(asked.some((p) => /asset-overview/.test(p))).toBe(false);
         expect(asked.some((p) => /query-account-coins-balance/.test(p))).toBe(true);
+    });
+});
+
+describe('futures and margin', () => {
+    /** `known`: the currencies of its markets, by their ids, where reading them takes more than these answers (they are public) */
+    type Case = [name: string, answer: (url: URL) => unknown, is: [holding: string, amount: string][], known?: string[]];
+    const at = (path: RegExp, url: URL) => path.test(url.pathname);
+    const CASES: Case[] = [
+        // (classic: unified it is read as the main one)
+        ['bitget', (u) => (at(/v3\/account\/settings/, u) ? {code: '40084', msg: 'classic account'}
+            : {code: '00000', data: at(/mix\/account\/accounts/, u) ? {
+                'USDT-FUTURES': [{marginCoin: 'USDT', accountEquity: '120.5', available: '100', maxTransferOut: '100'}],
+                'USDC-FUTURES': [{marginCoin: 'USDC', accountEquity: '30', available: '30', maxTransferOut: '30'}],
+                'COIN-FUTURES': [{marginCoin: 'BTC', accountEquity: '0.2', available: '0.2', maxTransferOut: '0.2'}]}[u.searchParams.get('productType') ?? ''] ?? []
+                : at(/margin\/crossed\/account\/assets/, u) ? [{coin: 'USDT', totalAmount: '500', borrow: '300', interest: '0.25'}, {coin: 'BTC', totalAmount: '0.01', borrow: '0', interest: '0'}]
+                    : at(/margin\/isolated\/account\/assets/, u) ? [{symbol: 'BTCUSDT', coin: 'USDT', totalAmount: '100', borrow: '50', interest: '1'},
+                        {symbol: 'ETHUSDT', coin: 'USDT', totalAmount: '20', borrow: '0', interest: '0'}, {symbol: 'BTCUSDT', coin: 'BTC', totalAmount: '0.1', borrow: '0', interest: '0'}]
+                        : []}),
+        [['USDT Futures', '120.5'], ['USDC USDC Futures', '30'], ['BTC Coin Futures', '0.2'], ['USDT Margin', '199.75'], ['BTC Margin', '0.01'],
+            ['USDT Isolated Margin', '69'], ['BTC Isolated Margin', '0.1']]],
+        // (futures in bitcoin are XBT's)
+        ['kucoin', (u) => ({code: '200000', data: at(/account\/mode/, u) ? {selfAccountMode: 'CLASSIC'} : at(/hf\/accounts\/opened/, u) ? false
+            : at(/account-overview/, u) ? {USDT: {currency: 'USDT', accountEquity: 105.5}, USDC: {currency: 'USDC', accountEquity: 0}, XBT: {currency: 'XBT', accountEquity: 0.002}}[u.searchParams.get('currency') ?? '']
+                : at(/margin\/account/, u) ? {debtRatio: '0.6', accounts: [{currency: 'USDT', totalBalance: '500', availableBalance: '500', holdBalance: '0', liability: '300.5'}]}
+                    : at(/isolated\/accounts/, u) ? {assets: [{symbol: 'BTC-USDT', baseAsset: {currency: 'BTC', total: '0.1', liability: '0', interest: '0'},
+                        quoteAsset: {currency: 'USDT', total: '100', liability: '50', interest: '0.5'}}]}
+                        : []}),
+        [['USDT Futures', '105.5'], ['BTC Futures', '0.002'], ['USDT Margin', '199.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '49.5']]],
+        // (equity: the balance and what open positions gain or lose; an account not opened: none)
+        ['gate', (u) => (at(/account\/detail/, u) ? {key: {mode: 1}} : at(/futures\/usdt\/accounts/, u) ? {currency: 'USDT', total: '100', unrealised_pnl: '-12.5', available: '80'}
+            : at(/futures\/btc\/accounts/, u) ? json({label: 'USER_NOT_FOUND', message: 'please transfer funds first to create futures account'}, 400)
+                : at(/margin\/accounts/, u) ? [{currency_pair: 'BTC_USDT', base: {currency: 'BTC', available: '0.1', locked: '0', borrowed: '0', interest: '0'},
+                    quote: {currency: 'USDT', available: '300', locked: '20', borrowed: '200', interest: '0.3'}}]
+                    : []),
+        [['USDT Futures', '87.5'], ['BTC Isolated Margin', '0.1'], ['USDT Isolated Margin', '119.7']]],
+        ['mexc', (u) => (at(/private\/account\/assets/, u) ? {success: true, code: 0, data: [{currency: 'USDT', equity: 250.75, cashBalance: 240}, {currency: 'BTC', equity: 0}]}
+            : at(/v3\/account$/, u) ? {balances: []} : []),
+        [['USDT Futures', '250.75']], ['USDT', 'BTC']],
+        ['bingx', (u) => ({code: 0, data: at(/swap\/v3\/user\/balance/, u) ? [{asset: 'USDT', balance: '194.8212', equity: '196.7431', unrealizedProfit: '1.9219'}]
+            : at(/cswap\/v1\/user\/balance/, u) ? [{asset: 'SOL', balance: '0.35707951', equity: '0.35791051', unrealizedProfit: '0.00083099'}]
+                : {balances: [], symbols: []}}),
+        [['USDT Futures', '196.7431'], ['SOL Coin Futures', '0.35791051']]],
+        // (margin: what is lent and its interest are rows below zero; what may be borrowed or moved out isn't held)
+        ['htx', (u) => (at(/v5\/account\/balance/, u) ? {code: 200, data: {equity: '174.25', details: [{currency: 'USDT', equity: '174.25', available: '170'}]}}
+            : at(/swap_account_info/, u) ? {status: 'ok', data: [{symbol: 'BTC', margin_balance: 0.05, margin_available: 0.01}]}
+                : at(/contract_account_info/, u) ? {status: 'ok', data: [{symbol: 'ETH', margin_balance: 1.2}]}
+                    : at(/cross-margin\/accounts\/balance/, u) ? {status: 'ok', data: {list: [
+                        {currency: 'usdt', type: 'trade', balance: '100'}, {currency: 'usdt', type: 'loan-available', balance: '200'},
+                        {currency: 'btc', type: 'trade', balance: '1.5'}, {currency: 'btc', type: 'frozen', balance: '0.1'}, {currency: 'btc', type: 'loan', balance: '-0.433'},
+                        {currency: 'btc', type: 'interest', balance: '-0.000533'}, {currency: 'btc', type: 'transfer-out-available', balance: '1.1'}]}}
+                        : at(/v1\/margin\/accounts\/balance/, u) ? {status: 'ok', data: [
+                            {symbol: 'btcusdt', list: [{currency: 'btc', type: 'trade', balance: '0.5'}, {currency: 'btc', type: 'loan', balance: '-0.2'},
+                                {currency: 'btc', type: 'interest', balance: '-0.001'}, {currency: 'usdt', type: 'trade', balance: '10'}]},
+                            {symbol: 'ethusdt', list: [{currency: 'usdt', type: 'trade', balance: '5'}, {currency: 'usdt', type: 'frozen', balance: '1'}]}]}
+                            : at(/account\/accounts$/, u) ? {status: 'ok', data: [{id: 1, type: 'spot', state: 'working'}]}
+                                : {status: 'ok', data: at(/accounts\/1\/balance/, u) ? {list: []} : []}),
+        [['USDT Futures', '174.25'], ['BTC Coin Futures', '0.05'], ['ETH Coin Delivery', '1.2'], ['USDT Margin', '100'], ['BTC Margin', '1.166467'],
+            ['BTC Isolated Margin', '0.299'], ['USDT Isolated Margin', '16']], ['usdt', 'btc', 'eth']],
+        // (the balance only)
+        ['phemex', (u) => ({code: 0, data: at(/g-accounts\/accountPositions/, u) ? {account: {accountBalanceRv: '1000.5', totalUsedBalanceRv: '10', currency: 'USDT'}, positions: []} : []}),
+        [['USDT Futures', '1000.5']], ['USDT']],
+        ['xt', (u) => (at(/balance\/list/, u) ? {returnCode: 0, msgInfo: 'success', result: [u.hostname.startsWith('dapi')
+            ? {coin: 'btc', walletBalance: '0.01', availableBalance: '0.01', openOrderMarginFrozen: '0', isolatedMargin: '0', crossedMargin: '0'}
+            : {coin: 'usdt', walletBalance: '300.5', availableBalance: '300', openOrderMarginFrozen: '0', isolatedMargin: '0', crossedMargin: '0.5'}]}
+            : {rc: 0, mc: 'SUCCESS', ma: [], result: {assets: []}}),
+        [['USDT Futures', '300.5'], ['BTC Coin Futures', '0.01']]],
+        ['bitrue', (u) => (at(/fapi\/v2\/account/, u) ? {code: '0', msg: 'Success', data: {account: [{marginCoin: 'USDT', accountNormal: 1000, accountLock: 2, unrealizedAmount: 10.5, totalEquity: 1012.5}]}}
+            : {balances: []}),
+        [['USDT Futures', '1012.5']]],
+        ['poloniex', (u) => (at(/v3\/account\/balance/, u) ? {code: '200', msg: '', data: {eq: '9.98571622', upl: '0.5', details: [{ccy: 'USDT', eq: '9.98571622', avail: '9.48571622', upl: '0.5'}]}}
+            : []),
+        [['USDT Futures', '9.98571622']], ['USDT']],
+        ['digifinex', (u) => ({code: 0, data: at(/swap\/v2\/account\/balance/, u) ? [{currency: 'USDT', equity: '100.25', avail_balance: '90', unrealized_pnl: '0.25'}] : [], list: []}),
+        [['USDT Futures', '100.25']]],
+        ['toobit', (u) => (at(/futures\/balance/, u) ? [{asset: 'USDT', balance: '100', availableBalance: '95', positionMargin: '5', crossUnRealizedPnl: '-2.5'}] : {balances: []}),
+        [['USDT Futures', '97.5']]],
+        ['hashkey', (u) => (at(/futures\/balance/, u) ? [{asset: 'USDT', balance: '30.63364672', availableBalance: '28.85635534', positionMargin: '4.3421', orderMargin: '0', crossUnRealizedPnl: '2.5649'}]
+            : {balances: []}),
+        [['USDT Futures', '33.19854672']], ['USDT']],
+    ];
+
+    it.each(CASES)('%s: each its own, with what is owed taken away', async (name, answer, is, known) => {
+        if (known) {
+            // (markets kept from another test are old: asked for again)
+            vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 7 * 86_400_000);
+            vi.spyOn((ccxt as any)[name].prototype, 'loadMarkets').mockImplementation(async function (this: any) {
+                return this.setMarkets({}, Object.fromEntries(known.map((id) => [id.toUpperCase(), {id, code: id.toUpperCase(), valueScale: 8, precision: 0.00000001}])));
+            });
+        }
+        const {success, error, accounts, result} = await askAtUrl(name, (url) => {
+            const given = answer(url);
+            return given instanceof Response ? given : json(given);
+        });
+        // (one not opened: none)
+        expect([success, error ?? null, Object.entries(accounts ?? {}).filter(([, read]) => read !== 'ok' && read !== 'none'),
+            (result ?? []).map((a) => [a.name, a.amount])]).toEqual([true, null, [], is]);
+    });
+
+    it.each([
+        ['bitget', (u: URL) => ({code: '00000', data: /v3\/account\/(settings|assets)/.test(u.pathname) ? {assets: [{coin: 'USDT', equity: '50', available: '50', locked: '0'}]} : []})],
+        ['kucoin', (u: URL) => ({code: '200000', data: /account\/mode/.test(u.pathname) ? {selfAccountMode: 'UNIFIED'} : /hf\/accounts\/opened/.test(u.pathname) ? false
+            : /account\/balance/.test(u.pathname) ? {accountType: 'UNIFIED', accounts: [{currencies: [{currency: 'USDT', equity: '50', balance: '50', available: '50', hold: '0', liability: '0'}]}]} : []})],
+        ['gate', (u: URL) => (/account\/detail/.test(u.pathname) ? {key: {mode: 2}} : /unified\/accounts/.test(u.pathname) ? {balances: {USDT: {available: '50', freeze: '0'}}} : [])],
+    ] as const)('%s: where the account is unified, has its futures and margin in it: they are not asked apart', async (name, answer) => {
+        const asked: string[] = [];
+        const {success, result} = await askAtUrl(name, (url) => {
+            asked.push(url.pathname);
+            return json(answer(url));
+        });
+        expect([success, asked.filter((p) => /mix\/|margin|account-overview|futures\//.test(p))]).toEqual([true, []]);
+        expect((result ?? []).map((a) => a.currency)).toContain('USDT');
     });
 });
 

@@ -80,12 +80,97 @@ const blofinUnified = async (instance: any): Promise<boolean> =>
 const blofinApart = (ask: object) => async (instance: any): Promise<Balances> =>
     ((await blofinUnified(instance)) ? {} : instance.fetchTotalBalance(ask));
 
+/** An amount as the exchange gave it, for exact sums: none, or not a number, is 0. */
+const exact = (amount: unknown): string =>
+    (amount === undefined || amount === null || amount === '' || !Number.isFinite(Number(amount)) ? '0' : String(amount).toLowerCase());
+
+/** The rows of an exchange's answer summed by coin, exactly: each row's parts, with what is owed taken away (`owed`). */
+function byCoin(instance: any, ccxt: any, rows: unknown, coin: (row: any) => unknown, parts: (row: any) => unknown[],
+                owed: (row: any) => unknown[] = () => []): Balances {
+    const sum: Record<string, string> = {};
+    (Array.isArray(rows) ? rows : []).forEach((row) => {
+        const id = row && coin(row);
+        if (id === undefined || id === null || id === '') return;
+        const code = instance.safeCurrencyCode(String(id));
+        const held = parts(row).reduce<string>((s, part) => ccxt.Precise.stringAdd(s, exact(part)), sum[code] ?? '0');
+        sum[code] = owed(row).reduce<string>((s, debt) => ccxt.Precise.stringSub(s, exact(debt)), held);
+    });
+    return sum;
+}
+
+// Futures are read as what they are worth now: the balance with what open positions gain or lose (their equity), as the
+// main account of an exchange that is a futures one is. Where the exchange gives only the balance, it is that. Margin is
+// what its coins come to with what is borrowed, and its interest, taken away.
+
+/** An account read apart only where the account isn't unified: a unified one holds it, and is read as the main one
+ *  (ccxt reads it so once it finds that these keys' account is unified, which it asks before the main one is read). */
+const apart = (read: (instance: any, ccxt: any) => Promise<Balances>, unified: (instance: any) => boolean) =>
+    async (instance: any, ccxt: any): Promise<Balances> => (unified(instance) ? {} : read(instance, ccxt));
+
+const bitgetUnified = (instance: any) => instance.options?.uta === true;
+const kucoinUnified = (instance: any) => instance.options?.uta === true;
+const gateUnified = (instance: any) => instance.options?.unifiedAccount === true;
+
+/** Bitget's margin: what each coin comes to with what is borrowed and its interest taken away. Isolated margin is one
+ *  account per pair, whose coins are summed. */
+const bitgetMargin = (isolated: boolean) => apart(async (instance, ccxt) => {
+    const answer = await (isolated ? instance.privateMarginGetV2MarginIsolatedAccountAssets() : instance.privateMarginGetV2MarginCrossedAccountAssets());
+    return byCoin(instance, ccxt, answer?.data, (r) => r.coin, (r) => [r.totalAmount], (r) => [r.borrow, r.interest]);
+}, bitgetUnified);
+
+/** KuCoin's futures, one account per coin they are margined in: USDT, USDC and bitcoin (XBT, which ccxt calls BTC), the ones it has. */
+const KUCOIN_FUTURES = ['USDT', 'USDC', 'XBT'];
+const kucoinFutures = apart(async (instance, ccxt) => {
+    const answers = await Promise.all(KUCOIN_FUTURES.map((currency) => instance.futuresPrivateGetAccountOverview({currency})));
+    return byCoin(instance, ccxt, answers.map((a) => a?.data), (r) => r.currency, (r) => [r.accountEquity]);
+}, kucoinUnified);
+
+/** KuCoin's margin, what is borrowed (and in isolated margin, its interest) taken away: cross margin is one account,
+ *  isolated margin one per pair, whose coins are summed. */
+const kucoinCrossMargin = apart(async (instance, ccxt) =>
+    byCoin(instance, ccxt, (await instance.privateGetMarginAccount())?.data?.accounts, (r) => r.currency, (r) => [r.totalBalance], (r) => [r.liability]),
+kucoinUnified);
+const kucoinIsolatedMargin = apart(async (instance, ccxt) => {
+    const pairs: any[] = (await instance.privateGetIsolatedAccounts())?.data?.assets ?? [];
+    return byCoin(instance, ccxt, pairs.flatMap((p) => [p?.baseAsset, p?.quoteAsset]), (r) => r.currency, (r) => [r.total], (r) => [r.liability, r.interest]);
+}, kucoinUnified);
+
+/** Gate's perpetual futures, settled in USDT or in bitcoin: the balance with what open positions gain or lose. */
+const gateFutures = (settle: string) => apart(async (instance, ccxt) =>
+    byCoin(instance, ccxt, [await instance.privateFuturesGetSettleAccounts({settle})], (r) => r.currency, (r) => [r.total, r.unrealised_pnl]),
+gateUnified);
+
+/** Gate's isolated margin, one account per pair: what is borrowed and its interest taken away. */
+const gateMargin = apart(async (instance, ccxt) => {
+    const pairs = await instance.privateMarginGetAccounts();
+    return byCoin(instance, ccxt, (Array.isArray(pairs) ? pairs : []).flatMap((p) => [p?.base, p?.quote]), (r) => r.currency,
+        (r) => [r.available, r.locked], (r) => [r.borrowed, r.interest]);
+}, gateUnified);
+
+/** HTX's margin, by its rows: what can be traded, what is held for orders, and what is borrowed and its interest (rows
+ *  below zero). Cross margin is one account, isolated margin one per pair, whose coins are summed. */
+const HTX_HELD = ['trade', 'frozen', 'loan', 'interest'];
+const htxMargin = (rows: unknown, instance: any, ccxt: any): Balances =>
+    byCoin(instance, ccxt, (Array.isArray(rows) ? rows : []).filter((r) => HTX_HELD.includes(r?.type)), (r) => r.currency, (r) => [r.balance]);
+
+/** Toobit's and HashKey's futures: the balance with what cross positions gain or lose. */
+const crossFutures = async (instance: any, ccxt: any): Promise<Balances> =>
+    byCoin(instance, ccxt, await instance.privateGetApiV1FuturesBalance(), (r) => r.asset, (r) => [r.balance, r.crossUnRealizedPnl]);
+
 const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bequant: [WALLET],
     bigone: [FUNDING],
-    bingx: [FUNDING],
+    bingx: [FUNDING,
+        {title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.swapV3PrivateGetUserBalance())?.data, (r) => r.asset, (r) => [r.equity])},
+        {title: 'Coin Futures', ask: async (i, c) => byCoin(i, c, (await i.cswapV1PrivateGetUserBalance())?.data, (r) => r.asset, (r) => [r.equity])}],
     bitfinex: [FUNDING],
-    bitget: [{title: 'Funding', ask: bitgetFunding}],
+    // (USDT, USDC and coin-margined futures are apart, each asked by its product type; cross and isolated margin too)
+    bitget: [{title: 'Funding', ask: bitgetFunding},
+        {title: 'Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'USDT-FUTURES'}), bitgetUnified)},
+        {title: 'USDC Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'USDC-FUTURES'}), bitgetUnified)},
+        {title: 'Coin Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'COIN-FUTURES'}), bitgetUnified)},
+        {title: 'Margin', ask: bitgetMargin(false)}, {title: 'Isolated Margin', ask: bitgetMargin(true)}],
+    bitrue: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.fapiV2PrivateGetAccount())?.data?.account, (r) => r.marginCoin, (r) => [r.totalEquity])}],
     // (its main one is that of USDT futures; USDC and coin-margined ones are apart, each with what its open positions
     // gain or lose, as the main one: asked as it is)
     blofin: [{title: 'Funding', ask: {accountType: 'funding'}}, {title: 'Spot', ask: blofinApart({accountType: 'spot'})},
@@ -96,13 +181,34 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bybiteu: [FUNDING],
     bybitid: [FUNDING],
     cex: [{title: 'Trading', ask: cexTrading}],
+    // (equity: ccxt reads it)
+    digifinex: [{title: 'Futures', ask: {type: 'swap'}}],
     fmfwio: [WALLET],
+    gate: [{title: 'Futures', ask: gateFutures('usdt')}, {title: 'BTC Futures', ask: gateFutures('btc')}, {title: 'Isolated Margin', ask: gateMargin}],
+    hashkey: [{title: 'Futures', ask: crossFutures}],
     hitbtc: [WALLET],
-    kucoin: [{title: 'Funding', ask: {type: 'main'}}],
+    // (USDT-margined futures, in several coins at once; coin-margined ones, each its own; cross and isolated margin)
+    htx: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.contractPrivateGetV5AccountBalance())?.data?.details, (r) => r.currency, (r) => [r.equity])},
+        {title: 'Coin Futures', ask: async (i, c) => byCoin(i, c, (await i.contractPrivatePostSwapApiV1SwapAccountInfo())?.data, (r) => r.symbol, (r) => [r.margin_balance])},
+        {title: 'Coin Delivery', ask: async (i, c) => byCoin(i, c, (await i.contractPrivatePostApiV1ContractAccountInfo())?.data, (r) => r.symbol, (r) => [r.margin_balance])},
+        {title: 'Margin', ask: async (i, c) => htxMargin((await i.spotPrivateGetV1CrossMarginAccountsBalance())?.data?.list, i, c)},
+        {title: 'Isolated Margin', ask: async (i, c) => {
+            const pairs = (await i.spotPrivateGetV1MarginAccountsBalance())?.data;
+            return htxMargin((Array.isArray(pairs) ? pairs : []).flatMap((p) => p?.list ?? []), i, c);
+        }}],
+    kucoin: [{title: 'Funding', ask: {type: 'main'}}, {title: 'Futures', ask: kucoinFutures}, {title: 'Margin', ask: kucoinCrossMargin},
+        {title: 'Isolated Margin', ask: kucoinIsolatedMargin}],
+    mexc: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.contractPrivateGetAccountAssets())?.data, (r) => r.currency, (r) => [r.equity])}],
     myokx: [FUNDING],
     okxus: [FUNDING],
+    // (the balance only: what open positions gain or lose isn't in its answer)
+    phemex: [{title: 'Futures', ask: {type: 'swap'}}],
+    poloniex: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.swapPrivateGetV3AccountBalance())?.data?.details, (r) => r.ccy, (r) => [r.eq])}],
+    toobit: [{title: 'Futures', ask: crossFutures}],
     // (the profit of open futures positions is not read: WhiteBIT's own sum of it may hold margin ones, whose coins are here)
     whitebit: [{title: 'Main', ask: whitebitPart(false)}, {title: 'Hold', ask: whitebitPart(true)}, {title: 'Collateral', ask: whitebitCollateral}],
+    // (the balance only, as for Phemex)
+    xt: [{title: 'Futures', ask: {type: 'swap', subType: 'linear'}}, {title: 'Coin Futures', ask: {type: 'swap', subType: 'inverse'}}],
 };
 
 /** What the main account is called where it isn't the spot one: BloFin's balance is of its futures account. */
