@@ -186,7 +186,7 @@ export default function ColdWallet(
     const {
         coinGeckoPrices, coinGeckoPricesLoaded,
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
-        coinGeckoTokens,
+        coinGeckoTokens, coinListRetryAt, savedCoinListRead,
         prefetchCoinGeckoPrice,
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
         refreshCoinGeckoPrices,
@@ -332,7 +332,7 @@ export default function ColdWallet(
         metaMaskGiven,
         metaMaskHasProvider,
         metaMaskHandleConnect,
-    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts)
+    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
     // (kept here, not in Settings: MetaMask may be allowed once that is closed)
     const metaMaskSwitch = useMetaMaskSwitch({
         walletId: userData.id,
@@ -754,6 +754,7 @@ export default function ColdWallet(
         scanOf: searchOfSource,
         scanOfAddress: searchOfAddress,
         awaitedScanOf: awaitedSearchOf,
+        tokenListRetryAt: coinListRetryAt,
         addressRead,
         scopesOf: (sourceKey: string) => (sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };

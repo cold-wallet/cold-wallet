@@ -2,8 +2,10 @@ import './index.css';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
+import useInterval from "../../utils/useInterval";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
+import type { MetaMaskScanProgress } from "../../integrations/metamask/MetaMaskLoader";
 
 import EditDialog from "../dialogs/EditDialog";
 import ConfirmDelete from "../dialogs/ConfirmDelete";
@@ -560,7 +562,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                             {(() => {
                                 // the search of the tokens of its addresses (MetaMask's, an address's own)
                                 const scan = props.refresh.scanOf?.(g.k);
-                                return scan ? <ScanLine label="Searching tokens" progress={scan} /> : null;
+                                return scan ? <ScanLine label="Searching tokens" progress={scan} retryAt={props.refresh.tokenListRetryAt} /> : null;
                             })()}
                             {g.items.map((h) => (
                                 <HoldingRow
@@ -583,7 +585,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <SourceMark className="group__chip" icon={a.icon} mark={a.mark} tint={a.tint} />
                                 <span className="group__name">{a.label}</span>
                             </div>
-                            <ScanLine label="Searching tokens" progress={a.progress} />
+                            <ScanLine label="Searching tokens" progress={a.progress} retryAt={props.refresh.tokenListRetryAt} />
                         </div>
                     ))}
                     {smallFound > 0 && (
@@ -626,7 +628,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </div>
 
                 {empty ? (
-                    <StartPanel sourcesOn={anySourceOn} searching={awaited.length > 0 || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} searching={awaited.some((a) => !a.progress.waiting) || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {
@@ -765,7 +767,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onImport }: {
     /** a source is switched on */
     sourcesOn: boolean;
-    /** the tokens of an address are being looked for: for the first time, or asked for by a click on refresh */
+    /** the tokens of an address are being looked for: for the first time, or asked for by a click on refresh
+     *  (not while there is no list of tokens to look for yet: its line says so) */
     searching: boolean;
     /** what an address holds isn't known yet */
     unread: boolean;
@@ -807,8 +810,35 @@ function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onI
     );
 }
 
+/** The token search can't begin: the list of tokens to look for isn't here. Says when it is asked for again
+ *  (the time left counts down; the request goes with the next check, up to half a minute after it). */
+function WaitingLine({ retryAt }: { retryAt?: number | null }) {
+    const [, setNow] = useState(0);
+    useInterval(() => setNow(Date.now()), retryAt ? 15_000 : null);
+    // CoinGecko didn't give the list: so said till it comes, while it is asked again too
+    const [failed, setFailed] = useState(false);
+    if (retryAt && !failed) setFailed(true);
+    // whole minutes left, rounded down: never later than said
+    const minutes = retryAt ? Math.floor((retryAt - Date.now()) / 60_000) : 0;
+    const reason = 'CoinGecko didn’t give the list of tokens to look for.';
+    const when = !retryAt ? 'Asking again now…' : `Asking again ${minutes >= 1 ? `in ${minutes} min` : 'in under a minute'}.`;
+    const text = failed ? `${reason} ${when}` : 'Getting the list of tokens to look for…';
+    // a screen reader says the reason once, when it happens: not the list being got, nor each minute counted
+    return (
+        <div className="scanline scanline--waiting" title={text}>
+            <span className="scanline__txt">
+                {!failed && text}
+                <span role="status">{failed ? reason : ''}</span>
+                {failed && ` ${when}`}
+            </span>
+        </div>
+    );
+}
+
 /** A long background job with a known size (the MetaMask token search): a thin bar and a count. */
-function ScanLine({ label, progress }: { label: string; progress: { done: number; total: number } }) {
+function ScanLine({ label, progress, retryAt }: { label: string; progress: MetaMaskScanProgress; retryAt?: number | null }) {
+    // nothing can be searched yet: the list of tokens isn't here (only ETH is read meanwhile)
+    if (progress.waiting) return <WaitingLine retryAt={retryAt} />;
     const pct = progress.total ? Math.min(100, (progress.done / progress.total) * 100) : 0;
     const text = `${label} · ${progress.done.toLocaleString('en-US')} / ${progress.total.toLocaleString('en-US')}`;
     return (

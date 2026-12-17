@@ -8,6 +8,7 @@ import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import { activeUnder } from '../../refresh/refreshState';
+import { coinGeckoFailed } from './gate';
 
 const { api } = vi.hoisted(() => ({ api: { fetchCurrencies: vi.fn(), fetchPrices: vi.fn(), fetchFiatRates: vi.fn() } }));
 vi.mock('./apiClient', () => ({ default: api }));
@@ -262,16 +263,60 @@ describe('CoinGecko while the wallet is locked', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('tries the coin list again an hour after a failed download, not before', async () => {
-    api.fetchCurrencies.mockResolvedValueOnce(ApiResponse.fail(0, 'offline'));
-    renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker(), true));
-    await flush(500);
+  /** the times, in whole seconds from now, the coin list is asked for over `seconds` (it fails each time) */
+  const listAskedAt = async (storage: StorageFactory, seconds: number) => {
+    const start = Date.now();
+    const at: number[] = [];
+    api.fetchCurrencies.mockImplementation(async () => { at.push(Math.round((Date.now() - start) / 1000)); return ApiResponse.fail(0, 'offline'); });
+    renderHook(() => CoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), true));
+    for (let t = 0; t < seconds; t++) await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    return at.map((t, i) => (i ? t - at[i - 1] : t));
+  };
+
+  it('with no coin list saved, tries it again after 1, 2, 5 and 15 minutes, then hourly', async () => {
+    const gaps = await listAskedAt(device(), 2 * 3600);
+    // (each a tick of 30 s, and the pause after a failure, later at most)
+    // (a try off its time shows as how late it was, in seconds)
+    const late = (gap: number, i: number) => (gaps[i] - gap >= 0 && gaps[i] - gap <= 31 ? 'on time' : gaps[i] - gap);
+    expect([0, 60, 120, 300, 900, 3600].map(late)).toEqual(Array(6).fill('on time'));
+    expect(gaps.length).toBe(6);
+  }, 120_000);
+
+  it('says when the coin list is asked for again: not while it is asked, and later after a pause for another failure', async () => {
+    const start = Date.now();
+    const seconds = (at: number | null | undefined) => (at == null ? at : Math.round((at - start) / 1000));
+    let answer: ((r: ApiResponse<unknown>) => void) | undefined;
+    api.fetchCurrencies.mockResolvedValueOnce(ApiResponse.fail(0, 'offline'))
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker(), true));
+    await flush(1_000);
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
-    await flush(30 * 60_000);
+    expect(seconds(result.current.coinListRetryAt)).toBe(60);
+    // another request to CoinGecko fails just before then: none goes for a minute after it
+    await flush(49_000);
+    coinGeckoFailed();
+    await flush(20_000);
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
-    await flush(31 * 60_000);
+    expect(seconds(result.current.coinListRetryAt)).toBe(110);
+    // asked with the first check after that pause (a tick of 30 s): not waited for while the answer is on its way
+    await flush(55_000);
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(2);
-  }, 60_000);
+    expect(result.current.coinListRetryAt).toBeNull();
+    await act(async () => { answer?.(ApiResponse.fail(0, 'offline')); });
+    expect((result.current.coinListRetryAt ?? 0) - Date.now()).toBeGreaterThan(110_000);
+  });
+
+  it('with an old one saved, an hour after a failed download, not before', async () => {
+    const stored = new InMemoryStorage();
+    stored.setItem('coinGeckoCurrencies', JSON.stringify(directory));
+    stored.setItem('coinGeckoCurrenciesFetchedAt', JSON.stringify(Date.now() - 8 * 24 * 3600_000));
+    stored.setItem('coinGeckoDirectorySchema', JSON.stringify(2));
+    const [repo, nullable] = StorageRepositoryFactory(stored);
+    const gaps = await listAskedAt({ createStorage: repo, createStorageNullable: nullable }, 3600 + 60);
+    expect(gaps.length).toBe(2);
+    expect(gaps[1]).toBeGreaterThanOrEqual(3600);
+    expect(gaps[1]).toBeLessThanOrEqual(3600 + 31);
+  }, 120_000);
 
   it('leaves the coin list and the prices until the wallet opens', async () => {
     const storage = device();

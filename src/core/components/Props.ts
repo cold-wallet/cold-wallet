@@ -52,6 +52,9 @@ export interface RefreshControls {
     /** the token search of a source that shows nothing, while it runs: its first (an address just added), or
      *  one a click on refresh asked for */
     awaitedScanOf?: (sourceKey: string) => MetaMaskScanProgress | null;
+    /** while an address waits for the list of tokens to search it by (see MetaMaskScanProgress.waiting): when
+     *  CoinGecko is asked for it again, after it didn't give it (null: it is on its way) */
+    tokenListRetryAt?: number | null;
     /** the refresh scopes a source's button shows, where it isn't simply its key: MetaMask's are those of
      *  the addresses it gives here (undefined: its key) */
     scopesOf?: (sourceKey: string) => string[] | undefined;

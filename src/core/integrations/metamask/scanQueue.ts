@@ -225,6 +225,22 @@ export function askPopular(states: ScanStates, addresses: string[], now: number,
     return any ? next : states;
 }
 
+/** The searches after the popular part of the list grew past its first `before` tokens (Binance's coins
+ *  came after the list was made: they move up from the long tail). One already past those first ones goes
+ *  back to where the new ones begin, else it would pass them by until its popular tokens are searched
+ *  again; its long tail goes on from where it was (see tailToken). The same object when none is past them. */
+export function popularGrew(states: ScanStates, addresses: string[], before: number): ScanStates {
+    const next = {...states};
+    let any = false;
+    addresses.forEach((a) => {
+        const s = scanOf(states, a);
+        if (!s || s.index <= before) return;
+        next[key(a)] = {...s, index: before};
+        any = true;
+    });
+    return any ? next : states;
+}
+
 /** The searches with one of all the tokens of every address asked for (from their start). */
 export function searchAllAgain(states: ScanStates, addresses: string[]): ScanStates {
     const next = {...states};
