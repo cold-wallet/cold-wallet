@@ -1,4 +1,4 @@
-import { assetSource, assetSym, currencyFullName, glyphWidth, historySource, holdingName, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
+import { assetSource, assetSym, currencyFullName, holdingNetwork, holdingRowName, glyphWidth, historySource, holdingName, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -97,6 +97,16 @@ describe('currencyFullName', () => {
     expect(currencyFullName('BOB', 'crypto', { BOB: { name: 'Build on Bitcoin' } })).toBe('Build on Bitcoin');
     expect(currencyFullName('BOB', 'crypto', {})).toBeUndefined();
   });
+  it('names well-known coins its own way, before the list loads too, and drops a note at the end of the list\'s name', () => {
+    const coins = { ETH: { name: 'Ethereum' }, USDT: { name: 'Tether' }, POL: { name: 'POL (ex-MATIC)' }, TON: { name: 'Gram (prev. Toncoin)' } };
+    expect(['ETH', 'usdt', 'POL', 'TON'].map((c) => currencyFullName(c, 'crypto', coins))).toEqual(['Ether', 'Tether USD', 'Polygon', 'Gram']);
+    expect(currencyFullName('USDC', 'crypto', null)).toBe('USD Coin');
+    expect(currencyFullName('MATIC', 'crypto', { MATIC: { name: 'MATIC (migrated to POL)' } })).toBe('Polygon (MATIC)');
+    expect(currencyFullName('X', 'crypto', { X: { name: '(X)' } })).toBe('(X)'); // (nothing but a note: kept)
+    expect(currencyFullName('F', 'crypto', { F: { name: 'Foo (Bar (Baz))' } })).toBe('Foo (Bar (Baz))');
+    expect(currencyFullName('F', 'crypto', { F: { name: 'Foo (Bar) Token (old)' } })).toBe('Foo (Bar) Token');
+    expect(currencyFullName('ETH', 'fiat')).toBeUndefined(); // (a fiat code is never a coin's)
+  });
   it('has none for a coin the list does not have (or before it loads), nor for what only an object has', () => {
     expect(currencyFullName('XYZ', 'crypto', null)).toBeUndefined();
     expect(currencyFullName('XYZ', 'crypto', { BTC: { name: 'Bitcoin' } })).toBeUndefined();
@@ -148,5 +158,47 @@ describe('the name of a holding on an address', () => {
     expect(nameWithAddress(held('Main', false), true)).toBe('ETH Base');
     expect(nameWithAddress(held(shortAddress(address), false))).toBe('ETH Base 0x' + 'AA'.padStart(40, '0'));
     expect(nameWithAddress(new AssetDTO('a', 'ETH', '1', 'Ledger', 8, AssetType.crypto))).toBe('Ledger');
+  });
+});
+
+describe('a holding read from an address in its row', () => {
+  const A = '0x00000000000000000000000000000000000000aa';
+  const onAddress = (code: string, chain: string, chainId?: number) =>
+    Object.assign(new AssetDTO(`metamask ${code} ${chain} ${A}`, code, '1', `${code} ${chain} ${A}`, 8, AssetType.crypto), { address: A, chainId });
+
+  it('is named by its coin, or its code when that isn\'t known; others by their name, as before', () => {
+    expect(holdingRowName(onAddress('XAUT', 'Ethereum', 1), 'XAUT', 'Tether Gold')).toBe('Tether Gold');
+    expect(holdingRowName(onAddress('XAUT', 'Ethereum', 1), 'XAUT')).toBe('XAUT');
+    expect(holdingRowName(new AssetDTO('b', 'BTC', '1', 'BTC Spot', 8, AssetType.crypto, true), 'BTC', 'Bitcoin')).toBe('Spot');
+  });
+
+  it('has its network for the badge on its icon, with the name its holdings have', () => {
+    expect(holdingNetwork(onAddress('ETH', 'Base', 8453))).toEqual({ name: 'Base', icon: expect.stringMatching(/network\/base\.svg$/) });
+    expect(holdingNetwork(onAddress('BNB', 'BNB Smart Chain', 56))?.name).toBe('BNB Smart Chain');
+    expect(holdingNetwork(onAddress('ETH', 'Base'))).toBeUndefined();
+    expect(holdingNetwork(new AssetDTO('b', 'BTC', '1', 'BTC Spot', 8, AssetType.crypto, true))).toBeUndefined();
+  });
+
+  it('WXDAI, which CoinGecko has no coin for, has a name of its own', () => {
+    expect(currencyFullName('WXDAI', 'crypto', {})).toBe('Wrapped xDAI');
+  });
+});
+
+describe('the networks an address\'s holdings are on', () => {
+  it('each has its mark bundled, and a name', async () => {
+    const { NATIVE_COINS } = await import('../integrations/metamask/nativeCoins');
+    const { default: PLATFORM_CHAINID } = await import('../integrations/coingecko/platforms');
+    // (the marks the icon build bundled: see build.mjs)
+    const bundled = Object.keys(import.meta.glob('../../../public/asset-icons/network/*.svg'))
+      .map((f) => f.replace(/^.*\/network\//, 'network/'));
+    // every network searched: those with a coin of their own, and those tokens are looked for on
+    const searched = [...new Set([...Object.keys(NATIVE_COINS).map(Number), ...Object.values(PLATFORM_CHAINID)])];
+    expect(searched.length).toBeGreaterThanOrEqual(12);
+    searched.forEach((chainId) => {
+      const network = holdingNetwork(Object.assign(new AssetDTO('a', 'X', '1', 'X', 8, AssetType.crypto), { address: '0xaa', chainId }));
+      expect(network?.name).toBeTruthy();
+      const file = network?.icon?.replace(/^.*asset-icons\//, '');
+      expect(bundled).toContain(file);
+    });
   });
 });

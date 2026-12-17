@@ -2,7 +2,7 @@
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO, { isAddressAsset } from '../domain/AssetDTO';
 import { ADDRESS_SOURCE, addressSourceKey, isAddressSource } from '../refresh/scopeKeys';
-import { sourceBadgeUrl, sourceIconUrl } from './assetIcons';
+import { networkOf, sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
 
 export interface SourceMeta {
@@ -170,16 +170,43 @@ export function rowName(name: string, code: string, fullName?: string): string {
   return shortenAddresses(rest);
 }
 
+/** The name a holding's row shows (see rowName). One read from an address is named by its coin ("Tether Gold"),
+ *  not by the network it is on (its name says "XAUT Ethereum 0x…"): the network is the badge on its icon (see
+ *  holdingNetwork). Its code where the coin's name isn't known. */
+export function holdingRowName(a: AssetDTO, code: string, fullName?: string): string {
+  return isAddressAsset(a) ? fullName?.trim() || code : rowName(nameWithAddress(a, true), code, fullName);
+}
+
+/** The network a holding read from an address is on, for the badge on its icon: its name and mark. */
+export const holdingNetwork = (a: AssetDTO) => (isAddressAsset(a) ? networkOf(a.chainId) : undefined);
+
+/** Names of well-known coins, in place of CoinGecko's: where it has the code for a name (WETH, USDC), names the
+ *  coin by its network (ETH "Ethereum"), or adds a note (POL "POL (ex-MATIC)"). Names a contract gives are no
+ *  better: they differ from network to network (USDT "Tether USD", "TetherToken", "USDT0"). Also those of coins
+ *  CoinGecko has no coin of its own for (WXDAI: searched under a symbol of its own, see nativeCoins). */
+const COIN_NAMES: { readonly [code: string]: string } = {
+  ETH: 'Ether', WETH: 'Wrapped Ether', USDT: 'Tether USD', USDC: 'USD Coin', DAI: 'Dai',
+  POL: 'Polygon', MATIC: 'Polygon (MATIC)', XDAI: 'xDAI', WXDAI: 'Wrapped xDAI',
+};
+
+/** CoinGecko's name without the note at its end: "POL (ex-MATIC)", "Gram (prev. Toncoin)". One whose brackets
+ *  aren't a note of their own ("Foo (Bar (Baz))", "(X)") stays as it is. */
+const withoutNote = (name: string) => {
+  const m = /^(.*\S)\s+\(([^()]*)\)\s*$/.exec(name);
+  return m && !/[()]/.test(m[1].replace(/\([^()]*\)/g, '')) ? m[1] : name;
+};
+
 /** A currency's full name, for a row whose holding is named only by its code: "Ukrainian hryvnia"
- *  for a fiat one, the coin's name in the CoinGecko list ("Bitcoin") for a crypto one. By the
+ *  for a fiat one, the coin's name ("Bitcoin": COIN_NAMES', else the CoinGecko list's) for a crypto one. By the
  *  holding's kind, so a coin whose ticker is also a fiat code (BOB, ALL) isn't named as the fiat. */
 export function currencyFullName(
   code: string, kind: 'fiat' | 'crypto', coins?: { [symbol: string]: { name?: string } } | null,
 ): string | undefined {
   const own = <T,>(map: { [k: string]: T } | null | undefined, key: string) =>
     (map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined);
+  const listed = (name: string | undefined) => (name ? withoutNote(name) : undefined);
   const name = kind === 'fiat'
     ? fiatCurrencies.getByStringCode(code.toUpperCase())?.name
-    : own(coins, code.toUpperCase())?.name;
+    : own(COIN_NAMES, code.toUpperCase()) ?? listed(own(coins, code.toUpperCase())?.name);
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : undefined;
 }

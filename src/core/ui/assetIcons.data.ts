@@ -60,6 +60,12 @@ export const SOURCE_ICON_KEYS: readonly string[] = [
  *  a wordmark that reads on a source's own row is a smudge at badge size. */
 export const SOURCE_BADGE_KEYS: readonly string[] = ['monobank'];
 
+/** Networks with a mark at asset-icons/network/<key>.svg. */
+export const NETWORK_ICON_KEYS: readonly string[] = [
+  'arbitrum', 'avalanche', 'base', 'bnb', 'celo', 'cronos', 'ethereum', 'fantom', 'gnosis',
+  'optimism', 'polygon', 'unichain',
+];
+
 /** Crypto icons drawn as a circle with transparent corners (cryptocurrency-icons); the chip
  *  scales them up so the circle fills its rounded-square tile like the web3icons tiles do. */
 export const ROUND_CRYPTO_ICON_CODES: readonly string[] = [

@@ -13,6 +13,8 @@ export default class AssetDTO {
      *  counted under MetaMask (isMetaMaskAsset false), it is a source of its own, called `addressName`. */
     address?: string;
     addressName?: string;
+    /** For a balance read from an address's tokens: the EVM network it is on (its chain id). */
+    chainId?: number;
 
     constructor(
         public id: string,

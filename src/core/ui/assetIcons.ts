@@ -2,7 +2,8 @@
 // Icons live in public/asset-icons/ (same origin, never a CDN — see LICENSES.md there) and are
 // fetched by <img> only when shown. A null result means "no icon": callers keep the coloured
 // text chip / letter mark, so unknown currencies and exchanges render exactly as before.
-import { CRYPTO_ICON_CODES, ROUND_CRYPTO_ICON_CODES, SOURCE_BADGE_KEYS, SOURCE_ICON_KEYS } from './assetIcons.data';
+import { chainIdToName } from '../integrations/metamask/MetaMaskChains';
+import { CRYPTO_ICON_CODES, NETWORK_ICON_KEYS, ROUND_CRYPTO_ICON_CODES, SOURCE_BADGE_KEYS, SOURCE_ICON_KEYS } from './assetIcons.data';
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'asset-icons/';
 const CRYPTO = new Set(CRYPTO_ICON_CODES);
@@ -50,4 +51,20 @@ export function sourceIconUrl(key: string | null | undefined): string | null {
   const k = (key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const resolved = SOURCE_ALIASES[k] || k;
   return SOURCES.has(resolved) ? BASE + 'source/' + resolved + '.svg' : null;
+}
+
+const NETWORK_ICONS = new Set(NETWORK_ICON_KEYS);
+/** The mark of each EVM network an address's holdings are searched on (see build.mjs), by its chain id. */
+const NETWORK_KEYS: { readonly [chainId: number]: string } = {
+  1: 'ethereum', 10: 'optimism', 25: 'cronos', 56: 'bnb', 100: 'gnosis', 130: 'unichain', 137: 'polygon',
+  250: 'fantom', 8453: 'base', 42161: 'arbitrum', 42220: 'celo', 43114: 'avalanche',
+};
+
+/** An EVM network by its chain id: its name, as the holdings' names have it (viem's), and its mark (null: none
+ *  bundled, its initial is drawn instead). Undefined for a chain viem doesn't know. */
+export function networkOf(chainId: number | null | undefined): { name: string; icon: string | null } | undefined {
+  const name = chainId ? chainIdToName[chainId] : undefined;
+  if (!name) return undefined;
+  const key = NETWORK_KEYS[chainId as number];
+  return { name, icon: key && NETWORK_ICONS.has(key) ? BASE + 'network/' + key + '.svg' : null };
 }

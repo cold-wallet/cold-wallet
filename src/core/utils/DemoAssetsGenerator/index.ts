@@ -65,11 +65,12 @@ export function createDemoMetamaskAssets() {
     const chain = names(DEMO_CHAINS);
     return Array.from({length}, () => {
         const currency = getRandomCryptoCurrency();
-        return new AssetDTO(
+        const [chainName, chainId] = chain();
+        return Object.assign(new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            `${currency} ${chain()}`,
+            `${currency} ${chainName}`,
             8,
             AssetType.crypto,
             false,
@@ -78,7 +79,7 @@ export function createDemoMetamaskAssets() {
             false,
             null,
             true,
-        )
+        ), {chainId})
     })
 }
 
@@ -87,21 +88,22 @@ export const DEMO_ADDRESS = "0xc01dc01dc01dc01dc01dc01dc01dc01dc01dc01d";
 
 /** The coins of a chain of its own (see nativeCoins) an address of the demo holds one of, with that chain's
  *  name as real ones have it. */
-const DEMO_NATIVE = [["ETH", "Base"], ["BNB", "BNB Smart Chain"], ["AVAX", "Avalanche"]];
+const DEMO_NATIVE: [string, string, number][] = [["ETH", "Base", 8453], ["BNB", "BNB Smart Chain", 56], ["AVAX", "Avalanche", 43114]];
 
 /** The tokens of an address, with the ids real ones have (see MetaMaskLoader): a chain's own coin, and a few
  *  tokens. */
 export function createDemoAddressAssets(address: string) {
     const chain = names(DEMO_CHAINS);
-    const [native, nativeChain] = pick(DEMO_NATIVE);
+    const [native, nativeChain, nativeId] = pick(DEMO_NATIVE);
     const currencies = Array.from(new Set(Array.from({length: 1 + Math.random() * 3}, () => getRandomCryptoCurrency())))
         .filter(c => c !== native);
-    const tokens = currencies.map(currency => `${currency} ${chain()}`);
-    return [`${native} ${nativeChain}`, ...tokens].map((name) => {
-        const currency = name.slice(0, name.indexOf(' '));
+    const tokens = currencies.map((currency): [string, string, number] => [currency, ...chain()]);
+    return [[native, nativeChain, nativeId] as [string, string, number], ...tokens].map(([currency, chainName, chainId]) => {
+        const name = `${currency} ${chainName}`;
         const asset = new AssetDTO(`metamask ${name} ${address}`, currency, getRandomAmount(currency, AssetType.crypto).toString(),
             name, 8, AssetType.crypto);
         asset.address = address;
+        asset.chainId = chainId;
         return asset;
     });
 }
@@ -150,13 +152,14 @@ export function createDemoAssets() {
 
 // Names as the real sources give them (the currency first, then what tells the holding apart), so
 // the list reads as it will with a real wallet: the row shows the part after the currency.
-const DEMO_CHAINS = ["Ethereum", "Base", "Arbitrum", "Optimism", "Polygon"];
+/** The networks the demo's tokens are on, with their names as real ones have them (viem's), and chain ids. */
+const DEMO_CHAINS: [string, number][] = [["Ethereum", 1], ["Base", 8453], ["Arbitrum One", 42161], ["OP Mainnet", 10], ["Polygon", 137]];
 const DEMO_JARS = ["Black card", "White card", "Savings jar", "Travel jar", "Deposit"];
 const DEMO_MANUAL = ["Cash", "Savings", "Ledger", "Emergency fund", "Cold storage"];
 
 /** The names of `list` in a random order, one per call: no two holdings of a group share one (a
  *  group has at most as many holdings as a list has names; past that, they repeat). */
-function names(list: string[]): () => string {
+function names<T>(list: T[]): () => T {
     const order = [...list];
     for (let i = order.length - 1; i > 0; i--) { // Fisher–Yates: every order as likely
         const j = Math.floor(Math.random() * (i + 1));

@@ -36,21 +36,21 @@ const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/s
 
 it('a search says how many of those it finds are hidden, and shows them until it is cleared', () => {
   const { changeUserData } = show([held('ETH', 'Base', '1'), held('ETH', 'Polygon', '0.000001'), held('PEPE', 'Ethereum', '3')]);
-  expect(rows()).toEqual(['Base']);
+  expect(rows()).toEqual(['Ether']);
   expect(screen.queryByText(/hidden/)).toBeNull(); // (not said until something is searched for)
   search('eth');
-  expect(rows()).toEqual(['Base']);
+  expect(rows()).toEqual(['Ether']);
   expect(screen.getByText(/^2 balances hidden/)).toBeTruthy(); // (PEPE by its chain)
   search('pepe');
   expect(screen.getByText(/^1 balance hidden/)).toBeTruthy();
   expect(screen.queryByText(/No holdings match/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show' }));
-  expect(rows()).toEqual(['Ethereum']);
+  expect(rows()).toEqual(['PEPE']);
   expect(document.activeElement).toBe(screen.getByPlaceholderText(/search/i)); // (the keyboard goes on from there)
   search('');
-  expect(rows()).toEqual(['Base']);
+  expect(rows()).toEqual(['Ether']);
   search(`${A} `); // (pasted with a space after it)
-  expect(rows()).toEqual(['Base']);
+  expect(rows()).toEqual(['Ether']);
   expect(screen.getByText(/^2 balances hidden/)).toBeTruthy();
   search('nosuch');
   expect(screen.getByText(/No holdings match/)).toBeTruthy();
@@ -60,7 +60,7 @@ it('a search says how many of those it finds are hidden, and shows them until it
 it('with small balances shown, has nothing to say', () => {
   show([held('ETH', 'Base', '1'), held('PEPE', 'Ethereum', '3')], false);
   search('pepe');
-  expect(rows()).toEqual(['Ethereum']);
+  expect(rows()).toEqual(['PEPE']);
   expect(screen.queryByText(/hidden/)).toBeNull();
 });
 
@@ -76,7 +76,7 @@ it('shown while the address\'s tokens are still first looked for, is in one grou
   expect(groups()).toEqual(['Main']); // (the search of its tokens)
   fireEvent.click(screen.getByRole('button', { name: 'Show' }));
   expect(groups()).toEqual(['Main']);
-  expect(rows()).toEqual(['Ethereum']);
+  expect(rows()).toEqual(['PEPE']);
 });
 
 it('an address with nothing else says its balances are hidden, not that they are small', () => {
