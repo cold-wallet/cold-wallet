@@ -188,7 +188,7 @@ export default function ColdWallet(
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
         coinGeckoTokens, coinListRetryAt, savedCoinListRead,
         prefetchCoinGeckoPrice,
-        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
+        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince, coinGeckoVisitPrices,
         refreshCoinGeckoPrices,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
     const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
@@ -604,9 +604,9 @@ export default function ColdWallet(
         (binancePricesLoaded && binancePrices) || {},
         monobankRates || [],
         (okxPricesLoaded && okxPrices) || {},
-        coinGeckoPricesSince(0),
+        coinGeckoVisitPrices,
         coinGeckoRates || {},
-    ), [binancePricesLoaded, binancePrices, monobankRates, okxPricesLoaded, okxPrices, coinGeckoPrices, coinGeckoRates]); // eslint-disable-line react-hooks/exhaustive-deps
+    ), [binancePricesLoaded, binancePrices, monobankRates, okxPricesLoaded, okxPrices, coinGeckoVisitPrices, coinGeckoRates]);
     const priceService = useMemo(() => visitPrices.or(new PriceService(
         binancePrices || {},
         monobankRates || [],

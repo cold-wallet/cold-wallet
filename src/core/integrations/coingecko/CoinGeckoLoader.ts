@@ -356,6 +356,9 @@ export default function CoinGeckoLoader(
         });
         return recent;
     };
+    /** the prices that came on this visit (`coinGeckoPricesSince(0)`), kept as one value: `pricedAt` is a ref, and
+     *  is only set together with a new `coinGeckoPrices` object (see the answer above), which renews this */
+    const coinGeckoVisitPrices = useMemo(() => coinGeckoPricesSince(0), [coinGeckoPrices]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /** a CoinGecko price for `symbol` may still arrive (see `answered` above) */
     const coinGeckoPricePending = (symbol: string): boolean => {
@@ -375,7 +378,7 @@ export default function CoinGeckoLoader(
 
     return {
         coinGeckoPrices, coinGeckoPricesLoaded,
-        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
+        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince, coinGeckoVisitPrices,
         coinGeckoCurrencies,
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,

@@ -62,9 +62,11 @@ describe('CoinGecko: which prices came lately', () => {
     const asked = Date.now();
     const { result } = renderHook(() => CoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ODD'], useRefreshTracker()));
     expect(result.current.coinGeckoPricesSince(0)).toEqual({});
+    expect(result.current.coinGeckoVisitPrices).toEqual({});
     await waitFor(() => expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 }));
     expect(result.current.coinGeckoPrices.odd).toEqual({ usd: 7 }); // the dashboard still has it
     expect(result.current.coinGeckoPricesSince(asked)).toEqual({ btc: { usd: 60000 } });
+    expect(result.current.coinGeckoVisitPrices).toEqual({ btc: { usd: 60000 } });
     expect(result.current.coinGeckoPricesSince(Date.now() + 1)).toEqual({});
   });
 });
