@@ -55,6 +55,17 @@ describe('DonutChart focus', () => {
     expect((screen.getByText(/50\.00%/) as HTMLElement).style.color).toBe('');
   });
 
+  it('names the focused holding as its row in the list, with its source where another is called the same', () => {
+    const spot = (key: string, a0: number, a1: number, srcLabel: string) => ({ ...seg(key, a0, a1), label: 'BTC', fullName: 'Spot · Bitcoin', srcLabel });
+    const leafs = [spot('hold:a', 0, 120, 'Binance'), spot('hold:b', 120, 240, 'OKX'), { ...seg('hold:c', 240, 360), fullName: 'cold', srcLabel: 'Cash / Manual' }];
+    const chart = (hot: string) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafs} total={360} hot={hot} setHot={vi.fn()} count={3} hidden={false} />;
+    const { container, rerender } = render(chart('hold:b'));
+    const label = () => container.querySelector('.donut__c-label')?.textContent?.replace(/\u00A0/g, ' ');
+    expect(label()).toBe('Spot · Bitcoin · OKX');
+    rerender(chart('hold:c'));
+    expect(label()).toBe('cold');
+  });
+
   it('lightens a dark slice while it is pointed at, and no other', () => {
     const dark = [seg('hold:a', 0, 180), seg('hold:b', 180, 360)].map((s) => ({ ...s, color: '#0e4a38' }));
     const chart = (hot: string | null) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={dark} total={360} hot={hot} setHot={vi.fn()} count={2} hidden={false} />;

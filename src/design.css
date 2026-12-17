@@ -817,6 +817,8 @@ body {
 .choice__label { display: inline-grid; justify-items: start; min-width: 0; }
 .choice__label > span { grid-area: 1 / 1; visibility: hidden; overflow: hidden; text-overflow: ellipsis; }
 .choice__label > .on { visibility: visible; }
+/* (a measured copy's are never seen: their own visibility would show them through its hidden one) */
+.choice--ghost .choice__label > .on { visibility: hidden; }
 /* (opening to the right: the button stands at the left; in a column at the right, to the left) */
 .choice__list { min-width: 170px; left: -6px; right: auto; }
 
@@ -876,6 +878,11 @@ body {
    lines before are for browsers without container units. */
 .donut { container-type: inline-size; }
 .donut__c-label { font-size: 11px; font-size: clamp(7px, 3cqw, 12px); color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; }
+/* a holding's name, as its row in the list, in its own case: more of it fits at the hole's narrow top */
+.donut__c-label--name { display: flex; justify-content: center; min-width: 0; letter-spacing: 0.02em; text-transform: none; }
+.donut__c-label--name > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.donut__c-name { flex: 0 100 auto; min-width: 1.5em; }
+.donut__c-src { flex: 0 1 auto; }
 .donut__c-val { font-size: 25px; font-size: clamp(9px, min(6.9cqw, calc(52cqw / var(--len, 8))), 30px); font-weight: 600; margin-top: 3px; white-space: nowrap; }
 .donut__c-sub { font-size: 12px; font-size: clamp(7.5px, 3.3cqw, 13.5px); margin-top: 4px; color: var(--ink-2); white-space: nowrap; }
 /* a hovered slice's amount ("1,214.10 EUR") shrinks with its length, as the sum does; it and its share
@@ -1276,6 +1283,12 @@ body:has(.scrim) { overflow: hidden; }
 .dlabel b { font-size: clamp(13px, min(calc(var(--h) * 1.45), 0.9vw), 17px); font-weight: 600; }
 .dlabel span { font-size: clamp(11.5px, min(calc(var(--h) * 1.28), 0.8vw), 15px); color: var(--ink-2); }
 .dlabel--left { text-align: right; }
+/* a name told apart by its source: the source stays whole, the name is cut first ("Spot · Bitc… · Binance") */
+.dlabel b { display: flex; min-width: 0; }
+.dlabel--left b { justify-content: flex-end; }
+.dlabel b > span { font: inherit; color: inherit; }
+.dlabel__name { flex: 0 100 auto; min-width: 1.5em; }
+.dlabel__src { flex: 0 1 auto; }
 .dlabel--probe { visibility: hidden; pointer-events: none; }
 .dlabels.has-hover .dlabel:not(.hot) { opacity: .38; }
 .dlabels.has-hover polyline:not(.hot) { stroke-opacity: .2; }

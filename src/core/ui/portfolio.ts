@@ -256,6 +256,8 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
       label: h.code, key: 'hold:' + h.id, id: h.id, code: h.code, kind: h.kind, cur: currencyKey(h), srcLabel: h.source.label,
       amount: h.asset.amount, scale: h.scale, unitUsd: h.unitUsd,
       fullName: nameOf(h),
+      // and with its coin by its ticker ("Spot · BTC", "BTC"), where its code is beside it: a treemap's tile
+      short: holdingRowName(h.asset, h.code),
     };
   });
 
