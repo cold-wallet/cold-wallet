@@ -97,6 +97,14 @@ describe('currencyFullName', () => {
     expect(currencyFullName('BOB', 'crypto', { BOB: { name: 'Build on Bitcoin' } })).toBe('Build on Bitcoin');
     expect(currencyFullName('BOB', 'crypto', {})).toBeUndefined();
   });
+  it('names well-known coins its own way, before the list loads too, and drops a note at the end of the list\'s name', () => {
+    const coins = { ETH: { name: 'Ethereum' }, USDT: { name: 'Tether' }, POL: { name: 'POL (ex-MATIC)' }, TON: { name: 'Gram (prev. Toncoin)' } };
+    expect(['ETH', 'usdt', 'POL', 'TON'].map((c) => currencyFullName(c, 'crypto', coins))).toEqual(['Ether', 'Tether USD', 'Polygon', 'Gram']);
+    expect(currencyFullName('USDC', 'crypto', null)).toBe('USD Coin');
+    expect(currencyFullName('MATIC', 'crypto', { MATIC: { name: 'MATIC (migrated to POL)' } })).toBe('Polygon (MATIC)');
+    expect(currencyFullName('X', 'crypto', { X: { name: '(X)' } })).toBe('(X)'); // (nothing but a note: kept)
+    expect(currencyFullName('ETH', 'fiat')).toBeUndefined(); // (a fiat code is never a coin's)
+  });
   it('has none for a coin the list does not have (or before it loads), nor for what only an object has', () => {
     expect(currencyFullName('XYZ', 'crypto', null)).toBeUndefined();
     expect(currencyFullName('XYZ', 'crypto', { BTC: { name: 'Bitcoin' } })).toBeUndefined();

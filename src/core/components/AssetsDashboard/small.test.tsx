@@ -36,10 +36,10 @@ const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/s
 
 it('a search says how many of those it finds are hidden, and shows them until it is cleared', () => {
   const { changeUserData } = show([held('ETH', 'Base', '1'), held('ETH', 'Polygon', '0.000001'), held('PEPE', 'Ethereum', '3')]);
-  expect(rows()).toEqual(['ETH']);
+  expect(rows()).toEqual(['Ether']);
   expect(screen.queryByText(/hidden/)).toBeNull(); // (not said until something is searched for)
   search('eth');
-  expect(rows()).toEqual(['ETH']);
+  expect(rows()).toEqual(['Ether']);
   expect(screen.getByText(/^2 balances hidden/)).toBeTruthy(); // (PEPE by its chain)
   search('pepe');
   expect(screen.getByText(/^1 balance hidden/)).toBeTruthy();
@@ -48,9 +48,9 @@ it('a search says how many of those it finds are hidden, and shows them until it
   expect(rows()).toEqual(['PEPE']);
   expect(document.activeElement).toBe(screen.getByPlaceholderText(/search/i)); // (the keyboard goes on from there)
   search('');
-  expect(rows()).toEqual(['ETH']);
+  expect(rows()).toEqual(['Ether']);
   search(`${A} `); // (pasted with a space after it)
-  expect(rows()).toEqual(['ETH']);
+  expect(rows()).toEqual(['Ether']);
   expect(screen.getByText(/^2 balances hidden/)).toBeTruthy();
   search('nosuch');
   expect(screen.getByText(/No holdings match/)).toBeTruthy();
