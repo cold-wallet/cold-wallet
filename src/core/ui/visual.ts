@@ -2,7 +2,7 @@
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO, { isAddressAsset } from '../domain/AssetDTO';
 import { ADDRESS_SOURCE, addressSourceKey, isAddressSource } from '../refresh/scopeKeys';
-import { sourceBadgeUrl, sourceIconUrl } from './assetIcons';
+import { networkOf, sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
 
 export interface SourceMeta {
@@ -170,6 +170,19 @@ export function rowName(name: string, code: string, fullName?: string): string {
   return shortenAddresses(rest);
 }
 
+/** The name a holding's row shows (see rowName). One read from an address is named by its coin ("Tether Gold"),
+ *  not by the network it is on (its name says "XAUT Ethereum 0x…"): the network is the badge on its icon (see
+ *  holdingNetwork). Its code where the coin's name isn't known. */
+export function holdingRowName(a: AssetDTO, code: string, fullName?: string): string {
+  return isAddressAsset(a) ? fullName?.trim() || code : rowName(nameWithAddress(a, true), code, fullName);
+}
+
+/** The network a holding read from an address is on, for the badge on its icon: its name and mark. */
+export const holdingNetwork = (a: AssetDTO) => (isAddressAsset(a) ? networkOf(a.chainId) : undefined);
+
+/** Names of coins CoinGecko has no coin of its own for (searched under a symbol of their own, see nativeCoins). */
+const OWN_COIN_NAMES: { readonly [code: string]: string } = { WXDAI: 'Wrapped xDAI' };
+
 /** A currency's full name, for a row whose holding is named only by its code: "Ukrainian hryvnia"
  *  for a fiat one, the coin's name in the CoinGecko list ("Bitcoin") for a crypto one. By the
  *  holding's kind, so a coin whose ticker is also a fiat code (BOB, ALL) isn't named as the fiat. */
@@ -180,6 +193,6 @@ export function currencyFullName(
     (map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined);
   const name = kind === 'fiat'
     ? fiatCurrencies.getByStringCode(code.toUpperCase())?.name
-    : own(coins, code.toUpperCase())?.name;
+    : own(coins, code.toUpperCase())?.name ?? own(OWN_COIN_NAMES, code.toUpperCase());
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : undefined;
 }

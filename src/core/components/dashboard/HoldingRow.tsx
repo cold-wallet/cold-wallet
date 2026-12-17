@@ -17,7 +17,7 @@ import { useMoney } from './useMoney';
 import AmountText from './AmountText';
 import PendingValue from './PendingValue';
 import RollingNumber from './RollingNumber';
-import { nameWithAddress, rowName } from '../../ui/visual';
+import { holdingNetwork, holdingRowName } from '../../ui/visual';
 import { CoinChip, SourceMark } from './AssetIcon';
 import type { Valued } from '../../ui/portfolio';
 
@@ -42,6 +42,8 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
   const status = useRefreshStatus(refresh?.store ?? NO_REFRESH);
   const view = refresh?.view(status, Date.now());
   const busy = !!view && (view.spinning || view.tone !== 'idle');
+  // an address's holding: the badge is its network's (its source is the group it is listed under)
+  const network = holdingNetwork(a);
   return (
     <div
       className={'row' + (active ? ' is-active' : '') + (busy ? ' row--busy' : '')}
@@ -57,10 +59,12 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
       title={a.normalizedName}
     >
       <CoinChip className="coin" code={h.code} kind={h.kind} color={h.color} text={h.sym}>
-        <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />
+        {network
+          ? <SourceMark className="coin__src" icon={network.icon} mark={network.name[0]} tint="#9aa7b8" title={network.name} />
+          : <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />}
       </CoinChip>
       <div className="row__main">
-        <span className="row__name">{rowName(nameWithAddress(a, true), h.code, fullName)}</span>
+        <span className="row__name">{holdingRowName(a, h.code, fullName)}</span>
         {(h.manual || refresh) && (
           <div className="row__actions">
             {h.manual ? (
@@ -110,7 +114,7 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
             </>
           ) : (
             <>
-              <span className="row__synced">Synced from {h.source.label}, updates automatically</span>
+              <span className="row__synced">Synced from {h.source.label}{network ? ` on ${network.name}` : ''}, updates automatically</span>
               {refresh && (
                 <RefreshButton className="act refresh" label={'Refresh ' + h.code} store={refresh.store} view={refresh.view} onClick={refresh.onClick} />
               )}

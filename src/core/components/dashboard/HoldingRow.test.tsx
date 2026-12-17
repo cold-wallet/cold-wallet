@@ -139,3 +139,34 @@ describe('HoldingRow name and buttons', () => {
     expect(c.querySelector('[title^="Synced from"]')).toBeNull(); // no lock that can't be used
   });
 });
+
+describe('HoldingRow of a balance read from an address', () => {
+  const A = '0x00000000000000000000000000000000000000aa';
+  function onAddress(fullName?: string, chainId: number | undefined = 1, code = 'XAUT') {
+    const asset = Object.assign(new AssetDTO(`metamask ${code} Ethereum ${A}`, code, '1.05', `${code} Ethereum ${A}`, 8, AssetType.crypto),
+      { address: A, addressName: 'main', chainId });
+    const h = {
+      asset, id: asset.id, code, kind: 'crypto', usd: 3877, priced: true, pending: false,
+      source: { key: `address:${A}`, label: 'main', mark: '◇', tint: '#8fa0c2', icon: null },
+      manual: false, color: '#999', sym: 'X', scale: 8, unitUsd: 3690,
+    } as unknown as Valued;
+    const { container } = render(<HoldingRow h={h} hidden={false} active onSelect={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} fullName={fullName} />);
+    return container;
+  }
+
+  it('is named by its coin, not by the network it is on, which is the badge on its icon', () => {
+    const el = onAddress('Tether Gold');
+    expect(el.querySelector('.row__name')?.textContent).toBe('Tether Gold');
+    const badge = el.querySelector('.coin__src') as HTMLElement;
+    expect(badge.title).toBe('Ethereum');
+    expect(badge.querySelector('img')?.getAttribute('src')).toMatch(/asset-icons\/network\/ethereum\.svg$/);
+    expect(el.querySelector('.row__synced')?.textContent).toBe('Synced from main on Ethereum, updates automatically');
+  });
+
+  it('by its code while the coin\'s name isn\'t known; a network not known here leaves the source\'s badge', () => {
+    const el = onAddress(undefined, 999);
+    expect(el.querySelector('.row__name')?.textContent).toBe('XAUT');
+    expect((el.querySelector('.coin__src') as HTMLElement).title).toBe('main');
+    expect(el.querySelector('.row__synced')?.textContent).toBe('Synced from main, updates automatically');
+  });
+});

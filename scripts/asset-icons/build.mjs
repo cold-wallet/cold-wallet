@@ -14,7 +14,9 @@
 // Output:
 //   public/asset-icons/crypto/<code>.svg   coin logos (web3icons "background" tiles, else
 //                                          cryptocurrency-icons colour icons)
-//   public/asset-icons/source/<key>.svg    integration / exchange marks
+//   public/asset-icons/source/<key>.svg    integration / exchange marks (and <key>-badge.svg, a
+//                                          smaller mark for the badge on each holding)
+//   public/asset-icons/network/<key>.svg   EVM network marks, for the badge on an address's holding
 //   src/core/ui/assetIcons.data.ts   the code lists the app looks up
 //
 // Fiat currencies have no image files: they are drawn as a currency-symbol tile at runtime
@@ -136,6 +138,14 @@ const WHITEBIT_MARK =
   'M.2 10.635c0-2.986 2.425-5.4 5.418-5.4l.044 5.4z';
 const MONO_WORDMARK =
   'M21.82 20.08V9.58c0-2.99-1.59-4.4-4.26-4.4a6.15 6.15 0 0 0-4.98 2.65c-.54-1.66-1.9-2.65-4.03-2.65a6.34 6.34 0 0 0-4.74 2.25v-1.9H0v14.55h3.81v-9.79c.57-.8 1.68-1.71 3-1.71 1.56 0 2.16.96 2.16 2.32v9.18h3.85v-9.82a3.85 3.85 0 0 1 3-1.68c1.56 0 2.16.96 2.16 2.32v9.18h3.84Zm10.46.36c4.8 0 7.69-3.5 7.69-7.65 0-4.12-2.88-7.61-7.69-7.61-4.77 0-7.65 3.49-7.65 7.61 0 4.16 2.88 7.65 7.65 7.65Zm0-3.4c-2.37 0-3.69-1.96-3.69-4.25 0-2.25 1.32-4.21 3.7-4.21 2.37 0 3.72 1.96 3.72 4.21 0 2.29-1.35 4.25-3.73 4.25Zm24.12 3.04V9.8c0-2.83-1.54-4.63-4.72-4.63a6.63 6.63 0 0 0-5.07 2.25v-1.9H42.8v14.55h3.8v-9.79a4.13 4.13 0 0 1 3.31-1.71c1.62 0 2.67.7 2.67 2.7v8.8h3.81Zm10.5.36c4.8 0 7.69-3.5 7.69-7.65 0-4.12-2.88-7.61-7.69-7.61-4.77 0-7.65 3.49-7.65 7.61 0 4.16 2.88 7.65 7.65 7.65Zm0-3.4c-2.37 0-3.69-1.96-3.69-4.25 0-2.25 1.32-4.21 3.7-4.21 2.36 0 3.71 1.96 3.71 4.21 0 2.29-1.35 4.25-3.72 4.25Z';
+// The badge variant of a mark that is a smudge at badge size: Monobank's "m" alone, larger.
+const MONO_M = MONO_WORDMARK.slice(0, MONO_WORDMARK.indexOf('Zm') + 1);
+const OWN_BADGES = {
+  monobank:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><defs><linearGradient id="monob__bg" x1="0" x2="0" y1="0" y2="1">' +
+    '<stop offset="0" stop-color="#30333f"/><stop offset="1" stop-color="#1b1c22"/></linearGradient></defs><rect width="24" height="24" fill="url(#monob__bg)"/>' +
+    `<path fill="#fff" transform="translate(4.36 3.06) scale(.70)" d="${MONO_M}"/></svg>`,
+};
 const OWN_SOURCES = {
   whitebit:
     '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#fff"/>' +
@@ -160,12 +170,36 @@ function buildSources() {
     fs.writeFileSync(path.join(dir, key + '.svg'), svg);
     done.push(key);
   }
-  console.log(`sources: ${done.length} icons`);
+  for (const [key, svg] of Object.entries(OWN_BADGES)) fs.writeFileSync(path.join(dir, key + '-badge.svg'), svg);
+  console.log(`sources: ${done.length} icons, ${Object.keys(OWN_BADGES).length} badges`);
   return done.sort();
+}
+
+// ---------------------------------------------------------------- networks
+// key (see src/core/integrations/metamask/networkIcons.ts) → web3icons network mark: the networks an
+// address's holdings are searched on. The network's own mark, not its coin's: Base, Arbitrum, OP and
+// Unichain all have ETH.
+const NETWORKS = {
+  ethereum: 'ethereum', optimism: 'optimism', cronos: 'cronos', bnb: 'binance-smart-chain', gnosis: 'gnosis',
+  unichain: 'unichain', polygon: 'polygon', fantom: 'fantom', base: 'base', arbitrum: 'arbitrum-one',
+  avalanche: 'avalanche', celo: 'celo',
+};
+
+function buildNetworks() {
+  const dir = path.join(OUT, 'network');
+  resetDir(dir);
+  for (const [key, file] of Object.entries(NETWORKS)) {
+    const svg = w3svg(path.join(W3, 'networks/background', file + '.svg.js'));
+    if (!svg) throw new Error(`network icon missing: ${key} (${file})`);
+    fs.writeFileSync(path.join(dir, key + '.svg'), minify(svg));
+  }
+  console.log(`networks: ${Object.keys(NETWORKS).length} icons`);
+  return Object.keys(NETWORKS).sort();
 }
 
 const { done: crypto, round: roundCrypto } = buildCrypto();
 const sources = buildSources();
+const networks = buildNetworks();
 
 const list = (arr) => {
   const lines = [];
@@ -192,6 +226,15 @@ ${list(crypto)}
 /** Source keys with a mark at asset-icons/source/<key>.svg. */
 export const SOURCE_ICON_KEYS: readonly string[] = [
 ${list(sources)}
+];
+
+/** Sources with a smaller mark for the badge on each holding, at asset-icons/source/<key>-badge.svg:
+ *  a wordmark that reads on a source's own row is a smudge at badge size. */
+export const SOURCE_BADGE_KEYS: readonly string[] = [${Object.keys(OWN_BADGES).sort().map((k) => `'${k}'`).join(', ')}];
+
+/** Networks with a mark at asset-icons/network/<key>.svg. */
+export const NETWORK_ICON_KEYS: readonly string[] = [
+${list(networks)}
 ];
 
 /** Crypto icons drawn as a circle with transparent corners (cryptocurrency-icons); the chip

@@ -447,7 +447,7 @@ export default function MetaMaskLoader(
             // renamed and taken off)
             return demoAssets.filter(a => a.address ? names.has(a.address) : metaMaskKept)
                 .map(a => a.address ? Object.assign(new AssetDTO(a.id, a.currency, a.amount, a.name, a.decimalScale, a.type),
-                    {address: a.address, addressName: addressLabel(a.address, names.get(a.address))}) : a);
+                    {address: a.address, addressName: addressLabel(a.address, names.get(a.address)), chainId: a.chainId}) : a);
         }
         // (Binance's coins only give the decimals shown: without them, 8. A region Binance doesn't answer from
         // sees the balances too)
@@ -486,6 +486,7 @@ export default function MetaMaskLoader(
             );
             asset.address = address;
             asset.addressName = addressLabel(address, names.get(address));
+            asset.chainId = balance.chainId;
             return asset;
         })
         // All inputs the memo reads: with only metaMaskUserData here, it froze on the first render
