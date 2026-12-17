@@ -75,6 +75,15 @@ describe('PriceService crypto → USD', () => {
     });
 });
 
+describe('PriceService for a coin with no price of its own', () => {
+    it('prices WXDAI (wrapped xDAI, no coin of its own on CoinGecko) as XDAI', () => {
+        const ps = new PriceService({}, fx, {}, { xdai: { usd: 0.998, eur: 0.8, uah: 40 } });
+        expect(usd(ps, 'WXDAI', 10)).toBeCloseTo(9.98);
+        expect(ps.usdOf('WXDAI', 'crypto', 10)).toBeCloseTo(9.98);
+        expect(ps.transform('USD', 9.98, 'WXDAI')).toBeCloseTo(10);
+    });
+});
+
 describe('PriceService for a holding of a kind', () => {
     // the lek (ALL, ISO 008): 1 ALL = 0.4 UAH = $0.01; a coin with the ticker ALL: $3
     const ps = new PriceService({ ALLUSDT: '3' }, [...fx, rate(8, 980, 0.4)], {}, {});

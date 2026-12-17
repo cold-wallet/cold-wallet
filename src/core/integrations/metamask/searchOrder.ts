@@ -29,14 +29,16 @@ function popularity(symbol: string, listed: ReadonlySet<string>): number {
 }
 const LONG_TAIL = TOP.length + 1;
 
-/** The requests in search order (a new array), and how many of them are the popular ones. ETH first
- *  (Ethereum's own coin, with no contract, first of all); then by popularity; then by chain; the directory's coin of a symbol
- *  before the coins it leaves out (a copy is counted only after a price check); then by symbol and
- *  contract, so the order is the same every time (a search's place in it is kept between visits). */
+/** The requests in search order (a new array), and how many of them are the popular ones. The chains' own
+ *  coins (with no contract) first of all, then ETH's contracts; then by popularity; then by chain; the
+ *  directory's coin of a symbol before the coins it leaves out (a copy is counted only after a price check);
+ *  then by symbol and contract, so the order is the same every time (a search's place in it is kept between
+ *  visits). */
 export function searchOrder<T extends Searched>(requests: T[], listed: ReadonlySet<string>): { list: T[], popular: number } {
     const rank = new Map<T, number>();
-    // ETH first, on every chain (WETH and the bridged copies of it come with the top list)
-    requests.forEach(r => rank.set(r, r.symbol === 'ETH' ? -1 : popularity(r.symbol, listed)));
+    // each chain's own coin first, then ETH on every chain (WETH and the bridged copies of it come with the
+    // top list)
+    requests.forEach(r => rank.set(r, !r.token ? -2 : r.symbol === 'ETH' ? -1 : popularity(r.symbol, listed)));
     const list = [...requests].sort((a, b) =>
         ((rank.get(a) ?? 0) - (rank.get(b) ?? 0))
         || (chainRank(a.chainId) - chainRank(b.chainId))

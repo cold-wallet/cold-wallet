@@ -3,6 +3,7 @@ import MonobankCurrencyResponse from "../integrations/monobank/MonobankCurrencyR
 import CoinGeckoPriceResponse from "../integrations/coingecko/CoinGeckoPriceResponse";
 import {CurrencyKind} from "../domain/currencyKind";
 import type {FiatRates} from "../integrations/coingecko/apiClient";
+import {PRICED_AS} from "../domain/pricedAs";
 
 const uahNumCode = 980;
 const eurNumCode = 978;
@@ -57,7 +58,10 @@ export default class PriceService {
         return this.fallback && !known(to) ? this.fallback.transform(currencyFrom, amount, currencyTo) : to;
     }
 
-    private convert(currencyFrom: string, fromFiat: boolean, amount: number, currencyTo: string): number {
+    private convert(fromCode: string, fromFiat: boolean, amount: number, toCode: string): number {
+        // a coin with no price of its own, worth one of another (WXDAI: XDAI), is priced as that one
+        const currencyFrom = fromFiat ? fromCode : PRICED_AS[fromCode] ?? fromCode;
+        const currencyTo = PRICED_AS[toCode] ?? toCode;
         const toFiat = isFiat(currencyTo);
         // by USD where both sides have a USD price: a fiat's from fiatRates, a coin's from the markets
         const usdFrom = fromFiat ? this.usdPerFiat(currencyFrom) : 0;

@@ -1,5 +1,6 @@
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import PLATFORM_CHAINID from "./platforms";
+import {isNativeCoin} from "../metamask/nativeCoins";
 
 /** Contracts of the coins the directory leaves out (it keeps one coin per symbol, so e.g. WETH on
  *  Polygon, a coin of its own on CoinGecko, isn't in it), per chain:
@@ -11,8 +12,6 @@ export type CoinGeckoTokenIndex = { [chainId: string]: { [symbol: string]: [`0x$
 
 const CONTRACT = /^0x[0-9a-f]{40}$/;
 
-/** The chain's own coin goes by this symbol there; it is searched as such, never as a contract. */
-export const isNativeCoin = (chainId: number, symbol: string) => chainId === 1 && symbol === "ETH";
 
 export function buildTokenIndex(
     list: CoinGeckoCurrencyResponse[],

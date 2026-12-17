@@ -85,12 +85,20 @@ export function createDemoMetamaskAssets() {
 /** The demo's own address, tracked beside MetaMask's (no one's: a made-up one). */
 export const DEMO_ADDRESS = "0xc01dc01dc01dc01dc01dc01dc01dc01dc01dc01d";
 
-/** The tokens of an address, with the ids real ones have (see MetaMaskLoader). */
+/** The coins of a chain of its own (see nativeCoins) an address of the demo holds one of, with that chain's
+ *  name as real ones have it. */
+const DEMO_NATIVE = [["ETH", "Base"], ["BNB", "BNB Smart Chain"], ["AVAX", "Avalanche"]];
+
+/** The tokens of an address, with the ids real ones have (see MetaMaskLoader): a chain's own coin, and a few
+ *  tokens. */
 export function createDemoAddressAssets(address: string) {
     const chain = names(DEMO_CHAINS);
-    const currencies = Array.from(new Set(Array.from({length: 1 + Math.random() * 3}, () => getRandomCryptoCurrency())));
-    return currencies.map((currency) => {
-        const name = `${currency} ${chain()}`;
+    const [native, nativeChain] = pick(DEMO_NATIVE);
+    const currencies = Array.from(new Set(Array.from({length: 1 + Math.random() * 3}, () => getRandomCryptoCurrency())))
+        .filter(c => c !== native);
+    const tokens = currencies.map(currency => `${currency} ${chain()}`);
+    return [`${native} ${nativeChain}`, ...tokens].map((name) => {
+        const currency = name.slice(0, name.indexOf(' '));
         const asset = new AssetDTO(`metamask ${name} ${address}`, currency, getRandomAmount(currency, AssetType.crypto).toString(),
             name, 8, AssetType.crypto);
         asset.address = address;

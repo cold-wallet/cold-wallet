@@ -15,7 +15,8 @@ import {chainIdToName, metaMaskChains} from "./MetaMaskChains";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
 import PLATFORM_CHAINID from "../coingecko/platforms";
-import {CoinGeckoTokenIndex, indexedToken, isNativeCoin, sameAsset} from "../coingecko/tokenIndex";
+import {CoinGeckoTokenIndex, indexedToken, sameAsset} from "../coingecko/tokenIndex";
+import {isNativeCoin, NATIVE_COINS, searchedSymbol} from "./nativeCoins";
 import coinGeckoApi from "../coingecko/apiClient";
 import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
@@ -35,12 +36,14 @@ export function balanceRequestFor(
     coinGeckoCurrencies: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
     coinGeckoTokens?: CoinGeckoTokenIndex | null,
 ): BalanceRequest | null {
-    if (b.token) {
-        return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol};
-    }
-    // the chain's own coin (it has no contract): never mistaken for a token that took its symbol
+    // the chain's own coin (it has no contract): never mistaken for a token that took its symbol. Before
+    // each chain's own coin was read, a contract was kept under its symbol (WXDAI as XDAI on Gnosis): the row
+    // is the coin's now.
     if (isNativeCoin(b.chainId, b.symbol)) {
         return {address: b.address, chainId: b.chainId, symbol: b.symbol};
+    }
+    if (b.token) {
+        return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol};
     }
     const coin = coinGeckoCurrencies?.[b.symbol];
     if (coin?.platforms) {
@@ -97,7 +100,8 @@ export function keptOutsideSearch(data: MetaMaskAccount, searched: BalanceReques
     const requests: BalanceRequest[] = [];
     Object.values(data).forEach(bySymbol => Object.values(bySymbol).forEach(byChain =>
         Object.values(byChain).forEach(b => {
-            if (b.token && !asked.has(id(b.address, b.chainId, b.token))) {
+            // (a contract kept under the chain's own coin's symbol: the search reads the coin into that row)
+            if (b.token && !isNativeCoin(b.chainId, b.symbol) && !asked.has(id(b.address, b.chainId, b.token))) {
                 requests.push({address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol});
             }
         })));
@@ -152,7 +156,7 @@ const REQUEST_DELAY_MS = 2000;
 const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (rate limit etc.)
 const SCAN_INTERVAL_MS = 30 * 60_000;  // the popular tokens are searched again this often (no re-scan per mount)
 const FULL_SCAN_INTERVAL_MS = 24 * 60 * 60_000; // all of them (the long tail too) this often, or when asked
-/** how often ETH is read while there is no list of tokens to search yet (see readFirst) */
+/** how often the chains' own coins are read while there is no list of tokens to search yet (see readFirst) */
 const FIRST_READ_GAP_MS = 60_000;
 /** Within `ms` before now (a time ahead of the clock, set back since, isn't). */
 const within = (at: number | undefined, now: number, ms: number) => !!at && now >= at && now - at < ms;
@@ -165,6 +169,11 @@ const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read agai
 const SCANNABLE_CHAIN_IDS = new Set(
     metaMaskChains.filter(c => !c.testnet).map(c => c.id)
 );
+
+/** The requests reading each searched chain's own coin of `address` (see NATIVE_COINS). */
+const nativeRequests = (address: string): BalanceRequest[] => Object.entries(NATIVE_COINS)
+    .filter(([chainId]) => SCANNABLE_CHAIN_IDS.has(Number(chainId)))
+    .map(([chainId, symbol]) => ({address: address as `0x${string}`, chainId: Number(chainId), symbol}));
 
 // The AssetDTO id for a stored balance. Kept in one place so the per-asset refresh can
 // match an asset id back to its balance entry without parsing the name string.
@@ -310,9 +319,9 @@ export default function MetaMaskLoader(
     // Build the scan list from the CoinGecko per-chain contract addresses (covers ~all popular
     // tokens, e.g. XAUT, that the small Uniswap list omitted). No decimals here — fetched lazily.
     const getAllOptions = (address: string): BalanceRequest[] => {
-        const optionEth = {address: address as `0x${string}`, chainId: 1, symbol: "ETH"} as BalanceRequest;
+        const natives = nativeRequests(address);
         if (!coinGeckoCurrencies) {
-            return [optionEth];
+            return natives;
         }
         const tokenOptions: BalanceRequest[] = [];
         Object.values(coinGeckoCurrencies).forEach(coin => {
@@ -322,11 +331,13 @@ export default function MetaMaskLoader(
                 if (!chainId || !SCANNABLE_CHAIN_IDS.has(chainId) || !rawAddr) return;
                 const token = rawAddr.toLowerCase();
                 if (!/^0x[0-9a-f]{40}$/.test(token)) return;
+                const symbol = searchedSymbol(chainId, token, coin.symbol.toUpperCase());
+                if (isNativeCoin(chainId, symbol)) return; // (read as the chain's own coin)
                 tokenOptions.push({
                     address: address as `0x${string}`,
                     token: token as `0x${string}`,
                     chainId,
-                    symbol: coin.symbol.toUpperCase(),
+                    symbol,
                 });
             });
         });
@@ -341,7 +352,7 @@ export default function MetaMaskLoader(
                 }));
             });
         });
-        return [optionEth, ...tokenOptions];
+        return [...natives, ...tokenOptions];
     }
 
     const requestForBalance = (b: AddressBalanceResult): BalanceRequest | null =>
@@ -723,7 +734,7 @@ export default function MetaMaskLoader(
 
     // The tokens searched for, the same for every address (its own address is put in when searched), the
     // popular ones first (see searchOrder): wait for the CoinGecko token directory — it supplies the
-    // contract addresses to scan (until it is here, only ETH is read, see readFirst). Binance's coins
+    // contract addresses to scan (until it is here, only the chains' own coins are read, see readFirst). Binance's coins
     // add to which are popular; without them (not loaded yet, or a region Binance doesn't answer from)
     // the top list alone says it. A search's place is kept when the list changes (see tokenPlaces).
     const {list: tokenList, popular: popularTokens, places: tokenListPlaces} = useMemo(() => {
@@ -841,9 +852,9 @@ export default function MetaMaskLoader(
     );
 
     // Until the coin directory is here (the first visit on a device, CoinGecko not giving it yet) there is no
-    // list of tokens to search, but ETH has no contract to look up: it is read meanwhile, so an address
-    // shows it at once. The search itself, and its saved place, begin once the directory is here. (Not
-    // while the one saved here is being read: the search reads ETH first anyway.)
+    // list of tokens to search, but the chains' own coins have no contract to look up: they are read
+    // meanwhile, so an address shows them at once. The search itself, and its saved place, begin once the
+    // directory is here. (Not while the one saved here is being read: the search reads them first anyway.)
     const firstReadAt = useRef(new Map<string, number>());
     const readFirst = async () => {
         if (coinGeckoCurrencies) return;
@@ -852,7 +863,7 @@ export default function MetaMaskLoader(
         if (!due.length) return;
         due.forEach(a => firstReadAt.current.set(a, now));
         const isForgotten = forgottenSince();
-        const results = await fetchAllBalances(due.map(a => ({address: a as `0x${string}`, chainId: 1, symbol: 'ETH'})));
+        const results = await fetchAllBalances(due.flatMap(nativeRequests));
         // (an address taken off the wallet meanwhile: nothing of it comes back)
         const kept = results.map(r => (r && !isForgotten(r.address) ? r : null));
         setMetaMaskUserData(prev => {
@@ -867,9 +878,10 @@ export default function MetaMaskLoader(
         (reading && loadingUserDataAllowed && !isDemoMode && savedListRead && !coinGeckoCurrencies) ? REQUEST_DELAY_MS : null
     );
 
-    // Holdings that can be re-fetched on their own: the token's contract was saved with it, or is in
-    // the CoinGecko directory or its left-out coins for that chain (or it's ETH on Ethereum). A balance found under an older directory
-    // (a token renamed since, or a bridged copy the directory no longer lists for that chain) can't.
+    // Holdings that can be re-fetched on their own: the token's contract was saved with it, or is in the
+    // CoinGecko directory or its left-out coins for that chain (or it's the chain's own coin). A balance found
+    // under an older directory (a token renamed since, or a bridged copy the directory no longer lists for that
+    // chain) can't.
     const refreshableIds = useMemo(() => {
         const ids = new Set<string>();
         if (isDemoMode) {
