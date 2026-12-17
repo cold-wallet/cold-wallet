@@ -1,4 +1,4 @@
-import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingRowName, glyphWidth, historySource, holdingName, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
+import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -223,6 +223,32 @@ describe('a holding of an exchange in its row', () => {
   it('others keep the name they had', () => {
     expect(holdingRowName(new AssetDTO('m', 'UAH', '1', 'UAH fop', 2, AssetType.fiat, false, true), 'UAH', 'Ukrainian hryvnia')).toBe('fop');
     expect(holdingRowName(new AssetDTO('c', 'BTC', '1', 'BTC cold', 8, AssetType.crypto), 'BTC', 'Bitcoin')).toBe('cold');
+  });
+});
+
+describe('a holding in the charts\' legends', () => {
+  const A = '0x00000000000000000000000000000000000000aa';
+  it('is named as its row is, with its source', () => {
+    const spot = new AssetDTO('x', 'BTC', '1', 'BTC SPOT binance', 8, AssetType.crypto, true);
+    expect(holdingTitle(spot, 'BTC', 'Bitcoin')).toBe('Spot · Bitcoin · Binance');
+    const onAddress = Object.assign(new AssetDTO(`metamask XAUT Ethereum ${A}`, 'XAUT', '1', `XAUT Ethereum ${A}`, 6, AssetType.crypto),
+      { address: A, addressName: 'main' });
+    expect(holdingTitle(onAddress, 'XAUT', 'Tether Gold')).toBe('Tether Gold · main');
+    expect(holdingTitle(new AssetDTO('c', 'BTC', '1', 'BTC cold', 8, AssetType.crypto), 'BTC', 'Bitcoin')).toBe('cold · Cash / Manual');
+  });
+
+  it('one not held any more too, by what the history recorded of it', () => {
+    const none = new Map<string, string | undefined>();
+    expect(pastHoldingTitle('binance BTC', { name: 'BTC SPOT binance', currency: 'BTC', source: 'binance' }, none, [], 'Bitcoin'))
+      .toBe('Spot · Bitcoin · Binance');
+    expect(pastHoldingTitle('okx USDT', { name: 'USDT funding OKX', currency: 'USDT', source: 'okx' }, none, [], 'Tether USD'))
+      .toBe('Funding · Tether USD · OKX');
+    expect(pastHoldingTitle('w', { name: 'USDT Hold', currency: 'USDT', source: 'ccxt:WhiteBIT' }, none, []))
+      .toBe('Hold · USDT · WhiteBIT');
+    expect(pastHoldingTitle('m', { name: 'BTC cold', currency: 'BTC', source: 'manual' }, none, [], 'Bitcoin')).toBe('cold · Cash / Manual');
+    const id = `metamask XAUT Ethereum ${A}`, was = { name: `XAUT Ethereum ${A}`, currency: 'XAUT', source: `address:${A}` };
+    expect(pastHoldingTitle(id, was, new Map([[A, 'main']]), [], 'Tether Gold')).toBe('Tether Gold · main');
+    expect(pastHoldingTitle(id, was, none, [`address:${A}`])).toBe('XAUT · MetaMask');
   });
 });
 

@@ -64,9 +64,10 @@ it('with small balances shown, has nothing to say', () => {
   expect(screen.queryByText(/hidden/)).toBeNull();
 });
 
-it('the legend names a holding by its address\'s name once', () => {
+it('the legend names a holding as its row does, and its address by its name', () => {
   show([held('ETH', 'Base', '1')]);
-  expect([...document.querySelectorAll('.legend__sub')].map((e) => e.textContent)).toEqual(['ETH Base · Main']);
+  expect([...document.querySelectorAll('.legend__sub')].map((e) => e.textContent)).toEqual(['Ether · Main']);
+  expect(rows()).toEqual(['Ether']);
 });
 
 it('shown while the address\'s tokens are still first looked for, is in one group with it', () => {
@@ -109,7 +110,7 @@ it('in the History view, two addresses\' hidden balances of one token are told a
     const name = document.querySelector('.hc-tip__name')?.textContent;
     if (name) named.add(name);
   }
-  expect([...named].sort()).toEqual(['ETH cash · Cash / Manual', 'PEPE Ethereum · Main', 'PEPE Ethereum · Second']);
+  expect([...named].sort()).toEqual(['PEPE · Main', 'PEPE · Second', 'cash · Cash / Manual']);
 });
 
 it('in the History view, a holding is called what it is and where: with a price, without, or not held any more', () => {
@@ -145,6 +146,8 @@ it('in the History view, a holding is called what it is and where: with a price,
     const name = document.querySelector('.hc-tip__name')?.textContent;
     if (name) named.add(name);
   }
-  expect([...named].sort()).toEqual(['BTC Spot · Binance', 'BTC Spot · OKX',
-    ...['ETH', 'GONE', 'NOPRICE'].flatMap((c) => [`${c} Base Phone · MetaMask`, `${c} Base · 0x0000…00bb`, `${c} Base · Main`])]);
+  // (as its row in the list: an exchange's by its account and its coin, an address's by its coin)
+  expect([...named].sort()).toEqual([
+    ...['Ether', 'GONE', 'NOPRICE'].flatMap((c) => [`${c} · 0x0000…00bb`, `${c} · Main`, `${c} · MetaMask`]),
+    'Spot · BTC · Binance', 'Spot · BTC · OKX']);
 });

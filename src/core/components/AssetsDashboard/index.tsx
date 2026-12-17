@@ -44,7 +44,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK, METAMASK_SOURCE } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingRowName, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK, METAMASK_SOURCE } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
 import { anySwitchedOn } from "../../integrations/integrationKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
@@ -258,6 +258,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // (a holding is called what it is and where, whichever it is: in the charts, hidden, without a price, or not
     // held any more, as the history recorded it)
     const heldById = useMemo(() => new Map(allValued.map((h) => [h.id, h])), [allValued]);
+    // (in the legend, as its row in the list: "Spot · Bitcoin", "Ether"; one not held any more, as the chart has it)
+    const legendName = (l: { id?: unknown; fullName?: unknown; label: string }) => {
+        const held = heldById.get(l.id as string);
+        return held ? holdingRowName(held.asset, held.code, fullNameOf(held)) : String(l.fullName || l.label);
+    };
     const addressNames = useMemo(() => new Map(trackedAddresses(props.userData.settings).map((a) => [a.address, a.name])), [props.userData.settings]);
     const historyChart = useMemo(() => ({
         colorOf: (key: string) => segOf.get(key)?.color ?? 'var(--line-2)',
@@ -266,8 +271,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             if (key.startsWith('hold:')) {
                 const id = key.slice('hold:'.length);
                 const held = heldById.get(id), was = props.totalHistory?.balances.get(id);
-                if (held) return holdingTitle(held.asset, held.code);
-                return was ? pastHoldingTitle(id, was, addressNames, ofMetaMask.split(' ')) : layer?.label ?? '';
+                if (held) return holdingTitle(held.asset, held.code, fullNameOf(held));
+                return was ? pastHoldingTitle(id, was, addressNames, ofMetaMask.split(' '), currencyFullName(was.currency, was.kind, coins))
+                    : layer?.label ?? '';
             }
             return seg?.label ?? layer?.label ?? '';
         },
@@ -281,7 +287,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         sourceNames: names.ofSources,
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
-    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, ofMetaMask, props.totalHistory, props.deleteHistoryPoint]);
+    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, ofMetaMask, props.totalHistory, props.deleteHistoryPoint, fullNameOf, coins]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)
@@ -727,7 +733,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                             <AmountText amt={amt} code={l.code as string} hidden={hidden} />
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
-                                        <span className="legend__sub">{l.fullName as string} <small>· {l.srcLabel as string}</small></span>
+                                        <span className="legend__sub">{legendName(l)} <small>· {l.srcLabel as string}</small></span>
                                         <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, l.notLoaded as NotLoaded | undefined).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );

@@ -138,22 +138,28 @@ export function nameWithAddress(a: Pick<AssetDTO, 'name' | 'address' | 'addressN
   return (a.name.slice(0, at) + called + a.name.slice(at + address.length)).trim();
 }
 
-/** A holding as the charts call it, with its source: "ETH Base · Main", "ETH Base Main · MetaMask", "BTC Spot ·
- *  Binance". The same holding on two addresses, or two exchanges, is told apart by it. */
-export const holdingTitle = (a: AssetDTO, code = a.currency): string =>
-  `${holdingName(nameWithAddress(a, true), code)} · ${assetSource(a).label}`;
+/** A holding as the charts' legends call it: as its row in the list does (see holdingRowName), with its source,
+ *  which the list says in the group's header ("Spot · Bitcoin · Binance", "Ether · Main", "cold · Cash / Manual").
+ *  `fullName`: its coin's or currency's full name. */
+export const holdingTitle = (a: AssetDTO, code = a.currency, fullName?: string): string =>
+  `${holdingRowName(a, code, fullName)} · ${assetSource(a).label}`;
 
 /** The same for one that isn't held any more, by what the history recorded of it; its address called as it is
  *  now (`names`), and under MetaMask where it is now (`metaMask`: the sources of its addresses here). */
 export function pastHoldingTitle(id: string, was: { name: string; currency: string; source: string },
-                                 names: ReadonlyMap<string, string | undefined>, metaMask: readonly string[]): string {
+                                 names: ReadonlyMap<string, string | undefined>, metaMask: readonly string[],
+                                 fullName?: string): string {
   // (the id of one read from an address ends with it, see MetaMaskLoader)
   const address = /^metamask .* (0x[0-9a-f]{40})$/i.exec(id)?.[1].toLowerCase();
-  if (!address) return `${holdingName(was.name, was.currency)} · ${sourceLabel(was.source)}`;
+  if (!address) {
+    // (what its row was: an exchange's is named by its account, see holdingRowName)
+    const { name, currency, source } = was;
+    const a = { name, currency, isBinanceAsset: source === 'binance', isOkxAsset: source === 'okx', isCcxtAsset: source.startsWith('ccxt:') };
+    return `${holdingRowName(a as AssetDTO, currency, fullName)} · ${sourceLabel(source)}`;
+  }
   const isMetaMaskAsset = metaMask.includes(addressSourceKey(address));
   const addressName = names.get(address);
-  return `${holdingName(nameWithAddress({ name: was.name, address, addressName, isMetaMaskAsset }, true), was.currency)} · `
-    + (isMetaMaskAsset ? SOURCE_LABELS.metamask : addressName || shortAddress(address));
+  return `${fullName?.trim() || was.currency} · ` + (isMetaMaskAsset ? SOURCE_LABELS.metamask : addressName || shortAddress(address));
 }
 
 /** The name a holding's row shows: its name without the currency every source puts in front
