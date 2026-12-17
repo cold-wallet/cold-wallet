@@ -6,19 +6,21 @@
 // longer than SYNC_SCREEN_MAX, so a slow, rate-limited or blocked source can't lock anyone out of
 // their wallet. Once the dashboard has been shown the screen doesn't come back (not for the first
 // asset added either); holdings without a price show that one is loading.
-// `syncing`: not every source has answered yet, for at most SYNC_GIVE_UP after the dashboard
-// opened. `stale`: past that, some source still hasn't answered, so values may rest on prices saved
-// on an earlier visit.
+// `syncing`: not every source has answered yet, with its prices or with a failure (an exchange that
+// turns the device's address away, as Binance does in the US, is not waited for), for at most
+// SYNC_GIVE_UP after the dashboard opened. `waited`: SYNC_GIVE_UP has passed since then: a value still
+// resting on a price saved on an earlier visit may be said to be outdated.
 import {useEffect, useState} from "react";
 
 export const SYNC_SCREEN_MAX = 8_000;
 export const SYNC_GIVE_UP = 60_000;
 
+/** (each exchange's prices and market list: an answer or a failure came on this visit, or the list was saved) */
 export interface MarketSources {
-    binancePricesLoaded: boolean,
-    binanceCurrenciesLoaded: boolean,
-    okxPricesLoaded: boolean,
-    okxCurrenciesLoaded: boolean,
+    binancePricesAnswered: boolean,
+    binanceCurrenciesAnswered: boolean,
+    okxPricesAnswered: boolean,
+    okxCurrenciesAnswered: boolean,
     /** every fiat holding is priced by rates that are fresh by its own source: CoinGecko's that came on this
      *  visit or are still young, Monobank's that came on this visit (see fiatRateSource); with no fiat but
      *  USD, some rates came on this visit */
@@ -30,8 +32,8 @@ export interface MarketSources {
 }
 
 export default function OnStartupLoader(s: MarketSources) {
-    const synced = s.binancePricesLoaded && s.binanceCurrenciesLoaded
-        && s.okxPricesLoaded && s.okxCurrenciesLoaded
+    const synced = s.binancePricesAnswered && s.binanceCurrenciesAnswered
+        && s.okxPricesAnswered && s.okxCurrenciesAnswered
         && s.fiatRatesFresh;
     const waiting = s.dashboardOpen && s.pricesMissing && !synced;
 
@@ -54,6 +56,6 @@ export default function OnStartupLoader(s: MarketSources) {
     return {
         loaded: shown || !waiting,
         syncing: !synced && !gaveUp,
-        stale: !synced && gaveUp,
+        waited: gaveUp,
     }
 }

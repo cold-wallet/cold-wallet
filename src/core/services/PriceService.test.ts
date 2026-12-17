@@ -127,3 +127,23 @@ describe('PriceService with CoinGecko\'s fiat rates', () => {
         expect(new PriceService({ ALLUSDT: '3' }, [], {}, {}, { ALL: 0.01 }).usdOf('ALL', 'crypto', 2)).toBeCloseTo(6);
     });
 });
+
+describe('PriceService.or: the prices of this visit first, those saved earlier where they give none', () => {
+    const saved = new PriceService({ BTCUSDT: '50000', OBNUSDT: '2' }, fx, { 'BTC-USDT': '50000' }, {});
+    const visit = new PriceService({}, fx, {}, { btc: { usd: 60_000 } });
+
+    it('a price of this visit isn\'t mixed with an old one saved', () => {
+        expect(usd(visit.or(saved), 'BTC')).toBeCloseTo(60_000);
+        expect(visit.or(saved).usdOf('BTC', 'crypto', 2)).toBeCloseTo(120_000);
+    });
+
+    it('a coin only the saved prices have keeps its price', () => {
+        expect(usd(visit.or(saved), 'OBN', 100)).toBeCloseTo(200);
+        expect(visit.or(saved).usdOf('OBN', 'crypto', 100)).toBeCloseTo(200);
+        expect(priced(usd(visit, 'OBN'))).toBe(false);
+    });
+
+    it('a coin neither has stays without a price', () => {
+        expect(priced(visit.or(saved).usdOf('ZZZ', 'crypto'))).toBe(false);
+    });
+});

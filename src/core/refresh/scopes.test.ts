@@ -176,6 +176,16 @@ describe('what the buttons show', () => {
     expect(headerView(s, T + 15_700).spinning).toBe(false);
   });
 
+  it('the header doesn\'t spin for prices tried again after they failed: Binance where it turns the device away', () => {
+    let s = begin({}, ['prices/binance'], T, false);
+    expect(headerView(s, T).spinning).toBe(true);              // its first try: the dashboard waits for it
+    s = fail(s, 'prices/binance', T + 100, 'Network Error', 'retry');
+    s = begin(s, ['prices/binance'], T + 15_100, false);
+    expect(headerView(s, T + 15_200).spinning).toBe(false);    // its retry, every minute by now: quiet
+    s = begin(s, ['prices/binance'], T + 15_300, true);
+    expect(headerView(s, T + 15_400).spinning).toBe(true);     // a click: the user is waiting
+  });
+
   it('balances are coming while a source is on its first try, not while one that has loaded loads again', () => {
     let s = begin({}, ['binance/spot', 'prices/binance'], T, false);
     expect(balancesComing(s)).toBe(true);                      // first load
