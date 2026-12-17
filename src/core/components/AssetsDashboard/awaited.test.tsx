@@ -11,9 +11,13 @@ import { USD } from '../../ui/money';
 const A = '0x00000000000000000000000000000000000000aa';
 const store = (() => { const status = {}; return { current: () => status, subscribe: () => () => undefined }; })();
 
-function show(assets: AssetDTO[], awaitedScanOf: (key: string) => { done: number; total: number; waiting?: boolean } | null, { addressRead = () => true, ...over }: { addressRead?: () => boolean; anyAssetExist?: boolean; metaMaskScan?: object; tokenListRetryAt?: number | null } = {}) {
+type Over = { addressRead?: () => boolean; anyAssetExist?: boolean; metaMaskScan?: object; tokenListRetryAt?: number | null };
+function show(assets: AssetDTO[], awaitedScanOf: (key: string) => { done: number; total: number; waiting?: boolean } | null, over: Over = {}) {
+  return render(dashboard(assets, awaitedScanOf, over));
+}
+function dashboard(assets: AssetDTO[], awaitedScanOf: (key: string) => { done: number; total: number; waiting?: boolean } | null, { addressRead = () => true, ...over }: Over = {}) {
   const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, name: 'Main', addedAt: 0 }] });
-  return render(<AssetsDashboard props={{
+  return (<AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: over.anyAssetExist ?? true, userData: new UserData('u', settings, []), userDataHolder: {},
     firstPageChartView: 'pie', hideAmounts: false,
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }), pricePending: () => false,
@@ -76,6 +80,33 @@ it('waits for the list of tokens to look for with the reason, and when it is ask
   loading.unmount();
   show([], waiting, { tokenListRetryAt: Date.now() + 90_000 });
   expect(document.querySelector('.group')?.textContent).toContain('CoinGecko didn’t give the list of tokens to look for. Asking again in 1 min.');
+});
+
+it('a screen reader is told once that CoinGecko didn\'t give the list: not while it is first got, nor the minutes, nor at each new request', async () => {
+  vi.useFakeTimers();
+  try {
+    const waiting = (key: string) => (key === 'metamask' ? null : { done: 0, total: 0, waiting: true });
+    const said = () => [...document.querySelectorAll('[role=status], [aria-live]')]
+      .filter((e) => e.closest('.scanline')).map((e) => e.textContent);
+    const line = () => document.querySelector('.scanline')?.textContent;
+    const { rerender } = show([], waiting);
+    expect(line()).toContain('Getting the list of tokens to look for');
+    expect(said()).toEqual(['']);
+    rerender(dashboard([], waiting, { tokenListRetryAt: Date.now() + 150_000 }));
+    expect(said()).toEqual(['CoinGecko didn’t give the list of tokens to look for.']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(line()).toContain('Asking again in 1 min.');
+    expect(said()).toEqual(['CoinGecko didn’t give the list of tokens to look for.']);
+    // asked again: said on the screen, and the reason stays as it was
+    rerender(dashboard([], waiting, { tokenListRetryAt: null }));
+    expect(line()).toBe('CoinGecko didn’t give the list of tokens to look for. Asking again now…');
+    expect(said()).toEqual(['CoinGecko didn’t give the list of tokens to look for.']);
+    rerender(dashboard([], waiting, { tokenListRetryAt: Date.now() + 120_000 }));
+    expect(line()).toContain('Asking again in 2 min.');
+    expect(said()).toEqual(['CoinGecko didn’t give the list of tokens to look for.']);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('counts down to the next request for the list, and an empty wallet isn\'t said to be looking meanwhile', async () => {

@@ -815,11 +815,24 @@ function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onI
 function WaitingLine({ retryAt }: { retryAt?: number | null }) {
     const [, setNow] = useState(0);
     useInterval(() => setNow(Date.now()), retryAt ? 15_000 : null);
+    // CoinGecko didn't give the list: so said till it comes, while it is asked again too
+    const [failed, setFailed] = useState(false);
+    if (retryAt && !failed) setFailed(true);
     // whole minutes left, rounded down: never later than said
     const minutes = retryAt ? Math.floor((retryAt - Date.now()) / 60_000) : 0;
-    const text = !retryAt ? 'Getting the list of tokens to look for…'
-        : `CoinGecko didn’t give the list of tokens to look for. Asking again ${minutes >= 1 ? `in ${minutes} min` : 'in under a minute'}.`;
-    return <div className="scanline scanline--waiting" role="status" title={text}><span className="scanline__txt">{text}</span></div>;
+    const reason = 'CoinGecko didn’t give the list of tokens to look for.';
+    const when = !retryAt ? 'Asking again now…' : `Asking again ${minutes >= 1 ? `in ${minutes} min` : 'in under a minute'}.`;
+    const text = failed ? `${reason} ${when}` : 'Getting the list of tokens to look for…';
+    // a screen reader says the reason once, when it happens: not the list being got, nor each minute counted
+    return (
+        <div className="scanline scanline--waiting" title={text}>
+            <span className="scanline__txt">
+                {!failed && text}
+                <span role="status">{failed ? reason : ''}</span>
+                {failed && ` ${when}`}
+            </span>
+        </div>
+    );
 }
 
 /** A long background job with a known size (the MetaMask token search): a thin bar and a count. */
