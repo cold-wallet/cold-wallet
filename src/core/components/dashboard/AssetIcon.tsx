@@ -83,18 +83,22 @@ interface SourceMarkProps {
   tint: string;
   className: string;
   title?: string;
+  /** Read out by a screen reader: for a mark that says something the row's text doesn't (an address's
+   *  holding's network). Without it the mark is left out, as its group's header already says the source. */
+  label?: string;
   style?: React.CSSProperties;
 }
 
 /** Integration mark: bundled brand icon, or the tinted letter (Cash / Manual keeps its "$"). */
-export function SourceMark({ icon, mark, tint, className, title, style }: SourceMarkProps) {
+export function SourceMark({ icon, mark, tint, className, title, label, style }: SourceMarkProps) {
   const [src, onError] = useIcon(icon);
+  const a11y = label ? { role: 'img', 'aria-label': label } : {};
   if (src) {
     return (
-      <span className={className + ' has-icon'} title={title} style={style}>
+      <span className={className + ' has-icon'} title={title} style={style} {...a11y}>
         <img className="asset-icon" src={src} alt="" draggable={false} decoding="async" onError={onError} />
       </span>
     );
   }
-  return <span className={className} title={title} style={{ background: tint, ...style }}>{mark}</span>;
+  return <span className={className} title={title} style={{ background: tint, ...style }} {...a11y}>{mark}</span>;
 }

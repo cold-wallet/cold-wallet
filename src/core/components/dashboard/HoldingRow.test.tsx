@@ -159,12 +159,19 @@ describe('HoldingRow of a balance read from an address', () => {
     expect(el.querySelector('.row__name')?.textContent).toBe('Tether Gold');
     const badge = el.querySelector('.coin__src') as HTMLElement;
     expect(badge.title).toBe('Ethereum');
+    expect(screen.getByRole('img', { name: 'on Ethereum' })).toBe(badge); // (read out by a screen reader)
     expect(badge.querySelector('img')?.getAttribute('src')).toMatch(/asset-icons\/network\/ethereum\.svg$/);
     expect(el.querySelector('.row__synced')?.textContent).toBe('Synced from main on Ethereum, updates automatically');
   });
 
-  it('by its code while the coin\'s name isn\'t known; a network not known here leaves the source\'s badge', () => {
-    const el = onAddress(undefined, 999);
+  it('a network with no mark bundled has its initial', () => {
+    const el = onAddress('Tether Gold', 59144);
+    const badge = el.querySelector('.coin__src') as HTMLElement;
+    expect([badge.title, badge.textContent, badge.getAttribute('aria-label')]).toEqual(['Linea Mainnet', 'L', 'on Linea Mainnet']);
+  });
+
+  it('by its code while the coin\'s name isn\'t known; a network not known leaves the source\'s badge', () => {
+    const el = onAddress(undefined, 987654321);
     expect(el.querySelector('.row__name')?.textContent).toBe('XAUT');
     expect((el.querySelector('.coin__src') as HTMLElement).title).toBe('main');
     expect(el.querySelector('.row__synced')?.textContent).toBe('Synced from main, updates automatically');

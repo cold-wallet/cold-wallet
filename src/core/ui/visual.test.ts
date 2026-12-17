@@ -175,14 +175,16 @@ describe('a holding read from an address in its row', () => {
 });
 
 describe('the networks an address\'s holdings are on', () => {
-  it('are named as their holdings are (viem\'s names), and each has its mark bundled', async () => {
+  it('each has its mark bundled, and its name is the one its holdings have (viem\'s)', async () => {
     const { chainIdToName } = await import('../integrations/metamask/MetaMaskChains');
     const { NATIVE_COINS } = await import('../integrations/metamask/nativeCoins');
+    const { default: PLATFORM_CHAINID } = await import('../integrations/coingecko/platforms');
     // (the marks the icon build bundled: see build.mjs)
     const bundled = Object.keys(import.meta.glob('../../../public/asset-icons/network/*.svg'))
       .map((f) => f.replace(/^.*\/network\//, 'network/'));
-    // every network searched (those with a coin of their own, and Polygon's and Celo's)
-    const searched = [...Object.keys(NATIVE_COINS).map(Number), 137, 42220];
+    // every network searched: those with a coin of their own, and those tokens are looked for on
+    const searched = [...new Set([...Object.keys(NATIVE_COINS).map(Number), ...Object.values(PLATFORM_CHAINID)])];
+    expect(searched.length).toBeGreaterThanOrEqual(12);
     searched.forEach((chainId) => {
       const network = holdingNetwork(Object.assign(new AssetDTO('a', 'X', '1', 'X', 8, AssetType.crypto), { address: '0xaa', chainId }));
       expect(network?.name).toBe(chainIdToName[chainId]);

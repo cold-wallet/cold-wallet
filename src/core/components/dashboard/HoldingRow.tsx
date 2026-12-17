@@ -60,7 +60,7 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
     >
       <CoinChip className="coin" code={h.code} kind={h.kind} color={h.color} text={h.sym}>
         {network
-          ? <SourceMark className="coin__src" icon={network.icon} mark={network.name[0]} tint="#9aa7b8" title={network.name} />
+          ? <SourceMark className="coin__src" icon={network.icon} mark={network.name[0]} tint="#9aa7b8" title={network.name} label={'on ' + network.name} />
           : <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />}
       </CoinChip>
       <div className="row__main">
