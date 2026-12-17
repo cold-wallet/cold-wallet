@@ -117,11 +117,12 @@ describe('coins, where Binance and OKX turn the device away', () => {
   it('are asked again less and less often, not with every price poll', async () => {
     await openWallet([bitcoin]);
     await waitFor(() => expect(total()).toBe('$6,000.00'));
-    const asked = vi.mocked(binanceApiClient.fetchBinancePrices);
-    const before = asked.mock.calls.length;
+    const binance = vi.mocked(binanceApiClient.fetchBinancePrices);
+    const okx = vi.mocked(okxApiClient.fetchPrices);
+    const [binanceBefore, okxBefore] = [binance.mock.calls.length, okx.mock.calls.length];
     await wait(5 * 60_000);
     // (once a minute by now: the retry; a poll every 15 s would be 20)
-    expect(asked.mock.calls.length - before).toBeLessThanOrEqual(7);
-    expect(vi.mocked(okxApiClient.fetchPrices).mock.calls.length).toBeLessThanOrEqual(before + 8);
+    expect(binance.mock.calls.length - binanceBefore).toBeLessThanOrEqual(7);
+    expect(okx.mock.calls.length - okxBefore).toBeLessThanOrEqual(7);
   }, 30_000);
 });
