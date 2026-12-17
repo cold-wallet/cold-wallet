@@ -90,7 +90,7 @@ const OkxLoader = (
     const pollPrices = () => {
         checkMarkets();
         // (not while its prices fail: their retry asks, less and less often; where the exchange turns the
-        // device's address away, as Binance does in the US, once a minute)
+        // device's address away, once a minute)
         const prices = stateOf(tracker.current(), PRICES_SCOPE);
         if (!prices.error && dueForPoll(prices, Date.now(), PRICES_INTERVAL_MS)) void loadOkxPrices();
     };

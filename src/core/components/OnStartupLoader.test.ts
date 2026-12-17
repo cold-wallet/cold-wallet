@@ -68,7 +68,7 @@ describe('price freshness', () => {
     expect(result.current).toMatchObject({ syncing: false, waited: true });
   });
 
-  it('a source that failed is not waited for: an exchange that turns the device away (Binance in the US)', () => {
+  it('a source that failed is not waited for: an exchange that turns the device away', () => {
     // (its prices and its market list failed: "answered", with no prices)
     const { result } = hook({ ...allFresh, pricesMissing: false });
     expect(result.current).toMatchObject({ syncing: false, waited: false });

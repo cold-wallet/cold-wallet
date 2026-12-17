@@ -7,7 +7,7 @@
 // their wallet. Once the dashboard has been shown the screen doesn't come back (not for the first
 // asset added either); holdings without a price show that one is loading.
 // `syncing`: not every source has answered yet, with its prices or with failures in a row (an exchange
-// that turns the device's address away, as Binance does in the US, is not waited for: see
+// that turns the device's address away is not waited for: see
 // integrations/answeredAtStart), for at most
 // SYNC_GIVE_UP after the dashboard opened. `waited`: SYNC_GIVE_UP has passed since then: a value still
 // resting on a price saved on an earlier visit may be said to be outdated.

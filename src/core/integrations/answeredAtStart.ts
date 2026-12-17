@@ -1,8 +1,8 @@
 // integrations/answeredAtStart.ts — whether an exchange's market data (its prices, its market list) is still
 // waited for at start (see components/OnStartupLoader). It has answered once its data came, or once it failed
-// FAILURES_TO_STOP_WAITING times before that: an exchange that turns the device's address away (Binance in
-// the US, whose refusal a page sees only as a failed request) isn't waited for, while one request lost on the
-// way is (its retry comes 15 s after it).
+// FAILURES_TO_STOP_WAITING times before that: an exchange that turns the device's address away (a refusal a
+// page sees only as a failed request) isn't waited for, while one request lost on the way is (its retry comes
+// 15 s after it).
 import {useRef, useState} from "react";
 
 /** failures, with no answer yet, after which a source isn't waited for at start: its first try and the retry

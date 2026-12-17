@@ -72,8 +72,9 @@ const BinanceLoader = (
     useEffect(() => { void loadBinancePrices(); }, []);
     const pollPrices = () => {
         checkMarkets();
-        // (not while its prices fail: their retry asks, less and less often; where the exchange turns the
-        // device's address away, as Binance does in the US, once a minute)
+        // (not while its prices fail: their retry asks, less and less often, down to once a minute; where
+        // api.binance.com turns the device's address away, as in the US, they come from Binance's market-data
+        // host instead: see binanceApiClient)
         const prices = stateOf(tracker.current(), PRICES_SCOPE);
         if (!prices.error && dueForPoll(prices, Date.now(), PRICES_INTERVAL_MS)) void loadBinancePrices();
     };
