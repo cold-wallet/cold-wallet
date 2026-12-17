@@ -154,6 +154,15 @@ describe('searchNames', () => {
     expect(found('bitcoin').sort()).toEqual(['BTC', 'BTC Spot']);
     expect(found('hryvnia')).toEqual(['UAH fop']);
   });
+  it("finds a coin by CoinGecko's name too where the one shown is another, or has its note left out", () => {
+    const list = { ETH: { name: 'Ethereum' }, POL: { name: 'POL (ex-MATIC)' } };
+    const coinsHeld = valueAssets([new AssetDTO('e', 'ETH', '1', 'ETH Spot', 8, AssetType.crypto, true), new AssetDTO('p', 'POL', '1', 'POL', 8, AssetType.crypto)], noFx);
+    const shownAs = (q: string) => sidebarGroups(coinsHeld, q, (h) => searchNames(h, list)).flatMap((g) => g.items.map((h) => h.asset.name));
+    expect(shownAs('ethereum')).toEqual(['ETH Spot']);
+    expect(shownAs('ether')).toEqual(['ETH Spot']);
+    expect(shownAs('matic')).toEqual(['POL']);
+    expect(shownAs('polygon')).toEqual(['POL']);
+  });
   it('finds one by the name its row shows', () => {
     expect(searchNames(held[1], coins)).toContain('Bitcoin');
     expect(found('fop')).toEqual(['UAH fop']);

@@ -189,8 +189,12 @@ const COIN_NAMES: { readonly [code: string]: string } = {
   POL: 'Polygon', MATIC: 'Polygon (MATIC)', XDAI: 'xDAI', WXDAI: 'Wrapped xDAI',
 };
 
-/** CoinGecko's name without the note at its end: "POL (ex-MATIC)", "Gram (prev. Toncoin)". */
-const withoutNote = (name: string) => name.replace(/\s*\([^()]*\)\s*$/, '') || name;
+/** CoinGecko's name without the note at its end: "POL (ex-MATIC)", "Gram (prev. Toncoin)". One whose brackets
+ *  aren't a note of their own ("Foo (Bar (Baz))", "(X)") stays as it is. */
+const withoutNote = (name: string) => {
+  const m = /^(.*\S)\s+\(([^()]*)\)\s*$/.exec(name);
+  return m && !/[()]/.test(m[1].replace(/\([^()]*\)/g, '')) ? m[1] : name;
+};
 
 /** A currency's full name, for a row whose holding is named only by its code: "Ukrainian hryvnia"
  *  for a fiat one, the coin's name ("Bitcoin": COIN_NAMES', else the CoinGecko list's) for a crypto one. By the

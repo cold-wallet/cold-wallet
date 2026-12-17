@@ -293,7 +293,11 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
  *  "BTC Spot" too. `coins`: the CoinGecko list, for crypto names. */
 export function searchNames(h: Valued, coins?: { [symbol: string]: { name?: string } } | null): string {
   const full = currencyFullName(h.code, h.kind, coins);
-  return rowName(nameWithAddress(h.asset), h.code, full) + ' ' + (full ?? '');
+  // and the coin's name in the CoinGecko list, where the one shown is another ("Ethereum" for "Ether") or
+  // has its note left out ("POL (ex-MATIC)"): the names people know it by
+  const code = h.code.toUpperCase();
+  const listed = h.kind === 'crypto' && coins && Object.prototype.hasOwnProperty.call(coins, code) ? coins[code]?.name ?? '' : '';
+  return [rowName(nameWithAddress(h.asset), h.code, full), full ?? '', listed].join(' ');
 }
 
 /** Sidebar list grouped by source, filtered by the search query: a holding is found by its currency,
