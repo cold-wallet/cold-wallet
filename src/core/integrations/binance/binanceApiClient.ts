@@ -48,10 +48,32 @@ export function binanceSectionOf(info: AccountInfo | null, assetId: string): Bin
         .find(section => binanceSectionAssets(info, section).some(a => a.id === assetId)) || null;
 }
 
+/** Binance's host of market data only: the same pairs and prices as api.binance.com (compared 17.12.2026), and it
+ *  answers where api.binance.com turns the device's address away (the US); slower though (from Europe the pair list
+ *  takes 20–30 s there, not 1–2 s), so it is the spare one. */
+export const MARKET_DATA_BASE = 'https://data-api.binance.vision';
+
+/** Binance's public market data: asked of api.binance.com, and of its market-data host as soon as that doesn't
+ *  answer (whatever the failure: an address turned away is only a failed request to a page). Both failed: the
+ *  main one's reason. `ms`: how long each one's answer is waited for. */
+async function fromMarkets<T>(ask: (client: ReturnType<typeof Binance>) => Promise<T>, ms?: number): Promise<T> {
+    const inTime = fetchInTime(fetch, ms);
+    try {
+        return await ask(Binance({fetch: inTime}));
+    } catch (main) {
+        try {
+            return await ask(Binance({fetch: inTime, httpBase: MARKET_DATA_BASE}));
+        } catch (spare) {
+            console.warn('Binance market data did not come from its spare host either:', spare instanceof Error ? spare.message : spare);
+            throw main;
+        }
+    }
+}
+
 const binanceApiClient = {
     fetchBinancePrices: async (): Promise<ApiResponse<{ [p: string]: string } | any>> => {
         try {
-            const prices = await Binance({fetch: fetchInTime()}).prices();
+            const prices = await fromMarkets((binance) => binance.prices());
             return ApiResponse.success(200, prices,)
         } catch (error: any) {
             console.warn('Error fetching prices from binance:', error.message || error);
@@ -66,9 +88,9 @@ const binanceApiClient = {
             // without the permission sets of every pair: they are most of the reply (17 MB → 7 MB)
             // and nothing here reads them
             // (the library passes any query on; its typings only know `symbol`)
-            const exchangeInfo = Binance({fetch: fetchInTime(fetch, LIST_MS)}).exchangeInfo as unknown as
-                (q: { showPermissionSets: boolean }) => ReturnType<ReturnType<typeof Binance>['exchangeInfo']>;
-            const response = await exchangeInfo({showPermissionSets: false});
+            type ExchangeInfo = (q: { showPermissionSets: boolean }) => ReturnType<ReturnType<typeof Binance>['exchangeInfo']>;
+            const response = await fromMarkets<Awaited<ReturnType<ExchangeInfo>>>(
+                (binance) => (binance.exchangeInfo as unknown as ExchangeInfo)({showPermissionSets: false}), LIST_MS);
             const binanceCurrenciesLoaded: {
                 [index: string]: BinanceCurrencyResponse
             } = reduceToObject(response.symbols, (symbol: Symbol) => {

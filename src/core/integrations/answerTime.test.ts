@@ -49,8 +49,9 @@ it('every request of the integrations is given up in time: the lists of megabyte
         '/api/v3/exchange_rates': ANSWER_MS, '/api/v3/simple/supported_vs_currencies': ANSWER_MS,
     });
     expect(asked.filter(([path]) => path === '/api/v3/simple/price')).toHaveLength(2);
-    // (Binance's: its prices, then its market list)
-    expect(timer.mock.calls.map(([, ms]) => ms).filter((ms) => ms === ANSWER_MS || ms === LIST_MS).sort()).toEqual([ANSWER_MS, LIST_MS].sort());
+    // (Binance's: its prices, then its market list, each of api.binance.com and then of its market-data host)
+    expect(timer.mock.calls.map(([, ms]) => ms).filter((ms) => ms === ANSWER_MS || ms === LIST_MS).sort())
+        .toEqual([ANSWER_MS, ANSWER_MS, LIST_MS, LIST_MS].sort());
 });
 
 describe('fetch given up in time', () => {
