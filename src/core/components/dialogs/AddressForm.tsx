@@ -65,7 +65,7 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
           {/* (there from the start, so what is put in it is read out) */}
           <small id="addr-form-said" role="status"
                  className={'hint' + (problem ? ' hint--error' : address ? ' hint--notice' : '')}>
-            {problem ?? (address ? 'EVM address: its tokens are looked for on Ethereum, BNB Chain, Base, Arbitrum, Polygon and other networks.'
+            {problem ?? (address ? 'EVM address: its tokens are looked for on Ethereum, BNB Smart Chain, Base, Arbitrum, Polygon and other networks.'
               : 'Balances are read from public nodes. Nothing is signed, no keys are needed.')}
           </small>
         </div>

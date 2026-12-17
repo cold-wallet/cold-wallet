@@ -3,7 +3,7 @@ import MonobankCurrencyResponse from "../integrations/monobank/MonobankCurrencyR
 import CoinGeckoPriceResponse from "../integrations/coingecko/CoinGeckoPriceResponse";
 import {CurrencyKind} from "../domain/currencyKind";
 import type {FiatRates} from "../integrations/coingecko/apiClient";
-import {PRICED_AS} from "../integrations/metamask/nativeCoins";
+import {PRICED_AS} from "../domain/pricedAs";
 
 const uahNumCode = 980;
 const eurNumCode = 978;

@@ -837,7 +837,8 @@ function WaitingLine({ retryAt }: { retryAt?: number | null }) {
 
 /** A long background job with a known size (the MetaMask token search): a thin bar and a count. */
 function ScanLine({ label, progress, retryAt }: { label: string; progress: MetaMaskScanProgress; retryAt?: number | null }) {
-    // nothing can be searched yet: the list of tokens isn't here (only ETH is read meanwhile)
+    // nothing can be searched yet: the list of tokens isn't here (only the chains' own coins are read meanwhile,
+    // see readFirst)
     if (progress.waiting) return <WaitingLine retryAt={retryAt} />;
     const pct = progress.total ? Math.min(100, (progress.done / progress.total) * 100) : 0;
     const text = `${label} · ${progress.done.toLocaleString('en-US')} / ${progress.total.toLocaleString('en-US')}`;

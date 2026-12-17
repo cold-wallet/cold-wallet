@@ -11,7 +11,7 @@ import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
 import {coinGeckoFailed, coinGeckoPausedFor, coinGeckoSent} from "./gate";
 import {isFiatCode} from "../../domain/currencyKind";
-import {PRICED_AS} from "../metamask/nativeCoins";
+import {priceTicker} from "../../domain/pricedAs";
 
 const PRICES_SCOPE = 'prices/coingecko';
 // The held coins can change several times while a wallet opens (manual holdings first, then each
@@ -30,13 +30,6 @@ const subCurrencies = ["btc", "eur", "uah", "usd", "xag", "xau", "xdr"]
 // shown are asked for, in ONE request per tick: the held coins plus the popular ones. A coin
 // picked in the add-asset dialog is asked for on its own as it's picked.
 const POPULAR_SYMBOLS = ["USDT", "BTC", "ETH"];
-
-/** The coin whose price is `symbol`'s, in upper case: its own, or the one it is priced as (WXDAI: XDAI's,
- *  as CoinGecko has no coin of its own for it, see PRICED_AS). */
-const priceTicker = (symbol: string) => {
-    const ticker = symbol.toUpperCase();
-    return PRICED_AS[ticker] ?? ticker;
-};
 const TICK_MS = 30_000;
 // how long an answer counts as just in: a tick and the time its request takes
 const ANSWERED_LATELY_MS = TICK_MS + 10_000;

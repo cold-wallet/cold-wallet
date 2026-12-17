@@ -22,7 +22,8 @@ export const NATIVE_COINS: { readonly [chainId: number]: string } = {
 export const isNativeCoin = (chainId: number, symbol: string) => NATIVE_COINS[chainId] === symbol;
 
 /** Contracts searched under a symbol of their own, not the coin's the directory names them for: CoinGecko
- *  gives WXDAI (wrapped xDAI) as its xDAI coin's contract on Gnosis, where XDAI is the chain's own coin. */
+ *  gives WXDAI (wrapped xDAI) as its xDAI coin's contract on Gnosis, where XDAI is the chain's own coin. (It is
+ *  priced as XDAI: see domain/pricedAs.) */
 const OWN_SYMBOLS: { readonly [chainId: number]: { readonly [contract: string]: string } } = {
     100: {"0xe91d153e0b41518a2ce8dd3d7944fa863463a97d": "WXDAI"},
 };
@@ -30,8 +31,3 @@ const OWN_SYMBOLS: { readonly [chainId: number]: { readonly [contract: string]: 
 /** The symbol a contract is searched under on a chain: its own one where it has it, else the coin's. */
 export const searchedSymbol = (chainId: number, contract: string, symbol: string) =>
     OWN_SYMBOLS[chainId]?.[contract.toLowerCase()] ?? symbol;
-
-/** Coins with no price of their own that are worth one of another (wrapped 1:1): priced as that one. */
-export const PRICED_AS: { readonly [symbol: string]: string } = {
-    WXDAI: "XDAI",
-};
