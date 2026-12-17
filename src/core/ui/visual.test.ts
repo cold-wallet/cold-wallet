@@ -214,9 +214,10 @@ describe('a holding of an exchange in its row', () => {
     expect(holdingRowName(at('BTC Earning Flexible 1.366%', 'BTC', 'binance'), 'BTC', 'Bitcoin')).toBe('Earning Flexible 1.366% · Bitcoin');
   });
 
-  it('one named by its coin alone is named by the coin; a long ticker stays where the name has it', () => {
+  it('one named by its coin alone is named by the coin; a long ticker comes after its account too', () => {
     expect(holdingRowName(at('BTC', 'BTC', 'binance'), 'BTC', 'Bitcoin')).toBe('Bitcoin');
-    expect(holdingRowName(at('VERYLONGTOKEN SPOT binance', 'VERYLONGTOKEN', 'binance'), 'VERYLONGTOKEN', 'Very Long')).toBe('VERYLONGTOKEN SPOT');
+    expect(holdingRowName(at('VERYLONGTOKEN SPOT binance', 'VERYLONGTOKEN', 'binance'), 'VERYLONGTOKEN')).toBe('Spot · VERYLONGTOKEN');
+    expect(holdingRowName(at('VERYLONGTOKEN SPOT binance', 'VERYLONGTOKEN', 'binance'), 'VERYLONGTOKEN', 'Very Long')).toBe('Spot · Very Long');
   });
 
   it('others keep the name they had', () => {

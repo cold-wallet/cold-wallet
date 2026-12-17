@@ -167,9 +167,10 @@ export function rowName(name: string, code: string, fullName?: string): string {
 }
 
 /** What a name says past the currency in front of it ("BTC Spot" → "Spot"); empty where it says nothing more
- *  ("BTC", "BTC amount"). A long ticker stays in it: the amount beside it shows only its start (`.amt-code`). */
-function nameRest(name: string, code: string): string {
-  const rest = wordIndexOf(name, code) === 0 && !isLongCode(code)
+ *  ("BTC", "BTC amount"). A long ticker stays in it (`keepLong`): the amount beside it shows only its start
+ *  (`.amt-code`). */
+function nameRest(name: string, code: string, keepLong = true): string {
+  const rest = wordIndexOf(name, code) === 0 && !(keepLong && isLongCode(code))
     ? name.slice(code.length).replace(AFTER_CODE, '').trim()
     : name.trim();
   return rest.toLowerCase() === 'amount' ? '' : rest;
@@ -200,10 +201,9 @@ export function holdingRowName(a: AssetDTO, code: string, fullName?: string): st
   if (isAddressAsset(a)) return coin;
   // an exchange's: its account, then its coin ("Spot · Tether USD"); what doesn't fit ends in "…"
   if (isExchangeAsset(a)) {
-    const account = nameRest(a.name, code);
-    if (!account) return coin;
-    // (a long ticker is in the account's text already, see nameRest)
-    return isLongCode(code) ? accountName(account) : `${accountName(account)} · ${coin}`;
+    // (a long ticker too comes after its account, not in front of it)
+    const account = nameRest(a.name, code, false);
+    return account ? `${accountName(account)} · ${coin}` : coin;
   }
   return rowName(nameWithAddress(a, true), code, fullName);
 }
