@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import {useAnsweredAtStart} from "../answeredAtStart";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import okxApiClient, {CLOCK_OKX_CODES, OkxAccount, OkxCredentials, okxRefused, withOkxSpotCurrency} from "./okxApiClient";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
@@ -69,20 +70,20 @@ const OkxLoader = (
     ] = storageFactory.createStorageNullable<{ [p: string]: string }>("okxPrices");
 
     const [okxPricesLoaded, setOkxPricesLoaded] = useState(false);
-    // an answer or a failure came on this visit: nothing more to wait for at start (see OnStartupLoader)
-    const [okxPricesAnswered, setOkxPricesAnswered] = useState(false);
+    // nothing more to wait for at start: its prices came, or failed twice in a row (see answeredAtStart)
+    const pricesAtStart = useAnsweredAtStart();
     const pricesRunner = useScopedRunner(tracker, false);
     const loadOkxPrices = (manual = false) => pricesRunner([PRICES_SCOPE], manual, async (_, settle) => {
         const response: ApiResponse<{ [p: string]: string } | any> = await okxApiClient.fetchPrices();
         if (response.success) {
             setOkxPrices(response.result);
             setOkxPricesLoaded(true);
-            setOkxPricesAnswered(true);
+            pricesAtStart.ok();
             settle.ok(PRICES_SCOPE);
         } else {
             console.warn('Error fetching prices from okx:', response);
             settle.fail(PRICES_SCOPE, response.error || 'Prices did not load', 'retry');
-            setOkxPricesAnswered(true);
+            pricesAtStart.failed();
         }
     });
     useEffect(() => { void loadOkxPrices(); }, []);
@@ -119,7 +120,7 @@ const OkxLoader = (
         setOkxUnlisted
     ] = storageFactory.createStorage<string[]>("okxUnlisted", () => []);
     const [okxCurrenciesLoaded, setOkxCurrenciesLoaded] = useState(() => !!okxCurrencies);
-    const [okxCurrenciesAnswered, setOkxCurrenciesAnswered] = useState(() => !!okxCurrencies);
+    const listAtStart = useAnsweredAtStart(!!okxCurrencies);
     const marketsTriedAt = useRef(0);
     const loadOkxCurrencies = (manual = false) => {
         marketsTriedAt.current = Date.now();
@@ -130,14 +131,14 @@ const OkxLoader = (
                 setOkxCurrenciesFetchedAt(Date.now());
                 setOkxUnlisted([]);
                 setOkxCurrenciesLoaded(true);
-                setOkxCurrenciesAnswered(true);
+                listAtStart.ok();
                 settle.ok(PAIRS_SCOPE);
             } else {
                 // a reply with hardly any coins isn't saved over the list we have
                 const error = response.success ? 'The market list came back nearly empty' : response.error;
                 console.warn('Error fetching currencies from okx:', error);
                 settle.fail(PAIRS_SCOPE, error || 'Markets did not load', 'retry');
-                setOkxCurrenciesAnswered(true);
+                listAtStart.failed();
             }
         });
     };
@@ -341,7 +342,8 @@ const OkxLoader = (
     };
 
     return {
-        okxPrices, okxPricesLoaded, okxPricesAnswered, okxCurrenciesAnswered,
+        okxPrices, okxPricesLoaded,
+        okxPricesAnswered: pricesAtStart.answered, okxCurrenciesAnswered: listAtStart.answered,
         okxCurrencies, okxCurrenciesLoaded,
         okxUserData, setOkxUserData,
         connectOkx,

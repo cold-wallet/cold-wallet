@@ -39,6 +39,8 @@ const directory = {
   ...filler,
 };
 
+// a market list of believable size (a reply with hardly any coins is taken for a broken one)
+const markets = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`C${i}`, { symbol: `C${i}`, precision: 8 }]));
 const rates = Object.fromEntries(['USD', 'EUR', 'GBP', 'PLN', 'UAH', 'JPY', 'CHF', 'CAD', 'AUD', 'SEK'].map((code) => [code, code === 'USD' ? 1 : 0.5]));
 
 beforeEach(() => {
@@ -88,8 +90,8 @@ describe('coins, where Binance and OKX turn the device away', () => {
   it('are priced by CoinGecko, not called outdated, and a coin no one prices isn\'t waited for a minute', async () => {
     await openWallet([bitcoin, unknown]);
     await waitFor(() => expect(total()).toBe('$6,000.00'));
-    // (the exchanges failed: nothing more to wait for)
-    await wait(5_000);
+    // (the exchanges failed twice in a row, their first try and its retry 15 s later: nothing more to wait for)
+    await wait(20_000);
     expect(screen.getByText(/not counted: no price/)).not.toBeNull();
     await wait(SYNC_GIVE_UP);
     expect(total()).toBe('$6,000.00');
@@ -112,6 +114,30 @@ describe('coins, where Binance and OKX turn the device away', () => {
     await wait(SYNC_GIVE_UP + 1_000);
     expect(total()).toBe('$6,200.00');
     expect(screen.getByText('may be outdated')).not.toBeNull();
+  });
+
+  it('one request lost on the way isn\'t taken for a refusal: its retry is waited for', async () => {
+    vi.mocked(binanceApiClient.fetchBinancePrices).mockReset()
+      .mockResolvedValueOnce(ApiResponse.fail(undefined as never, 'Network Error'))
+      .mockResolvedValue(ApiResponse.success(200, { BTCUSDT: '60000', OBNUSDT: '2' }));
+    await openWallet([bitcoin, onlyBinance]);
+    await waitFor(() => expect(total()).toBe('$6,000.00'));
+    await wait(5_000);
+    expect(screen.getByText(/not counted yet: price loading/)).not.toBeNull();
+    // the retry, 15 s after: its price came
+    await wait(15_000);
+    expect(total()).toBe('$6,200.00');
+  });
+
+  it('where the exchanges answer, a coin no one prices isn\'t waited for either', async () => {
+    vi.mocked(binanceApiClient.fetchBinancePrices).mockResolvedValue(ApiResponse.success(200, { BTCUSDT: '60000' }));
+    vi.mocked(binanceApiClient.fetchBinanceCurrencies).mockResolvedValue(ApiResponse.success(200, markets));
+    vi.mocked(okxApiClient.fetchPrices).mockResolvedValue(ApiResponse.success(200, { 'BTC-USDT': '60000' }));
+    vi.mocked(okxApiClient.fetchCurrencies).mockResolvedValue(ApiResponse.success(200, markets));
+    await openWallet([bitcoin, unknown]);
+    await waitFor(() => expect(total()).toBe('$6,000.00'));
+    await wait(5_000);
+    expect(screen.getByText(/not counted: no price/)).not.toBeNull();
   });
 
   it('are asked again less and less often, not with every price poll', async () => {
