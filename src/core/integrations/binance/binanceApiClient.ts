@@ -53,19 +53,36 @@ export function binanceSectionOf(info: AccountInfo | null, assetId: string): Bin
  *  takes 20–30 s there, not 1–2 s), so it is the spare one. */
 export const MARKET_DATA_BASE = 'https://data-api.binance.vision';
 
+const MAIN_HOST = 'api.binance.com';
+const SPARE_HOST = new URL(MARKET_DATA_BASE).host;
+/** How long the market-data host is asked first once it answered for api.binance.com: where that one turns the
+ *  device away (the US), or doesn't answer, each poll would otherwise ask it in vain first (and wait for it). */
+export const SPARE_FIRST_MS = 60 * 60_000;
+/** Until when the market-data host is asked first, on this visit. */
+let spareFirstUntil = 0;
+
+const reason = (e: unknown) => e instanceof Error ? e.message : String(e);
+
 /** Binance's public market data: asked of api.binance.com, and of its market-data host as soon as that doesn't
- *  answer (whatever the failure: an address turned away is only a failed request to a page). Both failed: the
- *  main one's reason. `ms`: how long each one's answer is waited for. */
+ *  answer (whatever the failure: an address turned away is only a failed request to a page). Once the market-data
+ *  host answered for it, that one is asked first for SPARE_FIRST_MS, then api.binance.com first again; and
+ *  api.binance.com answering for it ends that at once. Both failed: both hosts' reasons, the first one asked first.
+ *  `ms`: how long each one's answer is waited for. */
 async function fromMarkets<T>(ask: (client: ReturnType<typeof Binance>) => Promise<T>, ms?: number): Promise<T> {
     const inTime = fetchInTime(fetch, ms);
+    const main = {host: MAIN_HOST, ask: () => ask(Binance({fetch: inTime}))};
+    const spare = {host: SPARE_HOST, ask: () => ask(Binance({fetch: inTime, httpBase: MARKET_DATA_BASE}))};
+    const spareFirst = Date.now() < spareFirstUntil;
+    const [first, second] = spareFirst ? [spare, main] : [main, spare];
     try {
-        return await ask(Binance({fetch: inTime}));
-    } catch (main) {
+        return await first.ask();
+    } catch (firstFailure) {
         try {
-            return await ask(Binance({fetch: inTime, httpBase: MARKET_DATA_BASE}));
-        } catch (spare) {
-            console.warn('Binance market data did not come from its spare host either:', spare instanceof Error ? spare.message : spare);
-            throw main;
+            const answer = await second.ask();
+            spareFirstUntil = spareFirst ? 0 : Date.now() + SPARE_FIRST_MS;
+            return answer;
+        } catch (secondFailure) {
+            throw new Error(`${first.host}: ${reason(firstFailure)}; ${second.host}: ${reason(secondFailure)}`);
         }
     }
 }

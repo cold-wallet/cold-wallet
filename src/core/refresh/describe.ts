@@ -106,8 +106,8 @@ function updatedLine(status: RefreshStatus, keys: string[], now: number, label: 
 export function headerView(status: RefreshStatus, now: number, sourceOf: (key: string) => string = sourceLabelOf): ButtonView {
     const entries = Object.entries(status);
     // a quiet retry waiting for its turn spins only its own source's button (the tooltip still says it)
-    // (market data that failed, and is tried again, spins no more: an exchange that turns the device away, as
-    // Binance does in the US, would every minute)
+    // (market data that failed, and is tried again, spins no more: an exchange that turns the device away
+    // would every minute)
     const spinning = entries.some(([k, s]) => isMarket(k)
         ? s.running > 0 && (s.loud || (s.lastSuccessAt === 0 && s.failures === 0))
         : isActive(s) && !(s.running === 0 && s.error?.quiet));

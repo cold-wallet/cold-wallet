@@ -598,7 +598,7 @@ export default function ColdWallet(
     const coinGeckoRates = usableCoinGeckoRates(savedCoinGeckoRates, coinGeckoRatesAt, monobankRatesAt, ratesNow);
     // Crypto is priced by the prices that came on this visit; one saved on an earlier visit only where none of
     // them prices the coin (at start, before any answer; a coin only an exchange that doesn't answer here
-    // lists). So an exchange that turns the device away (Binance in the US) has no say in a price CoinGecko
+    // lists). So an exchange that turns the device away has no say in a price CoinGecko
     // just gave, and the price isn't called outdated (see pricesStale).
     const visitPrices = useMemo(() => new PriceService(
         (binancePricesLoaded && binancePrices) || {},
