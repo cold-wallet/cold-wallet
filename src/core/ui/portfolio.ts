@@ -2,7 +2,7 @@
 // the real AssetDTO[] + PriceService (USD via priceService.usdOf, by each holding's type). No mechanics here.
 import AssetDTO, { AssetType, isAddressAsset } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
-import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
+import { assetColor, assetSource, assetSym, currencyFullName, holdingName, holdingRowName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, HEAT, heatColor, ringColors } from './palette';
 import type { HoldingChange } from '../history/totalChange';
 import { kindOf, type CurrencyKind } from '../domain/currencyKind';
@@ -297,7 +297,7 @@ export function searchNames(h: Valued, coins?: { [symbol: string]: { name?: stri
   // has its note left out ("POL (ex-MATIC)"): the names people know it by
   const code = h.code.toUpperCase();
   const listed = h.kind === 'crypto' && coins && Object.prototype.hasOwnProperty.call(coins, code) ? coins[code]?.name ?? '' : '';
-  return [rowName(nameWithAddress(h.asset), h.code, full), full ?? '', listed].join(' ');
+  return [holdingRowName(h.asset, h.code, full), rowName(nameWithAddress(h.asset), h.code, full), full ?? '', listed].join(' ');
 }
 
 /** Sidebar list grouped by source, filtered by the search query: a holding is found by its currency,

@@ -162,19 +162,50 @@ export function pastHoldingTitle(id: string, was: { name: string; currency: stri
  *  gives way to the coin's full name ("Bitcoin"), or the code when that isn't known. Display only:
  *  the holding keeps its name for search, backup and the row's tooltip. */
 export function rowName(name: string, code: string, fullName?: string): string {
-  // A long ticker stays in the name: the amount beside it shows only its start (`.amt-code`).
+  const rest = nameRest(name, code);
+  return rest ? shortenAddresses(rest) : fullName?.trim() || code;
+}
+
+/** What a name says past the currency in front of it ("BTC Spot" → "Spot"); empty where it says nothing more
+ *  ("BTC", "BTC amount"). A long ticker stays in it: the amount beside it shows only its start (`.amt-code`). */
+function nameRest(name: string, code: string): string {
   const rest = wordIndexOf(name, code) === 0 && !isLongCode(code)
     ? name.slice(code.length).replace(AFTER_CODE, '').trim()
     : name.trim();
-  if (!rest || rest.toLowerCase() === 'amount') return fullName?.trim() || code;
-  return shortenAddresses(rest);
+  return rest.toLowerCase() === 'amount' ? '' : rest;
 }
+
+/** An exchange's account as its rows call it. Its name as the integration gives it, without what the group's
+ *  header says already ("SPOT binance", "funding OKX"), in one case ("Spot", "Funding"), and some of Binance's
+ *  in the words other exchanges use ("Margin Cross" → "Cross Margin"). One not known here stays as it is
+ *  (Bybit's come from its API). */
+const ACCOUNT_NAMES: { readonly [name: string]: string } = {
+  spot: 'Spot', funding: 'Funding', earn: 'Earn', 'on-chain earn': 'On-chain Earn', sub: 'Sub-account',
+  'margin cross': 'Cross Margin', 'margin isolated': 'Isolated Margin',
+  'staking flexible defi': 'DeFi Flexible', 'staking locked defi': 'DeFi Locked',
+};
+export function accountName(account: string): string {
+  const own = account.replace(/\s+(?:binance|okx)$/i, '').trim() || account.trim();
+  return ACCOUNT_NAMES[own.toLowerCase()] ?? own;
+}
+
+const isExchangeAsset = (a: AssetDTO) => a.isBinanceAsset || a.isOkxAsset || a.isCcxtAsset;
 
 /** The name a holding's row shows (see rowName). One read from an address is named by its coin ("Tether Gold"),
  *  not by the network it is on (its name says "XAUT Ethereum 0x…"): the network is the badge on its icon (see
- *  holdingNetwork). Its code where the coin's name isn't known. */
+ *  holdingNetwork). One of an exchange, by its account and its coin ("Spot · Tether USD", see accountName). The
+ *  coin's code where its name isn't known. */
 export function holdingRowName(a: AssetDTO, code: string, fullName?: string): string {
-  return isAddressAsset(a) ? fullName?.trim() || code : rowName(nameWithAddress(a, true), code, fullName);
+  const coin = fullName?.trim() || code;
+  if (isAddressAsset(a)) return coin;
+  // an exchange's: its account, then its coin ("Spot · Tether USD"); what doesn't fit ends in "…"
+  if (isExchangeAsset(a)) {
+    const account = nameRest(a.name, code);
+    if (!account) return coin;
+    // (a long ticker is in the account's text already, see nameRest)
+    return isLongCode(code) ? accountName(account) : `${accountName(account)} · ${coin}`;
+  }
+  return rowName(nameWithAddress(a, true), code, fullName);
 }
 
 /** The network a holding read from an address is on, for the badge on its icon: its name and mark. */
