@@ -49,8 +49,8 @@ export function binanceSectionOf(info: AccountInfo | null, assetId: string): Bin
 }
 
 /** Binance's host of market data only: the same pairs and prices as api.binance.com (compared 17.12.2026), and it
- *  answers where api.binance.com turns the device's address away (the US); slower though (from Europe the pair list
- *  takes 20–30 s there, not 1–2 s), so it is the spare one. */
+ *  answers where api.binance.com turns the device's address away (the US); slower though (from Europe 2–3 s for
+ *  the prices or the compressed pair list, not 0.4 s), so it is the spare one. */
 export const MARKET_DATA_BASE = 'https://data-api.binance.vision';
 
 const MAIN_HOST = 'api.binance.com';

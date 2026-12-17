@@ -1,6 +1,7 @@
 // Where Binance and OKX don't answer the device (an exchange that turns its address away, or neither of Binance's
-// hosts reachable; a page sees only that the request failed), coins are priced by CoinGecko: the dashboard isn't kept waiting for them, doesn't call
-// CoinGecko's fresh prices outdated, and doesn't mix an old exchange price saved here earlier into them.
+// hosts reachable; a page sees only that the request failed), coins are priced by CoinGecko: the dashboard isn't
+// kept waiting for them, doesn't call CoinGecko's fresh prices outdated, and doesn't mix an old exchange price saved
+// here earlier into them.
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
