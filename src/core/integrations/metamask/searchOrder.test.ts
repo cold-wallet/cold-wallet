@@ -17,6 +17,20 @@ describe('the order the tokens are searched in', () => {
     expect(popular).toBe(5);
   });
 
+  it('every chain\'s own coin first of all, by chain, then ETH\'s contracts', () => {
+    const { list, popular } = searchOrder([
+      req('USDT', 1, T(1)),
+      req('ETH', 8453, T(2)),  // a contract under ETH's symbol
+      req('FTM', 250),
+      req('BNB', 56),
+      req('ETH', 8453),
+      req('ETH', 1),
+    ], new Set(['USDT']));
+    expect(list.map((r) => `${r.symbol}/${r.chainId}${r.token ? '*' : ''}`))
+      .toEqual(['ETH/1', 'ETH/8453', 'BNB/56', 'FTM/250', 'ETH/8453*', 'USDT/1*']);
+    expect(popular).toBe(6);
+  });
+
   it('a symbol on the busiest chains first, the directory\'s coin before the ones it leaves out', () => {
     const { list } = searchOrder([
       req('USDT', 250, T(1)),

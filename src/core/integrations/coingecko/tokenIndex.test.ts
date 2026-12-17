@@ -10,7 +10,7 @@ const wethPolygon = c('polygon-pos-bridged-weth-polygon-pos', 'weth', { 'polygon
 const wethPolygonOther = c('some-other-weth', 'weth', { 'polygon-pos': A(3), base: A(4) });
 const wethOnEthereumToo = c('weth-impostor', 'weth', { ethereum: A(5) });
 const solanaOnly = c('solana-weth', 'weth', { solana: 'So1aNa' });
-const ethNamesake = c('the-infinite-garden', 'eth', { ethereum: A(6), base: A(7) });
+const ethNamesake = c('the-infinite-garden', 'eth', { ethereum: A(6), base: A(8), 'binance-smart-chain': A(7) });
 const directory = { WETH: weth, ETH: c('ethereum', 'eth') };
 
 describe('contracts of the coins the directory leaves out', () => {
@@ -26,9 +26,10 @@ describe('contracts of the coins the directory leaves out', () => {
     expect(indexedToken(index, 137, 'WETH')).toBeNull();   // several: a balance without its contract can't tell which
   });
 
-  it('never names a token for the chain\'s own coin (ETH on Ethereum)', () => {
-    expect(index['8453'].ETH).toEqual([[A(7), 'the-infinite-garden']]);
+  it('never names a token for the chain\'s own coin (ETH on Ethereum or Base), only where it is a token (BNB Chain)', () => {
+    expect(index['56'].ETH).toEqual([[A(7), 'the-infinite-garden']]);
     expect(index['1']?.ETH).toBeUndefined();
+    expect(index['8453']?.ETH).toBeUndefined();
   });
 
   it('leaves out chains the token search does not query and malformed addresses', () => {

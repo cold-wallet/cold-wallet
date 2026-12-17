@@ -33,6 +33,8 @@ const { chain, prices, browser } = vi.hoisted(() => ({
 }));
 vi.mock('@metamask/detect-provider', () => ({ default: async () => browser.provider }));
 vi.mock('@wagmi/core', () => ({ readContracts: chain.readContracts, getPublicClient: chain.getPublicClient }));
+/** a client of Ethereum's alone: the other chains' own coins don't answer (most tests are of ETH) */
+const onEthereum = (client: object) => (_config: unknown, { chainId }: { chainId: number }) => (chainId === 1 ? client : null);
 vi.mock('../coingecko/apiClient', () => ({ default: prices }));
 
 const WALLET = '0x000000000000000000000000000000000000beef' as const;
@@ -59,6 +61,8 @@ const POLYGON_WETH = '0x00000000000000000000000000000000000000cc' as const;
 const leftOut: CoinGeckoTokenIndex = { 137: { WETH: [[POLYGON_WETH, 'polygon-pos-bridged-weth-polygon-pos']] } };
 // a coin of its own that took the ETH symbol on Ethereum
 const ETH_NAMESAKE = '0x00000000000000000000000000000000000000dd' as const;
+// wrapped xDAI: CoinGecko gives it as its xDAI coin's contract on Gnosis
+const WXDAI = '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d' as const;
 const searched: BalanceRequest[] = [
   { address: WALLET, chainId: 1, symbol: 'ETH' },
   { address: WALLET, chainId: 137, symbol: 'POL', token: POL_CONTRACT },
@@ -85,6 +89,16 @@ describe('re-checking a stored MetaMask balance', () => {
   it('keeps ETH on Ethereum the chain\'s own coin, whatever token took its symbol', () => {
     const named: CoinGeckoTokenIndex = { 1: { ETH: [[ETH_NAMESAKE, 'the-infinite-garden']] } };
     expect(balanceRequestFor(balance('ETH', 1, '1.5'), coinList, named)).toEqual({ address: WALLET, chainId: 1, symbol: 'ETH' });
+  });
+
+  it('reads every chain\'s own coin as such, and a contract kept under its symbol before (WXDAI as XDAI) too', () => {
+    expect(balanceRequestFor(balance('BNB', 56, '2'), coinList)).toEqual({ address: WALLET, chainId: 56, symbol: 'BNB' });
+    expect(balanceRequestFor(balance('ETH', 8453, '0.3'), coinList)).toEqual({ address: WALLET, chainId: 8453, symbol: 'ETH' });
+    expect(balanceRequestFor(balance('XDAI', 100, '7', WXDAI), coinList)).toEqual({ address: WALLET, chainId: 100, symbol: 'XDAI' });
+    expect(balanceRequestFor(balance('WXDAI', 100, '7', WXDAI), coinList))
+      .toEqual({ address: WALLET, chainId: 100, symbol: 'WXDAI', token: WXDAI });
+    // POL on Polygon is read through its contract
+    expect(balanceRequestFor(balance('POL', 137, '1', POL_CONTRACT), coinList)?.token).toBe(POL_CONTRACT);
   });
 
   it('gives up on a balance saved without a contract when several left-out coins share its symbol there', () => {
@@ -142,6 +156,10 @@ describe('re-checking what the search no longer covers', () => {
     const data = account(balance('WETH', 137, '0.2', OLD_WETH));
     const withCopy = [...searched, { address: WALLET, chainId: 137, symbol: 'WETH', token: POLYGON_WETH, coinId: 'polygon-pos-bridged-weth-polygon-pos' }];
     expect(keptOutsideSearch(data, withCopy)).toEqual([{ address: WALLET, chainId: 137, symbol: 'WETH', token: OLD_WETH }]);
+  });
+
+  it('leaves a contract kept under a chain\'s own coin\'s symbol to the search, which reads the coin into that row', () => {
+    expect(keptOutsideSearch(account(balance('XDAI', 100, '7', WXDAI)), searched)).toEqual([]);
   });
 });
 
@@ -368,7 +386,7 @@ describe('the token search', () => {
     };
     chain.readContracts.mockReset().mockImplementation(async (_config: unknown, { contracts }: { contracts: { address: string, functionName: string }[] }) =>
       contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : (held[c.address] ?? 0n) })));
-    chain.getPublicClient.mockReset().mockReturnValue({ getBalance: async () => 15n * 10n ** 17n });   // 1.5 ETH
+    chain.getPublicClient.mockReset().mockImplementation(onEthereum({ getBalance: async () => 15n * 10n ** 17n }));   // 1.5 ETH
     prices.fetchUsdPricesById.mockReset().mockResolvedValue(ApiResponse.success(200, {}));
   });
   afterEach(() => {
@@ -405,6 +423,37 @@ describe('the token search', () => {
     expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5', 'WETH 0.01']);
     const asked = chain.readContracts.mock.calls.flatMap(([, { contracts }]) => contracts.map((c: { address: string }) => c.address));
     expect(asked).not.toContain(ETH_NAMESAKE);
+  });
+
+  // the chains' own coins: 1.5 ETH on Ethereum, 2 BNB, 3 xDAI on Gnosis, none on the others
+  const natives: { [chainId: number]: bigint } = { 1: 15n * 10n ** 17n, 56: 2n * 10n ** 18n, 100: 3n * 10n ** 18n };
+  const everyChain = () => chain.getPublicClient.mockImplementation((_config: unknown, { chainId }: { chainId: number }) =>
+    ({ getBalance: async () => natives[chainId] ?? 0n }));
+  // (and a contract named for BNB on its own chain: never read as a token, the coin is read as such)
+  const BNB_NAMESAKE = '0x00000000000000000000000000000000000000ee';
+  const withXdai = { ...coinList, XDAI: { id: 'xdai', symbol: 'xdai', name: 'XDAI', platforms: { xdai: WXDAI } },
+    BNB: { id: 'binancecoin', symbol: 'bnb', name: 'BNB', platforms: { 'binance-smart-chain': BNB_NAMESAKE } } } as unknown as typeof coinList;
+
+  it('reads every chain\'s own coin, and WXDAI under its own symbol beside Gnosis\'s xDAI', async () => {
+    everyChain();
+    held = { [WXDAI]: 7n * 10n ** 18n };
+    // found before each chain's own coin was read: WXDAI, kept as XDAI
+    const { result, done } = searching(account(balance('XDAI', 100, '7', WXDAI)), leftOut, { binance, coins: withXdai });
+    await waitFor(() => expect(done()).toBe(true), { timeout: 5_000 });
+    expect(amounts(result.current.metaMaskAssets)).toEqual(['BNB 2', 'ETH 1.5', 'WXDAI 7', 'XDAI 3']);
+    const chains = chain.getPublicClient.mock.calls.map(([, { chainId }]) => chainId);
+    expect([...new Set(chains)].sort((a, b) => a - b)).toEqual([1, 10, 25, 56, 100, 130, 250, 8453, 42161, 43114]);
+    const asked = chain.readContracts.mock.calls.flatMap(([, { contracts }]) => contracts.map((c: { address: string }) => c.address));
+    expect(asked).not.toContain(BNB_NAMESAKE);
+    const xdai = result.current.metaMaskAssets.find((a) => a.currency === 'XDAI');
+    expect(result.current.metaMaskRefreshable(xdai?.id ?? '')).toBe(true);
+  });
+
+  it('without the coin lists, every chain\'s own coin is read at once', async () => {
+    everyChain();
+    const { result } = searching({}, leftOut, { binance: null, coins: null });
+    await waitFor(() => expect(amounts(result.current.metaMaskAssets)).toEqual(['BNB 2', 'ETH 1.5', 'XDAI 3']), { timeout: 5_000 });
+    expect(chain.readContracts).not.toHaveBeenCalled();
   });
 
   it('keeps a balance saved without its contract while the left-out coins are not loaded', async () => {
@@ -539,9 +588,9 @@ describe('the addresses kept with the wallet', () => {
     balanceOf = [];
     chain.readContracts.mockReset().mockImplementation(async (_config: unknown, { contracts }: { contracts: { functionName: string }[] }) =>
       contracts.map((c) => ({ status: 'success', result: c.functionName === 'decimals' ? 18 : 0n })));
-    chain.getPublicClient.mockReset().mockReturnValue({
+    chain.getPublicClient.mockReset().mockImplementation(onEthereum({
       getBalance: async ({ address }: { address: string }) => { balanceOf.push(address); return 15n * 10n ** 17n; },
-    });
+    }));
     prices.fetchUsdPricesById.mockReset().mockResolvedValue(ApiResponse.success(200, {}));
   });
   afterEach(() => {
@@ -947,7 +996,7 @@ describe('the addresses kept with the wallet', () => {
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((r) => { answer = r; });
     let asked = false;
-    chain.getPublicClient.mockReturnValue({ getBalance: async () => { asked = true; await answered; return 9n * 10n ** 17n; } });
+    chain.getPublicClient.mockImplementation(onEthereum({ getBalance: async () => { asked = true; await answered; return 9n * 10n ** 17n; } }));
     act(() => view.result.current.loader.searchAllMetaMaskTokens());
     await waitFor(() => expect(asked).toBe(true), { timeout: 8_000 });
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
@@ -967,7 +1016,7 @@ describe('the addresses kept with the wallet', () => {
   it('an address taken off while a search of it is on its way: what it finds doesn\'t come back', async () => {
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((r) => { answer = r; });
-    chain.getPublicClient.mockReturnValue({ getBalance: async () => { await answered; return 10n ** 18n; } });
+    chain.getPublicClient.mockImplementation(onEthereum({ getBalance: async () => { await answered; return 10n ** 18n; } }));
     const { result, scans } = opened([OTHER]);
     await waitFor(() => expect(chain.getPublicClient).toHaveBeenCalled(), { timeout: 5_000 });
     act(() => result.current.forgetMetaMaskAddress(OTHER));
@@ -979,10 +1028,10 @@ describe('the addresses kept with the wallet', () => {
   it('a wallet replaced while a search of its address is on its way: what it finds doesn\'t land in the new one', async () => {
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((r) => { answer = r; });
-    chain.getPublicClient.mockReturnValue({ getBalance: async ({ address }: { address: string }) => {
+    chain.getPublicClient.mockImplementation(onEthereum({ getBalance: async ({ address }: { address: string }) => {
       if (address === OTHER) await answered;
       return 10n ** 18n;
-    } });
+    } }));
     const storage = new InMemoryStorage();
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const walletOf = (id: string, address: string) => {
