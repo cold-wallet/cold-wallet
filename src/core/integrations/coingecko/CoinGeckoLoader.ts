@@ -11,6 +11,7 @@ import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
 import {coinGeckoFailed, coinGeckoPausedFor, coinGeckoSent} from "./gate";
 import {isFiatCode} from "../../domain/currencyKind";
+import {PRICED_AS} from "../metamask/nativeCoins";
 
 const PRICES_SCOPE = 'prices/coingecko';
 // The held coins can change several times while a wallet opens (manual holdings first, then each
@@ -29,6 +30,13 @@ const subCurrencies = ["btc", "eur", "uah", "usd", "xag", "xau", "xdr"]
 // shown are asked for, in ONE request per tick: the held coins plus the popular ones. A coin
 // picked in the add-asset dialog is asked for on its own as it's picked.
 const POPULAR_SYMBOLS = ["USDT", "BTC", "ETH"];
+
+/** The coin whose price is `symbol`'s, in upper case: its own, or the one it is priced as (WXDAI: XDAI's,
+ *  as CoinGecko has no coin of its own for it, see PRICED_AS). */
+const priceTicker = (symbol: string) => {
+    const ticker = symbol.toUpperCase();
+    return PRICED_AS[ticker] ?? ticker;
+};
 const TICK_MS = 30_000;
 // how long an answer counts as just in: a tick and the time its request takes
 const ANSWERED_LATELY_MS = TICK_MS + 10_000;
@@ -180,7 +188,7 @@ export default function CoinGeckoLoader(
 
     const neededSet = useMemo(() => {
         const set = new Set<string>(POPULAR_SYMBOLS);
-        neededSymbols.forEach(s => set.add(s.toUpperCase()));
+        neededSymbols.forEach(s => set.add(priceTicker(s)));
         return set;
     }, [neededSymbols.join(',')]);
 
@@ -341,7 +349,7 @@ export default function CoinGeckoLoader(
      *  it can't be asked now (the pause after a failure, the coin list still loading), it goes with the
      *  next request for the held coins. */
     const prefetchCoinGeckoPrice = (symbol: string) => {
-        const ticker = symbol.toUpperCase();
+        const ticker = priceTicker(symbol);
         if (answeredLately(ticker)) return;
         void fetchPrices(new Set([ticker]))
     };
@@ -362,7 +370,7 @@ export default function CoinGeckoLoader(
 
     /** a CoinGecko price for `symbol` may still arrive (see `answered` above) */
     const coinGeckoPricePending = (symbol: string): boolean => {
-        const ticker = symbol.toUpperCase();
+        const ticker = priceTicker(symbol);
         if (coinGeckoPrices[ticker.toLowerCase()]) return false;
         if (failuresInRow >= FAILURES_BEFORE_GIVING_UP) return false;
         if (!coinGeckoCurrencies) return !currenciesFailed; // the directory is still loading
@@ -372,7 +380,7 @@ export default function CoinGeckoLoader(
     /** CoinGecko may have a price for `symbol`: it lists the coin and hasn't said otherwise on this visit
      *  (it can have stopped answering) */
     const coinGeckoMayHavePrice = (symbol: string): boolean => {
-        const ticker = symbol.toUpperCase();
+        const ticker = priceTicker(symbol);
         return !coinGeckoCurrencies || (!!coinGeckoCurrencies[ticker] && !answered.current.has(ticker));
     };
 

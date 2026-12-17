@@ -17,6 +17,7 @@ vi.mock('./apiClient', () => ({ default: api }));
 const filler = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`F${i}`, { id: `filler-${i}`, symbol: `f${i}`, name: `Filler ${i}` }]));
 const directory = {
   BTC: { id: 'bitcoin', symbol: 'btc', name: 'Bitcoin' },
+  XDAI: { id: 'xdai', symbol: 'xdai', name: 'XDAI' },
   USDT: { id: 'tether', symbol: 'usdt', name: 'Tether', platforms: { ethereum: '0x' } },
   ODD: { id: 'odd-coin', symbol: 'odd', name: 'Odd' },
   ...filler,
@@ -44,6 +45,7 @@ describe('CoinGecko: is a price still on the way?', () => {
     expect(result.current.coinGeckoPricePending('ODD')).toBe(true);
     expect(result.current.coinGeckoPricePending('NOPE')).toBe(false);
     expect(['ODD', 'NOPE'].map(result.current.coinGeckoMayHavePrice)).toEqual([true, false]);
+    expect(result.current.coinGeckoMayHavePrice('WXDAI')).toBe(true); // XDAI's price stands for it
     // answered without a price for ODD: none is coming
     await act(async () => answer(ApiResponse.success(200, { btc: { usd: 60000 } })));
     expect(result.current.coinGeckoPricePending('ODD')).toBe(false);
@@ -125,6 +127,13 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     await flush(65_000); // opening and two ticks
     expect(api.fetchPrices).toHaveBeenCalledTimes(3);
     [0, 1, 2].forEach((call) => expect(coinsAsked(call)).toEqual(['BTC', 'ODD', 'USDT']));
+  });
+
+  it('asks for XDAI\'s price for WXDAI, which CoinGecko has no coin of its own for', async () => {
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
+    renderHook(() => CoinGeckoLoader(device(), ['WXDAI'], useRefreshTracker()));
+    await flush(1_000);
+    expect(coinsAsked(0)).toEqual(['BTC', 'USDT', 'XDAI']);
   });
 
   it('asks for a coin picked in the add-asset dialog at once, but not for one whose price just came', async () => {
