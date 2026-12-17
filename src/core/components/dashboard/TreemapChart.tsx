@@ -18,6 +18,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarifyMin, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
+import { holdingName } from '../../ui/visual';
 import { MAX_WIDENED_SHARE, OTHERS_PCT, withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
@@ -189,14 +190,15 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       const heldText = hidden || !held ? '' : held + '\u00A0' + c.label;
       const named = name + (c.srcLabel ? ' · ' + c.srcLabel : '');
       const usd = detailed && !hidden ? money.fmt(c.usd, { cents: false }) : undefined;
-      const texts = { name, code: c.label, share, amount: hidden ? undefined : amount, usd };
+      // (on the tile with its code in front, "BTC Spot · Bitcoin": the amount under it has none)
+      const texts = { name: holdingName(name, c.label), code: c.label, share, amount: hidden ? undefined : amount, usd };
       const fit: TileFit | null = !size || !probe
         ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
         : tileText(c.w, c.h, texts, probe.m, width);
       const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
       // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
       // would only repeat it; unless another is called the same: its source tells them apart
-      const told = called.get(name) === 1 && !!fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
+      const told = called.get(name) === 1 && !!fit && fit.label === texts.name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
       const heldSaid = heldText.replace('\u00A0', ' ');
       const title = delta
         ? [named, heldSaid, delta.about].filter(Boolean).join(' · ')

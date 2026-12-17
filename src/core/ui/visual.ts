@@ -112,8 +112,8 @@ export function wordIndexOf(text: string, word: string): number {
 }
 
 /** A holding's name with its currency in it once: as it is when the currency is already a word of
- *  it ("USDT Ethereum 0x…", "Cash USD"), otherwise after the currency ("USD amount"). Long
- *  addresses in it are shortened, as in the list. */
+ *  it ("USDT Ethereum 0x…", "Cash USD"), otherwise after the currency ("BTC Spot · Bitcoin"). Long
+ *  addresses in it are shortened, as in the list. For a treemap's tile, whose amount has no code beside it. */
 export function holdingName(name: string, code: string): string {
   return shortenAddresses(wordIndexOf(name, code) >= 0 ? name : `${code} ${name}`);
 }

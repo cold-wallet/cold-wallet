@@ -62,7 +62,7 @@ describe('ChartModal', () => {
   it('cuts only the name in the line under the title, not the amount and the worth', () => {
     const { container } = open(valued, 'tree');
     fireEvent.mouseEnter(tile(container, 'Bank'));
-    expect(container.querySelector('.fs__name')?.textContent).toBe('USD Bank');
+    expect(container.querySelector('.fs__name')?.textContent).toBe('Bank');
     expect(container.querySelector('.fs__rest')?.textContent?.replace(/\u00A0/g, ' ')).toBe(' · Bank · 300 USD · $300.00 · 30.00%');
   });
 
@@ -74,7 +74,7 @@ describe('ChartModal', () => {
   it('says no sums and amounts while they are hidden', () => {
     const { container } = open(valued, 'tree', { hidden: true });
     fireEvent.mouseEnter(tile(container, 'Bank'));
-    expect(line(container)).toMatch(/^USD Bank · Bank · /);
+    expect(line(container)).toMatch(/^Bank · Bank · \*/);
     expect(container.textContent).not.toMatch(/300|700|1,000/);
   });
 });
@@ -92,11 +92,11 @@ describe('ChartModal treemap', () => {
     const { container } = open(valued, 'tree');
     const bank = tile(container, 'Bank');
     fireEvent.mouseEnter(bank);
-    expect(line(container)).toBe('USD Bank · Bank · 300 USD · $300.00 · 30.00%');
+    expect(line(container)).toBe('Bank · Bank · 300 USD · $300.00 · 30.00%');
     // the pointer moving on to the next tile says that one, never the total in between
     const cash = tile(container, 'Cash');
     fireEvent.mouseOut(bank, { relatedTarget: cash });
-    expect(line(container)).toMatch(/^USD Cash/);
+    expect(line(container)).toMatch(/^Cash · Cash · 700 USD/);
     // leaving the treemap says the total again, a moment later
     fireEvent.mouseOut(cash, { relatedTarget: document.body });
     act(() => { vi.advanceTimersByTime(LEAVE_MS); });
@@ -106,12 +106,12 @@ describe('ChartModal treemap', () => {
   it('says a holding too small for a slice of the donut', () => {
     const { container } = open([holding('a', 'USD', '1000000', 1000000, 'Cash'), holding('b', 'USD', '1', 1, 'Bank')], 'tree');
     fireEvent.mouseEnter(tile(container, 'Bank'));
-    expect(line(container)).toMatch(/^USD Bank/);
+    expect(line(container)).toMatch(/^Bank · Bank · \d+ USD/);
   });
 });
 
 describe('ChartModal donut', () => {
-  // fiat first, currencies by value, holdings by value: USD Cash, USD Bank, EUR Bank, then BTC
+  // fiat first, currencies by value, holdings by value: USD Cash, USD Bank, EUR Bank, then BTC (named by their sources)
   const valued = [
     holding('b', 'USD', '300', 300, 'Bank'), holding('btc', 'BTC', '0.01', 1000, 'Binance', 'crypto'),
     holding('a', 'USD', '700', 700, 'Cash'), holding('e', 'EUR', '200', 200, 'Bank'),
@@ -125,14 +125,14 @@ describe('ChartModal donut', () => {
     expect(arcs(container)).toHaveLength(9);
     expect(container.querySelector('.fs__chart .donut__c-sub')?.textContent).toBe('4 holdings');
     fireEvent.mouseEnter(arcs(container)[0]);
-    expect(line(container)).toMatch(/^USD Cash/);
+    expect(line(container)).toMatch(/^Cash · Cash · 700 USD/);
   });
 
   it('says the total again once the pointer is on the view switch, wherever it came from', () => {
     const { container } = open(valued, 'donut');
     const total = line(container);
     fireEvent.mouseEnter(arcs(container)[1]);
-    expect(line(container)).toMatch(/^USD Bank/);
+    expect(line(container)).toMatch(/^Bank · Bank · \d+ USD/);
     // a mouseover "from" a node React hasn't seen the pointer leave: no mouseenter comes
     const seg = container.querySelector('.fs__tools > .seg') as Element;
     expect(seg.textContent).toMatch(/Donut/);
@@ -145,11 +145,11 @@ describe('ChartModal donut', () => {
     const svg = container.querySelector('.fs__chart svg') as Element;
     const [, bank, , , usd, , , fiat] = arcs(container);
     fireEvent.mouseEnter(bank);
-    expect(line(container)).toMatch(/^USD Bank/);
+    expect(line(container)).toMatch(/^Bank · Bank · \d+ USD/);
     // across the gap between two rings the line goes on to the next slice, not the total in between
     fireEvent.mouseOut(bank, { relatedTarget: svg });
     act(() => { vi.advanceTimersByTime(LEAVE_MS / 2); });
-    expect(line(container)).toMatch(/^USD Bank/);
+    expect(line(container)).toMatch(/^Bank · Bank · \d+ USD/);
     fireEvent.mouseOut(svg, { relatedTarget: usd });
     act(() => { vi.advanceTimersByTime(LEAVE_MS); });
     expect(line(container)).toBe('USD · 2 holdings · $1,000.00 · 45.45%');
@@ -177,7 +177,7 @@ describe('ChartModal donut', () => {
   it('says the total once the hovered slice goes away, and not that slice again when it comes back', () => {
     const { container, rerender } = open(valued, 'donut');
     fireEvent.mouseEnter(arcs(container)[2]); // EUR Bank
-    expect(line(container)).toMatch(/^EUR Bank/);
+    expect(line(container)).toMatch(/^Bank · Bank · 200 EUR/);
     rerender(modal(valued.filter((h) => h.id !== 'e'), 'donut'));
     expect(line(container)).toBe('$2,000.00 · 3 holdings');
     rerender(modal(valued, 'donut'));
@@ -207,19 +207,20 @@ describe('ChartModal donut', () => {
         { font: '', measureText: (t: string) => ({ width: t.length * 7 }) } as unknown as CanvasRenderingContext2D);
     });
     const labels = (container: HTMLElement) => [...container.querySelectorAll('.dlabel:not(.dlabel--probe)')] as HTMLElement[];
-    const lit = (container: HTMLElement) => labels(container).filter((l) => l.classList.contains('hot')).map((l) => l.querySelector('b')?.textContent).sort();
+    const lit = (container: HTMLElement) => labels(container).filter((l) => l.classList.contains('hot'))
+      .map((l) => l.textContent?.replace(/\u00A0/g, ' ').replace(/ · [\d.]+%$/, '')).sort();
 
     it('names every holding around the donut, with its amount and share, the worth in the middle alone', () => {
       const { container } = open(valued, 'donut');
       expect(labels(container).map((l) => l.textContent?.replace(/\u00A0/g, ' ')).sort()).toEqual([
-        'BTC Binance0.01 BTC · 45.5%', 'EUR Bank200 EUR · 9.1%',
-        'USD Bank300 USD · 13.6%', 'USD Cash700 USD · 31.8%',
+        // (as their rows: the code is the amount's; the source where two are called the same)
+        'Bank · Bank200 EUR · 9.1%', 'Bank · Bank300 USD · 13.6%', 'Binance0.01 BTC · 45.5%', 'Cash700 USD · 31.8%',
       ]);
     });
     it('says where two of the same name are held', () => {
       const spot = (id: string, usd: number, source: string) => { const h = holding(id, 'BTC', '0.01', usd, source); h.asset.name = 'BTC Spot'; return h; };
       const { container } = open([spot('a', 500, 'Binance'), spot('b', 500, 'OKX'), holding('c', 'EUR', '200', 200, 'Bank')], 'donut');
-      expect(labels(container).map((l) => l.querySelector('b')?.title).sort()).toEqual(['BTC Spot · Binance', 'BTC Spot · OKX', 'EUR Bank']);
+      expect(labels(container).map((l) => l.querySelector('b')?.title).sort()).toEqual(['Bank', 'Spot · Binance', 'Spot · OKX']);
     });
     it('says only the shares while amounts are hidden', () => {
       const { container } = open(valued, 'donut', { hidden: true });
@@ -228,21 +229,21 @@ describe('ChartModal donut', () => {
     it('a label focuses its slice; a slice, a currency or a type keeps its labels lit', () => {
       const { container } = open(valued, 'donut');
       const [cash, , , , usd, , , fiat] = arcs(container);
-      fireEvent.mouseEnter(labels(container).find((l) => l.textContent?.startsWith('EUR')) as HTMLElement);
+      fireEvent.mouseEnter(labels(container).find((l) => l.textContent?.includes('EUR')) as HTMLElement);
       expect(arcs(container).filter((a) => a.classList.contains('hot'))).toHaveLength(1);
-      expect(line(container)).toMatch(/^EUR Bank/);
+      expect(line(container)).toMatch(/^Bank · Bank · 200 EUR/);
       fireEvent.mouseEnter(cash);
-      expect(lit(container)).toEqual(['USD Cash']);
+      expect(lit(container)).toEqual(['Cash700 USD']);
       fireEvent.mouseEnter(usd);
-      expect(lit(container)).toEqual(['USD Bank', 'USD Cash']);
+      expect(lit(container)).toEqual(['Bank · Bank300 USD', 'Cash700 USD']);
       fireEvent.mouseEnter(fiat);
-      expect(lit(container)).toEqual(['EUR Bank', 'USD Bank', 'USD Cash']);
+      expect(lit(container)).toEqual(['Bank · Bank200 EUR', 'Bank · Bank300 USD', 'Cash700 USD']);
     });
   });
   it('says what the small holdings\' tile is, and lists them on its tip, the line under the title not being room for them', () => {
     const { container } = open([...valued, holding('c', 'EUR', '2', 2, 'Cash'), holding('d', 'UAH', '30', 1, 'Bank')], 'tree');
     fireEvent.mouseOver(tile(container, 'Other fiat'));
     expect(line(container)).toMatch(/^Other fiat · 2 holdings · \$3/);
-    expect([...container.querySelectorAll('.tm-tip li')].map((l) => l.textContent)).toEqual(['EUR Cash · Cash$2.00', 'UAH Bank · Bank$1.00']);
+    expect([...container.querySelectorAll('.tm-tip li')].map((l) => l.textContent)).toEqual(['Cash · Cash$2.00', 'Bank · Bank$1.00']);
   });
 });

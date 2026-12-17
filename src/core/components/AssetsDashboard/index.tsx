@@ -105,10 +105,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const chartTotal = useMemo(() => totalUsd(chartValued), [chartValued]);
     const classes = useMemo(() => classSlices(chartValued, chartTotal), [chartValued, chartTotal]);
     const slices = useMemo(() => assetSlices(chartValued, chartTotal), [chartValued, chartTotal]);
-    const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal), [chartValued, slices, classes, chartTotal]);
     const coins = props.coinGeckoCurrencies;
     // the currency's full name ("Bitcoin"), which a row shows for a holding named only by its code
     const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
+    // (each holding called in the charts as its row in the list is: "Spot · Bitcoin", "Ether")
+    const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal, (h) => holdingRowName(h.asset, h.code, fullNameOf(h))),
+        [chartValued, slices, classes, chartTotal, fullNameOf]);
     // Every holding, the small balances hidden from the rest too: for the search, and for what the total has
     // changed by. (There a balance gone since is a loss, one come since a gain, one still loading is as it was:
     // a token worth $300 then and a fraction of a cent now has lost $300; one with no price now is left out of
@@ -258,11 +260,6 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // (a holding is called what it is and where, whichever it is: in the charts, hidden, without a price, or not
     // held any more, as the history recorded it)
     const heldById = useMemo(() => new Map(allValued.map((h) => [h.id, h])), [allValued]);
-    // (in the legend, as its row in the list: "Spot · Bitcoin", "Ether"; one not held any more, as the chart has it)
-    const legendName = (l: { id?: unknown; fullName?: unknown; label: string }) => {
-        const held = heldById.get(l.id as string);
-        return held ? holdingRowName(held.asset, held.code, fullNameOf(held)) : String(l.fullName || l.label);
-    };
     const addressNames = useMemo(() => new Map(trackedAddresses(props.userData.settings).map((a) => [a.address, a.name])), [props.userData.settings]);
     const historyChart = useMemo(() => ({
         colorOf: (key: string) => segOf.get(key)?.color ?? 'var(--line-2)',
@@ -733,7 +730,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                             <AmountText amt={amt} code={l.code as string} hidden={hidden} />
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
-                                        <span className="legend__sub">{legendName(l)} <small>· {l.srcLabel as string}</small></span>
+                                        <span className="legend__sub">{l.fullName as string} <small>· {l.srcLabel as string}</small></span>
                                         <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, l.notLoaded as NotLoaded | undefined).share : l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );
