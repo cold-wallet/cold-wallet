@@ -188,7 +188,7 @@ export default function ColdWallet(
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
         coinGeckoTokens, coinListRetryAt, savedCoinListRead,
         prefetchCoinGeckoPrice,
-        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince,
+        coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince, coinGeckoVisitPrices,
         refreshCoinGeckoPrices,
     } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
     const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
@@ -203,7 +203,7 @@ export default function ColdWallet(
     // start screen.
     const demoSession = isDemoMode && (loggedIn || shouldEnterPinCode);
     const {
-        binancePrices, binancePricesLoaded,
+        binancePrices, binancePricesLoaded, binancePricesAnswered, binanceCurrenciesAnswered,
         binanceCurrencies, binanceCurrenciesLoaded,
         binanceUserData, setBinanceUserData,
         connectBinance,
@@ -221,7 +221,7 @@ export default function ColdWallet(
         marketActive,
     );
     const {
-        okxPrices, okxPricesLoaded,
+        okxPrices, okxPricesLoaded, okxPricesAnswered, okxCurrenciesAnswered,
         okxCurrencies, okxCurrenciesLoaded,
         okxUserData, setOkxUserData,
         connectOkx,
@@ -596,17 +596,24 @@ export default function ColdWallet(
     // them on this visit (see fiatRateSource)
     const ratesNow = Date.now();
     const coinGeckoRates = usableCoinGeckoRates(savedCoinGeckoRates, coinGeckoRatesAt, monobankRatesAt, ratesNow);
-    const priceService = useMemo(() => new PriceService(
+    // Crypto is priced by the prices that came on this visit; one saved on an earlier visit only where none of
+    // them prices the coin (at start, before any answer; a coin only an exchange that doesn't answer here
+    // lists). So an exchange that turns the device away (Binance in the US) has no say in a price CoinGecko
+    // just gave, and the price isn't called outdated (see pricesStale).
+    const visitPrices = useMemo(() => new PriceService(
+        (binancePricesLoaded && binancePrices) || {},
+        monobankRates || [],
+        (okxPricesLoaded && okxPrices) || {},
+        coinGeckoVisitPrices,
+        coinGeckoRates || {},
+    ), [binancePricesLoaded, binancePrices, monobankRates, okxPricesLoaded, okxPrices, coinGeckoVisitPrices, coinGeckoRates]);
+    const priceService = useMemo(() => visitPrices.or(new PriceService(
         binancePrices || {},
         monobankRates || [],
         okxPrices || {},
         coinGeckoPrices || {},
         coinGeckoRates || {},
-    ), [binancePrices,
-        monobankRates,
-        okxPrices,
-        coinGeckoPrices,
-        coinGeckoRates])
+    )), [visitPrices, binancePrices, monobankRates, okxPrices, coinGeckoPrices, coinGeckoRates]);
 
     // whether some holding has no price yet
     const pricesMissing = useMemo(
@@ -621,19 +628,21 @@ export default function ColdWallet(
     };
     const fiatRatesFresh = fiatPricesFresh(
         allAssets.filter((a) => a.type !== AssetType.crypto).map((a) => a.currency), fiatSources);
-    const {loaded, syncing, stale} = OnStartupLoader({
-        binancePricesLoaded,
-        binanceCurrenciesLoaded,
-        okxPricesLoaded,
-        okxCurrenciesLoaded,
+    const {loaded, syncing, waited} = OnStartupLoader({
+        binancePricesAnswered,
+        binanceCurrenciesAnswered,
+        okxPricesAnswered,
+        okxCurrenciesAnswered,
         fiatRatesFresh,
         pricesMissing,
         dashboardOpen: loggedIn && !shouldEnterPinCode && !pinSetupFirst,
     });
-    // "May be outdated" only when it is true of the sum on screen: crypto is priced from Binance
-    // first, fiat from the exchange rates, so a source that never answered matters only for those.
-    const pricesStale = stale && allAssets.some((a) => a.type === AssetType.crypto
-        ? !binancePricesLoaded
+    // "May be outdated" only when it is true of the sum on screen, once the sources had their time at start: a
+    // coin priced only by a price saved on an earlier visit (whichever source didn't answer: Binance where it
+    // turns the device away is no reason while another one priced the coin), a fiat by rates that aren't fresh.
+    // (a holding with no price at all says so itself)
+    const pricesStale = waited && allAssets.some((a) => a.type === AssetType.crypto
+        ? !isPriced(a.currency, visitPrices, kindOf(a)) && isPriced(a.currency, priceService, kindOf(a))
         : !fiatFresh(a.currency, fiatSources));
     /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it (only a
      *  coin's: it isn't asked about fiat) */

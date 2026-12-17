@@ -2,14 +2,14 @@ import { act, renderHook } from '@testing-library/react';
 import OnStartupLoader, { MarketSources, SYNC_GIVE_UP, SYNC_SCREEN_MAX } from './OnStartupLoader';
 
 const nothingYet: MarketSources = {
-  binancePricesLoaded: false, binanceCurrenciesLoaded: false,
-  okxPricesLoaded: false, okxCurrenciesLoaded: false,
+  binancePricesAnswered: false, binanceCurrenciesAnswered: false,
+  okxPricesAnswered: false, okxCurrenciesAnswered: false,
   fiatRatesFresh: false, pricesMissing: true, dashboardOpen: true,
 };
 const allFresh: MarketSources = {
   ...nothingYet,
-  binancePricesLoaded: true, binanceCurrenciesLoaded: true,
-  okxPricesLoaded: true, okxCurrenciesLoaded: true, fiatRatesFresh: true,
+  binancePricesAnswered: true, binanceCurrenciesAnswered: true,
+  okxPricesAnswered: true, okxCurrenciesAnswered: true, fiatRatesFresh: true,
 };
 const hook = (initialProps: MarketSources) => renderHook((s: MarketSources) => OnStartupLoader(s), { initialProps });
 
@@ -27,13 +27,13 @@ describe('the market-data screen', () => {
 
   it('is skipped when every holding already has a price (saved, or from one source)', () => {
     const { result } = hook({ ...nothingYet, pricesMissing: false });
-    expect(result.current).toEqual({ loaded: true, syncing: true, stale: false });
+    expect(result.current).toEqual({ loaded: true, syncing: true, waited: false });
   });
 
   it('gives way as soon as every source answered', () => {
     const { result, rerender } = hook(nothingYet);
     rerender(allFresh);
-    expect(result.current).toEqual({ loaded: true, syncing: false, stale: false });
+    expect(result.current).toEqual({ loaded: true, syncing: false, waited: false });
   });
 
   it('gives way as soon as the missing prices arrive, before every source answered', () => {
@@ -59,12 +59,18 @@ describe('the market-data screen', () => {
 });
 
 describe('price freshness', () => {
-  it('says prices may be outdated once a source stays silent for a minute', () => {
+  it('waits for the sources a minute at most, then says the time to wait is over, for good', () => {
     const { result, rerender } = hook({ ...allFresh, fiatRatesFresh: false, pricesMissing: false });
-    expect(result.current).toMatchObject({ syncing: true, stale: false });
+    expect(result.current).toMatchObject({ syncing: true, waited: false });
     act(() => { vi.advanceTimersByTime(SYNC_GIVE_UP); });
-    expect(result.current).toMatchObject({ syncing: false, stale: true });
+    expect(result.current).toMatchObject({ syncing: false, waited: true });
     rerender({ ...allFresh, pricesMissing: false }); // it answers after all
-    expect(result.current).toMatchObject({ syncing: false, stale: false });
+    expect(result.current).toMatchObject({ syncing: false, waited: true });
+  });
+
+  it('a source that failed is not waited for: an exchange that turns the device away (Binance in the US)', () => {
+    // (its prices and its market list failed: "answered", with no prices)
+    const { result } = hook({ ...allFresh, pricesMissing: false });
+    expect(result.current).toMatchObject({ syncing: false, waited: false });
   });
 });

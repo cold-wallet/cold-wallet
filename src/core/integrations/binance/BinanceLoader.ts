@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import {useAnsweredAtStart} from "../answeredAtStart";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, DIRECT_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
 import {binanceFailKind, binanceRefusal, clockOff} from "./binanceErrors";
@@ -52,22 +53,29 @@ const BinanceLoader = (
     ] = storageFactory.createStorageNullable<{ [p: string]: string }>("binancePrices");
 
     const [binancePricesLoaded, setBinancePricesLoaded] = useState(false);
+    // nothing more to wait for at start: its prices came, or failed twice in a row (see answeredAtStart)
+    const pricesAtStart = useAnsweredAtStart();
     const pricesRunner = useScopedRunner(tracker, false);
     const loadBinancePrices = (manual = false) => pricesRunner([PRICES_SCOPE], manual, async (_, settle) => {
         const response: ApiResponse<{ [p: string]: string } | any> = await binanceApiClient.fetchBinancePrices();
         if (response.success) {
             setBinancePrices(response.result);
             setBinancePricesLoaded(true);
+            pricesAtStart.ok();
             settle.ok(PRICES_SCOPE);
         } else {
             console.warn('Error fetching prices from binance:', response);
             settle.fail(PRICES_SCOPE, response.error || 'Prices did not load', 'retry');
+            pricesAtStart.failed();
         }
     });
     useEffect(() => { void loadBinancePrices(); }, []);
     const pollPrices = () => {
         checkMarkets();
-        if (dueForPoll(stateOf(tracker.current(), PRICES_SCOPE), Date.now(), PRICES_INTERVAL_MS)) void loadBinancePrices();
+        // (not while its prices fail: their retry asks, less and less often; where the exchange turns the
+        // device's address away, as Binance does in the US, once a minute)
+        const prices = stateOf(tracker.current(), PRICES_SCOPE);
+        if (!prices.error && dueForPoll(prices, Date.now(), PRICES_INTERVAL_MS)) void loadBinancePrices();
     };
     useInterval(pollPrices, pollingActive ? PRICES_INTERVAL_MS : null);
     // back from the lock screen: catch up at once if a poll was missed meanwhile
@@ -95,6 +103,7 @@ const BinanceLoader = (
         setBinanceUnlisted
     ] = storageFactory.createStorage<string[]>("binanceUnlisted", () => []);
     const [binanceCurrenciesLoaded, setBinanceCurrenciesLoaded] = useState(() => !!binanceCurrencies);
+    const listAtStart = useAnsweredAtStart(!!binanceCurrencies);
     // what Binance says its coins are (see BinanceMoney): kept, so a visit types the balances at once
     const [binanceMoney, setBinanceMoney] = storageFactory.createStorageNullable<BinanceMoney>("binanceMoney");
     const moneyRef = useRef(binanceMoney);
@@ -113,12 +122,14 @@ const BinanceLoader = (
                 setBinanceCurrenciesFetchedAt(Date.now());
                 setBinanceUnlisted([]);
                 setBinanceCurrenciesLoaded(true);
+                listAtStart.ok();
                 settle.ok(PAIRS_SCOPE);
             } else {
                 // a reply with hardly any coins isn't saved over the list we have
                 const error = response.success ? 'The market list came back nearly empty' : response.error;
                 console.warn('Error fetching currencies from binance:', error);
                 settle.fail(PAIRS_SCOPE, error || 'Markets did not load', 'retry');
+                listAtStart.failed();
             }
         });
     };
@@ -320,6 +331,7 @@ const BinanceLoader = (
 
     return {
         binancePrices, binancePricesLoaded,
+        binancePricesAnswered: pricesAtStart.answered, binanceCurrenciesAnswered: listAtStart.answered,
         binanceCurrencies, binanceCurrenciesLoaded,
         binanceUserData, setBinanceUserData,
         connectBinance,

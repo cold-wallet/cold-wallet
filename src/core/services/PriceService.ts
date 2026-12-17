@@ -16,6 +16,9 @@ function isFiat(currency: string) {
     return !!fiatCurrencies.getByStringCode(currency)
 }
 
+/** a price was found: not 0 (none), NaN or Infinity (a rate missing on the way) */
+const known = (n: number) => isFinite(n) && n !== 0;
+
 export default class PriceService {
     constructor(
         private binancePrices: { [p: string]: string },
@@ -25,7 +28,17 @@ export default class PriceService {
         /** USD for 1 unit of each fiat currency (CoinGecko's): before Monobank's rates, which are the
          *  fallback for a currency missing here (Monobank's are 1.3–1.6% off for some, as GBP and PLN) */
         private fiatRates: FiatRates = {},
+        /** asked where these prices give none (see `or`) */
+        private fallback: PriceService | null = null,
     ) {
+    }
+
+    /** These prices, and `fallback`'s where they give none: the prices that came on this visit first, and one
+     *  saved on an earlier visit only for what none of them prices (a source that doesn't answer here keeps no
+     *  say in a price another one gave). */
+    or(fallback: PriceService): PriceService {
+        return new PriceService(this.binancePrices, this.monobankPrices, this.okxPrices, this.coingeckoPrices,
+            this.fiatRates, fallback);
     }
 
     /**
@@ -34,12 +47,14 @@ export default class PriceService {
      * fiat's has no fiat rate, and is priced as a coin.
      */
     usdOf(currency: string, kind: CurrencyKind, amount = 1): number {
-        return this.convert(currency, kind === 'fiat' && isFiat(currency), amount, USD);
+        const usd = this.convert(currency, kind === 'fiat' && isFiat(currency), amount, USD);
+        return this.fallback && !known(usd) ? this.fallback.usdOf(currency, kind, amount) : usd;
     }
 
     /** `amount` of one currency in another, where there is no holding (a rate): the codes decide what they are. */
     transform(currencyFrom: string, amount: number, currencyTo: string): number {
-        return this.convert(currencyFrom, isFiat(currencyFrom), amount, currencyTo);
+        const to = this.convert(currencyFrom, isFiat(currencyFrom), amount, currencyTo);
+        return this.fallback && !known(to) ? this.fallback.transform(currencyFrom, amount, currencyTo) : to;
     }
 
     private convert(currencyFrom: string, fromFiat: boolean, amount: number, currencyTo: string): number {
