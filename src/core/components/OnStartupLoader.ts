@@ -16,7 +16,8 @@ import {useEffect, useState} from "react";
 export const SYNC_SCREEN_MAX = 8_000;
 export const SYNC_GIVE_UP = 60_000;
 
-/** (each exchange's prices and market list: an answer or a failure came on this visit, or the list was saved) */
+/** (each exchange's prices and market list: an answer came on this visit, or failures before one (see
+ *  integrations/answeredAtStart), or the list was saved) */
 export interface MarketSources {
     binancePricesAnswered: boolean,
     binanceCurrenciesAnswered: boolean,
