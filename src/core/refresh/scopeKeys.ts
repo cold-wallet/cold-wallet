@@ -62,6 +62,13 @@ export const isAddressScope = (key: string) =>
 /** The holding such a scope is of. */
 export const assetIdOfAddressScope = (key: string) => key.slice(key.indexOf('/') + 1);
 
+/** A Tron or TON address's holdings are all read in one answer (see ChainAddressLoader): one scope for them
+ *  all, under the address, "address:<address>/chain <address>". */
+export const chainScope = (address: string) => addressScope(addressSourceKey(address), 'chain ' + address);
+export const isChainScope = (key: string) => isAddressScope(key) && assetIdOfAddressScope(key).startsWith('chain ');
+/** The holdings of a Tron or TON address: "chain <SYMBOL> <network> <address>". */
+export const isChainHolding = (assetId: string) => assetId.startsWith('chain ');
+
 /** An exchange's refresh scope: the same key as its source on the dashboard. */
 export const ccxtScope = (exchange: string) => `ccxt:${exchange}`;
 

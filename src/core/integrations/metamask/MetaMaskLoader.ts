@@ -8,7 +8,7 @@ import useInterval from "../../utils/useInterval";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
-import {addressScope, assetIdOfAddressScope, isAddressScope, METAMASK, metaMaskScope} from "../../refresh/scopeKeys";
+import {addressScope, assetIdOfAddressScope, isAddressScope, isChainScope, METAMASK, metaMaskScope} from "../../refresh/scopeKeys";
 import StorageFactory from "../../domain/StorageFactory";
 import AssetDTO, {crypto} from "../../domain/AssetDTO";
 import {chainIdToName, metaMaskChains} from "./MetaMaskChains";
@@ -405,7 +405,8 @@ export default function MetaMaskLoader(
     // the token reads (viem checks it), and no token of it would ever be found. They are read whether
     // MetaMask is on or not: switched off, its addresses are the wallet's own.
     const metaMaskKept = !!userData.settings?.metaMask?.enabled;
-    const tracked = useMemo(() => trackedAddresses(userData.settings),
+    // (EVM ones: Tron's and TON's are read by ChainAddressLoader)
+    const tracked = useMemo(() => trackedAddresses(userData.settings).filter(a => a.network === 'evm'),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [userData.settings?.addresses, userData.settings?.metaMask?.accounts]);
     const keptAccounts = useMemo(() => tracked.map(a => a.address), [tracked]);
@@ -717,7 +718,8 @@ export default function MetaMaskLoader(
 
     // (those of MetaMask, and of each address of its own)
     useRetry(tracker, '', keys => {
-        const own = keys.filter(isAddressScope);
+        // (a Tron or TON address's are ChainAddressLoader's)
+        const own = keys.filter(k => isAddressScope(k) && !isChainScope(k));
         if (own.length) void loadBalances(own.map(assetIdOfScope), false);
     });
 
@@ -935,7 +937,7 @@ export default function MetaMaskLoader(
     const assetScopes = (metaMaskAssets || []).map(a => scopeOf(a.id)).join('\n');
     useEffect(() => {
         const scopes = new Set(assetScopes.split('\n'));
-        tracker.forget(k => isAddressScope(k) && !scopes.has(k));
+        tracker.forget(k => isAddressScope(k) && !isChainScope(k) && !scopes.has(k));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [assetScopes]);
 

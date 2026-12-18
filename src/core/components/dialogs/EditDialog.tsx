@@ -16,7 +16,7 @@ import { assetColor } from '../../ui/visual';
 import { CoinChip } from '../dashboard/AssetIcon';
 import useBackCloses from '../../utils/useBackCloses';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
-import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
+import { trackedAddress, trackedAddresses } from '../../integrations/metamask/walletAddresses';
 import { shortAddress } from '../../ui/visual';
 import AddressForm from './AddressForm';
 import { AddressesIcon } from './AddressesSettings';
@@ -139,7 +139,9 @@ export default function EditDialog({ props }: { props: Props }) {
   // an address pasted in the search: it is tracked; one that can't be is said so (a
   // mistyped one too, or one with something around it: any text with a long 0x…)
   const pasted = detectAddress(q);
-  const already = pasted.kind === 'evm' ? trackedAddresses(props.userData.settings).find((a) => a.address === pasted.address) : undefined;
+  // (an EVM, Tron or TON one: read here)
+  const readable = pasted.kind === 'evm' || pasted.kind === 'tron' || pasted.kind === 'ton' ? pasted.address : null;
+  const already = readable ? trackedAddress(trackedAddresses(props.userData.settings), readable) : undefined;
   const notAddress = pasted.kind === 'other' || (pasted.kind === 'wrong' && (pasted.why !== 'unknown' || /0x[0-9a-f]{12}/i.test(q))) ? addressProblem(pasted) : null;
 
   const cur = (currency || '') as string;
@@ -167,11 +169,11 @@ export default function EditDialog({ props }: { props: Props }) {
             </div>
             {q ? (
               <div className="asset-list">
-                {pasted.kind === 'evm' && (
-                  <button className="asset-li asset-li--addr" disabled={!!already} onClick={() => track(pasted.address)}>
+                {readable && (
+                  <button className="asset-li asset-li--addr" disabled={!!already} onClick={() => track(readable)}>
                     <span className="asset-li__ico"><AddressesIcon /></span>
                     <span className="asset-li__main">
-                      <span className="asset-li__code">{already ? already.name || shortAddress(pasted.address) : `Track ${shortAddress(pasted.address)}`}</span>
+                      <span className="asset-li__code">{already ? already.name || shortAddress(readable) : `Track ${shortAddress(readable)}`}</span>
                       <span className="asset-li__name">{already ? 'Already on your list of addresses' : 'Its balances update by themselves'}</span>
                     </span>
                   </button>
@@ -189,8 +191,8 @@ export default function EditDialog({ props }: { props: Props }) {
                     </div>
                   );
                 })}
-                {results.length === 0 && pasted.kind !== 'evm' && notAddress && <p className="asset-list__said" role="alert">{notAddress}</p>}
-                {results.length === 0 && pasted.kind !== 'evm' && !notAddress && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13, overflowWrap: 'anywhere' }}>No matches for “{q}”.</div>}
+                {results.length === 0 &&  !readable && notAddress && <p className="asset-list__said" role="alert">{notAddress}</p>}
+                {results.length === 0 &&  !readable && !notAddress && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13, overflowWrap: 'anywhere' }}>No matches for “{q}”.</div>}
               </div>
             ) : (
               <>

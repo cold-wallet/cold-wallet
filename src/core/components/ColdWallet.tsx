@@ -56,6 +56,7 @@ import {isChangePeriod} from "../history/totalChange";
 import {isHistoryKind} from "../history/historySeries";
 import {type BalanceHistory, emptyHistory} from "../history/balanceHistory";
 import {withAddresses, withNamedAddress, withoutTrackedAddress} from "../integrations/metamask/walletAddresses";
+import ChainAddressLoader from "../integrations/chains/ChainAddressLoader";
 
 /** the history of a wallet that keeps none on this device */
 const NO_HISTORY = emptyHistory();
@@ -333,6 +334,10 @@ export default function ColdWallet(
         metaMaskHasProvider,
         metaMaskHandleConnect,
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
+    // the wallet's Tron and TON addresses: each a source of its own, as an EVM address
+    const chains = ChainAddressLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, balanceStorage, userData, refreshTracker)
+    const addressAssets = useMemo(() => [...metaMaskAssets, ...chains.chainAssets], [metaMaskAssets, chains.chainAssets])
+    const allAddressSources = [...addressSources, ...chains.chainSources]
     // (kept here, not in Settings: MetaMask may be allowed once that is closed)
     const metaMaskSwitch = useMetaMaskSwitch({
         walletId: userData.id,
@@ -350,14 +355,15 @@ export default function ColdWallet(
     // it gives here.
     const removeMetaMaskAddress = (address: string) => {
         changeUserData((now) => ({...now, settings: withoutTrackedAddress(now.settings, address)}));
-        forgetMetaMaskAddress(address);
+        if (chains.isChainAddress(address)) chains.forgetChainAddress(address);
+        else forgetMetaMaskAddress(address);
     };
 
     // every holding the dashboard shows: manual + each integration that is switched on
     const allAssets = useMemo(() => collectHoldings({
         userData, binanceUserData, okxUserData, monobankUserData,
-        metaMaskAssets, ccxtUserData,
-    }), [userData, binanceUserData, okxUserData, monobankUserData, metaMaskAssets, ccxtUserData]);
+        metaMaskAssets: addressAssets, ccxtUserData,
+    }), [userData, binanceUserData, okxUserData, monobankUserData, addressAssets, ccxtUserData]);
 
     // The holdings priced as coins, for the CoinGecko price fetch: not fiat (priced from the rates;
     // CoinGecko would answer for some coin with its ticker), unless its code isn't a known fiat (priced
@@ -376,8 +382,8 @@ export default function ColdWallet(
     }, [heldCoins, neededPriceSymbols]);
 
     const anyAssetExist = useMemo(
-        () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, metaMaskAssets),
-        [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, metaMaskAssets]
+        () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, addressAssets),
+        [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, addressAssets]
     )
     // The "Add asset" window. It opens by itself once, right after a new wallet is created; after
     // that only when asked for (the empty dashboard has its own "Add asset" button), so closing it
@@ -445,6 +451,7 @@ export default function ColdWallet(
         setMonobankUserData(null);
         setCcxtUserData({} as CcxtAccountsData);
         clearMetaMaskData();
+        chains.clearChainData();
     }
 
     // A new wallet is created locked with a passkey or a PIN and opens unlocked.
@@ -671,7 +678,7 @@ export default function ColdWallet(
                 assets: allAssets,
                 sources: historySources({
                     status, settings: userData.settings, now,
-                    addresses: addressSources,
+                    addresses: allAddressSources,
                     holds: (scope) => scopeHolds(scope, binanceUserData, okxUserData, ccxtUserData),
                 }),
                 fresh: new PriceService(
@@ -729,6 +736,7 @@ export default function ColdWallet(
         if (sourceKey === 'binance') void refreshBinance();
         else if (sourceKey === 'okx') void refreshOkx();
         else if (sourceKey === 'monobank') void refreshMonobank();
+        else if (chains.isChainSource(sourceKey)) void chains.refreshChains(sourceKey);
         else if (sourceKey === METAMASK || isAddressSource(sourceKey)) void refreshMetaMask(sourceKey);
         else if (sourceKey.startsWith('ccxt:')) void refreshCcxt([sourceKey.slice('ccxt:'.length)]);
     }
@@ -740,6 +748,7 @@ export default function ColdWallet(
         void refreshMonobank();
         void refreshCcxt();
         void refreshMetaMask();
+        void chains.refreshChains();
     }
     function refreshAsset(asset: AssetDTO) {
         wakeBalances();
@@ -749,6 +758,8 @@ export default function ColdWallet(
         } else if (asset.isOkxAsset) {
             const part = okxAssetPart(asset.id);
             if (part) void refreshOkx([okxPartScope(part)]);
+        } else if (chains.isChainHolding(asset.id)) {
+            void chains.refreshChainAsset(asset.id);
         } else if (isAddressAsset(asset)) {
             void refreshMetaMaskAsset(asset.id);
         }
@@ -760,12 +771,13 @@ export default function ColdWallet(
         assetScope: (asset: AssetDTO) => assetRefreshScope(asset, binanceUserData, metaMaskRefreshable),
         refreshAsset,
         metaMaskScan,
-        scanOf: searchOfSource,
-        scanOfAddress: searchOfAddress,
-        awaitedScanOf: awaitedSearchOf,
+        scanOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? null : searchOfSource(sourceKey)),
+        scanOfAddress: (address: string) => (chains.isChainAddress(address) ? null : searchOfAddress(address)),
+        awaitedScanOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainAwaitedOf(sourceKey) : awaitedSearchOf(sourceKey)),
         tokenListRetryAt: coinListRetryAt,
-        addressRead,
-        scopesOf: (sourceKey: string) => (sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
+        addressRead: (address: string) => (chains.isChainAddress(address) ? chains.chainAddressRead(address) : addressRead(address)),
+        scopesOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainScopesOf(sourceKey)
+            : sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };
 
     // 16k coin names sorted: only when the Add asset search first asks for them, and once per change
@@ -816,7 +828,7 @@ export default function ColdWallet(
         metaMaskSettingsEnabled,
         metaMaskHasProvider,
         metaMaskSwitch,
-        metaMaskAssets,
+        metaMaskAssets: addressAssets,
         refreshMetaMaskAsset,
         metaMaskWallet,
         metaMaskGiven,

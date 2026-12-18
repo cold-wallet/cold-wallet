@@ -16,7 +16,7 @@
 //                                          cryptocurrency-icons colour icons)
 //   public/asset-icons/source/<key>.svg    integration / exchange marks (and <key>-badge.svg, a
 //                                          smaller mark for the badge on each holding)
-//   public/asset-icons/network/<key>.svg   EVM network marks, for the badge on an address's holding
+//   public/asset-icons/network/<key>.svg   network marks (EVM, Tron, TON), for the badge on an address's holding
 //   src/core/ui/assetIcons.data.ts   the code lists the app looks up
 //
 // Fiat currencies have no image files: they are drawn as a currency-symbol tile at runtime
@@ -176,13 +176,13 @@ function buildSources() {
 }
 
 // ---------------------------------------------------------------- networks
-// key (see src/core/integrations/metamask/networkIcons.ts) → web3icons network mark: the networks an
-// address's holdings are searched on. The network's own mark, not its coin's: Base, Arbitrum, OP and
+// key (see src/core/ui/assetIcons.ts) → web3icons network mark: the networks an address's holdings are
+// searched on (the EVM ones), and Tron and TON. The network's own mark, not its coin's: Base, Arbitrum, OP and
 // Unichain all have ETH.
 const NETWORKS = {
   ethereum: 'ethereum', optimism: 'optimism', cronos: 'cronos', bnb: 'binance-smart-chain', gnosis: 'gnosis',
   unichain: 'unichain', polygon: 'polygon', fantom: 'fantom', base: 'base', arbitrum: 'arbitrum-one',
-  avalanche: 'avalanche', celo: 'celo',
+  avalanche: 'avalanche', celo: 'celo', tron: 'tron', ton: 'ton',
 };
 
 function buildNetworks() {

@@ -149,8 +149,10 @@ export const holdingTitle = (a: AssetDTO, code = a.currency, fullName?: string):
 export function pastHoldingTitle(id: string, was: { name: string; currency: string; source: string },
                                  names: ReadonlyMap<string, string | undefined>, metaMask: readonly string[],
                                  fullName?: string): string {
-  // (the id of one read from an address ends with it, see MetaMaskLoader)
-  const address = /^metamask .* (0x[0-9a-f]{40})$/i.exec(id)?.[1].toLowerCase();
+  // (the id of one read from an address ends with it, see MetaMaskLoader and ChainAddressLoader: a Tron one
+  // as it is written)
+  const read = /^metamask .* (0x[0-9a-f]{40})$/i.exec(id)?.[1].toLowerCase() ?? /^chain .* (\S+)$/.exec(id)?.[1];
+  const address = read && [...names.keys()].find((k) => k.toLowerCase() === read.toLowerCase()) || read;
   if (!address) {
     // (what its row was: an exchange's is named by its account, see holdingRowName)
     const { name, currency, source } = was;

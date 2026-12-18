@@ -3,6 +3,8 @@ import uuidGenerator from "../uuidGenerator";
 import UserData, {MetaMaskIntegrationSettingsData, UserSettings} from "../../domain/UserData";
 import {AddressBalanceResult, MetaMaskAccount} from "../../integrations/metamask/MetaMaskWallet";
 import {initUserDataHolder} from "../../services/UserDataService";
+import type {ChainNetwork} from "../../integrations/chains/chainAddresses";
+import {ChainBalance, NATIVE} from "../../integrations/chains/readChains";
 
 /** Builds a fresh demo UserDataHolder (random demo assets + demo settings), already in demo mode. */
 export function buildDemoUserDataHolder() {
@@ -109,6 +111,22 @@ export function createDemoAddressAssets(address: string) {
         asset.address = address;
         asset.chainId = chainId;
         return asset;
+    });
+}
+
+/** The demo's Tron and TON addresses (valid ones, of nobody: see chainAddresses). */
+export const DEMO_TRON_ADDRESS = "TTV2NzGd96Wkh1v1tBKZK7UdFoBvhRMwwY";
+export const DEMO_TON_ADDRESS = "UQDAHcAdwB3AHcAdwB3AHcAdwB3AHcAdwB3AHcAdwB3AHTM3";
+
+/** What a Tron or TON address of the demo holds: its network's own coin, and a token or two, as read (see
+ *  ChainAddressLoader). */
+export function createDemoChainBalances(network: ChainNetwork, address: string): ChainBalance[] {
+    const tokens = network === 'tron' ? ["USDT", "JST"] : ["USDT", "NOT"];
+    const symbols = [NATIVE[network].symbol, ...tokens.slice(0, 1 + Math.floor(Math.random() * tokens.length))];
+    return symbols.map((symbol, i) => {
+        const formatted = getRandomAmount(symbol, AssetType.crypto).toFixed(6);
+        return {network, address, symbol, decimals: 6, value: formatted.replace('.', ''), formatted,
+            ...(i ? {token: symbol} : {})};
     });
 }
 
@@ -243,7 +261,9 @@ export function createDemoUserSettings() {
             } as MetaMaskAccount,
         } as MetaMaskIntegrationSettingsData
     );
-    settings.addresses = [{network: 'evm', address: DEMO_ADDRESS, name: 'Savings wallet', addedAt: 0}];
+    settings.addresses = [{network: 'evm', address: DEMO_ADDRESS, name: 'Savings wallet', addedAt: 0},
+        {network: 'tron', address: DEMO_TRON_ADDRESS, name: 'Tron wallet', addedAt: 0},
+        {network: 'ton', address: DEMO_TON_ADDRESS, name: 'Telegram wallet', addedAt: 0}];
     return settings;
 }
 

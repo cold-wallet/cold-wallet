@@ -1,0 +1,245 @@
+// integrations/chains/ChainAddressLoader.ts — the balances of the wallet's Tron and TON addresses: read once it opens,
+// every ten minutes after that, and when asked (a click on refresh). Each address is a source of its own, as an EVM
+// address is (see MetaMaskLoader): its group on the dashboard, its line in the history. Its holdings are all read
+// in one answer, so one refresh scope covers them (see chainScope). What was read is kept on this device, not in the
+// wallet's backups: it is read again on another.
+import {useEffect, useMemo, useRef} from "react";
+import UserData from "../../domain/UserData";
+import AssetDTO, {crypto} from "../../domain/AssetDTO";
+import StorageFactory from "../../domain/StorageFactory";
+import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
+import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
+import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
+import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
+import {addressSourceKey, assetIdOfAddressScope, chainScope, isChainHolding, isChainScope} from "../../refresh/scopeKeys";
+import useInterval from "../../utils/useInterval";
+import {DEMO_REFRESH_MS} from "../../refresh/demo";
+import {createDemoChainBalances} from "../../utils/DemoAssetsGenerator";
+import type {MetaMaskState} from "../../history/snapshot";
+import type {AddressSource, MetaMaskScanProgress} from "../metamask/MetaMaskLoader";
+import {addressLabel, trackedAddress, trackedAddresses} from "../metamask/walletAddresses";
+import {CHAIN_IDS, CHAIN_NAMES, ChainNetwork} from "./chainAddresses";
+import {ChainBalance, ChainReadError, chainTokens, readTon, readTron, tronDecimals} from "./readChains";
+
+/** What was read of each address (by its key, see keyOf): when, and its balances. */
+export type ChainData = { [key: string]: { readAt: number; balances: ChainBalance[] } };
+
+/** How often an address is read again. */
+export const CHAIN_READ_EVERY = 10 * 60_000;
+/** How often what is due is looked for (one address at a time: the APIs answer a browser without a key slowly). */
+const TICK_MS = 2_000;
+
+const keyOf = (address: string) => address.toLowerCase();
+/** A holding's id: "chain <SYMBOL> <network> <address>", as an EVM address's ("metamask USDT Base 0x…"). */
+export const chainAssetId = (b: Pick<ChainBalance, 'symbol' | 'network' | 'address'>) =>
+    `chain ${b.symbol} ${CHAIN_NAMES[b.network]} ${b.address}`;
+/** The address a holding's id ends with. */
+const addressOfId = (assetId: string) => assetId.slice(assetId.lastIndexOf(' ') + 1);
+
+/** The balances read now, put in place of those kept: the network's own coin always; the tokens only when they
+ *  could be told (the coin directory was here), else those kept stay. Empty ones go. */
+export function withRead(kept: ChainBalance[] | undefined, read: ChainBalance[], tokensTold: boolean): ChainBalance[] {
+    const coin = read.filter(b => !b.token);
+    const tokens = tokensTold ? read.filter(b => b.token) : (kept || []).filter(b => b.token);
+    return [...coin, ...tokens].filter(b => b.value !== '0');
+}
+
+export default function ChainAddressLoader(
+    isDemoMode: boolean,
+    loadingUserDataAllowed: boolean,
+    binanceCurrencies: { [symbol: string]: BinanceCurrencyResponse } | null,
+    coinGeckoCurrencies: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
+    storageFactory: StorageFactory,
+    userData: UserData,
+    tracker: RefreshTracker,
+) {
+    const [saved, setSaved] = storageFactory.createStorage<ChainData>("chainAddressData", () => ({}));
+    const data: ChainData = useMemo(() => (saved && typeof saved === 'object' ? saved : {}), [saved]);
+    const latest = useRef(data);
+    latest.current = data;
+
+    const addresses = useMemo(() =>
+            trackedAddresses(userData.settings).filter((a): a is typeof a & { network: ChainNetwork } => a.network !== 'evm'),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [userData.settings?.addresses]);
+    const reading = !isDemoMode && loadingUserDataAllowed && addresses.length > 0;
+
+    const tokens = useMemo(() => ({tron: chainTokens(coinGeckoCurrencies, 'tron'), ton: chainTokens(coinGeckoCurrencies, 'ton')}),
+        [coinGeckoCurrencies]);
+    const tokensNow = useRef(tokens);
+    tokensNow.current = tokens;
+
+    // a TRC-20 token's decimals never change: asked once per visit, or taken from what was read before
+    const decimals = useRef(new Map<string, number>());
+    const decimalsOf = async (contract: string, owner: string) => {
+        const known = decimals.current.get(contract)
+            ?? Object.values(latest.current).flatMap(e => e.balances).find(b => b.token === contract)?.decimals;
+        if (known !== undefined) return known;
+        const asked = await tronDecimals(contract, owner);
+        decimals.current.set(contract, asked);
+        return asked;
+    };
+
+    // Addresses taken off the wallet, or of a wallet another one replaced: a read on its way doesn't land.
+    const forgotten = useRef(new Map<string, number>());
+    const forgottenSince = () => {
+        const then = new Map(forgotten.current);
+        return (address: string) => forgotten.current.get(keyOf(address)) !== then.get(keyOf(address));
+    };
+
+    // the demo's addresses hold a sample, made once for the session (an address of its own, put on its list, too)
+    const demoBalances = useRef(new Map<string, ChainBalance[]>());
+    const demoOf = (a: { network: ChainNetwork, address: string }) => {
+        const made = demoBalances.current.get(keyOf(a.address)) || createDemoChainBalances(a.network, a.address);
+        demoBalances.current.set(keyOf(a.address), made);
+        return made;
+    };
+
+    const runner = useScopedRunner(tracker, true);
+    const read = (list: string[], manual: boolean): Promise<void> => {
+        const asked = addresses.filter(a => list.some(l => keyOf(l) === keyOf(a.address)));
+        if (asked.length && isDemoMode) {
+            // no real address behind the demo's: only the refresh button turns for a moment
+            return runner(asked.map(a => chainScope(a.address)), manual, async (keys, settle) => {
+                await new Promise(r => setTimeout(r, DEMO_REFRESH_MS));
+                keys.forEach(settle.ok);
+            });
+        }
+        if (!asked.length || !reading) return Promise.resolve();
+        const before = tracker.current();
+        return runner(asked.map(a => chainScope(a.address)), manual, async (keys, settle) => {
+            for (const key of keys) {
+                const a = trackedAddress(asked, assetIdOfAddressScope(key).slice('chain '.length)) as (typeof asked)[number] | undefined;
+                if (!a) {
+                    settle.skip(key);
+                    continue;
+                }
+                const isForgotten = forgottenSince();
+                const told = tokensNow.current[a.network];
+                let found: ChainBalance[];
+                try {
+                    found = a.network === 'tron'
+                        ? await readTron(a.address, told, contract => decimalsOf(contract, a.address))
+                        : await readTon(a.address, told);
+                } catch (e) {
+                    const error = stateOf(before, key).error;
+                    // quiet unless asked for, or failing again: a public API fails now and then
+                    const loud = manual || (!!error && error.kind === 'retry' && !error.quiet);
+                    const message = e instanceof ChainReadError && e.busy
+                        ? `${a.network === 'tron' ? 'TronGrid' : 'tonapi'} has too many requests from your network just now`
+                        : e instanceof Error ? e.message : 'The network did not answer';
+                    settle.fail(key, message, 'retry', !loud);
+                    continue;
+                }
+                if (!settle.live() || isForgotten(a.address)) {
+                    settle.skip(key);
+                    continue;
+                }
+                const k = keyOf(a.address);
+                setSaved(prev => {
+                    const was = prev && typeof prev === 'object' ? prev : {};
+                    const next = {...was, [k]: {readAt: Date.now(), balances: withRead(was[k]?.balances, found, !!told)}};
+                    latest.current = next;
+                    return next;
+                });
+                settle.ok(key);
+            }
+        });
+    };
+
+    // what is due: read when the wallet opens, then every ten minutes; what failed is left to its retry
+    useInterval(() => {
+        const status = tracker.current();
+        const now = Date.now();
+        const due = addresses.filter(a => dueForPoll(stateOf(status, chainScope(a.address)), now, CHAIN_READ_EVERY));
+        if (due.length) void read(due.map(a => a.address), false);
+    }, reading ? TICK_MS : null);
+
+    useRetry(tracker, '', keys => {
+        const own = keys.filter(isChainScope).map(k => assetIdOfAddressScope(k).slice('chain '.length));
+        if (own.length) void read(own, false);
+    }, () => 0, reading);
+
+    // addresses that went away take their refresh state with them
+    const scopes = addresses.map(a => chainScope(a.address)).join('\n');
+    useEffect(() => {
+        const kept = new Set(scopes.split('\n'));
+        tracker.forget(k => isChainScope(k) && !kept.has(k));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [scopes]);
+
+    const chainAssets = useMemo(() => addresses.flatMap(a => ((isDemoMode ? demoOf(a) : data[keyOf(a.address)]?.balances) || []).map(b => {
+        const id = chainAssetId({...b, address: a.address});
+        const asset = new AssetDTO(id, b.symbol, b.formatted, id.replace(/^chain /, ''),
+            binanceCurrencies?.[b.symbol]?.precision || 8, crypto);
+        asset.address = a.address;
+        asset.addressName = addressLabel(a.address, a.name);
+        asset.chainId = CHAIN_IDS[a.network];
+        return asset;
+    })),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [isDemoMode, addresses, data, binanceCurrencies]);
+
+    const readAt = (address: string) => (isDemoMode ? 1 : data[keyOf(address)]?.readAt || 0);
+    const mine = (sourceKey: string) => addresses.find(a => addressSourceKey(a.address) === sourceKey);
+
+    /** Each address as a source in the history: whether its balances are all there are. */
+    const chainSources: AddressSource[] = addresses.map(a => {
+        const read = readAt(a.address) > 0;
+        const state: MetaMaskState = isDemoMode ? {ready: true, searched: true, tokens: []} : {
+            // (its tokens can be told only with the coin directory)
+            ready: !!tokens[a.network], searched: read, tokens: [chainScope(a.address)], asRead: read,
+        };
+        return {key: addressSourceKey(a.address), state};
+    });
+
+    return {
+        chainAssets,
+        chainSources,
+        /** the source is a Tron or TON address of the wallet's */
+        isChainSource: (sourceKey: string) => !!mine(sourceKey),
+        /** the address is a Tron or TON one of the wallet's */
+        isChainAddress: (address: string) => !!trackedAddress(addresses, address),
+        /** the parts of a source's refresh state */
+        chainScopesOf: (sourceKey: string): string[] => (mine(sourceKey) ? [sourceKey] : []),
+        /** an address never read yet: it is being read (a source that shows nothing yet) */
+        chainAwaitedOf: (sourceKey: string): MetaMaskScanProgress | null => {
+            const a = mine(sourceKey);
+            return a && reading && !readAt(a.address) ? {done: 0, total: 1} : null;
+        },
+        /** the address was read: one that shows nothing holds nothing */
+        chainAddressRead: (address: string) => readAt(address) > 0,
+        /** a holding of a Tron or TON address */
+        isChainHolding,
+        /** Read again, by hand: one source, or all of them. */
+        refreshChains: (sourceKey?: string): Promise<void> => {
+            const list = addresses.filter(a => !sourceKey || addressSourceKey(a.address) === sourceKey);
+            const plan = planManual(tracker.current(), list.map(a => chainScope(a.address)), Date.now());
+            tracker.pulse(plan.fresh);
+            return read(plan.fetch.map(k => assetIdOfAddressScope(k).slice('chain '.length)), true);
+        },
+        /** Read one holding's address again, by hand. */
+        refreshChainAsset: async (assetId: string): Promise<boolean> => {
+            const address = addressOfId(assetId);
+            const plan = planManual(tracker.current(), [chainScope(address)], Date.now());
+            tracker.pulse(plan.fresh);
+            await read(plan.fetch.length ? [address] : [], true);
+            return true;
+        },
+        /** Forget what was read of an address (it was taken off the wallet). */
+        forgetChainAddress: (address: string) => {
+            forgotten.current.set(keyOf(address), (forgotten.current.get(keyOf(address)) ?? 0) + 1);
+            setSaved(prev => {
+                const next = {...(prev && typeof prev === 'object' ? prev : {})};
+                delete next[keyOf(address)];
+                return next;
+            });
+        },
+        /** Forget all of it (a new wallet replaced the old one). */
+        clearChainData: () => {
+            Object.keys(latest.current).forEach(k => forgotten.current.set(k, (forgotten.current.get(k) ?? 0) + 1));
+            addresses.forEach(a => forgotten.current.set(keyOf(a.address), (forgotten.current.get(keyOf(a.address)) ?? 0) + 1));
+            setSaved({});
+        },
+    };
+}

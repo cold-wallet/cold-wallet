@@ -1,19 +1,25 @@
 // utils/detectAddress.ts — what a pasted text is: an address that can be tracked (an EVM one: Ethereum, Base,
-// Arbitrum…), one of a network this version doesn't read yet (so that it can be said which), or what it looks
-// like instead. Nothing leaves the page: it is told by its form alone.
+// Arbitrum…; Tron; TON), one of a network this version doesn't read yet (so that it can be said which), or what it
+// looks like instead. Nothing leaves the page: it is told by its form alone.
 //
 // A private key or a recovery phrase isn't told from any other text: not all of them can be, and one that
 // isn't warned about would seem safe. It is no address, as anything else that is none (see addressProblem).
 import { isAddress } from 'viem';
+import { parseTonAddress, tonFriendly, tronAddressCheck } from '../integrations/chains/chainAddresses';
 
 export type DetectedAddress =
   | { kind: 'empty' }
   /** in lower case */
   | { kind: 'evm'; address: string }
+  /** as it is written: its letters' case is part of it */
+  | { kind: 'tron'; address: string }
+  /** as wallets show it now, however it was written (see tonFriendly) */
+  | { kind: 'ton'; address: string }
   | { kind: 'other'; network: string }
-  /** `checksum`: the letters' case says a character is wrong; `evm`: begun as an EVM address, not as long;
-   *  `payment`: a link to pay (its address is whoever asks for the money, or the token's contract) */
-  | { kind: 'wrong'; why: 'checksum' | 'evm' | 'name' | 'payment' | 'unknown' };
+  /** `checksum`: a character is wrong (the letters' case says so, or the check digits); `evm`: begun as an EVM
+   *  address, not as long; `payment`: a link to pay (its address is whoever asks for the money, or the token's
+   *  contract); `testnet`: of a test network */
+  | { kind: 'wrong'; why: 'checksum' | 'evm' | 'name' | 'payment' | 'testnet' | 'unknown' };
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 /** How many bytes a base58 text is; -1: it isn't one. */
@@ -32,16 +38,14 @@ function base58Bytes(text: string): number {
   return bytes.length + (/^1*/.exec(text) as RegExpExecArray)[0].length;
 }
 
-/** The network of an address that isn't an EVM one, by its form. */
+/** The network of an address that isn't one read here, by its form (Tron and TON are read: see detectAddress). */
 function otherNetwork(text: string): string | null {
   if (/^(bc1|tb1)[02-9ac-hj-np-z]{11,87}$/i.test(text)) return 'Bitcoin';
   if (/^[xyz]pub[1-9A-HJ-NP-Za-km-z]{100,112}$/.test(text)) return 'Bitcoin';
   if (/^ltc1[02-9ac-hj-np-z]{11,87}$/i.test(text)) return 'Litecoin';
-  if (/^[EUk0]Q[\w+/-]{46}$/.test(text) || /^(-1|0):[0-9a-f]{64}$/i.test(text)) return 'TON';
   const bytes = text.length >= 25 && text.length <= 44 ? base58Bytes(text) : -1;
   // (a version byte, 20 of the hash, 4 of the checksum)
   if (bytes === 25) {
-    if (/^T/.test(text)) return 'Tron';
     if (/^[13]/.test(text)) return 'Bitcoin';
     if (/^[LM]/.test(text)) return 'Litecoin';
     if (/^D/.test(text)) return 'Dogecoin';
@@ -63,6 +67,12 @@ export function detectAddress(pasted: string): DetectedAddress {
     return oneCase || isAddress('0x' + digits) ? { kind: 'evm', address: '0x' + digits.toLowerCase() } : { kind: 'wrong', why: 'checksum' };
   }
   if (/^0x/i.test(text) && text.length < 42) return { kind: 'wrong', why: 'evm' };
+  const tron = tronAddressCheck(text);
+  if (tron === 'ok') return { kind: 'tron', address: text };
+  if (tron === 'checksum') return { kind: 'wrong', why: 'checksum' };
+  const ton = parseTonAddress(text);
+  if (ton && typeof ton === 'object') return { kind: 'ton', address: tonFriendly(ton) };
+  if (ton) return { kind: 'wrong', why: ton };
   const network = otherNetwork(text);
   if (network) return { kind: 'other', network };
   if (/^[^\s.]+(\.[^\s.]+)*\.(eth|xyz|crypto)$/i.test(text)) return { kind: 'wrong', why: 'name' };
@@ -72,7 +82,7 @@ export function detectAddress(pasted: string): DetectedAddress {
 /** What to say of a text that isn't an address to track; null where there is nothing to. */
 export function addressProblem(found: DetectedAddress): string | null {
   if (found.kind === 'other') {
-    return `${/^[AEIOU]/.test(found.network) ? 'An' : 'A'} ${found.network} address. ${found.network} isn’t supported yet: only EVM addresses (Ethereum, Base, Arbitrum…) for now.`;
+    return `${/^[AEIOU]/.test(found.network) ? 'An' : 'A'} ${found.network} address. ${found.network} isn’t supported yet: EVM (Ethereum, Base, Arbitrum…), Tron and TON addresses for now.`;
   }
   if (found.kind !== 'wrong') return null;
   switch (found.why) {
@@ -80,6 +90,7 @@ export function addressProblem(found: DetectedAddress): string | null {
     case 'checksum': return 'A character in this address is wrong. Copy it again.';
     case 'evm': return 'Not a whole address: an EVM one is 0x and 40 characters.';
     case 'name': return 'Names aren’t supported yet: paste the address itself, 0x and 40 characters.';
-    default: return 'Not an address: an EVM one is 0x and 40 characters. No keys or phrases are needed.';
+    case 'testnet': return 'A test network address: only the main TON network is read.';
+    default: return 'Not an address: paste an EVM (0x…), Tron (T…) or TON (UQ… or EQ…) one. No keys or phrases are needed.';
   }
 }

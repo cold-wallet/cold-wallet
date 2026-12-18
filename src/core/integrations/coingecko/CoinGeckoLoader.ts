@@ -43,8 +43,8 @@ const FIRST_LIST_RETRIES_MS = [60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000];
 // fewer coins than this is a broken reply, not the directory (it lists ~16k)
 const CURRENCIES_MIN = 1_000;
 // What the saved directory holds; a directory saved by a version with another number is loaded again
-// (2: with the contracts of the coins it leaves out, see tokenIndex).
-const DIRECTORY_SCHEMA = 2;
+// (2: with the contracts of the coins it leaves out, see tokenIndex; 3: with Tron's and TON's contracts too).
+const DIRECTORY_SCHEMA = 3;
 const FAILURES_BEFORE_GIVING_UP = 3;
 
 export default function CoinGeckoLoader(

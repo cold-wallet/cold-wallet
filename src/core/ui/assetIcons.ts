@@ -3,6 +3,7 @@
 // fetched by <img> only when shown. A null result means "no icon": callers keep the coloured
 // text chip / letter mark, so unknown currencies and exchanges render exactly as before.
 import { chainIdToName } from '../integrations/metamask/MetaMaskChains';
+import { CHAIN_IDS, CHAIN_NAMES } from '../integrations/chains/chainAddresses';
 import { CRYPTO_ICON_CODES, NETWORK_ICON_KEYS, ROUND_CRYPTO_ICON_CODES, SOURCE_BADGE_KEYS, SOURCE_ICON_KEYS } from './assetIcons.data';
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'asset-icons/';
@@ -54,16 +55,19 @@ export function sourceIconUrl(key: string | null | undefined): string | null {
 }
 
 const NETWORK_ICONS = new Set(NETWORK_ICON_KEYS);
-/** The mark of each EVM network an address's holdings are searched on (see build.mjs), by its chain id. */
+/** The mark of each network an address's holdings are read on (see build.mjs), by its chain id: the EVM ones,
+ *  Tron and TON (see CHAIN_IDS). */
 const NETWORK_KEYS: { readonly [chainId: number]: string } = {
   1: 'ethereum', 10: 'optimism', 25: 'cronos', 56: 'bnb', 100: 'gnosis', 130: 'unichain', 137: 'polygon',
   250: 'fantom', 8453: 'base', 42161: 'arbitrum', 42220: 'celo', 43114: 'avalanche',
+  [CHAIN_IDS.tron]: 'tron', [CHAIN_IDS.ton]: 'ton',
 };
+const OTHER_NAMES: { readonly [chainId: number]: string } = { [CHAIN_IDS.tron]: CHAIN_NAMES.tron, [CHAIN_IDS.ton]: CHAIN_NAMES.ton };
 
-/** An EVM network by its chain id: its name, as the holdings' names have it (viem's), and its mark (null: none
- *  bundled, its initial is drawn instead). Undefined for a chain viem doesn't know. */
+/** A network by its chain id: its name, as the holdings' names have it (viem's for an EVM one), and its mark
+ *  (null: none bundled, its initial is drawn instead). Undefined for a chain that isn't known here. */
 export function networkOf(chainId: number | null | undefined): { name: string; icon: string | null } | undefined {
-  const name = chainId ? chainIdToName[chainId] : undefined;
+  const name = chainId ? chainIdToName[chainId] ?? OTHER_NAMES[chainId] : undefined;
   if (!name) return undefined;
   const key = NETWORK_KEYS[chainId as number];
   return { name, icon: key && NETWORK_ICONS.has(key) ? BASE + 'network/' + key + '.svg' : null };

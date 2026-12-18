@@ -178,7 +178,8 @@ export default function AddressesSettings({ props }: { props: Props }) {
                               onRemove={() => { focusAfter.current = near(asking); setRemoving(null); setOpen(null); props.removeMetaMaskAddress(asking); }} />
       )}
 
-      {tracked.length > 0 && !demo && (
+      {/* (an EVM address's tokens are searched for; a Tron or TON one's all come in one answer) */}
+      {tracked.some((t) => t.network === 'evm') && !demo && (
         <div className="cfg-note scan-row">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <span className="scan-row__txt">Popular tokens are searched on refresh and every 30 minutes, all once a day.</span>
