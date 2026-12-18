@@ -1,4 +1,4 @@
-import { keptAddress, networkOfAddress, parseTonAddress, tonFriendly, tonRawOf, tronAddressCheck } from './chainAddresses';
+import { isOfNetwork, keptAddress, networkOfAddress, parseTonAddress, sameAddressKey, tonFriendly, tonRawOf, tronAddressCheck } from './chainAddresses';
 
 const TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 const TON_RAW = '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe';
@@ -47,7 +47,19 @@ describe('an address kept', () => {
     expect(networkOfAddress('0x00000000000000000000000000000000000000AA')).toBe('evm');
     expect(networkOfAddress(TRON)).toBe('tron');
     expect(networkOfAddress(TON_RAW)).toBe('ton');
-    expect(networkOfAddress('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh')).toBeNull();
+    expect(networkOfAddress('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh')).toBe('bitcoin');
+    expect(networkOfAddress('LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9')).toBe('litecoin');
+    expect(networkOfAddress('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')).toBeNull();
+  });
+
+  it('of a wallet\'s key that may be Bitcoin\'s or Litecoin\'s is of both, and the same key however it is written', () => {
+    const xpub = 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj';
+    expect(isOfNetwork(xpub, 'bitcoin')).toBe(true);
+    expect(isOfNetwork(xpub, 'litecoin')).toBe(true);
+    expect(isOfNetwork('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', 'litecoin')).toBe(false);
+    expect(keptAddress(`pkh([73c5da0a/44'/0'/0']${xpub}/<0;1>/*)`)).toBe(`pkh(${xpub})`);
+    expect(sameAddressKey(`pkh(${xpub})`)).toBe(sameAddressKey(xpub));
+    expect(keptAddress('BC1QXY2KGDYGJRSQTZQ2N0YRF2493P83KKFJHX0WLH')).toBe('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh');
   });
 
   it('is written one way: EVM in lower case, Tron as it is, TON as wallets show it', () => {

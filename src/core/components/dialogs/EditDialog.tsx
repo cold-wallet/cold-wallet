@@ -139,8 +139,9 @@ export default function EditDialog({ props }: { props: Props }) {
   // an address pasted in the search: it is tracked; one that can't be is said so (a
   // mistyped one too, or one with something around it: any text with a long 0x…)
   const pasted = detectAddress(q);
-  // (an EVM, Tron or TON one: read here)
-  const readable = pasted.kind === 'evm' || pasted.kind === 'tron' || pasted.kind === 'ton' ? pasted.address : null;
+  // (an EVM, Tron, TON, Bitcoin or Litecoin one, or a key: read here)
+  const readable = pasted.kind === 'evm' || pasted.kind === 'tron' || pasted.kind === 'ton' || pasted.kind === 'bitcoin'
+    || pasted.kind === 'litecoin' ? pasted.address : null;
   const already = readable ? trackedAddress(trackedAddresses(props.userData.settings), readable) : undefined;
   const notAddress = pasted.kind === 'other' || (pasted.kind === 'wrong' && (pasted.why !== 'unknown' || /0x[0-9a-f]{12}/i.test(q))) ? addressProblem(pasted) : null;
 
@@ -154,7 +155,7 @@ export default function EditDialog({ props }: { props: Props }) {
         {stage === 'address' ? (
           <>
             <h3 id="edit-title">Track an address</h3>
-            <AddressForm tracked={trackedAddresses(props.userData.settings)} initial={address ?? ''}
+            <AddressForm tracked={trackedAddresses(props.userData.settings)} initial={address ?? ''} keyOf={props.refresh?.keyOfAddress}
                          onCancel={() => setAddress(null)}
                          onSave={(a, name) => { props.saveAddress(a, name); close(); }} />
           </>

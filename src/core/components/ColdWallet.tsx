@@ -55,7 +55,7 @@ import {historySources, scopeHolds} from "../history/historySources";
 import {isChangePeriod} from "../history/totalChange";
 import {isHistoryKind} from "../history/historySeries";
 import {type BalanceHistory, emptyHistory} from "../history/balanceHistory";
-import {withAddresses, withNamedAddress, withoutTrackedAddress} from "../integrations/metamask/walletAddresses";
+import {withAddresses, withAddressNetwork, withNamedAddress, withoutTrackedAddress} from "../integrations/metamask/walletAddresses";
 import ChainAddressLoader from "../integrations/chains/ChainAddressLoader";
 
 /** the history of a wallet that keeps none on this device */
@@ -334,10 +334,11 @@ export default function ColdWallet(
         metaMaskHasProvider,
         metaMaskHandleConnect,
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
-    // the wallet's Tron and TON addresses: each a source of its own, as an EVM address
+    // the wallet's Tron, TON, Bitcoin and Litecoin addresses (and keys): each a source of its own, as an EVM address
     // (their tokens are those of the directory as this version keeps it: an older one has no Tron or TON contracts)
     const chains = ChainAddressLoader(demoSession, loadingUserDataAllowed, binanceCurrencies,
-        coinGeckoDirectoryCurrent ? coinGeckoCurrencies : null, balanceStorage, userData, refreshTracker)
+        coinGeckoDirectoryCurrent ? coinGeckoCurrencies : null, balanceStorage, userData, refreshTracker,
+        (address, network) => changeUserData((now) => ({...now, settings: withAddressNetwork(now.settings, address, network)})))
     const addressAssets = useMemo(() => [...metaMaskAssets, ...chains.chainAssets], [metaMaskAssets, chains.chainAssets])
     const allAddressSources = [...addressSources, ...chains.chainSources]
     // (kept here, not in Settings: MetaMask may be allowed once that is closed)
@@ -778,6 +779,7 @@ export default function ColdWallet(
         awaitedScanOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainAwaitedOf(sourceKey) : awaitedSearchOf(sourceKey)),
         tokenListRetryAt: coinListRetryAt,
         addressRead: (address: string) => (chains.isChainAddress(address) ? chains.chainAddressRead(address) : addressRead(address)),
+        keyOfAddress: chains.chainKeyOf,
         scopesOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainScopesOf(sourceKey)
             : sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };

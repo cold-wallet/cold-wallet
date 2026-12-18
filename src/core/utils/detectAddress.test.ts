@@ -17,16 +17,27 @@ describe('a pasted address', () => {
 
   it('of another network is told which', () => {
     const networks = {
-      bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh: 'Bitcoin',
-      bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr: 'Bitcoin',
-      '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa': 'Bitcoin',
-      '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy': 'Bitcoin',
       EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'Solana',
-      LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9: 'Litecoin',
       DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L: 'Dogecoin',
     };
     Object.entries(networks).forEach(([text, network]) => expect([text, detectAddress(text)]).toEqual([text, { kind: 'other', network }]));
-    expect(addressProblem(detectAddress('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'))).toMatch(/^A Bitcoin address\. Bitcoin isn’t supported yet/);
+    expect(addressProblem(detectAddress('DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L'))).toMatch(/^A Dogecoin address\. Dogecoin isn’t supported yet/);
+  });
+
+  it('of Bitcoin or Litecoin is taken as it is kept, from a link to pay to it too; a wallet\'s key, as one', () => {
+    const address = (kind: string, text: string) => ({ kind, address: text, key: false, either: false });
+    const btc = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
+    for (const text of [btc, btc.toUpperCase(), `bitcoin:${btc}?amount=0.1&label=x`, `BITCOIN:${btc}`]) {
+      expect([text, detectAddress(text)]).toEqual([text, address('bitcoin', btc)]);
+    }
+    expect(detectAddress('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa')).toEqual(address('bitcoin', '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'));
+    expect(detectAddress('3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy')).toEqual(address('bitcoin', '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy'));
+    expect(detectAddress('LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9')).toEqual(address('litecoin', 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9'));
+    expect(detectAddress(`litecoin:LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9?amount=1`)).toEqual(address('litecoin', 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9'));
+    const zpub = 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs';
+    expect(detectAddress(`  ${zpub}\n`)).toEqual({ kind: 'bitcoin', address: zpub, key: true, either: true });
+    expect(detectAddress(btc.replace('wlh', 'wlj'))).toEqual({ kind: 'wrong', why: 'checksum' });
+    expect(detectAddress('tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx')).toEqual({ kind: 'wrong', why: 'testnet' });
   });
 
   it('of Tron is taken as it is written; one with a character wrong isn\'t', () => {
@@ -45,7 +56,7 @@ describe('a pasted address', () => {
     expect(detectAddress('EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDt')).toEqual({ kind: 'wrong', why: 'checksum' });
     // (the test network's)
     expect(detectAddress('kQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_ntm')).toEqual({ kind: 'wrong', why: 'testnet' });
-    expect(addressProblem({ kind: 'wrong', why: 'testnet' })).toMatch(/^A test network address/);
+    expect(addressProblem({ kind: 'wrong', why: 'testnet' })).toMatch(/^Of a test network/);
   });
 
   it('in a link to pay isn\'t taken: it is whoever asks for the money, or the token\'s contract', () => {
@@ -60,7 +71,7 @@ describe('a pasted address', () => {
   it('a key or a phrase is no address, as any other text', () => {
     const key = 'ab'.repeat(32);
     for (const text of [key, '0x' + key, 'test '.repeat(11) + 'junk']) expect(detectAddress(text)).toEqual({ kind: 'wrong', why: 'unknown' });
-    expect(addressProblem({ kind: 'wrong', why: 'unknown' })).toMatch(/No keys or phrases are needed/);
+    expect(addressProblem({ kind: 'wrong', why: 'unknown' })).toMatch(/No private keys or phrases are needed/);
   });
 
   it('that isn\'t one says what it should be', () => {

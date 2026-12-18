@@ -1,5 +1,5 @@
 import {Dispatch, SetStateAction} from "react";
-import UserData, {UserDataChange} from "../domain/UserData";
+import UserData, {TrackedAddress, UserDataChange} from "../domain/UserData";
 import UserDataHolder from "../domain/UserDataHolder";
 import type {ImportedWallet, PinCheck} from "../services/UserDataService";
 import type {PassPhraseKind, V3Info} from "../services/KeyVault";
@@ -49,6 +49,8 @@ export interface RefreshControls {
     scanOfAddress?: (address: string) => MetaMaskScanProgress | null;
     /** an address's tokens were looked for, and what was found can be shown (false: nothing is known of it yet) */
     addressRead?: (address: string) => boolean;
+    /** the wallet's Bitcoin or Litecoin key an address is one of (its balance is counted there); undefined: none */
+    keyOfAddress?: (address: string) => TrackedAddress | undefined;
     /** the token search of a source that shows nothing, while it runs: its first (an address just added), or
      *  one a click on refresh asked for */
     awaitedScanOf?: (sourceKey: string) => MetaMaskScanProgress | null;

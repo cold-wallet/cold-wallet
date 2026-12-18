@@ -114,13 +114,21 @@ export function createDemoAddressAssets(address: string) {
     });
 }
 
-/** The demo's Tron and TON addresses (valid ones, of nobody: see chainAddresses). */
+/** The demo's Tron, TON, Bitcoin and Litecoin addresses (valid ones, of nobody: see chainAddresses; the two last
+ *  of a hash of zeros). */
 export const DEMO_TRON_ADDRESS = "TTV2NzGd96Wkh1v1tBKZK7UdFoBvhRMwwY";
 export const DEMO_TON_ADDRESS = "UQDAHcAdwB3AHcAdwB3AHcAdwB3AHcAdwB3AHcAdwB3AHTM3";
+export const DEMO_BITCOIN_ADDRESS = "1111111111111111111114oLvT2";
+export const DEMO_LITECOIN_ADDRESS = "LKDxGDJq5fF4FohAB8zJH24mDDNHDNtqsE";
 
-/** What a Tron or TON address of the demo holds: its network's own coin, and a token or two, as read (see
- *  ChainAddressLoader). */
+/** What an address of the demo holds: its network's own coin, and a token or two where it has tokens, as read
+ *  (see ChainAddressLoader). */
 export function createDemoChainBalances(network: ChainNetwork, address: string): ChainBalance[] {
+    if (network === 'bitcoin' || network === 'litecoin') {
+        const symbol = NATIVE[network].symbol;
+        const formatted = (getRandomAmount(symbol, AssetType.crypto) / (network === 'bitcoin' ? 10 : 1)).toFixed(8);
+        return [{network, address, symbol, decimals: 8, value: BigInt(formatted.replace('.', '')).toString(), formatted}];
+    }
     const tokens = network === 'tron' ? ["USDT", "JST"] : ["USDT", "NOT"];
     const symbols = [NATIVE[network].symbol, ...tokens.slice(0, 1 + Math.floor(Math.random() * tokens.length))];
     return symbols.map((symbol, i) => {
@@ -263,7 +271,9 @@ export function createDemoUserSettings() {
     );
     settings.addresses = [{network: 'evm', address: DEMO_ADDRESS, name: 'Savings wallet', addedAt: 0},
         {network: 'tron', address: DEMO_TRON_ADDRESS, name: 'Tron wallet', addedAt: 0},
-        {network: 'ton', address: DEMO_TON_ADDRESS, name: 'Telegram wallet', addedAt: 0}];
+        {network: 'ton', address: DEMO_TON_ADDRESS, name: 'Telegram wallet', addedAt: 0},
+        {network: 'bitcoin', address: DEMO_BITCOIN_ADDRESS, name: 'Bitcoin cold storage', addedAt: 0},
+        {network: 'litecoin', address: DEMO_LITECOIN_ADDRESS, name: 'Litecoin wallet', addedAt: 0}];
     return settings;
 }
 

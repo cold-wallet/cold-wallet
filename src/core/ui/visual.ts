@@ -23,8 +23,11 @@ export const sourceLabel = (key: string): string => SOURCE_LABELS[key]
   ?? (key.startsWith('ccxt:') ? key.slice(5) : isAddressSource(key) ? shortAddress(key.slice(ADDRESS_SOURCE.length)) : key);
 
 /** An address as a source is called when it has no name: "0x1234…abcd". */
-export const shortAddress = (address: string): string =>
-  address.length > 14 ? address.slice(0, 6) + '…' + address.slice(-4) : address;
+export const shortAddress = (address: string): string => {
+  // (a wallet's key with its descriptor, "wpkh(xpub…)": the key)
+  const bare = address.includes('(') ? address.replace(/^[a-z(]+\(|\)+$/g, '') : address;
+  return bare.length > 14 ? bare.slice(0, 6) + '…' + bare.slice(-4) : bare;
+};
 
 /** the mark of an address's own source */
 export const ADDRESS_MARK = { mark: '◇', tint: '#7d8fb3' };

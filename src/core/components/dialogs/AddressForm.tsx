@@ -12,7 +12,12 @@ const READ_OF = {
   evm: 'EVM address: its tokens are looked for on Ethereum, BNB Smart Chain, Base, Arbitrum, Polygon and other networks.',
   tron: 'Tron address: its TRX, staked too, and its TRC-20 tokens are read.',
   ton: 'TON address: its TON and its jettons are read.',
+  bitcoin: 'Bitcoin address: its BTC is read.',
+  litecoin: 'Litecoin address: its LTC is read.',
 } as const;
+/** What is read of a wallet's key: its addresses are worked out here, and only they are asked about. */
+const readOfKey = (coins: string) =>
+  `Wallet key: the addresses it makes are read, and their ${coins} added up. The key stays here: only those addresses are asked about.`;
 
 interface AddressFormProps {
   /** the wallet's addresses: one isn't added twice, nor are two called the same */
@@ -21,11 +26,13 @@ interface AddressFormProps {
   initial?: string;
   /** the address whose name is changed */
   renaming?: TrackedAddress;
+  /** the wallet's key an address is one of (see Refresh.keyOfAddress) */
+  keyOf?: (address: string) => TrackedAddress | undefined;
   onSave: (address: string, name: string | null) => void;
   onCancel: () => void;
 }
 
-export default function AddressForm({ tracked, initial = '', renaming, onSave, onCancel }: AddressFormProps) {
+export default function AddressForm({ tracked, initial = '', renaming, keyOf, onSave, onCancel }: AddressFormProps) {
   const [text, setText] = useState(initial);
   const [name, setName] = useState(renaming?.name ?? '');
   // a mistake is said once the field is left or the form is sent, not at each character typed
@@ -33,11 +40,15 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
   const [nameChecked, setNameChecked] = useState(false);
 
   const found = detectAddress(text);
-  const network = found.kind === 'evm' || found.kind === 'tron' || found.kind === 'ton' ? found.kind : null;
+  const network = found.kind === 'evm' || found.kind === 'tron' || found.kind === 'ton' || found.kind === 'bitcoin'
+    || found.kind === 'litecoin' ? found.kind : null;
   const address = renaming ? renaming.address : network && 'address' in found ? found.address : null;
   const already = renaming || !address ? undefined : trackedAddress(tracked, address);
+  const inKey = renaming || !address || already ? undefined : keyOf?.(address);
+  const said = found.kind === 'bitcoin' || found.kind === 'litecoin' ? found : null;
   const problem = renaming ? null
     : already ? `Already on your list${already.name ? ` as “${already.name}”` : ''}.`
+    : inKey ? `Already counted in ${inKey.name ? `“${inKey.name}”` : shortAddress(inKey.address)}: it is one of its addresses.`
       : checked || found.kind === 'other'
         ? (found.kind === 'empty' ? (checked ? 'Paste an address.' : null) : addressProblem(found))
         : null;
@@ -54,7 +65,7 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
     e.preventDefault();
     setChecked(true);
     setNameChecked(true);
-    if (!address || already || nameProblem) return;
+    if (!address || already || inKey || nameProblem) return;
     onSave(address, called);
   }
 
@@ -66,7 +77,7 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
         <div className="field">
           <label htmlFor="addr-form-address">Address</label>
           <input id="addr-form-address" className={'addr-form__address' + (problem && !already ? ' invalid' : '')} value={text}
-                 placeholder="0x…, T… or UQ…" autoFocus={!initial}
+                 placeholder="0x…, T…, UQ…, bc1… or xpub…" autoFocus={!initial}
                  aria-invalid={!!problem} aria-describedby="addr-form-said"
                  autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                  onChange={(e) => { setText(e.target.value); setChecked(false); }}
@@ -74,8 +85,9 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
           {/* (there from the start, so what is put in it is read out) */}
           <small id="addr-form-said" role="status"
                  className={'hint' + (problem ? ' hint--error' : address ? ' hint--notice' : '')}>
-            {problem ?? (network && address ? READ_OF[network]
-              : 'Balances are read from public nodes. Nothing is signed, no keys are needed.')}
+            {problem ?? (said?.key ? readOfKey(said.either ? 'BTC or LTC' : found.kind === 'bitcoin' ? 'BTC' : 'LTC')
+              : network && address ? READ_OF[network]
+                : 'Balances are read from public nodes. Nothing is signed, no private keys are needed.')}
           </small>
         </div>
       )}
