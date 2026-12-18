@@ -39,9 +39,6 @@ describe('what is read of an address, put in place of what was kept', () => {
     expect(withRead(undefined, { balances: [trx('2')], missed: [USDT_TRON] }, true)).toEqual([trx('2')]);
   });
 
-  it('keeps a token given up on as it was', () => {
-    expect(withRead([trx('1'), usdt('5')], { balances: [trx('2')], missed: [], unchecked: [USDT_TRON] }, true)).toEqual([trx('2'), usdt('5')]);
-  });
 });
 
 function open(addresses: TrackedAddress[], { demo = false, coins = directory as typeof directory | null } = {}) {
@@ -159,8 +156,20 @@ describe('a Tron address of the wallet\'s', () => {
     expect(result.current.chainSources[0].state.ready).toBe(true);
   });
 
-  it('whose token\'s decimals never come isn\'t waited for once they didn\'t, three times', async () => {
-    const post = vi.spyOn(axios, 'post').mockImplementation(async () => ({ data: { constant_result: [] } }));
+  it('while TronGrid asks to wait, doesn\'t wait for it token by token: those not asked are missed, asked with the retry', async () => {
+    const TOKENS = ['TCFLL5dx5ZJdKnWuesXxi1VPwjLVmWZZy9', 'TSSMHYeV2uE9qYH95DqyoCuNCzEL1NvU3S', 'TUpMhErZL2fhh4sVNULAbNKLokS4GjC1F4'];
+    vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { success: true, data: [{ balance: 1, trc20: TOKENS.map((c) => ({ [c]: '5' })) }] } }));
+    const post = vi.spyOn(axios, 'post').mockImplementation(busy);
+    const coins = Object.fromEntries(TOKENS.map((c, i) => ['T' + i, { id: 't' + i, symbol: 't' + i, name: 't', platforms: { tron: c } }])) as unknown as typeof directory;
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }], { coins });
+    await pass(4000);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toMatchObject({ kind: 'retry' });
+  });
+
+  it('whose token\'s contract says three times it has no decimals isn\'t waited for: it is left out', async () => {
+    const post = vi.spyOn(axios, 'post').mockImplementation(async () => ({
+      data: { result: { result: true, message: 'REVERT opcode executed' }, constant_result: [''] } }));
     const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
     await pass(4000);
     expect(result.current.chainSources[0].state.ready).toBe(false);
@@ -171,6 +180,14 @@ describe('a Tron address of the wallet\'s', () => {
     expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toBeNull();
     expect(result.current.chainSources[0].state.ready).toBe(true);
     expect(result.current.chainAddressRead(TRON)).toBe(true);
+  });
+
+  it('whose token\'s decimals don\'t come for a failed request is asked again, never given up on', async () => {
+    const post = vi.spyOn(axios, 'post').mockImplementation(async () => ({ data: { result: { code: 'SERVER_BUSY' } } }));
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(4000 + 15_000 + 30_000 + 60_000 + 60_000 + 10_000);
+    expect(post.mock.calls.length).toBeGreaterThan(3);
+    expect(result.current.chainSources[0].state.ready).toBe(false);
   });
 
   it('taken off the wallet takes what was read with it', async () => {

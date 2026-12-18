@@ -90,10 +90,10 @@ describe('a Tron address', () => {
     expect(read.failure).toBe(busy);
   });
 
-  it('whose token is given up on (its decimals never came) is read without it, nor is it missed', async () => {
+  it('whose token is given up on (its contract has no decimals) is read without it, nor is it missed', async () => {
     vi.spyOn(axios, 'get').mockImplementation(() => answer({ success: true, data: [{ balance: 1_000_000, trc20: [{ [USDT_TRON]: '1500000' }] }] }));
     const read = await readTron(TRON, new Map([[USDT_TRON, 'USDT']]), async () => null);
-    expect(read).toEqual({ balances: [expect.objectContaining({ symbol: 'TRX' })], missed: [], unchecked: [USDT_TRON] });
+    expect(read).toEqual({ balances: [expect.objectContaining({ symbol: 'TRX' })], missed: [] });
   });
 
   it('is asked of TronGrid as it is told to (in turn with the other requests)', async () => {
@@ -115,6 +115,19 @@ describe('a Tron address', () => {
     expect(await tronDecimals(USDT_TRON, TRON)).toBe(18);
     vi.spyOn(axios, 'post').mockImplementation(() => answer({ constant_result: [] }));
     await expect(tronDecimals(USDT_TRON, TRON)).rejects.toBeInstanceOf(ChainReadError);
+  });
+
+  it('token\'s contract that has no decimals says so for good; a node\'s error or a failed request doesn\'t', async () => {
+    const said = async (body: unknown) => {
+      vi.spyOn(axios, 'post').mockImplementation(() => answer(body));
+      return tronDecimals(USDT_TRON, TRON).catch((e: ChainReadError) => e.final);
+    };
+    // (as TronGrid answers: a contract without decimals() reverts; an address that is no contract)
+    expect(await said({ result: { result: true, message: 'REVERT opcode executed' }, constant_result: [''] })).toBe(true);
+    expect(await said({ result: { code: 'CONTRACT_VALIDATE_ERROR', message: 'Smart contract is not exist.' } })).toBe(true);
+    expect(await said({ result: { code: 'SERVER_BUSY' } })).toBe(false);
+    vi.spyOn(axios, 'post').mockImplementation(() => refused(500));
+    await expect(tronDecimals(USDT_TRON, TRON)).rejects.toMatchObject({ busy: false, final: false });
   });
 });
 

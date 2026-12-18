@@ -29,13 +29,11 @@ export interface ChainBalance {
 }
 
 /** What a read of an address gave: its balances, and the tokens it holds that couldn't be told this time
- *  (`missed`: their contracts; a TRC-20 token's decimals weren't given), with why (`failure`); those not asked
- *  any more (`unchecked`: their decimals never came). */
+ *  (`missed`: their contracts; a TRC-20 token's decimals weren't given), with why (`failure`). */
 export interface ChainRead {
     balances: ChainBalance[];
     missed: string[];
     failure?: ChainReadError;
-    unchecked?: string[];
 }
 
 /** The network's own coin, and how many decimals it has. */
@@ -45,9 +43,10 @@ export const NATIVE: { readonly [network in ChainNetwork]: { symbol: string; dec
 };
 
 /** Why an answer didn't come: the API asked to wait (too many requests from this device's network), or
- *  something else (no answer, a broken one). */
+ *  something else (no answer, a broken one). `final`: it answered, and won't answer otherwise (a contract
+ *  without decimals). */
 export class ChainReadError extends Error {
-    constructor(public readonly busy: boolean, message: string) {
+    constructor(public readonly busy: boolean, message: string, public readonly final = false) {
         super(message);
     }
 }
@@ -108,7 +107,8 @@ export function tronTotal(account: Record<string, unknown> | undefined): bigint 
     return sum;
 }
 
-/** A TRC-20 token's decimals, asked of the contract (they never change). */
+/** A TRC-20 token's decimals, asked of the contract (they never change). A contract that ran and gave none
+ *  (it reverted: no decimals() of its own), or that isn't one, won't ever: `final`. */
 export async function tronDecimals(contract: string, owner: string): Promise<number> {
     let answer;
     try {
@@ -119,13 +119,16 @@ export async function tronDecimals(contract: string, owner: string): Promise<num
     }
     const hex = answer.data?.constant_result?.[0];
     const decimals = typeof hex === 'string' && /^[0-9a-f]{1,64}$/i.test(hex) ? parseInt(hex, 16) : NaN;
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) throw new ChainReadError(false, 'TronGrid gave no decimals');
-    return decimals;
+    if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 36) return decimals;
+    // (anything else, a node's error of the moment among them: asked again)
+    const result = answer.data?.result;
+    const final = result?.result === true || result?.code === 'CONTRACT_VALIDATE_ERROR';
+    throw new ChainReadError(false, 'TronGrid gave no decimals', final);
 }
 
 /** What a Tron address holds: its TRX, and its tokens of `tokens` (null: the TRX alone). `decimalsOf`: a
  *  token's decimals, known before or asked (see tronDecimals); a token whose decimals don't come is `missed`,
- *  one given up on (null) `unchecked`, the others are read all the same. `paced`: how the account is asked (in
+ *  one given up on (null) is left out (it can't be told without them), the others are read all the same. `paced`: how the account is asked (in
  *  turn with TronGrid's other requests). */
 export async function readTron(address: string, tokens: Map<string, string> | null,
                                decimalsOf: (contract: string) => Promise<number | null>,
@@ -157,10 +160,7 @@ export async function readTron(address: string, tokens: Map<string, string> | nu
                 read.failure ??= e instanceof ChainReadError ? e : new ChainReadError(false, 'TronGrid gave no decimals');
                 continue;
             }
-            if (decimals === null) {
-                (read.unchecked ??= []).push(contract);
-                continue;
-            }
+            if (decimals === null) continue;
             read.balances.push(balance('tron', address, symbol, decimals, value, contract));
         }
     }
