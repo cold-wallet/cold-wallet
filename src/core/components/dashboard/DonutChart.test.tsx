@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import DonutChart from './DonutChart';
-import { holeWidthAt, insideHole } from './donutLayout';
+import { holeWidthAt, insideHole, nameLines } from './donutLayout';
 import { donutRings } from './donutRings';
 import { litColor } from '../../ui/palette';
 import type { ArcSeg } from '../../ui/portfolio';
@@ -185,6 +185,83 @@ describe('DonutChart centre of a slice', () => {
   it('leaves out the lines under the name where even cut it wouldn\'t fit', () => {
     lay(['donut__c-label']);
     expect(centre()).toEqual(['Currency', '$6,507']);
+  });
+  describe('a holding\'s name too long for the top of the hole', () => {
+    const futures = { ...seg('hold:a', 0, 90), label: 'USDT', fullName: 'Futures USD-M · Tether USD', amount: '4081.93', scale: 2 };
+    const chart = () => render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[futures, seg('hold:b', 90, 360)]}
+      total={360} hot="hold:a" setHot={vi.fn()} count={2} hidden={false} />).container;
+    const lines = (c: HTMLElement) => [...c.querySelectorAll('.donut__center > *')].map((e) => e.textContent);
+    const rows = (c: HTMLElement) => [...c.querySelectorAll('.donut__c-row')].map((e) => e.textContent);
+    // a 300 px donut: its hole is about 100 px round, its lines under the name in its middle
+    const lay = (name: (e: HTMLElement) => DOMRect) => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('donut')) return rect(0, 0, 300, 300);
+      if (this.classList.contains('donut__c-label') || this.classList.contains('donut__c-row')) return name(this as HTMLElement);
+      return rect(140, 145, 20, 10);
+    });
+    let style: HTMLStyleElement;
+    beforeEach(() => { style = document.head.appendChild(document.createElement('style')); style.textContent = '.donut__c-label { font-size: 10px; }'; });
+    afterEach(() => { style.remove(); });
+
+    it('goes on two lines, its account over its coin, keeping every line under it', () => {
+      // one line sticks out of the hole's top; two, each shorter, are inside it
+      lay((e) => (e.classList.contains('donut__c-row') ? rect(125, 120, 50, 10) : rect(90, 125, 120, 10)));
+      const c = chart();
+      expect(rows(c)).toEqual(['Futures USD-M', 'Tether USD']);
+      expect(lines(c).slice(1)).toEqual(['$90', '4,081.93\u00A0USDT', '25.00%']);
+      expect((c.querySelector('.donut__c-label') as HTMLElement).style.fontSize).toBe('');
+    });
+    it('is made a little smaller where its two lines still stick out', () => {
+      lay((e) => (!e.classList.contains('donut__c-row') ? rect(90, 125, 120, 10)
+        : (e.parentElement as HTMLElement).style.fontSize ? rect(125, 120, 50, 10) : rect(110, 112, 80, 10)));
+      const c = chart();
+      expect(rows(c)).toEqual(['Futures USD-M', 'Tether USD']);
+      const px = parseFloat((c.querySelector('.donut__c-label') as HTMLElement).style.fontSize);
+      // no smaller than 8 px of its 10
+      expect(px).toBeGreaterThanOrEqual(8);
+      expect(px).toBeLessThan(10);
+      expect(c.querySelectorAll('.donut__c-row[style*="max-width"]')).toHaveLength(0);
+      expect(lines(c)).toHaveLength(4);
+    });
+    it('is not made smaller than 7 px, which is still read: it is cut instead', () => {
+      style.textContent = '.donut__c-label { font-size: 7px; }';
+      lay((e) => (!e.classList.contains('donut__c-row') ? rect(90, 125, 120, 10)
+        : e.style.maxWidth ? rect(150 - parseFloat(e.style.maxWidth) / 2, 112, parseFloat(e.style.maxWidth), 10) : rect(110, 112, 80, 10)));
+      const c = chart();
+      expect((c.querySelector('.donut__c-label') as HTMLElement).style.fontSize).toBe('');
+      expect(c.querySelectorAll('.donut__c-row[style*="max-width"]')).toHaveLength(2);
+      expect(lines(c)).toHaveLength(4);
+    });
+    it('is cut, to whole px, where even smaller its lines stick out', () => {
+      lay((e) => (!e.classList.contains('donut__c-row') ? rect(90, 125, 120, 10)
+        : e.style.maxWidth ? rect(150 - parseFloat(e.style.maxWidth) / 2, 112, parseFloat(e.style.maxWidth), 10) : rect(110, 112, 80, 10)));
+      const c = chart();
+      const cut = [...c.querySelectorAll('.donut__c-row')].map((e) => parseFloat((e as HTMLElement).style.maxWidth));
+      // whole px, under the hole's width there (80 px stick out), and not so narrow as to say nothing
+      cut.forEach((w) => { expect(Number.isInteger(w)).toBe(true); expect(w).toBeGreaterThan(32); expect(w).toBeLessThan(80); });
+      expect(lines(c)).toHaveLength(4);
+    });
+    it('goes on one line, cut, where on two the lines under it would not fit', () => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('donut')) return rect(0, 0, 300, 300);
+        const two = !!document.querySelector('.donut__c-row');
+        if (this.classList.contains('donut__c-row')) return rect(125, 120, 50, 10);
+        if (this.classList.contains('donut__c-label')) return (this as HTMLElement).style.maxWidth ? rect(120, 125, 60, 10) : rect(90, 125, 120, 10);
+        // the share, pushed down by a second line of the name
+        return two && this.classList.contains('donut__c-pct') ? rect(110, 190, 80, 10) : rect(140, 145, 20, 10);
+      });
+      const c = chart();
+      expect(rows(c)).toEqual([]);
+      expect(parseFloat((c.querySelector('.donut__c-label') as HTMLElement).style.maxWidth)).toBeGreaterThan(32);
+      expect(lines(c)).toHaveLength(4);
+    });
+  });
+
+  it('parts a name in two: its account and coin, its name and source, else its words nearest the middle', () => {
+    expect(nameLines('Futures USD-M · Tether USD', '')).toEqual(['Futures USD-M', 'Tether USD']);
+    expect(nameLines('Spot · Bitcoin', 'OKX')).toEqual(['Spot', 'Bitcoin']);
+    expect(nameLines('USD Coin', 'Savings wallet')).toEqual(['USD Coin', '']);
+    expect(nameLines('My emergency fund', '')).toEqual(['My emergency', 'fund']);
+    expect(nameLines('Ledger', '')).toBeNull();
   });
   it('tells how wide the hole is along a line', () => {
     const box = rect(0, 0, 300, 300);

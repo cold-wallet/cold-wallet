@@ -396,3 +396,16 @@ export function holeWidthAt(donut: DOMRect, line: DOMRect, r: number): number {
   const dy = Math.max(Math.abs(line.top - cy), Math.abs(line.bottom - cy));
   return dy >= r ? 0 : 2 * Math.sqrt(r * r - dy * dy);
 }
+
+/** A holding's name on two lines, where it is too long for one: its account over its coin ("Futures USD-M" /
+ *  "Tether USD"), its name over its source where one is told (the second line is then the source alone:
+ *  ""), else its words parted nearest the middle; null where it is one word. */
+export function nameLines(name: string, src: string): [string, string] | null {
+  const dot = name.indexOf(' · ');
+  if (dot > 0) return [name.slice(0, dot), name.slice(dot + 3)];
+  if (src) return [name, ''];
+  const spaces = [...name.matchAll(/ /g)].map((m) => m.index as number);
+  if (!spaces.length) return null;
+  const mid = spaces.reduce((a, b) => (Math.abs(b - name.length / 2) < Math.abs(a - name.length / 2) ? b : a));
+  return [name.slice(0, mid), name.slice(mid + 1)];
+}
