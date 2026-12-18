@@ -60,6 +60,13 @@ describe('MetaMask\'s switch', () => {
     }
   });
 
+  it('without MetaMask on this device, says how to get it though the wallet follows a Tron or TON address: not one of MetaMask\'s', () => {
+    settings('metamask', { userData: { id: 'w', assets: [], settings: { metaMask: { enabled: false, accounts: {} },
+      addresses: [{ network: 'tron', address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', addedAt: 0 }] } } });
+    expect(screen.getByText('MetaMask not detected')).toBeTruthy();
+    expect(screen.queryByText(/MetaMask isn’t on this device\. The wallet’s addresses/)).toBeNull();
+  });
+
   it('is the same in the list and in its own settings: off it asks, on it is off at once, while asking it is called off', () => {
     for (const where of [null, 'metamask']) {
       for (const [over, says, shownOn, turned] of [

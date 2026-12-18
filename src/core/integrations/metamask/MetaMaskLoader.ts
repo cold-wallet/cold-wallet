@@ -200,6 +200,9 @@ export interface MetaMaskScanProgress {
     total: number;
     /** nothing can be searched yet: the list of tokens (CoinGecko's directory) isn't here (see readFirst) */
     waiting?: boolean;
+    /** not a search: a Tron or TON address read in one answer (see ChainAddressLoader), on its way; or why it
+     *  couldn't be (`failed`) and when it is asked again */
+    reading?: { network: string; failed?: string; retryAt?: number };
 }
 
 /** MetaMask's answer to a request while the site's earlier one is still open in it (EIP-1474: resource

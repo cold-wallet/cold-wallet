@@ -383,6 +383,9 @@ export default function CoinGeckoLoader(
         coinGeckoCurrencies,
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,
+        /** the directory as saved by this version (an older one kept no Tron or TON contracts: its tokens there
+         *  can't be told from it, see ChainAddressLoader) */
+        coinGeckoDirectoryCurrent: !!coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
         /** the directory saved on this device was read (or there is none) */
         savedCoinListRead: currenciesReady,

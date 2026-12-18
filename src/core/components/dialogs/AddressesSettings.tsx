@@ -7,6 +7,7 @@ import { withSettings, type TrackedAddress } from '../../domain/UserData';
 import { isAddressAsset } from '../../domain/AssetDTO';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
+import { networkOfAddress } from '../../integrations/chains/chainAddresses';
 import { makeMoney, USD } from '../../ui/money';
 import { totalUsd, valueAssets } from '../../ui/portfolio';
 import { shortAddress } from '../../ui/visual';
@@ -18,7 +19,13 @@ import { metaMaskGives } from './integrationActions';
 import Back from './SettingsBack';
 
 /** every network's page of an address in one place */
-const explorerUrl = (address: string) => `https://blockscan.com/address/${address}`;
+/** Where an address is looked at: an EVM one on all the EVM networks at once, a Tron or TON one on its own. */
+const explorerUrl = (address: string) => {
+  const network = networkOfAddress(address);
+  if (network === 'tron') return `https://tronscan.org/#/address/${address}`;
+  if (network === 'ton') return `https://tonviewer.com/${address}`;
+  return `https://blockscan.com/address/${address}`;
+};
 /** the characters a sum may have with its cents ("$12,345.67") */
 const LONG_SUM = 10;
 const percent = (p: { done: number; total: number }) => Math.floor(p.done * 100 / p.total);

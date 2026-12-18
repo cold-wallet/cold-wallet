@@ -10,7 +10,7 @@ import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
-import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
+import {dueForPoll, planManual, retryAt, stateOf} from "../../refresh/refreshState";
 import {addressSourceKey, assetIdOfAddressScope, chainScope, isChainHolding, isChainScope} from "../../refresh/scopeKeys";
 import useInterval from "../../utils/useInterval";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
@@ -19,15 +19,21 @@ import type {MetaMaskState} from "../../history/snapshot";
 import type {AddressSource, MetaMaskScanProgress} from "../metamask/MetaMaskLoader";
 import {addressLabel, trackedAddress, trackedAddresses} from "../metamask/walletAddresses";
 import {CHAIN_IDS, CHAIN_NAMES, ChainNetwork} from "./chainAddresses";
-import {ChainBalance, ChainReadError, chainTokens, readTon, readTron, tronDecimals} from "./readChains";
+import {ChainBalance, ChainRead, ChainReadError, chainTokens, readTon, readTron, tronDecimals} from "./readChains";
 
-/** What was read of each address (by its key, see keyOf): when, and its balances. */
-export type ChainData = { [key: string]: { readAt: number; balances: ChainBalance[] } };
+/** What was read of each address (by its key, see keyOf): when, its balances, and whether its tokens were all
+ *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't). */
+export type ChainData = { [key: string]: { readAt: number; balances: ChainBalance[]; tokensRead?: boolean } };
 
 /** How often an address is read again. */
 export const CHAIN_READ_EVERY = 10 * 60_000;
 /** How often what is due is looked for (one address at a time: the APIs answer a browser without a key slowly). */
 const TICK_MS = 2_000;
+/** TronGrid's keyless limit (credits a second) is soon reached: a token's decimals (a contract call) are asked
+ *  one at a time, 1.5 s apart, and 1.5 s after the account (a large one costs much of it); once it asks to wait,
+ *  not before it says (5 s, and a little). */
+const DECIMALS_GAP_MS = 1_500;
+const TRONGRID_PAUSE_MS = 6_000;
 
 const keyOf = (address: string) => address.toLowerCase();
 /** A holding's id: "chain <SYMBOL> <network> <address>", as an EVM address's ("metamask USDT Base 0x…"). */
@@ -37,10 +43,14 @@ export const chainAssetId = (b: Pick<ChainBalance, 'symbol' | 'network' | 'addre
 const addressOfId = (assetId: string) => assetId.slice(assetId.lastIndexOf(' ') + 1);
 
 /** The balances read now, put in place of those kept: the network's own coin always; the tokens only when they
- *  could be told (the coin directory was here), else those kept stay. Empty ones go. */
-export function withRead(kept: ChainBalance[] | undefined, read: ChainBalance[], tokensTold: boolean): ChainBalance[] {
-    const coin = read.filter(b => !b.token);
-    const tokens = tokensTold ? read.filter(b => b.token) : (kept || []).filter(b => b.token);
+ *  could be told (the coin directory was here), else those kept stay, as do those of the tokens `missed`. Empty
+ *  ones go. */
+export function withRead(kept: ChainBalance[] | undefined, read: ChainRead, tokensTold: boolean): ChainBalance[] {
+    const coin = read.balances.filter(b => !b.token);
+    const keptTokens = (kept || []).filter(b => b.token);
+    const tokens = tokensTold
+        ? [...read.balances.filter(b => b.token), ...keptTokens.filter(b => read.missed.includes(b.token as string))]
+        : keptTokens;
     return [...coin, ...tokens].filter(b => b.value !== '0');
 }
 
@@ -71,13 +81,24 @@ export default function ChainAddressLoader(
 
     // a TRC-20 token's decimals never change: asked once per visit, or taken from what was read before
     const decimals = useRef(new Map<string, number>());
+    const lastAsked = useRef(0);
+    const busyUntil = useRef(0);
     const decimalsOf = async (contract: string, owner: string) => {
         const known = decimals.current.get(contract)
-            ?? Object.values(latest.current).flatMap(e => e.balances).find(b => b.token === contract)?.decimals;
+            ?? Object.values(latest.current).flatMap(e => e.balances || []).find(b => b.token === contract)?.decimals;
         if (known !== undefined) return known;
-        const asked = await tronDecimals(contract, owner);
-        decimals.current.set(contract, asked);
-        return asked;
+        if (Date.now() < busyUntil.current) throw new ChainReadError(true, 'TronGrid asked to wait');
+        const wait = lastAsked.current + DECIMALS_GAP_MS - Date.now();
+        if (wait > 0) await new Promise(r => setTimeout(r, wait));
+        lastAsked.current = Date.now();
+        try {
+            const asked = await tronDecimals(contract, owner);
+            decimals.current.set(contract, asked);
+            return asked;
+        } catch (e) {
+            if (e instanceof ChainReadError && e.busy) busyUntil.current = Date.now() + TRONGRID_PAUSE_MS;
+            throw e;
+        }
     };
 
     // Addresses taken off the wallet, or of a wallet another one replaced: a read on its way doesn't land.
@@ -116,19 +137,23 @@ export default function ChainAddressLoader(
                 }
                 const isForgotten = forgottenSince();
                 const told = tokensNow.current[a.network];
-                let found: ChainBalance[];
-                try {
-                    found = a.network === 'tron'
-                        ? await readTron(a.address, told, contract => decimalsOf(contract, a.address))
-                        : await readTon(a.address, told);
-                } catch (e) {
+                // quiet unless asked for, or failing again: a public API fails now and then
+                const failed = (e: unknown) => {
                     const error = stateOf(before, key).error;
-                    // quiet unless asked for, or failing again: a public API fails now and then
                     const loud = manual || (!!error && error.kind === 'retry' && !error.quiet);
                     const message = e instanceof ChainReadError && e.busy
                         ? `${a.network === 'tron' ? 'TronGrid' : 'tonapi'} has too many requests from your network just now`
                         : e instanceof Error ? e.message : 'The network did not answer';
                     settle.fail(key, message, 'retry', !loud);
+                };
+                let found: ChainRead;
+                try {
+                    if (a.network === 'tron') lastAsked.current = Date.now();
+                    found = a.network === 'tron'
+                        ? await readTron(a.address, told, contract => decimalsOf(contract, a.address))
+                        : await readTon(a.address, told);
+                } catch (e) {
+                    failed(e);
                     continue;
                 }
                 if (!settle.live() || isForgotten(a.address)) {
@@ -138,11 +163,15 @@ export default function ChainAddressLoader(
                 const k = keyOf(a.address);
                 setSaved(prev => {
                     const was = prev && typeof prev === 'object' ? prev : {};
-                    const next = {...was, [k]: {readAt: Date.now(), balances: withRead(was[k]?.balances, found, !!told)}};
+                    const next = {...was, [k]: {
+                        readAt: Date.now(), balances: withRead(was[k]?.balances, found, !!told), tokensRead: !!told && !found.missed.length,
+                    }};
                     latest.current = next;
                     return next;
                 });
-                settle.ok(key);
+                // (a token missed: what was read is in, and the rest is asked again with the retry)
+                if (found.failure) failed(found.failure);
+                else settle.ok(key);
             }
         });
     };
@@ -159,6 +188,17 @@ export default function ChainAddressLoader(
         const own = keys.filter(isChainScope).map(k => assetIdOfAddressScope(k).slice('chain '.length));
         if (own.length) void read(own, false);
     }, () => 0, reading);
+
+    // the coin directory came after an address was read without it: its tokens are read now, not in ten minutes
+    const tokensHere = `${!!tokens.tron} ${!!tokens.ton}`;
+    useEffect(() => {
+        if (!reading) return;
+        const status = tracker.current();
+        const untold = addresses.filter(a => tokens[a.network] && latest.current[keyOf(a.address)]
+            && !latest.current[keyOf(a.address)].tokensRead && stateOf(status, chainScope(a.address)).running === 0);
+        if (untold.length) void read(untold.map(a => a.address), false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tokensHere, reading]);
 
     // addresses that went away take their refresh state with them
     const scopes = addresses.map(a => chainScope(a.address)).join('\n');
@@ -187,8 +227,8 @@ export default function ChainAddressLoader(
     const chainSources: AddressSource[] = addresses.map(a => {
         const read = readAt(a.address) > 0;
         const state: MetaMaskState = isDemoMode ? {ready: true, searched: true, tokens: []} : {
-            // (its tokens can be told only with the coin directory)
-            ready: !!tokens[a.network], searched: read, tokens: [chainScope(a.address)], asRead: read,
+            // (its tokens can be told only with the coin directory: till they were, what it holds isn't all known)
+            ready: !!tokens[a.network] && !!data[keyOf(a.address)]?.tokensRead, searched: read, tokens: [chainScope(a.address)], asRead: read,
         };
         return {key: addressSourceKey(a.address), state};
     });
@@ -202,10 +242,14 @@ export default function ChainAddressLoader(
         isChainAddress: (address: string) => !!trackedAddress(addresses, address),
         /** the parts of a source's refresh state */
         chainScopesOf: (sourceKey: string): string[] => (mine(sourceKey) ? [sourceKey] : []),
-        /** an address never read yet: it is being read (a source that shows nothing yet) */
+        /** an address never read yet: it is being read (a source that shows nothing yet), or why it couldn't be
+         *  and when it is asked again */
         chainAwaitedOf: (sourceKey: string): MetaMaskScanProgress | null => {
             const a = mine(sourceKey);
-            return a && reading && !readAt(a.address) ? {done: 0, total: 1} : null;
+            if (!a || !reading || readAt(a.address)) return null;
+            const s = stateOf(tracker.current(), chainScope(a.address));
+            const failed = s.running === 0 && s.error ? {failed: s.error.message, retryAt: retryAt(s)} : {};
+            return {done: 0, total: 0, reading: {network: CHAIN_NAMES[a.network], ...failed}};
         },
         /** the address was read: one that shows nothing holds nothing */
         chainAddressRead: (address: string) => readAt(address) > 0,

@@ -28,6 +28,14 @@ export interface ChainBalance {
     formatted: string;
 }
 
+/** What a read of an address gave: its balances, and the tokens it holds that couldn't be told this time
+ *  (`missed`: their contracts; a TRC-20 token's decimals weren't given), with why (`failure`). */
+export interface ChainRead {
+    balances: ChainBalance[];
+    missed: string[];
+    failure?: ChainReadError;
+}
+
 /** The network's own coin, and how many decimals it has. */
 export const NATIVE: { readonly [network in ChainNetwork]: { symbol: string; decimals: number; name: string } } = {
     tron: {symbol: 'TRX', decimals: 6, name: 'Tron'},
@@ -78,14 +86,23 @@ const big = (n: unknown): bigint => {
 };
 
 /** All the TRX an account has: free, staked (for energy or bandwidth, its own or lent to others), and on its
- *  way back from staking. In sun. */
+ *  way back from staking; staked the way before Stake 2.0 too (Stake 1.0: it stays so until it is unstaked).
+ *  In sun. */
 export function tronTotal(account: Record<string, unknown> | undefined): bigint {
     if (!account) return 0n;
+    const resource = (account.account_resource || {}) as Record<string, unknown>;
+    const list = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[];
     let sum = big(account.balance);
-    (Array.isArray(account.frozenV2) ? account.frozenV2 : []).forEach((f: { amount?: unknown }) => { sum += big(f?.amount); });
-    (Array.isArray(account.unfrozenV2) ? account.unfrozenV2 : []).forEach((f: { unfreeze_amount?: unknown }) => { sum += big(f?.unfreeze_amount); });
+    // Stake 2.0
+    list(account.frozenV2).forEach((f) => { sum += big(f?.amount); });
+    list(account.unfrozenV2).forEach((f) => { sum += big(f?.unfreeze_amount); });
     sum += big(account.delegated_frozenV2_balance_for_bandwidth);
-    sum += big((account.account_resource as Record<string, unknown> | undefined)?.delegated_frozenV2_balance_for_energy);
+    sum += big(resource.delegated_frozenV2_balance_for_energy);
+    // Stake 1.0
+    list(account.frozen).forEach((f) => { sum += big(f?.frozen_balance); });
+    sum += big((resource.frozen_balance_for_energy as Record<string, unknown> | undefined)?.frozen_balance);
+    sum += big(account.delegated_frozen_balance_for_bandwidth);
+    sum += big(resource.delegated_frozen_balance_for_energy);
     return sum;
 }
 
@@ -105,9 +122,10 @@ export async function tronDecimals(contract: string, owner: string): Promise<num
 }
 
 /** What a Tron address holds: its TRX, and its tokens of `tokens` (null: the TRX alone). `decimalsOf`: a
- *  token's decimals, known before or asked (see tronDecimals). */
+ *  token's decimals, known before or asked (see tronDecimals); a token whose decimals don't come is `missed`,
+ *  the others are read all the same. */
 export async function readTron(address: string, tokens: Map<string, string> | null,
-                               decimalsOf: (contract: string) => Promise<number>): Promise<ChainBalance[]> {
+                               decimalsOf: (contract: string) => Promise<number>): Promise<ChainRead> {
     let answer;
     try {
         answer = await axios.get(`${TRONGRID}/v1/accounts/${address}`, inTime());
@@ -118,36 +136,45 @@ export async function readTron(address: string, tokens: Map<string, string> | nu
     if (!answer.data?.success && !Array.isArray(data)) throw new ChainReadError(false, 'TronGrid gave a broken answer');
     // (an address nothing was ever sent to: none)
     const account = Array.isArray(data) ? data[0] as Record<string, unknown> | undefined : undefined;
-    const found = [balance('tron', address, 'TRX', 6, tronTotal(account))];
-    if (!tokens) return found;
+    const read: ChainRead = {balances: [balance('tron', address, 'TRX', 6, tronTotal(account))], missed: []};
+    if (!tokens) return read;
     const held = (Array.isArray(account?.trc20) ? account.trc20 : []) as Record<string, string>[];
     for (const entry of held) {
         for (const [contract, raw] of Object.entries(entry || {})) {
             const symbol = tokens.get(contract);
             const value = big(raw);
             if (!symbol || value <= 0n) continue;
-            found.push(balance('tron', address, symbol, await decimalsOf(contract), value, contract));
+            let decimals: number;
+            try {
+                decimals = await decimalsOf(contract);
+            } catch (e) {
+                read.missed.push(contract);
+                read.failure ??= e instanceof ChainReadError ? e : new ChainReadError(false, 'TronGrid gave no decimals');
+                continue;
+            }
+            read.balances.push(balance('tron', address, symbol, decimals, value, contract));
         }
     }
-    return found;
+    return read;
 }
 
 /** What a TON address holds: its TON, and its jettons of `tokens` (null: the TON alone). */
-export async function readTon(address: string, tokens: Map<string, string> | null): Promise<ChainBalance[]> {
+export async function readTon(address: string, tokens: Map<string, string> | null): Promise<ChainRead> {
     const raw = tonRawOf(address);
     if (!raw) throw new ChainReadError(false, 'Not a TON address');
+    // (one nothing was ever sent to is "nonexist", with a balance of 0)
     let account, jettons;
     try {
         account = await axios.get(`${TONAPI}/v2/accounts/${raw}`, inTime());
         jettons = tokens ? await axios.get(`${TONAPI}/v2/accounts/${raw}/jettons`, inTime()) : null;
     } catch (e) {
-        // (one nothing was ever sent to: there is no such account yet)
-        if ((e as { response?: { status?: number } })?.response?.status === 404) return [balance('ton', address, 'TON', 9, 0n)];
         throw failure(e, 'tonapi');
     }
     if (account.data?.balance === undefined) throw new ChainReadError(false, 'tonapi gave a broken answer');
     const found = [balance('ton', address, 'TON', 9, big(account.data.balance))];
     const listed = jettons?.data?.balances;
+    // (asked, and no list: the jettons kept stay, rather than all of them going)
+    if (jettons && !Array.isArray(listed)) throw new ChainReadError(false, 'tonapi gave a broken answer');
     const held = Array.isArray(listed) ? listed : [];
     held.forEach((j: { balance?: unknown; jetton?: { address?: string; decimals?: unknown } }) => {
         const master = typeof j?.jetton?.address === 'string' ? tonRawOf(j.jetton.address) : null;
@@ -157,5 +184,5 @@ export async function readTon(address: string, tokens: Map<string, string> | nul
         if (!symbol || !Number.isInteger(decimals) || decimals < 0 || decimals > 36 || value <= 0n) return;
         found.push(balance('ton', address, symbol, decimals, value, master));
     });
-    return found;
+    return {balances: found, missed: []};
 }

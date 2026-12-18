@@ -187,7 +187,7 @@ export default function ColdWallet(
     const {
         coinGeckoPrices, coinGeckoPricesLoaded,
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
-        coinGeckoTokens, coinListRetryAt, savedCoinListRead,
+        coinGeckoTokens, coinListRetryAt, savedCoinListRead, coinGeckoDirectoryCurrent,
         prefetchCoinGeckoPrice,
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince, coinGeckoVisitPrices,
         refreshCoinGeckoPrices,
@@ -335,7 +335,9 @@ export default function ColdWallet(
         metaMaskHandleConnect,
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
     // the wallet's Tron and TON addresses: each a source of its own, as an EVM address
-    const chains = ChainAddressLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, balanceStorage, userData, refreshTracker)
+    // (their tokens are those of the directory as this version keeps it: an older one has no Tron or TON contracts)
+    const chains = ChainAddressLoader(demoSession, loadingUserDataAllowed, binanceCurrencies,
+        coinGeckoDirectoryCurrent ? coinGeckoCurrencies : null, balanceStorage, userData, refreshTracker)
     const addressAssets = useMemo(() => [...metaMaskAssets, ...chains.chainAssets], [metaMaskAssets, chains.chainAssets])
     const allAddressSources = [...addressSources, ...chains.chainSources]
     // (kept here, not in Settings: MetaMask may be allowed once that is closed)
