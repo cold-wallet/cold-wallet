@@ -20,6 +20,12 @@ describe('clip', () => {
     expect(clip('ETH Spot · Binance', 8, 77, width)).toBe('ETH Spot…');
     expect(clip('ETH Spot · Binance', 8, 98, width)).toBe('ETH Spot · Bi…');
   });
+  it('with `words`, cuts only where a word ends, never right after a separator', () => {
+    // 91px: "ETH · Savin…" would fit, a piece of a word; 98px, "ETH · Savings…"
+    expect(clip('ETH · Savings wallet', 4, 91, width, true)).toBeNull();
+    expect(clip('ETH · Savings wallet', 4, 98, width, true)).toBe('ETH · Savings…');
+    expect(clip('Cross Margin · ETH · Binance', 18, 140, width, true)).toBe('Cross Margin · ETH…');
+  });
   it('gives nothing when fewer than `min` characters would stay', () => {
     expect(clip('USDT Ethereum', 8, 62, width)).toBeNull();
   });
@@ -42,10 +48,14 @@ describe('tileText', () => {
     expect(tileText(80.9, 80, uah, m, width)).toEqual({ label: 'UAH fop', amount: false });
     expect(tileText(59.9, 80, uah, m, width)?.label).toBe('UAH');
   });
-  it('cuts a long name, keeping at least 8 characters', () => {
+  it('cuts a long name between its words; says its ticker rather than a piece of a word', () => {
     const usdt = { name: 'USDT Ethereum 0x4520f2…b67a8e', code: 'USDT', share: '23.3%', amount: '60,692.16' };
-    // 81px of room: 10 characters and "…" would be 77px
-    expect(tileText(92, 80, usdt, m, width)).toEqual({ label: 'USDT Ether…', amount: true });
+    // 81px of room: "USDT Ether…" would fit; "USDT Ethereum…" needs 98
+    expect(tileText(92, 80, usdt, m, width)).toEqual({ label: 'USDT', amount: true });
+    expect(tileText(109, 80, usdt, m, width)).toEqual({ label: 'USDT Ethereum…', amount: true });
+    // "EUR Blac…" says no more than "EUR"
+    expect(tileText(74, 80, { name: 'EUR Black card · Monobank', code: 'EUR', share: '7.5%' }, m, width)?.label).toBe('EUR');
+    expect(tileText(81, 80, { name: 'EUR Black card · Monobank', code: 'EUR', share: '7.5%' }, m, width)?.label).toBe('EUR Black…');
   });
   it('says the ticker when fewer than 8 characters of the name would fit', () => {
     // 52px of room: "USD amou…" needs 63, "USD" fits
