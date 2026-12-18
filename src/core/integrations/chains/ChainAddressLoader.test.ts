@@ -257,6 +257,28 @@ describe('a Bitcoin or Litecoin address or key of the wallet\'s', () => {
     expect(onNetwork).toHaveBeenCalledWith(ZPUB, 'litecoin');
   });
 
+  it('a key with a history on both networks holds both coins; one whose server then fails keeps what it had', async () => {
+    const btc = keyAddress(key, 'bitcoin', 'p2wpkh', 0, 0);
+    const ltc = keyAddress(key, 'litecoin', 'p2wpkh', 0, 0);
+    answer({ [btc]: 5000, [ltc]: 2_00000000 });
+    const onNetwork = vi.fn();
+    const { result } = open([{ network: 'bitcoin', address: ZPUB, name: 'Electrum', addedAt: 1 }], { onNetwork });
+    await pass(4000 + 41 * 600 + 2000);
+    expect(result.current.chainAssets.map((a) => [a.currency, a.amount, a.chainId, a.addressName]))
+      .toEqual([['BTC', '0.00005', -8332, 'Electrum'], ['LTC', '2', -9332, 'Electrum']]);
+    expect(onNetwork).not.toHaveBeenCalled();
+    // (litecoinspace down: Bitcoin's read anew, Litecoin's kept, and asked again)
+    vi.restoreAllMocks();
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.includes('litecoinspace')) throw Object.assign(new Error('x'), { response: { status: 525 } });
+      return stats(url.endsWith(btc) ? 7000 : 0);
+    });
+    // (read again when due, not by hand: Litecoin is asked all the same, the key having a history there)
+    await pass(10 * 60_000 + 41 * 250 + 6 * 2000 + 5000);
+    expect(result.current.chainAssets.map((a) => [a.currency, a.amount])).toEqual([['BTC', '0.00007'], ['LTC', '2']]);
+    expect(stateOf(result.current.tracker.current(), chainScope(ZPUB)).error).not.toBeNull();
+  });
+
   it('an address of the list that is one of a key\'s on it too is counted in the key, not twice', async () => {
     const one = keyAddress(key, 'bitcoin', 'p2wpkh', 0, 0);
     answer({ [one]: 5000 });

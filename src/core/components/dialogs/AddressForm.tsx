@@ -85,7 +85,7 @@ export default function AddressForm({ tracked, initial = '', renaming, keyOf, on
           {/* (there from the start, so what is put in it is read out) */}
           <small id="addr-form-said" role="status"
                  className={'hint' + (problem ? ' hint--error' : address ? ' hint--notice' : '')}>
-            {problem ?? (said?.key ? readOfKey(said.either ? 'BTC or LTC' : found.kind === 'bitcoin' ? 'BTC' : 'LTC')
+            {problem ?? (said?.key ? readOfKey(said.either ? 'BTC and LTC' : found.kind === 'bitcoin' ? 'BTC' : 'LTC')
               : network && address ? READ_OF[network]
                 : 'Balances are read from public nodes. Nothing is signed, no private keys are needed.')}
           </small>

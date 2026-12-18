@@ -24,16 +24,21 @@ import type {AddressSource, MetaMaskScanProgress} from "../metamask/MetaMaskLoad
 import {addressLabel, trackedAddress, trackedAddresses} from "../metamask/walletAddresses";
 import {CHAIN_IDS, CHAIN_NAMES, ChainNetwork} from "./chainAddresses";
 import {ChainBalance, ChainRead, ChainReadError, chainTokens, failure, readTon, readTron, tronDecimals} from "./readChains";
-import {Esplora, readUtxo, UtxoFound} from "./readUtxo";
+import {Esplora, readUtxo, UtxoFinds, UtxoFound, UtxoRead} from "./readUtxo";
 import {inTime} from "../answerTime";
 import type {UtxoNetwork} from "./utxoKeys";
 
 /** What was read of each address (by its key, see keyOf): when, its balances, and whether its tokens were all
  *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't). A Bitcoin
- *  or Litecoin key's: what was found of it (see readUtxo), and when it was last looked for on Litecoin too. */
+ *  or Litecoin key's: what was found of it on each network (see readUtxo; one network's alone, as it was kept
+ *  before keys were read on both), and when it was last read on the network it isn't on the list as. */
 export type ChainData = { [key: string]: {
-    readAt: number; balances: ChainBalance[]; tokensRead?: boolean; found?: UtxoFound; otherCheckedAt?: number;
+    readAt: number; balances: ChainBalance[]; tokensRead?: boolean; found?: UtxoFinds | UtxoFound; otherCheckedAt?: number;
 } };
+
+/** What was found of a key on each network, as kept (`network`: the one it is on the list as). */
+const findsOf = (found: UtxoFinds | UtxoFound | undefined, network: string): UtxoFinds | undefined =>
+    found && Array.isArray((found as UtxoFound).kinds) ? {[network]: found as UtxoFound} : found as UtxoFinds | undefined;
 
 /** How often an address is read again. */
 export const CHAIN_READ_EVERY = 10 * 60_000;
@@ -62,8 +67,9 @@ const ESPLORA_TRIES = 3;
 const ESPLORA_AGAIN = 6;
 const ESPLORA_AGAIN_MS = 1_500;
 const ESPLORA_ANSWER_MS = 6_000;
-/** A key with no history on Bitcoin is looked for on Litecoin this often (and when asked, by hand). */
-export const LITECOIN_LOOK_EVERY = 60 * 60_000;
+/** A key that may be either's (xpub, ypub, zpub) with no history on the other network than the one it is on the
+ *  list as is read there too this often (and when asked, by hand); once it has one there, each time. */
+export const OTHER_NETWORK_LOOK_EVERY = 60 * 60_000;
 /** The servers each network is read from, as said when it fails. */
 const SERVICE: { readonly [network in ChainNetwork]: string } =
     {tron: 'TronGrid', ton: 'tonapi', bitcoin: 'blockstream.info', litecoin: 'litecoinspace.org'};
@@ -97,7 +103,7 @@ export default function ChainAddressLoader(
     storageFactory: StorageFactory,
     userData: UserData,
     tracker: RefreshTracker,
-    /** a key's history was found on another network than the one it is on the list as (see readUtxo) */
+    /** a key's history was found on the other network alone, not the one it is on the list as (see readUtxo) */
     onNetwork: (address: string, network: TrackedAddress['network']) => void = () => undefined,
 ) {
     const [saved, setSaved] = storageFactory.createStorage<ChainData>("chainAddressData", () => ({}));
@@ -245,13 +251,13 @@ export default function ChainAddressLoader(
                 const stopped = () => !settle.live() || isForgotten(a.address);
                 const get: Esplora = (host, path) =>
                     (stopped() ? Promise.reject(new ChainReadError(false, 'Not read')) : esplora(host, path));
-                const lookOnLitecoin = manual || !had?.otherCheckedAt || Date.now() - had.otherCheckedAt >= LITECOIN_LOOK_EVERY;
-                let found: ChainRead & { found?: UtxoFound; otherChecked?: boolean; network?: UtxoNetwork };
+                const lookOnOther = manual || !had?.otherCheckedAt || Date.now() - had.otherCheckedAt >= OTHER_NETWORK_LOOK_EVERY;
+                let found: ChainRead & Partial<Pick<UtxoRead, 'found' | 'otherChecked' | 'network' | 'missedNetworks'>>;
                 try {
                     found = a.network === 'tron'
                         ? await readTron(a.address, told, contract => decimalsOf(contract, a.address), paced)
                         : a.network === 'ton' ? await readTon(a.address, told)
-                            : await readUtxo(a.address, a.network, get, had?.found, lookOnLitecoin);
+                            : await readUtxo(a.address, a.network, get, findsOf(had?.found, a.network), lookOnOther);
                 } catch (e) {
                     if (stopped()) settle.skip(key);
                     else failed(e);
@@ -264,8 +270,10 @@ export default function ChainAddressLoader(
                 const k = keyOf(a.address);
                 setSaved(prev => {
                     const was = prev && typeof prev === 'object' ? prev : {};
+                    // (a network of a key's whose server didn't answer keeps its balance as it was)
+                    const keptOf = (was[k]?.balances || []).filter(b => !b.token && found.missedNetworks?.includes(b.network as UtxoNetwork));
                     const next = {...was, [k]: {
-                        readAt: Date.now(), balances: withRead(was[k]?.balances, found, !!told), tokensRead: !!told && !found.missed.length,
+                        readAt: Date.now(), balances: [...withRead(was[k]?.balances, found, !!told), ...keptOf], tokensRead: !!told && !found.missed.length,
                         ...(found.found ? {found: found.found} : {}),
                         ...(found.otherChecked ? {otherCheckedAt: Date.now()} : was[k]?.otherCheckedAt ? {otherCheckedAt: was[k].otherCheckedAt} : {}),
                     }};
@@ -275,7 +283,7 @@ export default function ChainAddressLoader(
                 // (a token missed: what was read is in, and the rest is asked again with the retry)
                 if (found.failure) failed(found.failure);
                 else settle.ok(key);
-                // (a key's history found on Litecoin: it is Litecoin's on the list from now on)
+                // (a key's history found on the other network alone: it is that one's on the list from now on)
                 if (found.network && found.network !== a.network) onNetwork(a.address, found.network);
                 // (the coin directory came while it was read without it: read again now, its tokens with it)
                 if (!told && tokensNow.current[a.network]) again.push(a.address);
@@ -319,7 +327,8 @@ export default function ChainAddressLoader(
     // A Bitcoin or Litecoin address of the list that is one of a key's on it too: counted in the key, not twice
     const keyOfAddress = useMemo(() => {
         const of = new Map<string, TrackedAddress>();
-        addresses.forEach(k => data[keyOf(k.address)]?.found?.used.forEach(u => { if (!of.has(u)) of.set(u, k); }));
+        addresses.forEach(k => Object.values(findsOf(data[keyOf(k.address)]?.found, k.network) || {})
+            .forEach(f => f?.used.forEach(u => { if (!of.has(u)) of.set(u, k); })));
         return of;
     }, [addresses, data]);
     const inKey = (address: string) => keyOfAddress.get(address);

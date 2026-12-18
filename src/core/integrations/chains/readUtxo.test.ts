@@ -55,7 +55,7 @@ describe('a wallet\'s key', () => {
     const { get, asked } = server({ [at(0, 0)]: stats(1000), [at(0, 2)]: stats(500, 500), [at(1, 0)]: stats(250) });
     const read = await readUtxo(ZPUB, 'bitcoin', get, undefined, false);
     expect(read.balances[0]).toMatchObject({ symbol: 'BTC', value: '1250', address: ZPUB });
-    expect(read.found).toEqual({ kinds: ['p2wpkh'], used: [at(0, 0), at(0, 2), at(1, 0)] });
+    expect(read.found).toEqual({ bitcoin: { kinds: ['p2wpkh'], used: [at(0, 0), at(0, 2), at(1, 0)] } });
     // (0/0 … 0/22, then 1/0 … 1/20)
     expect(asked).toHaveLength(3 + GAP + 1 + GAP);
   });
@@ -63,7 +63,7 @@ describe('a wallet\'s key', () => {
   it('with no history: its change line isn\'t asked', async () => {
     const { get, asked } = server({});
     const read = await readUtxo(ZPUB, 'bitcoin', get, undefined, false);
-    expect(read).toMatchObject({ network: 'bitcoin', found: { kinds: [], used: [] } });
+    expect(read).toMatchObject({ network: 'bitcoin', found: { bitcoin: { kinds: [], used: [] } } });
     expect(read.balances[0].value).toBe('0');
     expect(asked).toHaveLength(GAP);
   });
@@ -73,7 +73,7 @@ describe('a wallet\'s key', () => {
     const used = keyAddress(xpub, 'bitcoin', 'p2wpkh', 0, 0);
     const { get, asked } = server({ [used]: stats(10) });
     const read = await readUtxo(XPUB, 'bitcoin', get, undefined, false);
-    expect(read.found).toEqual({ kinds: ['p2wpkh'], used: [used] });
+    expect(read.found).toEqual({ bitcoin: { kinds: ['p2wpkh'], used: [used] } });
     expect(asked).toHaveLength(GAP * 3 + (1 + GAP) + GAP);
     const again = server({ [used]: stats(10) });
     await readUtxo(XPUB, 'bitcoin', again.get, read.found, false);
@@ -84,13 +84,44 @@ describe('a wallet\'s key', () => {
     const ltc = keyAddress(key, 'litecoin', 'p2wpkh', 0, 0);
     const { get, asked } = server({ [ltc]: stats(3_00000000) });
     const read = await readUtxo(ZPUB, 'bitcoin', get);
-    expect(read).toMatchObject({ network: 'litecoin', otherChecked: true, found: { kinds: ['p2wpkh'], used: [ltc] } });
-    expect(read.balances[0]).toMatchObject({ network: 'litecoin', symbol: 'LTC', value: '300000000' });
+    expect(read).toMatchObject({ network: 'litecoin', otherChecked: true,
+      found: { bitcoin: { kinds: [], used: [] }, litecoin: { kinds: ['p2wpkh'], used: [ltc] } } });
+    expect(read.balances.map((b) => [b.symbol, b.value])).toEqual([['BTC', '0'], ['LTC', '300000000']]);
+    expect(read.balances[1]).toMatchObject({ network: 'litecoin', address: ZPUB });
     expect(asked.filter((a) => a.startsWith(ESPLORA.litecoin[0]))).toHaveLength(1 + GAP + GAP);
-    // (Litecoin's on the list now: Bitcoin isn't asked)
+    // (Litecoin's on the list now: read there first, and on Bitcoin only now and then)
     const again = server({ [ltc]: stats(3_00000000) });
-    await readUtxo(ZPUB, 'litecoin', again.get, read.found);
+    const next = await readUtxo(ZPUB, 'litecoin', again.get, read.found, false);
+    expect(next.network).toBe('litecoin');
     expect(again.asked.every((a) => a.startsWith(ESPLORA.litecoin[0]))).toBe(true);
+  });
+
+  it('with a history on both networks holds both coins, each read every time', async () => {
+    const ltc = keyAddress(key, 'litecoin', 'p2wpkh', 0, 0);
+    const history = { [at(0, 0)]: stats(1000), [ltc]: stats(2_00000000) };
+    const read = await readUtxo(ZPUB, 'bitcoin', server(history).get);
+    expect(read.network).toBe('bitcoin');
+    expect(read.balances.map((b) => [b.symbol, b.value, b.address])).toEqual([['BTC', '1000', ZPUB], ['LTC', '200000000', ZPUB]]);
+    expect(read.found).toEqual({ bitcoin: { kinds: ['p2wpkh'], used: [at(0, 0)] }, litecoin: { kinds: ['p2wpkh'], used: [ltc] } });
+    // (not a time to look on the other network: Litecoin is read all the same, as it has a history there)
+    const again = server(history);
+    const next = await readUtxo(ZPUB, 'bitcoin', again.get, read.found, false);
+    expect(next.balances.map((b) => b.symbol)).toEqual(['BTC', 'LTC']);
+    expect(again.asked.some((a) => a.startsWith(ESPLORA.litecoin[0]))).toBe(true);
+  });
+
+  it('with a history on both, the other\'s server not answering: that one is missed, to be asked again', async () => {
+    const ltc = keyAddress(key, 'litecoin', 'p2wpkh', 0, 0);
+    const known = { bitcoin: { kinds: ['p2wpkh' as const], used: [at(0, 0)] }, litecoin: { kinds: ['p2wpkh' as const], used: [ltc] } };
+    const get: Esplora = async (host, path) => {
+      if (host === ESPLORA.litecoin[0]) throw new ChainReadError(false, 'litecoinspace.org didn’t answer (525)');
+      return path.endsWith(at(0, 0)) ? stats(1000) : stats(0);
+    };
+    const read = await readUtxo(ZPUB, 'bitcoin', get, known, false);
+    expect(read.balances.map((b) => b.symbol)).toEqual(['BTC']);
+    expect(read.missedNetworks).toEqual(['litecoin']);
+    expect(read.failure?.message).toMatch(/litecoinspace/);
+    expect(read.found?.litecoin).toEqual(known.litecoin);
   });
 
   it('looked for on Litecoin while its server doesn\'t answer is read as Bitcoin\'s, to be looked for again', async () => {
@@ -99,7 +130,8 @@ describe('a wallet\'s key', () => {
       return stats(0);
     };
     const read = await readUtxo(ZPUB, 'bitcoin', get);
-    expect(read).toMatchObject({ network: 'bitcoin', found: { kinds: [], used: [] } });
+    expect(read).toMatchObject({ network: 'bitcoin', found: { bitcoin: { kinds: [], used: [] } } });
+    expect(read.missedNetworks).toBeUndefined();
     expect(read.otherChecked).toBeUndefined();
   });
 

@@ -199,7 +199,7 @@ describe('adding one', () => {
     type(f.address, `wpkh([73c5da0a/84'/0'/0']${ZPUB}/<0;1>/*)`);
     expect(screen.getByText(/^Already on your list as “Ledger”/)).toBeTruthy();
     type(f.address, 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj');
-    expect(screen.getByText(/^Wallet key: the addresses it makes are read, and their BTC or LTC added up/)).toBeTruthy();
+    expect(screen.getByText(/^Wallet key: the addresses it makes are read, and their BTC and LTC added up/)).toBeTruthy();
     type(f.address, ONE);
     expect(screen.getByText('Already counted in “Ledger”: it is one of its addresses.')).toBeTruthy();
     submit();

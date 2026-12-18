@@ -26,7 +26,8 @@ export interface MetaMaskIntegrationSettingsData {
  *  wallet, in its backups. */
 export interface TrackedAddress {
     /** the kind of address: an EVM one (Ethereum, Base, Arbitrum…), Tron's, TON's, Bitcoin's, Litecoin's (a key
-     *  that may be either's is Bitcoin's until its history is found on Litecoin: see readUtxo) */
+     *  that may be either's is read on both, and is Bitcoin's here until its history is found on Litecoin alone:
+     *  see readUtxo) */
     network: 'evm' | 'tron' | 'ton' | 'bitcoin' | 'litecoin';
     /** as it is kept (see chainAddresses.keptAddress): EVM in lower case, Tron as written, TON as UQ…; a
      *  Bitcoin or Litecoin one as written (bech32 in lower case), a key as its text (see utxoKeys) */

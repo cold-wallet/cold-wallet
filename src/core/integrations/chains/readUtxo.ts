@@ -5,6 +5,12 @@
 // A key's addresses are asked in turn on each of its two lines, until GAP of them in a row were never used, as
 // wallets do (BIP 44): its change line only where the other was used. A kind of address with no history isn't
 // asked again once another one has one: an account is of one kind.
+//
+// A key that may be either's (an xpub, ypub, zpub) is read on both: the same key can hold coins on each (one
+// seed opened in Electrum and in Electrum-LTC gives the same zpub, its paths having no coin in them). What is on
+// either is its owner's: the addresses are its key's on both networks, spent with the same private keys. The
+// network it is on the list as is read each time; the other, each time once it has a history there, else now
+// and then (`lookOnOther`).
 import {ChainBalance, ChainRead, ChainReadError} from "./readChains";
 import {keyAddress, parseUtxo, ScriptKind, UtxoKey, UtxoNetwork, utxoKeyOf} from "./utxoKeys";
 import {formatUnits} from "viem";
@@ -23,20 +29,25 @@ const MOST = 2_000;
  *  (see ChainAddressLoader). It throws a ChainReadError. */
 export type Esplora = (host: string, path: string) => Promise<unknown>;
 
-/** What was found of a key: the kinds of address with a history on its network, and the addresses that have one
- *  (an address of the wallet's among them is counted in the key). */
+/** What was found of a key on one network: the kinds of address with a history there, and the addresses that
+ *  have one (an address of the wallet's among them is counted in the key). */
 export interface UtxoFound {
     kinds: ScriptKind[];
     used: string[];
 }
+/** What was found of a key on each network it was read on. */
+export type UtxoFinds = { [network in UtxoNetwork]?: UtxoFound };
 
-/** What a read of a Bitcoin or Litecoin address or key gave: its balance (the read's `balances`), the network
- *  it is of (a key's, as its history says), and what was found of a key. `otherChecked`: a key with no history
- *  was looked for on Litecoin too. */
+/** What a read of a Bitcoin or Litecoin address or key gave: its balances (the read's `balances`: one, or one on
+ *  each network where a key has a history), the network it is of (a key's, as its history says: the one it is on
+ *  the list as, unless only the other has one), and what was found of a key. `otherChecked`: the network it isn't
+ *  on the list as was read too. `missedNetworks`: one whose server didn't answer, its balance not read this time
+ *  (with why: the read's `failure`). */
 export interface UtxoRead extends ChainRead {
     network: UtxoNetwork;
-    found?: UtxoFound;
+    found?: UtxoFinds;
     otherChecked?: boolean;
+    missedNetworks?: UtxoNetwork[];
 }
 
 /** An address's balance, in satoshi (litoshi): what it was paid and didn't spend, those not in a block yet too;
@@ -96,14 +107,13 @@ const balanceOf = (network: UtxoNetwork, address: string, sats: bigint): ChainBa
     ({network, address, symbol: NATIVE[network], decimals: 8, value: sats.toString(), formatted: formatUnits(sats, 8)});
 
 /**
- * What an address or key (`address`, as it is kept) holds. `network`: the one it is on the wallet's list as; a key
- * that may be either Bitcoin's or Litecoin's is Bitcoin's there until its history is found on Litecoin.
- * `known`: what was found of the key before (its kinds with a history are asked, the others aren't).
- * `lookOnLitecoin`: a key with no history on Bitcoin is looked for on Litecoin too (where that server doesn't
- * answer, the key is read as Bitcoin's all the same, and not `otherChecked`).
+ * What an address or key (`address`, as it is kept) holds. `network`: the one it is on the wallet's list as (a key
+ * that may be either's is Bitcoin's there until its history is found on Litecoin alone). `known`: what was found
+ * of the key before (its kinds with a history are asked, the others aren't). `lookOnOther`: a key that may be
+ * either's is read on the other network too, though it has no history there yet.
  */
 export async function readUtxo(address: string, network: UtxoNetwork, get: Esplora,
-                               known?: UtxoFound, lookOnLitecoin = true): Promise<UtxoRead> {
+                               known?: UtxoFinds, lookOnOther = true): Promise<UtxoRead> {
     const parsed = parseUtxo(address);
     if (parsed && typeof parsed === 'object' && parsed.type === 'address') {
         const s = await servers(parsed.network, get)(parsed.address);
@@ -112,21 +122,39 @@ export async function readUtxo(address: string, network: UtxoNetwork, get: Esplo
     const key = utxoKeyOf(address);
     if (!key) throw new ChainReadError(false, 'Not a Bitcoin or Litecoin address');
     const on = (n: UtxoNetwork) => key.kinds[n] ?? [];
-    // (a key of Litecoin's alone, or found to be: its own; otherwise Bitcoin first)
-    const first: UtxoNetwork = network === 'litecoin' || !on('bitcoin').length ? 'litecoin' : 'bitcoin';
-    const kinds = known?.kinds.length ? known.kinds.filter((k) => on(first).includes(k)) : on(first);
-    const read = await scan(key, first, kinds.length ? kinds : on(first), servers(first, get));
-    if (read.found.used.length || first === 'litecoin' || !on('litecoin').length || !lookOnLitecoin) {
-        return {network: first, balances: [balanceOf(first, address, read.sats)], missed: [], found: read.found};
+    const first: UtxoNetwork = on(network).length ? network : network === 'bitcoin' ? 'litecoin' : 'bitcoin';
+    const second: UtxoNetwork | null = first === 'bitcoin' ? (on('litecoin').length ? 'litecoin' : null) : (on('bitcoin').length ? 'bitcoin' : null);
+    const readOn = (n: UtxoNetwork) => {
+        const had = known?.[n]?.kinds.filter((k) => on(n).includes(k)) ?? [];
+        return scan(key, n, had.length ? had : on(n), servers(n, get));
+    };
+    const hadThere = !!second && !!known?.[second]?.used.length;
+    const readThere = !!second && (hadThere || lookOnOther);
+    // (each network's server is its own: both are asked at once, neither waiting for the other)
+    const there = readThere ? readOn(second as UtxoNetwork).then((r) => ({r}), (e: unknown) => ({e})) : null;
+    const one = await readOn(first);
+    const found: UtxoFinds = {[first]: one.found};
+    const read: UtxoRead = {network: first, balances: [balanceOf(first, address, one.sats)], missed: [], found};
+    if (!second || !there) {
+        if (second && known?.[second]) found[second] = known[second];
+        return read;
     }
-    let other;
-    try {
-        other = await scan(key, 'litecoin', on('litecoin'), servers('litecoin', get));
-    } catch {
-        // (Litecoin's server doesn't answer: what Bitcoin's said stands, and it is looked for there next time)
-        return {network: 'bitcoin', balances: [balanceOf('bitcoin', address, read.sats)], missed: [], found: read.found};
+    const got = await there;
+    if (!('r' in got)) {
+        // (its server doesn't answer: what the first said stands; the other's balance, if it had one, is kept
+        // as it was, and asked again with the retry)
+        if (hadThere) {
+            found[second] = known?.[second];
+            read.missedNetworks = [second];
+            read.failure = got.e instanceof ChainReadError ? got.e : new ChainReadError(false, 'The network did not answer');
+        }
+        return read;
     }
-    const there = other.found.used.length > 0;
-    return {network: there ? 'litecoin' : 'bitcoin', balances: [balanceOf(there ? 'litecoin' : 'bitcoin', address, there ? other.sats : 0n)],
-        missed: [], found: there ? other.found : read.found, otherChecked: true};
+    const other = got.r;
+    found[second] = other.found;
+    read.otherChecked = true;
+    if (other.found.used.length) read.balances.push(balanceOf(second, address, other.sats));
+    // (a history on the other network alone: it is that one's on the list from now on)
+    if (!one.found.used.length && other.found.used.length) read.network = second;
+    return read;
 }
