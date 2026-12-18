@@ -145,6 +145,18 @@ describe('the list', () => {
     expect(screen.queryByRole('button', { name: 'Search all now' })).toBeNull();
   });
 
+  it('says that what is shown of an address is so far, while its tokens aren\'t all checked', () => {
+    const trx = new AssetDTO('chain TRX Tron ' + TRON, 'TRX', '10', 'TRX Tron', 6, AssetType.crypto);
+    trx.address = TRON;
+    const over = (read: boolean) => ({ allAssets: [trx], priceService: new PriceService({ TRXUSDT: '0.3' }, [], {}, {}, { USD: 1 }),
+      refresh: { store: idleStore, addressRead: () => read } });
+    show([{ address: TRON, network: 'tron' }], over(false));
+    expect(screen.getByText('1 token so far')).toBeTruthy();
+    cleanup();
+    show([{ address: TRON, network: 'tron' }], over(true));
+    expect(screen.getByText('1 token')).toBeTruthy();
+  });
+
   it('is reached from the integrations, which say how many there are', () => {
     const { props } = show([{ address: A }, { address: B }], { integrationWindowNameSelected: null, refresh: { store: idleStore, metaMaskScan: { done: 42, total: 100 } } });
     fireEvent.click(screen.getByText('2 addresses · searching tokens 42%'));

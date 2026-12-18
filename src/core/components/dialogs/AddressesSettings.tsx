@@ -155,7 +155,8 @@ export default function AddressesSettings({ props }: { props: Props }) {
                 <div className="addr-row__worth">
                   {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : worth(totalUsd(own))}</b>}
                   <small>{searching !== null ? `searching ${searching}%`
-                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}`
+                    // (some of its tokens aren't checked yet: what is shown is so far)
+                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}${props.refresh.addressRead?.(a) === false ? ' so far' : ''}`
                       : small.some((v) => v.asset.address === a) ? 'all hidden'
                         // (what to look for, or to show, may not have loaded: nothing is known of it then)
                         : props.refresh.addressRead?.(a) === false ? 'not checked yet' : 'no tokens found'}</small>

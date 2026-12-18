@@ -21,19 +21,23 @@ import {addressLabel, trackedAddress, trackedAddresses} from "../metamask/wallet
 import {CHAIN_IDS, CHAIN_NAMES, ChainNetwork} from "./chainAddresses";
 import {ChainBalance, ChainRead, ChainReadError, chainTokens, readTon, readTron, tronDecimals} from "./readChains";
 
-/** What was read of each address (by its key, see keyOf): when, its balances, and whether its tokens were all
- *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't). */
-export type ChainData = { [key: string]: { readAt: number; balances: ChainBalance[]; tokensRead?: boolean } };
+/** What was read of each address (by its key, see keyOf): when, its balances, whether its tokens were all
+ *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't), and the
+ *  tokens given up on this visit (`unchecked`: their contracts; their decimals never came, see GIVE_UP_AFTER). */
+export type ChainData = { [key: string]: { readAt: number; balances: ChainBalance[]; tokensRead?: boolean; unchecked?: string[] } };
 
 /** How often an address is read again. */
 export const CHAIN_READ_EVERY = 10 * 60_000;
 /** How often what is due is looked for (one address at a time: the APIs answer a browser without a key slowly). */
 const TICK_MS = 2_000;
-/** TronGrid's keyless limit (credits a second) is soon reached: a token's decimals (a contract call) are asked
- *  one at a time, 1.5 s apart, and 1.5 s after the account (a large one costs much of it); once it asks to wait,
- *  not before it says (5 s, and a little). */
-const DECIMALS_GAP_MS = 1_500;
+/** TronGrid's keyless limit (credits a second) is soon reached, by an account's request as by a token's
+ *  decimals (a contract call): each request is 1.5 s after the one before, the next address's account too; once
+ *  it asks to wait, not before it says (5 s, and a little). */
+export const TRONGRID_GAP_MS = 1_500;
 const TRONGRID_PAUSE_MS = 6_000;
+/** A token whose decimals didn't come this many times (not for TronGrid asking to wait) isn't waited for any
+ *  more on this visit: its balance stays as it was read before. */
+const GIVE_UP_AFTER = 3;
 
 const keyOf = (address: string) => address.toLowerCase();
 /** A holding's id: "chain <SYMBOL> <network> <address>", as an EVM address's ("metamask USDT Base 0x…"). */
@@ -43,13 +47,14 @@ export const chainAssetId = (b: Pick<ChainBalance, 'symbol' | 'network' | 'addre
 const addressOfId = (assetId: string) => assetId.slice(assetId.lastIndexOf(' ') + 1);
 
 /** The balances read now, put in place of those kept: the network's own coin always; the tokens only when they
- *  could be told (the coin directory was here), else those kept stay, as do those of the tokens `missed`. Empty
- *  ones go. */
+ *  could be told (the coin directory was here), else those kept stay, as do those of the tokens `missed` or
+ *  `unchecked`. Empty ones go. */
 export function withRead(kept: ChainBalance[] | undefined, read: ChainRead, tokensTold: boolean): ChainBalance[] {
     const coin = read.balances.filter(b => !b.token);
     const keptTokens = (kept || []).filter(b => b.token);
+    const notRead = new Set([...read.missed, ...(read.unchecked || [])]);
     const tokens = tokensTold
-        ? [...read.balances.filter(b => b.token), ...keptTokens.filter(b => read.missed.includes(b.token as string))]
+        ? [...read.balances.filter(b => b.token), ...keptTokens.filter(b => notRead.has(b.token as string))]
         : keptTokens;
     return [...coin, ...tokens].filter(b => b.value !== '0');
 }
@@ -79,24 +84,36 @@ export default function ChainAddressLoader(
     const tokensNow = useRef(tokens);
     tokensNow.current = tokens;
 
-    // a TRC-20 token's decimals never change: asked once per visit, or taken from what was read before
-    const decimals = useRef(new Map<string, number>());
+    // Every TronGrid request, one after another (see TRONGRID_GAP_MS): not before the gap after the last one, nor
+    // while it asked to wait
     const lastAsked = useRef(0);
     const busyUntil = useRef(0);
-    const decimalsOf = async (contract: string, owner: string) => {
-        const known = decimals.current.get(contract)
-            ?? Object.values(latest.current).flatMap(e => e.balances || []).find(b => b.token === contract)?.decimals;
-        if (known !== undefined) return known;
-        if (Date.now() < busyUntil.current) throw new ChainReadError(true, 'TronGrid asked to wait');
-        const wait = lastAsked.current + DECIMALS_GAP_MS - Date.now();
+    const paced = async <T, >(ask: () => Promise<T>): Promise<T> => {
+        const wait = Math.max(lastAsked.current + TRONGRID_GAP_MS, busyUntil.current) - Date.now();
         if (wait > 0) await new Promise(r => setTimeout(r, wait));
         lastAsked.current = Date.now();
         try {
-            const asked = await tronDecimals(contract, owner);
+            return await ask();
+        } catch (e) {
+            if (e instanceof ChainReadError && e.busy) busyUntil.current = Date.now() + TRONGRID_PAUSE_MS;
+            throw e;
+        }
+    };
+    // a TRC-20 token's decimals never change: asked once per visit, or taken from what was read before; one
+    // that doesn't come GIVE_UP_AFTER times isn't asked again on this visit (null)
+    const decimals = useRef(new Map<string, number>());
+    const misses = useRef(new Map<string, number>());
+    const decimalsOf = async (contract: string, owner: string): Promise<number | null> => {
+        const known = decimals.current.get(contract)
+            ?? Object.values(latest.current).flatMap(e => e?.balances || []).find(b => b.token === contract)?.decimals;
+        if (known !== undefined) return known;
+        if ((misses.current.get(contract) ?? 0) >= GIVE_UP_AFTER) return null;
+        try {
+            const asked = await paced(() => tronDecimals(contract, owner));
             decimals.current.set(contract, asked);
             return asked;
         } catch (e) {
-            if (e instanceof ChainReadError && e.busy) busyUntil.current = Date.now() + TRONGRID_PAUSE_MS;
+            if (!(e instanceof ChainReadError && e.busy)) misses.current.set(contract, (misses.current.get(contract) ?? 0) + 1);
             throw e;
         }
     };
@@ -129,6 +146,7 @@ export default function ChainAddressLoader(
         if (!asked.length || !reading) return Promise.resolve();
         const before = tracker.current();
         return runner(asked.map(a => chainScope(a.address)), manual, async (keys, settle) => {
+            const again: string[] = [];
             for (const key of keys) {
                 const a = trackedAddress(asked, assetIdOfAddressScope(key).slice('chain '.length)) as (typeof asked)[number] | undefined;
                 if (!a) {
@@ -148,9 +166,8 @@ export default function ChainAddressLoader(
                 };
                 let found: ChainRead;
                 try {
-                    if (a.network === 'tron') lastAsked.current = Date.now();
                     found = a.network === 'tron'
-                        ? await readTron(a.address, told, contract => decimalsOf(contract, a.address))
+                        ? await readTron(a.address, told, contract => decimalsOf(contract, a.address), paced)
                         : await readTon(a.address, told);
                 } catch (e) {
                     failed(e);
@@ -165,6 +182,7 @@ export default function ChainAddressLoader(
                     const was = prev && typeof prev === 'object' ? prev : {};
                     const next = {...was, [k]: {
                         readAt: Date.now(), balances: withRead(was[k]?.balances, found, !!told), tokensRead: !!told && !found.missed.length,
+                        ...(found.unchecked?.length ? {unchecked: found.unchecked} : {}),
                     }};
                     latest.current = next;
                     return next;
@@ -172,7 +190,10 @@ export default function ChainAddressLoader(
                 // (a token missed: what was read is in, and the rest is asked again with the retry)
                 if (found.failure) failed(found.failure);
                 else settle.ok(key);
+                // (the coin directory came while it was read without it: read again now, its tokens with it)
+                if (!told && tokensNow.current[a.network]) again.push(a.address);
             }
+            if (again.length) void read(again, false);
         });
     };
 
@@ -226,9 +247,14 @@ export default function ChainAddressLoader(
     /** Each address as a source in the history: whether its balances are all there are. */
     const chainSources: AddressSource[] = addresses.map(a => {
         const read = readAt(a.address) > 0;
+        const entry = data[keyOf(a.address)];
+        // (a token given up on: its balance as it was read before, see GIVE_UP_AFTER)
+        const unchecked = (entry?.balances || []).filter(b => b.token && entry?.unchecked?.includes(b.token))
+            .map(b => chainAssetId({...b, address: a.address}));
         const state: MetaMaskState = isDemoMode ? {ready: true, searched: true, tokens: []} : {
             // (its tokens can be told only with the coin directory: till they were, what it holds isn't all known)
-            ready: !!tokens[a.network] && !!data[keyOf(a.address)]?.tokensRead, searched: read, tokens: [chainScope(a.address)], asRead: read,
+            ready: !!tokens[a.network] && !!entry?.tokensRead, searched: read, tokens: [chainScope(a.address)], asRead: read,
+            ...(unchecked.length ? {unchecked} : {}),
         };
         return {key: addressSourceKey(a.address), state};
     });
@@ -251,8 +277,12 @@ export default function ChainAddressLoader(
             const failed = s.running === 0 && s.error ? {failed: s.error.message, retryAt: retryAt(s)} : {};
             return {done: 0, total: 0, reading: {network: CHAIN_NAMES[a.network], ...failed}};
         },
-        /** the address was read: one that shows nothing holds nothing */
-        chainAddressRead: (address: string) => readAt(address) > 0,
+        /** the address was read, its tokens too: one that shows nothing holds nothing (its coin alone read: its
+         *  tokens aren't checked yet, the coin directory isn't here or a token's decimals didn't come) */
+        chainAddressRead: (address: string) => {
+            const a = trackedAddress(addresses, address) as (typeof addresses)[number] | undefined;
+            return isDemoMode || (!!a && readAt(address) > 0 && !!tokens[a.network] && !!data[keyOf(address)]?.tokensRead);
+        },
         /** a holding of a Tron or TON address */
         isChainHolding,
         /** Read again, by hand: one source, or all of them. */

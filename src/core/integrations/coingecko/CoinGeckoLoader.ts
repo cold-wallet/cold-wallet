@@ -143,8 +143,9 @@ export default function CoinGeckoLoader(
     // Checked once the saved directory has been read (it may make the download unnecessary), on every
     // unlock, and with each polling tick below, so a tab left open for weeks keeps it current too.
     const listTriedAt = useRef(0);
-    /** how long after a try the next one may be: with no directory saved, sooner after the first failures */
-    const listRetryGap = () => (coinGeckoCurrencies || !listFailures.current ? CURRENCIES_RETRY_MS
+    /** how long after a try the next one may be: with no directory saved, or one an older version saved (Tron's
+     *  and TON's tokens can't be told from it, see ChainAddressLoader), sooner after the first failures */
+    const listRetryGap = () => ((coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA) || !listFailures.current ? CURRENCIES_RETRY_MS
         : FIRST_LIST_RETRIES_MS[listFailures.current - 1] ?? CURRENCIES_RETRY_MS);
     const checkDirectory = () => { if (active && currenciesReady && tokensReady) loadCoinGeckoCurrencies(); };
     useEffect(checkDirectory, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps

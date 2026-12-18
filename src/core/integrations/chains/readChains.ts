@@ -29,11 +29,13 @@ export interface ChainBalance {
 }
 
 /** What a read of an address gave: its balances, and the tokens it holds that couldn't be told this time
- *  (`missed`: their contracts; a TRC-20 token's decimals weren't given), with why (`failure`). */
+ *  (`missed`: their contracts; a TRC-20 token's decimals weren't given), with why (`failure`); those not asked
+ *  any more (`unchecked`: their decimals never came). */
 export interface ChainRead {
     balances: ChainBalance[];
     missed: string[];
     failure?: ChainReadError;
+    unchecked?: string[];
 }
 
 /** The network's own coin, and how many decimals it has. */
@@ -123,15 +125,18 @@ export async function tronDecimals(contract: string, owner: string): Promise<num
 
 /** What a Tron address holds: its TRX, and its tokens of `tokens` (null: the TRX alone). `decimalsOf`: a
  *  token's decimals, known before or asked (see tronDecimals); a token whose decimals don't come is `missed`,
- *  the others are read all the same. */
+ *  one given up on (null) `unchecked`, the others are read all the same. `paced`: how the account is asked (in
+ *  turn with TronGrid's other requests). */
 export async function readTron(address: string, tokens: Map<string, string> | null,
-                               decimalsOf: (contract: string) => Promise<number>): Promise<ChainRead> {
-    let answer;
-    try {
-        answer = await axios.get(`${TRONGRID}/v1/accounts/${address}`, inTime());
-    } catch (e) {
-        throw failure(e, 'TronGrid');
-    }
+                               decimalsOf: (contract: string) => Promise<number | null>,
+                               paced: <T>(ask: () => Promise<T>) => Promise<T> = (ask) => ask()): Promise<ChainRead> {
+    const answer = await paced(async () => {
+        try {
+            return await axios.get(`${TRONGRID}/v1/accounts/${address}`, inTime());
+        } catch (e) {
+            throw failure(e, 'TronGrid');
+        }
+    });
     const data = answer.data?.data;
     if (!answer.data?.success && !Array.isArray(data)) throw new ChainReadError(false, 'TronGrid gave a broken answer');
     // (an address nothing was ever sent to: none)
@@ -144,12 +149,16 @@ export async function readTron(address: string, tokens: Map<string, string> | nu
             const symbol = tokens.get(contract);
             const value = big(raw);
             if (!symbol || value <= 0n) continue;
-            let decimals: number;
+            let decimals: number | null;
             try {
                 decimals = await decimalsOf(contract);
             } catch (e) {
                 read.missed.push(contract);
                 read.failure ??= e instanceof ChainReadError ? e : new ChainReadError(false, 'TronGrid gave no decimals');
+                continue;
+            }
+            if (decimals === null) {
+                (read.unchecked ??= []).push(contract);
                 continue;
             }
             read.balances.push(balance('tron', address, symbol, decimals, value, contract));

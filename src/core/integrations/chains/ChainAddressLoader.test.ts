@@ -1,6 +1,6 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import axios from 'axios';
-import ChainAddressLoader, { chainAssetId, withRead } from './ChainAddressLoader';
+import ChainAddressLoader, { chainAssetId, TRONGRID_GAP_MS, withRead } from './ChainAddressLoader';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { stateOf } from '../../refresh/refreshState';
 import { chainScope } from '../../refresh/scopeKeys';
@@ -14,6 +14,8 @@ import type { ChainBalance } from './readChains';
 const TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 const USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 const TON = 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p';
+const OTHER_TRON = 'TKHuVq1oKVruCGLvqVexFs6dawKv6fQgFs';
+const THIRD_TRON = 'TMuA6YqfCeX8EhbfYEg5y7S4DqzSJireY9';
 const directory = {
   USDT: { id: 'tether', symbol: 'usdt', name: 'Tether', platforms: { tron: USDT_TRON } },
 } as unknown as { [symbol: string]: CoinGeckoCurrencyResponse };
@@ -36,6 +38,10 @@ describe('what is read of an address, put in place of what was kept', () => {
     expect(withRead([trx('1'), usdt('5')], { balances: [trx('2')], missed: [USDT_TRON] }, true)).toEqual([trx('2'), usdt('5')]);
     expect(withRead(undefined, { balances: [trx('2')], missed: [USDT_TRON] }, true)).toEqual([trx('2')]);
   });
+
+  it('keeps a token given up on as it was', () => {
+    expect(withRead([trx('1'), usdt('5')], { balances: [trx('2')], missed: [], unchecked: [USDT_TRON] }, true)).toEqual([trx('2'), usdt('5')]);
+  });
 });
 
 function open(addresses: TrackedAddress[], { demo = false, coins = directory as typeof directory | null } = {}) {
@@ -51,19 +57,28 @@ function open(addresses: TrackedAddress[], { demo = false, coins = directory as 
 }
 
 describe('a Tron address of the wallet\'s', () => {
+  // (a tick of 2 s finds it due; TronGrid's requests TRONGRID_GAP_MS apart: read in under 4 s)
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const decimalsAnswer = { data: { constant_result: ['6'.padStart(64, '0')] } };
+  const busy = () => Promise.reject(Object.assign(new Error('x'), { response: { status: 429 } }));
   beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(axios, 'get').mockImplementation(async () => ({
       data: { success: true, data: [{ balance: 2_500_000, trc20: [{ [USDT_TRON]: '1000000' }] }] },
     }));
-    vi.spyOn(axios, 'post').mockImplementation(async () => ({ data: { constant_result: ['6'.padStart(64, '0')] } }));
+    vi.spyOn(axios, 'post').mockImplementation(async () => decimalsAnswer);
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('is read as the wallet opens: its holdings, named and on Tron, its source read', async () => {
     const { result } = open([{ network: 'tron', address: TRON, name: 'Main', addedAt: 1 }]);
     const key = addressSourceKey(TRON);
     expect(result.current.chainAwaitedOf(key)).toEqual({ done: 0, total: 0, reading: { network: 'Tron' } });
-    await waitFor(() => expect(result.current.chainAssets).toHaveLength(2), { timeout: 5000 });
+    await pass(4000);
+    expect(result.current.chainAssets).toHaveLength(2);
     const [coin, token] = result.current.chainAssets;
     expect([coin.id, coin.currency, coin.amount, coin.address, coin.addressName, coin.chainId]).toEqual(
       [chainAssetId(trx('0')), 'TRX', '2.5', TRON, 'Main', 728126428]);
@@ -75,12 +90,25 @@ describe('a Tron address of the wallet\'s', () => {
     expect(stateOf(result.current.tracker.current(), chainScope(TRON)).lastSuccessAt).toBeGreaterThan(0);
   });
 
+  it('with others, is asked of TronGrid in turn: each request a moment after the one before', async () => {
+    const at: number[] = [];
+    vi.spyOn(axios, 'get').mockImplementation(async () => { at.push(Date.now()); return { data: { success: true, data: [{ balance: 1 }] } }; });
+    const { result } = open([TRON, OTHER_TRON, THIRD_TRON].map((address) => ({ network: 'tron', address, addedAt: 1 } as TrackedAddress)));
+    await pass(8000);
+    expect(result.current.chainAssets).toHaveLength(3);
+    expect(at.slice(1).map((t, i) => t - at[i]).every((gap) => gap >= TRONGRID_GAP_MS)).toBe(true);
+  });
+
   it('that doesn\'t answer is tried again; its failure is quiet till asked for by hand', async () => {
-    vi.spyOn(axios, 'get').mockImplementation(() => Promise.reject(Object.assign(new Error('x'), { response: { status: 429 } })));
+    vi.spyOn(axios, 'get').mockImplementation(busy);
     const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
-    await waitFor(() => expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toBeTruthy(), { timeout: 5000 });
+    await pass(2500);
     expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toMatchObject({ kind: 'retry', quiet: true });
-    await act(async () => { await result.current.refreshChains(addressSourceKey(TRON)); });
+    // (asked by hand, once TronGrid's pause is over)
+    let asked: Promise<void> = Promise.resolve();
+    act(() => { asked = result.current.refreshChains(addressSourceKey(TRON)); });
+    await pass(7000);
+    await act(() => asked);
     const error = stateOf(result.current.tracker.current(), chainScope(TRON)).error;
     expect(error).toMatchObject({ kind: 'retry', message: 'TronGrid has too many requests from your network just now' });
     expect(error?.quiet).toBeFalsy();
@@ -91,28 +119,64 @@ describe('a Tron address of the wallet\'s', () => {
 
   it('read before the coin directory came is read again once it does, its tokens with it', async () => {
     const { result, rerender } = open([{ network: 'tron', address: TRON, addedAt: 1 }], { coins: null });
-    await waitFor(() => expect(result.current.chainAddressRead(TRON)).toBe(true), { timeout: 5000 });
+    await pass(2500);
     expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX']);
-    // (what it holds isn't all known yet: no point of the history takes it as it is)
+    // (what it holds isn't all known yet: no point of the history takes it as it is, nor is it said read)
     expect(result.current.chainSources[0].state.ready).toBe(false);
+    expect(result.current.chainAddressRead(TRON)).toBe(false);
     rerender({ list: directory });
-    // (its token's decimals asked a moment after the account: see DECIMALS_GAP_MS)
-    await waitFor(() => expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX', 'USDT']), { timeout: 5000 });
+    await pass(4000);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX', 'USDT']);
+    expect(result.current.chainSources[0].state.ready).toBe(true);
+    expect(result.current.chainAddressRead(TRON)).toBe(true);
+  });
+
+  it('read as the coin directory comes is read again at once, its tokens with it', async () => {
+    const answer = { data: { success: true, data: [{ balance: 2_500_000, trc20: [{ [USDT_TRON]: '1000000' }] }] } };
+    let release: (() => void) | undefined;
+    const get = vi.spyOn(axios, 'get').mockImplementationOnce(() => new Promise((r) => { release = () => r(answer); }));
+    const { result, rerender } = open([{ network: 'tron', address: TRON, addedAt: 1 }], { coins: null });
+    await pass(2100);
+    expect(get).toHaveBeenCalledTimes(1);
+    rerender({ list: directory }); // (while its first answer is awaited)
+    release?.();
+    await pass(4000);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX', 'USDT']);
     expect(result.current.chainSources[0].state.ready).toBe(true);
   });
 
-  it('whose token\'s decimals don\'t come shows the rest, and is asked again', async () => {
-    vi.spyOn(axios, 'post').mockImplementation(() => Promise.reject(Object.assign(new Error('x'), { response: { status: 429 } })));
+  it('whose token\'s decimals don\'t come shows the rest, and is asked again: the token comes then', async () => {
+    vi.spyOn(axios, 'post').mockImplementationOnce(busy);
     const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
-    await waitFor(() => expect(result.current.chainAddressRead(TRON)).toBe(true), { timeout: 5000 });
+    await pass(4000);
     expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX']);
     expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toMatchObject({ kind: 'retry', quiet: true });
     expect(result.current.chainSources[0].state.ready).toBe(false);
+    expect(result.current.chainAddressRead(TRON)).toBe(false);
+    await pass(20_000);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX', 'USDT']);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toBeNull();
+    expect(result.current.chainSources[0].state.ready).toBe(true);
+  });
+
+  it('whose token\'s decimals never come isn\'t waited for once they didn\'t, three times', async () => {
+    const post = vi.spyOn(axios, 'post').mockImplementation(async () => ({ data: { constant_result: [] } }));
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(4000);
+    expect(result.current.chainSources[0].state.ready).toBe(false);
+    // (asked again after 15 s, 30 s; then not)
+    await pass(120_000);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX']);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toBeNull();
+    expect(result.current.chainSources[0].state.ready).toBe(true);
+    expect(result.current.chainAddressRead(TRON)).toBe(true);
   });
 
   it('taken off the wallet takes what was read with it', async () => {
     const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
-    await waitFor(() => expect(result.current.chainAssets).toHaveLength(2), { timeout: 5000 });
+    await pass(4000);
+    expect(result.current.chainAssets).toHaveLength(2);
     act(() => result.current.forgetChainAddress(TRON));
     expect(result.current.chainAddressRead(TRON)).toBe(false);
   });

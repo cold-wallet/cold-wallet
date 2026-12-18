@@ -90,6 +90,19 @@ describe('a Tron address', () => {
     expect(read.failure).toBe(busy);
   });
 
+  it('whose token is given up on (its decimals never came) is read without it, nor is it missed', async () => {
+    vi.spyOn(axios, 'get').mockImplementation(() => answer({ success: true, data: [{ balance: 1_000_000, trc20: [{ [USDT_TRON]: '1500000' }] }] }));
+    const read = await readTron(TRON, new Map([[USDT_TRON, 'USDT']]), async () => null);
+    expect(read).toEqual({ balances: [expect.objectContaining({ symbol: 'TRX' })], missed: [], unchecked: [USDT_TRON] });
+  });
+
+  it('is asked of TronGrid as it is told to (in turn with the other requests)', async () => {
+    vi.spyOn(axios, 'get').mockImplementation(() => answer({ success: true, data: [] }));
+    let asked = 0;
+    await readTron(TRON, null, async () => 6, (ask) => { asked++; return ask(); });
+    expect(asked).toBe(1);
+  });
+
   it('asked too often says so (TronGrid asks to wait)', async () => {
     vi.spyOn(axios, 'get').mockImplementation(() => refused(429));
     await expect(readTron(TRON, null, async () => 6)).rejects.toMatchObject({ busy: true });
