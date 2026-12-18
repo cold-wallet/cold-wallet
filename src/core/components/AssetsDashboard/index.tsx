@@ -109,7 +109,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // the currency's full name ("Bitcoin"), which a row shows for a holding named only by its code
     const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
     // (each holding called in the charts as its row in the list is: "Spot · Bitcoin", "Ether")
-    const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal, (h) => holdingRowName(h.asset, h.code, fullNameOf(h))),
+    const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal, (h) => holdingRowName(h.asset, h.code, fullNameOf(h)), fullNameOf),
         [chartValued, slices, classes, chartTotal, fullNameOf]);
     // Every holding, the small balances hidden from the rest too: for the search, and for what the total has
     // changed by. (There a balance gone since is a loss, one come since a gain, one still loading is as it was:

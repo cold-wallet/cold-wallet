@@ -194,6 +194,18 @@ describe('a coin whose ticker is a fiat code', () => {
     const chart = chartData([cash, coin], slices, classSlices([cash, coin], total), total);
     expect(chart.curSegs.map((c) => c.key)).toEqual(['cur:fiat:ALL', 'cur:crypto:ALL']);
   });
+
+  it("names a holding on a tile with its ticker and its coin's name, where that is known", () => {
+    const total = cash.usd + coin.usd;
+    const slices = assetSlices([cash, coin], total);
+    const tiles = (coinOf?: (h: typeof cash) => string | undefined) =>
+      chartData([cash, coin], slices, classSlices([cash, coin], total), total, undefined, coinOf).leafSegs.map((l) => [l.short, l.tile]);
+    // (one with a name of its own keeps it: "Cash"; one its coin names, by its ticker and the coin's name)
+    expect(tiles((h) => (h.kind === 'fiat' ? 'Albanian lek' : 'All Token'))).toEqual([['Cash', 'Cash'], ['ALL', 'ALL All Token']]);
+    // (its ticker alone where the coin's name isn't known, or is its ticker)
+    expect(tiles((h) => (h.kind === 'fiat' ? undefined : 'ALL'))).toEqual([['Cash', 'Cash'], ['ALL', 'ALL']]);
+    expect(tiles()).toEqual([['Cash', 'Cash'], ['ALL', 'ALL']]);
+  });
 });
 
 describe('sumAmounts', () => {
