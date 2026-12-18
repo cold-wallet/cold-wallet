@@ -217,6 +217,19 @@ describe('TreemapChart', () => {
       // 90 px: without its source too, which its tip then says
       expect(tile(1500)).toEqual(['Spot · BTC', '15%', 'Spot · Bitcoin · Binance']);
     });
+    it('gives a tip in the change view too only to a tile that doesn\'t say its name, its source and its change', () => {
+      const change = { fmt: (n: number) => '$' + Math.abs(n).toFixed(0), over: '7 days' };
+      const delta = { change: -50, pct: -0.5, isNew: false, then: 10050 };
+      const segs = leafSegs.map((l) => ({ ...l, delta }));
+      const { container, rerender } = render(<TreemapChart classes={classes} leafSegs={segs} hot="hold:a" setHot={vi.fn()} hidden={false} change={change} />);
+      // USD's tile says "USD cash · Manual" and −$50 −0.5%: nothing beside it; its title still says all of it
+      expect(screen.getByText('USD cash · Manual')).toBeTruthy();
+      expect(container.querySelector('.tm-tip')).toBeNull();
+      expect(container.querySelector('[aria-label^="USD cash · Manual · 9,700 USD · "][aria-label$="over 7 days"]')).toBeTruthy();
+      // UAH's is too small for its name
+      rerender(<TreemapChart classes={classes} leafSegs={segs} hot="hold:b" setHot={vi.fn()} hidden={false} change={change} />);
+      expect(container.querySelector('.tm-tip')?.textContent).toMatch(/^UAH deposit · Manual/);
+    });
     it('shows no amount while amounts are hidden', () => {
       draw(true);
       expect(screen.getByText('USD cash · Manual')).toBeTruthy();

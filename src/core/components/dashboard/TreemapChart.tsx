@@ -226,10 +226,11 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
         ? [named, heldSaid, delta.about].filter(Boolean).join(' · ')
         : told ? undefined : (heldSaid ? heldSaid + ' · ' : '') + (usd ? usd + ' · ' : '') + named + ' · ' + c.pct.toFixed(2) + '%';
       // what a tile doesn't say itself, said beside it while it is pointed at or tapped (a phone has no
-      // tooltips): one too small for its name or its amount; in the change view every one, which says
-      // neither its source nor how much of its currency it holds
-      const tip = delta ? { name: named, about: [heldText, delta.about].filter(Boolean).join(' · ') }
-        : told ? null : { name: named, about: [heldText, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · ') };
+      // tooltips): one too small for its name, its source or its amount (its change, in the change view).
+      // One that says them all has none, in the change view too (how much of its currency it holds is in
+      // the list beside it; its title says it to a screen reader)
+      const tip = told ? null : delta ? { name: named, about: [heldText, delta.about].filter(Boolean).join(' · ') }
+        : { name: named, about: [heldText, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · ') };
       return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip: tip && { ...tip, rows: undefined as TipRow[] | undefined } };
     });
 
