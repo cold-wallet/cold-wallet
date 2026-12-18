@@ -25,6 +25,7 @@ const seg = (key: string, a0: number, a1: number): ArcSeg =>
   ({ key, a0, a1, usd: a1 - a0, pct: (a1 - a0) / 3.6, color: '#2a5', label: key });
 
 describe('DonutChart focus', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
   it('takes the focus at a phone\'s first tap after the lock screen went away from under the finger, and at a tap', () => {
     const setHot = vi.fn();
     const { container } = render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[seg('hold:a', 0, 180), seg('hold:b', 180, 360)]}
@@ -55,7 +56,7 @@ describe('DonutChart focus', () => {
     expect((screen.getByText(/50\.00%/) as HTMLElement).style.color).toBe('');
   });
 
-  it('names the focused holding as its row in the list, with its source where another is called the same', () => {
+  it('names the focused holding as the legend does: as its row in the list, then its source', () => {
     const spot = (key: string, a0: number, a1: number, srcLabel: string) => ({ ...seg(key, a0, a1), label: 'BTC', fullName: 'Spot · Bitcoin', srcLabel });
     const leafs = [spot('hold:a', 0, 120, 'Binance'), spot('hold:b', 120, 240, 'OKX'), { ...seg('hold:c', 240, 360), fullName: 'cold', srcLabel: 'Cash / Manual' }];
     const chart = (hot: string) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafs} total={360} hot={hot} setHot={vi.fn()} count={3} hidden={false} />;
@@ -63,25 +64,40 @@ describe('DonutChart focus', () => {
     const label = () => container.querySelector('.donut__c-label')?.textContent?.replace(/\u00A0/g, ' ');
     expect(label()).toBe('Spot · Bitcoin · OKX');
     rerender(chart('hold:c'));
-    expect(label()).toBe('cold');
+    expect(label()).toBe('cold · Cash / Manual');
   });
 
-  it('names the focused holding without its coin, which the amount under its sum says: one its coin names alone, by its source', () => {
+  it('leaves its coin\'s name out first where it doesn\'t fit: the amount under its sum says its ticker', () => {
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    // a 300 px donut, its hole about 100 px round; 5 px a letter
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('donut')) return rect(0, 0, 300, 300);
+      const w = (this.textContent ?? '').length * 5;
+      if (this.classList.contains('donut__c-row')) return rect(150 - w / 2, this.previousElementSibling ? 122 : 112, w, 10);
+      if (this.classList.contains('donut__c-label')) return rect(150 - w / 2, 125, w, 10);
+      return rect(140, 145, 20, 10);
+    });
     const leafs = [
       { ...seg('hold:a', 0, 90), label: 'USDT', fullName: 'Futures USD-M · Tether USD', own: 'Futures USD-M', srcLabel: 'Binance' },
       { ...seg('hold:b', 90, 180), label: 'USDT', fullName: 'Tether USD', own: '', srcLabel: 'MetaMask' },
-      { ...seg('hold:c', 180, 270), label: 'BTC', fullName: 'Spot · Bitcoin', own: 'Spot', srcLabel: 'Binance' },
-      { ...seg('hold:d', 270, 360), label: 'BTC', fullName: 'Spot · Bitcoin', own: 'Spot', srcLabel: 'OKX' },
+      { ...seg('hold:c', 180, 360), label: 'BTC', fullName: 'Bitcoin', own: '', srcLabel: 'Cash / Manual' },
     ];
-    const chart = (hot: string) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafs} total={360} hot={hot} setHot={vi.fn()} count={4} hidden={false} />;
+    const chart = (hot: string) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafs} total={360} hot={hot} setHot={vi.fn()} count={3} hidden={false} />;
     const { container, rerender } = render(chart('hold:a'));
-    const label = () => container.querySelector('.donut__c-label')?.textContent?.replace(/\u00A0/g, ' ');
-    expect(label()).toBe('Futures USD-M');
+    const said = () => {
+      const rows = [...container.querySelectorAll('.donut__c-row')].map((e) => e.textContent);
+      return rows.length ? rows : [container.querySelector('.donut__c-label')?.textContent?.replace(/\u00A0/g, ' ')];
+    };
+    expect(said()).toEqual(['Futures USD-M', 'Binance']);
+    // (on two lines, with its coin's name, where those fit)
     rerender(chart('hold:b'));
-    expect(label()).toBe('MetaMask');
-    // (two of one name: with the source that tells them apart)
-    rerender(chart('hold:d'));
-    expect(label()).toBe('Spot · OKX');
+    expect(said()).toEqual(['Tether USD', 'MetaMask']);
+    rerender(chart('hold:c'));
+    expect(said()).toEqual(['Bitcoin', 'Cash / Manual']);
+    // (and all of it where it is pointed at)
+    expect((container.querySelector('.donut__c-label') as HTMLElement).title).toBe('Bitcoin · Cash / Manual');
+    vi.restoreAllMocks();
   });
 
   it('lightens a dark slice while it is pointed at, and no other', () => {
@@ -205,7 +221,7 @@ describe('DonutChart centre of a slice', () => {
     expect(centre()).toEqual(['Currency', '$6,507']);
   });
   describe('a holding\'s name too long for the top of the hole', () => {
-    const futures = { ...seg('hold:a', 0, 90), label: 'USDT', fullName: 'Futures USD-M · Tether USD', amount: '4081.93', scale: 2 };
+    const futures = { ...seg('hold:a', 0, 90), label: 'USDT', fullName: 'Futures USD-M · Tether USD', own: 'Futures USD-M', srcLabel: 'Binance', amount: '4081.93', scale: 2 };
     const chart = () => render(<DonutChart typeSegs={[]} curSegs={[]} leafSegs={[futures, seg('hold:b', 90, 360)]}
       total={360} hot="hold:a" setHot={vi.fn()} count={2} hidden={false} />).container;
     const lines = (c: HTMLElement) => [...c.querySelectorAll('.donut__center > *')].map((e) => e.textContent);
@@ -220,19 +236,19 @@ describe('DonutChart centre of a slice', () => {
     beforeEach(() => { style = document.head.appendChild(document.createElement('style')); style.textContent = '.donut__c-label { font-size: 10px; }'; });
     afterEach(() => { style.remove(); });
 
-    it('goes on two lines, its account over its coin, keeping every line under it', () => {
+    it('goes on two lines, its name over its source, keeping every line under it', () => {
       // one line sticks out of the hole's top; two, each shorter, are inside it
       lay((e) => (e.classList.contains('donut__c-row') ? rect(125, 120, 50, 10) : rect(90, 125, 120, 10)));
       const c = chart();
-      expect(rows(c)).toEqual(['Futures USD-M', 'Tether USD']);
+      expect(rows(c)).toEqual(['Futures USD-M · Tether USD', 'Binance']);
       expect(lines(c).slice(1)).toEqual(['$90', '4,081.93\u00A0USDT', '25.00%']);
       expect((c.querySelector('.donut__c-label') as HTMLElement).style.fontSize).toBe('');
     });
-    it('is made a little smaller where its two lines still stick out', () => {
+    it('leaves its coin\'s name out, then is made smaller, where its two lines still stick out', () => {
       lay((e) => (!e.classList.contains('donut__c-row') ? rect(90, 125, 120, 10)
         : (e.parentElement as HTMLElement).style.fontSize ? rect(125, 120, 50, 10) : rect(110, 112, 80, 10)));
       const c = chart();
-      expect(rows(c)).toEqual(['Futures USD-M', 'Tether USD']);
+      expect(rows(c)).toEqual(['Futures USD-M', 'Binance']);
       const px = parseFloat((c.querySelector('.donut__c-label') as HTMLElement).style.fontSize);
       // no smaller than 8 px of its 10
       expect(px).toBeGreaterThanOrEqual(8);
@@ -274,10 +290,9 @@ describe('DonutChart centre of a slice', () => {
     });
   });
 
-  it('parts a name in two: its account and coin, its name and source, else its words nearest the middle', () => {
-    expect(nameLines('Futures USD-M · Tether USD', '')).toEqual(['Futures USD-M', 'Tether USD']);
-    expect(nameLines('Spot · Bitcoin', 'OKX')).toEqual(['Spot', 'Bitcoin']);
-    expect(nameLines('USD Coin', 'Savings wallet')).toEqual(['USD Coin', '']);
+  it('parts a name in two: its name and source, else its words nearest the middle', () => {
+    expect(nameLines('Futures USD-M · Tether USD', 'Binance')).toEqual(['Futures USD-M · Tether USD', 'Binance']);
+    expect(nameLines('', 'Savings wallet')).toEqual(['Savings', 'wallet']);
     expect(nameLines('My emergency fund', '')).toEqual(['My emergency', 'fund']);
     expect(nameLines('Ledger', '')).toBeNull();
   });

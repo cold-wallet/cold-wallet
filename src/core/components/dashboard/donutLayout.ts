@@ -397,15 +397,14 @@ export function holeWidthAt(donut: DOMRect, line: DOMRect, r: number): number {
   return dy >= r ? 0 : 2 * Math.sqrt(r * r - dy * dy);
 }
 
-/** A holding's name on two lines, where it is too long for one: its parts, where it has them ("Futures USD-M ·
- *  Tether USD"); its name over its source where one is told (the second line is then the source alone: ""),
- *  else its words parted nearest the middle ("Earning Flexible" / "1.366%"); null where it is one word. */
+/** A holding's name on two lines, where it is too long for one: its name over its source ("Futures USD-M" /
+ *  "Binance"); one with no source, or only that, by its words parted nearest the middle ("Earning Flexible" /
+ *  "1.366%"); null where that is one word. */
 export function nameLines(name: string, src: string): [string, string] | null {
-  const dot = name.indexOf(' · ');
-  if (dot > 0) return [name.slice(0, dot), name.slice(dot + 3)];
-  if (src) return [name, ''];
-  const spaces = [...name.matchAll(/ /g)].map((m) => m.index as number);
+  if (name && src) return [name, src];
+  const text = name || src;
+  const spaces = [...text.matchAll(/ /g)].map((m) => m.index as number);
   if (!spaces.length) return null;
-  const mid = spaces.reduce((a, b) => (Math.abs(b - name.length / 2) < Math.abs(a - name.length / 2) ? b : a));
-  return [name.slice(0, mid), name.slice(mid + 1)];
+  const mid = spaces.reduce((a, b) => (Math.abs(b - text.length / 2) < Math.abs(a - text.length / 2) ? b : a));
+  return [text.slice(0, mid), text.slice(mid + 1)];
 }

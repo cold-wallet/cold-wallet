@@ -51,12 +51,12 @@ const ONE_SMALLER = 0.9;
 const SMALLEST = 0.8;
 const MIN_FONT = 7;
 
-/** how the centre fits: the lines kept under the sum; how the name is laid out (on one line or two, as
- *  it is, smaller, cut); its font's size, px, where smaller; the widths its lines are cut to, px; the width
- *  its one line would be cut to, as measured at first */
-type Fit = { lines: number; step: 'one' | 'oneSmall' | 'two' | 'twoSmall' | 'twoCut' | 'oneCut'; font: number | null;
-  rooms: (number | null)[] | null; oneCut: number | null };
-const START: Fit = { lines: 2, step: 'one', font: null, rooms: null, oneCut: null };
+/** how the centre fits: the lines kept under the sum; whether the name is without its coin's; how it is
+ *  laid out (on one line or two, as it is, smaller, cut); its font's size, px, where smaller; the widths its
+ *  lines are cut to, px; the width its one line would be cut to, as measured at first */
+type Fit = { lines: number; bare: boolean; step: 'one' | 'oneSmall' | 'two' | 'twoSmall' | 'twoCut' | 'oneCut';
+  font: number | null; rooms: (number | null)[] | null; oneCut: number | null };
+const START: Fit = { lines: 2, bare: false, step: 'one', font: null, rooms: null, oneCut: null };
 
 export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, setHot, count, of, hidden, size }: DonutChartProps) {
   const money = useMoney();
@@ -88,20 +88,18 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // Only a slice that is drawn takes the focus: not one whose ring went away under the pointer, nor a
   // holding too small for a slice (its legend row is hovered).
   const hotInfo = hot ? visible.flat().find((s) => s.key === hot) : null;
-  // a holding by its name, as its row in the list ("Spot · Bitcoin"): on a phone there are no labels around the
-  // donut to say which it is. In the centre without its coin, which the amount under it says by its ticker
-  // ("Futures USD-M" over "4,081.9 USDT"); one its coin alone names (an address's) by its source ("MetaMask").
-  // With its source where another is called the same, as the labels have it
-  const ownName = (s: ArcSeg) => String(s.fullName || s.label);
-  const centreName = (s: ArcSeg) => (typeof s.own === 'string' ? s.own || String(s.srcLabel || '') || ownName(s) : ownName(s));
-  const holdingSrc = (s: ArcSeg) => (leafSegs.filter((l) => ownName(l) === ownName(s)).length > 1 && s.srcLabel
-    && centreName(s) !== s.srcLabel ? String(s.srcLabel) : '');
+  // A holding as the legend and its tip name it: as its row in the list, then its source ("Futures USD-M ·
+  // Tether USD · Binance", "United States dollar · Cash / Manual"): on a phone there are no labels around the
+  // donut to say which it is. Where that doesn't fit, its coin's name goes first: the amount under its sum
+  // says its ticker ("Futures USD-M · Binance" over "4,081.9 USDT"; "MetaMask" for an address's).
   const isHolding = !!hotInfo && !hot!.startsWith('type:') && !hot!.startsWith('cur:');
-  const hotSrc = isHolding ? holdingSrc(hotInfo) : '';
+  const withCoin = isHolding ? String(hotInfo.fullName || hotInfo.label) : '';
+  const noCoin = isHolding && typeof hotInfo.own === 'string' ? hotInfo.own : withCoin;
+  const hotSrc = isHolding ? String(hotInfo.srcLabel || '') : '';
   const hotSub = hotInfo
     ? (hot!.startsWith('type:') ? 'Type'
       : hot!.startsWith('cur:') ? 'Currency'
-        : centreName(hotInfo) + (hotSrc ? ' · ' + hotSrc : ''))
+        : [withCoin, hotSrc].filter(Boolean).join(' · '))
     : '';
   // under its sum, how much of its currency that is ("1,214.10 EUR"; a type has none: "Crypto"), its share
   // on a line of its own
@@ -110,17 +108,13 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
       ? amountString(amountDisplay(String(hotInfo.amount), hotInfo.scale, hotInfo.unitUsd as number | undefined)) + '\u00A0' + hotInfo.label
       : hotInfo.label;
 
-  // A holding's name too long for the top of the hole may go on two lines: its name over its source where
-  // another is called the same ("Spot" / "OKX"), else its words ("Earning Flexible" / "1.366%")
-  const split = isHolding ? nameLines(centreName(hotInfo), hotSrc) : null;
-  const [line1, line2] = split ?? ['', ''];
-
   // Under the slice's sum: its amount, then its share, each only while it fits in the hole (a small donut,
   // a long amount): the share goes first, then the amount. Never cut: "1,234…" would read as less.
   // What sticks out may be the holding's name on top, where the hole is narrowest. Rather than let go of
-  // a line for it, it is made a little smaller; else it goes on two lines, made smaller still where
-  // needed, and cut where even then they don't fit; else on one line cut to the hole's width there
-  // ("Earning Fl…").
+  // a line for it, it is made a little smaller, else it goes on two lines, its name over its source; else
+  // its coin's name is left out, and the same is tried again, the lines made smaller still where needed,
+  // and cut where even then they don't fit; else it is on one line cut to the hole's width there
+  // ("Earning Fl… · Binance": the source stays whole while it can).
   const root = useRef<HTMLDivElement>(null);
   const centre = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -132,8 +126,15 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // (what is measured: the slice, every line of the centre, the donut's width, its fonts)
   const subject = hotInfo ? [hot, hotSub, money.mask(hotInfo.usd, hidden, { cents: false }), hotLine, hotInfo.pct.toFixed(2), width, fonts].join('|') : '';
   const [fit, setFit] = useState<Fit & { subject: string }>({ subject: '', ...START });
-  const { lines, step, font, rooms, oneCut } = fit.subject === subject ? fit : START;
-  const two = !!split && step.startsWith('two');
+  const { lines, step, font, rooms, oneCut, ...was } = fit.subject === subject ? fit : START;
+  // (where its name has no coin's to leave out, it is as without it from the first)
+  const bare = was.bare || noCoin === withCoin;
+  const hotName = bare ? noCoin : withCoin;
+  // its name over its source, on two lines ("Futures USD-M" / "Binance"); one without a source by its words
+  const split = isHolding ? nameLines(hotName, hotSrc) : null;
+  const [line1, line2] = split ?? ['', ''];
+  const canSplit = !!split;
+  const two = canSplit && step.startsWith('two');
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -166,18 +167,27 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
     const fs = parseFloat(getComputedStyle(top).fontSize) || 0;
     // (made smaller to `px`, where it is that much smaller and still to be read)
     const smaller = (px: number) => (fs && px < fs && px >= MIN_FONT ? px : null);
-    const next = (f: Partial<Fit>) => setFit({ subject, lines, step, font, rooms, oneCut, ...f });
+    const next = (f: Partial<Fit>) => setFit({ subject, lines, bare, step, font, rooms, oneCut, ...f });
     // (a line less: the lines left stand nearer the middle, where the name may need nothing done)
     const fewer = () => { if (lines > 0) setFit({ subject, ...START, lines: lines - 1 }); };
     const cutOne = (w: number | null) => (w !== null && w >= MIN_LABEL ? next({ step: 'oneCut', font: null, rooms: [w], oneCut: w }) : fewer());
-    if (step === 'one') {
+    // (the same name without its coin's, from its first try)
+    const leaveCoin = () => next({ ...START, lines, bare: true });
+    if (!bare) {
+      // its whole name: on one line, a little smaller, on two, a little smaller
+      if (step === 'one' && !restIn) fewer();
+      else if (step === 'one' && scale >= ONE_SMALLER && smaller(fs * scale)) next({ step: 'oneSmall', font: fs * scale });
+      else if ((step === 'one' || step === 'oneSmall') && canSplit) next({ step: 'two', font: null });
+      else if (step === 'two' && restIn && scale >= ONE_SMALLER && smaller(fs * scale)) next({ step: 'twoSmall', font: fs * scale });
+      else leaveCoin();
+    } else if (step === 'one') {
       // (what stands under the name doesn't fit with it on one line already: two would only push it out)
       if (!restIn) fewer();
       else if (scale >= ONE_SMALLER && smaller(fs * scale)) next({ step: 'oneSmall', font: fs * scale, oneCut: room(named[0]) });
-      else if (split) next({ step: 'two', oneCut: room(named[0]) });
+      else if (canSplit) next({ step: 'two', oneCut: room(named[0]) });
       else cutOne(room(named[0]));
     } else if (step === 'oneSmall') {
-      if (split) next({ step: 'two', font: null });
+      if (canSplit) next({ step: 'two', font: null });
       else cutOne(oneCut);
     } else if (step === 'two') {
       if (restIn) next({ step: 'twoSmall', font: smaller(Math.max(fs * scale, fs * SMALLEST, MIN_FONT)) });
@@ -189,7 +199,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
       else cutOne(oneCut);
     } else if (step === 'twoCut') cutOne(oneCut);
     else fewer();
-  }, [subject, lines, step, font, rooms, oneCut, hole, split, two]);
+  }, [subject, lines, bare, step, font, rooms, oneCut, hole, canSplit, two]);
 
   return (
     <div ref={root} className={'donut' + (hotInfo ? ' has-hover' : '')}>
@@ -215,14 +225,14 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
               <div className="donut__c-label donut__c-label--name donut__c-label--two" title={hotSub} style={sized(font)}>
                 <div className="donut__c-row" style={cutTo(rooms?.[0])}><span className="donut__c-name">{line1}</span></div>
                 <div className="donut__c-row" style={cutTo(rooms?.[1])}>
-                  {line2 && <span className="donut__c-name">{line2}</span>}
-                  {hotSrc && <span className="donut__c-src">{(line2 ? '\u00A0· ' : '') + hotSrc}</span>}
+                  <span className={hotName && hotSrc ? 'donut__c-src' : 'donut__c-name'}>{line2}</span>
                 </div>
               </div>
             ) : (
               <div className={'donut__c-label' + (isHolding ? ' donut__c-label--name' : '')} title={hotSub} style={{ ...sized(font), ...cutTo(rooms?.[0]) }}>
-                {/* (the source that tells two of one name apart stays: the name gives way first, the amount says its coin) */}
-                {isHolding ? <><span className="donut__c-name">{centreName(hotInfo)}</span>{hotSrc && <span className="donut__c-src">{'\u00A0· ' + hotSrc}</span>}</> : hotSub}
+                {/* (its source stays whole while it can: its name gives way first) */}
+                {isHolding ? <>{hotName && <span className="donut__c-name">{hotName}</span>}
+                  {hotSrc && <span className="donut__c-src">{(hotName ? '\u00A0· ' : '') + hotSrc}</span>}</> : hotSub}
               </div>
             )}
             <div className="donut__c-val num" style={lenStyle(money.mask(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={money.mask(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
