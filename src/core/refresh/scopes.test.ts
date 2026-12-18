@@ -90,6 +90,10 @@ describe('names and limits', () => {
     expect(scopeLabel(tron)).toBe('Tron balances');
     expect(sourceLabelOf(tron)).toBe('TR7NHq…Lj6t');
     expect(scopeLabel(chainScope('UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p'))).toBe('TON balances');
+    expect(scopeLabel(chainScope('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh'))).toBe('Bitcoin balances');
+    // (a wallet's key that may be either's is read on both)
+    expect(scopeLabel(chainScope('zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs')))
+      .toBe('Bitcoin and Litecoin balances');
     expect(sourceLabelOf('prices/okx')).toBe('Prices');
   });
 

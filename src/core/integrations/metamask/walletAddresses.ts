@@ -6,7 +6,7 @@ import type {TrackedAddress, UserSettings} from "../../domain/UserData";
 import {isAddress, uniqueAddresses} from "./scanQueue";
 import {addressSourceKey} from "../../refresh/scopeKeys";
 import {shortAddress} from "../../ui/visual";
-import {isOfNetwork, keptAddress, networkOfAddress, sameAddressKey} from "../chains/chainAddresses";
+import {isOfNetwork, keptAddress, networkOfAddress, sameAddressKey, widerKey} from "../chains/chainAddresses";
 
 export {addressSourceKey};
 
@@ -79,7 +79,8 @@ export function withAddresses(settings: UserSettings, added: string[], now: numb
     return withList(settings, [...list, ...more]);
 }
 
-/** The settings with this address on the list, called `name` (none: by itself). One on it already, only renamed. */
+/** The settings with this address on the list, called `name` (none: by itself). One on it already, only renamed;
+ *  a wallet's key on it written more narrowly (see widerKey) is written as this one now. */
 export function withNamedAddress(settings: UserSettings, address: string, name: string | null, now: number): UserSettings {
     const network = networkOfAddress(address);
     const kept = keptAddress(address);
@@ -90,8 +91,10 @@ export function withNamedAddress(settings: UserSettings, address: string, name: 
             : [...before, {network, address: kept, addedAt: now}];
     return withList(settings, list.map((a) => {
         if (isOther(a) || keyOf(a.address) !== keyOf(kept)) return a;
-        const {name: _was, ...rest} = a;
+        const {name: _was, ...was} = a;
         void _was;
+        const rest = widerKey(kept, a.address)
+            ? {...was, address: kept, ...(isOfNetwork(kept, a.network) ? {} : {network})} : was;
         return name ? {...rest, name} : rest;
     }));
 }

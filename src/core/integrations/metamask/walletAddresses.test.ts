@@ -131,6 +131,14 @@ describe('a Bitcoin or Litecoin wallet\'s key', () => {
     expect(withNamedAddress(once, `pkh(${XPUB})`, 'Ledger', 6).addresses).toEqual([{ network: 'bitcoin', address: XPUB, addedAt: 5, name: 'Ledger' }]);
   });
 
+  it('written more widely (its xpub for its zpub, without the descriptor) is written so now, its name kept', () => {
+    const s = settings({ addresses: [{ network: 'litecoin', address: `wpkh(${XPUB})`, addedAt: 1, name: 'Electrum' }] });
+    expect(withNamedAddress(s, XPUB, 'Electrum', 5).addresses).toEqual([{ network: 'litecoin', address: XPUB, addedAt: 1, name: 'Electrum' }]);
+    // (narrower: only renamed)
+    const wide = settings({ addresses: [{ network: 'bitcoin', address: XPUB, addedAt: 1 }] });
+    expect(withNamedAddress(wide, `wpkh(${XPUB})`, null, 5).addresses).toEqual([{ network: 'bitcoin', address: XPUB, addedAt: 1 }]);
+  });
+
   it('found on Litecoin is Litecoin\'s from then on; an address of one network isn\'t made another\'s', () => {
     const s = settings({ addresses: [{ network: 'bitcoin', address: XPUB, addedAt: 1 }, { network: 'bitcoin', address: BTC, addedAt: 2 }] });
     expect(trackedAddresses(withAddressNetwork(s, XPUB, 'litecoin')).map((a) => a.network)).toEqual(['litecoin', 'bitcoin']);

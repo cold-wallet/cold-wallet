@@ -51,7 +51,7 @@ function open(addresses: TrackedAddress[], { demo = false, coins = directory as 
     const tracker = useRefreshTracker();
     return { tracker, ...ChainAddressLoader(demo, !demo, null, list, { createStorage: repo, createStorageNullable: nullable }, user, tracker, onNetwork) };
   }, { initialProps: { list: coins } });
-  return { ...hook, storage };
+  return { ...hook, storage, user };
 }
 
 describe('a Tron address of the wallet\'s', () => {
@@ -302,18 +302,59 @@ describe('a Bitcoin or Litecoin address or key of the wallet\'s', () => {
     expect(stateOf(result.current.tracker.current(), chainScope(LTC)).error).toBeNull();
   });
 
-  it('a server that asks to wait is asked again once it said, the read going on', async () => {
-    const BTC = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
+  it('a network\'s last server that asks to wait is asked again once it said, the read going on', async () => {
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
     let refused = 0;
     vi.spyOn(axios, 'get').mockImplementation(async () => {
       if (!refused++) throw Object.assign(new Error('x'), { response: { status: 429 } });
       return stats(7);
     });
-    const { result } = open([{ network: 'bitcoin', address: BTC, addedAt: 1 }]);
+    const { result } = open([{ network: 'litecoin', address: LTC, addedAt: 1 }]);
     await pass(4000);
     expect(result.current.chainAssets).toHaveLength(0);
     await pass(10_000);
     expect(result.current.chainAssets.map((a) => a.amount)).toEqual(['0.00000007']);
-    expect(stateOf(result.current.tracker.current(), chainScope(BTC)).error).toBeNull();
+    expect(stateOf(result.current.tracker.current(), chainScope(LTC)).error).toBeNull();
+  });
+
+  it('Bitcoin\'s first server not answering: the next is asked at once, and first from then on', async () => {
+    const BTC = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
+    const asked: string[] = [];
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      asked.push(new URL(url).hostname);
+      if (url.includes('blockstream')) throw Object.assign(new Error('x'), { response: { status: 503 } });
+      return stats(7);
+    });
+    const { result } = open([{ network: 'bitcoin', address: BTC, addedAt: 1 }]);
+    await pass(4000);
+    expect(result.current.chainAssets.map((a) => a.amount)).toEqual(['0.00000007']);
+    expect(asked).toEqual(['blockstream.info', 'mempool.space']);
+    // (read again when due)
+    await pass(10 * 60_000 + 3000);
+    expect(asked.slice(2)).toEqual(['mempool.space']);
+  });
+
+  it('too many requests: the server that said so is named', async () => {
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
+    vi.spyOn(axios, 'get').mockRejectedValue(Object.assign(new Error('x'), { response: { status: 429 } }));
+    const { result } = open([{ network: 'litecoin', address: LTC, addedAt: 1 }]);
+    await pass(40_000);
+    expect(stateOf(result.current.tracker.current(), chainScope(LTC)).error?.message)
+      .toBe('litecoinspace.org has too many requests from your network just now');
+  });
+
+  it('a read stopped while its request is asked again isn\'t asked on', async () => {
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
+    const get = vi.spyOn(axios, 'get').mockRejectedValue(Object.assign(new Error('x'), { response: { status: 525 } }));
+    const { result, rerender, user } = open([{ network: 'litecoin', address: LTC, addedAt: 1 }]);
+    await pass(3000);
+    const before = get.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    // (taken off the list)
+    user.settings.addresses = [];
+    act(() => result.current.forgetChainAddress(LTC));
+    rerender({ list: directory });
+    await pass(20_000);
+    expect(get.mock.calls.length).toBeLessThanOrEqual(before + 1);
   });
 });

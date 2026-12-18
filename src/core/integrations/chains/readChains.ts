@@ -48,7 +48,8 @@ export const NATIVE: { readonly [network in ChainNetwork]: { symbol: string; dec
  *  something else (no answer, a broken one). `final`: it answered, and won't answer otherwise (a contract
  *  without decimals). */
 export class ChainReadError extends Error {
-    constructor(public readonly busy: boolean, message: string, public readonly final = false) {
+    /** `source`: the server that said it, where it was one of several (see failure) */
+    constructor(public readonly busy: boolean, message: string, public readonly final = false, public readonly source?: string) {
         super(message);
     }
 }
@@ -77,7 +78,7 @@ const balance = (network: ChainNetwork, address: string, symbol: string, decimal
 
 export const failure = (e: unknown, what: string): ChainReadError => {
     const status = (e as { response?: { status?: number } })?.response?.status;
-    return new ChainReadError(status === 429, `${what} didn’t answer${status ? ` (${status})` : ''}`);
+    return new ChainReadError(status === 429, `${what} didn’t answer${status ? ` (${status})` : ''}`, false, what);
 };
 
 const big = (n: unknown): bigint => {

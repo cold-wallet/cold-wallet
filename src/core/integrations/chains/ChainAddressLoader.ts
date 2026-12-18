@@ -24,7 +24,7 @@ import type {AddressSource, MetaMaskScanProgress} from "../metamask/MetaMaskLoad
 import {addressLabel, trackedAddress, trackedAddresses} from "../metamask/walletAddresses";
 import {CHAIN_IDS, CHAIN_NAMES, ChainNetwork} from "./chainAddresses";
 import {ChainBalance, ChainRead, ChainReadError, chainTokens, failure, readTon, readTron, tronDecimals} from "./readChains";
-import {Esplora, readUtxo, UtxoFinds, UtxoFound, UtxoRead} from "./readUtxo";
+import {Esplora, readUtxo, ServerChoice, UtxoFinds, UtxoFound, UtxoRead} from "./readUtxo";
 import {inTime} from "../answerTime";
 import type {UtxoNetwork} from "./utxoKeys";
 
@@ -70,7 +70,7 @@ const ESPLORA_ANSWER_MS = 6_000;
 /** A key that may be either's (xpub, ypub, zpub) with no history on the other network than the one it is on the
  *  list as is read there too this often (and when asked, by hand); once it has one there, each time. */
 export const OTHER_NETWORK_LOOK_EVERY = 60 * 60_000;
-/** The servers each network is read from, as said when it fails. */
+/** The servers each network is read from, as said when it fails (one the error doesn't name itself). */
 const SERVICE: { readonly [network in ChainNetwork]: string } =
     {tron: 'TronGrid', ton: 'tonapi', bitcoin: 'blockstream.info', litecoin: 'litecoinspace.org'};
 /** A network with no tokens: what it holds is all told without the coin directory. */
@@ -160,15 +160,20 @@ export default function ChainAddressLoader(
     };
 
     // Every request of an esplora server (Bitcoin's, Litecoin's), one after another: not before its gap after the
-    // last one, nor while it asked to wait; one it asked to wait for, asked again then (a key's read is many)
+    // last one, nor while it asked to wait; one it asked to wait for, or that didn't answer, asked again then (a key's
+    // read is many) where it is the network's last server (`again`: else the next one is asked at once). Not asked
+    // on once the read it is of stopped.
     const hosts = useRef(new Map<string, { tail: Promise<unknown>; last: number; busyUntil: number }>());
-    const esplora: Esplora = (host, path) => {
+    // (the server of each network asked first: one asked instead of the first that didn't answer, for a while)
+    const choice = useRef<ServerChoice>({});
+    const esplora = (host: string, path: string, again: boolean, stopped: () => boolean): Promise<unknown> => {
         const h = hosts.current.get(host) ?? {tail: Promise.resolve(), last: 0, busyUntil: 0};
         hosts.current.set(host, h);
         const asked = h.tail.catch(() => undefined).then(async () => {
             for (let busy = 0, failed = 0; ;) {
                 const wait = Math.max(h.last + (ESPLORA_GAP_MS[host] ?? 1_000), h.busyUntil) - Date.now();
                 if (wait > 0) await new Promise(r => setTimeout(r, wait));
+                if (stopped()) throw new ChainReadError(false, 'Not read');
                 h.last = Date.now();
                 try {
                     return (await axios.get(host + path, inTime(ESPLORA_ANSWER_MS))).data as unknown;
@@ -177,10 +182,10 @@ export default function ChainAddressLoader(
                     const status = (e as { response?: { status?: number } })?.response?.status;
                     if (error.busy) {
                         h.busyUntil = Date.now() + ESPLORA_PAUSE_MS;
-                        if (++busy >= ESPLORA_TRIES) throw error;
+                        if (!again || ++busy >= ESPLORA_TRIES) throw error;
                     } else if (!status || status >= 500) {
                         h.busyUntil = Math.max(h.busyUntil, Date.now() + ESPLORA_AGAIN_MS);
-                        if (++failed >= ESPLORA_AGAIN) throw error;
+                        if (!again || ++failed >= ESPLORA_AGAIN) throw error;
                     } else {
                         throw error;
                     }
@@ -242,22 +247,23 @@ export default function ChainAddressLoader(
                     const error = stateOf(before, key).error;
                     const loud = manual || (!!error && error.kind === 'retry' && !error.quiet);
                     const message = e instanceof ChainReadError && e.busy
-                        ? `${SERVICE[a.network]} has too many requests from your network just now`
+                        ? `${e.source ?? SERVICE[a.network]} has too many requests from your network just now`
                         : e instanceof Error ? e.message : 'The network did not answer';
                     settle.fail(key, message, 'retry', !loud);
                 };
                 const had = latest.current[keyOf(a.address)];
                 // (a key's read is long: one taken off meanwhile, or of a wallet that closed, isn't asked on)
                 const stopped = () => !settle.live() || isForgotten(a.address);
-                const get: Esplora = (host, path) =>
-                    (stopped() ? Promise.reject(new ChainReadError(false, 'Not read')) : esplora(host, path));
+                const get: Esplora = (host, path, again) =>
+                    (stopped() ? Promise.reject(new ChainReadError(false, 'Not read')) : esplora(host, path, again, stopped));
                 const lookOnOther = manual || !had?.otherCheckedAt || Date.now() - had.otherCheckedAt >= OTHER_NETWORK_LOOK_EVERY;
                 let found: ChainRead & Partial<Pick<UtxoRead, 'found' | 'otherChecked' | 'network' | 'missedNetworks'>>;
                 try {
                     found = a.network === 'tron'
                         ? await readTron(a.address, told, contract => decimalsOf(contract, a.address), paced)
                         : a.network === 'ton' ? await readTon(a.address, told)
-                            : await readUtxo(a.address, a.network, get, findsOf(had?.found, a.network), lookOnOther);
+                            : await readUtxo(a.address, a.network, get, findsOf(had?.found, a.network), lookOnOther,
+                                {choice: choice.current, allKinds: manual});
                 } catch (e) {
                     if (stopped()) settle.skip(key);
                     else failed(e);

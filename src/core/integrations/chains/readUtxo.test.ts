@@ -1,4 +1,4 @@
-import { ESPLORA, Esplora, GAP, readUtxo } from './readUtxo';
+import { CUT, ESPLORA, Esplora, GAP, KEEP_SERVER_MS, readUtxo, ServerChoice } from './readUtxo';
 import { ChainReadError } from './readChains';
 import { keyAddress, UtxoKey, utxoKeyOf } from './utxoKeys';
 
@@ -40,6 +40,30 @@ describe('a Bitcoin or Litecoin address', () => {
     await readUtxo(ZPUB, 'bitcoin', get, undefined, false);
     expect(asked.slice(0, 3)).toEqual([ESPLORA.bitcoin[0], ESPLORA.bitcoin[1], ESPLORA.bitcoin[1]]);
     expect(asked.filter((h) => h === ESPLORA.bitcoin[0])).toHaveLength(1);
+  });
+
+  it('the first server not answering: the next is asked at once (not asked again first), and kept for a while', async () => {
+    const asked: [string, boolean][] = [];
+    const get: Esplora = async (host, _path, again) => {
+      asked.push([host, again]);
+      if (host === ESPLORA.bitcoin[0]) throw new ChainReadError(false, 'blockstream.info didn’t answer');
+      return stats(0);
+    };
+    const choice: ServerChoice = {};
+    await readUtxo(BTC, 'bitcoin', get, undefined, false, { choice });
+    expect(asked).toEqual([[ESPLORA.bitcoin[0], false], [ESPLORA.bitcoin[1], true]]);
+    // (the next read asks the one that answered first)
+    asked.length = 0;
+    await readUtxo(BTC, 'bitcoin', get, undefined, false, { choice });
+    expect(asked).toEqual([[ESPLORA.bitcoin[1], true]]);
+    // (once the while is over, the first is tried again; it answering, it is the one asked again)
+    (choice.bitcoin as { until: number }).until = Date.now() - 1;
+    asked.length = 0;
+    const ok = server({});
+    await readUtxo(BTC, 'bitcoin', async (h, p, a) => { asked.push([h, a]); return ok.get(h, p, a); }, undefined, false, { choice });
+    expect(asked).toEqual([[ESPLORA.bitcoin[0], false]]);
+    expect(choice.bitcoin).toBeUndefined();
+    expect(KEEP_SERVER_MS).toBeGreaterThan(0);
   });
 
   it('a broken answer fails the read', async () => {
@@ -133,6 +157,39 @@ describe('a wallet\'s key', () => {
     expect(read).toMatchObject({ network: 'bitcoin', found: { bitcoin: { kinds: [], used: [] } } });
     expect(read.missedNetworks).toBeUndefined();
     expect(read.otherChecked).toBeUndefined();
+  });
+
+  it('with a history on both, its own network\'s server not answering: the other\'s stands, its own is missed', async () => {
+    const ltc = keyAddress(key, 'litecoin', 'p2wpkh', 0, 0);
+    const known = { bitcoin: { kinds: ['p2wpkh' as const], used: [at(0, 0)] }, litecoin: { kinds: ['p2wpkh' as const], used: [ltc] } };
+    const get: Esplora = async (host, path) => {
+      if (host.includes('blockstream') || host.includes('mempool')) throw new ChainReadError(false, `${new URL(host).hostname} didn’t answer (502)`);
+      return path.endsWith(ltc) ? stats(5) : stats(0);
+    };
+    const read = await readUtxo(ZPUB, 'bitcoin', get, known, false);
+    expect(read).toMatchObject({ network: 'bitcoin', missedNetworks: ['bitcoin'], otherChecked: true, found: known });
+    expect(read.balances.map((b) => [b.symbol, b.value])).toEqual([['LTC', '5']]);
+    expect(read.failure?.message).toMatch(/mempool\.space/);
+    // (no history on the other: nothing stands, the read fails)
+    const none: Esplora = async (host, path, again) => (host.includes('litecoin') ? stats(0) : get(host, path, again));
+    await expect(readUtxo(ZPUB, 'bitcoin', none, { bitcoin: known.bitcoin }, true)).rejects.toThrow(/mempool/);
+  });
+
+  it('asked for by hand: each kind is asked again, though one has a history', async () => {
+    const xpub = utxoKeyOf(XPUB) as UtxoKey;
+    const used = keyAddress(xpub, 'bitcoin', 'p2wpkh', 0, 0);
+    const known = { bitcoin: { kinds: ['p2wpkh' as const], used: [used] } };
+    const { get, asked } = server({ [used]: stats(10) });
+    await readUtxo(XPUB, 'bitcoin', get, known, false, { allKinds: true });
+    expect(asked).toHaveLength(GAP * 3 + (1 + GAP) + GAP);
+  });
+
+  it('a line still in use at its last address asked: what is read is said to be so far', async () => {
+    const used = new Set(Array.from({ length: 2000 }, (_, i) => at(0, i)));
+    const get: Esplora = async (_host, path) => (used.has(path.replace('/address/', '')) ? stats(1) : stats(0));
+    const read = await readUtxo(ZPUB, 'bitcoin', get, undefined, false);
+    expect(read.missed).toEqual([CUT]);
+    expect(read.balances[0].value).toBe('2000');
   });
 
   it('not looked for on Litecoin this time stays Bitcoin\'s, with nothing', async () => {

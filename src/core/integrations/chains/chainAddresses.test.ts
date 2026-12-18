@@ -1,4 +1,4 @@
-import { isOfNetwork, keptAddress, networkOfAddress, parseTonAddress, sameAddressKey, tonFriendly, tonRawOf, tronAddressCheck } from './chainAddresses';
+import { isOfNetwork, keptAddress, networkOfAddress, parseTonAddress, sameAddressKey, tonFriendly, tonRawOf, tronAddressCheck, widerKey } from './chainAddresses';
 
 const TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 const TON_RAW = '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe';
@@ -60,6 +60,12 @@ describe('an address kept', () => {
     expect(keptAddress(`pkh([73c5da0a/44'/0'/0']${xpub}/<0;1>/*)`)).toBe(`pkh(${xpub})`);
     expect(sameAddressKey(`pkh(${xpub})`)).toBe(sameAddressKey(xpub));
     expect(keptAddress('BC1QXY2KGDYGJRSQTZQ2N0YRF2493P83KKFJHX0WLH')).toBe('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh');
+    // (wider: each kind of the other's on each network, and more)
+    expect(widerKey(xpub, `wpkh(${xpub})`)).toBe(true);
+    expect(widerKey(`wpkh(${xpub})`, xpub)).toBe(false);
+    expect(widerKey(`pkh(${xpub})`, `wpkh(${xpub})`)).toBe(false);
+    expect(widerKey(xpub, xpub)).toBe(false);
+    expect(widerKey(xpub, 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh')).toBe(false);
   });
 
   it('is written one way: EVM in lower case, Tron as it is, TON as wallets show it', () => {

@@ -6,6 +6,7 @@ import { NAME_ERROR_TEXT, validateAssetName } from '../../utils/amount';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
 import { shortAddress } from '../../ui/visual';
 import { trackedAddress } from '../../integrations/metamask/walletAddresses';
+import { widerKey } from '../../integrations/chains/chainAddresses';
 
 /** What is read of an address of each network, said once it is pasted. */
 const READ_OF = {
@@ -43,7 +44,10 @@ export default function AddressForm({ tracked, initial = '', renaming, keyOf, on
   const network = found.kind === 'evm' || found.kind === 'tron' || found.kind === 'ton' || found.kind === 'bitcoin'
     || found.kind === 'litecoin' ? found.kind : null;
   const address = renaming ? renaming.address : network && 'address' in found ? found.address : null;
-  const already = renaming || !address ? undefined : trackedAddress(tracked, address);
+  const listed = renaming || !address ? undefined : trackedAddress(tracked, address);
+  // (a wallet's key on the list written more narrowly, a zpub of this xpub: it is written as this one now)
+  const widens = listed && address && widerKey(address, listed.address) ? listed : undefined;
+  const already = widens ? undefined : listed;
   const inKey = renaming || !address || already ? undefined : keyOf?.(address);
   const said = found.kind === 'bitcoin' || found.kind === 'litecoin' ? found : null;
   const problem = renaming ? null
@@ -56,7 +60,7 @@ export default function AddressForm({ tracked, initial = '', renaming, keyOf, on
   const valid = validateAssetName(name);
   const called = valid.ok ? valid.value : null;
   const same = called === null ? undefined
-    : tracked.find((a) => a.address !== address && a.name?.toLowerCase() === called.toLowerCase());
+    : tracked.find((a) => a.address !== address && a !== widens && a.name?.toLowerCase() === called.toLowerCase());
   // (no name is fine: it is called by itself)
   const nameProblem = !valid.ok && valid.error !== 'empty' ? NAME_ERROR_TEXT[valid.error]
     : same ? `${shortAddress(same.address)} is called that already.` : null;
@@ -66,7 +70,8 @@ export default function AddressForm({ tracked, initial = '', renaming, keyOf, on
     setChecked(true);
     setNameChecked(true);
     if (!address || already || inKey || nameProblem) return;
-    onSave(address, called);
+    // (one widened keeps its name, unless another is given)
+    onSave(address, called ?? widens?.name ?? null);
   }
 
   return (
@@ -85,7 +90,8 @@ export default function AddressForm({ tracked, initial = '', renaming, keyOf, on
           {/* (there from the start, so what is put in it is read out) */}
           <small id="addr-form-said" role="status"
                  className={'hint' + (problem ? ' hint--error' : address ? ' hint--notice' : '')}>
-            {problem ?? (said?.key ? readOfKey(said.either ? 'BTC and LTC' : found.kind === 'bitcoin' ? 'BTC' : 'LTC')
+            {problem ?? (widens ? `The same key as ${widens.name ? `“${widens.name}”` : shortAddress(widens.address)} on your list: it is written as this one now, and its other kinds of address are read too.`
+              : said?.key ? readOfKey(said.either ? 'BTC and LTC' : found.kind === 'bitcoin' ? 'BTC' : 'LTC')
               : network && address ? READ_OF[network]
                 : 'Balances are read from public nodes. Nothing is signed, no private keys are needed.')}
           </small>

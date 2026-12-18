@@ -3,7 +3,7 @@
 // several ways (EQ…, UQ…, "0:…", in base64 or base64url): all are the same account, and it is kept as wallets show
 // it now (UQ…, base64url). A Bitcoin or Litecoin one, or a key of a wallet's, see utxoKeys.
 import {sha256} from "viem";
-import {parseUtxo, UtxoNetwork} from "./utxoKeys";
+import {parseUtxo, UtxoNetwork, utxoKeyOf} from "./utxoKeys";
 
 /** The networks besides the EVM ones whose addresses are read. */
 export type ChainNetwork = 'tron' | 'ton' | UtxoNetwork;
@@ -149,4 +149,15 @@ export function sameAddressKey(address: string): string {
     const parsed = /^0x/i.test(address) ? null : parseUtxo(address);
     if (parsed && typeof parsed === 'object' && parsed.type === 'key') return 'key:' + parsed.key.id;
     return (keptAddress(address) ?? address).toLowerCase();
+}
+
+/** A wallet's key written so that more of its addresses are read than as `than`, the same key: each kind of
+ *  address `than` has on each network, and more (an xpub for its zpub, a key without its descriptor). */
+export function widerKey(text: string, than: string): boolean {
+    const wide = utxoKeyOf(text);
+    const narrow = utxoKeyOf(than);
+    if (!wide || !narrow || wide.id !== narrow.id) return false;
+    const nets = ['bitcoin', 'litecoin'] as const;
+    const covers = nets.every((n) => (narrow.kinds[n] ?? []).every((k) => (wide.kinds[n] ?? []).includes(k)));
+    return covers && nets.some((n) => (wide.kinds[n] ?? []).some((k) => !(narrow.kinds[n] ?? []).includes(k)));
 }

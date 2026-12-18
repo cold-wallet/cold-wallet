@@ -208,6 +208,16 @@ describe('adding one', () => {
     expect(screen.getByText(/^Litecoin address: its LTC is read/)).toBeTruthy();
   });
 
+  it('a wider form of a key on the list widens it, its name kept', () => {
+    const XPUB = 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj';
+    const { props } = show([{ network: 'bitcoin', address: `wpkh(${XPUB})`, name: 'Electrum' }]);
+    const f = form();
+    type(f.address, XPUB);
+    expect(screen.getByText(/^The same key as “Electrum” on your list: it is written as this one now/)).toBeTruthy();
+    submit();
+    expect(props.saveAddress).toHaveBeenCalledWith(XPUB, 'Electrum');
+  });
+
   it('is saved in lower case, with its name or without one', () => {
     const { props } = show([]);
     let f = form();

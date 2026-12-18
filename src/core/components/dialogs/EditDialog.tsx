@@ -17,6 +17,7 @@ import { CoinChip } from '../dashboard/AssetIcon';
 import useBackCloses from '../../utils/useBackCloses';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
 import { trackedAddress, trackedAddresses } from '../../integrations/metamask/walletAddresses';
+import { widerKey } from '../../integrations/chains/chainAddresses';
 import { shortAddress } from '../../ui/visual';
 import AddressForm from './AddressForm';
 import { AddressesIcon } from './AddressesSettings';
@@ -142,7 +143,9 @@ export default function EditDialog({ props }: { props: Props }) {
   // (an EVM, Tron, TON, Bitcoin or Litecoin one, or a key: read here)
   const readable = pasted.kind === 'evm' || pasted.kind === 'tron' || pasted.kind === 'ton' || pasted.kind === 'bitcoin'
     || pasted.kind === 'litecoin' ? pasted.address : null;
-  const already = readable ? trackedAddress(trackedAddresses(props.userData.settings), readable) : undefined;
+  const listed = readable ? trackedAddress(trackedAddresses(props.userData.settings), readable) : undefined;
+  // (a wallet's key on the list written more narrowly isn't: this one widens it, see AddressForm)
+  const already = listed && readable && !widerKey(readable, listed.address) ? listed : undefined;
   const notAddress = pasted.kind === 'other' || (pasted.kind === 'wrong' && (pasted.why !== 'unknown' || /0x[0-9a-f]{12}/i.test(q))) ? addressProblem(pasted) : null;
 
   const cur = (currency || '') as string;

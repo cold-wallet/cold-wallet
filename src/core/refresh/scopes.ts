@@ -14,7 +14,7 @@ import {
 } from "./scopeKeys";
 import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
 import {shortAddress} from "../ui/visual";
-import {CHAIN_NAMES, networkOfAddress} from "../integrations/chains/chainAddresses";
+import {CHAIN_NAMES, networkOfAddress, utxoNetworksOf} from "../integrations/chains/chainAddresses";
 
 /** The scope an OKX holding's own refresh loads: its coin in the trading account, or its whole other account. */
 export const okxPartScope = ({part, ccy}: { part: string, ccy: string }): string =>
@@ -101,7 +101,11 @@ export function scopeLabel(key: string): string {
         return `${title} account`;
     }
     if (isChainScope(key)) {
-        const network = networkOfAddress(assetIdOfAddressScope(key).slice('chain '.length));
+        const address = assetIdOfAddressScope(key).slice('chain '.length);
+        // (a wallet's key that may be Bitcoin's or Litecoin's is read on both: see readUtxo)
+        const both = utxoNetworksOf(address);
+        if (both.length > 1) return `${both.map(n => CHAIN_NAMES[n]).join(' and ')} balances`;
+        const network = networkOfAddress(address);
         return network && network !== 'evm' ? `${CHAIN_NAMES[network]} balances` : sourceLabelOf(key);
     }
     if (isAddressScope(key)) {
