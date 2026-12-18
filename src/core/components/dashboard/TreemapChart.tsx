@@ -60,6 +60,8 @@ interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' 
   fullName?: string;
   /** the same with its coin by its ticker ("Spot · BTC"): on its tile, beside the coin's code */
   short?: string;
+  /** with its ticker and its coin's name: "ETH Ether", "Spot · BTC Bitcoin" */
+  tile?: string;
   /** its change, in the change view (none where it isn't known) */
   delta?: HoldingChange;
   /** why its change isn't known (changeSegs, withOthers) */
@@ -192,27 +194,43 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       const heldText = hidden || !held ? '' : held + '\u00A0' + c.label;
       const named = name + (c.srcLabel ? ' · ' + c.srcLabel : '');
       const usd = detailed && !hidden ? money.fmt(c.usd, { cents: false }) : undefined;
-      // On the tile with its code, the coin by it ("Spot · BTC", "BTC cold"): the amount under it has none. With
-      // its source where another is called the same ("Spot · BTC · Binance"), as the donut's labels.
+      // On the tile as in the legend, its source after it, with its code: the amount under it has none ("ETH Ether ·
+      // Cash / Manual", "Spot · BTC Bitcoin · Binance"). Where that doesn't fit whole, without its coin's name, the
+      // ticker says it ("ETH · Cash / Manual"); then without its source too ("Spot · BTC"), unless another is
+      // called the same; cut where even that doesn't fit ("Spot · B…").
       const twin = (called.get(name) ?? 0) > 1;
-      const tileName = holdingName(c.short || name, c.label) + (twin && c.srcLabel ? ' · ' + c.srcLabel : '');
-      const texts = { name: tileName, code: c.label, share, amount: hidden ? undefined : amount, usd };
-      const fit: TileFit | null = !size || !probe
-        ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
-        : tileText(c.w, c.h, texts, probe.m, width);
+      const src = c.srcLabel ? ' · ' + c.srcLabel : '';
+      const fitOf = (tileName: string) => {
+        const texts = { name: tileName, code: c.label, share, amount: hidden ? undefined : amount, usd };
+        const fit: TileFit | null = !size || !probe
+          ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
+          : tileText(c.w, c.h, texts, probe.m, width);
+        return { texts, fit };
+      };
+      const short = holdingName(c.short || name, c.label);
+      const tries = [holdingName(c.tile || c.short || name, c.label) + src, short + src, ...(twin ? [] : [short])];
+      // (the first said whole; else the last, cut)
+      let tried = fitOf(tries[0]);
+      for (const t of tries.slice(1)) {
+        if (tried.fit?.label === tried.texts.name) break;
+        tried = fitOf(t);
+      }
+      const { texts, fit } = tried;
       const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
-      // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
-      // would only repeat it; unless another is called the same and it has no source to tell them apart by
-      const told = (!twin || !!c.srcLabel) && !!fit && fit.label === texts.name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
+      // a tile that shows its whole name, its source and its amount (or amounts are hidden) needs no tooltip:
+      // it would only repeat it; unless another is called the same and it has no source to tell them apart by
+      const told = (!twin || !!c.srcLabel) && !!fit && fit.label === texts.name && (!src || texts.name.endsWith(src))
+        && (fit.amount || hidden || !amount) && (!usd || fit.usd);
       const heldSaid = heldText.replace('\u00A0', ' ');
       const title = delta
         ? [named, heldSaid, delta.about].filter(Boolean).join(' · ')
         : told ? undefined : (heldSaid ? heldSaid + ' · ' : '') + (usd ? usd + ' · ' : '') + named + ' · ' + c.pct.toFixed(2) + '%';
       // what a tile doesn't say itself, said beside it while it is pointed at or tapped (a phone has no
-      // tooltips): one too small for its name or its amount; in the change view every one, which says
-      // neither its source nor how much of its currency it holds
-      const tip = delta ? { name: named, about: [heldText, delta.about].filter(Boolean).join(' · ') }
-        : told ? null : { name: named, about: [heldText, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · ') };
+      // tooltips): one too small for its name, its source or its amount (its change, in the change view).
+      // One that says them all has none, in the change view too (how much of its currency it holds is in
+      // the list beside it; its title says it to a screen reader)
+      const tip = told ? null : delta ? { name: named, about: [heldText, delta.about].filter(Boolean).join(' · ') }
+        : { name: named, about: [heldText, usd ?? '', c.pct.toFixed(2) + '%'].filter(Boolean).join(' · ') };
       return { c, share: fit?.usd ? withUsd(texts) : share, amount, fit, line, title, tip: tip && { ...tip, rows: undefined as TipRow[] | undefined } };
     });
 

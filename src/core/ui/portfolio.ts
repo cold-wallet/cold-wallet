@@ -2,7 +2,7 @@
 // the real AssetDTO[] + PriceService (USD via priceService.usdOf, by each holding's type). No mechanics here.
 import AssetDTO, { AssetType, isAddressAsset } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
-import { assetColor, assetSource, assetSym, currencyFullName, holdingRowName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
+import { assetColor, assetSource, assetSym, currencyFullName, holdingOwnName, holdingRowName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, HEAT, heatColor, ringColors } from './palette';
 import type { HoldingChange } from '../history/totalChange';
 import { kindOf, type CurrencyKind } from '../domain/currencyKind';
@@ -237,8 +237,16 @@ export function sliceDegrees(usd: number[], total: number): number[] {
 
 /** 3-level donut data: Type → Currency → Holding. A holding is called as its row in the list is (`nameOf`, by
  *  default without its coin's full name: see holdingRowName), in every chart. */
+/** A holding named on a treemap's tile, with its coin by its ticker and its name ("ETH Ether", "Futures USD-M ·
+ *  USDC USD Coin"): the amount under it has no code. As its ticker alone where the coin's name isn't known. */
+function tileName(h: Valued, coin: string | undefined): string {
+  const name = coin?.trim();
+  return holdingRowName(h.asset, h.code, name && name !== h.code ? `${h.code} ${name}` : undefined);
+}
+
 export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice[], total: number,
-                          nameOf: (h: Valued) => string = (h) => holdingRowName(h.asset, h.code)): ChartData {
+                          nameOf: (h: Valued) => string = (h) => holdingRowName(h.asset, h.code),
+                          coinOf: (h: Valued) => string | undefined = () => undefined): ChartData {
   const classColor = Object.fromEntries(classes.map((c) => [c.key, c.color]));
   const curColor = Object.fromEntries(assets.map((a) => [a.key, a.color]));
   const ordered = ringOrder(v, assets);
@@ -258,6 +266,10 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
       fullName: nameOf(h),
       // and with its coin by its ticker ("Spot · BTC", "BTC"), where its code is beside it: a treemap's tile
       short: holdingRowName(h.asset, h.code),
+      // and with its ticker and its coin's name ("Spot · BTC Bitcoin", "ETH Ether"): a tile's, where that fits
+      tile: tileName(h, coinOf(h)),
+      // and without its coin, over its amount, which says its ticker: the donut's centre
+      own: holdingOwnName(h.asset, h.code),
     };
   });
 

@@ -1,4 +1,4 @@
-import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
+import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingOwnName, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -223,6 +223,21 @@ describe('a holding of an exchange in its row', () => {
   it('others keep the name they had', () => {
     expect(holdingRowName(new AssetDTO('m', 'UAH', '1', 'UAH fop', 2, AssetType.fiat, false, true), 'UAH', 'Ukrainian hryvnia')).toBe('fop');
     expect(holdingRowName(new AssetDTO('c', 'BTC', '1', 'BTC cold', 8, AssetType.crypto), 'BTC', 'Bitcoin')).toBe('cold');
+  });
+});
+
+describe('a holding without its coin (the donut\'s centre, over its amount)', () => {
+  const at = (name: string, code: string, own: 'binance' | 'ccxt') =>
+    new AssetDTO('x', code, '1', name, 8, AssetType.crypto, own === 'binance', false, false, own === 'ccxt', own === 'ccxt' ? 'whitebit' : null);
+  it('is an exchange\'s account, a holding\'s own name, nothing where its coin alone names it', () => {
+    expect(holdingOwnName(at('USDT Futures USD-M', 'USDT', 'binance'), 'USDT')).toBe('Futures USD-M');
+    expect(holdingOwnName(at('BTC SPOT binance', 'BTC', 'binance'), 'BTC')).toBe('Spot');
+    expect(holdingOwnName(at('WBT Hold', 'WBT', 'ccxt'), 'WBT')).toBe('Hold');
+    expect(holdingOwnName(at('BTC', 'BTC', 'binance'), 'BTC')).toBe('');
+    expect(holdingOwnName(new AssetDTO('c', 'BTC', '1', 'BTC cold', 8, AssetType.crypto), 'BTC')).toBe('cold');
+    expect(holdingOwnName(new AssetDTO('c', 'BTC', '1', 'BTC', 8, AssetType.crypto), 'BTC')).toBe('');
+    const A = '0x00000000000000000000000000000000000000aa';
+    expect(holdingOwnName(Object.assign(new AssetDTO(`metamask USDT Ethereum ${A}`, 'USDT', '1', `USDT Ethereum ${A}`, 6, AssetType.crypto), { address: A }), 'USDT')).toBe('');
   });
 });
 

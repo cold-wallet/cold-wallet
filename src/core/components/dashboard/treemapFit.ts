@@ -28,32 +28,37 @@ export interface TileTexts {
  *  amount fits under it, and whether the worth fits before the share. */
 export interface TileFit { label: string; amount: boolean; usd?: boolean }
 
-/** A name cut short keeps at least this many characters, and always its whole currency. */
+/** A ticker cut short (a long one) keeps at least this many characters. */
 export const MIN_NAME_CHARS = 8;
 
 const ELLIPSIS = '…';
 
 /** `text` whole when it fits `room`, otherwise its longest start that fits with "…" after it, if that
- *  keeps at least `min` characters; null when even that doesn't fit. */
-export function clip(text: string, min: number, room: number, width: (text: string) => number): string | null {
+ *  keeps at least `min` characters; null when even that doesn't fit. With `words`, a start ends only
+ *  where a word does: no piece of a word ("ETH · Savings…", never "ETH · Savin…"). */
+export function clip(text: string, min: number, room: number, width: (text: string) => number, words = false): string | null {
   if (width(text) <= room) return text;
   const chars = Array.from(text);
   // (not right after a separator: "ETH Spot…", not "ETH Spot ·…")
-  const cut = (n: number) => chars.slice(0, n).join('').replace(/(?:\s*[·|/,:–—-])*\s*$/u, '') + ELLIPSIS;
-  if (min >= chars.length || width(cut(min)) > room) return null;
+  const kept = (n: number) => chars.slice(0, n).join('').replace(/(?:\s*[·|/,:–—-])*\s*$/u, '');
+  // the starts it may be cut to, shortest first
+  const ends = [...Array(chars.length).keys()]
+    .filter((n) => (words ? /\s/u.test(chars[n]) && Array.from(kept(n)).length >= min : n >= min) && n > 0);
   // the widths grow with the length: the longest start that fits
-  let lo = min, hi = chars.length - 1;
+  const fit = (n: number) => width(kept(n) + ELLIPSIS) <= room;
+  if (!ends.length || !fit(ends[0])) return null;
+  let lo = 0, hi = ends.length - 1;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (width(cut(mid)) <= room) lo = mid; else hi = mid - 1;
+    if (fit(ends[mid])) lo = mid; else hi = mid - 1;
   }
-  return cut(lo);
+  return kept(ends[lo]) + ELLIPSIS;
 }
 
 /** A tile `w`×`h` px says its name and share when they fit inside it, and its amount as well when
- *  that fits too, whole: an amount is never cut short. The name may be cut short, to no fewer than
- *  MIN_NAME_CHARS characters and never before the end of its currency; failing that the tile says its
- *  ticker (a long one cut the same way). Null: too small to say anything. `width` measures a text in
+ *  that fits too, whole: an amount is never cut short. The name may be cut short, between its words
+ *  and never before the end of its currency; failing that the tile says its ticker (a long one cut to
+ *  no fewer than MIN_NAME_CHARS characters). Null: too small to say anything. `width` measures a text in
  *  the name's font ('label') or the numbers' font ('num'). */
 export function tileText(w: number, h: number, texts: TileTexts, m: TileMetrics,
                          width: (text: string, font: 'label' | 'num') => number): TileFit | null {
@@ -68,7 +73,9 @@ export function tileText(w: number, h: number, texts: TileTexts, m: TileMetrics,
   const at = wordIndexOf(texts.name, texts.code);
   // characters up to the end of the currency, counted as clip counts them
   const codeEnd = at >= 0 ? Array.from(texts.name.slice(0, at + texts.code.length)).length : -1;
-  const label = (codeEnd >= 0 ? clip(texts.name, Math.max(MIN_NAME_CHARS, codeEnd), roomW, labelWidth) : null)
+  // (cut between words, and never before the end of its currency: past it, where the name starts with
+  // it — "ETH…" says no more than "ETH")
+  const label = (codeEnd >= 0 ? clip(texts.name, at > 0 ? codeEnd : codeEnd + 1, roomW, labelWidth, true) : null)
     ?? clip(texts.code, Math.min(MIN_NAME_CHARS, Array.from(texts.code).length), roomW, labelWidth);
   if (!label) return null;
   const amount = !!texts.amount && two + m.gap + m.numH <= roomH && width(texts.amount, 'num') <= roomW;

@@ -176,7 +176,8 @@ describe('TreemapChart', () => {
 
     it('shows the name and the amount where they fit whole, and nothing where even the ticker does not', () => {
       draw();
-      expect(screen.getByText('USD cash')).toBeTruthy();
+      // (with its source, as in the legend)
+      expect(screen.getByText('USD cash · Manual')).toBeTruthy();
       // USD fills 97% of 600 px; UAH is 18 px wide: no room even for its ticker
       expect(screen.getByText('9,700')).toBeTruthy();
       expect(screen.queryByText('12,500.55')).toBeNull();
@@ -198,15 +199,40 @@ describe('TreemapChart', () => {
       // (told on the tile: nothing beside it to repeat it)
       expect(container.querySelector('.tm-tip')).toBeNull();
     });
-    it('names a holding on its tile with its coin by its code', () => {
+    it('names a holding on its tile as the legend does, with its ticker; without its coin\'s name where that doesn\'t fit', () => {
       const [one] = leafSegs;
-      const spot = { ...one, label: 'BTC', code: 'BTC', fullName: 'Spot · Bitcoin', short: 'Spot · BTC', srcLabel: 'Binance', usd: 10000, pct: 100 };
-      const { container } = render(<TreemapChart classes={[{ ...classes[0], usd: 10000 }]} leafSegs={[spot]} hot={null} setHot={vi.fn()} hidden={false} />);
-      expect(container.querySelector('.tm-cell:not(.tm-probe) b')?.textContent).toBe('Spot · BTC');
+      const spot = { ...one, label: 'BTC', code: 'BTC', fullName: 'Spot · Bitcoin', short: 'Spot · BTC', tile: 'Spot · BTC Bitcoin', srcLabel: 'Binance' };
+      const tile = (usd: number) => {
+        const { container, unmount } = render(<TreemapChart classes={[{ ...classes[0], usd: 10000 }]} hot={null} setHot={vi.fn()} hidden={false}
+          leafSegs={[{ ...spot, usd, pct: usd / 100 }, { ...one, key: 'hold:z', id: 'z', usd: 10000 - usd, pct: 100 - usd / 100 }]} />);
+        const said = [...container.querySelectorAll('.tm-cell:not(.tm-probe)')].find((e) => e.textContent?.startsWith('Spot'));
+        const label = said?.getAttribute('aria-label')?.match(/Spot · Bitcoin · Binance/)?.[0];
+        const out = [said?.querySelector('b')?.textContent, (said as HTMLElement | undefined)?.style.width, ...(label ? [label] : [])];
+        unmount();
+        return out;
+      };
+      // 7 px a letter: 540 px wide, all of it; 150 px, its ticker without its coin's name (140 px)
+      expect(tile(9000)).toEqual(['Spot · BTC Bitcoin · Binance', '90%']);
+      expect(tile(2500)).toEqual(['Spot · BTC · Binance', '25%']);
+      // 90 px: without its source too, which its tip then says
+      expect(tile(1500)).toEqual(['Spot · BTC', '15%', 'Spot · Bitcoin · Binance']);
+    });
+    it('gives a tip in the change view too only to a tile that doesn\'t say its name, its source and its change', () => {
+      const change = { fmt: (n: number) => '$' + Math.abs(n).toFixed(0), over: '7 days' };
+      const delta = { change: -50, pct: -0.5, isNew: false, then: 10050 };
+      const segs = leafSegs.map((l) => ({ ...l, delta }));
+      const { container, rerender } = render(<TreemapChart classes={classes} leafSegs={segs} hot="hold:a" setHot={vi.fn()} hidden={false} change={change} />);
+      // USD's tile says "USD cash · Manual" and −$50 −0.5%: nothing beside it; its title still says all of it
+      expect(screen.getByText('USD cash · Manual')).toBeTruthy();
+      expect(container.querySelector('.tm-tip')).toBeNull();
+      expect(container.querySelector('[aria-label^="USD cash · Manual · 9,700 USD · "][aria-label$="over 7 days"]')).toBeTruthy();
+      // UAH's is too small for its name
+      rerender(<TreemapChart classes={classes} leafSegs={segs} hot="hold:b" setHot={vi.fn()} hidden={false} change={change} />);
+      expect(container.querySelector('.tm-tip')?.textContent).toMatch(/^UAH deposit · Manual/);
     });
     it('shows no amount while amounts are hidden', () => {
       draw(true);
-      expect(screen.getByText('USD cash')).toBeTruthy();
+      expect(screen.getByText('USD cash · Manual')).toBeTruthy();
       expect(screen.queryByText('9,700')).toBeNull();
     });
     it('says the worth too in the expanded view, unless amounts are hidden', () => {
