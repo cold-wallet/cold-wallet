@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import useUpdate, { RETURN_CHECK_GAP, SHOWN_QUIET, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, type LockScreenState } from './useUpdate';
+import useUpdate, { RELOAD_LANDS_IN, RETURN_CHECK_GAP, SHOWN_QUIET, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, type LockScreenState } from './useUpdate';
 
 const { newerBuild, reloadInto, takeBack, promptOpen, prompted, unremembered } = vi.hoisted(() => ({
   newerBuild: vi.fn(), reloadInto: vi.fn(), takeBack: vi.fn(), promptOpen: vi.fn(), prompted: new Set<() => void>(),
@@ -72,15 +72,63 @@ describe('useUpdate', () => {
     expect(reloadInto).not.toHaveBeenCalled();
   });
 
-  it('a reload begun while the page was hidden, still on its way as it is shown: taken back at once', async () => {
-    start();
-    away();
+  it('a reload begun while the page was hidden, on its way as it is shown: waited for, nothing typed taken back meanwhile', async () => {
+    // (a phone may hold it back until the page is shown: on a slow connection it would come after the PIN)
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const { result } = start();
+    vi.advanceTimersByTime(UPDATE_CHECK_EVERY);
     await leave();
     expect(reloadInto).toHaveBeenCalledTimes(1);
+    expect(result.current.landing).toBe(false);
     await show();
+    expect(result.current.landing).toBe(true); // the lock screen says it is updating, takes no digit
+    key('2');
+    press('pointerdown');
+    await comeBack(); // another event of the return: not asked meanwhile, the take-back kept
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    expect(takeBack).not.toHaveBeenCalled();
+    // it didn't come: taken back, and the version waits for the next time the page is left
+    await act(async () => { vi.advanceTimersByTime(RELOAD_LANDS_IN); });
     expect(takeBack).toHaveBeenCalledTimes(1);
-    await leave(); // the version waited: reloaded at once
+    expect(result.current.landing).toBe(false);
+    await leave();
     expect(reloadInto).toHaveBeenCalledTimes(2);
+  });
+
+  it('...taken back at once if the wallet opens meanwhile (in another way, or another tab)', async () => {
+    const { result, rerender } = start();
+    away();
+    await leave();
+    await show();
+    expect(result.current.landing).toBe(true);
+    await act(async () => rerender({ locked: false }));
+    expect(takeBack).toHaveBeenCalledTimes(1);
+    expect(result.current.landing).toBe(false);
+  });
+
+  it('...not for "saved by a newer version": that reload is the one asked for', async () => {
+    const { result } = start();
+    away();
+    screen = 'newer';
+    await act(async () => result.current.checkNow());
+    await leave();
+    await show();
+    expect(result.current.landing).toBe(false);
+    expect(takeBack).not.toHaveBeenCalled();
+  });
+
+  it('asked as the page was left, answered once it is shown again: the version waits', async () => {
+    let answer: (build: number) => void = () => undefined;
+    newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    start();
+    away();
+    await leave(); // asked; a phone holds the answer back while hidden
+    await show();
+    await act(async () => answer(2));
+    expect(reloadInto).not.toHaveBeenCalled();
+    await leave();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
   it('a shown page nobody came back to or touched for minutes: reloaded by itself', async () => {

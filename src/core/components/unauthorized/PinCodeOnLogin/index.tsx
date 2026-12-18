@@ -123,10 +123,12 @@ export default function PinCodeOnLogin(
             onState?: (state: LockScreenState, newer: boolean) => void,
             /** the newer version asked for is being loaded, to reload into it: said in place of "reload" */
             updating?: boolean,
+            /** a reload into a newer version is on its way: said, and nothing typed is taken meanwhile */
+            reloading?: boolean,
         }
     }
 ) {
-    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onState, updating = false } = props;
+    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onState, updating = false, reloading = false } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
     const hasPasskey = methods.includes('passkey') && !!checkPasskey && !!unlockWithPasskey && !!unlockWithPassPhrase;
@@ -187,6 +189,8 @@ export default function PinCodeOnLogin(
     useEffect(() => { onState?.(screenState, newer); }, [screenState, newer, onState]);
     // "saved by a newer version" on the step shown, while the update it asks for is on its way
     const quietNewer = updating && newerHere;
+    // a reload on its way as the page was shown: nothing typed is taken (it would go with the page)
+    const blocked = checking || reloading;
 
     function askPassPhrase(reason: PhraseReason, from: Step | null = null) {
         setPasskeyFailed(null);
@@ -227,14 +231,14 @@ export default function PinCodeOnLogin(
     // again until used from it; failed: as always.
     // Used up only when asked: an answer dropped (the screen gone, React's dev re-run) leaves it.
     const passkeyAsked = useRef(false);
-    const now = useRef({ hasPasskey, step, checking });
-    now.current = { hasPasskey, step, checking };
+    const now = useRef({ hasPasskey, step, checking, reloading });
+    now.current = { hasPasskey, step, checking, reloading };
     useEffect(() => {
         if (passkeyAsked.current || !passkeyOnOpen || lockReason || demo || !hasPasskey) return;
         let live = true;
         const ask = () => {
             const n = now.current;
-            if (!live || passkeyAsked.current || !n.hasPasskey || n.step !== 'passkey' || n.checking) return;
+            if (!live || passkeyAsked.current || !n.hasPasskey || n.step !== 'passkey' || n.checking || n.reloading) return;
             if (!passkeyOnOpen.claim()) return; // shown again (back from the start screen): not again
             passkeyAsked.current = true;
             void acceptPasskey(true);
@@ -408,13 +412,13 @@ export default function PinCodeOnLogin(
                 : phraseReason === 'passkey'
                 ? `This browser can't use the wallet's passkey. Enter your pass-phrase, then choose ${unlockWithNewPasskey ? 'a passkey or a PIN' : 'a PIN'} for this device.`
                 : `Enter your pass-phrase, then choose ${unlockWithNewPasskey ? 'a new passkey or a new PIN' : 'a new PIN'}.`}
-            busy={checking}
-            status={checking ? 'Checking…'
+            busy={blocked}
+            status={checking ? 'Checking…' : reloading ? UPDATING
                 : phraseWrong === 'wrong' ? 'Wrong pass-phrase. Try again.'
                 : phraseWrong === 'changed' ? 'The wallet was changed in another tab. Enter its pass-phrase again.'
                 : phraseFailed === 'newer' ? (quietNewer ? UPDATING : NEWER_VERSION_PIN_ERROR)
                 : phraseFailed ? BROWSER_PHRASE_ERROR : undefined}
-            statusError={(!!phraseWrong || !!phraseFailed) && !checking && !quietNewer}
+            statusError={(!!phraseWrong || !!phraseFailed) && !blocked && !quietNewer}
             onBack={phraseFrom === 'unlock' && pinUsable ? () => setStep('unlock')
                 : hasPasskey ? () => { setPasskeyFailed(null); setStep('passkey'); }
                 : pinUsable ? () => setStep('unlock') : undefined}
@@ -424,7 +428,7 @@ export default function PinCodeOnLogin(
             onTyped={setPhraseTyped}
             onSubmit={(p) => { setPhraseWrong(null); setPhraseFailed(null); void acceptPassPhrase(p); }}
             footer={
-                <button className="pin-reset" disabled={checking} onClick={() => forgot('phrase')}>
+                <button className="pin-reset" disabled={blocked} onClick={() => forgot('phrase')}>
                     Forgot the pass-phrase too?
                 </button>
             } />;
@@ -478,33 +482,33 @@ export default function PinCodeOnLogin(
             mark={<VaultEmblem className="pin-dialog__mark" />}
             bare
             shake={wrongCount}
-            busy={checking}
+            busy={blocked}
             intro={!walletHasPin || pinUsable
                 ? (reasonIntro ? `${reasonIntro} ${passkeyIntro()}` : passkeyIntro())
                 : hasPassPhrase ? DEVICE_INTRO_PASSKEY : DEVICE_INTRO_PASSKEY_ONLY}
-            status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : quietNewer ? UPDATING
+            status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : quietNewer || reloading ? UPDATING
                 : passkeyFailed ? passkeyFailureText(passkeyFailed, passkeyFallback, passkeyErrorName) : undefined}
-            statusError={!!passkeyFailed && !checking && !quietNewer}
+            statusError={!!passkeyFailed && !blocked && !quietNewer}
             // one block: on a short landscape screen the dialog's footer is one grid cell
             footer={<div className="pin-dialog__links">
                 {pinUsable && (
-                    <button className="pin-reset" disabled={checking} onClick={() => { setPasskeyFailed(null); setStep('unlock'); }}>
+                    <button className="pin-reset" disabled={blocked} onClick={() => { setPasskeyFailed(null); setStep('unlock'); }}>
                         {OTHER_METHOD_LINK.pin}
                     </button>
                 )}
                 {hasPassPhrase && (
-                    <button className="pin-reset" disabled={checking} onClick={() => askPassPhrase(pinUsable ? 'forgot' : walletHasPin ? 'device' : 'passkey', 'passkey')}>
+                    <button className="pin-reset" disabled={blocked} onClick={() => askPassPhrase(pinUsable ? 'forgot' : walletHasPin ? 'device' : 'passkey', 'passkey')}>
                         {pinUsable ? 'Forgot PIN? Use your pass-phrase' : 'Use your pass-phrase'}
                     </button>
                 )}
                 {!hasPassPhrase && !pinUsable && (
-                    <button className="pin-reset" disabled={checking} onClick={() => forgot('passkey')}>
+                    <button className="pin-reset" disabled={blocked} onClick={() => forgot('passkey')}>
                         Can’t use the passkey?
                     </button>
                 )}
             </div>}>
             <div className="dialog__actions passkey-go">
-                <button className="btn btn--p" disabled={checking} onClick={() => { void acceptPasskey(); }}>
+                <button className="btn btn--p" disabled={blocked} onClick={() => { void acceptPasskey(); }}>
                     <PasskeyIcon />Use passkey
                 </button>
             </div>
@@ -537,20 +541,21 @@ export default function PinCodeOnLogin(
                           bare
                           shake={wrongCount}
                           intro={intro}
-                          busy={checking}
-                          status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : wrong ? 'Wrong PIN. Try again.'
+                          busy={blocked}
+                          status={passkeyWaiting ? 'Waiting for your passkey…' : checking ? 'Unlocking…' : reloading ? UPDATING
+                              : wrong ? 'Wrong PIN. Try again.'
                               : passkeyFailed ? passkeyFailureText(passkeyFailed, 'use the PIN', passkeyErrorName)
                               : failed === 'newer' ? (quietNewer ? UPDATING : NEWER_VERSION_PIN_ERROR)
                               : failed === 'device' ? DEVICE_KEY_GONE
                               : failed ? (hasPassPhrase ? BROWSER_PIN_ERROR_OR_PHRASE : BROWSER_PIN_ERROR) : undefined}
-                          statusError={(wrong || !!failed || !!passkeyFailed) && !checking && !quietNewer}
+                          statusError={(wrong || !!failed || !!passkeyFailed) && !blocked && !quietNewer}
                           pin={entry}
                           setPin={(v) => { setEntry(v); if (v) { setWrong(false); setFailed(null); setPasskeyFailed(null); } }}
                           onAccept={acceptPinCode}
                           // one block: on a short landscape screen the dialog's footer is one grid cell
                           footer={<div className="pin-dialog__links">
                               {others.map((m) => (
-                                  <button key={m} className="pin-reset" disabled={checking}
+                                  <button key={m} className="pin-reset" disabled={blocked}
                                           onClick={() => {
                                               setWrong(false);
                                               if (m === 'passkey') { setStep('passkey'); void acceptPasskey(); }
@@ -561,7 +566,7 @@ export default function PinCodeOnLogin(
                               ))}
                               {/* without a pass-phrase, nothing else replaces a forgotten PIN */}
                               {!hasPassPhrase && (
-                                  <button className="pin-reset" disabled={checking} onClick={() => forgot('unlock')}>
+                                  <button className="pin-reset" disabled={blocked} onClick={() => forgot('unlock')}>
                                       Forgot PIN?
                                   </button>
                               )}

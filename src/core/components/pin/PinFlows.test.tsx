@@ -421,6 +421,20 @@ describe('lock screen', () => {
     expect(screen.getByRole('status').className).toMatch(/is-error/);
   });
 
+  it('a reload on its way as the page is shown: says it is updating and takes no digit, until it is taken back', async () => {
+    const unlock = vi.fn(async () => true);
+    const { rerender } = render(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), reloading: true }} />);
+    expect(status()).toBe('Updating Cold Wallet…');
+    expect(screen.getByRole('status').className).not.toMatch(/is-error/);
+    expect((screen.getByText('Forgot PIN?') as HTMLButtonElement).disabled).toBe(true);
+    typePin('2580');
+    expect(unlock).not.toHaveBeenCalled();
+    rerender(<PinCodeOnLogin props={{ unlock, startOver: vi.fn(), reloading: false }} />); // it didn't come
+    expect(status()).not.toBe('Updating Cold Wallet…');
+    typePin('2580');
+    await waitFor(() => expect(unlock).toHaveBeenCalledWith('2580'));
+  });
+
   it('says what a reload would take away: a digit, "Forgot PIN?", a message; data from a newer version wants one, on its step', async () => {
     const onState = vi.fn();
     const unlock = vi.fn(async () => false);

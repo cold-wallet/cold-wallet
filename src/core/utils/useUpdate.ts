@@ -14,7 +14,10 @@
 //   about to type the PIN, and a reload on its way can't be taken back for sure (window.stop() doesn't
 //   always stop it on a phone, on a slow connection it takes seconds, and the page reloads under the PIN
 //   just typed). A newer version found then waits, its files loaded, for the next time the page is left.
-//   A reload begun while the page was hidden and still on its way as it is shown is taken back at once.
+//   A reload begun while the page was hidden (a phone may hold it back until the page is shown again) and
+//   still on its way as it is shown is left to come: the lock screen says it is updating and takes nothing
+//   typed meanwhile, so no PIN is typed into a page about to go. Taken back only if it hasn't come in a
+//   few seconds.
 // - Data saved by a newer version (the lock screen says so, and to reload): at once, shown or not, once
 //   nothing typed is left; the lock screen after it says the app was updated.
 // Never more than once for each version in a tab (see update.ts), and not within minutes of a reload
@@ -35,6 +38,8 @@ export const UPDATE_RETRY_AFTER = 30_000;
 const JUST_USED = 30_000;
 /** A shown page is reloaded only once nobody has come back to it, or touched it, for this long. */
 export const SHOWN_QUIET = UPDATE_CHECK_EVERY;
+/** A reload on its way as the page is shown: this long for it to come, before it is taken back. */
+export const RELOAD_LANDS_IN = 10_000;
 
 // click and input too: a screen reader or autofill may send nothing else
 const INPUT = ['pointerdown', 'keydown', 'touchstart', 'click', 'input'] as const;
@@ -89,6 +94,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     // or reloading into. Not while a version found waits out the minutes after a reload this tab can't
     // remember: a reload by hand brings it at once then (its files are loaded), so the screen says that.
     const [updating, setUpdating] = useState(false);
+    // a reload begun while the page was hidden, on its way as it is shown: the lock screen waits for it
+    const [landing, setLanding] = useState(false);
     const used = useRef(-Infinity);
     useEffect(() => {
         const onInput = () => { used.current = Date.now(); };
@@ -103,6 +110,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         let live = true, asking = false, begun = false, wanted = false;
         let takeBack: (() => void) | null = null; // while the page is being reloaded
         let later: ReturnType<typeof setTimeout> | undefined;
+        // while a reload on its way as the page was shown is waited for
+        let lands: ReturnType<typeof setTimeout> | undefined;
         // when someone last came back to the page (it was shown, or the window brought to the front; or
         // it was loaded). Not as it locks: one that locks itself nobody is looking at
         let shownAt = loadedAt;
@@ -112,10 +121,14 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             if (takeBack) setUpdating(false);
             takeBack?.();
             takeBack = null;
+            clearTimeout(lands);
+            lands = undefined;
+            setLanding(false);
         };
         const begin = () => {
             begun = true;
-            stopReload();
+            // (waited for: nothing typed is taken meanwhile)
+            if (lands === undefined) stopReload();
         };
         const onInput = (e: Event) => { if (beginsSomething(e)) begin(); };
         // whether it may ask the site (a version found then waits, its files loaded), or reload (`reload`)
@@ -137,7 +150,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             return Math.max(0, (failed ? Math.max(gap, UPDATE_RETRY_AFTER) : gap) - passed);
         };
         const check = async (gap: number) => {
-            if (asking) return; // `wanted` is taken up as it ends
+            // (a reload on its way: nothing to ask, and its take-back is kept)
+            if (asking || takeBack) return; // `wanted` is taken up as it ends
             if (!ready()) { wanted = false; setUpdating(false); return; }
             const left = wait(gap);
             if (left > 0) {
@@ -180,10 +194,14 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
                 begun = false;
                 void check(UPDATE_CHECK_EVERY);
             } else {
-                // someone is back: a reload begun while nobody saw the page, still on its way, is taken
-                // back before they type (the version waits for the next time the page is left)
+                // someone is back: a reload begun while nobody saw the page, still on its way, is waited
+                // for, nothing typed taken meanwhile; one that doesn't come is taken back, and the version
+                // waits for the next time the page is left
                 shownAt = Date.now();
-                if (takeBack && now.current.screen() !== 'newer') { stopReload(); waiting.current = true; }
+                if (takeBack && lands === undefined && now.current.screen() !== 'newer') {
+                    setLanding(true);
+                    lands = setTimeout(() => { lands = undefined; stopReload(); waiting.current = true; }, RELOAD_LANDS_IN);
+                }
                 void check(RETURN_CHECK_GAP);
             }
         };
@@ -202,6 +220,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             live = false;
             setUpdating(false);
             clearTimeout(later);
+            clearTimeout(lands);
+            lands = undefined;
             checkNow.current = () => undefined;
             begin(); // opened, or left for the start screen
             noPrompt();
@@ -217,6 +237,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
      *  for a reload): once the check on its way ends, or the pause after a failed try is over. The same
      *  function each time. */
     const [askNow] = useState(() => () => checkNow.current());
-    /** `updating`: what checkNow asked for is on its way (the lock screen says so in place of "reload") */
-    return { checkNow: askNow, updating };
+    /** `updating`: what checkNow asked for is on its way (the lock screen says so in place of "reload");
+     *  `landing`: a reload is on its way as the page is shown (the lock screen says it is updating and
+     *  takes nothing typed) */
+    return { checkNow: askNow, updating, landing };
 }
