@@ -498,7 +498,7 @@ export default function ColdWallet(
     // screen only, never in an open wallet (nor in a demo, which lives in the page).
     // (the lock screen says what a reload would take away there: a digit, the pass-phrase, a message)
     const lockScreen = useRef<{ state: LockScreenState, newer: boolean }>({ state: 'pristine', newer: false });
-    const {checkNow: updateNow, updating} = useUpdate({
+    const {checkNow: updateNow, updating, landing: reloading} = useUpdate({
         locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
         lockReason,
         nothingToLose: storedAsHere,
@@ -884,6 +884,7 @@ export default function ColdWallet(
                         passkeyOnOpen: passkeysHere ? passkeyOnOpen : undefined,
                         onState: onLockScreenState,
                         updating,
+                        reloading,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
                     }}/>}
                 </Vault>
