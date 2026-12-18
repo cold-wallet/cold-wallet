@@ -66,6 +66,24 @@ describe('DonutChart focus', () => {
     expect(label()).toBe('cold');
   });
 
+  it('names the focused holding without its coin, which the amount under its sum says: one its coin names alone, by its source', () => {
+    const leafs = [
+      { ...seg('hold:a', 0, 90), label: 'USDT', fullName: 'Futures USD-M · Tether USD', own: 'Futures USD-M', srcLabel: 'Binance' },
+      { ...seg('hold:b', 90, 180), label: 'USDT', fullName: 'Tether USD', own: '', srcLabel: 'MetaMask' },
+      { ...seg('hold:c', 180, 270), label: 'BTC', fullName: 'Spot · Bitcoin', own: 'Spot', srcLabel: 'Binance' },
+      { ...seg('hold:d', 270, 360), label: 'BTC', fullName: 'Spot · Bitcoin', own: 'Spot', srcLabel: 'OKX' },
+    ];
+    const chart = (hot: string) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={leafs} total={360} hot={hot} setHot={vi.fn()} count={4} hidden={false} />;
+    const { container, rerender } = render(chart('hold:a'));
+    const label = () => container.querySelector('.donut__c-label')?.textContent?.replace(/\u00A0/g, ' ');
+    expect(label()).toBe('Futures USD-M');
+    rerender(chart('hold:b'));
+    expect(label()).toBe('MetaMask');
+    // (two of one name: with the source that tells them apart)
+    rerender(chart('hold:d'));
+    expect(label()).toBe('Spot · OKX');
+  });
+
   it('lightens a dark slice while it is pointed at, and no other', () => {
     const dark = [seg('hold:a', 0, 180), seg('hold:b', 180, 360)].map((s) => ({ ...s, color: '#0e4a38' }));
     const chart = (hot: string | null) => <DonutChart typeSegs={[]} curSegs={[]} leafSegs={dark} total={360} hot={hot} setHot={vi.fn()} count={2} hidden={false} />;

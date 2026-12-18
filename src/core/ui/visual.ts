@@ -214,6 +214,19 @@ export function holdingRowName(a: AssetDTO, code: string, fullName?: string): st
   return rowName(nameWithAddress(a, true), code, fullName);
 }
 
+/** A holding's name without its coin, where its ticker is said beside it (the donut's centre, over its amount):
+ *  an exchange's account ("Futures USD-M"), its own name ("Cold storage"); empty for one its coin names alone
+ *  (an address's, where the name of the address says which it is). */
+export function holdingOwnName(a: AssetDTO, code: string): string {
+  if (isAddressAsset(a)) return '';
+  if (isExchangeAsset(a)) {
+    const account = nameRest(a.name, code, false);
+    return account ? accountName(account) : '';
+  }
+  const rest = nameRest(nameWithAddress(a, true), code);
+  return rest ? shortenAddresses(rest) : '';
+}
+
 /** The network a holding read from an address is on, for the badge on its icon: its name and mark. */
 export const holdingNetwork = (a: AssetDTO) => (isAddressAsset(a) ? networkOf(a.chainId) : undefined);
 

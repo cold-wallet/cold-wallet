@@ -2,7 +2,7 @@
 // the real AssetDTO[] + PriceService (USD via priceService.usdOf, by each holding's type). No mechanics here.
 import AssetDTO, { AssetType, isAddressAsset } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
-import { assetColor, assetSource, assetSym, currencyFullName, holdingRowName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
+import { assetColor, assetSource, assetSym, currencyFullName, holdingOwnName, holdingRowName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, HEAT, heatColor, ringColors } from './palette';
 import type { HoldingChange } from '../history/totalChange';
 import { kindOf, type CurrencyKind } from '../domain/currencyKind';
@@ -258,6 +258,8 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
       fullName: nameOf(h),
       // and with its coin by its ticker ("Spot · BTC", "BTC"), where its code is beside it: a treemap's tile
       short: holdingRowName(h.asset, h.code),
+      // and without its coin, over its amount, which says its ticker: the donut's centre
+      own: holdingOwnName(h.asset, h.code),
     };
   });
 

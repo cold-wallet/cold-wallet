@@ -89,15 +89,19 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // holding too small for a slice (its legend row is hovered).
   const hotInfo = hot ? visible.flat().find((s) => s.key === hot) : null;
   // a holding by its name, as its row in the list ("Spot · Bitcoin"): on a phone there are no labels around the
-  // donut to say which it is; with its source where another is called the same, as the labels have it
+  // donut to say which it is. In the centre without its coin, which the amount under it says by its ticker
+  // ("Futures USD-M" over "4,081.9 USDT"); one its coin alone names (an address's) by its source ("MetaMask").
+  // With its source where another is called the same, as the labels have it
   const ownName = (s: ArcSeg) => String(s.fullName || s.label);
-  const holdingSrc = (s: ArcSeg) => (leafSegs.filter((l) => ownName(l) === ownName(s)).length > 1 && s.srcLabel ? String(s.srcLabel) : '');
+  const centreName = (s: ArcSeg) => (typeof s.own === 'string' ? s.own || String(s.srcLabel || '') || ownName(s) : ownName(s));
+  const holdingSrc = (s: ArcSeg) => (leafSegs.filter((l) => ownName(l) === ownName(s)).length > 1 && s.srcLabel
+    && centreName(s) !== s.srcLabel ? String(s.srcLabel) : '');
   const isHolding = !!hotInfo && !hot!.startsWith('type:') && !hot!.startsWith('cur:');
   const hotSrc = isHolding ? holdingSrc(hotInfo) : '';
   const hotSub = hotInfo
     ? (hot!.startsWith('type:') ? 'Type'
       : hot!.startsWith('cur:') ? 'Currency'
-        : ownName(hotInfo) + (hotSrc ? ' · ' + hotSrc : ''))
+        : centreName(hotInfo) + (hotSrc ? ' · ' + hotSrc : ''))
     : '';
   // under its sum, how much of its currency that is ("1,214.10 EUR"; a type has none: "Crypto"), its share
   // on a line of its own
@@ -106,9 +110,9 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
       ? amountString(amountDisplay(String(hotInfo.amount), hotInfo.scale, hotInfo.unitUsd as number | undefined)) + '\u00A0' + hotInfo.label
       : hotInfo.label;
 
-  // A holding's name too long for the top of the hole may go on two lines: its account over its coin
-  // ("Futures USD-M" / "Tether USD"), its name over its source where another is called the same
-  const split = isHolding ? nameLines(ownName(hotInfo), hotSrc) : null;
+  // A holding's name too long for the top of the hole may go on two lines: its name over its source where
+  // another is called the same ("Spot" / "OKX"), else its words ("Earning Flexible" / "1.366%")
+  const split = isHolding ? nameLines(centreName(hotInfo), hotSrc) : null;
   const [line1, line2] = split ?? ['', ''];
 
   // Under the slice's sum: its amount, then its share, each only while it fits in the hole (a small donut,
@@ -116,7 +120,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // What sticks out may be the holding's name on top, where the hole is narrowest. Rather than let go of
   // a line for it, it is made a little smaller; else it goes on two lines, made smaller still where
   // needed, and cut where even then they don't fit; else on one line cut to the hole's width there
-  // ("Futures U…": the amount says its coin).
+  // ("Earning Fl…").
   const root = useRef<HTMLDivElement>(null);
   const centre = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -218,7 +222,7 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
             ) : (
               <div className={'donut__c-label' + (isHolding ? ' donut__c-label--name' : '')} title={hotSub} style={{ ...sized(font), ...cutTo(rooms?.[0]) }}>
                 {/* (the source that tells two of one name apart stays: the name gives way first, the amount says its coin) */}
-                {isHolding ? <><span className="donut__c-name">{ownName(hotInfo)}</span>{hotSrc && <span className="donut__c-src">{'\u00A0· ' + hotSrc}</span>}</> : hotSub}
+                {isHolding ? <><span className="donut__c-name">{centreName(hotInfo)}</span>{hotSrc && <span className="donut__c-src">{'\u00A0· ' + hotSrc}</span>}</> : hotSub}
               </div>
             )}
             <div className="donut__c-val num" style={lenStyle(money.mask(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={money.mask(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
