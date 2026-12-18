@@ -72,6 +72,28 @@ describe('useUpdate', () => {
     expect(reloadInto).not.toHaveBeenCalled();
   });
 
+  it('a timer late on a shown page (the device slept, the browser said nothing as it woke): someone is back, the version waits', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    start();
+    vi.setSystemTime(Date.now() + 60 * 60_000); // asleep: no timer ran
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY); }); // the one tick as it wakes
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    expect(reloadInto).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY); }); // on time: nobody touched it since
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('...a timer late on a hidden page is only held back by the browser: the page is reloaded', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    start();
+    await leave(); // just loaded: not asked yet
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY); });
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
   it('a reload begun while the page was hidden, on its way as it is shown: waited for, nothing typed taken back meanwhile', async () => {
     // (a phone may hold it back until the page is shown: on a slow connection it would come after the PIN)
     vi.useRealTimers();

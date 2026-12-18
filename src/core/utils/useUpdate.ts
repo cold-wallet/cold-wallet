@@ -2,7 +2,8 @@
 // and reloads into it, only where nothing would be lost and nobody is in the middle of anything.
 //
 // When it asks: as the wallet locks itself, as the page is left, every few minutes while it stays locked
-// with nobody there, and each time someone comes back to it (then at once: a version that came out a
+// with nobody there, and each time someone comes back to it (also told by a timer that comes late: the
+// device slept) (then at once: a version that came out a
 // minute after the last look isn't left for minutes more). A page just loaded is the newest for a moment.
 // When it reloads: no passkey prompt is open, the wallet here is the stored one, and
 // - the page is hidden: nobody can see it or be typing in it (the best time: back, it is new already),
@@ -38,6 +39,9 @@ export const UPDATE_RETRY_AFTER = 30_000;
 const JUST_USED = 30_000;
 /** A shown page is reloaded only once nobody has come back to it, or touched it, for this long. */
 export const SHOWN_QUIET = UPDATE_CHECK_EVERY;
+/** A timer this late on a shown page: the device slept (a phone put away, a laptop shut), and someone
+ *  is back now. A hidden page's timers may be held back a minute anyway. */
+const SLEPT_AFTER = 60_000;
 /** A reload on its way as the page is shown: this long for it to come, before it is taken back. */
 export const RELOAD_LANDS_IN = 10_000;
 
@@ -194,19 +198,30 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
                 begun = false;
                 void check(UPDATE_CHECK_EVERY);
             } else {
-                // someone is back: a reload begun while nobody saw the page, still on its way, is waited
-                // for, nothing typed taken meanwhile; one that doesn't come is taken back, and the version
-                // waits for the next time the page is left
-                shownAt = Date.now();
-                if (takeBack && lands === undefined && now.current.screen() !== 'newer') {
-                    setLanding(true);
-                    lands = setTimeout(() => { lands = undefined; stopReload(); waiting.current = true; }, RELOAD_LANDS_IN);
-                }
-                void check(RETURN_CHECK_GAP);
+                cameBack();
             }
         };
+        // someone is back: a reload begun while nobody saw the page, still on its way, is waited for,
+        // nothing typed taken meanwhile; one that doesn't come is taken back, and the version waits for the
+        // next time the page is left
+        const cameBack = () => {
+            shownAt = Date.now();
+            if (takeBack && lands === undefined && now.current.screen() !== 'newer') {
+                setLanding(true);
+                lands = setTimeout(() => { lands = undefined; stopReload(); waiting.current = true; }, RELOAD_LANDS_IN);
+            }
+            void check(RETURN_CHECK_GAP);
+        };
         // nobody there for a while: the page hidden, or nobody touching it
-        const onTick = () => { if (isHidden() || untouched()) void check(UPDATE_CHECK_EVERY); };
+        // A tick that comes late on a shown page: the device slept, and this is someone back (a browser may
+        // not say so: an app's own browser, as MetaMask's, may send no event as it is brought back)
+        let tickedAt = Date.now();
+        const onTick = () => {
+            const late = Date.now() - tickedAt > UPDATE_CHECK_EVERY + SLEPT_AFTER;
+            tickedAt = Date.now();
+            if (late && !isHidden()) cameBack();
+            else if (isHidden() || untouched()) void check(UPDATE_CHECK_EVERY);
+        };
         if (untouched()) void check(UPDATE_CHECK_EVERY);
         INPUT.forEach((e) => window.addEventListener(e, onInput, { passive: true, capture: true }));
         // it may be asked for without a click; what is done with it, the page isn't told
