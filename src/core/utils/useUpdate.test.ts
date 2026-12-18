@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import useUpdate, { RETURN_CHECK_GAP, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, type LockScreenState } from './useUpdate';
+import useUpdate, { RETURN_CHECK_GAP, SHOWN_QUIET, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, type LockScreenState } from './useUpdate';
 
 const { newerBuild, reloadInto, takeBack, promptOpen, prompted, unremembered } = vi.hoisted(() => ({
   newerBuild: vi.fn(), reloadInto: vi.fn(), takeBack: vi.fn(), promptOpen: vi.fn(), prompted: new Set<() => void>(),
@@ -50,10 +50,14 @@ afterEach(() => {
 });
 
 describe('useUpdate', () => {
-  it('reloads into a newer version when someone comes back to the lock screen', async () => {
+  it('someone back to the lock screen: asks, and the version found waits, its files loaded, for the page to be left', async () => {
+    // (a reload on its way can't be taken back for sure: on a slow connection it came after the PIN typed)
     start();
     away();
     await comeBack();
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    expect(reloadInto).not.toHaveBeenCalled();
+    await leave();
     expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
   });
 
@@ -64,6 +68,31 @@ describe('useUpdate', () => {
     start();
     away();
     await act(async () => { target().dispatchEvent(new Event(event)); });
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    expect(reloadInto).not.toHaveBeenCalled();
+  });
+
+  it('a reload begun while the page was hidden, still on its way as it is shown: taken back at once', async () => {
+    start();
+    away();
+    await leave();
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+    await show();
+    expect(takeBack).toHaveBeenCalledTimes(1);
+    await leave(); // the version waited: reloaded at once
+    expect(reloadInto).toHaveBeenCalledTimes(2);
+  });
+
+  it('a shown page nobody came back to or touched for minutes: reloaded by itself', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    start();
+    await act(async () => { vi.advanceTimersByTime(SHOWN_QUIET - 60_000); });
+    await comeBack(); // found: someone is there
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(reloadInto).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(SHOWN_QUIET); });
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
@@ -98,6 +127,8 @@ describe('useUpdate', () => {
     await leave();
     away(3 * 60_000); // released meanwhile
     await show();
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    await leave();
     expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
   });
 
@@ -105,7 +136,7 @@ describe('useUpdate', () => {
     start(); // just reloaded into one
     away(RETURN_CHECK_GAP);
     await comeBack();
-    expect(reloadInto).toHaveBeenCalledTimes(1);
+    expect(newerBuild).toHaveBeenCalledTimes(1);
   });
 
   it('asks by itself every few minutes while it stays locked with nobody there', async () => {
@@ -125,7 +156,7 @@ describe('useUpdate', () => {
   it('tells whether the passkey was asked for by itself, for the reloaded page', async () => {
     start(true, () => true, () => true);
     away();
-    await comeBack();
+    await leave();
     expect(reloadInto).toHaveBeenCalledWith(2, 'idle', true);
   });
 
@@ -139,14 +170,14 @@ describe('useUpdate', () => {
     expect(reloadInto).not.toHaveBeenCalled();
     away(UPDATE_RETRY_AFTER);
     await comeBack();
-    expect(reloadInto).toHaveBeenCalledTimes(1);
+    expect(newerBuild).toHaveBeenCalledTimes(2);
   });
 
   it('asks also when the clock was set back meanwhile', async () => {
     start();
     away(-24 * 60 * 60_000);
     await comeBack();
-    expect(reloadInto).toHaveBeenCalledTimes(1);
+    expect(newerBuild).toHaveBeenCalledTimes(1);
   });
 
   it('leaves an open wallet alone until it locks itself', async () => {
@@ -166,7 +197,7 @@ describe('useUpdate', () => {
     await act(async () => rerender({ locked: true }));
     expect(newerBuild).not.toHaveBeenCalled();
     away();
-    await comeBack();
+    await leave();
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
@@ -205,7 +236,7 @@ describe('useUpdate', () => {
     act(() => { document.querySelector('p')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
     away();
     await comeBack();
-    expect(reloadInto).toHaveBeenCalledTimes(1);
+    expect(newerBuild).toHaveBeenCalledTimes(1);
   });
 
   it('not while the browser asks for a passkey', async () => {
@@ -239,9 +270,10 @@ describe('useUpdate', () => {
     ['a passkey asked for', askPasskey],
     ['the wallet opened', null],
   ])('%s while the site has not answered the reload yet takes it back', async (_, doIt) => {
-    const { rerender } = start();
+    // locked by itself on a screen nobody looked at for minutes: reloaded as it is shown
+    const { rerender } = start(false);
     away();
-    await comeBack();
+    await act(async () => rerender({ locked: true }));
     expect(reloadInto).toHaveBeenCalledTimes(1);
     key('Meta', { metaKey: true }); // only leaving
     expect(takeBack).not.toHaveBeenCalled();
@@ -314,7 +346,9 @@ describe('useUpdate', () => {
     await leave();
     expect(newerBuild).toHaveBeenCalledTimes(2);
     away(UPDATE_RETRY_AFTER);
-    await show();
+    await show(); // found again: waits
+    expect(reloadInto).not.toHaveBeenCalled();
+    await leave();
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
@@ -331,16 +365,18 @@ describe('useUpdate', () => {
     expect(newerBuild).toHaveBeenCalledTimes(1); // known: not asked again meanwhile
     away(UPDATE_CHECK_EVERY - 2 * RETURN_CHECK_GAP);
     await show();
+    await leave();
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
-  it('...and then by itself, as soon as it may', async () => {
+  it('...and then by itself, as soon as it may, the page left meanwhile', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     unremembered.mockReturnValue(true);
     start();
     vi.advanceTimersByTime(RETURN_CHECK_GAP);
     await comeBack(); // found
+    await leave();
     expect(reloadInto).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(UPDATE_CHECK_EVERY - RETURN_CHECK_GAP); });
     expect(newerBuild).toHaveBeenCalledTimes(2);
