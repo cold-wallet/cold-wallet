@@ -15,6 +15,11 @@ describe('clip', () => {
     expect(clip('USDT Ethereum 0x4520f2…b67a8e', 8, 70, width)).toBe('USDT Ethe…');
     expect(clip('USDT Ethereum', 5, 42, width)).toBe('USDT…');
   });
+  it('does not end on a separator', () => {
+    // 77px: 10 characters and "…", "ETH Spot ·" of them
+    expect(clip('ETH Spot · Binance', 8, 77, width)).toBe('ETH Spot…');
+    expect(clip('ETH Spot · Binance', 8, 98, width)).toBe('ETH Spot · Bi…');
+  });
   it('gives nothing when fewer than `min` characters would stay', () => {
     expect(clip('USDT Ethereum', 8, 62, width)).toBeNull();
   });

@@ -15,16 +15,20 @@ export function buildDemoUserDataHolder() {
     return initUserDataHolder(userData, true);
 }
 
+/** Binance's accounts, named as its holdings are (see BinanceApiService). */
+const DEMO_BINANCE_ACCOUNTS = ["SPOT binance", "SPOT binance", "Funding", "Earning Flexible 1.366%", "Margin Cross"];
+
 export function createDemoBinanceAssets() {
     const length = 1 + Math.random() * 5;
     // one balance per coin, as a Binance account has
     const currencies = Array.from(new Set(Array.from({length}, () => getRandomCryptoCurrency())));
+    const account = names(DEMO_BINANCE_ACCOUNTS);
     return currencies.map((currency) => {
         return new AssetDTO(
             uuidGenerator.generateUUID(),
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            `${currency} Spot`,
+            `${currency} ${account()}`,
             8,
             AssetType.crypto,
             true,
@@ -47,7 +51,7 @@ export function createDemoOkxAssets() {
             `okx_spot_${currency}`,
             currency,
             getRandomAmount(currency, AssetType.crypto).toString(),
-            `${currency} Spot`, // as its id says (okx_spot_…)
+            `${currency} spot OKX`, // as real ones are named, and as its id says (okx_spot_…)
             8,
             AssetType.crypto,
             false,

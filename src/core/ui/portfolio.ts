@@ -2,7 +2,7 @@
 // the real AssetDTO[] + PriceService (USD via priceService.usdOf, by each holding's type). No mechanics here.
 import AssetDTO, { AssetType, isAddressAsset } from '../domain/AssetDTO';
 import PriceService from '../services/PriceService';
-import { assetColor, assetSource, assetSym, currencyFullName, holdingName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
+import { assetColor, assetSource, assetSym, currencyFullName, holdingRowName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, HEAT, heatColor, ringColors } from './palette';
 import type { HoldingChange } from '../history/totalChange';
 import { kindOf, type CurrencyKind } from '../domain/currencyKind';
@@ -235,8 +235,10 @@ export function sliceDegrees(usd: number[], total: number): number[] {
   return raw.map((r) => (r > 0 ? Math.max(r * scale, min) : 0));
 }
 
-/** 3-level donut data: Type → Currency → Holding. */
-export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice[], total: number): ChartData {
+/** 3-level donut data: Type → Currency → Holding. A holding is called as its row in the list is (`nameOf`, by
+ *  default without its coin's full name: see holdingRowName), in every chart. */
+export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice[], total: number,
+                          nameOf: (h: Valued) => string = (h) => holdingRowName(h.asset, h.code)): ChartData {
   const classColor = Object.fromEntries(classes.map((c) => [c.key, c.color]));
   const curColor = Object.fromEntries(assets.map((a) => [a.key, a.color]));
   const ordered = ringOrder(v, assets);
@@ -253,7 +255,9 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
       a0, a1, usd: h.usd, pct: total ? (h.usd / total) * 100 : 0, color: colors[i],
       label: h.code, key: 'hold:' + h.id, id: h.id, code: h.code, kind: h.kind, cur: currencyKey(h), srcLabel: h.source.label,
       amount: h.asset.amount, scale: h.scale, unitUsd: h.unitUsd,
-      fullName: holdingName(nameWithAddress(h.asset, true), h.code),
+      fullName: nameOf(h),
+      // and with its coin by its ticker ("Spot · BTC", "BTC"), where its code is beside it: a treemap's tile
+      short: holdingRowName(h.asset, h.code),
     };
   });
 
@@ -297,7 +301,7 @@ export function searchNames(h: Valued, coins?: { [symbol: string]: { name?: stri
   // has its note left out ("POL (ex-MATIC)"): the names people know it by
   const code = h.code.toUpperCase();
   const listed = h.kind === 'crypto' && coins && Object.prototype.hasOwnProperty.call(coins, code) ? coins[code]?.name ?? '' : '';
-  return [rowName(nameWithAddress(h.asset), h.code, full), full ?? '', listed].join(' ');
+  return [holdingRowName(h.asset, h.code, full), rowName(nameWithAddress(h.asset), h.code, full), full ?? '', listed].join(' ');
 }
 
 /** Sidebar list grouped by source, filtered by the search query: a holding is found by its currency,

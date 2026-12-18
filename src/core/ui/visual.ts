@@ -112,8 +112,8 @@ export function wordIndexOf(text: string, word: string): number {
 }
 
 /** A holding's name with its currency in it once: as it is when the currency is already a word of
- *  it ("USDT Ethereum 0x…", "Cash USD"), otherwise after the currency ("USD amount"). Long
- *  addresses in it are shortened, as in the list. */
+ *  it ("USDT Ethereum 0x…", "Cash USD"), otherwise after the currency ("BTC Spot · Bitcoin"). Long
+ *  addresses in it are shortened, as in the list. For a treemap's tile, whose amount has no code beside it. */
 export function holdingName(name: string, code: string): string {
   return shortenAddresses(wordIndexOf(name, code) >= 0 ? name : `${code} ${name}`);
 }
@@ -138,22 +138,28 @@ export function nameWithAddress(a: Pick<AssetDTO, 'name' | 'address' | 'addressN
   return (a.name.slice(0, at) + called + a.name.slice(at + address.length)).trim();
 }
 
-/** A holding as the charts call it, with its source: "ETH Base · Main", "ETH Base Main · MetaMask", "BTC Spot ·
- *  Binance". The same holding on two addresses, or two exchanges, is told apart by it. */
-export const holdingTitle = (a: AssetDTO, code = a.currency): string =>
-  `${holdingName(nameWithAddress(a, true), code)} · ${assetSource(a).label}`;
+/** A holding as the charts' legends call it: as its row in the list does (see holdingRowName), with its source,
+ *  which the list says in the group's header ("Spot · Bitcoin · Binance", "Ether · Main", "cold · Cash / Manual").
+ *  `fullName`: its coin's or currency's full name. */
+export const holdingTitle = (a: AssetDTO, code = a.currency, fullName?: string): string =>
+  `${holdingRowName(a, code, fullName)} · ${assetSource(a).label}`;
 
 /** The same for one that isn't held any more, by what the history recorded of it; its address called as it is
  *  now (`names`), and under MetaMask where it is now (`metaMask`: the sources of its addresses here). */
 export function pastHoldingTitle(id: string, was: { name: string; currency: string; source: string },
-                                 names: ReadonlyMap<string, string | undefined>, metaMask: readonly string[]): string {
+                                 names: ReadonlyMap<string, string | undefined>, metaMask: readonly string[],
+                                 fullName?: string): string {
   // (the id of one read from an address ends with it, see MetaMaskLoader)
   const address = /^metamask .* (0x[0-9a-f]{40})$/i.exec(id)?.[1].toLowerCase();
-  if (!address) return `${holdingName(was.name, was.currency)} · ${sourceLabel(was.source)}`;
+  if (!address) {
+    // (what its row was: an exchange's is named by its account, see holdingRowName)
+    const { name, currency, source } = was;
+    const a = { name, currency, isBinanceAsset: source === 'binance', isOkxAsset: source === 'okx', isCcxtAsset: source.startsWith('ccxt:') };
+    return `${holdingRowName(a as AssetDTO, currency, fullName)} · ${sourceLabel(source)}`;
+  }
   const isMetaMaskAsset = metaMask.includes(addressSourceKey(address));
   const addressName = names.get(address);
-  return `${holdingName(nameWithAddress({ name: was.name, address, addressName, isMetaMaskAsset }, true), was.currency)} · `
-    + (isMetaMaskAsset ? SOURCE_LABELS.metamask : addressName || shortAddress(address));
+  return `${fullName?.trim() || was.currency} · ` + (isMetaMaskAsset ? SOURCE_LABELS.metamask : addressName || shortAddress(address));
 }
 
 /** The name a holding's row shows: its name without the currency every source puts in front
@@ -162,19 +168,50 @@ export function pastHoldingTitle(id: string, was: { name: string; currency: stri
  *  gives way to the coin's full name ("Bitcoin"), or the code when that isn't known. Display only:
  *  the holding keeps its name for search, backup and the row's tooltip. */
 export function rowName(name: string, code: string, fullName?: string): string {
-  // A long ticker stays in the name: the amount beside it shows only its start (`.amt-code`).
-  const rest = wordIndexOf(name, code) === 0 && !isLongCode(code)
+  const rest = nameRest(name, code);
+  return rest ? shortenAddresses(rest) : fullName?.trim() || code;
+}
+
+/** What a name says past the currency in front of it ("BTC Spot" → "Spot"); empty where it says nothing more
+ *  ("BTC", "BTC amount"). A long ticker stays in it (`keepLong`): the amount beside it shows only its start
+ *  (`.amt-code`). */
+function nameRest(name: string, code: string, keepLong = true): string {
+  const rest = wordIndexOf(name, code) === 0 && !(keepLong && isLongCode(code))
     ? name.slice(code.length).replace(AFTER_CODE, '').trim()
     : name.trim();
-  if (!rest || rest.toLowerCase() === 'amount') return fullName?.trim() || code;
-  return shortenAddresses(rest);
+  return rest.toLowerCase() === 'amount' ? '' : rest;
 }
+
+/** An exchange's account as its rows call it. Its name as the integration gives it, without what the group's
+ *  header says already ("SPOT binance", "funding OKX"), in one case ("Spot", "Funding"), and some of Binance's
+ *  in the words other exchanges use ("Margin Cross" → "Cross Margin"). One not known here stays as it is
+ *  (Bybit's come from its API). */
+const ACCOUNT_NAMES: { readonly [name: string]: string } = {
+  spot: 'Spot', funding: 'Funding', earn: 'Earn', 'on-chain earn': 'On-chain Earn', sub: 'Sub-account',
+  'margin cross': 'Cross Margin', 'margin isolated': 'Isolated Margin',
+  'staking flexible defi': 'DeFi Flexible', 'staking locked defi': 'DeFi Locked',
+};
+export function accountName(account: string): string {
+  const own = account.replace(/\s+(?:binance|okx)$/i, '').trim() || account.trim();
+  return ACCOUNT_NAMES[own.toLowerCase()] ?? own;
+}
+
+const isExchangeAsset = (a: AssetDTO) => a.isBinanceAsset || a.isOkxAsset || a.isCcxtAsset;
 
 /** The name a holding's row shows (see rowName). One read from an address is named by its coin ("Tether Gold"),
  *  not by the network it is on (its name says "XAUT Ethereum 0x…"): the network is the badge on its icon (see
- *  holdingNetwork). Its code where the coin's name isn't known. */
+ *  holdingNetwork). One of an exchange, by its account and its coin ("Spot · Tether USD", see accountName). The
+ *  coin's code where its name isn't known. */
 export function holdingRowName(a: AssetDTO, code: string, fullName?: string): string {
-  return isAddressAsset(a) ? fullName?.trim() || code : rowName(nameWithAddress(a, true), code, fullName);
+  const coin = fullName?.trim() || code;
+  if (isAddressAsset(a)) return coin;
+  // an exchange's: its account, then its coin ("Spot · Tether USD"); what doesn't fit ends in "…"
+  if (isExchangeAsset(a)) {
+    // (a long ticker too comes after its account, not in front of it)
+    const account = nameRest(a.name, code, false);
+    return account ? `${accountName(account)} · ${coin}` : coin;
+  }
+  return rowName(nameWithAddress(a, true), code, fullName);
 }
 
 /** The network a holding read from an address is on, for the badge on its icon: its name and mark. */

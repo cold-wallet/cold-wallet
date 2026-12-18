@@ -38,7 +38,8 @@ const ELLIPSIS = '…';
 export function clip(text: string, min: number, room: number, width: (text: string) => number): string | null {
   if (width(text) <= room) return text;
   const chars = Array.from(text);
-  const cut = (n: number) => chars.slice(0, n).join('').trimEnd() + ELLIPSIS;
+  // (not right after a separator: "ETH Spot…", not "ETH Spot ·…")
+  const cut = (n: number) => chars.slice(0, n).join('').replace(/(?:\s*[·|/,:–—-])*\s*$/u, '') + ELLIPSIS;
   if (min >= chars.length || width(cut(min)) > room) return null;
   // the widths grow with the length: the longest start that fits
   let lo = min, hi = chars.length - 1;

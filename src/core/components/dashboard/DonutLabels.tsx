@@ -2,7 +2,7 @@
 // around it (see donutLayout). The worth is in the middle and in the head, once a label or a slice is
 // pointed at. A label and its slice focus each other; a hovered currency or type keeps
 // the labels of its holdings lit. Until the box is measured (test DOMs) there is the donut alone.
-import React, { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg } from '../../ui/portfolio';
 import { labelNumbers, layoutDonut, leastWidth, MIN_LABEL_PCT, type DonutLayout } from './donutLayout';
@@ -50,14 +50,15 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
     return () => { set?.removeEventListener?.('loadingdone', loaded); ro?.disconnect(); };
   }, []);
 
-  // Each one's name; with its source where another is called the same (the same token on two addresses, "BTC
-  // Spot" on two exchanges).
-  const nameOf = useMemo(() => {
+  // Each one's name; with its source where another is called the same (the same token on two addresses, "Spot ·
+  // Bitcoin" on two exchanges): what tells them apart, so where the label is too narrow, the name gives way first.
+  const partsOf = useMemo(() => {
     const own = (s: ArcSeg) => String(s.fullName || s.label);
     const called = new Map<string, number>();
     leafSegs.forEach((s) => called.set(own(s), (called.get(own(s)) ?? 0) + 1));
-    return (s: ArcSeg) => own(s) + ((called.get(own(s)) ?? 0) > 1 && s.srcLabel ? ' · ' + String(s.srcLabel) : '');
+    return (s: ArcSeg) => ({ name: own(s), src: (called.get(own(s)) ?? 0) > 1 && s.srcLabel ? String(s.srcLabel) : '' });
   }, [leafSegs]);
+  const nameOf = useCallback((s: ArcSeg) => { const { name, src } = partsOf(s); return src ? name + ' · ' + src : name; }, [partsOf]);
 
   const layout = useMemo(() => {
     const font = nums.current, nameFont = names.current;
@@ -113,7 +114,10 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
           style={{ left: l.x, top: l.y, width: l.w }}
           {...pointAt(setHot, l.seg.key)}
         >
-          <b title={nameOf(l.seg)}>{nameOf(l.seg)}</b>
+          <b title={nameOf(l.seg)}>
+            <span className="dlabel__name">{partsOf(l.seg).name}</span>
+            {partsOf(l.seg).src && <span className="dlabel__src">{'\u00A0· ' + partsOf(l.seg).src}</span>}
+          </b>
           <span className="num">{l.numbers}</span>
         </div>
       ))}

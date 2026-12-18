@@ -71,10 +71,16 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // Only a slice that is drawn takes the focus: not one whose ring went away under the pointer, nor a
   // holding too small for a slice (its legend row is hovered).
   const hotInfo = hot ? visible.flat().find((s) => s.key === hot) : null;
+  // a holding by its name, as its row in the list ("Spot · Bitcoin"): on a phone there are no labels around the
+  // donut to say which it is; with its source where another is called the same, as the labels have it
+  const ownName = (s: ArcSeg) => String(s.fullName || s.label);
+  const holdingSrc = (s: ArcSeg) => (leafSegs.filter((l) => ownName(l) === ownName(s)).length > 1 && s.srcLabel ? String(s.srcLabel) : '');
+  const isHolding = !!hotInfo && !hot!.startsWith('type:') && !hot!.startsWith('cur:');
+  const hotSrc = isHolding ? holdingSrc(hotInfo) : '';
   const hotSub = hotInfo
     ? (hot!.startsWith('type:') ? 'Type'
       : hot!.startsWith('cur:') ? 'Currency'
-        : ((hotInfo.srcLabel as string) || 'Holding'))
+        : ownName(hotInfo) + (hotSrc ? ' · ' + hotSrc : ''))
     : '';
   // under its sum, how much of its currency that is ("1,214.10 EUR"; a type has none: "Crypto"), its share
   // on a line of its own
@@ -85,9 +91,9 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
 
   // Under the slice's sum: its amount, then its share, each only while it fits in the hole (a small donut,
   // a long amount): the share goes first, then the amount. Never cut: "1,234…" would read as less.
-  // What sticks out may be the source's name on top, where the hole is narrowest ("CASH / MANUAL"): it is
-  // cut to the hole's width there first, rather than let go of the amount for it (the name is only where
-  // the slice is from).
+  // What sticks out may be the holding's name on top, where the hole is narrowest ("EARNING FLEXIBLE…"): it
+  // is cut to the hole's width there first, rather than let go of the amount for it (the amount says its
+  // coin too).
   const root = useRef<HTMLDivElement>(null);
   const centre = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -146,7 +152,11 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
       <div ref={centre} className="donut__center">
         {hotInfo ? (
           <>
-            <div className="donut__c-label" style={label === null ? undefined : { maxWidth: label, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hotSub}</div>
+            <div className={'donut__c-label' + (isHolding ? ' donut__c-label--name' : '')} title={hotSub}
+                 style={label === null ? undefined : { maxWidth: label, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {/* (the source that tells two of one name apart stays: the name gives way first, the amount says its coin) */}
+              {isHolding ? <><span className="donut__c-name">{ownName(hotInfo)}</span>{hotSrc && <span className="donut__c-src">{'\u00A0· ' + hotSrc}</span>}</> : hotSub}
+            </div>
             <div className="donut__c-val num" style={lenStyle(money.mask(hotInfo.usd, hidden, { cents: false }))}><RollingNumber text={money.mask(hotInfo.usd, hidden, { cents: false })} subject={hot} /></div>
             {lines >= 1 && <div className="donut__c-sub donut__c-amt num" style={lenStyle(hotLine)}>{hotLine}</div>}
             {lines >= 2 && <div className="donut__c-sub donut__c-pct num">{hotInfo.pct.toFixed(2)}%</div>}

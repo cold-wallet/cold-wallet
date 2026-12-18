@@ -44,7 +44,7 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK, METAMASK_SOURCE } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingRowName, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK, METAMASK_SOURCE } from "../../ui/visual";
 import { sourceNames } from "../../ui/sourceNames";
 import { anySwitchedOn } from "../../integrations/integrationKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
@@ -105,10 +105,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     const chartTotal = useMemo(() => totalUsd(chartValued), [chartValued]);
     const classes = useMemo(() => classSlices(chartValued, chartTotal), [chartValued, chartTotal]);
     const slices = useMemo(() => assetSlices(chartValued, chartTotal), [chartValued, chartTotal]);
-    const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal), [chartValued, slices, classes, chartTotal]);
     const coins = props.coinGeckoCurrencies;
     // the currency's full name ("Bitcoin"), which a row shows for a holding named only by its code
     const fullNameOf = useCallback((h: Valued) => currencyFullName(h.code, h.kind, coins), [coins]);
+    // (each holding called in the charts as its row in the list is: "Spot · Bitcoin", "Ether")
+    const chart = useMemo(() => chartData(chartValued, slices, classes, chartTotal, (h) => holdingRowName(h.asset, h.code, fullNameOf(h))),
+        [chartValued, slices, classes, chartTotal, fullNameOf]);
     // Every holding, the small balances hidden from the rest too: for the search, and for what the total has
     // changed by. (There a balance gone since is a loss, one come since a gain, one still loading is as it was:
     // a token worth $300 then and a fraction of a cent now has lost $300; one with no price now is left out of
@@ -266,8 +268,9 @@ export default function AssetsDashboard({ props }: { props: Props }) {
             if (key.startsWith('hold:')) {
                 const id = key.slice('hold:'.length);
                 const held = heldById.get(id), was = props.totalHistory?.balances.get(id);
-                if (held) return holdingTitle(held.asset, held.code);
-                return was ? pastHoldingTitle(id, was, addressNames, ofMetaMask.split(' ')) : layer?.label ?? '';
+                if (held) return holdingTitle(held.asset, held.code, fullNameOf(held));
+                return was ? pastHoldingTitle(id, was, addressNames, ofMetaMask.split(' '), currencyFullName(was.currency, was.kind, coins))
+                    : layer?.label ?? '';
             }
             return seg?.label ?? layer?.label ?? '';
         },
@@ -281,7 +284,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         sourceNames: names.ofSources,
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
-    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, ofMetaMask, props.totalHistory, props.deleteHistoryPoint]);
+    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, ofMetaMask, props.totalHistory, props.deleteHistoryPoint, fullNameOf, coins]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)

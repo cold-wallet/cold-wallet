@@ -1,4 +1,4 @@
-import { assetSource, assetSym, currencyFullName, holdingNetwork, holdingRowName, glyphWidth, historySource, holdingName, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
+import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -166,10 +166,10 @@ describe('a holding read from an address in its row', () => {
   const onAddress = (code: string, chain: string, chainId?: number) =>
     Object.assign(new AssetDTO(`metamask ${code} ${chain} ${A}`, code, '1', `${code} ${chain} ${A}`, 8, AssetType.crypto), { address: A, chainId });
 
-  it('is named by its coin, or its code when that isn\'t known; others by their name, as before', () => {
+  it('is named by its coin, or its code when that isn\'t known; one added by hand by its name, as before', () => {
     expect(holdingRowName(onAddress('XAUT', 'Ethereum', 1), 'XAUT', 'Tether Gold')).toBe('Tether Gold');
     expect(holdingRowName(onAddress('XAUT', 'Ethereum', 1), 'XAUT')).toBe('XAUT');
-    expect(holdingRowName(new AssetDTO('b', 'BTC', '1', 'BTC Spot', 8, AssetType.crypto, true), 'BTC', 'Bitcoin')).toBe('Spot');
+    expect(holdingRowName(new AssetDTO('b', 'BTC', '1', 'BTC cold', 8, AssetType.crypto), 'BTC', 'Bitcoin')).toBe('cold');
   });
 
   it('has its network for the badge on its icon, with the name its holdings have', () => {
@@ -200,5 +200,67 @@ describe('the networks an address\'s holdings are on', () => {
       const file = network?.icon?.replace(/^.*asset-icons\//, '');
       expect(bundled).toContain(file);
     });
+  });
+});
+
+describe('a holding of an exchange in its row', () => {
+  const at = (name: string, code: string, own: 'binance' | 'okx' | 'ccxt') =>
+    new AssetDTO('x', code, '1', name, 8, AssetType.crypto, own === 'binance', false, own === 'okx', own === 'ccxt', own === 'ccxt' ? 'whitebit' : null);
+
+  it('is named by its account, then its coin; by its code where the coin\'s name isn\'t known', () => {
+    expect(holdingRowName(at('USDT SPOT', 'USDT', 'ccxt'), 'USDT', 'Tether USD')).toBe('Spot · Tether USD');
+    expect(holdingRowName(at('WBT Hold', 'WBT', 'ccxt'), 'WBT', 'WhiteBIT Coin')).toBe('Hold · WhiteBIT Coin');
+    expect(holdingRowName(at('USD Main', 'USD', 'ccxt'), 'USD')).toBe('Main · USD');
+    expect(holdingRowName(at('BTC Earning Flexible 1.366%', 'BTC', 'binance'), 'BTC', 'Bitcoin')).toBe('Earning Flexible 1.366% · Bitcoin');
+  });
+
+  it('one named by its coin alone is named by the coin; a long ticker comes after its account too', () => {
+    expect(holdingRowName(at('BTC', 'BTC', 'binance'), 'BTC', 'Bitcoin')).toBe('Bitcoin');
+    expect(holdingRowName(at('VERYLONGTOKEN SPOT binance', 'VERYLONGTOKEN', 'binance'), 'VERYLONGTOKEN')).toBe('Spot · VERYLONGTOKEN');
+    expect(holdingRowName(at('VERYLONGTOKEN SPOT binance', 'VERYLONGTOKEN', 'binance'), 'VERYLONGTOKEN', 'Very Long')).toBe('Spot · Very Long');
+  });
+
+  it('others keep the name they had', () => {
+    expect(holdingRowName(new AssetDTO('m', 'UAH', '1', 'UAH fop', 2, AssetType.fiat, false, true), 'UAH', 'Ukrainian hryvnia')).toBe('fop');
+    expect(holdingRowName(new AssetDTO('c', 'BTC', '1', 'BTC cold', 8, AssetType.crypto), 'BTC', 'Bitcoin')).toBe('cold');
+  });
+});
+
+describe('a holding in the charts\' legends', () => {
+  const A = '0x00000000000000000000000000000000000000aa';
+  it('is named as its row is, with its source', () => {
+    const spot = new AssetDTO('x', 'BTC', '1', 'BTC SPOT binance', 8, AssetType.crypto, true);
+    expect(holdingTitle(spot, 'BTC', 'Bitcoin')).toBe('Spot · Bitcoin · Binance');
+    const onAddress = Object.assign(new AssetDTO(`metamask XAUT Ethereum ${A}`, 'XAUT', '1', `XAUT Ethereum ${A}`, 6, AssetType.crypto),
+      { address: A, addressName: 'main' });
+    expect(holdingTitle(onAddress, 'XAUT', 'Tether Gold')).toBe('Tether Gold · main');
+    expect(holdingTitle(new AssetDTO('c', 'BTC', '1', 'BTC cold', 8, AssetType.crypto), 'BTC', 'Bitcoin')).toBe('cold · Cash / Manual');
+  });
+
+  it('one not held any more too, by what the history recorded of it', () => {
+    const none = new Map<string, string | undefined>();
+    expect(pastHoldingTitle('binance BTC', { name: 'BTC SPOT binance', currency: 'BTC', source: 'binance' }, none, [], 'Bitcoin'))
+      .toBe('Spot · Bitcoin · Binance');
+    expect(pastHoldingTitle('okx USDT', { name: 'USDT funding OKX', currency: 'USDT', source: 'okx' }, none, [], 'Tether USD'))
+      .toBe('Funding · Tether USD · OKX');
+    expect(pastHoldingTitle('w', { name: 'USDT Hold', currency: 'USDT', source: 'ccxt:WhiteBIT' }, none, []))
+      .toBe('Hold · USDT · WhiteBIT');
+    expect(pastHoldingTitle('m', { name: 'BTC cold', currency: 'BTC', source: 'manual' }, none, [], 'Bitcoin')).toBe('cold · Cash / Manual');
+    const id = `metamask XAUT Ethereum ${A}`, was = { name: `XAUT Ethereum ${A}`, currency: 'XAUT', source: `address:${A}` };
+    expect(pastHoldingTitle(id, was, new Map([[A, 'main']]), [], 'Tether Gold')).toBe('Tether Gold · main');
+    expect(pastHoldingTitle(id, was, none, [`address:${A}`])).toBe('XAUT · MetaMask');
+  });
+});
+
+describe('accountName', () => {
+  it('leaves out the source the group\'s header names, in one case', () => {
+    expect(['SPOT binance', 'spot OKX', 'funding OKX', 'on-chain earn OKX', 'sub OKX', 'SPOT', 'earn OKX'].map(accountName))
+      .toEqual(['Spot', 'Spot', 'Funding', 'On-chain Earn', 'Sub-account', 'Spot', 'Earn']);
+  });
+  it('names some of Binance\'s as other exchanges do; keeps its rates, and those not known here', () => {
+    expect(['Margin Cross', 'Margin Isolated', 'Staking Flexible DeFi', 'Staking Locked DeFi'].map(accountName))
+      .toEqual(['Cross Margin', 'Isolated Margin', 'DeFi Flexible', 'DeFi Locked']);
+    expect(['Earning Fixed 4.5%', 'Futures USD-M', 'Unified Trading', 'Margin Staked SOL', 'binance'].map(accountName))
+      .toEqual(['Earning Fixed 4.5%', 'Futures USD-M', 'Unified Trading', 'Margin Staked SOL', 'binance']);
   });
 });

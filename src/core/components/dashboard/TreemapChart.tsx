@@ -18,6 +18,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { squarifyMin, type SquarifyCell } from '../../ui/geometry';
 import { amountDisplay, amountString } from '../../ui/format';
 import { useMoney } from './useMoney';
+import { holdingName } from '../../ui/visual';
 import { MAX_WIDENED_SHARE, OTHERS_PCT, withOthers, type ArcSeg, type ClassSlice } from '../../ui/portfolio';
 import { isLight } from '../../ui/palette';
 import textWidth from './textWidth';
@@ -55,8 +56,10 @@ interface TreemapChartProps {
 interface GroupCell extends SquarifyCell { key: string; }
 interface LeafCell extends SquarifyCell, Pick<ArcSeg, 'key' | 'label' | 'color' | 'pct' | 'usd'> {
   srcLabel?: string; amount?: string; scale?: number; unitUsd?: number;
-  /** the holding's name, its currency in it once (holdingName) */
+  /** the holding's name, as its row in the list has it */
   fullName?: string;
+  /** the same with its coin by its ticker ("Spot · BTC"): on its tile, beside the coin's code */
+  short?: string;
   /** its change, in the change view (none where it isn't known) */
   delta?: HoldingChange;
   /** why its change isn't known (changeSegs, withOthers) */
@@ -189,14 +192,18 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
       const heldText = hidden || !held ? '' : held + '\u00A0' + c.label;
       const named = name + (c.srcLabel ? ' · ' + c.srcLabel : '');
       const usd = detailed && !hidden ? money.fmt(c.usd, { cents: false }) : undefined;
-      const texts = { name, code: c.label, share, amount: hidden ? undefined : amount, usd };
+      // On the tile with its code, the coin by it ("Spot · BTC", "BTC cold"): the amount under it has none. With
+      // its source where another is called the same ("Spot · BTC · Binance"), as the donut's labels.
+      const twin = (called.get(name) ?? 0) > 1;
+      const tileName = holdingName(c.short || name, c.label) + (twin && c.srcLabel ? ' · ' + c.srcLabel : '');
+      const texts = { name: tileName, code: c.label, share, amount: hidden ? undefined : amount, usd };
       const fit: TileFit | null = !size || !probe
         ? ((c.w / W) * 100 > 8 && (c.h / H) * 100 > 13 ? { label: c.label, amount: false } : null)
         : tileText(c.w, c.h, texts, probe.m, width);
       const line = detailed && !fit && size && probe ? tileLine(c.w, c.h, texts, probe.m, width) : null;
       // a tile that shows its whole name and its amount (or amounts are hidden) needs no tooltip: it
-      // would only repeat it; unless another is called the same: its source tells them apart
-      const told = called.get(name) === 1 && !!fit && fit.label === name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
+      // would only repeat it; unless another is called the same and it has no source to tell them apart by
+      const told = (!twin || !!c.srcLabel) && !!fit && fit.label === texts.name && (fit.amount || hidden || !amount) && (!usd || fit.usd);
       const heldSaid = heldText.replace('\u00A0', ' ');
       const title = delta
         ? [named, heldSaid, delta.about].filter(Boolean).join(' · ')
