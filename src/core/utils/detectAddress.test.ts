@@ -21,14 +21,31 @@ describe('a pasted address', () => {
       bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr: 'Bitcoin',
       '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa': 'Bitcoin',
       '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy': 'Bitcoin',
-      TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t: 'Tron',
-      'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs': 'TON',
       EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'Solana',
       LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9: 'Litecoin',
       DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L: 'Dogecoin',
     };
     Object.entries(networks).forEach(([text, network]) => expect([text, detectAddress(text)]).toEqual([text, { kind: 'other', network }]));
     expect(addressProblem(detectAddress('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'))).toMatch(/^A Bitcoin address\. Bitcoin isn’t supported yet/);
+  });
+
+  it('of Tron is taken as it is written; one with a character wrong isn\'t', () => {
+    const tron = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+    expect(detectAddress(` ${tron}\n`)).toEqual({ kind: 'tron', address: tron });
+    expect(detectAddress(tron.slice(0, -1) + 'u')).toEqual({ kind: 'wrong', why: 'checksum' });
+    expect(detectAddress(tron.toLowerCase())).toEqual({ kind: 'wrong', why: 'unknown' });
+  });
+
+  it('of TON is taken however it is written, as wallets show it now', () => {
+    const shown = 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p';
+    for (const text of ['EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs', shown, 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id/sDs',
+      '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe']) {
+      expect([text, detectAddress(text)]).toEqual([text, { kind: 'ton', address: shown }]);
+    }
+    expect(detectAddress('EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDt')).toEqual({ kind: 'wrong', why: 'checksum' });
+    // (the test network's)
+    expect(detectAddress('kQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_ntm')).toEqual({ kind: 'wrong', why: 'testnet' });
+    expect(addressProblem({ kind: 'wrong', why: 'testnet' })).toMatch(/^A test network address/);
   });
 
   it('in a link to pay isn\'t taken: it is whoever asks for the money, or the token\'s contract', () => {

@@ -180,10 +180,19 @@ describe('an address to track, in Add asset', () => {
     // (mistyped, or with something around it)
     for (const text of [ADDRESS + '.', ADDRESS + '5', `(${ADDRESS})`]) {
       search(text);
-      expect(screen.getByText(/^Not an address: an EVM one is 0x and 40 characters/)).toBeTruthy();
+      expect(screen.getByText(/^Not an address: paste an EVM \(0x…\), Tron \(T…\) or TON/)).toBeTruthy();
     }
     search('nosuchcoin');
     expect(screen.queryByText(/address/)).toBeNull();
+  });
+
+  it('of Tron or TON is offered to track; one already tracked, however it is written, isn\'t', () => {
+    const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'ton', address: 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p', name: 'Telegram', addedAt: 0 }] });
+    open({ userData: new UserData('u1', settings, []) });
+    search('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+    expect((screen.getByText('Track TR7NHq…Lj6t').closest('button') as HTMLButtonElement).disabled).toBe(false);
+    search('EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs');
+    expect((screen.getByText('Telegram').closest('button') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('in the demo, asks for a wallet of one\'s own', () => {

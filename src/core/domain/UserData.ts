@@ -25,9 +25,9 @@ export interface MetaMaskIntegrationSettingsData {
 /** An address whose balances the wallet reads from public nodes (see walletAddresses). Kept with the
  *  wallet, in its backups. */
 export interface TrackedAddress {
-    /** the kind of address: only EVM ones (Ethereum, Base, Arbitrum…) for now */
-    network: 'evm';
-    /** in lower case */
+    /** the kind of address: an EVM one (Ethereum, Base, Arbitrum…), Tron's, TON's */
+    network: 'evm' | 'tron' | 'ton';
+    /** as it is kept (see chainAddresses.keptAddress): EVM in lower case, Tron as written, TON as UQ… */
     address: string;
     /** what it is called, when it was given a name */
     name?: string;

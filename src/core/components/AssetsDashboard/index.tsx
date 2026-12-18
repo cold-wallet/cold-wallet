@@ -184,7 +184,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // the history): as the list does, dust and all; also one that holds nothing now (connected, empty).
     const ofMetaMask = (props.refresh.scopesOf?.(METAMASK) ?? []).join(' ');
     const names = useMemo(() => sourceNames(ofMetaMask.split(' '),
-        new Map(trackedAddresses(props.userData.settings).flatMap((a) => (a.name ? [[addressSourceKey(a.address), a.name] as const] : []))),
+        // (one without a name by its address as it is written: a Tron or TON one's key is in lower case)
+        new Map(trackedAddresses(props.userData.settings).map((a) => [addressSourceKey(a.address), a.name || shortAddress(a.address)] as const)),
         allAssets), [ofMetaMask, props.userData.settings, allAssets]);
     // The change view only where there is a change to show: not without history a day old, nor in a currency
     // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
@@ -838,8 +839,30 @@ function WaitingLine({ retryAt }: { retryAt?: number | null }) {
     );
 }
 
+/** A Tron or TON address read for the first time: on its way, or why it couldn't be and when it is asked again
+ *  (the time left counts down). */
+function ReadingLine({ reading }: { reading: NonNullable<MetaMaskScanProgress['reading']> }) {
+    const [, setNow] = useState(0);
+    useInterval(() => setNow(Date.now()), reading.failed ? 15_000 : null);
+    const seconds = reading.retryAt ? Math.max(0, Math.ceil((reading.retryAt - Date.now()) / 1000)) : 0;
+    const when = seconds >= 60 ? `Asking again in ${Math.floor(seconds / 60)} min.` : 'Asking again in under a minute.';
+    const reason = reading.failed ? reading.failed.replace(/\.?$/, '.') : '';
+    const text = reading.failed ? `${reason} ${when}` : `Reading its ${reading.network} balances…`;
+    // (a screen reader says the reason once, when it happens: not each minute counted)
+    return (
+        <div className="scanline scanline--waiting" title={text}>
+            <span className="scanline__txt">
+                {!reading.failed && text}
+                <span role="status">{reason}</span>
+                {reading.failed && ` ${when}`}
+            </span>
+        </div>
+    );
+}
+
 /** A long background job with a known size (the MetaMask token search): a thin bar and a count. */
 function ScanLine({ label, progress, retryAt }: { label: string; progress: MetaMaskScanProgress; retryAt?: number | null }) {
+    if (progress.reading) return <ReadingLine reading={progress.reading} />;
     // nothing can be searched yet: the list of tokens isn't here (only the chains' own coins are read meanwhile,
     // see readFirst)
     if (progress.waiting) return <WaitingLine retryAt={retryAt} />;

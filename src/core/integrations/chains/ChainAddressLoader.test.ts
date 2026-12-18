@@ -1,0 +1,216 @@
+import { act, renderHook } from '@testing-library/react';
+import axios from 'axios';
+import ChainAddressLoader, { chainAssetId, TRONGRID_GAP_MS, withRead } from './ChainAddressLoader';
+import useRefreshTracker from '../../refresh/useRefreshTracker';
+import { stateOf } from '../../refresh/refreshState';
+import { chainScope } from '../../refresh/scopeKeys';
+import UserData, { TrackedAddress } from '../../domain/UserData';
+import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
+import InMemoryStorage from '../../../web/storage/InMemoryStorage';
+import CoinGeckoCurrencyResponse from '../coingecko/CoinGeckoCurrencyResponse';
+import { addressSourceKey } from '../metamask/walletAddresses';
+import type { ChainBalance } from './readChains';
+
+const TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const TON = 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p';
+const OTHER_TRON = 'TKHuVq1oKVruCGLvqVexFs6dawKv6fQgFs';
+const THIRD_TRON = 'TMuA6YqfCeX8EhbfYEg5y7S4DqzSJireY9';
+const directory = {
+  USDT: { id: 'tether', symbol: 'usdt', name: 'Tether', platforms: { tron: USDT_TRON } },
+} as unknown as { [symbol: string]: CoinGeckoCurrencyResponse };
+
+const trx = (value: string, address = TRON): ChainBalance =>
+  ({ network: 'tron', address, symbol: 'TRX', decimals: 6, value, formatted: String(Number(value) / 1e6) });
+const usdt = (value: string): ChainBalance =>
+  ({ network: 'tron', address: TRON, symbol: 'USDT', decimals: 6, value, formatted: String(Number(value) / 1e6), token: USDT_TRON });
+
+describe('what is read of an address, put in place of what was kept', () => {
+  it('is its coin and its tokens as they are now; an empty one goes', () => {
+    expect(withRead([trx('1'), usdt('5')], { balances: [trx('2'), usdt('0')], missed: [] }, true)).toEqual([trx('2')]);
+  });
+
+  it('keeps the tokens kept when they couldn\'t be told (no coin directory)', () => {
+    expect(withRead([trx('1'), usdt('5')], { balances: [trx('2')], missed: [] }, false)).toEqual([trx('2'), usdt('5')]);
+  });
+
+  it('keeps a token missed this time as it was', () => {
+    expect(withRead([trx('1'), usdt('5')], { balances: [trx('2')], missed: [USDT_TRON] }, true)).toEqual([trx('2'), usdt('5')]);
+    expect(withRead(undefined, { balances: [trx('2')], missed: [USDT_TRON] }, true)).toEqual([trx('2')]);
+  });
+
+});
+
+function open(addresses: TrackedAddress[], { demo = false, coins = directory as typeof directory | null } = {}) {
+  const storage = new InMemoryStorage();
+  const [repo, nullable] = StorageRepositoryFactory(storage);
+  const user = new UserData('u1');
+  user.settings.addresses = addresses;
+  const hook = renderHook(({ list }) => {
+    const tracker = useRefreshTracker();
+    return { tracker, ...ChainAddressLoader(demo, !demo, null, list, { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
+  }, { initialProps: { list: coins } });
+  return { ...hook, storage };
+}
+
+describe('a Tron address of the wallet\'s', () => {
+  // (a tick of 2 s finds it due; TronGrid's requests TRONGRID_GAP_MS apart: read in under 4 s)
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const decimalsAnswer = { data: { constant_result: ['6'.padStart(64, '0')] } };
+  const busy = () => Promise.reject(Object.assign(new Error('x'), { response: { status: 429 } }));
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(axios, 'get').mockImplementation(async () => ({
+      data: { success: true, data: [{ balance: 2_500_000, trc20: [{ [USDT_TRON]: '1000000' }] }] },
+    }));
+    vi.spyOn(axios, 'post').mockImplementation(async () => decimalsAnswer);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('is read as the wallet opens: its holdings, named and on Tron, its source read', async () => {
+    const { result } = open([{ network: 'tron', address: TRON, name: 'Main', addedAt: 1 }]);
+    const key = addressSourceKey(TRON);
+    expect(result.current.chainAwaitedOf(key)).toEqual({ done: 0, total: 0, reading: { network: 'Tron' } });
+    await pass(4000);
+    expect(result.current.chainAssets).toHaveLength(2);
+    const [coin, token] = result.current.chainAssets;
+    expect([coin.id, coin.currency, coin.amount, coin.address, coin.addressName, coin.chainId]).toEqual(
+      [chainAssetId(trx('0')), 'TRX', '2.5', TRON, 'Main', 728126428]);
+    expect([token.currency, token.amount]).toEqual(['USDT', '1']);
+    expect(result.current.chainAddressRead(TRON)).toBe(true);
+    expect(result.current.chainAwaitedOf(key)).toBeNull();
+    expect(result.current.isChainSource(key)).toBe(true);
+    expect(result.current.chainSources).toEqual([{ key, state: { ready: true, searched: true, tokens: [chainScope(TRON)], asRead: true } }]);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).lastSuccessAt).toBeGreaterThan(0);
+  });
+
+  it('with others, is asked of TronGrid in turn: each request a moment after the one before', async () => {
+    const at: number[] = [];
+    vi.spyOn(axios, 'get').mockImplementation(async () => { at.push(Date.now()); return { data: { success: true, data: [{ balance: 1 }] } }; });
+    const { result } = open([TRON, OTHER_TRON, THIRD_TRON].map((address) => ({ network: 'tron', address, addedAt: 1 } as TrackedAddress)));
+    await pass(8000);
+    expect(result.current.chainAssets).toHaveLength(3);
+    expect(at.slice(1).map((t, i) => t - at[i]).every((gap) => gap >= TRONGRID_GAP_MS)).toBe(true);
+  });
+
+  it('that doesn\'t answer is tried again; its failure is quiet till asked for by hand', async () => {
+    vi.spyOn(axios, 'get').mockImplementation(busy);
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(2500);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toMatchObject({ kind: 'retry', quiet: true });
+    // (asked by hand, once TronGrid's pause is over)
+    let asked: Promise<void> = Promise.resolve();
+    act(() => { asked = result.current.refreshChains(addressSourceKey(TRON)); });
+    await pass(7000);
+    await act(() => asked);
+    const error = stateOf(result.current.tracker.current(), chainScope(TRON)).error;
+    expect(error).toMatchObject({ kind: 'retry', message: 'TronGrid has too many requests from your network just now' });
+    expect(error?.quiet).toBeFalsy();
+    // (never read: said where it would show, with when it is asked again)
+    expect(result.current.chainAwaitedOf(addressSourceKey(TRON))).toEqual({ done: 0, total: 0, reading: {
+      network: 'Tron', failed: 'TronGrid has too many requests from your network just now', retryAt: expect.any(Number) } });
+  });
+
+  it('read before the coin directory came is read again once it does, its tokens with it', async () => {
+    const { result, rerender } = open([{ network: 'tron', address: TRON, addedAt: 1 }], { coins: null });
+    await pass(2500);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX']);
+    // (what it holds isn't all known yet: no point of the history takes it as it is, nor is it said read)
+    expect(result.current.chainSources[0].state.ready).toBe(false);
+    expect(result.current.chainAddressRead(TRON)).toBe(false);
+    rerender({ list: directory });
+    await pass(4000);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX', 'USDT']);
+    expect(result.current.chainSources[0].state.ready).toBe(true);
+    expect(result.current.chainAddressRead(TRON)).toBe(true);
+  });
+
+  it('read as the coin directory comes is read again at once, its tokens with it', async () => {
+    const answer = { data: { success: true, data: [{ balance: 2_500_000, trc20: [{ [USDT_TRON]: '1000000' }] }] } };
+    let release: (() => void) | undefined;
+    const get = vi.spyOn(axios, 'get').mockImplementationOnce(() => new Promise((r) => { release = () => r(answer); }));
+    const { result, rerender } = open([{ network: 'tron', address: TRON, addedAt: 1 }], { coins: null });
+    await pass(2100);
+    expect(get).toHaveBeenCalledTimes(1);
+    rerender({ list: directory }); // (while its first answer is awaited)
+    release?.();
+    await pass(4000);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX', 'USDT']);
+    expect(result.current.chainSources[0].state.ready).toBe(true);
+  });
+
+  it('whose token\'s decimals don\'t come shows the rest, and is asked again: the token comes then', async () => {
+    vi.spyOn(axios, 'post').mockImplementationOnce(busy);
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(4000);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX']);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toMatchObject({ kind: 'retry', quiet: true });
+    expect(result.current.chainSources[0].state.ready).toBe(false);
+    expect(result.current.chainAddressRead(TRON)).toBe(false);
+    await pass(20_000);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX', 'USDT']);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toBeNull();
+    expect(result.current.chainSources[0].state.ready).toBe(true);
+  });
+
+  it('while TronGrid asks to wait, doesn\'t wait for it token by token: those not asked are missed, asked with the retry', async () => {
+    const TOKENS = ['TCFLL5dx5ZJdKnWuesXxi1VPwjLVmWZZy9', 'TSSMHYeV2uE9qYH95DqyoCuNCzEL1NvU3S', 'TUpMhErZL2fhh4sVNULAbNKLokS4GjC1F4'];
+    vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { success: true, data: [{ balance: 1, trc20: TOKENS.map((c) => ({ [c]: '5' })) }] } }));
+    const post = vi.spyOn(axios, 'post').mockImplementation(busy);
+    const coins = Object.fromEntries(TOKENS.map((c, i) => ['T' + i, { id: 't' + i, symbol: 't' + i, name: 't', platforms: { tron: c } }])) as unknown as typeof directory;
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }], { coins });
+    await pass(4000);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toMatchObject({ kind: 'retry' });
+  });
+
+  it('whose token\'s contract says three times it has no decimals isn\'t waited for: it is left out', async () => {
+    const post = vi.spyOn(axios, 'post').mockImplementation(async () => ({
+      data: { result: { result: true, message: 'REVERT opcode executed' }, constant_result: [''] } }));
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(4000);
+    expect(result.current.chainSources[0].state.ready).toBe(false);
+    // (asked again after 15 s, 30 s; then not)
+    await pass(120_000);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX']);
+    expect(stateOf(result.current.tracker.current(), chainScope(TRON)).error).toBeNull();
+    expect(result.current.chainSources[0].state.ready).toBe(true);
+    expect(result.current.chainAddressRead(TRON)).toBe(true);
+  });
+
+  it('whose token\'s decimals don\'t come for a failed request is asked again, never given up on', async () => {
+    const post = vi.spyOn(axios, 'post').mockImplementation(async () => ({ data: { result: { code: 'SERVER_BUSY' } } }));
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(4000 + 15_000 + 30_000 + 60_000 + 60_000 + 10_000);
+    expect(post.mock.calls.length).toBeGreaterThan(3);
+    expect(result.current.chainSources[0].state.ready).toBe(false);
+  });
+
+  it('taken off the wallet takes what was read with it', async () => {
+    const { result } = open([{ network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(4000);
+    expect(result.current.chainAssets).toHaveLength(2);
+    act(() => result.current.forgetChainAddress(TRON));
+    expect(result.current.chainAddressRead(TRON)).toBe(false);
+  });
+});
+
+describe('the demo\'s Tron and TON addresses', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('hold a sample, the same all session, and ask nothing', async () => {
+    const get = vi.spyOn(axios, 'get');
+    const { result, rerender } = open([{ network: 'tron', address: TRON, addedAt: 0 }, { network: 'ton', address: TON, addedAt: 0 }], { demo: true });
+    const ids = result.current.chainAssets.map((a) => a.id);
+    expect(ids).toContain(chainAssetId({ network: 'tron', symbol: 'TRX', address: TRON }));
+    expect(ids).toContain(chainAssetId({ network: 'ton', symbol: 'TON', address: TON }));
+    rerender({ list: directory });
+    expect(result.current.chainAssets.map((a) => a.id)).toEqual(ids);
+    await act(async () => { await result.current.refreshChains(); });
+    expect(get).not.toHaveBeenCalled();
+  });
+});

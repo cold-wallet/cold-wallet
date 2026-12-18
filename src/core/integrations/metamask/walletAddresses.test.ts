@@ -1,5 +1,5 @@
 import { UserSettings } from '../../domain/UserData';
-import { addressLabel, metaMaskAddresses, trackedAddresses, walletAddresses, withAddresses, withNamedAddress, withoutTrackedAddress } from './walletAddresses';
+import { addressLabel, metaMaskAddresses, trackedAddress, trackedAddresses, walletAddresses, withAddresses, withNamedAddress, withoutTrackedAddress } from './walletAddresses';
 
 const A = '0x00000000000000000000000000000000000000aa';
 const B = '0x00000000000000000000000000000000000000bb';
@@ -60,6 +60,47 @@ describe('the wallet\'s addresses', () => {
     expect(none.addresses).toEqual([]);
     // MetaMask stays as it was: on, it goes on with the addresses it gives where it is
     expect(none.metaMask.enabled).toBe(true);
+  });
+});
+
+describe('a Tron or TON address', () => {
+  const TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+  const TON = 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p';
+  const TON_AS_EQ = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+
+  it('is put on the list with its network, a Tron one as it is written, a TON one as wallets show it', () => {
+    let s = withNamedAddress(settings(), TRON, 'Tron', 4);
+    s = withNamedAddress(s, TON_AS_EQ, null, 5);
+    s = withNamedAddress(s, A, null, 6);
+    expect(trackedAddresses(s)).toEqual([
+      { network: 'tron', address: TRON, name: 'Tron', addedAt: 4 },
+      { network: 'ton', address: TON, addedAt: 5 },
+      { network: 'evm', address: A, addedAt: 6 },
+    ]);
+    expect(walletAddresses(s)).toEqual([TRON, TON, A]);
+  });
+
+  it('is on it once, however it is written; renamed, or let go, by any of its forms', () => {
+    let s = withNamedAddress(settings(), TON, null, 5);
+    s = withNamedAddress(s, TON_AS_EQ, 'Telegram', 9);
+    expect(s.addresses).toEqual([{ network: 'ton', address: TON, addedAt: 5, name: 'Telegram' }]);
+    expect(trackedAddress(trackedAddresses(s), TON_AS_EQ)?.name).toBe('Telegram');
+    s = withNamedAddress(s, TRON, null, 6);
+    expect(trackedAddresses(withoutTrackedAddress(s, TON_AS_EQ))).toEqual([{ network: 'tron', address: TRON, addedAt: 6 }]);
+    expect(trackedAddresses(withoutTrackedAddress(s, TRON.toLowerCase()))).toEqual([{ network: 'ton', address: TON, addedAt: 5, name: 'Telegram' }]);
+  });
+
+  it('saved as another network\'s, or with a character wrong (an edited backup), is left out', () => {
+    const s = settings({ addresses: [
+      { network: 'evm', address: TRON, addedAt: 1 }, { network: 'tron', address: TRON.slice(0, -1) + 'u', addedAt: 2 },
+      { network: 'ton', address: TON_AS_EQ, addedAt: 3 }, { network: 'ton', address: TON, addedAt: 4 },
+    ] as never });
+    expect(trackedAddresses(s)).toEqual([{ network: 'ton', address: TON, addedAt: 3 }]);
+  });
+
+  it('nothing is made of a text that is no address', () => {
+    const s = settings();
+    expect(withNamedAddress(s, 'hello', 'x', 1)).toBe(s);
   });
 });
 

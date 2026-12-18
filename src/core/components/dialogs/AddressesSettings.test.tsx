@@ -12,7 +12,9 @@ import { idleStore } from '../../refresh/refreshTestKit';
 const address = (end: string) => '0x' + end.padStart(40, '0');
 const [A, B, C] = ['a1', 'b2', 'c3'].map(address);
 const NEW = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
-type Entry = { address: string; name?: string };
+type Entry = { address: string; name?: string; network?: string };
+const TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const TON = 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p';
 
 function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
@@ -127,6 +129,32 @@ describe('the list', () => {
     show([{ address: A }], { refresh: { store: idleStore, metaMaskScan: { done: 250, total: 1000 } } });
     expect(screen.queryByRole('button', { name: 'Search all now' })).toBeNull();
     expect(screen.getByText('25%')).toBeTruthy();
+  });
+
+  it('opens each address on its network\'s explorer; a Tron or TON one alone has no token search to start', () => {
+    show([{ address: A }, { address: TRON, network: 'tron' }, { address: TON, network: 'ton' }]);
+    const explorer = (a: string) => {
+      fireEvent.click(more(short(a)));
+      return screen.getByRole('link', { name: 'Explorer' }).getAttribute('href');
+    };
+    expect(explorer(A)).toBe(`https://blockscan.com/address/${A}`);
+    expect(explorer(TRON)).toBe(`https://tronscan.org/#/address/${TRON}`);
+    expect(explorer(TON)).toBe(`https://tonviewer.com/${TON}`);
+    cleanup();
+    show([{ address: TRON, network: 'tron' }]);
+    expect(screen.queryByRole('button', { name: 'Search all now' })).toBeNull();
+  });
+
+  it('says that what is shown of an address is so far, while its tokens aren\'t all checked', () => {
+    const trx = new AssetDTO('chain TRX Tron ' + TRON, 'TRX', '10', 'TRX Tron', 6, AssetType.crypto);
+    trx.address = TRON;
+    const over = (read: boolean) => ({ allAssets: [trx], priceService: new PriceService({ TRXUSDT: '0.3' }, [], {}, {}, { USD: 1 }),
+      refresh: { store: idleStore, addressRead: () => read } });
+    show([{ address: TRON, network: 'tron' }], over(false));
+    expect(screen.getByText('1 token so far')).toBeTruthy();
+    cleanup();
+    show([{ address: TRON, network: 'tron' }], over(true));
+    expect(screen.getByText('1 token')).toBeTruthy();
   });
 
   it('is reached from the integrations, which say how many there are', () => {

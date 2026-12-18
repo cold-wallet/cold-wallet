@@ -176,6 +176,8 @@ describe('a holding read from an address in its row', () => {
     expect(holdingNetwork(onAddress('ETH', 'Base', 8453))).toEqual({ name: 'Base', icon: expect.stringMatching(/network\/base\.svg$/) });
     expect(holdingNetwork(onAddress('BNB', 'BNB Smart Chain', 56))?.name).toBe('BNB Smart Chain');
     expect(holdingNetwork(onAddress('ETH', 'Base'))).toBeUndefined();
+    expect(holdingNetwork(onAddress('USDT', 'Tron', 728126428))).toEqual({ name: 'Tron', icon: expect.stringMatching(/network\/tron\.svg$/) });
+    expect(holdingNetwork(onAddress('USDT', 'TON', -239))).toEqual({ name: 'TON', icon: expect.stringMatching(/network\/ton\.svg$/) });
     expect(holdingNetwork(new AssetDTO('b', 'BTC', '1', 'BTC Spot', 8, AssetType.crypto, true))).toBeUndefined();
   });
 
@@ -264,6 +266,11 @@ describe('a holding in the charts\' legends', () => {
     const id = `metamask XAUT Ethereum ${A}`, was = { name: `XAUT Ethereum ${A}`, currency: 'XAUT', source: `address:${A}` };
     expect(pastHoldingTitle(id, was, new Map([[A, 'main']]), [], 'Tether Gold')).toBe('Tether Gold · main');
     expect(pastHoldingTitle(id, was, none, [`address:${A}`])).toBe('XAUT · MetaMask');
+    // (a Tron address's: its name kept by the address as it is written)
+    const tron = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+    const usdt = { name: `USDT Tron ${tron}`, currency: 'USDT', source: `address:${tron.toLowerCase()}` };
+    expect(pastHoldingTitle(`chain USDT Tron ${tron}`, usdt, new Map([[tron, 'Tron wallet']]), [], 'Tether USD')).toBe('Tether USD · Tron wallet');
+    expect(pastHoldingTitle(`chain USDT Tron ${tron}`, usdt, none, [])).toBe('USDT · TR7NHq…Lj6t');
   });
 });
 

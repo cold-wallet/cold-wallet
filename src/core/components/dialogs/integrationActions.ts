@@ -4,7 +4,7 @@
 import Props from '../Props';
 import { keysSaved } from '../../integrations/integrationKeys';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
-import { walletAddresses } from '../../integrations/metamask/walletAddresses';
+import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
 
 /** Whether one tap is enough to switch an integration on, so that the list has a switch for it: its keys are
  *  saved, or, for MetaMask, which asks for nothing here, it is on this device (on, off, locked or never
@@ -12,11 +12,11 @@ import { walletAddresses } from '../../integrations/metamask/walletAddresses';
 export const isConfigured = (props: Props, key: string): boolean =>
   (key === 'metamask' ? !!props.metaMaskHasProvider : keysSaved(props.userData.settings, key));
 
-/** The wallet's addresses (see walletAddresses): only addresses, as they are searched (its settings may
- *  come from an edited backup). The demo's is a sample, shown as it is. */
+/** The wallet's EVM addresses (see trackedAddresses), those MetaMask could give: only addresses, as they are
+ *  searched (its settings may come from an edited backup). The demo's is a sample, shown as it is. */
 export function keptMetaMaskAddresses(props: Props): string[] {
   return props.demoPage ? Object.keys(props.userData.settings.metaMask?.accounts || {})
-    : walletAddresses(props.userData.settings);
+    : trackedAddresses(props.userData.settings).filter((a) => a.network === 'evm').map((a) => a.address);
 }
 
 /** The accounts MetaMask gives here, as the dashboard counts them (until it answers on this visit, those it

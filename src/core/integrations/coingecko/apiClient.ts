@@ -3,7 +3,7 @@ import axios, {AxiosResponse} from "axios";
 import {inTime, LIST_MS} from "../answerTime";
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
-import PLATFORM_CHAINID from "./platforms";
+import {isKeptPlatform} from "./platforms";
 import {buildTokenIndex, CoinGeckoTokenIndex} from "./tokenIndex";
 
 /** USD for 1 unit of a fiat currency, by its code ("EUR"). */
@@ -109,13 +109,13 @@ const apiClient = {
                     m[c.id] = c;
                     return m;
                 }, {});
-                // Keep only scannable-EVM platform addresses (drop Solana/Tron/TON/… and testnets)
-                // so the persisted map stays ~1.6MB instead of ~2.1MB, and copy to a fresh object
-                // so we never mutate the raw response.
+                // Keep only the platforms whose addresses are read (the EVM chains searched, Tron, TON; drop
+                // Solana/Sui/… and testnets) so the persisted map stays ~1.6MB instead of ~2.1MB, and copy to a
+                // fresh object so we never mutate the raw response.
                 const trim = (c: CoinGeckoCurrencyResponse): CoinGeckoCurrencyResponse => {
                     const platforms: { [p: string]: string } = {};
                     if (c.platforms) Object.entries(c.platforms).forEach(([p, addr]) => {
-                        if (PLATFORM_CHAINID[p] && addr) platforms[p] = addr;
+                        if (isKeptPlatform(p) && addr) platforms[p] = addr;
                     });
                     return {id: c.id, symbol: c.symbol, name: c.name,
                         ...(Object.keys(platforms).length ? {platforms} : {})};

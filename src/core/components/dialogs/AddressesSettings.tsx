@@ -7,6 +7,7 @@ import { withSettings, type TrackedAddress } from '../../domain/UserData';
 import { isAddressAsset } from '../../domain/AssetDTO';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
+import { networkOfAddress } from '../../integrations/chains/chainAddresses';
 import { makeMoney, USD } from '../../ui/money';
 import { totalUsd, valueAssets } from '../../ui/portfolio';
 import { shortAddress } from '../../ui/visual';
@@ -18,7 +19,13 @@ import { metaMaskGives } from './integrationActions';
 import Back from './SettingsBack';
 
 /** every network's page of an address in one place */
-const explorerUrl = (address: string) => `https://blockscan.com/address/${address}`;
+/** Where an address is looked at: an EVM one on all the EVM networks at once, a Tron or TON one on its own. */
+const explorerUrl = (address: string) => {
+  const network = networkOfAddress(address);
+  if (network === 'tron') return `https://tronscan.org/#/address/${address}`;
+  if (network === 'ton') return `https://tonviewer.com/${address}`;
+  return `https://blockscan.com/address/${address}`;
+};
 /** the characters a sum may have with its cents ("$12,345.67") */
 const LONG_SUM = 10;
 const percent = (p: { done: number; total: number }) => Math.floor(p.done * 100 / p.total);
@@ -148,7 +155,8 @@ export default function AddressesSettings({ props }: { props: Props }) {
                 <div className="addr-row__worth">
                   {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : worth(totalUsd(own))}</b>}
                   <small>{searching !== null ? `searching ${searching}%`
-                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}`
+                    // (some of its tokens aren't checked yet: what is shown is so far)
+                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}${props.refresh.addressRead?.(a) === false ? ' so far' : ''}`
                       : small.some((v) => v.asset.address === a) ? 'all hidden'
                         // (what to look for, or to show, may not have loaded: nothing is known of it then)
                         : props.refresh.addressRead?.(a) === false ? 'not checked yet' : 'no tokens found'}</small>
@@ -178,7 +186,8 @@ export default function AddressesSettings({ props }: { props: Props }) {
                               onRemove={() => { focusAfter.current = near(asking); setRemoving(null); setOpen(null); props.removeMetaMaskAddress(asking); }} />
       )}
 
-      {tracked.length > 0 && !demo && (
+      {/* (an EVM address's tokens are searched for; a Tron or TON one's all come in one answer) */}
+      {tracked.some((t) => t.network === 'evm') && !demo && (
         <div className="cfg-note scan-row">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <span className="scan-row__txt">Popular tokens are searched on refresh and every 30 minutes, all once a day.</span>

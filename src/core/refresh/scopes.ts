@@ -7,13 +7,14 @@ import {AccountInfo, BINANCE_SECTION_LABELS, BinanceSection, binanceSectionOf} f
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {exchangeAccounts} from "../integrations/ccxt/exchangeAccounts";
 import {
-    ADDRESS_SOURCE, addressScope, addressSourceKey, assetIdOfAddressScope, BINANCE, binanceLimits, binanceScope,
+    ADDRESS_SOURCE, addressScope, addressSourceKey, assetIdOfAddressScope, BINANCE, binanceLimits, binanceScope, chainScope, isChainHolding, isChainScope,
     isAddressScope, isAddressSource, METAMASK, metaMaskScope, MONOBANK, MONOBANK_MIN_GAP_MS,
     MONOBANK_RATES, MONOBANK_RETRY_DELAYS_MS,
     OKX, OKX_EARN, OKX_FUNDING, OKX_ONCHAIN, OKX_SPOT, OKX_SUB, okxCoinScope, COINGECKO_FAILURE_PAUSE_MS, COINGECKO_RATES,
 } from "./scopeKeys";
 import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
 import {shortAddress} from "../ui/visual";
+import {CHAIN_NAMES, networkOfAddress} from "../integrations/chains/chainAddresses";
 
 /** The scope an OKX holding's own refresh loads: its coin in the trading account, or its whole other account. */
 export const okxPartScope = ({part, ccy}: { part: string, ccy: string }): string =>
@@ -31,6 +32,8 @@ export function assetRefreshScope(asset: AssetDTO, binanceUserData: AccountInfo 
         if (!part) return null;
         return okxPartScope(part);
     }
+    // (a Tron or TON address's are all read together: see chainScope)
+    if (asset.address && isChainHolding(asset.id)) return chainScope(asset.address);
     if (!isAddressAsset(asset) || !metaMaskRefreshable(asset.id)) return null;
     // under its address, whichever source counts it (the demo's samples have none: MetaMask's)
     return asset.address ? addressScope(addressSourceKey(asset.address), asset.id) : metaMaskScope(asset.id);
@@ -60,7 +63,8 @@ export function sourceLabelOf(key: string): string {
         const name = key.slice(5).split('/')[0];
         return name.charAt(0).toUpperCase() + name.slice(1);
     }
-    // an address's own: "0x1234…abcd"
+    // an address's own: "0x1234…abcd" (a Tron one as it is written: its key is in lower case)
+    if (isChainScope(key)) return shortAddress(assetIdOfAddressScope(key).slice('chain '.length));
     const source = key.split('/')[0];
     if (isAddressSource(source)) return shortAddress(source.slice(ADDRESS_SOURCE.length));
     return SOURCE_LABELS[key.split('/')[0]] || key;
@@ -95,6 +99,10 @@ export function scopeLabel(key: string): string {
         const title = exchangeAccounts(source.slice(5)).find((a) => a.title.toLowerCase() === account)?.title
             ?? `${account.charAt(0).toUpperCase()}${account.slice(1)}`;
         return `${title} account`;
+    }
+    if (isChainScope(key)) {
+        const network = networkOfAddress(assetIdOfAddressScope(key).slice('chain '.length));
+        return network && network !== 'evm' ? `${CHAIN_NAMES[network]} balances` : sourceLabelOf(key);
     }
     if (isAddressScope(key)) {
         // "metamask <SYMBOL> <chain> <address>": chain names can have spaces ("BNB Smart Chain")

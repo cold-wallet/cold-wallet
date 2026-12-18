@@ -6,16 +6,21 @@ import type {TrackedAddress, UserSettings} from "../../domain/UserData";
 import {isAddress, uniqueAddresses} from "./scanQueue";
 import {addressSourceKey} from "../../refresh/scopeKeys";
 import {shortAddress} from "../../ui/visual";
+import {keptAddress, networkOfAddress} from "../chains/chainAddresses";
 
 export {addressSourceKey};
 
+const READ = new Set(['evm', 'tron', 'ton']);
 /** An entry of a network this version doesn't read (a newer one added it): kept as it is, so that it isn't
  *  lost from the wallet and its backups when the list changes here. */
-const isOther = (a: { network?: unknown }) => typeof a.network === 'string' && !!a.network && a.network !== 'evm';
+const isOther = (a: { network?: unknown }) => typeof a.network === 'string' && !!a.network && !READ.has(a.network);
+/** The same address: an EVM one in any case; a Tron one, whose case is part of it, too (two that differ in case
+ *  alone aren't both real ones); a TON one however it is written (see keptAddress). */
+const keyOf = (address: string) => (keptAddress(address) ?? address).toLowerCase();
 
 /** The list as it is saved: its entries, then the addresses an older wallet kept with MetaMask
- *  (`metaMask.accounts`) and that aren't on it. In lower case, without repeats or what isn't an address (an
- *  edited backup); those of other networks untouched. */
+ *  (`metaMask.accounts`) and that aren't on it. As they are kept (see keptAddress), without repeats or what isn't
+ *  an address of its network (an edited backup); those of networks not read here untouched. */
 function savedList(settings: UserSettings | null | undefined): TrackedAddress[] {
     const list = settings?.addresses;
     const saved: TrackedAddress[] = [];
@@ -27,28 +32,34 @@ function savedList(settings: UserSettings | null | undefined): TrackedAddress[] 
             return;
         }
         if (typeof a.address !== 'string') return;
-        const address = uniqueAddresses([a.address])[0]?.toLowerCase();
-        if (!address || have.has(address)) return;
+        // (one without a network was saved before there were others: an EVM one)
+        const network = a.network || 'evm';
+        const address = networkOfAddress(a.address) === network ? keptAddress(a.address) : null;
+        if (!address || have.has(keyOf(address))) return;
         // (what else a newer version keeps with it stays too)
         const {name, ...rest} = a;
-        const kept: TrackedAddress = {...rest, network: 'evm', address, addedAt: +a.addedAt || 0};
+        const kept: TrackedAddress = {...rest, network, address, addedAt: +a.addedAt || 0};
         if (typeof name === 'string' && name.trim()) kept.name = name.trim();
-        have.add(address);
+        have.add(keyOf(address));
         saved.push(kept);
     });
     uniqueAddresses(Object.keys(settings?.metaMask?.accounts || {})).map((a) => a.toLowerCase())
-        .filter((address) => !have.has(address))
+        .filter((address) => !have.has(keyOf(address)))
         .forEach((address) => saved.push({network: 'evm', address, addedAt: 0}));
     return saved;
 }
 
-/** The wallet's addresses that are read here (see savedList). */
+/** The wallet's addresses that are read here (see savedList): EVM, Tron, TON. */
 export const trackedAddresses = (settings: UserSettings | null | undefined): TrackedAddress[] =>
     savedList(settings).filter((a) => !isOther(a));
 
-/** The wallet's addresses, in lower case. */
+/** The wallet's addresses, as they are kept (EVM in lower case). */
 export const walletAddresses = (settings: UserSettings | null | undefined): string[] =>
     trackedAddresses(settings).map((a) => a.address);
+
+/** The wallet's address `address` is, written in any way (see keyOf); undefined: none of them. */
+export const trackedAddress = (list: TrackedAddress[], address: string): TrackedAddress | undefined =>
+    list.find((a) => keyOf(a.address) === keyOf(address));
 
 /** The settings with the list as given: the addresses an older wallet kept with MetaMask are on it now (what
  *  it kept that is no address, the demo's sample, stays). */
@@ -69,10 +80,15 @@ export function withAddresses(settings: UserSettings, added: string[], now: numb
 
 /** The settings with this address on the list, called `name` (none: by itself). One on it already, only renamed. */
 export function withNamedAddress(settings: UserSettings, address: string, name: string | null, now: number): UserSettings {
-    const list = savedList(withAddresses(settings, [address], now));
-    const one = address.toLowerCase();
+    const network = networkOfAddress(address);
+    const kept = keptAddress(address);
+    if (!network || !kept) return settings;
+    const before = savedList(settings);
+    const list = network === 'evm' ? savedList(withAddresses(settings, [address], now))
+        : before.some((a) => !isOther(a) && keyOf(a.address) === keyOf(kept)) ? before
+            : [...before, {network, address: kept, addedAt: now}];
     return withList(settings, list.map((a) => {
-        if (isOther(a) || a.address !== one) return a;
+        if (isOther(a) || keyOf(a.address) !== keyOf(kept)) return a;
         const {name: _was, ...rest} = a;
         void _was;
         return name ? {...rest, name} : rest;
@@ -81,8 +97,8 @@ export function withNamedAddress(settings: UserSettings, address: string, name: 
 
 /** The settings without this address. */
 export function withoutTrackedAddress(settings: UserSettings, address: string): UserSettings {
-    const gone = address.toLowerCase();
-    return withList(settings, savedList(settings).filter((a) => isOther(a) || a.address !== gone));
+    const gone = keyOf(address);
+    return withList(settings, savedList(settings).filter((a) => isOther(a) || keyOf(a.address) !== gone));
 }
 
 /** The addresses counted under MetaMask on this device: those MetaMask gives here, while it is on in the

@@ -1,6 +1,7 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import { AccountInfo, SpotAccount } from '../integrations/binance/binanceApiClient';
 import { assetRefreshScope, refreshMinGap, scopeLabel, sourceLabelOf } from './scopes';
+import { chainScope } from './scopeKeys';
 import { assetView, balancesComing, headerView, sourceView } from './describe';
 import { begin, fail, succeed } from './refreshState';
 import { binanceFailKind } from '../integrations/binance/binanceErrors';
@@ -24,6 +25,12 @@ describe('which part a holding refresh loads', () => {
     [], [], [], [], [binance('binance_funding_USDT', 'USDT')],
   );
   info.savingsFlexible = [binance('binance_simple_earn_flexible_ETH', 'ETH')];
+
+  it('a Tron or TON address\'s: the address, all its holdings read at once', () => {
+    const t = Object.assign(new AssetDTO('chain USDT Tron TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', 'USDT', '1', 'USDT Tron TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', 6, AssetType.crypto),
+      { address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' });
+    expect(assetRefreshScope(t, null, () => false)).toBe(chainScope('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'));
+  });
 
   it('Binance: the section the holding came from', () => {
     expect(assetRefreshScope(binance('binance_SPOT_BTC', 'BTC'), info)).toBe('binance/spot');
@@ -77,6 +84,12 @@ describe('names and limits', () => {
     expect(sourceLabelOf(own)).toBe('0x0000…00ab');
     expect(sourceLabelOf('address:0x00000000000000000000000000000000000000ab')).toBe('0x0000…00ab');
     expect(sourceLabelOf('metamask/metamask USDC base 0xabc')).toBe('MetaMask');
+    // a Tron or TON address's: all its holdings at once, the address as it is written
+    const tron = chainScope('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+    expect(tron).toBe('address:tr7nhqjekqxgtci8q8zy4pl8otszgjlj6t/chain TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+    expect(scopeLabel(tron)).toBe('Tron balances');
+    expect(sourceLabelOf(tron)).toBe('TR7NHq…Lj6t');
+    expect(scopeLabel(chainScope('UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p'))).toBe('TON balances');
     expect(sourceLabelOf('prices/okx')).toBe('Prices');
   });
 

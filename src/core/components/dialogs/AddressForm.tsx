@@ -5,6 +5,14 @@ import type { TrackedAddress } from '../../domain/UserData';
 import { NAME_ERROR_TEXT, validateAssetName } from '../../utils/amount';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
 import { shortAddress } from '../../ui/visual';
+import { trackedAddress } from '../../integrations/metamask/walletAddresses';
+
+/** What is read of an address of each network, said once it is pasted. */
+const READ_OF = {
+  evm: 'EVM address: its tokens are looked for on Ethereum, BNB Smart Chain, Base, Arbitrum, Polygon and other networks.',
+  tron: 'Tron address: its TRX, staked too, and its TRC-20 tokens are read.',
+  ton: 'TON address: its TON and its jettons are read.',
+} as const;
 
 interface AddressFormProps {
   /** the wallet's addresses: one isn't added twice, nor are two called the same */
@@ -25,8 +33,9 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
   const [nameChecked, setNameChecked] = useState(false);
 
   const found = detectAddress(text);
-  const address = renaming ? renaming.address : found.kind === 'evm' ? found.address : null;
-  const already = renaming ? undefined : tracked.find((a) => a.address === address);
+  const network = found.kind === 'evm' || found.kind === 'tron' || found.kind === 'ton' ? found.kind : null;
+  const address = renaming ? renaming.address : network && 'address' in found ? found.address : null;
+  const already = renaming || !address ? undefined : trackedAddress(tracked, address);
   const problem = renaming ? null
     : already ? `Already on your list${already.name ? ` as “${already.name}”` : ''}.`
       : checked || found.kind === 'other'
@@ -57,7 +66,7 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
         <div className="field">
           <label htmlFor="addr-form-address">Address</label>
           <input id="addr-form-address" className={'addr-form__address' + (problem && !already ? ' invalid' : '')} value={text}
-                 placeholder="0x…" autoFocus={!initial}
+                 placeholder="0x…, T… or UQ…" autoFocus={!initial}
                  aria-invalid={!!problem} aria-describedby="addr-form-said"
                  autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                  onChange={(e) => { setText(e.target.value); setChecked(false); }}
@@ -65,7 +74,7 @@ export default function AddressForm({ tracked, initial = '', renaming, onSave, o
           {/* (there from the start, so what is put in it is read out) */}
           <small id="addr-form-said" role="status"
                  className={'hint' + (problem ? ' hint--error' : address ? ' hint--notice' : '')}>
-            {problem ?? (address ? 'EVM address: its tokens are looked for on Ethereum, BNB Smart Chain, Base, Arbitrum, Polygon and other networks.'
+            {problem ?? (network && address ? READ_OF[network]
               : 'Balances are read from public nodes. Nothing is signed, no keys are needed.')}
           </small>
         </div>

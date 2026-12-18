@@ -321,12 +321,23 @@ describe('CoinGecko while the wallet is locked', () => {
     const stored = new InMemoryStorage();
     stored.setItem('coinGeckoCurrencies', JSON.stringify(directory));
     stored.setItem('coinGeckoCurrenciesFetchedAt', JSON.stringify(Date.now() - 8 * 24 * 3600_000));
-    stored.setItem('coinGeckoDirectorySchema', JSON.stringify(2));
+    stored.setItem('coinGeckoDirectorySchema', JSON.stringify(3));
     const [repo, nullable] = StorageRepositoryFactory(stored);
     const gaps = await listAskedAt({ createStorage: repo, createStorageNullable: nullable }, 3600 + 60);
     expect(gaps.length).toBe(2);
     expect(gaps[1]).toBeGreaterThanOrEqual(3600);
     expect(gaps[1]).toBeLessThanOrEqual(3600 + 31);
+  }, 120_000);
+
+  it('with one an older version saved, as with none: again after 1, 2, 5 and 15 minutes (Tron\'s and TON\'s tokens wait for it)', async () => {
+    const stored = new InMemoryStorage();
+    stored.setItem('coinGeckoCurrencies', JSON.stringify(directory));
+    stored.setItem('coinGeckoCurrenciesFetchedAt', JSON.stringify(Date.now()));
+    stored.setItem('coinGeckoDirectorySchema', JSON.stringify(2));
+    const [repo, nullable] = StorageRepositoryFactory(stored);
+    const gaps = await listAskedAt({ createStorage: repo, createStorageNullable: nullable }, 25 * 60);
+    const late = (gap: number, i: number) => (gaps[i] - gap >= 0 && gaps[i] - gap <= 31 ? 'on time' : gaps[i] - gap);
+    expect([0, 60, 120, 300, 900].map(late)).toEqual(Array(5).fill('on time'));
   }, 120_000);
 
   it('leaves the coin list and the prices until the wallet opens', async () => {
@@ -354,10 +365,10 @@ describe('CoinGecko: the saved coin directory', () => {
   };
   const tokens = { 137: { WETH: [['0x00000000000000000000000000000000000000cc', 'polygon-pos-bridged-weth-polygon-pos']] } };
 
-  it('is loaded again, within the week, when an older version saved it', async () => {
+  it('is loaded again, within the week, when an older version saved it (one without Tron\'s and TON\'s contracts too)', async () => {
     api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens }));
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
-    const { storage, factory } = saved(1);
+    const { storage, factory } = saved(2);
     const { result } = renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
     await waitFor(() => expect(result.current.coinGeckoTokens).toEqual(tokens));
     expect(JSON.parse(storage.getItem('coinGeckoTokens')!)).toEqual(tokens);
@@ -376,7 +387,7 @@ describe('CoinGecko: the saved coin directory', () => {
 
   it('is kept for the week once saved by this version, even where the browser could not keep the contracts', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
-    const { factory } = saved(2);
+    const { factory } = saved(3);
     renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
     await act(async () => { await Promise.resolve(); });
     expect(api.fetchCurrencies).not.toHaveBeenCalled();

@@ -43,8 +43,8 @@ const FIRST_LIST_RETRIES_MS = [60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000];
 // fewer coins than this is a broken reply, not the directory (it lists ~16k)
 const CURRENCIES_MIN = 1_000;
 // What the saved directory holds; a directory saved by a version with another number is loaded again
-// (2: with the contracts of the coins it leaves out, see tokenIndex).
-const DIRECTORY_SCHEMA = 2;
+// (2: with the contracts of the coins it leaves out, see tokenIndex; 3: with Tron's and TON's contracts too).
+const DIRECTORY_SCHEMA = 3;
 const FAILURES_BEFORE_GIVING_UP = 3;
 
 export default function CoinGeckoLoader(
@@ -143,8 +143,9 @@ export default function CoinGeckoLoader(
     // Checked once the saved directory has been read (it may make the download unnecessary), on every
     // unlock, and with each polling tick below, so a tab left open for weeks keeps it current too.
     const listTriedAt = useRef(0);
-    /** how long after a try the next one may be: with no directory saved, sooner after the first failures */
-    const listRetryGap = () => (coinGeckoCurrencies || !listFailures.current ? CURRENCIES_RETRY_MS
+    /** how long after a try the next one may be: with no directory saved, or one an older version saved (Tron's
+     *  and TON's tokens can't be told from it, see ChainAddressLoader), sooner after the first failures */
+    const listRetryGap = () => ((coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA) || !listFailures.current ? CURRENCIES_RETRY_MS
         : FIRST_LIST_RETRIES_MS[listFailures.current - 1] ?? CURRENCIES_RETRY_MS);
     const checkDirectory = () => { if (active && currenciesReady && tokensReady) loadCoinGeckoCurrencies(); };
     useEffect(checkDirectory, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -383,6 +384,9 @@ export default function CoinGeckoLoader(
         coinGeckoCurrencies,
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,
+        /** the directory as saved by this version (an older one kept no Tron or TON contracts: its tokens there
+         *  can't be told from it, see ChainAddressLoader) */
+        coinGeckoDirectoryCurrent: !!coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
         /** the directory saved on this device was read (or there is none) */
         savedCoinListRead: currenciesReady,
