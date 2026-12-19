@@ -1,4 +1,4 @@
-import { makeDirectory, MarketCaps, remakeDirectory } from './directory';
+import { makeDirectory, MarketCaps, remakeDirectory, restFits } from './directory';
 
 const coin = (id: string, symbol: string, platforms?: { [p: string]: string }) => ({ id, symbol, name: id, ...(platforms ? { platforms } : {}) });
 const addr = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
@@ -41,5 +41,14 @@ describe('the coin directory', () => {
     // (and again, from one made again)
     expect(remakeDirectory(remakeDirectory(makeDirectory(list, null), { 'pump-fun': 1 }), { 'big-pump': 2 }))
       .toEqual(makeDirectory(list, { 'big-pump': 2 }));
+  });
+
+  it('tells the coins left out of another time from those that go with the directory', () => {
+    const before = makeDirectory(list, null);
+    const after = makeDirectory(list, { 'pump-fun': 9e8 });
+    expect(restFits(before.currencies, before.rest)).toBe(true);
+    expect(restFits(after.currencies, after.rest)).toBe(true);
+    expect(restFits(before.currencies, after.rest)).toBe(false);
+    expect(restFits(after.currencies, before.rest)).toBe(false);
   });
 });

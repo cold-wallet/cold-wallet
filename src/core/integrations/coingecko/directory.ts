@@ -83,6 +83,14 @@ export function makeDirectory(list: CoinGeckoCurrencyResponse[], caps?: MarketCa
     return {currencies, tokens: buildTokenIndex(list.filter(symbolOf), currencies), rest};
 }
 
+/** Were `rest` and `currencies` made together? Each id in `rest` names a coin `currencies` holds: a directory and the
+ *  coins it leaves out from two different times (the browser kept one of them, not the other) differ in the coin of
+ *  some symbol, held in one and an id in the other. */
+export function restFits(currencies: { [symbol: string]: CoinGeckoCurrencyResponse }, rest: DirectoryRest): boolean {
+    const held = new Set(Object.values(currencies).map(c => c?.id));
+    return rest.every((entry) => typeof entry !== 'string' || held.has(entry));
+}
+
 /** `directory` made again with `caps`: the same as `makeDirectory` of the list it was made of would give. (Its
  *  list is the coins of `rest`, in their order, then those of the directory that aren't in it: each the only coin
  *  of its symbol, whose place in the list changes nothing.) */

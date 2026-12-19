@@ -501,7 +501,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('asked a page a minute, not while the directory\'s download takes up CoinGecko\'s count; the directory is then made again on the device', async () => {
+  it('asked a page every two minutes, not while the directory\'s download takes up CoinGecko\'s count; the directory is made again on the device with each', async () => {
     const pagesAt: number[] = [];
     const start = Date.now();
     api.fetchMarketCaps.mockImplementation(async (n: number) => {
@@ -514,19 +514,55 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
     expect(api.fetchCurrencies.mock.calls[0][0]).toBeNull(); // (none yet: each symbol's coin is the first of the list)
     expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('big-pump');
-    await flush(6 * 60_000);
-    expect(pagesAt).toHaveLength(4);
+    await flush(4 * 60_000);
+    expect(pagesAt).toHaveLength(2);
     expect(pagesAt[0]).toBeGreaterThanOrEqual(120); // (two minutes after the directory was asked for)
-    pagesAt.slice(1).forEach((at, i) => expect(at - pagesAt[i]).toBeGreaterThanOrEqual(60));
-    expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'coin-1': 1, 'pump-fun': 9e8, 'coin-3': 3, 'coin-4': 4 });
-    // made again with them here, not downloaded again
+    // made again with the pages so far: PUMP's coins are on page 2
     expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun');
     expect(JSON.parse(storage.getItem('coinGeckoCurrencies')!).PUMP.id).toBe('pump-fun');
     // (the impostor is among the coins left out now: its contract with it)
     expect(result.current.coinGeckoTokens?.[1]?.PUMP).toEqual([['0x00000000000000000000000000000000000000a1', 'big-pump']]);
+    await flush(5 * 60_000);
+    expect(pagesAt).toHaveLength(4);
+    pagesAt.slice(1).forEach((at, i) => expect(at - pagesAt[i]).toBeGreaterThanOrEqual(120));
+    expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'coin-1': 1, 'pump-fun': 9e8, 'coin-3': 3, 'coin-4': 4 });
     await flush(3 * 3_600_000);
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
     expect(api.fetchMarketCaps).toHaveBeenCalledTimes(4);
+  }, 120_000);
+
+  it('the pages that came are kept: the next visit goes on from there', async () => {
+    api.fetchMarketCaps.mockImplementation(async (n: number) => page(n));
+    const { storage, factory } = device();
+    saved(storage);
+    const first = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    await flush(4 * 60_000);
+    expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2]);
+    first.unmount();
+    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    await flush(2_000);
+    expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun'); // (as made with them)
+    await flush(6 * 60_000);
+    expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2, 3, 4]);
+    expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'coin-1': 1, 'pump-fun': 9e8, 'coin-3': 3, 'coin-4': 4 });
+  }, 120_000);
+
+  it('again weekly: the caps there are serve until the new round is done, then only its own', async () => {
+    const { storage, factory } = device();
+    saved(storage);
+    const weekAgo = Date.now() - 8 * 24 * 3_600_000;
+    storage.setItem('coinGeckoMarketCaps', JSON.stringify({ 'pump-fun': 9e8, gone: 5 }));
+    storage.setItem('coinGeckoMarketCapsAt', JSON.stringify(weekAgo));
+    storage.setItem('coinGeckoMarketCapsRound', JSON.stringify({ startedAt: weekAgo, next: 5, caps: { 'pump-fun': 9e8, gone: 5 } }));
+    storage.setItem('coinGeckoDirectoryRankedAt', JSON.stringify(weekAgo));
+    api.fetchMarketCaps.mockImplementation(async (n: number) => ApiResponse.success(200, { [`coin-${n}`]: n, ...(n === 3 ? { 'pump-fun': 8e8 } : {}) }));
+    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    await flush(4 * 60_000);
+    expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2]);
+    expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'pump-fun': 9e8, gone: 5, 'coin-1': 1, 'coin-2': 2 });
+    expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun');
+    await flush(5 * 60_000);
+    expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'coin-1': 1, 'coin-2': 2, 'pump-fun': 8e8, 'coin-3': 3, 'coin-4': 4 });
   }, 120_000);
 
   it('none in the first minute of a visit', async () => {
@@ -546,13 +582,13 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     const { storage, factory } = device();
     saved(storage);
     renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
-    await flush(150_000);
+    await flush(210_000);
     expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2]);
-    expect(storage.getItem('coinGeckoMarketCaps')).toBeNull();
+    expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'coin-1': 1 }); // (page 1's: kept and used)
     expect(coinGeckoPausedFor()).toBeGreaterThan(0);
     await flush(3 * 60_000);
     expect(api.fetchMarketCaps).toHaveBeenCalledTimes(2);
-    await flush(6 * 60_000);
+    await flush(7 * 60_000);
     // the page that failed, then the rest
     expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2, 2, 3, 4]);
     expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'coin-1': 1, 'pump-fun': 9e8, 'coin-3': 3, 'coin-4': 4 });
@@ -569,7 +605,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     await flush(20 * 60_000);
     expect(api.fetchMarketCaps).toHaveBeenCalledTimes(1);
     rerender({ active: true });
-    await flush(4 * 60_000);
+    await flush(7 * 60_000);
     expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2, 3, 4]);
   }, 120_000);
 
@@ -583,6 +619,20 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun');
     expect(api.fetchCurrencies).not.toHaveBeenCalled();
     expect(api.fetchMarketCaps).not.toHaveBeenCalled();
+  });
+
+  it('…nor with coins left out that don\'t go with it (the browser kept only one of the two)', async () => {
+    const { storage, factory } = device();
+    saved(storage);
+    // the coins left out as made with PUMP's coin told by the caps, the directory as it was before
+    storage.setItem('coinGeckoDirectoryRest', JSON.stringify({ of: JSON.parse(storage.getItem('coinGeckoCurrenciesFetchedAt')!), coins: makeDirectory(list, CAPS).rest }));
+    storage.setItem('coinGeckoMarketCaps', JSON.stringify(CAPS));
+    storage.setItem('coinGeckoMarketCapsAt', JSON.stringify(Date.now()));
+    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    await flush(2_000);
+    // (not made of them, which would leave pump-fun out: downloaded)
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+    expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun');
   });
 
   it('…downloaded with them where the coins it leaves out aren\'t kept (saved by an earlier version)', async () => {
@@ -608,7 +658,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     const { storage, factory } = device();
     saved(storage, { at: Date.now() - 8 * 24 * 3_600_000 }); // (a week old: downloaded again)
     const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
-    await flush(6 * 60_000);
+    await flush(9 * 60_000);
     expect(api.fetchMarketCaps).toHaveBeenCalledTimes(4);
     // (the saved one isn't made again meanwhile: the download is)
     expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('big-pump');
