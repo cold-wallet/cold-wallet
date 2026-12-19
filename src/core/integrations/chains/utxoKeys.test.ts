@@ -1,6 +1,6 @@
 import { createBase58check } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
-import { keyAddress, parseUtxo, UtxoKey, utxoKeyOf } from './utxoKeys';
+import { isTold, keyAddress, parseUtxo, UtxoKey, utxoKeyOf } from './utxoKeys';
 
 // the test vectors of BIP 44, 49, 84 and 86: the keys of "abandon abandon … about", account 0
 const XPUB_44 = 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj';
@@ -83,5 +83,19 @@ describe('what a text is', () => {
     expect(utxoKeyOf(asVersion(XPUB_44, 0x04b24746))?.id).toBe(utxoKeyOf(XPUB_44)?.id);
     expect(utxoKeyOf(`pkh(${XPUB_44})`)?.id).toBe(utxoKeyOf(XPUB_44)?.id);
     expect(utxoKeyOf(ZPUB_84)?.id).not.toBe(utxoKeyOf(XPUB_44)?.id);
+  });
+});
+
+describe('what a text was told to be', () => {
+  it('is kept of an address or a key only: any other text pasted isn\'t', () => {
+    const key = 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj';
+    expect(parseUtxo(key)).toBe(parseUtxo(key));
+    expect(isTold(key)).toBe(true);
+    const words = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+    const wrong = key.slice(0, -1) + (key.endsWith('j') ? 'k' : 'j');
+    for (const text of [words, words.replace(/ /g, ''), wrong, 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx']) {
+      parseUtxo(text);
+      expect(isTold(text)).toBe(false);
+    }
   });
 });

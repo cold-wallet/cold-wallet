@@ -137,18 +137,25 @@ function parseKey(text: string): { type: 'key'; key: UtxoKey } | 'checksum' | 't
     return {type: 'key', key: {kept, id: toHex(hd.chainCode) + toHex(hd.publicKey), kinds, hd}};
 }
 
-// (what each text was told to be: a key's is worked out from its point, and the list asks of the same ones often)
+// (what each address or key was told to be: a key's is worked out from its point, and the list asks of the same
+// ones often. Only those: any other text, whatever was pasted, isn't kept)
 const told = new Map<string, UtxoParsed>();
 
 /** What a text is as a Bitcoin or Litecoin address or key. A Litecoin address of the old "3…" form can't be
  *  told from a Bitcoin one: it is taken as Bitcoin's. */
 export function parseUtxo(text: string): UtxoParsed {
-    if (told.has(text)) return told.get(text) as UtxoParsed;
+    const was = told.get(text);
+    if (was) return was;
     const parsed = parseText(text);
-    if (told.size >= 500) told.clear();
-    told.set(text, parsed);
+    if (parsed && typeof parsed === 'object') {
+        if (told.size >= 500) told.clear();
+        told.set(text, parsed);
+    }
     return parsed;
 }
+
+/** Whether what a text was told to be is kept (for tests). */
+export const isTold = (text: string): boolean => told.has(text);
 
 function parseText(text: string): UtxoParsed {
     const segwit = segwitAddress(text);

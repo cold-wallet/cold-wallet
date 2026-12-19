@@ -27,7 +27,7 @@ const MOST = 2_000;
 
 /** A request of a server (`host` and its path): its answer, given in turn with the others to the same server
  *  (see ChainAddressLoader). It throws a ChainReadError. `again`: one that didn't answer is asked again a moment
- *  after (the network's last server: there is no other to ask instead). */
+ *  after (the last of the network's servers left to ask: there is no other to ask instead). */
 export type Esplora = (host: string, path: string, again: boolean) => Promise<unknown>;
 
 /** The server of each network asked first, while it is kept: one asked instead of the first that didn't answer
@@ -74,22 +74,23 @@ const statsOf = (data: unknown): { sats: bigint; used: boolean } => {
     return {sats: fc - sc + fm - sm, used: tc + tm > 0n};
 };
 
-/** The servers of a network: the next one asked at once where one doesn't answer, and the one that answers kept
- *  for the rest of the read, and for KEEP_SERVER_MS in `choice`. */
+/** The servers of a network: the next one asked at once where one doesn't answer (after the last, the first: one
+ *  kept first may fail where the first answers again), and the one that answers kept for the rest of the read,
+ *  and for KEEP_SERVER_MS in `choice`. The one asked last of them, none other left, is asked `again`. */
 function servers(network: UtxoNetwork, get: Esplora, choice: ServerChoice = {}) {
     const list = ESPLORA[network];
     const kept = choice[network];
-    let at = kept && kept.until > Date.now() && kept.at < list.length ? kept.at : 0;
+    let at = kept && kept.until > Date.now() && kept.at >= 0 && kept.at < list.length ? kept.at : 0;
     return async (address: string) => {
-        for (;;) {
+        for (let tried = 1; ; tried++) {
             try {
-                const stats = statsOf(await get(list[at], `/address/${address}`, at === list.length - 1));
+                const stats = statsOf(await get(list[at], `/address/${address}`, tried >= list.length));
                 if (at === 0) delete choice[network];
                 else if (choice[network]?.at !== at) choice[network] = {at, until: Date.now() + KEEP_SERVER_MS};
                 return stats;
             } catch (e) {
-                if (at + 1 >= list.length) throw e;
-                at++;
+                if (tried >= list.length) throw e;
+                at = (at + 1) % list.length;
             }
         }
     };

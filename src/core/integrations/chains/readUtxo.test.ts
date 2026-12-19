@@ -52,10 +52,10 @@ describe('a Bitcoin or Litecoin address', () => {
     const choice: ServerChoice = {};
     await readUtxo(BTC, 'bitcoin', get, undefined, false, { choice });
     expect(asked).toEqual([[ESPLORA.bitcoin[0], false], [ESPLORA.bitcoin[1], true]]);
-    // (the next read asks the one that answered first)
+    // (the next read asks the one that answered first: the first is left to ask after it, so it isn't asked again)
     asked.length = 0;
     await readUtxo(BTC, 'bitcoin', get, undefined, false, { choice });
-    expect(asked).toEqual([[ESPLORA.bitcoin[1], true]]);
+    expect(asked).toEqual([[ESPLORA.bitcoin[1], false]]);
     // (once the while is over, the first is tried again; it answering, it is the one asked again)
     (choice.bitcoin as { until: number }).until = Date.now() - 1;
     asked.length = 0;
@@ -64,6 +64,25 @@ describe('a Bitcoin or Litecoin address', () => {
     expect(asked).toEqual([[ESPLORA.bitcoin[0], false]]);
     expect(choice.bitcoin).toBeUndefined();
     expect(KEEP_SERVER_MS).toBeGreaterThan(0);
+  });
+
+  it('the server kept first not answering: the others are asked, the first again too, and the one answering kept', async () => {
+    const asked: [string, boolean][] = [];
+    const get: Esplora = async (host, _path, again) => {
+      asked.push([host, again]);
+      if (host === ESPLORA.bitcoin[1]) throw new ChainReadError(true, 'mempool.space is busy');
+      return stats(0);
+    };
+    const choice: ServerChoice = { bitcoin: { at: 1, until: Date.now() + KEEP_SERVER_MS } };
+    await readUtxo(BTC, 'bitcoin', get, undefined, false, { choice });
+    expect(asked).toEqual([[ESPLORA.bitcoin[1], false], [ESPLORA.bitcoin[0], true]]);
+    expect(choice.bitcoin).toBeUndefined();
+    // (neither answering: the read fails, each asked once, the last of them again)
+    asked.length = 0;
+    const choice2: ServerChoice = { bitcoin: { at: 1, until: Date.now() + KEEP_SERVER_MS } };
+    const none: Esplora = async (host, _path, again) => { asked.push([host, again]); throw new ChainReadError(false, 'no answer'); };
+    await expect(readUtxo(BTC, 'bitcoin', none, undefined, false, { choice: choice2 })).rejects.toBeInstanceOf(ChainReadError);
+    expect(asked).toEqual([[ESPLORA.bitcoin[1], false], [ESPLORA.bitcoin[0], true]]);
   });
 
   it('a broken answer fails the read', async () => {
