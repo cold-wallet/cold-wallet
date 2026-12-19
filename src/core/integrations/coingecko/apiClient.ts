@@ -5,6 +5,7 @@ import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import {isKeptPlatform} from "./platforms";
 import {buildTokenIndex, CoinGeckoTokenIndex} from "./tokenIndex";
+import {coinsBySymbol} from "./coinChoice";
 
 /** USD for 1 unit of a fiat currency, by its code ("EUR"). */
 export interface FiatRates {
@@ -17,6 +18,11 @@ export interface CoinGeckoDirectory {
     tokens: CoinGeckoTokenIndex;
 }
 
+/** Market caps in USD, by coin id: of the biggest coins (see fetchMarketCaps). */
+export type MarketCaps = { [id: string]: number };
+/** How many coins a page of market caps has. */
+export const MARKET_PAGE_SIZE = 250;
+
 const name = "coingecko"
 const apiBaseUrl = "https://api.coingecko.com"
 const apiPrefix = "/api/v3"
@@ -25,8 +31,8 @@ const apiPrefix = "/api/v3"
 // "BTC", …) and is NOT ordered by anything useful, so a positional tiebreak picks a random
 // impostor (e.g. "the-ticker-is-eth" / "osmosis-allbtc"). Pin the canonical CoinGecko id for
 // the symbols that matter; these win over whatever the generic merge picked. Verified against
-// the live /coins/list. Anything not listed falls back to first-occurrence (still arbitrary
-// for the long tail, but deterministic — see fetchCurrencies).
+// the live /coins/list. Anything not listed is the coin of the symbol worth the most (see
+// coinChoice), or the first of the list where none of them has a market cap known.
 const CANONICAL_IDS: { [symbol: string]: string } = {
     BTC: "bitcoin", ETH: "ethereum", USDT: "tether", BNB: "binancecoin", SOL: "solana",
     USDC: "usd-coin", XRP: "ripple", DOGE: "dogecoin", ADA: "cardano", TRX: "tron",
@@ -94,7 +100,9 @@ const apiClient = {
             )
         }
     },
-    async fetchCurrencies(): Promise<ApiResponse<CoinGeckoDirectory | any>> {
+    /** The directory; each symbol's coin the one of `caps` worth the most (see coinChoice: none known, the first
+     *  of the list). */
+    async fetchCurrencies(caps?: MarketCaps | null): Promise<ApiResponse<CoinGeckoDirectory | any>> {
         try {
             // include_platform gives per-chain contract addresses, used to drive the MetaMask
             // token scan (covers tokens the small Uniswap list omits, e.g. XAUT/Tether Gold).
@@ -120,14 +128,9 @@ const apiClient = {
                     return {id: c.id, symbol: c.symbol, name: c.name,
                         ...(Object.keys(platforms).length ? {platforms} : {})};
                 };
-                // keep the FIRST coin seen for each symbol (deterministic; the list order is
-                // not meaningful, so this is just a stable default for the long tail) …
-                const currencies = list
-                    .reduce((merged: { [p: string]: CoinGeckoCurrencyResponse }, currency) => {
-                        const symbol = currency.symbol.toUpperCase();
-                        if (!merged[symbol]) merged[symbol] = trim(currency);
-                        return merged
-                    }, {});
+                // each symbol's coin: the one worth the most (see coinChoice) …
+                const currencies = Object.fromEntries(Object.entries(coinsBySymbol(list, new Map(Object.entries(caps ?? {}))))
+                    .map(([symbol, coin]) => [symbol, trim(coin)]));
                 // … then force the canonical coin for well-known symbols, so e.g. ETH is
                 // always Ethereum and BTC always Bitcoin regardless of impostor entries.
                 Object.entries(CANONICAL_IDS).forEach(([symbol, id]) => {
@@ -147,6 +150,25 @@ const apiClient = {
                 error?.response?.status,
                 error.message || error.response?.data?.errorDescription,
             )
+        }
+    },
+    /** The market caps of the coins on page `page` (from 1) of all of them, the biggest first: MARKET_PAGE_SIZE
+     *  of them (fewer: the last page). */
+    async fetchMarketCaps(page: number): Promise<ApiResponse<MarketCaps | any>> {
+        try {
+            const response: AxiosResponse<{ id?: unknown; market_cap?: unknown }[]> = await axios.get(
+                apiBaseUrl + apiPrefix + "/coins/markets",
+                {...inTime(), params: {vs_currency: "usd", order: "market_cap_desc", per_page: MARKET_PAGE_SIZE, page}},
+            );
+            if (!Array.isArray(response.data)) return ApiResponse.fail(0, "broken answer");
+            const caps: MarketCaps = {};
+            response.data.forEach((c) => {
+                if (typeof c?.id === "string" && typeof c.market_cap === "number" && c.market_cap > 0) caps[c.id] = c.market_cap;
+            });
+            return ApiResponse.success(200, caps);
+        } catch (error: any) {
+            console.warn(`Error fetching market caps from ${name}:`, error.message || error);
+            return ApiResponse.fail(error?.response?.status, error.message);
         }
     },
     /** USD prices by coin id; a coin without one is left out of the answer. */

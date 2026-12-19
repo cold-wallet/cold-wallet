@@ -36,6 +36,7 @@ it('every request of the integrations is given up in time: the lists of megabyte
             monobankApiClient.fetchMonobankRatesAndCurrencies(), monobankApiClient.getUserInfo('t'),
             coinGeckoApi.fetchPrices({BTC: {id: 'bitcoin', symbol: 'btc', name: 'Bitcoin'}}, ['usd']), coinGeckoApi.fetchCurrencies(),
             coinGeckoApi.fetchUsdPricesById(['bitcoin']), coinGeckoApi.fetchFiatRates(), coinGeckoApi.fetchSubCurrencies(),
+            coinGeckoApi.fetchMarketCaps(1),
         ]);
     } finally {
         copies.forEach((a, i) => { a.defaults.adapter = before[i]; });
@@ -47,6 +48,7 @@ it('every request of the integrations is given up in time: the lists of megabyte
         '/bank/currency': ANSWER_MS, '/personal/client-info': ANSWER_MS,
         '/api/v3/simple/price': ANSWER_MS, '/api/v3/coins/list': LIST_MS,
         '/api/v3/exchange_rates': ANSWER_MS, '/api/v3/simple/supported_vs_currencies': ANSWER_MS,
+        '/api/v3/coins/markets': ANSWER_MS,
     });
     expect(asked.filter(([path]) => path === '/api/v3/simple/price')).toHaveLength(2);
     // (Binance's: its prices, then its market list, each of api.binance.com and then of its market-data host)
