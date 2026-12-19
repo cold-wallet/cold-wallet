@@ -105,6 +105,23 @@ describe('re-checking a stored MetaMask balance', () => {
     const two: CoinGeckoTokenIndex = { 137: { WETH: [[POLYGON_WETH, 'a'], [OLD_WETH, 'b']] } };
     expect(balanceRequestFor(balance('WETH', 137, '0.01'), coinList, two)).toBeNull();
   });
+
+  // the symbol's coin is another one than when the balance was found (each symbol's coin is the one worth the most)
+  it('judges a saved contract the directory now leaves out as such', () => {
+    expect(balanceRequestFor(balance('WETH', 137, '0.01', POLYGON_WETH), coinList, leftOut))
+      .toEqual({ address: WALLET, chainId: 137, symbol: 'WETH', token: POLYGON_WETH, coinId: 'polygon-pos-bridged-weth-polygon-pos' });
+  });
+
+  it('does not count a saved contract as the symbol\'s coin when that coin has another contract there', () => {
+    expect(balanceRequestFor(balance('WETH', 1, '0.01', OLD_WETH), coinList))
+      .toEqual({ address: WALLET, chainId: 1, symbol: 'WETH', token: OLD_WETH, otherCoin: true });
+    // (the symbol's own contract, in any case of letters: as it is)
+    expect(balanceRequestFor(balance('WETH', 1, '0.01', '0x00000000000000000000000000000000000000BB' as `0x${string}`), coinList))
+      .toEqual({ address: WALLET, chainId: 1, symbol: 'WETH', token: '0x00000000000000000000000000000000000000BB' });
+    // (nor a contract searched under a symbol of its own)
+    const wxdai = { WXDAI: { id: 'wrapped-xdai', symbol: 'wxdai', name: 'WXDAI', platforms: { xdai: '0x00000000000000000000000000000000000000ff' } } } as unknown as typeof coinList;
+    expect(balanceRequestFor(balance('WXDAI', 100, '7', WXDAI), wxdai)).toEqual({ address: WALLET, chainId: 100, symbol: 'WXDAI', token: WXDAI });
+  });
 });
 
 describe('cleaning up after a complete token search', () => {
@@ -160,6 +177,14 @@ describe('re-checking what the search no longer covers', () => {
 
   it('leaves a contract kept under a chain\'s own coin\'s symbol to the search, which reads the coin into that row', () => {
     expect(keptOutsideSearch(account(balance('XDAI', 100, '7', WXDAI)), searched)).toEqual([]);
+  });
+
+  it('judges them, or doesn\'t count them, when the symbol\'s coin is another one now', () => {
+    const data = account(balance('WETH', 137, '0.2', POLYGON_WETH), balance('WETH', 1, '0.3', OLD_WETH));
+    expect(keptOutsideSearch(data, [], coinList, leftOut)).toEqual([
+      { address: WALLET, chainId: 1, symbol: 'WETH', token: OLD_WETH, otherCoin: true },
+      { address: WALLET, chainId: 137, symbol: 'WETH', token: POLYGON_WETH, coinId: 'polygon-pos-bridged-weth-polygon-pos' },
+    ]);
   });
 });
 
@@ -287,6 +312,60 @@ describe('a stored balance of a coin the list leaves out', () => {
     expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.005']);
     expect(stateOf(result.current.tracker.current(), ownScope(id)).error?.kind).toBe('unavailable');
     expect(prices.fetchUsdPricesById).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a stored balance when the symbol\'s coin is another one now', () => {
+  const binance = { WETH: { symbol: 'WETH', precision: 8 } as unknown as BinanceCurrencyResponse };
+  function open(saved: AddressBalanceResult, coins: typeof coinList) {
+    const storage = new InMemoryStorage();
+    storage.setItem('metamaskUserData', JSON.stringify(account(saved)));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const user = new UserData('u1');
+    user.settings.metaMask.enabled = true;
+    user.settings.addresses = [{ network: 'evm', address: WALLET, addedAt: 0 }];
+    return renderHook(({ coins }) => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...MetaMaskLoader(false, true, binance, coins, leftOut,
+        { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
+    }, { initialProps: { coins } });
+  }
+  const held = () => {
+    chain.readContracts.mockReset()
+      .mockResolvedValueOnce([{ status: 'success', result: 10n ** 16n }])  // balanceOf: 0.01
+      .mockResolvedValueOnce([{ status: 'success', result: 18 }]);         // decimals
+  };
+  beforeEach(() => {
+    chain.getPublicClient.mockReset().mockReturnValue(null);
+    prices.fetchUsdPricesById.mockReset();
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('a copy is judged again against the new coin of its symbol, not by what it was judged against before', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    prices.fetchUsdPricesById.mockResolvedValue(ApiResponse.success(200, { weth: 3000, 'polygon-pos-bridged-weth-polygon-pos': 2996, 'new-weth': 1 }));
+    held();
+    const { result, rerender } = open(balance('WETH', 137, '0.005', POLYGON_WETH), coinList);
+    await act(async () => { await result.current.refreshMetaMaskAsset(result.current.metaMaskAssets[0].id); });
+    await waitFor(() => expect(result.current.metaMaskAssets.map((a) => a.amount)).toEqual(['0.01']));
+    // WETH is another coin now: the copy isn't that one
+    rerender({ coins: { ...coinList, WETH: { id: 'new-weth', symbol: 'weth', name: 'New' } } as unknown as typeof coinList });
+    held();
+    vi.setSystemTime(Date.now() + 5 * 60_000); // (not answered at once as just loaded)
+    await act(async () => { await result.current.refreshMetaMaskAsset(result.current.metaMaskAssets[0].id); });
+    await waitFor(() => expect(result.current.metaMaskAssets).toEqual([]));
+    expect(prices.fetchUsdPricesById).toHaveBeenCalledTimes(2);
+  });
+
+  it('a contract of the coin that had the symbol before, where the new one has a contract of its own: not counted', async () => {
+    held();
+    const { result } = open(balance('WETH', 1, '0.005', OLD_WETH), coinList);
+    expect(result.current.metaMaskAssets).toHaveLength(1);
+    await act(async () => { await result.current.refreshMetaMaskAsset(result.current.metaMaskAssets[0].id); });
+    await waitFor(() => expect(result.current.metaMaskAssets).toEqual([]));
+    expect(chain.readContracts.mock.calls[0][1].contracts[0].address).toBe(OLD_WETH);
+    expect(prices.fetchUsdPricesById).not.toHaveBeenCalled();
   });
 });
 
