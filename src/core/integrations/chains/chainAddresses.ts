@@ -1,17 +1,20 @@
-// integrations/chains/chainAddresses.ts — Tron and TON addresses: what is one, and the one way each is kept.
-// A Tron address is kept as it is written (its letters' case is part of it). A TON one is written in several
-// ways (EQ…, UQ…, "0:…", in base64 or base64url): all are the same account, and it is kept as wallets show it
-// now (UQ…, base64url).
+// integrations/chains/chainAddresses.ts — Tron, TON, Bitcoin and Litecoin addresses: what is one, and the one way
+// each is kept. A Tron address is kept as it is written (its letters' case is part of it). A TON one is written in
+// several ways (EQ…, UQ…, "0:…", in base64 or base64url): all are the same account, and it is kept as wallets show
+// it now (UQ…, base64url). A Bitcoin or Litecoin one, or a key of a wallet's, see utxoKeys.
 import {sha256} from "viem";
+import {parseUtxo, UtxoNetwork, utxoKeyOf} from "./utxoKeys";
 
 /** The networks besides the EVM ones whose addresses are read. */
-export type ChainNetwork = 'tron' | 'ton';
+export type ChainNetwork = 'tron' | 'ton' | UtxoNetwork;
+export const isUtxoNetwork = (network: string): network is UtxoNetwork => network === 'bitcoin' || network === 'litecoin';
 
-/** Each as a chain id, in the holdings' `chainId` as an EVM one's: Tron's own (its EVM-compatible id), and the
- *  one TON Connect gives TON's main network. */
-export const CHAIN_IDS: { readonly [network in ChainNetwork]: number } = {tron: 728126428, ton: -239};
+/** Each as a chain id, in the holdings' `chainId` as an EVM one's: Tron's own (its EVM-compatible id), the one
+ *  TON Connect gives TON's main network; Bitcoin's and Litecoin's, which have none, by their nodes' ports (no
+ *  network's mark is drawn on their coins: the coin is the network). */
+export const CHAIN_IDS: { readonly [network in ChainNetwork]: number } = {tron: 728126428, ton: -239, bitcoin: -8332, litecoin: -9332};
 /** Each one's name, as its holdings' names have it. */
-export const CHAIN_NAMES: { readonly [network in ChainNetwork]: string } = {tron: 'Tron', ton: 'TON'};
+export const CHAIN_NAMES: { readonly [network in ChainNetwork]: string } = {tron: 'Tron', ton: 'TON', bitcoin: 'Bitcoin', litecoin: 'Litecoin'};
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -106,20 +109,55 @@ export function tonRawOf(text: string): string | null {
     return account && typeof account === 'object' ? tonRaw(account) : null;
 }
 
-/** The network an address that is kept is of, by its form: an EVM one, Tron, TON; null: none of them. */
+/** The networks a Bitcoin or Litecoin address or key may be of: one, or both for a key that may be either's
+ *  (Bitcoin's first: see readUtxo). Empty: none. */
+export function utxoNetworksOf(address: string): UtxoNetwork[] {
+    const parsed = parseUtxo(address);
+    if (!parsed || typeof parsed !== 'object') return [];
+    if (parsed.type === 'address') return [parsed.network];
+    return (['bitcoin', 'litecoin'] as const).filter((n) => parsed.key.kinds[n]);
+}
+
+/** The network an address that is kept is of, by its form: an EVM one, Tron, TON, Bitcoin, Litecoin (a key that
+ *  may be either's: Bitcoin); null: none of them. */
 export function networkOfAddress(address: string): 'evm' | ChainNetwork | null {
     if (/^0x[0-9a-fA-F]{40}$/.test(address)) return 'evm';
     if (tronAddressCheck(address) === 'ok') return 'tron';
     const ton = parseTonAddress(address);
-    return ton && typeof ton === 'object' ? 'ton' : null;
+    if (ton && typeof ton === 'object') return 'ton';
+    return utxoNetworksOf(address)[0] ?? null;
 }
 
-/** The address as it is kept: EVM in lower case, Tron as it is, TON as wallets show it (see tonFriendly);
- *  null: none to keep. */
+/** An address kept as of `network` is one of it (a key that may be either's is of both). */
+export const isOfNetwork = (address: string, network: string): boolean =>
+    isUtxoNetwork(network) ? utxoNetworksOf(address).includes(network) : networkOfAddress(address) === network;
+
+/** The address as it is kept: EVM in lower case, Tron as it is, TON as wallets show it (see tonFriendly),
+ *  Bitcoin's and Litecoin's as utxoKeys keeps them; null: none to keep. */
 export function keptAddress(address: string): string | null {
     const network = networkOfAddress(address);
     if (network === 'evm') return address.toLowerCase();
     if (network === 'tron') return address;
     if (network === 'ton') return tonFriendly(parseTonAddress(address) as TonAccount);
+    const parsed = parseUtxo(address);
+    if (parsed && typeof parsed === 'object') return parsed.type === 'address' ? parsed.address : parsed.key.kept;
     return null;
+}
+
+/** The same address or key however it is written: a key by what is under it (an xpub and a zpub of it are one). */
+export function sameAddressKey(address: string): string {
+    const parsed = /^0x/i.test(address) ? null : parseUtxo(address);
+    if (parsed && typeof parsed === 'object' && parsed.type === 'key') return 'key:' + parsed.key.id;
+    return (keptAddress(address) ?? address).toLowerCase();
+}
+
+/** A wallet's key written so that more of its addresses are read than as `than`, the same key: each kind of
+ *  address `than` has on each network, and more (an xpub for its zpub, a key without its descriptor). */
+export function widerKey(text: string, than: string): boolean {
+    const wide = utxoKeyOf(text);
+    const narrow = utxoKeyOf(than);
+    if (!wide || !narrow || wide.id !== narrow.id) return false;
+    const nets = ['bitcoin', 'litecoin'] as const;
+    const covers = nets.every((n) => (narrow.kinds[n] ?? []).every((k) => (wide.kinds[n] ?? []).includes(k)));
+    return covers && nets.some((n) => (wide.kinds[n] ?? []).some((k) => !(narrow.kinds[n] ?? []).includes(k)));
 }

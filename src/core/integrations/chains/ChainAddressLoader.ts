@@ -1,10 +1,14 @@
-// integrations/chains/ChainAddressLoader.ts — the balances of the wallet's Tron and TON addresses: read once it opens,
-// every ten minutes after that, and when asked (a click on refresh). Each address is a source of its own, as an EVM
-// address is (see MetaMaskLoader): its group on the dashboard, its line in the history. Its holdings are all read
-// in one answer, so one refresh scope covers them (see chainScope). What was read is kept on this device, not in the
-// wallet's backups: it is read again on another.
+// integrations/chains/ChainAddressLoader.ts — the balances of the wallet's Tron, TON, Bitcoin and Litecoin addresses
+// (and its Bitcoin and Litecoin keys: see utxoKeys): read once it opens, every ten minutes after that, and when asked
+// (a click on refresh). Each address is a source of its own, as an EVM address is (see MetaMaskLoader): its group on
+// the dashboard, its line in the history. Its holdings are all read at once, so one refresh scope covers them (see
+// chainScope). What was read is kept on this device, not in the wallet's backups: it is read again on another.
+//
+// Each network's addresses are read one after another, and every server is asked in turn, a moment between its
+// requests (see paced and esplora); the networks' at the same time: a key's long read holds no other network's back.
+import axios from "axios";
 import {useEffect, useMemo, useRef} from "react";
-import UserData from "../../domain/UserData";
+import UserData, {TrackedAddress} from "../../domain/UserData";
 import AssetDTO, {crypto} from "../../domain/AssetDTO";
 import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
@@ -19,11 +23,22 @@ import type {MetaMaskState} from "../../history/snapshot";
 import type {AddressSource, MetaMaskScanProgress} from "../metamask/MetaMaskLoader";
 import {addressLabel, trackedAddress, trackedAddresses} from "../metamask/walletAddresses";
 import {CHAIN_IDS, CHAIN_NAMES, ChainNetwork} from "./chainAddresses";
-import {ChainBalance, ChainRead, ChainReadError, chainTokens, readTon, readTron, tronDecimals} from "./readChains";
+import {ChainBalance, ChainRead, ChainReadError, chainTokens, failure, readTon, readTron, tronDecimals} from "./readChains";
+import {Esplora, readUtxo, ServerChoice, UtxoFinds, UtxoFound, UtxoRead} from "./readUtxo";
+import {inTime} from "../answerTime";
+import type {UtxoNetwork} from "./utxoKeys";
 
 /** What was read of each address (by its key, see keyOf): when, its balances, and whether its tokens were all
- *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't). */
-export type ChainData = { [key: string]: { readAt: number; balances: ChainBalance[]; tokensRead?: boolean } };
+ *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't). A Bitcoin
+ *  or Litecoin key's: what was found of it on each network (see readUtxo; one network's alone, as it was kept
+ *  before keys were read on both), and when it was last read on the network it isn't on the list as. */
+export type ChainData = { [key: string]: {
+    readAt: number; balances: ChainBalance[]; tokensRead?: boolean; found?: UtxoFinds | UtxoFound; otherCheckedAt?: number;
+} };
+
+/** What was found of a key on each network, as kept (`network`: the one it is on the list as). */
+const findsOf = (found: UtxoFinds | UtxoFound | undefined, network: string): UtxoFinds | undefined =>
+    found && Array.isArray((found as UtxoFound).kinds) ? {[network]: found as UtxoFound} : found as UtxoFinds | undefined;
 
 /** How often an address is read again. */
 export const CHAIN_READ_EVERY = 10 * 60_000;
@@ -38,6 +53,28 @@ const TRONGRID_PAUSE_MS = 6_000;
  *  that failed) isn't waited for any more on this visit: it is left out, as it can't be told without them. (Only
  *  one never read can be: one read before has its decimals kept.) */
 const GIVE_UP_AFTER = 3;
+/** A request a server is given after the one before (blockstream answers many in a row; mempool.space soon
+ *  asks to wait; litecoinspace, as little as it is asked, the better), and how long it is left once it asks. */
+const ESPLORA_GAP_MS: { [host: string]: number } = {
+    'https://blockstream.info/api': 250, 'https://mempool.space/api': 700, 'https://litecoinspace.org/api': 600,
+};
+const ESPLORA_PAUSE_MS = 10_000;
+/** How many times one request of a key's read is asked, as the server asks to wait, before the read fails. */
+const ESPLORA_TRIES = 3;
+/** One that didn't answer (in time, or with an error of its own: litecoinspace fails a third of its answers at
+ *  times, its Cloudflare not reaching it) is asked again this many times, a moment after: a key's read is many
+ *  requests, and one failed would fail it all. */
+const ESPLORA_AGAIN = 6;
+const ESPLORA_AGAIN_MS = 1_500;
+const ESPLORA_ANSWER_MS = 6_000;
+/** A key that may be either's (xpub, ypub, zpub) with no history on the other network than the one it is on the
+ *  list as is read there too this often (and when asked, by hand); once it has one there, each time. */
+export const OTHER_NETWORK_LOOK_EVERY = 60 * 60_000;
+/** The servers each network is read from, as said when it fails (one the error doesn't name itself). */
+const SERVICE: { readonly [network in ChainNetwork]: string } =
+    {tron: 'TronGrid', ton: 'tonapi', bitcoin: 'blockstream.info', litecoin: 'litecoinspace.org'};
+/** A network with no tokens: what it holds is all told without the coin directory. */
+const NO_TOKENS = new Map<string, string>();
 
 const keyOf = (address: string) => address.toLowerCase();
 /** A holding's id: "chain <SYMBOL> <network> <address>", as an EVM address's ("metamask USDT Base 0x…"). */
@@ -66,6 +103,8 @@ export default function ChainAddressLoader(
     storageFactory: StorageFactory,
     userData: UserData,
     tracker: RefreshTracker,
+    /** a key's history was found on the other network alone, not the one it is on the list as (see readUtxo) */
+    onNetwork: (address: string, network: TrackedAddress['network']) => void = () => undefined,
 ) {
     const [saved, setSaved] = storageFactory.createStorage<ChainData>("chainAddressData", () => ({}));
     const data: ChainData = useMemo(() => (saved && typeof saved === 'object' ? saved : {}), [saved]);
@@ -78,8 +117,8 @@ export default function ChainAddressLoader(
         [userData.settings?.addresses]);
     const reading = !isDemoMode && loadingUserDataAllowed && addresses.length > 0;
 
-    const tokens = useMemo(() => ({tron: chainTokens(coinGeckoCurrencies, 'tron'), ton: chainTokens(coinGeckoCurrencies, 'ton')}),
-        [coinGeckoCurrencies]);
+    const tokens = useMemo(() => ({tron: chainTokens(coinGeckoCurrencies, 'tron'), ton: chainTokens(coinGeckoCurrencies, 'ton'),
+        bitcoin: NO_TOKENS, litecoin: NO_TOKENS}), [coinGeckoCurrencies]);
     const tokensNow = useRef(tokens);
     tokensNow.current = tokens;
 
@@ -120,6 +159,43 @@ export default function ChainAddressLoader(
         }
     };
 
+    // Every request of an esplora server (Bitcoin's, Litecoin's), one after another: not before its gap after the
+    // last one, nor while it asked to wait; one it asked to wait for, or that didn't answer, asked again then (a key's
+    // read is many) where it is the network's last server (`again`: else the next one is asked at once). Not asked
+    // on once the read it is of stopped.
+    const hosts = useRef(new Map<string, { tail: Promise<unknown>; last: number; busyUntil: number }>());
+    // (the server of each network asked first: one asked instead of the first that didn't answer, for a while)
+    const choice = useRef<ServerChoice>({});
+    const esplora = (host: string, path: string, again: boolean, stopped: () => boolean): Promise<unknown> => {
+        const h = hosts.current.get(host) ?? {tail: Promise.resolve(), last: 0, busyUntil: 0};
+        hosts.current.set(host, h);
+        const asked = h.tail.catch(() => undefined).then(async () => {
+            for (let busy = 0, failed = 0; ;) {
+                const wait = Math.max(h.last + (ESPLORA_GAP_MS[host] ?? 1_000), h.busyUntil) - Date.now();
+                if (wait > 0) await new Promise(r => setTimeout(r, wait));
+                if (stopped()) throw new ChainReadError(false, 'Not read');
+                h.last = Date.now();
+                try {
+                    return (await axios.get(host + path, inTime(ESPLORA_ANSWER_MS))).data as unknown;
+                } catch (e) {
+                    const error = failure(e, new URL(host).hostname);
+                    const status = (e as { response?: { status?: number } })?.response?.status;
+                    if (error.busy) {
+                        h.busyUntil = Date.now() + ESPLORA_PAUSE_MS;
+                        if (!again || ++busy >= ESPLORA_TRIES) throw error;
+                    } else if (!status || status >= 500) {
+                        h.busyUntil = Math.max(h.busyUntil, Date.now() + ESPLORA_AGAIN_MS);
+                        if (!again || ++failed >= ESPLORA_AGAIN) throw error;
+                    } else {
+                        throw error;
+                    }
+                }
+            }
+        });
+        h.tail = asked;
+        return asked;
+    };
+
     // Addresses taken off the wallet, or of a wallet another one replaced: a read on its way doesn't land.
     const forgotten = useRef(new Map<string, number>());
     const forgottenSince = () => {
@@ -135,9 +211,18 @@ export default function ChainAddressLoader(
         return made;
     };
 
-    const runner = useScopedRunner(tracker, true);
+    // (each network's addresses one after another; the networks' side by side)
+    const runners: { [network in ChainNetwork]: ReturnType<typeof useScopedRunner> } = {
+        tron: useScopedRunner(tracker, true), ton: useScopedRunner(tracker, true),
+        bitcoin: useScopedRunner(tracker, true), litecoin: useScopedRunner(tracker, true),
+    };
     const read = (list: string[], manual: boolean): Promise<void> => {
         const asked = addresses.filter(a => list.some(l => keyOf(l) === keyOf(a.address)));
+        const networks = [...new Set(asked.map(a => a.network))];
+        return Promise.all(networks.map(n => readOf(n, asked.filter(a => a.network === n), manual))).then(() => undefined);
+    };
+    const readOf = (network: ChainNetwork, asked: typeof addresses, manual: boolean): Promise<void> => {
+        const runner = runners[network];
         if (asked.length && isDemoMode) {
             // no real address behind the demo's: only the refresh button turns for a moment
             return runner(asked.map(a => chainScope(a.address)), manual, async (keys, settle) => {
@@ -162,17 +247,26 @@ export default function ChainAddressLoader(
                     const error = stateOf(before, key).error;
                     const loud = manual || (!!error && error.kind === 'retry' && !error.quiet);
                     const message = e instanceof ChainReadError && e.busy
-                        ? `${a.network === 'tron' ? 'TronGrid' : 'tonapi'} has too many requests from your network just now`
+                        ? `${e.source ?? SERVICE[a.network]} has too many requests from your network just now`
                         : e instanceof Error ? e.message : 'The network did not answer';
                     settle.fail(key, message, 'retry', !loud);
                 };
-                let found: ChainRead;
+                const had = latest.current[keyOf(a.address)];
+                // (a key's read is long: one taken off meanwhile, or of a wallet that closed, isn't asked on)
+                const stopped = () => !settle.live() || isForgotten(a.address);
+                const get: Esplora = (host, path, again) =>
+                    (stopped() ? Promise.reject(new ChainReadError(false, 'Not read')) : esplora(host, path, again, stopped));
+                const lookOnOther = manual || !had?.otherCheckedAt || Date.now() - had.otherCheckedAt >= OTHER_NETWORK_LOOK_EVERY;
+                let found: ChainRead & Partial<Pick<UtxoRead, 'found' | 'otherChecked' | 'network' | 'missedNetworks'>>;
                 try {
                     found = a.network === 'tron'
                         ? await readTron(a.address, told, contract => decimalsOf(contract, a.address), paced)
-                        : await readTon(a.address, told);
+                        : a.network === 'ton' ? await readTon(a.address, told)
+                            : await readUtxo(a.address, a.network, get, findsOf(had?.found, a.network), lookOnOther,
+                                {choice: choice.current, allKinds: manual});
                 } catch (e) {
-                    failed(e);
+                    if (stopped()) settle.skip(key);
+                    else failed(e);
                     continue;
                 }
                 if (!settle.live() || isForgotten(a.address)) {
@@ -182,8 +276,12 @@ export default function ChainAddressLoader(
                 const k = keyOf(a.address);
                 setSaved(prev => {
                     const was = prev && typeof prev === 'object' ? prev : {};
+                    // (a network of a key's whose server didn't answer keeps its balance as it was)
+                    const keptOf = (was[k]?.balances || []).filter(b => !b.token && found.missedNetworks?.includes(b.network as UtxoNetwork));
                     const next = {...was, [k]: {
-                        readAt: Date.now(), balances: withRead(was[k]?.balances, found, !!told), tokensRead: !!told && !found.missed.length,
+                        readAt: Date.now(), balances: [...withRead(was[k]?.balances, found, !!told), ...keptOf], tokensRead: !!told && !found.missed.length,
+                        ...(found.found ? {found: found.found} : {}),
+                        ...(found.otherChecked ? {otherCheckedAt: Date.now()} : was[k]?.otherCheckedAt ? {otherCheckedAt: was[k].otherCheckedAt} : {}),
                     }};
                     latest.current = next;
                     return next;
@@ -191,6 +289,8 @@ export default function ChainAddressLoader(
                 // (a token missed: what was read is in, and the rest is asked again with the retry)
                 if (found.failure) failed(found.failure);
                 else settle.ok(key);
+                // (a key's history found on the other network alone: it is that one's on the list from now on)
+                if (found.network && found.network !== a.network) onNetwork(a.address, found.network);
                 // (the coin directory came while it was read without it: read again now, its tokens with it)
                 if (!told && tokensNow.current[a.network]) again.push(a.address);
             }
@@ -230,17 +330,26 @@ export default function ChainAddressLoader(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scopes]);
 
-    const chainAssets = useMemo(() => addresses.flatMap(a => ((isDemoMode ? demoOf(a) : data[keyOf(a.address)]?.balances) || []).map(b => {
+    // A Bitcoin or Litecoin address of the list that is one of a key's on it too: counted in the key, not twice
+    const keyOfAddress = useMemo(() => {
+        const of = new Map<string, TrackedAddress>();
+        addresses.forEach(k => Object.values(findsOf(data[keyOf(k.address)]?.found, k.network) || {})
+            .forEach(f => f?.used.forEach(u => { if (!of.has(u)) of.set(u, k); })));
+        return of;
+    }, [addresses, data]);
+    const inKey = (address: string) => keyOfAddress.get(address);
+
+    const chainAssets = useMemo(() => addresses.filter(a => !inKey(a.address)).flatMap(a => ((isDemoMode ? demoOf(a) : data[keyOf(a.address)]?.balances) || []).map(b => {
         const id = chainAssetId({...b, address: a.address});
         const asset = new AssetDTO(id, b.symbol, b.formatted, id.replace(/^chain /, ''),
             binanceCurrencies?.[b.symbol]?.precision || 8, crypto);
         asset.address = a.address;
         asset.addressName = addressLabel(a.address, a.name);
-        asset.chainId = CHAIN_IDS[a.network];
+        asset.chainId = CHAIN_IDS[b.network];
         return asset;
     })),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [isDemoMode, addresses, data, binanceCurrencies]);
+        [isDemoMode, addresses, data, binanceCurrencies, keyOfAddress]);
 
     const readAt = (address: string) => (isDemoMode ? 1 : data[keyOf(address)]?.readAt || 0);
     const mine = (sourceKey: string) => addresses.find(a => addressSourceKey(a.address) === sourceKey);
@@ -281,6 +390,9 @@ export default function ChainAddressLoader(
         },
         /** a holding of a Tron or TON address */
         isChainHolding,
+        /** the key of the wallet's a Bitcoin or Litecoin address of its list is one of (its balance is counted
+         *  there); undefined: none */
+        chainKeyOf: inKey,
         /** Read again, by hand: one source, or all of them. */
         refreshChains: (sourceKey?: string): Promise<void> => {
             const list = addresses.filter(a => !sourceKey || addressSourceKey(a.address) === sourceKey);

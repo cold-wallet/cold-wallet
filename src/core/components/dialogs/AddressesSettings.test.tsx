@@ -145,6 +145,24 @@ describe('the list', () => {
     expect(screen.queryByRole('button', { name: 'Search all now' })).toBeNull();
   });
 
+  it('a Bitcoin or Litecoin address on its own explorer; a wallet\'s key on none; one of a key\'s says it is counted there', () => {
+    const BTC = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
+    const ZPUB = 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs';
+    const ledger = { network: 'bitcoin', address: ZPUB, name: 'Ledger', addedAt: 0 };
+    const { container } = show([{ address: BTC, network: 'bitcoin' }, { address: LTC, network: 'litecoin' }, ledger], {
+      refresh: { store: idleStore, keyOfAddress: (a: string) => (a === BTC ? ledger : undefined) },
+    });
+    const explorer = (called: string) => {
+      fireEvent.click(more(called));
+      return screen.queryByRole('link', { name: 'Explorer' })?.getAttribute('href');
+    };
+    expect(explorer(short(BTC))).toBe(`https://mempool.space/address/${BTC}`);
+    expect(explorer(short(LTC))).toBe(`https://litecoinspace.org/address/${LTC}`);
+    expect(explorer('Ledger')).toBeUndefined();
+    expect(container.querySelector('.addr-row')?.textContent).toMatch(/counted in Ledger/);
+  });
+
   it('says that what is shown of an address is so far, while its tokens aren\'t all checked', () => {
     const trx = new AssetDTO('chain TRX Tron ' + TRON, 'TRX', '10', 'TRX Tron', 6, AssetType.crypto);
     trx.address = TRON;
@@ -172,6 +190,34 @@ describe('adding one', () => {
   const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
   const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
 
+  it('a wallet\'s key says what is read of it; an address of a key on the list is counted there already', () => {
+    const ZPUB = 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs';
+    const ONE = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
+    const ledger = { network: 'bitcoin', address: ZPUB, name: 'Ledger', addedAt: 0 };
+    const { props } = show([ledger], { refresh: { store: idleStore, keyOfAddress: (a: string) => (a === ONE ? ledger : undefined) } });
+    const f = form();
+    type(f.address, `wpkh([73c5da0a/84'/0'/0']${ZPUB}/<0;1>/*)`);
+    expect(screen.getByText(/^Already on your list as “Ledger”/)).toBeTruthy();
+    type(f.address, 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj');
+    expect(screen.getByText(/^Wallet key: the addresses it makes are read, and their BTC and LTC added up/)).toBeTruthy();
+    type(f.address, ONE);
+    expect(screen.getByText('Already counted in “Ledger”: it is one of its addresses.')).toBeTruthy();
+    submit();
+    expect(props.saveAddress).not.toHaveBeenCalled();
+    type(f.address, 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9');
+    expect(screen.getByText(/^Litecoin address: its LTC is read/)).toBeTruthy();
+  });
+
+  it('a wider form of a key on the list widens it, its name kept', () => {
+    const XPUB = 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj';
+    const { props } = show([{ network: 'bitcoin', address: `wpkh(${XPUB})`, name: 'Electrum' }]);
+    const f = form();
+    type(f.address, XPUB);
+    expect(screen.getByText(/^The same key as “Electrum” on your list: it is written as this one now/)).toBeTruthy();
+    submit();
+    expect(props.saveAddress).toHaveBeenCalledWith(XPUB, 'Electrum');
+  });
+
   it('is saved in lower case, with its name or without one', () => {
     const { props } = show([]);
     let f = form();
@@ -193,8 +239,8 @@ describe('adding one', () => {
     expect(screen.queryByText(/Not a whole address/)).toBeNull();
     submit();
     expect(screen.getByText(/Not a whole address/)).toBeTruthy();
-    type(f.address, '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa');
-    expect(screen.getByText(/A Bitcoin address/)).toBeTruthy();
+    type(f.address, 'DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L');
+    expect(screen.getByText(/A Dogecoin address/)).toBeTruthy();
     type(f.address, NEW);
     expect(screen.getByText('Already on your list as “Main”.')).toBeTruthy();
     submit();

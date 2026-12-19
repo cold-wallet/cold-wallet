@@ -8,6 +8,7 @@ import { isAddressAsset } from '../../domain/AssetDTO';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
 import { networkOfAddress } from '../../integrations/chains/chainAddresses';
+import { utxoKeyOf } from '../../integrations/chains/utxoKeys';
 import { makeMoney, USD } from '../../ui/money';
 import { totalUsd, valueAssets } from '../../ui/portfolio';
 import { shortAddress } from '../../ui/visual';
@@ -18,12 +19,17 @@ import ConfirmAddressRemove from './ConfirmAddressRemove';
 import { metaMaskGives } from './integrationActions';
 import Back from './SettingsBack';
 
-/** every network's page of an address in one place */
-/** Where an address is looked at: an EVM one on all the EVM networks at once, a Tron or TON one on its own. */
-const explorerUrl = (address: string) => {
+/** Where an address is looked at: an EVM one on all the EVM networks at once, the others' on their own; a
+ *  wallet's key nowhere (an explorer takes an address). */
+const explorerUrl = (t: TrackedAddress): string | null => {
+  const { address } = t;
   const network = networkOfAddress(address);
   if (network === 'tron') return `https://tronscan.org/#/address/${address}`;
   if (network === 'ton') return `https://tonviewer.com/${address}`;
+  if (network === 'bitcoin' || network === 'litecoin') {
+    if (utxoKeyOf(address)) return null;
+    return t.network === 'litecoin' ? `https://litecoinspace.org/address/${address}` : `https://mempool.space/address/${address}`;
+  }
   return `https://blockscan.com/address/${address}`;
 };
 /** the characters a sum may have with its cents ("$12,345.67") */
@@ -111,7 +117,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
           <Back onClick={close} />
           <div className="cfg-title"><b>{renaming ? 'Name of the address' : 'Add address'}</b></div>
         </div>
-        <AddressForm tracked={tracked} renaming={renaming} onCancel={close}
+        <AddressForm tracked={tracked} renaming={renaming} keyOf={props.refresh.keyOfAddress} onCancel={close}
                      onSave={(address, name) => { props.saveAddress(address, name); setOpen(null); close(); }} />
       </div>
     );
@@ -129,8 +135,8 @@ export default function AddressesSettings({ props }: { props: Props }) {
         </button>
       </div>
       <p className="data-desc">{tracked.length
-        ? 'Balances are read from public nodes. Nothing is signed, no keys are needed.'
-        : 'Follow a wallet by its address: its tokens show up on the dashboard and update by themselves. Nothing is signed, no keys are needed.'}</p>
+        ? 'Balances are read from public nodes. Nothing is signed, no private keys are needed.'
+        : 'Follow a wallet by its address: its tokens show up on the dashboard and update by themselves. Nothing is signed, no private keys are needed.'}</p>
 
       {tracked.length > 0 && (
         <ul className="addr-list">
@@ -141,6 +147,9 @@ export default function AddressesSettings({ props }: { props: Props }) {
             const searching = scan && scan.total ? percent(scan) : null;
             const unpriced = own.filter((v) => !v.priced).length;
             const isOpen = open === a;
+            const explorer = explorerUrl(t);
+            // (one of a key's addresses on the list too: its balance is counted in the key)
+            const inKey = props.refresh.keyOfAddress?.(a);
             return (
               <li className={'addr-row' + (isOpen ? ' is-open' : '')} key={a}>
                 <div className="addr-row__main">
@@ -154,7 +163,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                 </div>
                 <div className="addr-row__worth">
                   {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : worth(totalUsd(own))}</b>}
-                  <small>{searching !== null ? `searching ${searching}%`
+                  <small>{inKey ? `counted in ${called(inKey)}` : searching !== null ? `searching ${searching}%`
                     // (some of its tokens aren't checked yet: what is shown is so far)
                     : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}${props.refresh.addressRead?.(a) === false ? ' so far' : ''}`
                       : small.some((v) => v.asset.address === a) ? 'all hidden'
@@ -169,7 +178,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                 {isOpen && (
                   <div className="addr-row__acts">
                     <button className="btn row__btn" onClick={() => setForm(a)}>{t.name ? 'Rename' : 'Name it'}</button>
-                    {!demo && <a className="btn row__btn" href={explorerUrl(a)} target="_blank" rel="noopener noreferrer">Explorer</a>}
+                    {!demo && explorer && <a className="btn row__btn" href={explorer} target="_blank" rel="noopener noreferrer">Explorer</a>}
                     {inMetaMask(a)
                       ? <small className="addr-row__why">MetaMask gives it here. To remove it, disconnect it in MetaMask first.</small>
                       : <button className="btn row__btn row__btn--del" aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>Remove</button>}

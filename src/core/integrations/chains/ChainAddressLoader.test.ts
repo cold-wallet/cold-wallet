@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import axios from 'axios';
 import ChainAddressLoader, { chainAssetId, TRONGRID_GAP_MS, withRead } from './ChainAddressLoader';
+import { keyAddress, UtxoKey, utxoKeyOf } from './utxoKeys';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { stateOf } from '../../refresh/refreshState';
 import { chainScope } from '../../refresh/scopeKeys';
@@ -41,16 +42,16 @@ describe('what is read of an address, put in place of what was kept', () => {
 
 });
 
-function open(addresses: TrackedAddress[], { demo = false, coins = directory as typeof directory | null } = {}) {
+function open(addresses: TrackedAddress[], { demo = false, coins = directory as typeof directory | null, onNetwork = vi.fn() } = {}) {
   const storage = new InMemoryStorage();
   const [repo, nullable] = StorageRepositoryFactory(storage);
   const user = new UserData('u1');
   user.settings.addresses = addresses;
   const hook = renderHook(({ list }) => {
     const tracker = useRefreshTracker();
-    return { tracker, ...ChainAddressLoader(demo, !demo, null, list, { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
+    return { tracker, ...ChainAddressLoader(demo, !demo, null, list, { createStorage: repo, createStorageNullable: nullable }, user, tracker, onNetwork) };
   }, { initialProps: { list: coins } });
-  return { ...hook, storage };
+  return { ...hook, storage, user };
 }
 
 describe('a Tron address of the wallet\'s', () => {
@@ -212,5 +213,148 @@ describe('the demo\'s Tron and TON addresses', () => {
     expect(result.current.chainAssets.map((a) => a.id)).toEqual(ids);
     await act(async () => { await result.current.refreshChains(); });
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Bitcoin or Litecoin address or key of the wallet\'s', () => {
+  const ZPUB = 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs';
+  const key = utxoKeyOf(ZPUB) as UtxoKey;
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const stats = (sats: number) => ({ data: {
+    chain_stats: { funded_txo_sum: sats, spent_txo_sum: 0, tx_count: sats ? 1 : 0 }, mempool_stats: { funded_txo_sum: 0, spent_txo_sum: 0, tx_count: 0 } } });
+  /** the networks' servers: these addresses have a history (the rest none); Tron's account as ever */
+  const answer = (history: { [address: string]: number }, asked: string[] = []) =>
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      asked.push(url);
+      if (url.includes('trongrid')) return { data: { success: true, data: [{ balance: 2_500_000 }] } };
+      return stats(history[url.slice(url.lastIndexOf('/') + 1)] ?? 0);
+    });
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('a key is read beside a Tron address: neither waits for the other', async () => {
+    const asked: string[] = [];
+    answer({ [keyAddress(key, 'bitcoin', 'p2wpkh', 0, 0)]: 5000 }, asked);
+    const { result } = open([{ network: 'bitcoin', address: ZPUB, name: 'Ledger', addedAt: 1 }, { network: 'tron', address: TRON, addedAt: 1 }]);
+    await pass(4000);
+    // (the key's addresses 250 ms apart: 41 of them, not all asked yet)
+    expect(result.current.chainAssets.map((a) => a.currency)).toEqual(['TRX']);
+    await pass(12_000);
+    expect(result.current.chainAssets.map((a) => [a.currency, a.amount, a.addressName])).toEqual([['BTC', '0.00005', 'Ledger'], ['TRX', '2.5', 'TR7NHq…Lj6t']]);
+    expect(result.current.chainAddressRead(ZPUB)).toBe(true);
+    expect(asked.filter((u) => u.includes('blockstream'))).toHaveLength(1 + 20 + 20);
+  });
+
+  it('a key whose history is on Litecoin is Litecoin\'s: its LTC, and the list is told', async () => {
+    answer({ [keyAddress(key, 'litecoin', 'p2wpkh', 0, 0)]: 2_00000000 });
+    const onNetwork = vi.fn();
+    const { result } = open([{ network: 'bitcoin', address: ZPUB, addedAt: 1 }], { onNetwork });
+    await pass(4000 + 20 * 250 + 41 * 600 + 2000);
+    expect(result.current.chainAssets.map((a) => [a.currency, a.amount, a.chainId])).toEqual([['LTC', '2', -9332]]);
+    expect(onNetwork).toHaveBeenCalledWith(ZPUB, 'litecoin');
+  });
+
+  it('a key with a history on both networks holds both coins; one whose server then fails keeps what it had', async () => {
+    const btc = keyAddress(key, 'bitcoin', 'p2wpkh', 0, 0);
+    const ltc = keyAddress(key, 'litecoin', 'p2wpkh', 0, 0);
+    answer({ [btc]: 5000, [ltc]: 2_00000000 });
+    const onNetwork = vi.fn();
+    const { result } = open([{ network: 'bitcoin', address: ZPUB, name: 'Electrum', addedAt: 1 }], { onNetwork });
+    await pass(4000 + 41 * 600 + 2000);
+    expect(result.current.chainAssets.map((a) => [a.currency, a.amount, a.chainId, a.addressName]))
+      .toEqual([['BTC', '0.00005', -8332, 'Electrum'], ['LTC', '2', -9332, 'Electrum']]);
+    expect(onNetwork).not.toHaveBeenCalled();
+    // (litecoinspace down: Bitcoin's read anew, Litecoin's kept, and asked again)
+    vi.restoreAllMocks();
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.includes('litecoinspace')) throw Object.assign(new Error('x'), { response: { status: 525 } });
+      return stats(url.endsWith(btc) ? 7000 : 0);
+    });
+    // (read again when due, not by hand: Litecoin is asked all the same, the key having a history there)
+    await pass(10 * 60_000 + 41 * 250 + 6 * 2000 + 5000);
+    expect(result.current.chainAssets.map((a) => [a.currency, a.amount])).toEqual([['BTC', '0.00007'], ['LTC', '2']]);
+    expect(stateOf(result.current.tracker.current(), chainScope(ZPUB)).error).not.toBeNull();
+  });
+
+  it('an address of the list that is one of a key\'s on it too is counted in the key, not twice', async () => {
+    const one = keyAddress(key, 'bitcoin', 'p2wpkh', 0, 0);
+    answer({ [one]: 5000 });
+    const { result } = open([{ network: 'bitcoin', address: ZPUB, name: 'Ledger', addedAt: 1 }, { network: 'bitcoin', address: one, addedAt: 2 }]);
+    await pass(20_000);
+    expect(result.current.chainKeyOf(one)?.name).toBe('Ledger');
+    expect(result.current.chainKeyOf(ZPUB)).toBeUndefined();
+    expect(result.current.chainAssets.map((a) => [a.currency, a.address])).toEqual([['BTC', ZPUB]]);
+  });
+
+  it('a request the server failed (an error of its own, no answer in time) is asked again a moment after', async () => {
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
+    let failed = 0;
+    vi.spyOn(axios, 'get').mockImplementation(async () => {
+      if (failed++ < 2) throw Object.assign(new Error('x'), failed === 1 ? { response: { status: 525 } } : {});
+      return stats(3);
+    });
+    const { result } = open([{ network: 'litecoin', address: LTC, addedAt: 1 }]);
+    await pass(8000);
+    expect(result.current.chainAssets.map((a) => [a.currency, a.amount])).toEqual([['LTC', '0.00000003']]);
+    expect(stateOf(result.current.tracker.current(), chainScope(LTC)).error).toBeNull();
+  });
+
+  it('a network\'s last server that asks to wait is asked again once it said, the read going on', async () => {
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
+    let refused = 0;
+    vi.spyOn(axios, 'get').mockImplementation(async () => {
+      if (!refused++) throw Object.assign(new Error('x'), { response: { status: 429 } });
+      return stats(7);
+    });
+    const { result } = open([{ network: 'litecoin', address: LTC, addedAt: 1 }]);
+    await pass(4000);
+    expect(result.current.chainAssets).toHaveLength(0);
+    await pass(10_000);
+    expect(result.current.chainAssets.map((a) => a.amount)).toEqual(['0.00000007']);
+    expect(stateOf(result.current.tracker.current(), chainScope(LTC)).error).toBeNull();
+  });
+
+  it('Bitcoin\'s first server not answering: the next is asked at once, and first from then on', async () => {
+    const BTC = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
+    const asked: string[] = [];
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      asked.push(new URL(url).hostname);
+      if (url.includes('blockstream')) throw Object.assign(new Error('x'), { response: { status: 503 } });
+      return stats(7);
+    });
+    const { result } = open([{ network: 'bitcoin', address: BTC, addedAt: 1 }]);
+    await pass(4000);
+    expect(result.current.chainAssets.map((a) => a.amount)).toEqual(['0.00000007']);
+    expect(asked).toEqual(['blockstream.info', 'mempool.space']);
+    // (read again when due)
+    await pass(10 * 60_000 + 3000);
+    expect(asked.slice(2)).toEqual(['mempool.space']);
+  });
+
+  it('too many requests: the server that said so is named', async () => {
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
+    vi.spyOn(axios, 'get').mockRejectedValue(Object.assign(new Error('x'), { response: { status: 429 } }));
+    const { result } = open([{ network: 'litecoin', address: LTC, addedAt: 1 }]);
+    await pass(40_000);
+    expect(stateOf(result.current.tracker.current(), chainScope(LTC)).error?.message)
+      .toBe('litecoinspace.org has too many requests from your network just now');
+  });
+
+  it('a read stopped while its request is asked again isn\'t asked on', async () => {
+    const LTC = 'LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9';
+    const get = vi.spyOn(axios, 'get').mockRejectedValue(Object.assign(new Error('x'), { response: { status: 525 } }));
+    const { result, rerender, user } = open([{ network: 'litecoin', address: LTC, addedAt: 1 }]);
+    await pass(3000);
+    const before = get.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    // (taken off the list)
+    user.settings.addresses = [];
+    act(() => result.current.forgetChainAddress(LTC));
+    rerender({ list: directory });
+    await pass(20_000);
+    expect(get.mock.calls.length).toBeLessThanOrEqual(before + 1);
   });
 });

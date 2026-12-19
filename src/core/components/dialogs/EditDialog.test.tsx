@@ -175,12 +175,12 @@ describe('an address to track, in Add asset', () => {
     open({ userData: new UserData('u1', settings, []) });
     search(ADDRESS);
     expect((screen.getByText('Main').closest('button') as HTMLButtonElement).disabled).toBe(true);
-    search('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa');
-    expect(screen.getByText(/^A Bitcoin address/)).toBeTruthy();
+    search('DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L');
+    expect(screen.getByText(/^A Dogecoin address/)).toBeTruthy();
     // (mistyped, or with something around it)
     for (const text of [ADDRESS + '.', ADDRESS + '5', `(${ADDRESS})`]) {
       search(text);
-      expect(screen.getByText(/^Not an address: paste an EVM \(0x…\), Tron \(T…\) or TON/)).toBeTruthy();
+      expect(screen.getByText(/^Not an address: paste an EVM \(0x…\), Tron \(T…\), TON/)).toBeTruthy();
     }
     search('nosuchcoin');
     expect(screen.queryByText(/address/)).toBeNull();

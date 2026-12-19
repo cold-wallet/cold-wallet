@@ -40,13 +40,16 @@ export interface ChainRead {
 export const NATIVE: { readonly [network in ChainNetwork]: { symbol: string; decimals: number; name: string } } = {
     tron: {symbol: 'TRX', decimals: 6, name: 'Tron'},
     ton: {symbol: 'TON', decimals: 9, name: 'TON'},
+    bitcoin: {symbol: 'BTC', decimals: 8, name: 'Bitcoin'},
+    litecoin: {symbol: 'LTC', decimals: 8, name: 'Litecoin'},
 };
 
 /** Why an answer didn't come: the API asked to wait (too many requests from this device's network), or
  *  something else (no answer, a broken one). `final`: it answered, and won't answer otherwise (a contract
  *  without decimals). */
 export class ChainReadError extends Error {
-    constructor(public readonly busy: boolean, message: string, public readonly final = false) {
+    /** `source`: the server that said it, where it was one of several (see failure) */
+    constructor(public readonly busy: boolean, message: string, public readonly final = false, public readonly source?: string) {
         super(message);
     }
 }
@@ -54,7 +57,7 @@ export class ChainReadError extends Error {
 /** The tokens counted on a network: contract (as its API gives it) → the directory's symbol for its coin.
  *  Null: the directory isn't here (only the network's own coin can be told then). */
 export function chainTokens(directory: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
-                            network: ChainNetwork): Map<string, string> | null {
+                            network: 'tron' | 'ton'): Map<string, string> | null {
     if (!directory) return null;
     const platform = CHAIN_PLATFORMS[network];
     const tokens = new Map<string, string>();
@@ -73,9 +76,9 @@ const balance = (network: ChainNetwork, address: string, symbol: string, decimal
     ...(token ? {token} : {}),
 });
 
-const failure = (e: unknown, what: string): ChainReadError => {
+export const failure = (e: unknown, what: string): ChainReadError => {
     const status = (e as { response?: { status?: number } })?.response?.status;
-    return new ChainReadError(status === 429, `${what} didn’t answer${status ? ` (${status})` : ''}`);
+    return new ChainReadError(status === 429, `${what} didn’t answer${status ? ` (${status})` : ''}`, false, what);
 };
 
 const big = (n: unknown): bigint => {

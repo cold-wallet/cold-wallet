@@ -1,5 +1,5 @@
 import { UserSettings } from '../../domain/UserData';
-import { addressLabel, metaMaskAddresses, trackedAddress, trackedAddresses, walletAddresses, withAddresses, withNamedAddress, withoutTrackedAddress } from './walletAddresses';
+import { addressLabel, metaMaskAddresses, trackedAddress, trackedAddresses, walletAddresses, withAddresses, withAddressNetwork, withNamedAddress, withoutTrackedAddress } from './walletAddresses';
 
 const A = '0x00000000000000000000000000000000000000aa';
 const B = '0x00000000000000000000000000000000000000bb';
@@ -105,7 +105,7 @@ describe('a Tron or TON address', () => {
 });
 
 describe('an entry a newer version made', () => {
-  const bitcoin = { network: 'bitcoin', address: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', name: 'BTC', addedAt: 1 };
+  const bitcoin = { network: 'solana', address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', name: 'SOL', addedAt: 1 };
   // (another network whose addresses look the same)
   const other = { network: 'other', address: A, addedAt: 2 };
   const s = settings({ addresses: [bitcoin, { network: 'evm', address: MIXED_A, addedAt: 3, color: 'red' }, other] as never });
@@ -116,6 +116,35 @@ describe('an entry a newer version made', () => {
       bitcoin, { network: 'evm', address: A, addedAt: 3, color: 'red' }, other, { network: 'evm', address: B, addedAt: 7 },
     ]);
     expect(withoutTrackedAddress(s, A).addresses).toEqual([bitcoin, other]);
+  });
+});
+
+describe('a Bitcoin or Litecoin wallet\'s key', () => {
+  const XPUB = 'xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj';
+  const BTC = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
+
+  it('is put on the list as Bitcoin\'s, and isn\'t put twice however it is written', () => {
+    const s = settings({ addresses: [] });
+    const once = withNamedAddress(s, XPUB, null, 5);
+    expect(once.addresses).toEqual([{ network: 'bitcoin', address: XPUB, addedAt: 5 }]);
+    expect(trackedAddress(trackedAddresses(once), `pkh(${XPUB})`)?.address).toBe(XPUB);
+    expect(withNamedAddress(once, `pkh(${XPUB})`, 'Ledger', 6).addresses).toEqual([{ network: 'bitcoin', address: XPUB, addedAt: 5, name: 'Ledger' }]);
+  });
+
+  it('written more widely (its xpub for its zpub, without the descriptor) is written so now, its name kept', () => {
+    const s = settings({ addresses: [{ network: 'litecoin', address: `wpkh(${XPUB})`, addedAt: 1, name: 'Electrum' }] });
+    expect(withNamedAddress(s, XPUB, 'Electrum', 5).addresses).toEqual([{ network: 'litecoin', address: XPUB, addedAt: 1, name: 'Electrum' }]);
+    // (narrower: only renamed)
+    const wide = settings({ addresses: [{ network: 'bitcoin', address: XPUB, addedAt: 1 }] });
+    expect(withNamedAddress(wide, `wpkh(${XPUB})`, null, 5).addresses).toEqual([{ network: 'bitcoin', address: XPUB, addedAt: 1 }]);
+  });
+
+  it('found on Litecoin is Litecoin\'s from then on; an address of one network isn\'t made another\'s', () => {
+    const s = settings({ addresses: [{ network: 'bitcoin', address: XPUB, addedAt: 1 }, { network: 'bitcoin', address: BTC, addedAt: 2 }] });
+    expect(trackedAddresses(withAddressNetwork(s, XPUB, 'litecoin')).map((a) => a.network)).toEqual(['litecoin', 'bitcoin']);
+    expect(withAddressNetwork(s, BTC, 'litecoin')).toBe(s);
+    // (an edited backup: a Bitcoin address saved as Litecoin's is no address of it)
+    expect(trackedAddresses(settings({ addresses: [{ network: 'litecoin', address: BTC, addedAt: 1 }] }))).toEqual([]);
   });
 });
 

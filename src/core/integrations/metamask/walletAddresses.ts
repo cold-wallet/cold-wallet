@@ -6,17 +6,18 @@ import type {TrackedAddress, UserSettings} from "../../domain/UserData";
 import {isAddress, uniqueAddresses} from "./scanQueue";
 import {addressSourceKey} from "../../refresh/scopeKeys";
 import {shortAddress} from "../../ui/visual";
-import {keptAddress, networkOfAddress} from "../chains/chainAddresses";
+import {isOfNetwork, keptAddress, networkOfAddress, sameAddressKey, widerKey} from "../chains/chainAddresses";
 
 export {addressSourceKey};
 
-const READ = new Set(['evm', 'tron', 'ton']);
+const READ = new Set(['evm', 'tron', 'ton', 'bitcoin', 'litecoin']);
 /** An entry of a network this version doesn't read (a newer one added it): kept as it is, so that it isn't
  *  lost from the wallet and its backups when the list changes here. */
 const isOther = (a: { network?: unknown }) => typeof a.network === 'string' && !!a.network && !READ.has(a.network);
 /** The same address: an EVM one in any case; a Tron one, whose case is part of it, too (two that differ in case
- *  alone aren't both real ones); a TON one however it is written (see keptAddress). */
-const keyOf = (address: string) => (keptAddress(address) ?? address).toLowerCase();
+ *  alone aren't both real ones); a TON one however it is written (see keptAddress); a key of a Bitcoin or
+ *  Litecoin wallet by what is under it (see sameAddressKey). */
+const keyOf = sameAddressKey;
 
 /** The list as it is saved: its entries, then the addresses an older wallet kept with MetaMask
  *  (`metaMask.accounts`) and that aren't on it. As they are kept (see keptAddress), without repeats or what isn't
@@ -34,7 +35,7 @@ function savedList(settings: UserSettings | null | undefined): TrackedAddress[] 
         if (typeof a.address !== 'string') return;
         // (one without a network was saved before there were others: an EVM one)
         const network = a.network || 'evm';
-        const address = networkOfAddress(a.address) === network ? keptAddress(a.address) : null;
+        const address = isOfNetwork(a.address, network) ? keptAddress(a.address) : null;
         if (!address || have.has(keyOf(address))) return;
         // (what else a newer version keeps with it stays too)
         const {name, ...rest} = a;
@@ -49,7 +50,7 @@ function savedList(settings: UserSettings | null | undefined): TrackedAddress[] 
     return saved;
 }
 
-/** The wallet's addresses that are read here (see savedList): EVM, Tron, TON. */
+/** The wallet's addresses that are read here (see savedList): EVM, Tron, TON, Bitcoin, Litecoin. */
 export const trackedAddresses = (settings: UserSettings | null | undefined): TrackedAddress[] =>
     savedList(settings).filter((a) => !isOther(a));
 
@@ -78,7 +79,8 @@ export function withAddresses(settings: UserSettings, added: string[], now: numb
     return withList(settings, [...list, ...more]);
 }
 
-/** The settings with this address on the list, called `name` (none: by itself). One on it already, only renamed. */
+/** The settings with this address on the list, called `name` (none: by itself). One on it already, only renamed;
+ *  a wallet's key on it written more narrowly (see widerKey) is written as this one now. */
 export function withNamedAddress(settings: UserSettings, address: string, name: string | null, now: number): UserSettings {
     const network = networkOfAddress(address);
     const kept = keptAddress(address);
@@ -89,10 +91,20 @@ export function withNamedAddress(settings: UserSettings, address: string, name: 
             : [...before, {network, address: kept, addedAt: now}];
     return withList(settings, list.map((a) => {
         if (isOther(a) || keyOf(a.address) !== keyOf(kept)) return a;
-        const {name: _was, ...rest} = a;
+        const {name: _was, ...was} = a;
         void _was;
+        const rest = widerKey(kept, a.address)
+            ? {...was, address: kept, ...(isOfNetwork(kept, a.network) ? {} : {network})} : was;
         return name ? {...rest, name} : rest;
     }));
+}
+
+/** The settings with a key of the list on `network` now (its history was found there: see readUtxo). */
+export function withAddressNetwork(settings: UserSettings, address: string, network: TrackedAddress['network']): UserSettings {
+    const list = savedList(settings);
+    const at = list.find((a) => !isOther(a) && keyOf(a.address) === keyOf(address));
+    if (!at || at.network === network || !isOfNetwork(at.address, network)) return settings;
+    return withList(settings, list.map((a) => (a === at ? {...a, network} : a)));
 }
 
 /** The settings without this address. */
