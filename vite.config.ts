@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { configDefaults } from 'vitest/config';
-import { ccxtForBrowser } from './scripts/ccxtForBrowser';
+import { ccxtCommonJsInDev, ccxtForBrowser } from './scripts/ccxtForBrowser';
 import { localProxy } from './proxy/local';
 
 /** The number of this build, in the start page: each build has a higher one than those before it (the
@@ -22,6 +22,7 @@ export default defineConfig({
     react(),
     buildNumber(),
     ccxtForBrowser(),
+    ccxtCommonJsInDev(),
     localProxy(),
     nodePolyfills({
       // Whether to polyfill `node:` protocol imports.

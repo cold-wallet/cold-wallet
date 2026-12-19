@@ -26,3 +26,19 @@ export const ccxtForBrowser = (): Plugin => ({
     return { code: code.replace(BY_CLASS_NAME, BY_LENGTH), map: null };
   },
 });
+
+const NO_WS = '\0ccxt-ws';
+
+/** The development server, which hands ccxt to the browser file by file, as it is (the build turns these so itself):
+ *  - the modules of ccxt written for Node (its `Long`, which every exchange imports) given an export the browser takes;
+ *  - Node's WebSockets, which ccxt imports for its live connections, are the browser's own. */
+export const ccxtCommonJsInDev = (): Plugin => ({
+  name: 'ccxt-commonjs-in-dev',
+  apply: 'serve',
+  enforce: 'pre',
+  resolveId: (id, importer = '') => (id === 'ws' && /\/ccxt\/js\//.test(importer) ? NO_WS : null),
+  load: (id) => (id === NO_WS ? 'export default globalThis.WebSocket; export const createWebSocketStream = undefined;' : null),
+  transform: (code, id) => (/\/node_modules\/ccxt\/js\/.*\.cjs(\?|$)/.test(id)
+    ? { code: `const module = { exports: {} }; const exports = module.exports;\n${code}\nexport default module.exports;`, map: null }
+    : null),
+});
