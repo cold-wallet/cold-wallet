@@ -33,11 +33,11 @@ import {readJupiter, readNode, SolanaRead} from "./readSolana";
  *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't). A Bitcoin
  *  or Litecoin key's: what was found of it on each network (see readUtxo; one network's alone, as it was kept
  *  before keys were read on both), and when it was last read on the network it isn't on the list as. A Solana
- *  address's: the accounts of its tokens counted (account → mint: read by the node when Jupiter doesn't answer,
- *  see readSolana), and when Jupiter last gave them all. */
+ *  address's: the accounts of its tokens (account → mint: read by the node when Jupiter doesn't answer, see
+ *  readSolana), when Jupiter last gave them all with the coin directory here, and whether all were kept then. */
 export type ChainData = { [key: string]: {
     readAt: number; balances: ChainBalance[]; tokensRead?: boolean; found?: UtxoFinds | UtxoFound; otherCheckedAt?: number;
-    accounts?: { [account: string]: string }; listedAt?: number;
+    accounts?: { [account: string]: string }; listedAt?: number; wholeList?: false;
 } };
 
 /** What was found of a key on each network, as kept (`network`: the one it is on the list as). */
@@ -170,14 +170,16 @@ export default function ChainAddressLoader(
     const pacedJupiter = pacedBy(jupiter, JUPITER_GAP_MS, JUPITER_PAUSE_MS, true);
     const pacedNode = pacedBy(node, SOLANA_NODE_GAP_MS, SOLANA_NODE_PAUSE_MS, false);
     /** A Solana address: by Jupiter; where it doesn't answer, by the node, its SOL and the tokens Jupiter gave
-     *  before (none ever given: what is read isn't all, and Jupiter is asked again with the retry). */
+     *  before (none ever given with the coin directory here, or not all of their accounts kept: what is read isn't
+     *  all, and Jupiter is asked again with the retry). */
     const readSolana = async (address: string, told: Map<string, string> | null,
                               had: ChainData[string] | undefined): Promise<SolanaRead> => {
         try {
             return await readJupiter(address, told, pacedJupiter);
         } catch (e) {
             const byNode = await readNode(address, told, had?.accounts ?? {}, pacedNode).catch(() => { throw e; });
-            return had?.listedAt ? byNode : {...byNode, failure: e instanceof ChainReadError ? e : failure(e, 'Jupiter')};
+            return had?.listedAt && had.wholeList !== false ? byNode
+                : {...byNode, failure: e instanceof ChainReadError ? e : failure(e, 'Jupiter')};
         }
     };
 
@@ -303,7 +305,7 @@ export default function ChainAddressLoader(
                     (stopped() ? Promise.reject(new ChainReadError(false, 'Not read')) : esplora(host, path, again, stopped));
                 const lookOnOther = manual || !had?.otherCheckedAt || Date.now() - had.otherCheckedAt >= OTHER_NETWORK_LOOK_EVERY;
                 let found: ChainRead & Partial<Pick<UtxoRead, 'found' | 'otherChecked' | 'network' | 'missedNetworks'>>
-                    & Partial<Pick<SolanaRead, 'accounts' | 'listed'>>;
+                    & Partial<Pick<SolanaRead, 'accounts' | 'listed' | 'whole'>>;
                 try {
                     const network = a.network;
                     found = network === 'tron'
@@ -326,17 +328,20 @@ export default function ChainAddressLoader(
                     const was = prev && typeof prev === 'object' ? prev : {};
                     // (a network of a key's whose server didn't answer keeps its balance as it was)
                     const keptOf = (was[k]?.balances || []).filter(b => !b.token && found.missedNetworks?.includes(b.network as UtxoNetwork));
-                    // (a Solana address's tokens Jupiter never gave aren't all known)
-                    const listedAt = found.listed ? Date.now() : was[k]?.listedAt;
-                    const unlisted = found.listed === false && !listedAt;
-                    // (its accounts as read with the coin directory: without it, those kept stay)
-                    const accounts = told && found.accounts ? found.accounts : was[k]?.accounts;
+                    // (a Solana address's tokens Jupiter never gave with the coin directory here aren't all known:
+                    // which of them are counted wasn't told; nor where not all their accounts could be kept)
+                    const listedNow = !!found.listed && !!told;
+                    const listedAt = listedNow ? Date.now() : was[k]?.listedAt;
+                    const wholeList = listedNow ? found.whole : was[k]?.wholeList !== false;
+                    const unlisted = found.listed === false && (!listedAt || !wholeList);
+                    const accounts = found.accounts ?? was[k]?.accounts;
                     const next = {...was, [k]: {
                         readAt: Date.now(), balances: [...withRead(was[k]?.balances, found, !!told), ...keptOf],
                         tokensRead: !!told && !found.missed.length && !unlisted,
                         ...(found.found ? {found: found.found} : {}),
                         ...(found.otherChecked ? {otherCheckedAt: Date.now()} : was[k]?.otherCheckedAt ? {otherCheckedAt: was[k].otherCheckedAt} : {}),
                         ...(accounts ? {accounts} : {}), ...(listedAt ? {listedAt} : {}),
+                        ...(listedAt && !wholeList ? {wholeList: false as const} : {}),
                     }};
                     latest.current = next;
                     return next;

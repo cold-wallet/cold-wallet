@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import axios from 'axios';
 import ChainAddressLoader, { chainAssetId, TRONGRID_GAP_MS, withRead } from './ChainAddressLoader';
+import { KEPT_ACCOUNTS } from './readSolana';
 import { keyAddress, UtxoKey, utxoKeyOf } from './utxoKeys';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { stateOf } from '../../refresh/refreshState';
@@ -427,6 +428,58 @@ describe('a Solana address of the wallet\'s', () => {
     await act(async () => { await result.current.refreshChains(); });
     expect(result.current.chainNoteOf(SOL_ADDRESS)).toMatch(/^New tokens aren’t looked for: Jupiter, which lists them, hasn’t answered since /);
     expect(symbols(result)).toEqual(['SOL', 'USDC']);
+  });
+
+  it('listed by Jupiter before the coin directory came, then Jupiter fails: what the node reads isn\'t all of it', async () => {
+    const get = vi.spyOn(axios, 'get').mockImplementation(async () => jupiterAnswer('1500000000', '2000000'));
+    vi.spyOn(axios, 'post').mockImplementation(async (_url, body) => nodeAnswer(body as { method: string }));
+    const { result, rerender } = open([{ network: 'solana', address: SOL_ADDRESS, addedAt: 1 }], { coins: null });
+    await pass(4000);
+    expect(symbols(result)).toEqual(['SOL']);
+    get.mockImplementation(() => refused(429));
+    rerender({ list: coins });
+    await pass(4000);
+    // (its USDC account was kept all the same: read by the node; but which tokens count wasn't told then)
+    expect(symbols(result)).toEqual(['SOL', 'USDC']);
+    expect(result.current.chainAddressRead(SOL_ADDRESS)).toBe(false);
+    expect(stateOf(result.current.tracker.current(), chainScope(SOL_ADDRESS)).error).toMatchObject({ kind: 'retry', quiet: true });
+  });
+
+  it('a token it holds that is counted only after Jupiter listed it is read by the node all the same', async () => {
+    const PUMP = 'pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn';
+    const tokenAmount = (a: string) => (a === 'pump-account' ? { amount: '5000000', decimals: 6, uiAmountString: '5' }
+      : { amount: '2000000', decimals: 6, uiAmountString: '2' });
+    const get = vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { amount: '1000000000', tokens: {
+      [USDC]: [{ account: 'usdc-account', ...tokenAmount('usdc-account') }],
+      [PUMP]: [{ account: 'pump-account', ...tokenAmount('pump-account') }] } } }));
+    vi.spyOn(axios, 'post').mockImplementation(async (_url, body) => {
+      const b = body as { method: string; params: [string[]] };
+      if (b.method === 'getBalance') return { data: { result: { value: 1_000_000_000 } } };
+      return { data: { result: { value: b.params[0].map(a => ({ data: { parsed: { info: {
+        owner: SOL_ADDRESS, mint: a === 'pump-account' ? PUMP : USDC, tokenAmount: tokenAmount(a) } } } })) } } };
+    });
+    const { result, rerender } = open([{ network: 'solana', address: SOL_ADDRESS, addedAt: 1 }], { coins });
+    await pass(4000);
+    expect(symbols(result)).toEqual(['SOL', 'USDC']);
+    // (the directory made again: PUMP's coin is this mint's now)
+    rerender({ list: { ...coins, PUMP: { id: 'pump-fun', symbol: 'pump', name: 'Pump', platforms: { solana: PUMP } } } as typeof coins });
+    get.mockImplementation(() => refused(500));
+    await pass(10 * 60_000 + 4000);
+    expect(result.current.chainAssets.map(a => [a.currency, a.amount])).toEqual([['SOL', '1'], ['USDC', '2'], ['PUMP', '5']]);
+    expect(result.current.chainAddressRead(SOL_ADDRESS)).toBe(true);
+  });
+
+  it('one with more token accounts than are kept: what the node reads isn\'t all of it', async () => {
+    const many = Object.fromEntries(Array.from({ length: KEPT_ACCOUNTS + 1 }, (_, i) =>
+      [`mint${i}`, [{ account: `acc${i}`, amount: '1', decimals: 0, uiAmountString: '1' }]]));
+    const get = vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { amount: '1500000000', tokens: many } }));
+    vi.spyOn(axios, 'post').mockImplementation(async (_url, body) => nodeAnswer(body as { method: string }));
+    const { result } = open([{ network: 'solana', address: SOL_ADDRESS, addedAt: 1 }], { coins });
+    await pass(4000);
+    expect(result.current.chainAddressRead(SOL_ADDRESS)).toBe(true);
+    get.mockImplementation(() => refused(500));
+    await pass(10 * 60_000 + 4000);
+    expect(result.current.chainAddressRead(SOL_ADDRESS)).toBe(false);
   });
 
   it('while Jupiter asks to wait, the next address isn\'t held: the node reads it at once', async () => {

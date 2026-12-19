@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { addDecimals, ACCOUNTS_PER_REQUEST, plainDecimal, readJupiter, readNode } from './readSolana';
+import { addDecimals, ACCOUNTS_PER_REQUEST, KEPT_ACCOUNTS, plainDecimal, readJupiter, readNode } from './readSolana';
 import { chainTokens, ChainReadError } from './readChains';
 
 const ADDRESS = '7tkzFg8RHBmMw1ncRJZCCZAizgq4rwCftTKYLce8RU8t';
@@ -58,15 +58,28 @@ describe('a Solana address, by Jupiter', () => {
       { network: 'solana', address: ADDRESS, symbol: 'WSOL', token: WSOL, decimals: 9, value: '1000000000', formatted: '1' },
       { network: 'solana', address: ADDRESS, symbol: 'AAPLX', token: SHARE, decimals: 8, value: '1000000000', formatted: '10.75' },
     ]);
-    // (the accounts of the tokens counted, for the node)
-    expect(read.accounts).toEqual({ acc1: USDC, acc2: USDC, acc3: WSOL, acc4: SHARE });
+    // (the accounts of its tokens, for the node: of those not counted now too)
+    expect(read.accounts).toEqual({ acc1: USDC, acc2: USDC, acc3: WSOL, acc4: SHARE, acc5: SPAM });
     expect(read.listed).toBe(true);
+    expect(read.whole).toBe(true);
+  });
+
+  it('keeps the accounts of the tokens counted first, even empty, and of the others those that hold something, so many', async () => {
+    const others = Object.fromEntries(Array.from({ length: KEPT_ACCOUNTS }, (_, i) => [`mint${i}`, [account(`other${i}`, '1', 0)]]));
+    vi.spyOn(axios, 'get').mockImplementation(() => answer({ amount: '0', tokens: {
+      ...others, [SPAM]: [account('empty', '0', 0)], [USDC]: [account('usdc-empty', '0', 6)] } }));
+    const read = await readJupiter(ADDRESS, tokens);
+    expect(Object.keys(read.accounts)).toHaveLength(KEPT_ACCOUNTS);
+    expect(read.accounts['usdc-empty']).toBe(USDC);
+    expect(read.accounts.empty).toBeUndefined();
+    expect(read.whole).toBe(false);
   });
 
   it('without the directory: its SOL alone', async () => {
     vi.spyOn(axios, 'get').mockImplementation(() => answer({ amount: '1', tokens: { [USDC]: [account('acc1', '1', 6)] } }));
     const read = await readJupiter(ADDRESS, null);
     expect(read.balances.map(b => b.symbol)).toEqual(['SOL']);
+    expect(read.accounts).toEqual({ acc1: USDC });
     expect(read.balances[0].formatted).toBe('0.000000001');
   });
 
@@ -84,7 +97,7 @@ describe('a Solana address, by the node', () => {
     ({ data: { parsed: { type: 'account', info: { owner, mint, tokenAmount: { amount, decimals, uiAmountString: ui } } } } });
 
   it('holds its SOL and what the accounts given before hold now, a few accounts a request; one closed or not its own any more, none', async () => {
-    const known: { [account: string]: string } = { gone: USDC, given: USDC };
+    const known: { [account: string]: string } = { gone: USDC, given: USDC, spam: SPAM };
     for (let i = 0; i < ACCOUNTS_PER_REQUEST; i++) known[`usdc${i}`] = USDC;
     const post = vi.spyOn(axios, 'post').mockImplementation((_url, body) => {
       const { method, params } = body as { method: string; params: [unknown] };
@@ -104,7 +117,10 @@ describe('a Solana address, by the node', () => {
       { network: 'solana', address: ADDRESS, symbol: 'USDC', token: USDC, decimals: 6,
         value: String(ACCOUNTS_PER_REQUEST * 1_000_000), formatted: String(ACCOUNTS_PER_REQUEST) },
     ]);
-    expect(Object.keys(read.accounts)).toHaveLength(ACCOUNTS_PER_REQUEST);
+    // (those still its own; of a token not counted now: not read, kept)
+    expect(Object.keys(read.accounts)).toHaveLength(ACCOUNTS_PER_REQUEST + 1);
+    expect(read.accounts.spam).toBe(SPAM);
+    expect(read.accounts.gone).toBeUndefined();
     expect(read.listed).toBe(false);
   });
 

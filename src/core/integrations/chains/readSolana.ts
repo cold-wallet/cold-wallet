@@ -21,12 +21,19 @@ export const ACCOUNTS_PER_REQUEST = 10;
 // (Wrapped SOL is a token like any other, WSOL, as wallets show it: not added to the SOL it can be made back into)
 const SOL_DECIMALS = 9;
 
-/** What a read of an address gave, and the token accounts of its tokens that are counted (account → mint), to be
- *  read by the node when Jupiter doesn't answer. `listed`: Jupiter gave them (all its tokens are known); else the
- *  node read those given before. */
+/** How many token accounts of an address are kept for the node (see SolanaRead.accounts): those of the tokens
+ *  counted first, then the others that hold something. */
+export const KEPT_ACCOUNTS = 200;
+
+/** What a read of an address gave, and its token accounts (account → mint), to be read by the node when Jupiter
+ *  doesn't answer: of every token Jupiter gave, not only of those counted now (a token the directory names later,
+ *  its coin told by market caps, is read by the node too). `listed`: Jupiter gave them (all its tokens are
+ *  known); else the node read those given before. `whole`: all of them are kept (a wallet with more than
+ *  KEPT_ACCOUNTS: not, and what the node reads of it isn't all of it). */
 export interface SolanaRead extends ChainRead {
     accounts: { [account: string]: string };
     listed: boolean;
+    whole: boolean;
 }
 
 /** A decimal number as digits ("0.000000001"), however it is written ("1e-9"); null: none. */
@@ -111,16 +118,20 @@ export async function readJupiter(address: string, tokens: Map<string, string> |
     if (!data || typeof data.amount !== 'string' || (data.tokens !== undefined && (typeof data.tokens !== 'object' || data.tokens === null))) {
         throw new ChainReadError(false, 'Jupiter gave a broken answer', false, 'Jupiter');
     }
-    const accounts: { [account: string]: string } = {};
-    const held: { mint: string; amount: ReturnType<typeof amountOf> }[] = [];
+    const held: { mint: string; account?: string; amount: ReturnType<typeof amountOf> }[] = [];
     Object.entries((data.tokens ?? {}) as Record<string, unknown>).forEach(([mint, list]) => {
         (Array.isArray(list) ? list : []).forEach((entry: { account?: unknown }) => {
-            held.push({mint, amount: amountOf(entry as Parameters<typeof amountOf>[0])});
-            if (tokens?.has(mint) && typeof entry?.account === 'string') accounts[entry.account] = mint;
+            const account = typeof entry?.account === 'string' ? entry.account : undefined;
+            held.push({mint, account, amount: amountOf(entry as Parameters<typeof amountOf>[0])});
         });
     });
+    // (the accounts kept: of the tokens counted, even empty; of the others, those that hold something)
+    const counted = (h: (typeof held)[number]) => !!tokens?.has(h.mint);
+    const keep = held.filter(h => h.account && (counted(h) || (h.amount?.value ?? 0n) > 0n))
+        .sort((a, b) => Number(counted(b)) - Number(counted(a)));
+    const accounts = Object.fromEntries(keep.slice(0, KEPT_ACCOUNTS).map(h => [h.account as string, h.mint]));
     const balances = [sol(address, big(data.amount)), ...(tokens ? tokenBalances(address, held, tokens) : [])];
-    return {balances, missed: [], accounts, listed: true};
+    return {balances, missed: [], accounts, listed: true, whole: keep.length <= KEPT_ACCOUNTS};
 }
 
 /** A request of the node's (JSON-RPC). */
@@ -140,8 +151,8 @@ async function rpc(method: string, params: unknown[], paced: <T>(ask: () => Prom
 }
 
 /** The node's read, for when Jupiter doesn't answer: the address's SOL, and the token accounts given before
- *  (`accounts`: account → mint), a few at a time; one closed, or that isn't the address's any more, holds none of
- *  it now. */
+ *  (`accounts`: account → mint) of the tokens counted, a few at a time; one closed, or that isn't the address's any
+ *  more, holds none of it now (and isn't kept). Those of the other tokens aren't read, and are kept. */
 export async function readNode(address: string, tokens: Map<string, string> | null, accounts: { [account: string]: string },
                                paced: <T>(ask: () => Promise<T>) => Promise<T> = (ask) => ask()): Promise<SolanaRead> {
     const balance = await rpc('getBalance', [address], paced) as { value?: unknown };
@@ -151,7 +162,7 @@ export async function readNode(address: string, tokens: Map<string, string> | nu
     const lamports = big(typeof balance.value === 'number' ? Math.trunc(balance.value) : balance.value);
     const known = Object.entries(accounts).filter(([, mint]) => tokens?.has(mint));
     const held: { mint: string; amount: ReturnType<typeof amountOf> }[] = [];
-    const still: { [account: string]: string } = {};
+    const still: { [account: string]: string } = Object.fromEntries(Object.entries(accounts).filter(([, mint]) => !tokens?.has(mint)));
     for (let i = 0; tokens && i < known.length; i += ACCOUNTS_PER_REQUEST) {
         const part = known.slice(i, i + ACCOUNTS_PER_REQUEST);
         const read = await rpc('getMultipleAccounts', [part.map(([a]) => a), {encoding: 'jsonParsed'}], paced) as { value?: unknown };
@@ -167,5 +178,5 @@ export async function readNode(address: string, tokens: Map<string, string> | nu
         });
     }
     const balances = [sol(address, lamports), ...(tokens ? tokenBalances(address, held, tokens) : [])];
-    return {balances, missed: [], accounts: tokens ? still : accounts, listed: false};
+    return {balances, missed: [], accounts: still, listed: false, whole: true};
 }
