@@ -9,7 +9,12 @@ import {CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED} from "./ccxtErro
 
 /** Those that let a page read their answers (asked from a browser with made-up keys; with which ccxt and when: CHECKED_WITH in
  *  proxy/exchanges). */
-export const DIRECT = new Set(['bitopro', 'blockchaincom', 'blofin', 'bybit', 'bybiteu', 'bybitid', 'delta', 'deribit', 'okx', 'paymium', 'upbit', 'woo']);
+export const DIRECT = new Set(['bitopro', 'blockchaincom', 'blofin', 'bybit', 'bybiteu', 'bybitid', 'delta', 'deribit', 'gemini', 'okx', 'paymium',
+    'upbit', 'woo']);
+/** Those that answer a page only in the countries they serve, and elsewhere turn it away so that a browser can't read
+ *  even that (Gemini: checked from the US and from Ukraine). */
+const COUNTRIES_ONLY = new Set(['gemini']);
+export const servesCountriesOnly = (exchange: string): boolean => COUNTRIES_ONLY.has(ccxtName(exchange));
 /** Those that are sent the pass-phrase as it is: it goes through the proxy too. */
 const PASS_PHRASE_SENT = new Set(['apex', 'bitget', 'myokx', 'okxus']);
 

@@ -86,8 +86,8 @@ it('the exchanges were checked with the ccxt that is used (if not: check them, s
 
 it('only exchanges that answer are offered, and those through the proxy only where there is one', async () => {
     const offered = await ccxtConnector.getExchangesAsync();
-    expect(offered).toEqual(expect.arrayContaining(['bybit', 'kraken', 'coinbase', ...Object.keys(PROXY_HOSTS)]));
-    ['gemini', 'alpaca', 'bitteam', 'hyperliquid', 'binance'].forEach((name) => expect(offered).not.toContain(name));
+    expect(offered).toEqual(expect.arrayContaining(['bybit', 'kraken', 'coinbase', 'gemini', ...Object.keys(PROXY_HOSTS)]));
+    ['binanceus', 'alpaca', 'bitteam', 'hyperliquid', 'binance'].forEach((name) => expect(offered).not.toContain(name));
     expect([viaProxy('huobi'), viaProxy('bybit'), viaProxy('constructor')]).toEqual([true, false, false]);
     vi.stubEnv('VITE_EXCHANGE_PROXY', '');
     vi.stubEnv('DEV', false);
@@ -140,6 +140,60 @@ it("the same for an exchange asked directly, where the address is the user's", a
             ? json({error: {name: 'no_authorization_ip', message: 'This is not a verified IP.'}}, 401) : json([]));
     });
     expect(await code('upbit')).toBe(CCXT_YOUR_ADDRESS);
+});
+
+describe('Gemini, asked directly', () => {
+    /** Gemini as it answers where it serves: `answers` by the path asked (ccxt in Node has a fetch of its own). */
+    const gemini = (answers: Record<string, [unknown, number?]>) => {
+        vi.spyOn(ccxt.gemini.prototype as any, 'loadMarkets').mockImplementation(async function (this: any) {
+            Object.assign(this, {markets: {}, markets_by_id: {}, currencies: {}, currencies_by_id: {}});
+        });
+        vi.spyOn(ccxt.gemini.prototype as any, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+            this.fetchImplementation = async (url: string) => {
+                const [body, status] = answers[new URL(url).pathname] ?? [{result: 'error', reason: 'NotFound', message: 'no such'}, 404];
+                return json(body, status);
+            };
+        });
+    };
+
+    it('is asked at its API only: not at the page of its site that no page elsewhere can read', async () => {
+        const asked: string[] = [];
+        vi.spyOn(ccxt.gemini.prototype as any, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+            this.fetchImplementation = async (url: string) => {
+                asked.push(new URL(url).hostname);
+                return json(new URL(url).pathname === '/v1/symbols' ? [] : [{type: 'exchange', currency: 'BTC', amount: '1'}]);
+            };
+        });
+        const {success} = await ccxtConnector.loadUserData('gemini', 'account-made-up-key', SECRET, null, null);
+        expect([success, [...new Set(asked)]]).toEqual([true, ['api.gemini.com']]);
+    });
+
+    it('keys it turns down are told as such', async () => {
+        gemini({'/v1/balances': [{result: 'error', reason: 'InvalidApiKey', message: 'Invalid API key'}, 400]});
+        expect(await code('gemini', SECRET, 'account-made-up-key')).toBe(CCXT_REJECTED);
+    });
+
+    it('has its staked coins in an account of their own, beside its balance', async () => {
+        gemini({
+            '/v1/balances': [[{type: 'exchange', currency: 'BTC', amount: '0.5', available: '0.5', availableForWithdrawal: '0.5'}]],
+            '/v1/balances/staking': [[
+                {type: 'Staking', currency: 'SOL', balance: 10, available: 0, availableForWithdrawal: 10, balanceByProvider: {p: {balance: 10}}},
+                {type: 'Staking', currency: 'ETH', balance: 0.25, available: 0, availableForWithdrawal: 0.25, balanceByProvider: {p: {balance: 0.25}}},
+            ]],
+        });
+        const {success, result, accounts} = await ccxtConnector.loadUserData('gemini', 'account-made-up-key', SECRET, null, null);
+        expect([success, accounts]).toEqual([true, {Staking: 'ok'}]);
+        expect(result?.map((a) => [a.name, a.amount])).toEqual([['BTC SPOT', '0.5'], ['SOL Staking', '10'], ['ETH Staking', '0.25']]);
+    });
+
+    it('where these keys may not read its staking, the balance is there, and the account said not given', async () => {
+        gemini({
+            '/v1/balances': [[{type: 'exchange', currency: 'BTC', amount: '0.5'}]],
+            '/v1/balances/staking': [{result: 'error', reason: 'MissingRole', message: 'API key is missing the role'}, 403],
+        });
+        const {success, result, accounts} = await ccxtConnector.loadUserData('gemini', 'account-made-up-key', SECRET, null, null);
+        expect([success, accounts, result?.map((a) => a.name)]).toEqual([true, {Staking: 'refused'}, ['BTC SPOT']]);
+    });
 });
 
 const holdings = async (name: string, secret = SECRET, key = 'made-up-key') => {
@@ -407,7 +461,7 @@ describe('the account coins arrive in, beside the one traded from', () => {
 describe('an answer that is no data', () => {
     const PAGE_OF_WORDS = '<!DOCTYPE html><html><body>Scheduled maintenance</body></html>';
     // (these say what is wrong in other ways: coinone isn't asked, lbank can't sign with such a secret)
-    const names = [...Object.keys(PROXY_HOSTS), 'bitopro', 'blockchaincom', 'blofin', 'bybit', 'delta', 'deribit', 'paymium', 'upbit', 'woo']
+    const names = [...Object.keys(PROXY_HOSTS), 'bitopro', 'blockchaincom', 'blofin', 'bybit', 'delta', 'deribit', 'gemini', 'paymium', 'upbit', 'woo']
         .filter((name) => !['coinone', 'lbank'].includes(name));
 
     it.each(names)('%s: is no answer, and not an empty account', async (name) => {
@@ -419,7 +473,8 @@ describe('an answer that is no data', () => {
             vi.spyOn((ccxt as any)[name].prototype, 'loadFetchImplementation').mockImplementation(async function (this: any) {
                 this.fetchImplementation = async () => json(answer);
             });
-            const key = name === 'coinbase' ? 'organizations/made-up/apiKeys/made-up' : 'made-up-key';
+            // (Gemini's are of an account, and say so: ccxt takes no other)
+            const key = name === 'coinbase' ? 'organizations/made-up/apiKeys/made-up' : name === 'gemini' ? 'account-made-up-key' : 'made-up-key';
             const {success, code: was} = await ccxtConnector.loadUserData(name, key, SECRET, PASS, null);
             // (cex and cryptocom: ccxt itself says it isn't an answer, as an error of the exchange)
             expect([success, was]).toEqual([false, ['cex', 'cryptocom'].includes(name) ? undefined : CCXT_NO_ANSWER]);

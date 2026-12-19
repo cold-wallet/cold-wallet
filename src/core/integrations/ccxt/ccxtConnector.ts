@@ -52,6 +52,10 @@ async function serverAnswers(url: unknown): Promise<boolean> {
     }
 }
 
+/** What ccxt is told of an exchange beyond its keys. Gemini's currencies it reads from a page of Gemini's site, which a
+ *  page elsewhere can't read: it would ask five times each time, in vain. */
+const OPTIONS: Record<string, object> = {gemini: {fetchCurrencies: {webApiEnable: false}}};
+
 /** What an exchange's API asks for, by ccxt's names. */
 const requiredOf = (instance: any): string[] => {
     const required: Record<string, boolean> = instance.requiredCredentials || {};
@@ -222,6 +226,7 @@ const ccxtConnector = {
                     apiKey: apiKey,
                     secret: asKey(apiSecret),
                     password: password,
+                    ...(Object.prototype.hasOwnProperty.call(OPTIONS, name) ? {options: OPTIONS[name]} : {}),
                 });
                 tieAnswers(exchangeInstance);
                 if (viaProxy(exchange)) {

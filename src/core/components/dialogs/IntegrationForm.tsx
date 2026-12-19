@@ -123,8 +123,9 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   } else if (!fields) {
     if (on) state = 'On';
     note = gone ? 'It can’t be connected' : 'It can’t be connected yet';
-  } else if (on && !filled(fields, saved) && doing.why !== 'closed') {
-    // (an earlier version didn't ask for a pass-phrase, and saved it as on; to one closed to browsers it is no help)
+  } else if (on && !filled(fields, saved) && doing.why !== 'closed' && doing.why !== 'country') {
+    // (an earlier version didn't ask for a pass-phrase, and saved it as on; to one closed to browsers, or to this
+    // country, it is no help)
     state = 'On';
     failed = true;
     note = incompleteText(what);

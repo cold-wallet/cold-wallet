@@ -255,6 +255,14 @@ describe('one that is on', () => {
     expect(note()).toMatch(/^Ku[cC]oin doesn’t seem to allow connecting from a browser\.$/);
   });
 
+  it('not answering in this country, it says so, and is not told to fill in what is missing', async () => {
+    connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
+    status = fail({}, 'ccxt:gemini', 3, 'x', 'fatal', true, 'country');
+    open('gemini', { integrations: { gemini: exchange({ enabled: true }) } });
+    await screen.findByPlaceholderText('gemini API pass-phrase');
+    expect(note()).toBe('Gemini doesn’t answer in the country this device is in.');
+  });
+
   it('says so where keys are missing', async () => {
     expect(said('binance', { binanceIntegrationEnabled: true }, {})).toEqual(['On', 'The saved keys aren’t complete', true]);
     // (saved as on before there was a field for the pass-phrase)

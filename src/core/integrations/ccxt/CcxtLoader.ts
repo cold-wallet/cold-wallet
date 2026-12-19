@@ -9,7 +9,7 @@ import {
 } from "./ccxtErrors";
 import {accountScope, ExchangeAccount, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
 import {onDevSite} from "./accountProbe";
-import {TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
+import {servesCountriesOnly, TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
@@ -33,6 +33,9 @@ const WHY: Record<number, Refusal> = {
     [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported', [CCXT_UNSIGNED]: 'unsigned',
     [CCXT_OUR_ADDRESS]: 'our-address', [CCXT_YOUR_ADDRESS]: 'your-address',
 };
+/** Why it didn't go on, of `exchange`: one that answers only in the countries it serves isn't closed to browsers. */
+const whyOf = (exchange: string, code: number): Refusal | undefined =>
+    (code === CCXT_CLOSED && servesCountriesOnly(exchange) ? 'country' : WHY[code]);
 /** Those that pass by themselves: said only where it is being switched on, and retried quietly once it is. */
 const PASSES: Record<number, Refusal> = {
     [CCXT_NO_ANSWER]: 'no-answer', [CCXT_PROXY_FAILED]: 'proxy-failed', [CCXT_PROXY_BUSY]: 'proxy-busy', [CCXT_PROXY_STOPPED]: 'proxy-stopped',
@@ -231,7 +234,7 @@ export default function CcxtLoader(
                 if (response.code === CCXT_CLOSED) closed.current.add(exchange);
                 // (one that has answered since isn't closed: it just gives no answer now)
                 const code = response.code === CCXT_NO_ANSWER && closed.current.has(exchange) && unheard(exchange) ? CCXT_CLOSED : response.code;
-                settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(code), NOTHING_TO_DO.includes(code), WHY[code]);
+                settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(code), NOTHING_TO_DO.includes(code), whyOf(exchange, code));
             })));
         });
     };
@@ -251,7 +254,7 @@ export default function CcxtLoader(
         const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
         const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
         if (!response.success) {
-            return {refused: WHY[response.code] ?? PASSES[response.code] ?? (response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
+            return {refused: whyOf(exchange, response.code) ?? PASSES[response.code] ?? (response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
         }
         return {
             take: () => {
