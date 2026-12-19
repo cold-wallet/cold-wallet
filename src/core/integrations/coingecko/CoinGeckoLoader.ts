@@ -148,8 +148,11 @@ export default function CoinGeckoLoader(
         // after the device clock went back, counts as due)
         const age = Date.now() - coinGeckoCurrenciesFetchedAt;
         // (market caps newer than those it was made with: it is made again, each symbol's coin told by them; on the
-        // device where the coins it leaves out are kept, see rankDirectory, else downloaded)
-        const ranked = !capsNow.current.caps || capsNow.current.at <= directoryRankedAt || !!directoryRest;
+        // device where the coins it leaves out are kept, see rankDirectory, else downloaded: once the round of pages
+        // is done, not after each, for where the browser can't keep them it would be a download a visit)
+        const round = roundNow.current;
+        const roundGoingOn = !!round && round.next <= MARKET_PAGES;
+        const ranked = !capsNow.current.caps || capsNow.current.at <= directoryRankedAt || !!directoryRest || roundGoingOn;
         if (corrected && directorySize && age >= 0 && age < CURRENCIES_TTL_MS && ranked) {
             return
         }

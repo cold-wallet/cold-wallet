@@ -635,6 +635,23 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun');
   });
 
+  it('where the browser can\'t keep the coins it leaves out: downloaded once the round of pages is done, not after each page', async () => {
+    api.fetchMarketCaps.mockImplementation(async (n: number) => page(n));
+    const { storage, factory } = device();
+    saved(storage);
+    // four short visits, a page each; the coins left out lost after each
+    for (let visit = 1; visit <= 4; visit++) {
+      const { unmount } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+      await flush(100_000);
+      expect(api.fetchMarketCaps).toHaveBeenCalledTimes(visit);
+      expect(api.fetchCurrencies).toHaveBeenCalledTimes(visit < 4 ? 0 : 1);
+      unmount();
+      storage.removeItem('coinGeckoDirectoryRest');
+    }
+    expect(api.fetchCurrencies.mock.calls[0][0]).toEqual({ 'coin-1': 1, 'pump-fun': 9e8, 'coin-3': 3, 'coin-4': 4 });
+    expect(JSON.parse(storage.getItem('coinGeckoCurrencies')!).PUMP.id).toBe('pump-fun');
+  }, 120_000);
+
   it('…downloaded with them where the coins it leaves out aren\'t kept (saved by an earlier version)', async () => {
     const { storage, factory } = device();
     saved(storage, { withRest: false });
