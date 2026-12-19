@@ -334,8 +334,9 @@ export default function ColdWallet(
         metaMaskHasProvider,
         metaMaskHandleConnect,
     } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
-    // the wallet's Tron, TON, Bitcoin and Litecoin addresses (and keys): each a source of its own, as an EVM address
-    // (their tokens are those of the directory as this version keeps it: an older one has no Tron or TON contracts)
+    // the wallet's Tron, TON, Bitcoin, Litecoin and Solana addresses (and keys): each a source of its own, as an EVM
+    // address (their tokens are those of the directory as this version keeps it: an older one has none of their
+    // contracts, or not Solana's)
     const chains = ChainAddressLoader(demoSession, loadingUserDataAllowed, binanceCurrencies,
         coinGeckoDirectoryCurrent ? coinGeckoCurrencies : null, balanceStorage, userData, refreshTracker,
         (address, network) => changeUserData((now) => ({...now, settings: withAddressNetwork(now.settings, address, network)})))
@@ -780,6 +781,7 @@ export default function ColdWallet(
         tokenListRetryAt: coinListRetryAt,
         addressRead: (address: string) => (chains.isChainAddress(address) ? chains.chainAddressRead(address) : addressRead(address)),
         keyOfAddress: chains.chainKeyOf,
+        addressNote: chains.chainNoteOf,
         scopesOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainScopesOf(sourceKey)
             : sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };
