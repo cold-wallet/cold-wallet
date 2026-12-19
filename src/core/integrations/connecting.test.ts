@@ -19,6 +19,11 @@ describe("what is said of an exchange's accounts", () => {
     });
 });
 
+it("a key that isn't an account's is told as such, not as one the exchange turned down", () => {
+    expect(refusalText('account-key', 'Gemini', 'keys'))
+        .toBe('This doesn’t look like Gemini’s account API key (it starts with account-). Master keys can’t be used here.');
+});
+
 describe('an account named from its refresh scope', () => {
     it.each([
         ['ccxt:gate/isolated margin', 'Isolated Margin'],

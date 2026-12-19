@@ -4,7 +4,7 @@ import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector, {AccountRead, CcxtBalances} from "./ccxtConnector";
 import {
-    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
+    CCXT_ACCOUNT_KEY, CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {accountScope, ExchangeAccount, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
@@ -24,14 +24,14 @@ const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {
     return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSIGNED, CCXT_UNSUPPORTED,
-        CCXT_OUR_ADDRESS, CCXT_YOUR_ADDRESS].includes(code)
+        CCXT_OUR_ADDRESS, CCXT_YOUR_ADDRESS, CCXT_ACCOUNT_KEY].includes(code)
         ? 'fatal' : 'retry';
 }
 /** The reasons that are known, apart from keys turned down and no answer. */
 const WHY: Record<number, Refusal> = {
     [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
     [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported', [CCXT_UNSIGNED]: 'unsigned',
-    [CCXT_OUR_ADDRESS]: 'our-address', [CCXT_YOUR_ADDRESS]: 'your-address',
+    [CCXT_OUR_ADDRESS]: 'our-address', [CCXT_YOUR_ADDRESS]: 'your-address', [CCXT_ACCOUNT_KEY]: 'account-key',
 };
 /** Why it didn't go on, of `exchange`: one that answers only in the countries it serves isn't closed to browsers. */
 const whyOf = (exchange: string, code: number): Refusal | undefined =>

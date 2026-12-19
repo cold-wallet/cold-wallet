@@ -4,7 +4,7 @@ import {createProxy} from '../../../../proxy/handler';
 import {CHECKED_WITH, PROXY_HOSTS} from '../../../../proxy/exchanges';
 import {dependencies} from '../../../../package.json';
 import {
-    CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNSIGNED,
+    CCXT_ACCOUNT_KEY, CCXT_LETTERS, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED, CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNSIGNED,
     CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, refusalIn, told,
 } from './ccxtErrors';
 import {exchangeAccounts} from './exchangeAccounts';
@@ -166,6 +166,14 @@ describe('Gemini, asked directly', () => {
         });
         const {success} = await ccxtConnector.loadUserData('gemini', 'account-made-up-key', SECRET, null, null);
         expect([success, [...new Set(asked)]]).toEqual([true, ['api.gemini.com']]);
+    });
+
+    it("a key that isn't an account's is said so before anything is sent", async () => {
+        const asked: string[] = [];
+        vi.spyOn(ccxt.gemini.prototype as any, 'loadFetchImplementation').mockImplementation(async function (this: any) {
+            this.fetchImplementation = async (url: string) => { asked.push(url); return json([]); };
+        });
+        expect([await code('gemini', SECRET, 'master-made-up-key'), asked]).toEqual([CCXT_ACCOUNT_KEY, []]);
     });
 
     it('keys it turns down are told as such', async () => {

@@ -6,14 +6,14 @@ import {ccxtFields} from "../integrationKeys";
 import {sendableHeaders} from "../sendable";
 import {giveUpAfter} from "../answerTime";
 import {
-    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
+    CCXT_ACCOUNT_KEY, CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
     CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, answerOf, refusalIn, tieAnswers, told,
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
 import {accountBalance, type Balances, cryptocomMain, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
-import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, viaProxy} from "./exchangeProxy";
+import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, servesCountriesOnly, viaProxy} from "./exchangeProxy";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -55,6 +55,10 @@ async function serverAnswers(url: unknown): Promise<boolean> {
 /** What ccxt is told of an exchange beyond its keys. Gemini's currencies it reads from a page of Gemini's site, which a
  *  page elsewhere can't read: it would ask five times each time, in vain. */
 const OPTIONS: Record<string, object> = {gemini: {fetchCurrencies: {webApiEnable: false}}};
+
+/** ccxt signs for Gemini only with an account's key, which says so ("account-…"): any other (a master key) it turns
+ *  down itself, before anything is sent. */
+const notAnAccountKey = (name: string, apiKey: string): boolean => name === 'gemini' && !String(apiKey ?? '').includes('account');
 
 /** What an exchange's API asks for, by ccxt's names. */
 const requiredOf = (instance: any): string[] => {
@@ -212,6 +216,7 @@ const ccxtConnector = {
         const name = ccxtName(exchange);
         const exchangeClass = (ccxt as any)[name];
         if (needsFixedAddress(exchange)) return ApiResponse.fail(CCXT_UNSUPPORTED, `${exchange} takes keys only from an address that doesn't change`);
+        if (notAnAccountKey(name, apiKey)) return ApiResponse.fail(CCXT_ACCOUNT_KEY, `${exchange} is signed for only with an account's key`);
         if (exchangeClass) {
             let exchangeInstance: any;
             let unsigned = false;
@@ -375,7 +380,10 @@ const ccxtConnector = {
                 // (not a timeout, nor an answer that says it is busy: those are kinds of it)
                 const noResponse = unreachable && error.constructor === ccxt.NetworkError;
                 const letters = noResponse && !sendableHeaders(exchangeInstance?.last_request_headers);
-                const closed = unheard && noResponse && !letters && !viaProxy(exchange) && await serverAnswers(exchangeInstance?.last_request_url);
+                // (one that answers only in the countries it serves is looked into each time: it may have answered here
+                // before, and this device be elsewhere now)
+                const closed = (unheard || servesCountriesOnly(exchange)) && noResponse && !letters && !viaProxy(exchange)
+                    && await serverAnswers(exchangeInstance?.last_request_url);
                 // Said only of one that can be reached: to one that can't, more keys are no help. (ccxt itself asks
                 // for no balances without them; the public data it asks for first says whether it answers.)
                 if (!unreachable && exchangeInstance && !exchangeInstance.checkRequiredCredentials(false)) {

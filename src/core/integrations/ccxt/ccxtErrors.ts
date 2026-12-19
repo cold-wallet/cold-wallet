@@ -25,6 +25,8 @@ export const CCXT_PROXY_STOPPED = -9;
 /** The keys are limited to IP addresses: ours, that of the proxy, or this device's isn't one of them. */
 export const CCXT_OUR_ADDRESS = -10;
 export const CCXT_YOUR_ADDRESS = -11;
+/** The key isn't of the kind ccxt signs with for this exchange (Gemini: an account's, not a master key): nothing was sent. */
+export const CCXT_ACCOUNT_KEY = -12;
 
 /** Where an exchange says only by a code that it says no: what it says when all is well (ccxt throws only for the codes
  *  it knows of these). HTX's newer answers (its futures v5) have no `status`, only a code; HashKey's come as all is well. */

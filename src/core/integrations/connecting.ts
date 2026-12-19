@@ -8,13 +8,13 @@ import {accountTitleOf, exchangeAccounts} from "./ccxt/exchangeAccounts";
 /** Why it didn't go on: the keys were turned down; nothing came back; it is there, but doesn't let a page in a
  *  browser read its answers, or doesn't answer in the country this device is in; the app no longer knows it; it asks for something that can't be given here, or for
  *  more than was saved; what was saved has characters no request can carry, or a secret nothing can be signed with; the keys
- *  are limited to IP addresses, and the proxy's, or this device's, isn't one of them; its library didn't load; the time here
+ *  are limited to IP addresses, and the proxy's, or this device's, isn't one of them; the key isn't an account's (Gemini); its library didn't load; the time here
  *  is too far from its own; of OKX's two accounts, the sub-account or the trading one isn't given; it answers only once a
  *  minute, and was asked already; one of its accounts isn't given to these keys, or couldn't be read, while the rest is;
  *  our proxy, which asks it, failed, is too busy, or passes on no keys from here for a
  *  while, after too many wrong ones; or it failed in some other way. */
 export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'country' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'unsigned' | 'not-loaded'
-    | 'our-address' | 'your-address'
+    | 'our-address' | 'your-address' | 'account-key'
     | 'clock' | 'no-sub' | 'only-sub' | 'no-account' | 'account-failed' | 'wait'
     | 'proxy-failed' | 'proxy-busy' | 'proxy-stopped' | 'failed';
 
@@ -52,6 +52,7 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
             : `The keys have characters ${title} can’t take. Copy them again, or type them in English letters.`;
         case 'unsigned': return `This doesn’t look like ${title}’s API secret. Copy it again, all of it.`;
         case 'our-address': return `These keys are limited to IP addresses, and our proxy’s isn’t one of them. Make ${title} keys without that limit.`;
+        case 'account-key': return `This doesn’t look like ${title}’s account API key (it starts with account-). Master keys can’t be used here.`;
         case 'your-address': return `These keys are limited to IP addresses, and yours isn’t one of them. Check the list on ${title}.`;
         case 'not-loaded': return `Couldn’t load what reads ${title}. Check your connection, or reload the page.`;
         case 'clock': return `${title} turned down the time of this device. Check its clock.`;
