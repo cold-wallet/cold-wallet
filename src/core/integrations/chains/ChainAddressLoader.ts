@@ -334,7 +334,9 @@ export default function ChainAddressLoader(
                     const listedAt = listedNow ? Date.now() : was[k]?.listedAt;
                     const wholeList = listedNow ? found.whole : was[k]?.wholeList !== false;
                     const unlisted = found.listed === false && (!listedAt || !wholeList);
-                    const accounts = found.accounts ?? was[k]?.accounts;
+                    // (its accounts as Jupiter gave them without the directory: only where none were kept, since then
+                    // those of the tokens counted weren't put first, and may be left out of a long list)
+                    const accounts = found.listed && !told ? was[k]?.accounts ?? found.accounts : found.accounts ?? was[k]?.accounts;
                     const next = {...was, [k]: {
                         readAt: Date.now(), balances: [...withRead(was[k]?.balances, found, !!told), ...keptOf],
                         tokensRead: !!told && !found.missed.length && !unlisted,

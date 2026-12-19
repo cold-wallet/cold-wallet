@@ -469,6 +469,31 @@ describe('a Solana address of the wallet\'s', () => {
     expect(result.current.chainAddressRead(SOL_ADDRESS)).toBe(true);
   });
 
+  it('listed by Jupiter without the coin directory (as a visit begins): the accounts kept stay, the tokens counted with them', async () => {
+    const spam = Object.fromEntries(Array.from({ length: KEPT_ACCOUNTS + 1 }, (_, i) =>
+      [`spam${i}`, [{ account: `spam-acc${i}`, amount: '1', decimals: 0, uiAmountString: '1' }]]));
+    const get = vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { amount: '1500000000', tokens: {
+      ...spam, [USDC]: [{ account: 'usdc-account', amount: '2000000', decimals: 6, uiAmountString: '2' }] } } }));
+    vi.spyOn(axios, 'post').mockImplementation(async (_url, body) => {
+      const b = body as { method: string; params: [string[]] };
+      if (b.method === 'getBalance') return { data: { result: { value: 1_500_000_000 } } };
+      return { data: { result: { value: b.params[0].map(a => (a === 'usdc-account' ? { data: { parsed: { info: {
+        owner: SOL_ADDRESS, mint: USDC, tokenAmount: { amount: '2000000', decimals: 6, uiAmountString: '2' } } } } } : null)) } } };
+    });
+    const { result, rerender, storage } = open([{ network: 'solana', address: SOL_ADDRESS, addedAt: 1 }], { coins });
+    await pass(4000);
+    rerender({ list: null });
+    await pass(10 * 60_000 + 4000);
+    const kept = JSON.parse(storage.getItem('chainAddressData') ?? '{}')[SOL_ADDRESS.toLowerCase()].accounts;
+    expect(kept['usdc-account']).toBe(USDC);
+    // (the directory here, Jupiter asks to wait: the node reads USDC still; not all of it, as before)
+    get.mockImplementation(() => refused(429));
+    rerender({ list: coins });
+    await pass(4000);
+    expect(symbols(result)).toEqual(['SOL', 'USDC']);
+    expect(result.current.chainAddressRead(SOL_ADDRESS)).toBe(false);
+  });
+
   it('one with more token accounts than are kept: what the node reads isn\'t all of it', async () => {
     const many = Object.fromEntries(Array.from({ length: KEPT_ACCOUNTS + 1 }, (_, i) =>
       [`mint${i}`, [{ account: `acc${i}`, amount: '1', decimals: 0, uiAmountString: '1' }]]));
