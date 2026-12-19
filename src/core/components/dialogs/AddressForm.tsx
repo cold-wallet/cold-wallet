@@ -15,6 +15,7 @@ const READ_OF = {
   ton: 'TON address: its TON and its jettons are read.',
   bitcoin: 'Bitcoin address: its BTC is read.',
   litecoin: 'Litecoin address: its LTC is read.',
+  solana: 'Solana address: its SOL and its tokens are read. Staked SOL isn’t: add it by hand.',
 } as const;
 /** What is read of a wallet's key: its addresses are worked out here, and only they are asked about. */
 const readOfKey = (coins: string) =>
@@ -42,7 +43,7 @@ export default function AddressForm({ tracked, initial = '', renaming, keyOf, on
 
   const found = detectAddress(text);
   const network = found.kind === 'evm' || found.kind === 'tron' || found.kind === 'ton' || found.kind === 'bitcoin'
-    || found.kind === 'litecoin' ? found.kind : null;
+    || found.kind === 'litecoin' || found.kind === 'solana' ? found.kind : null;
   const address = renaming ? renaming.address : network && 'address' in found ? found.address : null;
   const listed = renaming || !address ? undefined : trackedAddress(tracked, address);
   // (a wallet's key on the list written more narrowly, a zpub of this xpub: it is written as this one now)

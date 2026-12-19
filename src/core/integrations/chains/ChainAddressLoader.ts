@@ -1,4 +1,4 @@
-// integrations/chains/ChainAddressLoader.ts — the balances of the wallet's Tron, TON, Bitcoin and Litecoin addresses
+// integrations/chains/ChainAddressLoader.ts — the balances of the wallet's Tron, TON, Bitcoin, Litecoin and Solana addresses
 // (and its Bitcoin and Litecoin keys: see utxoKeys): read once it opens, every ten minutes after that, and when asked
 // (a click on refresh). Each address is a source of its own, as an EVM address is (see MetaMaskLoader): its group on
 // the dashboard, its line in the history. Its holdings are all read at once, so one refresh scope covers them (see
@@ -27,13 +27,17 @@ import {ChainBalance, ChainRead, ChainReadError, chainTokens, failure, readTon, 
 import {Esplora, readUtxo, ServerChoice, UtxoFinds, UtxoFound, UtxoRead} from "./readUtxo";
 import {inTime} from "../answerTime";
 import type {UtxoNetwork} from "./utxoKeys";
+import {readJupiter, readNode, SolanaRead} from "./readSolana";
 
 /** What was read of each address (by its key, see keyOf): when, its balances, and whether its tokens were all
  *  told then (none are without the coin directory; a TRC-20 token whose decimals didn't come isn't). A Bitcoin
  *  or Litecoin key's: what was found of it on each network (see readUtxo; one network's alone, as it was kept
- *  before keys were read on both), and when it was last read on the network it isn't on the list as. */
+ *  before keys were read on both), and when it was last read on the network it isn't on the list as. A Solana
+ *  address's: the accounts of its tokens counted (account → mint: read by the node when Jupiter doesn't answer,
+ *  see readSolana), and when Jupiter last gave them all. */
 export type ChainData = { [key: string]: {
     readAt: number; balances: ChainBalance[]; tokensRead?: boolean; found?: UtxoFinds | UtxoFound; otherCheckedAt?: number;
+    accounts?: { [account: string]: string }; listedAt?: number;
 } };
 
 /** What was found of a key on each network, as kept (`network`: the one it is on the list as). */
@@ -59,6 +63,16 @@ const ESPLORA_GAP_MS: { [host: string]: number } = {
     'https://blockstream.info/api': 250, 'https://mempool.space/api': 700, 'https://litecoinspace.org/api': 600,
 };
 const ESPLORA_PAUSE_MS = 10_000;
+/** Jupiter's keyless limit is shared by every device of the network: five at once, then one in two seconds. Each
+ *  request a little more than that after the one before; once it asks to wait, a minute without it (the node reads
+ *  what it can meanwhile, see readSolana). The node: as often as it is needed, a moment apart. */
+export const JUPITER_GAP_MS = 2_500;
+const JUPITER_PAUSE_MS = 60_000;
+const SOLANA_NODE_GAP_MS = 500;
+const SOLANA_NODE_PAUSE_MS = 10_000;
+/** A Solana address whose tokens Jupiter hasn't given for this long: it is said that new ones aren't looked for
+ *  (those it gave are still read, by the node). */
+export const UNLISTED_FOR_MS = 24 * 3_600_000;
 /** How many times one request of a key's read is asked, as the server asks to wait, before the read fails. */
 const ESPLORA_TRIES = 3;
 /** One that didn't answer (in time, or with an error of its own: litecoinspace fails a third of its answers at
@@ -72,7 +86,7 @@ const ESPLORA_ANSWER_MS = 6_000;
 export const OTHER_NETWORK_LOOK_EVERY = 60 * 60_000;
 /** The servers each network is read from, as said when it fails (one the error doesn't name itself). */
 const SERVICE: { readonly [network in ChainNetwork]: string } =
-    {tron: 'TronGrid', ton: 'tonapi', bitcoin: 'blockstream.info', litecoin: 'litecoinspace.org'};
+    {tron: 'TronGrid', ton: 'tonapi', bitcoin: 'blockstream.info', litecoin: 'litecoinspace.org', solana: 'Jupiter'};
 /** A network with no tokens: what it holds is all told without the coin directory. */
 const NO_TOKENS = new Map<string, string>();
 
@@ -118,7 +132,7 @@ export default function ChainAddressLoader(
     const reading = !isDemoMode && loadingUserDataAllowed && addresses.length > 0;
 
     const tokens = useMemo(() => ({tron: chainTokens(coinGeckoCurrencies, 'tron'), ton: chainTokens(coinGeckoCurrencies, 'ton'),
-        bitcoin: NO_TOKENS, litecoin: NO_TOKENS}), [coinGeckoCurrencies]);
+        bitcoin: NO_TOKENS, litecoin: NO_TOKENS, solana: chainTokens(coinGeckoCurrencies, 'solana')}), [coinGeckoCurrencies]);
     const tokensNow = useRef(tokens);
     tokensNow.current = tokens;
 
@@ -137,6 +151,36 @@ export default function ChainAddressLoader(
             throw e;
         }
     };
+    // Jupiter's requests and the Solana node's, each one after another (see JUPITER_GAP_MS); not Jupiter while it
+    // asked to wait (the node is asked instead, at once)
+    const jupiter = useRef({last: 0, busyUntil: 0});
+    const node = useRef({last: 0, busyUntil: 0});
+    const pacedBy = (at: typeof jupiter, gap: number, pause: number, failWhileBusy: boolean) => async <T, >(ask: () => Promise<T>): Promise<T> => {
+        if (failWhileBusy && Date.now() < at.current.busyUntil) throw new ChainReadError(true, 'Jupiter asked to wait', false, 'Jupiter');
+        const wait = Math.max(at.current.last + gap, at.current.busyUntil) - Date.now();
+        if (wait > 0) await new Promise(r => setTimeout(r, wait));
+        at.current.last = Date.now();
+        try {
+            return await ask();
+        } catch (e) {
+            if (e instanceof ChainReadError && e.busy) at.current.busyUntil = Date.now() + pause;
+            throw e;
+        }
+    };
+    const pacedJupiter = pacedBy(jupiter, JUPITER_GAP_MS, JUPITER_PAUSE_MS, true);
+    const pacedNode = pacedBy(node, SOLANA_NODE_GAP_MS, SOLANA_NODE_PAUSE_MS, false);
+    /** A Solana address: by Jupiter; where it doesn't answer, by the node, its SOL and the tokens Jupiter gave
+     *  before (none ever given: what is read isn't all, and Jupiter is asked again with the retry). */
+    const readSolana = async (address: string, told: Map<string, string> | null,
+                              had: ChainData[string] | undefined): Promise<SolanaRead> => {
+        try {
+            return await readJupiter(address, told, pacedJupiter);
+        } catch (e) {
+            const byNode = await readNode(address, told, had?.accounts ?? {}, pacedNode).catch(() => { throw e; });
+            return had?.listedAt ? byNode : {...byNode, failure: e instanceof ChainReadError ? e : failure(e, 'Jupiter')};
+        }
+    };
+
     // a TRC-20 token's decimals never change: asked once per visit, or taken from what was read before; not
     // while TronGrid asks to wait (the token is missed: asked with the retry, not waited for here, which would
     // hold every address's read behind it); one whose contract said GIVE_UP_AFTER times it has none, never
@@ -215,6 +259,7 @@ export default function ChainAddressLoader(
     const runners: { [network in ChainNetwork]: ReturnType<typeof useScopedRunner> } = {
         tron: useScopedRunner(tracker, true), ton: useScopedRunner(tracker, true),
         bitcoin: useScopedRunner(tracker, true), litecoin: useScopedRunner(tracker, true),
+        solana: useScopedRunner(tracker, true),
     };
     const read = (list: string[], manual: boolean): Promise<void> => {
         const asked = addresses.filter(a => list.some(l => keyOf(l) === keyOf(a.address)));
@@ -257,13 +302,16 @@ export default function ChainAddressLoader(
                 const get: Esplora = (host, path, again) =>
                     (stopped() ? Promise.reject(new ChainReadError(false, 'Not read')) : esplora(host, path, again, stopped));
                 const lookOnOther = manual || !had?.otherCheckedAt || Date.now() - had.otherCheckedAt >= OTHER_NETWORK_LOOK_EVERY;
-                let found: ChainRead & Partial<Pick<UtxoRead, 'found' | 'otherChecked' | 'network' | 'missedNetworks'>>;
+                let found: ChainRead & Partial<Pick<UtxoRead, 'found' | 'otherChecked' | 'network' | 'missedNetworks'>>
+                    & Partial<Pick<SolanaRead, 'accounts' | 'listed'>>;
                 try {
-                    found = a.network === 'tron'
+                    const network = a.network;
+                    found = network === 'tron'
                         ? await readTron(a.address, told, contract => decimalsOf(contract, a.address), paced)
-                        : a.network === 'ton' ? await readTon(a.address, told)
-                            : await readUtxo(a.address, a.network, get, findsOf(had?.found, a.network), lookOnOther,
-                                {choice: choice.current, allKinds: manual});
+                        : network === 'ton' ? await readTon(a.address, told)
+                            : network === 'solana' ? await readSolana(a.address, told, had)
+                                : await readUtxo(a.address, network, get, findsOf(had?.found, network), lookOnOther,
+                                    {choice: choice.current, allKinds: manual});
                 } catch (e) {
                     if (stopped()) settle.skip(key);
                     else failed(e);
@@ -278,10 +326,17 @@ export default function ChainAddressLoader(
                     const was = prev && typeof prev === 'object' ? prev : {};
                     // (a network of a key's whose server didn't answer keeps its balance as it was)
                     const keptOf = (was[k]?.balances || []).filter(b => !b.token && found.missedNetworks?.includes(b.network as UtxoNetwork));
+                    // (a Solana address's tokens Jupiter never gave aren't all known)
+                    const listedAt = found.listed ? Date.now() : was[k]?.listedAt;
+                    const unlisted = found.listed === false && !listedAt;
+                    // (its accounts as read with the coin directory: without it, those kept stay)
+                    const accounts = told && found.accounts ? found.accounts : was[k]?.accounts;
                     const next = {...was, [k]: {
-                        readAt: Date.now(), balances: [...withRead(was[k]?.balances, found, !!told), ...keptOf], tokensRead: !!told && !found.missed.length,
+                        readAt: Date.now(), balances: [...withRead(was[k]?.balances, found, !!told), ...keptOf],
+                        tokensRead: !!told && !found.missed.length && !unlisted,
                         ...(found.found ? {found: found.found} : {}),
                         ...(found.otherChecked ? {otherCheckedAt: Date.now()} : was[k]?.otherCheckedAt ? {otherCheckedAt: was[k].otherCheckedAt} : {}),
+                        ...(accounts ? {accounts} : {}), ...(listedAt ? {listedAt} : {}),
                     }};
                     latest.current = next;
                     return next;
@@ -312,7 +367,7 @@ export default function ChainAddressLoader(
     }, () => 0, reading);
 
     // the coin directory came after an address was read without it: its tokens are read now, not in ten minutes
-    const tokensHere = `${!!tokens.tron} ${!!tokens.ton}`;
+    const tokensHere = `${!!tokens.tron} ${!!tokens.ton} ${!!tokens.solana}`;
     useEffect(() => {
         if (!reading) return;
         const status = tracker.current();
@@ -390,6 +445,15 @@ export default function ChainAddressLoader(
         },
         /** a holding of a Tron or TON address */
         isChainHolding,
+        /** what to say, quietly, of an address that is read but not as it should be: a Solana one whose tokens
+         *  Jupiter hasn't given for a day (its new ones aren't looked for; those found before are read by the
+         *  node); null: nothing */
+        chainNoteOf: (address: string): string | null => {
+            const a = trackedAddress(addresses, address);
+            const had = data[keyOf(address)];
+            if (isDemoMode || a?.network !== 'solana' || !had?.listedAt || had.readAt - had.listedAt < UNLISTED_FOR_MS) return null;
+            return `New tokens aren’t looked for: Jupiter, which lists them, hasn’t answered since ${new Date(had.listedAt).toLocaleDateString()}. The tokens found before are still read.`;
+        },
         /** the key of the wallet's a Bitcoin or Litecoin address of its list is one of (its balance is counted
          *  there); undefined: none */
         chainKeyOf: inKey,

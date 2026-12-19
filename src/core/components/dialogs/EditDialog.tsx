@@ -140,9 +140,9 @@ export default function EditDialog({ props }: { props: Props }) {
   // an address pasted in the search: it is tracked; one that can't be is said so (a
   // mistyped one too, or one with something around it: any text with a long 0x…)
   const pasted = detectAddress(q);
-  // (an EVM, Tron, TON, Bitcoin or Litecoin one, or a key: read here)
+  // (an EVM, Tron, TON, Bitcoin, Litecoin or Solana one, or a key: read here)
   const readable = pasted.kind === 'evm' || pasted.kind === 'tron' || pasted.kind === 'ton' || pasted.kind === 'bitcoin'
-    || pasted.kind === 'litecoin' ? pasted.address : null;
+    || pasted.kind === 'litecoin' || pasted.kind === 'solana' ? pasted.address : null;
   const listed = readable ? trackedAddress(trackedAddresses(props.userData.settings), readable) : undefined;
   // (a wallet's key on the list written more narrowly isn't: this one widens it, see AddressForm)
   const already = listed && readable && !widerKey(readable, listed.address) ? listed : undefined;

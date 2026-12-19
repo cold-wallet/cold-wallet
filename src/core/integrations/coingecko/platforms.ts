@@ -22,8 +22,8 @@ export default PLATFORM_CHAINID;
 
 /** The other networks whose addresses are read (see integrations/chains): their tokens are those CoinGecko
  *  names on these platforms, kept in the directory too. */
-export const CHAIN_PLATFORMS = {tron: 'tron', ton: 'the-open-network'} as const;
+export const CHAIN_PLATFORMS = {tron: 'tron', ton: 'the-open-network', solana: 'solana'} as const;
 const KEPT_OTHER = new Set<string>(Object.values(CHAIN_PLATFORMS));
-/** A platform whose contracts the directory keeps: an EVM chain searched, Tron, TON. */
+/** A platform whose contracts the directory keeps: an EVM chain searched, Tron, TON, Solana. */
 export const isKeptPlatform = (platform: string) => !!PLATFORM_CHAINID[platform] || KEPT_OTHER.has(platform);
 

@@ -25,7 +25,7 @@ describe('the coin directory', () => {
     expect(made.currencies.APE.id).toBe('apecoin');
     expect(made.currencies.ETH.id).toBe('ethereum');
     expect(made.currencies.RNDR.id).toBe('render-token');
-    expect(made.currencies.PUMP.platforms).toBeUndefined(); // (Solana isn't read)
+    expect(made.currencies.PUMP.platforms).toEqual({ solana: 'pump' }); // (Solana's kept: it is read)
     expect(made.tokens[1].PUMP).toEqual([[addr(1), 'big-pump']]);
     // the coins left out, and each coin held whose symbol others share, in the list's order
     expect(made.rest.map((c) => (typeof c === 'string' ? `=${c}` : c.id))).toEqual([

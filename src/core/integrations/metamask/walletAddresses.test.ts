@@ -37,7 +37,7 @@ describe('the wallet\'s addresses', () => {
   });
 
   it('are given a name, put on the list by it if they aren\'t there; the name changed or taken away, the rest stays', () => {
-    const other = { network: 'solana', address: 'SoLAddr', addedAt: 3 } as never;
+    const other = { network: 'sui', address: 'SuiAddr', addedAt: 3 } as never;
     let s = withNamedAddress(settings({ addresses: [other, { network: 'evm', address: A, addedAt: 5, note: 'x' } as never] }), MIXED_A, 'Main', 9);
     s = withNamedAddress(s, B, 'Cold', 9);
     expect(s.addresses).toEqual([other, { network: 'evm', address: A, addedAt: 5, note: 'x', name: 'Main' },
@@ -105,7 +105,7 @@ describe('a Tron or TON address', () => {
 });
 
 describe('an entry a newer version made', () => {
-  const bitcoin = { network: 'solana', address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', name: 'SOL', addedAt: 1 };
+  const bitcoin = { network: 'sui', address: '0x' + 'ab'.repeat(32), name: 'SUI', addedAt: 1 };
   // (another network whose addresses look the same)
   const other = { network: 'other', address: A, addedAt: 2 };
   const s = settings({ addresses: [bitcoin, { network: 'evm', address: MIXED_A, addedAt: 3, color: 'red' }, other] as never });

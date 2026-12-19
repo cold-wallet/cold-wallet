@@ -26,6 +26,7 @@ const explorerUrl = (t: TrackedAddress): string | null => {
   const network = networkOfAddress(address);
   if (network === 'tron') return `https://tronscan.org/#/address/${address}`;
   if (network === 'ton') return `https://tonviewer.com/${address}`;
+  if (network === 'solana') return `https://solscan.io/account/${address}`;
   if (network === 'bitcoin' || network === 'litecoin') {
     if (utxoKeyOf(address)) return null;
     return t.network === 'litecoin' ? `https://litecoinspace.org/address/${address}` : `https://mempool.space/address/${address}`;
@@ -150,6 +151,8 @@ export default function AddressesSettings({ props }: { props: Props }) {
             const explorer = explorerUrl(t);
             // (one of a key's addresses on the list too: its balance is counted in the key)
             const inKey = props.refresh.keyOfAddress?.(a);
+            // (read, but not all of it: said on hover, the row says only that)
+            const note = props.refresh.addressNote?.(a);
             return (
               <li className={'addr-row' + (isOpen ? ' is-open' : '')} key={a}>
                 <div className="addr-row__main">
@@ -163,9 +166,9 @@ export default function AddressesSettings({ props }: { props: Props }) {
                 </div>
                 <div className="addr-row__worth">
                   {own.length > 0 && <b className="num">{unpriced === own.length ? '—' : worth(totalUsd(own))}</b>}
-                  <small>{inKey ? `counted in ${called(inKey)}` : searching !== null ? `searching ${searching}%`
+                  <small title={note ?? undefined}>{inKey ? `counted in ${called(inKey)}` : searching !== null ? `searching ${searching}%`
                     // (some of its tokens aren't checked yet: what is shown is so far)
-                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}${props.refresh.addressRead?.(a) === false ? ' so far' : ''}`
+                    : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}${props.refresh.addressRead?.(a) === false || note ? ' so far' : ''}`
                       : small.some((v) => v.asset.address === a) ? 'all hidden'
                         // (what to look for, or to show, may not have loaded: nothing is known of it then)
                         : props.refresh.addressRead?.(a) === false ? 'not checked yet' : 'no tokens found'}</small>

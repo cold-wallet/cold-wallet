@@ -15,9 +15,18 @@ describe('a pasted address', () => {
     expect(detectAddress(EVM.replace('b223', 'b224'))).toEqual({ kind: 'wrong', why: 'checksum' });
   });
 
+  it('of Solana is taken as it is written, from a link to pay to it too', () => {
+    const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    expect(detectAddress(USDC_MINT)).toEqual({ kind: 'solana', address: USDC_MINT });
+    expect(detectAddress(`solana:${USDC_MINT}?amount=1&label=x`)).toEqual({ kind: 'solana', address: USDC_MINT });
+    // (beginning as a Bitcoin one does: no check digits of its own to fail)
+    expect(detectAddress('bc1qweHNNwLCGrQQttiqsiPpj4XVPPsrnAo5UYRNqQL')).toEqual({ kind: 'solana', address: 'bc1qweHNNwLCGrQQttiqsiPpj4XVPPsrnAo5UYRNqQL' });
+    // (a private key, 64 bytes, is none)
+    expect(detectAddress('4' + 'z'.repeat(87)).kind).toBe('wrong');
+  });
+
   it('of another network is told which', () => {
     const networks = {
-      EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'Solana',
       DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L: 'Dogecoin',
     };
     Object.entries(networks).forEach(([text, network]) => expect([text, detectAddress(text)]).toEqual([text, { kind: 'other', network }]));

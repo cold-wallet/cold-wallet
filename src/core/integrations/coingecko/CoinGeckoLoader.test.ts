@@ -326,7 +326,7 @@ describe('CoinGecko while the wallet is locked', () => {
     const stored = new InMemoryStorage();
     stored.setItem('coinGeckoCurrencies', JSON.stringify(directory));
     stored.setItem('coinGeckoCurrenciesFetchedAt', JSON.stringify(Date.now() - 8 * 24 * 3600_000));
-    stored.setItem('coinGeckoDirectorySchema', JSON.stringify(3));
+    stored.setItem('coinGeckoDirectorySchema', JSON.stringify(4));
     const [repo, nullable] = StorageRepositoryFactory(stored);
     const gaps = await listAskedAt({ createStorage: repo, createStorageNullable: nullable }, 3600 + 60);
     expect(gaps.length).toBe(2);
@@ -392,7 +392,7 @@ describe('CoinGecko: the saved coin directory', () => {
 
   it('is kept for the week once saved by this version, even where the browser could not keep the contracts', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
-    const { factory } = saved(3);
+    const { factory } = saved(4);
     renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
     await act(async () => { await Promise.resolve(); });
     expect(api.fetchCurrencies).not.toHaveBeenCalled();
@@ -491,7 +491,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     storage.setItem('coinGeckoTokens', JSON.stringify(made.tokens));
     if (withRest) storage.setItem('coinGeckoDirectoryRest', JSON.stringify({ of: at, coins: made.rest }));
     storage.setItem('coinGeckoCurrenciesFetchedAt', JSON.stringify(at));
-    storage.setItem('coinGeckoDirectorySchema', JSON.stringify(3));
+    storage.setItem('coinGeckoDirectorySchema', JSON.stringify(4));
   };
   const page = (n: number) => ApiResponse.success(200, n === 2 ? { 'pump-fun': 9e8 } : { [`coin-${n}`]: n });
   beforeEach(() => {

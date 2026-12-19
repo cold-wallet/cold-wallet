@@ -1,20 +1,23 @@
-// integrations/chains/chainAddresses.ts — Tron, TON, Bitcoin and Litecoin addresses: what is one, and the one way
-// each is kept. A Tron address is kept as it is written (its letters' case is part of it). A TON one is written in
+// integrations/chains/chainAddresses.ts — Tron, TON, Bitcoin, Litecoin and Solana addresses: what is one, and the
+// one way each is kept. A Tron or Solana address is kept as it is written (its letters' case is part of it). A TON one is written in
 // several ways (EQ…, UQ…, "0:…", in base64 or base64url): all are the same account, and it is kept as wallets show
 // it now (UQ…, base64url). A Bitcoin or Litecoin one, or a key of a wallet's, see utxoKeys.
 import {sha256} from "viem";
 import {parseUtxo, UtxoNetwork, utxoKeyOf} from "./utxoKeys";
 
 /** The networks besides the EVM ones whose addresses are read. */
-export type ChainNetwork = 'tron' | 'ton' | UtxoNetwork;
+export type ChainNetwork = 'tron' | 'ton' | UtxoNetwork | 'solana';
 export const isUtxoNetwork = (network: string): network is UtxoNetwork => network === 'bitcoin' || network === 'litecoin';
 
 /** Each as a chain id, in the holdings' `chainId` as an EVM one's: Tron's own (its EVM-compatible id), the one
  *  TON Connect gives TON's main network; Bitcoin's and Litecoin's, which have none, by their nodes' ports (no
- *  network's mark is drawn on their coins: the coin is the network). */
-export const CHAIN_IDS: { readonly [network in ChainNetwork]: number } = {tron: 728126428, ton: -239, bitcoin: -8332, litecoin: -9332};
+ *  network's mark is drawn on their coins: the coin is the network); Solana's, which has none either, by its coin
+ *  type (SLIP-44: 501). */
+export const CHAIN_IDS: { readonly [network in ChainNetwork]: number } =
+    {tron: 728126428, ton: -239, bitcoin: -8332, litecoin: -9332, solana: -501};
 /** Each one's name, as its holdings' names have it. */
-export const CHAIN_NAMES: { readonly [network in ChainNetwork]: string } = {tron: 'Tron', ton: 'TON', bitcoin: 'Bitcoin', litecoin: 'Litecoin'};
+export const CHAIN_NAMES: { readonly [network in ChainNetwork]: string } =
+    {tron: 'Tron', ton: 'TON', bitcoin: 'Bitcoin', litecoin: 'Litecoin', solana: 'Solana'};
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -45,6 +48,11 @@ export function tronAddressCheck(text: string): 'ok' | 'checksum' | null {
     const check = sha256(sha256(body, 'bytes'), 'bytes');
     return check.slice(0, 4).every((b, i) => b === bytes[21 + i]) ? 'ok' : 'checksum';
 }
+
+/** A Solana address: 32 bytes (a public key, or an account a program owns), in base58. No check digits: a wrong
+ *  character makes another address. */
+export const isSolanaAddress = (text: string): boolean =>
+    /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text) && base58Decode(text)?.length === 32;
 
 /** CRC-16/XMODEM, as TON's addresses end with. */
 function crc16(bytes: Uint8Array): number {
@@ -119,25 +127,27 @@ export function utxoNetworksOf(address: string): UtxoNetwork[] {
 }
 
 /** The network an address that is kept is of, by its form: an EVM one, Tron, TON, Bitcoin, Litecoin (a key that
- *  may be either's: Bitcoin); null: none of them. */
+ *  may be either's: Bitcoin), Solana; null: none of them. */
 export function networkOfAddress(address: string): 'evm' | ChainNetwork | null {
     if (/^0x[0-9a-fA-F]{40}$/.test(address)) return 'evm';
     if (tronAddressCheck(address) === 'ok') return 'tron';
     const ton = parseTonAddress(address);
     if (ton && typeof ton === 'object') return 'ton';
-    return utxoNetworksOf(address)[0] ?? null;
+    const utxo = utxoNetworksOf(address)[0];
+    if (utxo) return utxo;
+    return isSolanaAddress(address) ? 'solana' : null;
 }
 
 /** An address kept as of `network` is one of it (a key that may be either's is of both). */
 export const isOfNetwork = (address: string, network: string): boolean =>
     isUtxoNetwork(network) ? utxoNetworksOf(address).includes(network) : networkOfAddress(address) === network;
 
-/** The address as it is kept: EVM in lower case, Tron as it is, TON as wallets show it (see tonFriendly),
- *  Bitcoin's and Litecoin's as utxoKeys keeps them; null: none to keep. */
+/** The address as it is kept: EVM in lower case, Tron and Solana as they are, TON as wallets show it (see
+ *  tonFriendly), Bitcoin's and Litecoin's as utxoKeys keeps them; null: none to keep. */
 export function keptAddress(address: string): string | null {
     const network = networkOfAddress(address);
     if (network === 'evm') return address.toLowerCase();
-    if (network === 'tron') return address;
+    if (network === 'tron' || network === 'solana') return address;
     if (network === 'ton') return tonFriendly(parseTonAddress(address) as TonAccount);
     const parsed = parseUtxo(address);
     if (parsed && typeof parsed === 'object') return parsed.type === 'address' ? parsed.address : parsed.key.kept;

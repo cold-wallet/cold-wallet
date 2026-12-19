@@ -63,7 +63,7 @@ export const SOURCE_BADGE_KEYS: readonly string[] = ['monobank'];
 /** Networks with a mark at asset-icons/network/<key>.svg. */
 export const NETWORK_ICON_KEYS: readonly string[] = [
   'arbitrum', 'avalanche', 'base', 'bnb', 'celo', 'cronos', 'ethereum', 'fantom', 'gnosis',
-  'optimism', 'polygon', 'ton', 'tron', 'unichain',
+  'optimism', 'polygon', 'solana', 'ton', 'tron', 'unichain',
 ];
 
 /** Crypto icons drawn as a circle with transparent corners (cryptocurrency-icons); the chip

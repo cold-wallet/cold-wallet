@@ -56,13 +56,14 @@ export function sourceIconUrl(key: string | null | undefined): string | null {
 
 const NETWORK_ICONS = new Set(NETWORK_ICON_KEYS);
 /** The mark of each network an address's holdings are read on (see build.mjs), by its chain id: the EVM ones,
- *  Tron and TON (see CHAIN_IDS). */
+ *  Tron, TON and Solana (see CHAIN_IDS). */
 const NETWORK_KEYS: { readonly [chainId: number]: string } = {
   1: 'ethereum', 10: 'optimism', 25: 'cronos', 56: 'bnb', 100: 'gnosis', 130: 'unichain', 137: 'polygon',
   250: 'fantom', 8453: 'base', 42161: 'arbitrum', 42220: 'celo', 43114: 'avalanche',
-  [CHAIN_IDS.tron]: 'tron', [CHAIN_IDS.ton]: 'ton',
+  [CHAIN_IDS.tron]: 'tron', [CHAIN_IDS.ton]: 'ton', [CHAIN_IDS.solana]: 'solana',
 };
-const OTHER_NAMES: { readonly [chainId: number]: string } = { [CHAIN_IDS.tron]: CHAIN_NAMES.tron, [CHAIN_IDS.ton]: CHAIN_NAMES.ton };
+const OTHER_NAMES: { readonly [chainId: number]: string } =
+  { [CHAIN_IDS.tron]: CHAIN_NAMES.tron, [CHAIN_IDS.ton]: CHAIN_NAMES.ton, [CHAIN_IDS.solana]: CHAIN_NAMES.solana };
 
 /** A network by its chain id: its name, as the holdings' names have it (viem's for an EVM one), and its mark
  *  (null: none bundled, its initial is drawn instead). Undefined for a chain that isn't known here. */

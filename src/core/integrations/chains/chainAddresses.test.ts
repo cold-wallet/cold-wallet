@@ -49,7 +49,11 @@ describe('an address kept', () => {
     expect(networkOfAddress(TON_RAW)).toBe('ton');
     expect(networkOfAddress('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh')).toBe('bitcoin');
     expect(networkOfAddress('LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9')).toBe('litecoin');
-    expect(networkOfAddress('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')).toBeNull();
+    expect(networkOfAddress('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')).toBe('solana');
+    expect(keptAddress('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')).toBe('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
+    // (base58, but not 32 bytes: a private key, a Tron one's length)
+    expect(networkOfAddress('4' + 'z'.repeat(87))).toBeNull();
+    expect(networkOfAddress('EPjFWdd5AufqSSqeM2qN1xzybapC8G4w')).toBeNull();
   });
 
   it('of a wallet\'s key that may be Bitcoin\'s or Litecoin\'s is of both, and the same key however it is written', () => {

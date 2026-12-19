@@ -13,14 +13,14 @@ import {ChainNetwork, tonRawOf} from "./chainAddresses";
 export const TRONGRID = 'https://api.trongrid.io';
 export const TONAPI = 'https://tonapi.io';
 
-/** A balance of a Tron or TON address. */
+/** A balance of a Tron, TON, Bitcoin, Litecoin or Solana address. */
 export interface ChainBalance {
     network: ChainNetwork;
     /** the address, as it is kept (see keptAddress) */
     address: string;
     symbol: string;
-    /** the token's contract, as the network's API gives it (Tron's in base58, TON's "0:…"); none: the
-     *  network's own coin */
+    /** the token's contract, as the network's API gives it (Tron's in base58, TON's "0:…", Solana's mint); none:
+     *  the network's own coin */
     token?: string;
     decimals: number;
     /** in the token's smallest units */
@@ -42,6 +42,7 @@ export const NATIVE: { readonly [network in ChainNetwork]: { symbol: string; dec
     ton: {symbol: 'TON', decimals: 9, name: 'TON'},
     bitcoin: {symbol: 'BTC', decimals: 8, name: 'Bitcoin'},
     litecoin: {symbol: 'LTC', decimals: 8, name: 'Litecoin'},
+    solana: {symbol: 'SOL', decimals: 9, name: 'Solana'},
 };
 
 /** Why an answer didn't come: the API asked to wait (too many requests from this device's network), or
@@ -57,7 +58,7 @@ export class ChainReadError extends Error {
 /** The tokens counted on a network: contract (as its API gives it) → the directory's symbol for its coin.
  *  Null: the directory isn't here (only the network's own coin can be told then). */
 export function chainTokens(directory: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
-                            network: 'tron' | 'ton'): Map<string, string> | null {
+                            network: 'tron' | 'ton' | 'solana'): Map<string, string> | null {
     if (!directory) return null;
     const platform = CHAIN_PLATFORMS[network];
     const tokens = new Map<string, string>();

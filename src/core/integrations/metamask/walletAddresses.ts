@@ -10,12 +10,12 @@ import {isOfNetwork, keptAddress, networkOfAddress, sameAddressKey, widerKey} fr
 
 export {addressSourceKey};
 
-const READ = new Set(['evm', 'tron', 'ton', 'bitcoin', 'litecoin']);
+const READ = new Set(['evm', 'tron', 'ton', 'bitcoin', 'litecoin', 'solana']);
 /** An entry of a network this version doesn't read (a newer one added it): kept as it is, so that it isn't
  *  lost from the wallet and its backups when the list changes here. */
 const isOther = (a: { network?: unknown }) => typeof a.network === 'string' && !!a.network && !READ.has(a.network);
-/** The same address: an EVM one in any case; a Tron one, whose case is part of it, too (two that differ in case
- *  alone aren't both real ones); a TON one however it is written (see keptAddress); a key of a Bitcoin or
+/** The same address: an EVM one in any case; a Tron or Solana one, whose case is part of it, too (two that differ
+ *  in case alone aren't both real ones); a TON one however it is written (see keptAddress); a key of a Bitcoin or
  *  Litecoin wallet by what is under it (see sameAddressKey). */
 const keyOf = sameAddressKey;
 
@@ -50,7 +50,7 @@ function savedList(settings: UserSettings | null | undefined): TrackedAddress[] 
     return saved;
 }
 
-/** The wallet's addresses that are read here (see savedList): EVM, Tron, TON, Bitcoin, Litecoin. */
+/** The wallet's addresses that are read here (see savedList): EVM, Tron, TON, Bitcoin, Litecoin, Solana. */
 export const trackedAddresses = (settings: UserSettings | null | undefined): TrackedAddress[] =>
     savedList(settings).filter((a) => !isOther(a));
 

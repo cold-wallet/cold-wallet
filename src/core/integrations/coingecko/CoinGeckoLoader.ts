@@ -44,8 +44,9 @@ const FIRST_LIST_RETRIES_MS = [60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000];
 // fewer coins than this is a broken reply, not the directory (it lists ~16k)
 const CURRENCIES_MIN = 1_000;
 // What the saved directory holds; a directory saved by a version with another number is loaded again
-// (2: with the contracts of the coins it leaves out, see tokenIndex; 3: with Tron's and TON's contracts too).
-const DIRECTORY_SCHEMA = 3;
+// (2: with the contracts of the coins it leaves out, see tokenIndex; 3: with Tron's and TON's contracts too; 4:
+// with Solana's too).
+const DIRECTORY_SCHEMA = 4;
 // The market caps that tell which coin a symbol stands for (see coinChoice): of the biggest coins, this many
 // pages of them, each its own request, two minutes apart (the keyless API counts only a few a minute, and the
 // prices go every half minute); none in the first minute of a visit, nor for two minutes after the directory was
@@ -522,7 +523,7 @@ export default function CoinGeckoLoader(
         coinGeckoCurrencies,
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,
-        /** the directory as saved by this version (an older one kept no Tron or TON contracts: its tokens there
+        /** the directory as saved by this version (an older one kept no Tron, TON or Solana contracts: its tokens there
          *  can't be told from it, see ChainAddressLoader) */
         coinGeckoDirectoryCurrent: !!coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,

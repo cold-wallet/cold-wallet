@@ -45,8 +45,8 @@ const CANONICAL_IDS: { [symbol: string]: string } = {
     FDUSD: "first-digital-usd", USDD: "usdd", WETH: "weth", WSTETH: "wrapped-steth", STETH: "staked-ether",
 };
 
-/** A coin as kept: only the platforms whose addresses are read (the EVM chains searched, Tron, TON; not
- *  Solana/Sui/… nor testnets), so the saved directory stays small, and copied, so the list isn't changed. */
+/** A coin as kept: only the platforms whose addresses are read (the EVM chains searched, Tron, TON, Solana;
+ *  not Sui/Aptos/… nor testnets), so the saved directory stays small, and copied, so the list isn't changed. */
 const trim = (c: CoinGeckoCurrencyResponse): CoinGeckoCurrencyResponse => {
     const platforms: { [p: string]: string } = {};
     if (c.platforms) Object.entries(c.platforms).forEach(([p, addr]) => {
