@@ -3,13 +3,14 @@ import useInterval from "../../../core/utils/useInterval";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import apiClient from "./apiClient";
+import {CoinGeckoDirectory, DirectoryRest, MarketCaps, remakeDirectory, restFits} from "./directory";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import {CoinGeckoTokenIndex} from "./tokenIndex";
 import {RefreshTracker, useRetry} from "../../refresh/useRefreshTracker";
 import {planManual} from "../../refresh/refreshState";
 import {COINGECKO_FAILURE_PAUSE_MS} from "../../refresh/scopeKeys";
-import {coinGeckoFailed, coinGeckoPausedFor, coinGeckoSent} from "./gate";
+import {coinGeckoFailed, coinGeckoPausedFor, coinGeckoSent, coinGeckoTurn} from "./gate";
 import {isFiatCode} from "../../domain/currencyKind";
 import {priceTicker} from "../../domain/pricedAs";
 
@@ -45,7 +46,29 @@ const CURRENCIES_MIN = 1_000;
 // What the saved directory holds; a directory saved by a version with another number is loaded again
 // (2: with the contracts of the coins it leaves out, see tokenIndex; 3: with Tron's and TON's contracts too).
 const DIRECTORY_SCHEMA = 3;
+// The market caps that tell which coin a symbol stands for (see coinChoice): of the biggest coins, this many
+// pages of them, each its own request, two minutes apart (the keyless API counts only a few a minute, and the
+// prices go every half minute); none in the first minute of a visit, nor for two minutes after the directory was
+// asked for (its download alone uses up CoinGecko's count for a minute or more). The directory is made again with
+// each page on the device (see directory.ts), not downloaded again: a page tells the coin of every symbol whose
+// coins it has (the biggest of them is on it, or on a page before), the others stay as they are. The pages that
+// came are kept, so the next visit goes on from there; a page that fails is asked again in five minutes. All of
+// them again weekly (a round older than that, not done, starts again).
+const MARKET_PAGES = 4;
+const MARKET_PAGE_GAP_MS = 2 * 60_000;
+const MARKET_FIRST_PAGE_MS = 60_000;
+const MARKET_CAPS_AFTER_LIST_MS = 2 * 60_000;
+const MARKET_CAPS_TTL_MS = CURRENCIES_TTL_MS;
+const MARKET_PAGE_RETRY_MS = 5 * 60_000;
 const FAILURES_BEFORE_GIVING_UP = 3;
+
+/** A round of market cap pages (see MARKET_PAGES): when it began, the page to ask next, the caps of those that came. */
+type MarketCapsRound = { startedAt: number, next: number, caps: MarketCaps };
+const readRound = (saved: unknown): MarketCapsRound | null => {
+    const r = saved as MarketCapsRound | null;
+    return r && typeof r === 'object' && typeof r.startedAt === 'number' && Number.isInteger(r.next) && r.next >= 1
+        && r.caps && typeof r.caps === 'object' ? r : null;
+};
 
 export default function CoinGeckoLoader(
     storageFactory: StorageFactory,
@@ -79,6 +102,30 @@ export default function CoinGeckoLoader(
         directorySchema,
         setDirectorySchema
     ] = storageFactory.createStorage<number>("coinGeckoDirectorySchema", () => 0);
+    // the coins the directory leaves out, for making it again (see directory.ts), and the download they came with
+    // (`of`: when it was; those of another download, when the browser couldn't keep the newer ones, aren't used)
+    const [
+        savedRest,
+        setSavedRest,
+        restReady,
+    ] = large<{ of: number, coins: DirectoryRest }>("coinGeckoDirectoryRest");
+    // (nor those that don't go with the directory kept: see restFits)
+    const directoryRest = useMemo(() => (coinGeckoCurrencies && savedRest && savedRest.of === coinGeckoCurrenciesFetchedAt
+        && Array.isArray(savedRest.coins) && restFits(coinGeckoCurrencies, savedRest.coins) ? savedRest.coins : null),
+    [coinGeckoCurrencies, savedRest, coinGeckoCurrenciesFetchedAt]);
+
+    // the market caps of the biggest coins, when they came, and those the saved directory was made with (0: none)
+    const [marketCaps, setMarketCaps] = storageFactory.createStorageNullable<MarketCaps>("coinGeckoMarketCaps");
+    const [marketCapsAt, setMarketCapsAt] = storageFactory.createStorage<number>("coinGeckoMarketCapsAt", () => 0);
+    const [directoryRankedAt, setDirectoryRankedAt] =
+        storageFactory.createStorage<number>("coinGeckoDirectoryRankedAt", () => 0);
+    // (the latest of them, as saved or as they came this very moment: a check doesn't wait for a render)
+    const capsNow = useRef<{ caps: MarketCaps | null; at: number }>({caps: marketCaps, at: marketCapsAt});
+    if (marketCapsAt > capsNow.current.at || (marketCaps && !capsNow.current.caps)) capsNow.current = {caps: marketCaps, at: marketCapsAt};
+    // the round of pages going on, or the last one (`next` past MARKET_PAGES: done): when it began, the next page, and
+    // the caps of its pages so far
+    const [savedRound, setSavedRound] = storageFactory.createStorageNullable<MarketCapsRound>("coinGeckoMarketCapsRound");
+    const roundNow = useRef<MarketCapsRound | null>(readRound(savedRound));
 
     // the directory request failed (it is tried again later, see listRetryAt): no CoinGecko price is coming meanwhile
     const [currenciesFailed, setCurrenciesFailed] = useState(false);
@@ -100,7 +147,10 @@ export default function CoinGeckoLoader(
         // the 16k-coin directory rarely changes — refetch at most weekly (a date "in the future",
         // after the device clock went back, counts as due)
         const age = Date.now() - coinGeckoCurrenciesFetchedAt;
-        if (corrected && directorySize && age >= 0 && age < CURRENCIES_TTL_MS) {
+        // (market caps newer than those it was made with: it is made again, each symbol's coin told by them; on the
+        // device where the coins it leaves out are kept, see rankDirectory, else downloaded)
+        const ranked = !capsNow.current.caps || capsNow.current.at <= directoryRankedAt || !!directoryRest;
+        if (corrected && directorySize && age >= 0 && age < CURRENCIES_TTL_MS && ranked) {
             return
         }
         if (Date.now() < listTriedAt.current + listRetryGap()) return;
@@ -112,21 +162,33 @@ export default function CoinGeckoLoader(
             return;
         }
         listTriedAt.current = Date.now();
+        listInFlight.current = true;
+        // (no market caps asked for while its download takes up CoinGecko's count, see MARKET_CAPS_AFTER_LIST_MS)
+        capsNotBefore.current = Math.max(capsNotBefore.current, Date.now() + MARKET_CAPS_AFTER_LIST_MS);
         // being asked now: not waited for any more
         setListRetryAt(null);
         const ticket = tracker.begin([LIST_SCOPE], false);
         coinGeckoSent();
-        apiClient.fetchCurrencies()
-            .then((response: ApiResponse<{ [index: string]: CoinGeckoCurrencyResponse } | any>) => {
+        const {caps, at: capsAt} = capsNow.current;
+        apiClient.fetchCurrencies(caps)
+            .then((response: ApiResponse<CoinGeckoDirectory | any>) => {
+                listInFlight.current = false;
                 if (!response.success) coinGeckoFailed();
                 if (response.success && Object.keys(response.result?.currencies || {}).length >= CURRENCIES_MIN) {
                     setCurrenciesFailed(false);
                     listFailures.current = 0;
                     setListRetryAt(null);
-                    setCoinGeckoCurrencies(response.result.currencies);
-                    setCoinGeckoTokens(response.result.tokens);
+                    // market caps that came while it was on its way: it is made again with them at once
+                    const latest = capsNow.current;
+                    const newer = !!latest.caps && latest.at > capsAt;
+                    const directory: CoinGeckoDirectory = newer ? remakeDirectory(response.result, latest.caps) : response.result;
+                    const now = Date.now();
+                    setCoinGeckoCurrencies(directory.currencies);
+                    setCoinGeckoTokens(directory.tokens);
+                    setSavedRest({of: now, coins: directory.rest});
                     setDirectorySchema(DIRECTORY_SCHEMA);
-                    setCoinGeckoCurrenciesFetchedAt(Date.now());
+                    setDirectoryRankedAt(newer ? latest.at : caps ? capsAt : 0);
+                    setCoinGeckoCurrenciesFetchedAt(now);
                     tracker.succeed(ticket, LIST_SCOPE);
                 } else {
                     setCurrenciesFailed(true);
@@ -143,12 +205,85 @@ export default function CoinGeckoLoader(
     // Checked once the saved directory has been read (it may make the download unnecessary), on every
     // unlock, and with each polling tick below, so a tab left open for weeks keeps it current too.
     const listTriedAt = useRef(0);
+    const listInFlight = useRef(false);
     /** how long after a try the next one may be: with no directory saved, or one an older version saved (Tron's
      *  and TON's tokens can't be told from it, see ChainAddressLoader), sooner after the first failures */
     const listRetryGap = () => ((coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA) || !listFailures.current ? CURRENCIES_RETRY_MS
         : FIRST_LIST_RETRIES_MS[listFailures.current - 1] ?? CURRENCIES_RETRY_MS);
-    const checkDirectory = () => { if (active && currenciesReady && tokensReady) loadCoinGeckoCurrencies(); };
-    useEffect(checkDirectory, [active, currenciesReady, tokensReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The market caps, page by page (see MARKET_PAGES), one with a check of the directory when its time has come:
+    // once the directory is here, so they hold none of it back, nor the prices (each page goes in its turn, see
+    // gate). Not while the wallet is locked: the pages that came wait for the unlock.
+    const capsBusy = useRef(false);
+    const capsNotBefore = useRef(Date.now() + MARKET_FIRST_PAGE_MS);
+    const activeNow = useRef(active);
+    activeNow.current = active;
+    // (nor once the wallet is gone: a page on its way isn't followed by the next)
+    const mounted = useRef(true);
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
+    /** The round of pages to go on with: the one going on, or a new one when the last is a week old (none yet:
+     *  when the caps, saved by an earlier version, are) */
+    const roundDue = (now: number): MarketCapsRound | null => {
+        const round = roundNow.current;
+        const since = round ? round.startedAt : capsNow.current.caps ? capsNow.current.at : 0;
+        const age = now - since;
+        const fresh = since > 0 && age >= 0 && age < MARKET_CAPS_TTL_MS;
+        if (fresh && (!round || round.next > MARKET_PAGES)) return null;
+        return fresh && round ? round : {startedAt: now, next: 1, caps: {}};
+    };
+    const loadMarketCaps = () => {
+        if (!coinGeckoCurrencies || capsBusy.current || Date.now() < capsNotBefore.current) return;
+        if (!roundDue(Date.now())) return;
+        capsBusy.current = true;
+        capsNotBefore.current = Date.now() + MARKET_PAGE_GAP_MS;
+        void (async () => {
+            // (CoinGecko asked to wait, or the wallet locked meanwhile: with a check after that)
+            if (!await coinGeckoTurn() || !mounted.current || !activeNow.current) return;
+            const round = roundDue(Date.now());
+            if (!round) return;
+            const response = await apiClient.fetchMarketCaps(round.next);
+            if (!mounted.current) return;
+            if (!response?.success) {
+                coinGeckoFailed();
+                capsNotBefore.current = Date.now() + MARKET_PAGE_RETRY_MS;
+                return;
+            }
+            const next: MarketCapsRound = {startedAt: round.startedAt, next: round.next + 1, caps: {...round.caps, ...response.result}};
+            // (the round done: only its caps, not those of coins no longer among the biggest)
+            const caps = next.next > MARKET_PAGES ? next.caps : {...(capsNow.current.caps ?? {}), ...response.result};
+            roundNow.current = next;
+            capsNow.current = {caps, at: Date.now()};
+            setSavedRound(next);
+            setMarketCaps(caps);
+            setMarketCapsAt(capsNow.current.at); // (the directory is made again with them: see rankDirectory)
+        })().finally(() => { capsBusy.current = false; });
+    };
+    /** The directory made again with market caps newer than those it was made with, from the coins it leaves out
+     *  (see directory.ts); not while a download is on its way (it is made with them once it comes). */
+    const rankedWith = useRef(0); // (the caps it was last made with: once per caps, before the saved date is read back)
+    const rankDirectory = () => {
+        const {caps, at} = capsNow.current;
+        if (!caps || at <= directoryRankedAt || at === rankedWith.current || listInFlight.current || !coinGeckoCurrencies
+            || !directoryRest || directorySchema !== DIRECTORY_SCHEMA) return;
+        rankedWith.current = at;
+        const directory = remakeDirectory({currencies: coinGeckoCurrencies, tokens: coinGeckoTokens ?? {}, rest: directoryRest}, caps);
+        setCoinGeckoCurrencies(directory.currencies);
+        setCoinGeckoTokens(directory.tokens);
+        setSavedRest({of: coinGeckoCurrenciesFetchedAt, coins: directory.rest});
+        setDirectoryRankedAt(at);
+    };
+    const checkDirectory = () => {
+        if (!active || !currenciesReady || !tokensReady || !restReady) return;
+        loadCoinGeckoCurrencies();
+        loadMarketCaps();
+        rankDirectory(); // (after a download that failed: the caps that came while it was on its way)
+    };
+    useEffect(checkDirectory, [active, currenciesReady, tokensReady, restReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        if (active && currenciesReady && tokensReady && restReady) rankDirectory();
+    }, [active, currenciesReady, tokensReady, restReady, marketCapsAt, directoryRankedAt, coinGeckoCurrencies, directoryRest]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // the held/needed prices, saved for the next visit (not a coin only looked at in the add-asset dialog)
     const [

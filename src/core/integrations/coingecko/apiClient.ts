@@ -3,48 +3,22 @@ import axios, {AxiosResponse} from "axios";
 import {inTime, LIST_MS} from "../answerTime";
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
-import {isKeptPlatform} from "./platforms";
-import {buildTokenIndex, CoinGeckoTokenIndex} from "./tokenIndex";
+import {CoinGeckoDirectory, makeDirectory, MarketCaps} from "./directory";
 
 /** USD for 1 unit of a fiat currency, by its code ("EUR"). */
 export interface FiatRates {
     [code: string]: number;
 }
 
-/** The coin directory (one coin per symbol) and the contracts of the coins it leaves out. */
-export interface CoinGeckoDirectory {
-    currencies: { [symbol: string]: CoinGeckoCurrencyResponse };
-    tokens: CoinGeckoTokenIndex;
-}
+export type {CoinGeckoDirectory, MarketCaps} from "./directory";
+/** How many coins a page of market caps has. */
+export const MARKET_PAGE_SIZE = 250;
+/** Fewer market caps than this on a page is a broken answer, not a page of the biggest coins (each of them has one). */
+export const MARKET_PAGE_MIN = 200;
 
 const name = "coingecko"
 const apiBaseUrl = "https://api.coingecko.com"
 const apiPrefix = "/api/v3"
-
-// CoinGecko's /coins/list has thousands of symbol collisions (dozens of coins share "ETH",
-// "BTC", …) and is NOT ordered by anything useful, so a positional tiebreak picks a random
-// impostor (e.g. "the-ticker-is-eth" / "osmosis-allbtc"). Pin the canonical CoinGecko id for
-// the symbols that matter; these win over whatever the generic merge picked. Verified against
-// the live /coins/list. Anything not listed falls back to first-occurrence (still arbitrary
-// for the long tail, but deterministic — see fetchCurrencies).
-const CANONICAL_IDS: { [symbol: string]: string } = {
-    BTC: "bitcoin", ETH: "ethereum", USDT: "tether", BNB: "binancecoin", SOL: "solana",
-    USDC: "usd-coin", XRP: "ripple", DOGE: "dogecoin", ADA: "cardano", TRX: "tron",
-    AVAX: "avalanche-2", SHIB: "shiba-inu", LINK: "chainlink", DOT: "polkadot", BCH: "bitcoin-cash",
-    LTC: "litecoin", NEAR: "near", MATIC: "matic-network", POL: "polygon-ecosystem-token", UNI: "uniswap",
-    ICP: "internet-computer", APT: "aptos", XLM: "stellar", ETC: "ethereum-classic", ATOM: "cosmos",
-    FIL: "filecoin", HBAR: "hedera-hashgraph", CRO: "crypto-com-chain", ARB: "arbitrum", OP: "optimism",
-    VET: "vechain", MKR: "maker", INJ: "injective-protocol", AAVE: "aave", GRT: "the-graph",
-    STX: "blockstack", RENDER: "render-token", RNDR: "render-token", IMX: "immutable-x", SUI: "sui",
-    SEI: "sei-network", TIA: "celestia", TON: "the-open-network", WBTC: "wrapped-bitcoin", DAI: "dai",
-    LDO: "lido-dao", FTM: "fantom", ALGO: "algorand", QNT: "quant-network", FLOW: "flow",
-    SAND: "the-sandbox", MANA: "decentraland", AXS: "axie-infinity", XTZ: "tezos", EOS: "eos",
-    RUNE: "thorchain", PEPE: "pepe", WIF: "dogwifcoin", BONK: "bonk", FLOKI: "floki",
-    JUP: "jupiter-exchange-solana", ENA: "ethena", ONDO: "ondo-finance", KAS: "kaspa", TWT: "trust-wallet-token",
-    GALA: "gala", CHZ: "chiliz", SNX: "havven", CRV: "curve-dao-token", FET: "fetch-ai",
-    EGLD: "elrond-erd-2", THETA: "theta-token", KAVA: "kava", BUSD: "binance-usd", TUSD: "true-usd",
-    FDUSD: "first-digital-usd", USDD: "usdd", WETH: "weth", WSTETH: "wrapped-steth", STETH: "staked-ether",
-};
 
 const apiClient = {
     async fetchPrices(
@@ -94,7 +68,9 @@ const apiClient = {
             )
         }
     },
-    async fetchCurrencies(): Promise<ApiResponse<CoinGeckoDirectory | any>> {
+    /** The directory (see directory.ts); each symbol's coin the one of `caps` worth the most (see coinChoice: none
+     *  known, the first of the list). */
+    async fetchCurrencies(caps?: MarketCaps | null): Promise<ApiResponse<CoinGeckoDirectory | any>> {
         try {
             // include_platform gives per-chain contract addresses, used to drive the MetaMask
             // token scan (covers tokens the small Uniswap list omits, e.g. XAUT/Tether Gold).
@@ -104,37 +80,7 @@ const apiClient = {
                 params: {include_platform: true},
             });
             if (response.data?.length) {
-                const list = response.data;
-                const byId = list.reduce((m: { [id: string]: CoinGeckoCurrencyResponse }, c) => {
-                    m[c.id] = c;
-                    return m;
-                }, {});
-                // Keep only the platforms whose addresses are read (the EVM chains searched, Tron, TON; drop
-                // Solana/Sui/… and testnets) so the persisted map stays ~1.6MB instead of ~2.1MB, and copy to a
-                // fresh object so we never mutate the raw response.
-                const trim = (c: CoinGeckoCurrencyResponse): CoinGeckoCurrencyResponse => {
-                    const platforms: { [p: string]: string } = {};
-                    if (c.platforms) Object.entries(c.platforms).forEach(([p, addr]) => {
-                        if (isKeptPlatform(p) && addr) platforms[p] = addr;
-                    });
-                    return {id: c.id, symbol: c.symbol, name: c.name,
-                        ...(Object.keys(platforms).length ? {platforms} : {})};
-                };
-                // keep the FIRST coin seen for each symbol (deterministic; the list order is
-                // not meaningful, so this is just a stable default for the long tail) …
-                const currencies = list
-                    .reduce((merged: { [p: string]: CoinGeckoCurrencyResponse }, currency) => {
-                        const symbol = currency.symbol.toUpperCase();
-                        if (!merged[symbol]) merged[symbol] = trim(currency);
-                        return merged
-                    }, {});
-                // … then force the canonical coin for well-known symbols, so e.g. ETH is
-                // always Ethereum and BTC always Bitcoin regardless of impostor entries.
-                Object.entries(CANONICAL_IDS).forEach(([symbol, id]) => {
-                    if (byId[id]) currencies[symbol] = trim(byId[id]);
-                });
-                const directory: CoinGeckoDirectory = {currencies, tokens: buildTokenIndex(list, currencies)};
-                return ApiResponse.success(200, directory)
+                return ApiResponse.success(200, makeDirectory(response.data, caps))
             } else {
                 return ApiResponse.fail(
                     0,
@@ -147,6 +93,27 @@ const apiClient = {
                 error?.response?.status,
                 error.message || error.response?.data?.errorDescription,
             )
+        }
+    },
+    /** The market caps of the coins on page `page` (from 1) of all of them, the biggest first: MARKET_PAGE_SIZE
+     *  of them. (Only the first pages are asked for, of the ~15k coins with a market: a page with hardly any is
+     *  a broken answer.) */
+    async fetchMarketCaps(page: number): Promise<ApiResponse<MarketCaps | any>> {
+        try {
+            const response: AxiosResponse<{ id?: unknown; market_cap?: unknown }[]> = await axios.get(
+                apiBaseUrl + apiPrefix + "/coins/markets",
+                {...inTime(), params: {vs_currency: "usd", order: "market_cap_desc", per_page: MARKET_PAGE_SIZE, page}},
+            );
+            if (!Array.isArray(response.data)) return ApiResponse.fail(0, "broken answer");
+            const caps: MarketCaps = {};
+            response.data.forEach((c) => {
+                if (typeof c?.id === "string" && typeof c.market_cap === "number" && c.market_cap > 0) caps[c.id] = c.market_cap;
+            });
+            if (Object.keys(caps).length < MARKET_PAGE_MIN) return ApiResponse.fail(0, "the page came back nearly empty");
+            return ApiResponse.success(200, caps);
+        } catch (error: any) {
+            console.warn(`Error fetching market caps from ${name}:`, error.message || error);
+            return ApiResponse.fail(error?.response?.status, error.message);
         }
     },
     /** USD prices by coin id; a coin without one is left out of the answer. */

@@ -42,17 +42,26 @@ export function balanceRequestFor(
     if (isNativeCoin(b.chainId, b.symbol)) {
         return {address: b.address, chainId: b.chainId, symbol: b.symbol};
     }
+    const coin = coinGeckoCurrencies?.[b.symbol];
+    const entry = coin?.platforms && Object.entries(coin.platforms)
+        .find(([p, addr]) => PLATFORM_CHAINID[p] === b.chainId && addr);
+    const listed = entry ? entry[1].toLowerCase() as `0x${string}` : null;
     if (b.token) {
+        const token = b.token.toLowerCase();
+        // The symbol's coin can be another one than when the balance was found (each symbol's coin is the one worth
+        // the most, see coinChoice). Then a contract the directory leaves out is judged as such (see tokenIndex), and
+        // where the symbol's coin has a contract of its own there, the row is another coin's: not counted as this
+        // one, as the search of the address wouldn't. (Not a contract searched under a symbol of its own, as WXDAI.)
+        if (listed !== token && !searchedSymbol(b.chainId, token, '')) {
+            const candidates = coinGeckoTokens?.[b.chainId]?.[b.symbol];
+            const indexed = Array.isArray(candidates) ? candidates.find((c) => Array.isArray(c) && c[0] === token) : undefined;
+            if (indexed) return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol, coinId: indexed[1]};
+            if (listed) return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol, otherCoin: true};
+        }
         return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol};
     }
-    const coin = coinGeckoCurrencies?.[b.symbol];
-    if (coin?.platforms) {
-        const entry = Object.entries(coin.platforms)
-            .find(([p, addr]) => PLATFORM_CHAINID[p] === b.chainId && addr);
-        if (entry) {
-            return {address: b.address, token: entry[1].toLowerCase() as `0x${string}`,
-                chainId: b.chainId, symbol: b.symbol};
-        }
+    if (listed) {
+        return {address: b.address, token: listed, chainId: b.chainId, symbol: b.symbol};
     }
     const indexed = indexedToken(coinGeckoTokens, b.chainId, b.symbol);
     if (indexed) {
@@ -94,7 +103,12 @@ export function withoutUncheckable(
 /** Requests re-checking the stored balances that have a saved contract but that a search over
  *  `searched` doesn't ask (the coin list stopped naming that contract): without these, such a
  *  balance would stay as it was found, counted in the totals even after it was sold. */
-export function keptOutsideSearch(data: MetaMaskAccount, searched: BalanceRequest[]): BalanceRequest[] {
+export function keptOutsideSearch(
+    data: MetaMaskAccount,
+    searched: BalanceRequest[],
+    coinGeckoCurrencies?: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
+    coinGeckoTokens?: CoinGeckoTokenIndex | null,
+): BalanceRequest[] {
     const id = (address: string, chainId: number, token: string) => `${address.toLowerCase()}|${chainId}|${token.toLowerCase()}`;
     const asked = new Set(searched.flatMap(r => r.token ? [id(r.address, r.chainId, r.token)] : []));
     const requests: BalanceRequest[] = [];
@@ -102,7 +116,10 @@ export function keptOutsideSearch(data: MetaMaskAccount, searched: BalanceReques
         Object.values(byChain).forEach(b => {
             // (a contract kept under the chain's own coin's symbol: the search reads the coin into that row)
             if (b.token && !isNativeCoin(b.chainId, b.symbol) && !asked.has(id(b.address, b.chainId, b.token))) {
-                requests.push({address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol});
+                // (judged, or not counted, when the symbol's coin is another one now: see balanceRequestFor)
+                const request = coinGeckoCurrencies ? balanceRequestFor(b, coinGeckoCurrencies, coinGeckoTokens) : null;
+                requests.push(request?.token === b.token ? request
+                    : {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol});
             }
         })));
     return requests;
@@ -149,6 +166,9 @@ export interface BalanceRequest {
     /** a coin the CoinGecko directory leaves out (see tokenIndex): its balance counts under `symbol`
      *  only once its price shows it is the same asset as the directory's coin of that symbol */
     coinId?: string
+    /** a contract kept from when the symbol's coin was another one (see balanceRequestFor): not that coin, so its
+     *  balance isn't counted under `symbol`, and the row goes */
+    otherCoin?: true
 }
 
 const BATCH_SIZE = 300;
@@ -364,12 +384,18 @@ export default function MetaMaskLoader(
     // Coins the directory leaves out that were found on the wallet: is each the same asset as the
     // directory's coin of its symbol ('same'), another coin that took the symbol ('other'), or can't
     // it be told because the directory's coin has no price ('unpriced')?
+    // By the coin and the directory's coin it is judged against (that one can change: see coinChoice).
     const sameAssetVerdicts = useRef(new Map<string, 'same' | 'other' | 'unpriced'>());
+    const verdictFor = (req: BalanceRequest) => {
+        const mainId = coinGeckoCurrencies?.[req.symbol]?.id;
+        return req.coinId && mainId ? sameAssetVerdicts.current.get(`${req.coinId}|${mainId}`) : undefined;
+    };
     const judgeSameAsset = async (requests: BalanceRequest[]) => {
         const pairs: { coinId: string, mainId: string }[] = [];
         requests.forEach(({coinId, symbol}) => {
             const mainId = coinGeckoCurrencies?.[symbol]?.id;
-            if (coinId && mainId && !sameAssetVerdicts.current.has(coinId)) pairs.push({coinId, mainId});
+            if (coinId && mainId && !sameAssetVerdicts.current.has(`${coinId}|${mainId}`)
+                && !pairs.some(p => p.coinId === coinId && p.mainId === mainId)) pairs.push({coinId, mainId});
         });
         if (!pairs.length) return;
         // after the other requests to CoinGecko, not while it is asked to wait (see gate): asked next time
@@ -381,7 +407,7 @@ export default function MetaMaskLoader(
         }
         pairs.forEach(p => {
             const verdict = sameAsset(response.result, p.coinId, p.mainId);
-            sameAssetVerdicts.current.set(p.coinId, verdict === undefined ? 'unpriced' : verdict ? 'same' : 'other');
+            sameAssetVerdicts.current.set(`${p.coinId}|${p.mainId}`, verdict === undefined ? 'unpriced' : verdict ? 'same' : 'other');
         });
     };
 
@@ -563,8 +589,8 @@ export default function MetaMaskLoader(
         const results: Array<AddressBalanceResult | null> = new Array(requests.length).fill(null);
 
         hits.forEach(({req, index, value}) => {
-            if (req.coinId) {
-                const verdict = sameAssetVerdicts.current.get(req.coinId);
+            if (req.coinId || req.otherCoin) {
+                const verdict = req.otherCoin ? 'other' : verdictFor(req);
                 // not judged yet (retried next round), or nothing to compare its price with: not
                 // counted when new, and a balance kept from before stays as it is
                 if (verdict === undefined || verdict === 'unpriced') return;
@@ -702,7 +728,7 @@ export default function MetaMaskLoader(
             results.forEach((r, i) => {
                 const {key, request} = asked[i];
                 if (isForgotten(request.address)) return;
-                const verdict = request.coinId ? sameAssetVerdicts.current.get(request.coinId) : null;
+                const verdict = request.coinId ? verdictFor(request) : null;
                 if (r) settle.ok(key);
                 else if (verdict === 'unpriced') settle.fail(key, 'There is no price to check this token against', 'unavailable');
                 else if (verdict === undefined) settle.fail(key, 'The price check for this token did not go through', 'retry', !loud(key));
@@ -801,7 +827,8 @@ export default function MetaMaskLoader(
             const ended = complete || nextIndex >= until;
             // The last batch of a pass also re-checks balances kept by their saved contract that the
             // search no longer covers, so they don't freeze (see keptOutsideSearch).
-            const extra = complete ? keptOutsideSearch(balancesOf(latestData.current, address), options) : [];
+            const extra = complete
+                ? keptOutsideSearch(balancesOf(latestData.current, address), options, coinGeckoCurrencies, coinGeckoTokens) : [];
             const results = await fetchAllBalances([...slice, ...extra]);
             // the address was taken off the wallet meanwhile (and maybe put on it again): nothing of it comes back
             if (isForgotten(address)) return;
