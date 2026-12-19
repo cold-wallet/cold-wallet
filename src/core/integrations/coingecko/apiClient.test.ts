@@ -28,19 +28,26 @@ describe('the coin directory', () => {
 
 describe('the market caps', () => {
   it('a page of the biggest coins: those with a market cap', async () => {
+    const rest = Array.from({ length: 248 }, (_, i) => ({ id: `coin-${i}`, market_cap: 1e6 + i }));
     const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: [
       { id: 'bitcoin', market_cap: 2e12 }, { id: 'wrapped-solana', market_cap: 8e8, market_cap_rank: null },
-      { id: 'no-cap', market_cap: null }, { id: 'zero', market_cap: 0 }, { market_cap: 5 }] });
+      { id: 'no-cap', market_cap: null }, { id: 'zero', market_cap: 0 }, { market_cap: 5 }, ...rest] });
     const r = await apiClient.fetchMarketCaps(3);
-    expect(r.result).toEqual({ bitcoin: 2e12, 'wrapped-solana': 8e8 });
+    expect(Object.keys(r.result)).toHaveLength(250);
+    expect(r.result).toMatchObject({ bitcoin: 2e12, 'wrapped-solana': 8e8, 'coin-0': 1e6 });
+    expect(r.result['no-cap'] ?? r.result.zero).toBeUndefined();
     expect(get.mock.calls[0][0]).toBe('https://api.coingecko.com/api/v3/coins/markets');
     expect((get.mock.calls[0][1] as { params: unknown }).params)
       .toEqual({ vs_currency: 'usd', order: 'market_cap_desc', per_page: MARKET_PAGE_SIZE, page: 3 });
   });
 
-  it('asked to wait, or a broken answer: a failure', async () => {
+  it('asked to wait, a broken answer, or a page with hardly any: a failure', async () => {
     vi.spyOn(axios, 'get').mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 429 } }))
-      .mockResolvedValueOnce({ data: { error: 'x' } });
+      .mockResolvedValueOnce({ data: { error: 'x' } })
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: Array.from({ length: 199 }, (_, i) => ({ id: `c${i}`, market_cap: 1 })) });
+    expect((await apiClient.fetchMarketCaps(1)).success).toBe(false);
+    expect((await apiClient.fetchMarketCaps(1)).success).toBe(false);
     expect((await apiClient.fetchMarketCaps(1)).success).toBe(false);
     expect((await apiClient.fetchMarketCaps(1)).success).toBe(false);
   });
