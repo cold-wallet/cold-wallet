@@ -1,0 +1,123 @@
+# A kill switch for the old proxies (made by hand in 2021, not with this repo: an API Gateway REST API and its
+# Lambdas, which old sites and the cross-rates library still call). Set up and restarted with proxy/old-proxies.sh.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Stops the old proxies when they get far more requests than people make
+
+Parameters:
+  Api:
+    Type: String
+    Default: cold-wallet-proxy-api
+  Email:
+    Type: String
+    Default: ''
+    Description: Who hears that they were stopped (kept in AWS, not here); old-proxies.sh keeps the last one given
+
+Conditions:
+  HasEmail: !Not [!Equals [!Ref Email, '']]
+
+Resources:
+  # They have had a few requests a day; their gateway lets through 1 a second.
+  Busy:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: old-proxies-5-minutes
+      Namespace: AWS/ApiGateway
+      MetricName: Count
+      Dimensions: [{ Name: ApiName, Value: !Ref Api }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 150
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Stop]
+
+  BusyDay:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: old-proxies-day
+      Namespace: AWS/ApiGateway
+      MetricName: Count
+      Dimensions: [{ Name: ApiName, Value: !Ref Api }]
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      Threshold: 2000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Stop]
+
+  Stop:
+    Type: AWS::SNS::Topic
+    Properties: { TopicName: old-proxies-stop }
+
+  StopEmail:
+    Type: AWS::SNS::Subscription
+    Condition: HasEmail
+    Properties: { TopicArn: !Ref Stop, Protocol: email, Endpoint: !Ref Email }
+
+  StopperLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/old-proxies-stopper
+      RetentionInDays: 7
+
+  StopperRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: stop-the-old-proxies
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: !GetAtt StopperLog.Arn
+              - Effect: Allow
+                Action: lambda:PutFunctionConcurrency
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:binance-proxy'
+                  - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:monobank-proxy'
+                  - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cold-wallet-proxy'
+
+  Stopper:
+    Type: AWS::Lambda::Function
+    DependsOn: StopperLog
+    Properties:
+      FunctionName: old-proxies-stopper
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      Role: !GetAtt StopperRole.Arn
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables: { FUNCTIONS: 'binance-proxy,monobank-proxy,cold-wallet-proxy' }
+      Code:
+        ZipFile: |
+          const { LambdaClient, PutFunctionConcurrencyCommand } = require('@aws-sdk/client-lambda');
+          exports.handler = async () => {
+            const lambda = new LambdaClient({});
+            for (const name of process.env.FUNCTIONS.split(',')) {
+              await lambda.send(new PutFunctionConcurrencyCommand({ FunctionName: name, ReservedConcurrentExecutions: 0 }));
+              console.log('stopped', name);
+            }
+          };
+
+  StopperListens:
+    Type: AWS::SNS::Subscription
+    Properties: { TopicArn: !Ref Stop, Protocol: lambda, Endpoint: !GetAtt Stopper.Arn }
+
+  MayStop:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Stopper
+      Action: lambda:InvokeFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref Stop
