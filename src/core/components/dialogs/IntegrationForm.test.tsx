@@ -128,6 +128,105 @@ it('removing the keys is asked about; an exchange leaves the list with them', ()
   expect(screen.getByRole('button', { name: 'Bybit' })).toBeTruthy();
 });
 
+describe('Revolut X, signed for with a private key the user makes', () => {
+  // (Node's own: `node:crypto` is the browser's stand-in here)
+  const { generateKeyPairSync } = process.getBuiltinModule('node:crypto');
+  const pair = () => generateKeyPairSync('ed25519', { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  const publicShown = () => document.querySelector('#own-key-public')?.textContent ?? undefined;
+  beforeEach(() => connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'privateKey']));
+  /** The form, once it knows what the exchange asks for (its fields are the same before). */
+  const shown = async () => { await screen.findByPlaceholderText('revolutx private key'); await act(() => Promise.resolve()); };
+
+  it('makes one here, kept at once, and shows its public half to give the exchange', async () => {
+    const t = open('revolutx');
+    await shown();
+    const make = screen.getByRole('button', { name: 'Make a key pair here' });
+    // (the private key is asked first: it is made before the exchange gives the API key)
+    expect([...document.querySelectorAll('.cfg-fields input')].map((i) => (i as HTMLInputElement).placeholder))
+      .toEqual(['revolutx private key', 'revolutx API key']);
+    fireEvent.click(make);
+    const { secret = '' } = t.saved();
+    expect(secret).toMatch(/^-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=]{64}\n-----END PRIVATE KEY-----\n$/);
+    expect(publicShown()).toMatch(/^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=]{60}\n-----END PUBLIC KEY-----$/);
+    expect(screen.queryByRole('button', { name: 'Make a key pair here' })).toBeNull();
+    type('revolutx API key', 'a'.repeat(64));
+    fireEvent.click(save());
+    expect(t.saved()).toEqual({ key: 'a'.repeat(64), secret, pass: '' });
+    expect(toggle().disabled).toBe(false);
+  });
+
+  it('takes one made elsewhere, and shows the public half the exchange has of it', async () => {
+    const { privateKey, publicKey } = pair();
+    open('revolutx');
+    await shown();
+    type('revolutx private key', privateKey.replace(/\n/g, ' '));
+    type('revolutx API key', 'a'.repeat(64));
+    expect([publicShown(), save().disabled]).toEqual([publicKey.trim(), false]);
+  });
+
+  it('says what is wrong where it is the public half, or no key, and keeps it from being saved', async () => {
+    open('revolutx');
+    await shown();
+    type('revolutx API key', 'a'.repeat(64));
+    type('revolutx private key', pair().publicKey);
+    expect([screen.getByRole('alert').textContent, save().disabled, publicShown()])
+      .toEqual(['This is the public key. The private one goes here.', true, undefined]);
+    type('revolutx private key', 'made-up-secret');
+    expect([screen.getByRole('alert').textContent, save().disabled])
+      .toEqual(['This isn’t an Ed25519 private key. Paste all of it, with its BEGIN and END lines.', true]);
+  });
+
+  it('replaces a saved one only once that is confirmed, and the API key given for it with it', async () => {
+    const { privateKey } = pair();
+    const t = open('revolutx', { integrations: { revolutx: exchange({ apiKey: 'a'.repeat(64), apiSecret: privateKey.trim() }) } });
+    await shown();
+    // (cleared, to paste or make another)
+    type('revolutx private key', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+    const asked = within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' }));
+    fireEvent.click(asked.getByRole('button', { name: 'Cancel' }));
+    expect(t.saved()).toEqual({ key: 'a'.repeat(64), secret: privateKey.trim(), pass: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' })).getByRole('button', { name: 'Replace' }));
+    const { key, secret = '' } = t.saved();
+    expect([key, secret === privateKey.trim(), /^-----BEGIN PRIVATE KEY-----\n/.test(secret)]).toEqual(['', false, true]);
+    expect([field('revolutx API key').value, publicShown()?.startsWith('-----BEGIN PUBLIC KEY-----')]).toEqual(['', true]);
+  });
+
+  it('says "Copied" of the public key copied, for a moment, and not of one made after it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    vi.useFakeTimers();
+    try {
+      open('revolutx');
+      await act(() => Promise.resolve());
+      await act(() => Promise.resolve());
+      fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+      const copy = async () => { fireEvent.click(screen.getByRole('button', { name: /^Cop(y|ied)$/ })); await act(() => Promise.resolve()); };
+      const said = () => screen.getByRole('button', { name: /^Cop(y|ied)$/ }).textContent;
+      await copy();
+      expect([writeText.mock.calls[0][0], said()]).toEqual([publicShown(), 'Copied']);
+      act(() => { vi.advanceTimersByTime(1600); });
+      expect(said()).toBe('Copy');
+      // (copied, then another key made in its place: that one isn't)
+      await copy();
+      type('revolutx private key', '');
+      fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' })).getByRole('button', { name: 'Replace' }));
+      expect(said()).toBe('Copy');
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('makes none while it is on', async () => {
+    open('revolutx', { integrations: { revolutx: exchange({ enabled: true, apiSecret: '' }) } });
+    await shown();
+    expect(screen.queryByRole('button', { name: 'Make a key pair here' })).toBeNull();
+  });
+});
+
 it('an exchange that has a pass-phrase asks for it, as typed', async () => {
   connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
   // (saved before there was a field for it)

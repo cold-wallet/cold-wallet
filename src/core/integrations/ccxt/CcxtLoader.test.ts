@@ -487,6 +487,10 @@ describe('CcxtLoader', () => {
     expect(await result.current.connectCcxt('gemini', { key: 'k', secret: 's' })).toEqual({ refused: 'country' });
     expect(await why(-2)).toEqual({ refused: 'clock' });
     expect(await why(-12)).toEqual({ refused: 'account-key' });
+    // (one signed with the user's own private key: that key is what can't be signed with)
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(-6, 'x'));
+    expect(await result.current.connectCcxt('revolutx', { key: 'k', secret: 's' })).toEqual({ refused: 'not-a-key' });
+    expect(await why(-6)).toEqual({ refused: 'unsigned' });
     expect(await why(-3)).toEqual({ refused: 'letters' });
     expect(await why(-4)).toEqual({ refused: 'missing' });
     expect(await why(404)).toEqual({ refused: 'gone' });

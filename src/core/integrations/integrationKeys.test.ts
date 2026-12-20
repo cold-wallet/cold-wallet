@@ -49,6 +49,11 @@ it('asks of a ccxt exchange what it needs, and says when that cannot be given', 
     .toEqual([['key', false], ['secret', false], ['pass', true]]);
   expect(ccxtFields('onetrading', ['apiKey'])?.map((f) => f.id)).toEqual(['key']);
   expect(ccxtFields('hyperliquid', ['walletAddress', 'privateKey'])).toBeNull();
+  // (Revolut X's private key is one the user makes, kept where a secret is, and asked first: it is made before the API
+  // key is given; another's is a wallet's)
+  expect(ccxtFields('revolutx', ['apiKey', 'privateKey'])?.map((f) => [f.id, f.label, f.secret]))
+    .toEqual([['secret', 'revolutx private key', true], ['key', 'revolutx API key', true]]);
+  expect(ccxtFields('dydx', ['apiKey', 'privateKey'])).toBeNull();
   expect(ccxtFields('unknown', [])).toBeNull();
 });
 

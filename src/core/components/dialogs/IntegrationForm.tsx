@@ -10,6 +10,8 @@ import {
   anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
 } from '../../integrations/integrationKeys';
 import { needsFixedAddress, proxySees } from '../../integrations/ccxt/exchangeProxy';
+import { newSigningKey, publicKeyOf, readSigningKey, signsWithOwnKey } from '../../integrations/ccxt/signingKey';
+import { ccxtName } from '../../integrations/ccxt/ccxtNames';
 import { notReadHere } from '../../integrations/ccxt/exchangeAccounts';
 import { goneText, incompleteText, onState, refusalText } from '../../integrations/connecting';
 import { useRefreshStatus } from '../../refresh/useRefreshTracker';
@@ -17,6 +19,7 @@ import ConfirmWallet from '../passkey/ConfirmWallet';
 import { SourceMark } from '../dashboard/AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
 import { maskedInput } from '../../ui/maskedInput';
+import copyText from '../../utils/copyText';
 import AskRealWallet from './AskRealWallet';
 import ConfirmRemove from './ConfirmRemove';
 import DemoNote from './DemoNote';
@@ -28,6 +31,7 @@ const KEY_HELP: Record<string, { href: string; text: string }> = {
   monobank: { href: 'https://api.monobank.ua/', text: 'How to get a monobank token' },
   binance: { href: 'https://www.binance.com/en/support/faq/how-to-create-api-keys-on-binance-360002502072', text: 'How to create Binance API keys' },
   okx: { href: 'https://www.okx.com/help/api-faq', text: 'How to create OKX API keys' },
+  revolutx: { href: 'https://developer.revolut.com/docs/guides/crypto-exchange/get-started/create-an-api-key', text: 'How to create Revolut X API keys' },
 };
 
 /** The integration's fields; null: it asks for something that can't be given here, or (`gone`) ccxt no longer has
@@ -75,17 +79,49 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   const locked = on || connecting;
   // saved, and enough to ask with
   const ready = removable && !changed && !!fields && filled(fields, saved);
-  const canSave = !locked && known && changed && !!fields && filled(fields, draft);
+  // (one signed with the user's own key: what is given as it is that key, or nothing yet)
+  const ownKey = signsWithOwnKey(ccxtName(name));
+  const keyGiven = ownKey && draft.secret ? readSigningKey(draft.secret) : null;
+  const canSave = !locked && known && changed && !!fields && filled(fields, draft) && (!ownKey || keyGiven instanceof Uint8Array);
 
   const [justSaved, setJustSaved] = useState(false);
   const [removing, setRemoving] = useState(false);
   const switchButton = useRef<HTMLButtonElement>(null);
   const switchRow = useRef<HTMLDivElement>(null);
 
+  const keep = (keys: Keys) => props.saveIntegrationKeys(name, keys);
   function save() {
-    props.saveIntegrationKeys(name, draft);
+    keep(draft);
     setEdited({});
     setJustSaved(true);
+  }
+  /** A private key made here, kept at once: its public half may be on the exchange before anything else is saved. One
+   *  saved before is replaced only once that is confirmed, and the API key with it: it was given for the old pair. */
+  const [replacingKey, setReplacingKey] = useState(false);
+  function makeKey() {
+    const replaced = !!saved.secret;
+    const secret = newSigningKey();
+    keep({ ...saved, secret, ...(replaced ? { key: '' } : {}) });
+    setDraft((d) => ({ ...d, secret, ...(replaced ? { key: '' } : {}) }));
+    setEdited((e) => ({ ...e, secret: false, ...(replaced ? { key: false } : {}) }));
+    setJustSaved(false);
+    setReplacingKey(false);
+  }
+  /** The public key copied, for a moment: "Copied" is said of that one only, not of one made or pasted after it. */
+  const [copied, setCopied] = useState<string | null>(null);
+  const copiedReset = useRef<ReturnType<typeof setTimeout>>();
+  // (nothing is set once the form is gone: a copy still answering when it was closed)
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; clearTimeout(copiedReset.current); };
+  }, []);
+  async function copyPublic(text: string) {
+    clearTimeout(copiedReset.current);
+    const done = await copyText(text);
+    if (!alive.current) return;
+    setCopied(done ? text : null);
+    if (done) copiedReset.current = setTimeout(() => { if (alive.current) setCopied(null); }, 1600);
   }
   // what comes next is the switch at the top: on a phone it may be out of view
   useEffect(() => {
@@ -147,6 +183,39 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
   const notRead = notReadHere(name);
   const sees = proxySees(name);
 
+  /** Under the private key: a button that makes one, while there is none; its public half, to give the exchange; or
+   *  what is wrong with what is given. */
+  const publicKey = keyGiven instanceof Uint8Array ? publicKeyOf(draft.secret || '') : null;
+  function signingKey() {
+    if (!draft.secret) {
+      return locked ? null : (
+        <>
+          <button className="btn" style={{ flex: 'none', height: 36, padding: '0 14px', marginTop: 8 }} onClick={() => (saved.secret ? setReplacingKey(true) : makeKey())}>Make a key pair here</button>
+          <small className="hint">Or paste the private key you made, with its BEGIN and END lines.</small>
+        </>
+      );
+    }
+    if (!publicKey) {
+      return <small className="hint hint--error" role="alert">{keyGiven === 'public'
+        ? 'This is the public key. The private one goes here.'
+        : 'This isn’t an Ed25519 private key. Paste all of it, with its BEGIN and END lines.'}</small>;
+    }
+    return (
+      <div style={{ marginTop: 10 }}>
+        <label id="own-key-public-label">Public key for {title}</label>
+        {/* (as tall as the key is wrapped, on a phone too; a tap takes all of it) */}
+        <div id="own-key-public" className="own-key" aria-labelledby="own-key-public-label">{publicKey.trim()}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
+          <button className="btn" style={{ flex: 'none', height: 32, padding: '0 14px' }}
+                  onClick={() => { void copyPublic(publicKey.trim()); }}>
+            {copied === publicKey.trim() ? 'Copied' : 'Copy'}
+          </button>
+          <small className="hint" style={{ marginTop: 0 }}>Add it on {title} in Profile → API Keys, then paste the API key it gives below.</small>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="dlg__body">
       {askingPinFor && (
@@ -154,6 +223,10 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
         <ConfirmWallet props={props} title="Show saved keys" purpose={`to show the ${title} keys`}
                        onBack={() => setAskingPinFor(null)}
                        onChecked={() => { setShowAllowed(true); setShown((sh) => ({ ...sh, [askingPinFor]: true })); setAskingPinFor(null); }} />
+      )}
+      {replacingKey && (
+        <ConfirmRemove title={`Replace the ${title} private key?`} action="Replace" onCancel={() => setReplacingKey(false)} onRemove={makeKey}
+                       text={`The saved private key is deleted, and the API key with it: ${title} takes that API key only with the old key. Add the new public key on ${title} and paste the API key it gives.`} />
       )}
       {removing && (
         <ConfirmRemove title={`Remove the ${title} ${what}?`} onCancel={() => setRemoving(false)}
@@ -223,6 +296,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
                 </button>
               )}
             </div>
+            {ownKey && f.id === 'secret' && !demo && signingKey()}
           </div>
         ))}
         {help && !demo && (

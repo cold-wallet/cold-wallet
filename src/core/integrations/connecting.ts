@@ -13,7 +13,7 @@ import {accountTitleOf, exchangeAccounts} from "./ccxt/exchangeAccounts";
  *  minute, and was asked already; one of its accounts isn't given to these keys, or couldn't be read, while the rest is;
  *  our proxy, which asks it, failed, is too busy, or passes on no keys from here for a
  *  while, after too many wrong ones; or it failed in some other way. */
-export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'country' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'unsigned' | 'not-loaded'
+export type Refusal = 'rejected' | 'no-answer' | 'closed' | 'country' | 'gone' | 'unsupported' | 'missing' | 'letters' | 'unsigned' | 'not-a-key' | 'not-loaded'
     | 'our-address' | 'your-address' | 'account-key'
     | 'clock' | 'no-sub' | 'only-sub' | 'no-account' | 'account-failed' | 'wait'
     | 'proxy-failed' | 'proxy-busy' | 'proxy-stopped' | 'failed';
@@ -51,6 +51,7 @@ export function refusalText(refusal: Refusal, title: string, what: 'keys' | 'tok
         case 'letters': return what === 'token' ? `The token has characters ${title} can’t take. Copy it again, or type it in English letters.`
             : `The keys have characters ${title} can’t take. Copy them again, or type them in English letters.`;
         case 'unsigned': return `This doesn’t look like ${title}’s API secret. Copy it again, all of it.`;
+        case 'not-a-key': return `This doesn’t look like a private key for ${title}. Copy it again, all of it, with its BEGIN and END lines.`;
         case 'our-address': return `These keys are limited to IP addresses, and our proxy’s isn’t one of them. Make ${title} keys without that limit.`;
         case 'account-key': return `This doesn’t look like ${title}’s account API key (it starts with account-). Master keys can’t be used here.`;
         case 'your-address': return `These keys are limited to IP addresses, and yours isn’t one of them. Check the list on ${title}.`;

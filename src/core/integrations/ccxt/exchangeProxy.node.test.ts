@@ -16,6 +16,9 @@ const {generateKeyPairSync} = process.getBuiltinModule('node:crypto');
 const PAGE = 'https://wallet.test';
 const SECRET = Buffer.from('made-up-secret-made-up-secret-32').toString('base64');
 const PASS = 'made-up-pass';
+/** Revolut X's: an Ed25519 private key the user makes, in place of a secret (see signingKey). */
+const OWN_KEY = generateKeyPairSync('ed25519', {privateKeyEncoding: {type: 'pkcs8', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}}).privateKey;
+const secretOf = (name: string) => (name === 'revolutx' ? OWN_KEY : SECRET);
 
 /** Everything in what is sent that can be read: as it is, and with what is in base64 decoded (also within another). */
 const readable = (text: string, depth = 3): string => depth === 0 ? text : [text, ...(text.match(/[\w+/-]{8,}=*/g) ?? [])
@@ -56,7 +59,8 @@ describe.each(Object.keys(PROXY_HOSTS))('%s', (name) => {
     it('is asked for balances only at the addresses the proxy knows, and is never sent the secret', async () => {
         // (LBank takes one this long for an RSA key)
         const secret = name === 'lbank' ? 'made-up-secret-made-up-secret-32' : SECRET;
-        const instance = new (ccxt as any)[name]({apiKey: 'made-up-key', secret, password: PASS});
+        // (Revolut X is signed for with the user's own private key, which it is never sent either)
+        const instance = new (ccxt as any)[name]({apiKey: 'made-up-key', secret, password: PASS, ...(name === 'revolutx' ? {privateKey: OWN_KEY} : {})});
         // (its markets are public, and many)
         Object.assign(instance, {loadMarkets: async () => ({}), markets: {}, markets_by_id: {}, currencies: {}, currencies_by_id: {}, throttle: async () => undefined});
         instance.fetchImplementation = fetchThroughProxy(name);
@@ -68,6 +72,7 @@ describe.each(Object.keys(PROXY_HOSTS))('%s', (name) => {
             const all = readable(decodeURIComponent(JSON.stringify(one)));
             expect(all).not.toContain(SECRET);
             expect(all).not.toContain('made-up-secret');
+            expect(all).not.toContain(OWN_KEY.split('\n')[1]);
             if (all.includes(PASS)) expect(proxySees(name)).toContain('pass-phrase');
         }
     });
@@ -95,7 +100,7 @@ it('only exchanges that answer are offered, and those through the proxy only whe
     expect(await ccxtConnector.getExchangesAsync()).not.toContain('kraken');
 });
 
-const code = async (name: string, secret = SECRET, key = 'made-up-key') =>
+const code = async (name: string, secret = secretOf(name), key = 'made-up-key') =>
     (await ccxtConnector.loadUserData(name, key, secret, PASS, null, true)).code;
 
 it.each([
@@ -103,6 +108,8 @@ it.each([
     ['bequant', 401, '{"error":{"code":1002,"message":"Authorization is required or has been failed"}}'],
     ['tokocrypto', 200, '{"code":3700,"msg":"Invalid API-key","timestamp":1797199262623}'],
     ['mexc', 400, '{"code":10072,"msg":"Api key info invalid"}'],
+    // (an API key it doesn't know, signed with a private key made as openssl makes it)
+    ['revolutx', 401, '{"message":"Unable to resolve API key","error_id":"34529f70-242c-420a-b57e-d7e70d87a381","timestamp":1797764015674}'],
     // (a code ccxt doesn't know, in words about the key)
     ['deepcoin', 401, '{"code":"50113","msg":"Invalid DC-ACCESS-KEY"}'],
 ])('keys turned down are told as such: %s', async (name, status, body) => {
@@ -135,11 +142,22 @@ it("Coinone's refusal isn't taken for an empty balance; it isn't asked while the
     expect(sent).toEqual([]);
 });
 
+it("Revolut X's private key, where it isn't one, is told as such before anything is sent", async () => {
+    exchange = () => json({});
+    for (const given of [SECRET, generateKeyPairSync('ed25519', {publicKeyEncoding: {type: 'spki', format: 'pem'}, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}}).publicKey]) {
+        sent = [];
+        expect(await code('revolutx', given)).toBe(CCXT_UNSIGNED);
+        expect(sent).toEqual([]);
+    }
+});
+
 it.each([
     ['kucoin', 200, '{"code":"400006","msg":"The requested ip address is not in the api whitelist"}', CCXT_OUR_ADDRESS],
     ['bitget', 400, '{"code":"40018","msg":"Invalid IP"}', CCXT_OUR_ADDRESS],
     ['phemex', 401, '{"code":"401","msg":"401 Request IP mismatch."}', CCXT_OUR_ADDRESS],
     ['digifinex', 200, '{"code":10007}', CCXT_OUR_ADDRESS],
+    // (as its API's own description has it)
+    ['revolutx', 401, '{"message":"API key can only be used for authentication from whitelisted IP","error_id":"9c5b94b1-35ad-49f6-b5c1-3b7a0e5d8f11","timestamp":1797764015674}', CCXT_OUR_ADDRESS],
     ['xt', 200, '{"rc":1,"mc":"AUTH_104","ma":[],"result":null}', CCXT_OUR_ADDRESS],
     ['xt', 200, '{"rc":1,"mc":"AUTH_103","ma":[],"result":null}', CCXT_REJECTED],
     // (what it may be: as likely the key)
@@ -500,7 +518,7 @@ describe('an answer that is no data', () => {
             });
             // (Gemini's are of an account, and say so: ccxt takes no other)
             const key = name === 'coinbase' ? 'organizations/made-up/apiKeys/made-up' : name === 'gemini' ? 'account-made-up-key' : 'made-up-key';
-            const {success, code: was} = await ccxtConnector.loadUserData(name, key, SECRET, PASS, null);
+            const {success, code: was} = await ccxtConnector.loadUserData(name, key, secretOf(name), PASS, null);
             // (cex and cryptocom: ccxt itself says it isn't an answer, as an error of the exchange)
             expect([success, was]).toEqual([false, ['cex', 'cryptocom'].includes(name) ? undefined : CCXT_NO_ANSWER]);
         }

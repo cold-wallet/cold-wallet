@@ -2,8 +2,8 @@
 import ccxt from 'ccxt';
 import {ccxtName} from './ccxtNames';
 
-/** What exchanges answered to a balance request signed with made-up keys (14 December 2026; Deepcoin, Gate EU and WEEX:
- *  20 December): status and body. */
+/** What exchanges answered to a balance request signed with made-up keys (14 December 2026; Deepcoin, Gate EU, WEEX and
+ *  Revolut X: 20 December): status and body. */
 const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['apex', 200, '{"code":10002,"msg":"Api credential is invalid [apiKey=test-key]!","timeCost":2172}'],
     ['backpack', 400, '{"code":"INVALID_CLIENT_REQUEST","message":"Invalid X-API-Key header"}'],
@@ -56,6 +56,7 @@ const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['p2b', 401, '{"success":false,"errorCode":1010,"message":"This action is unauthorized.","result":[]}'],
     ['phemex', 401, '{"code":"401","msg":"401 Failed to load API KEY."}'],
     ['poloniex', 400, '{"message":"Invalid Apikey or Signature","code":400}'],
+    ['revolutx', 401, '{"message":"Unable to resolve API key","error_id":"34529f70-242c-420a-b57e-d7e70d87a381","timestamp":1797764015674}'],
     ['tokocrypto', 200, '{"code":3700,"msg":"Invalid API-key","timestamp":1797199262623}'],
     ['toobit', 400, '{"code":-1107,"msg":"The accessKey is missing from the request header or parameters, or the accessKey is not in the correct format."}'],
     ['upbit', 401, '{"error":{"name":"invalid_access_key"}}'],

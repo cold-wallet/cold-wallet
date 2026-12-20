@@ -19,6 +19,11 @@ describe("what is said of an exchange's accounts", () => {
     });
 });
 
+it('a private key that is not one is told as such, and how it is given', () => {
+    expect(refusalText('not-a-key', 'Revolut X', 'keys'))
+        .toBe('This doesn’t look like a private key for Revolut X. Copy it again, all of it, with its BEGIN and END lines.');
+});
+
 it("a key that isn't an account's is told as such, not as one the exchange turned down", () => {
     expect(refusalText('account-key', 'Gemini', 'keys'))
         .toBe('This doesn’t look like Gemini’s account API key (it starts with account-). Master keys can’t be used here.');
