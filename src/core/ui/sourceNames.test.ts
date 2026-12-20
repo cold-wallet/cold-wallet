@@ -61,6 +61,6 @@ describe('what the tooltips call a source', () => {
     const names = sourceNames(['metamask'], new Map(), []);
     expect(names.ofScope('metamask/metamask USDC Base 0xabc')).toBe('MetaMask');
     expect(names.ofScope('binance/spot')).toBe('Binance');
-    expect(names.ofSources(['metamask', 'okx', 'ccxt:kraken'])).toEqual(['MetaMask', 'OKX', 'kraken']);
+    expect(names.ofSources(['metamask', 'okx', 'ccxt:kraken'])).toEqual(['MetaMask', 'OKX', 'Kraken']);
   });
 });

@@ -33,8 +33,9 @@ export const viaProxy = (exchange: string): boolean =>
 export const TURNED_DOWN_WAIT_MS = 30 * 60_000;
 
 /** Those whose keys work only from IP addresses given for them: the proxy has none of its own (AWS gives it another
- *  every few hours, and several at once). Offered, so that its form says why it can't be connected. */
-const FIXED_ADDRESS = new Set(['coinone']);
+ *  every few hours, and several at once). Offered, so that its form says why it can't be connected. (Bithumb: "without
+ *  them, the API can't be used", its help centre says of a key's addresses.) */
+const FIXED_ADDRESS = new Set(['bithumb', 'coinone']);
 export const needsFixedAddress = (exchange: string): boolean => FIXED_ADDRESS.has(ccxtName(exchange)) && viaProxy(exchange);
 
 /** Whether it is known to answer here at all: only such an exchange is offered. */

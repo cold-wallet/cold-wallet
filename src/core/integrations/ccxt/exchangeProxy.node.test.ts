@@ -120,7 +120,6 @@ it.each([
     ['coinmate', 200, '{"error":true,"errorMessage":"Access denied.","data":null}'],
     // (from Frankfurt, 20 December 2026: a key of the right form, which it doesn't know)
     ['binanceus', 401, '{"code":-2015,"msg":"Invalid API-key, IP, or permissions for action."}'],
-    ['bithumb', 401, '{"error":{"name":"invalid_access_key"}}'],
 ])('keys turned down are told as such: %s', async (name, status, body) => {
     exchange = ({headers, url}) => (Object.keys(headers).length || /signature/i.test(url) ? json(body, status) : json({code: 0, data: [], result: 'success', currencies: [], markets: []}));
     expect(await code(name)).toBe(CCXT_REJECTED);
@@ -151,6 +150,12 @@ it("Coinone's refusal isn't taken for an empty balance; it isn't asked while the
     expect(sent).toEqual([]);
 });
 
+it("Bithumb isn't asked either: its keys work only from addresses given for them", async () => {
+    sent = [];
+    expect(await code('bithumb')).toBe(CCXT_UNSUPPORTED);
+    expect(sent).toEqual([]);
+});
+
 it("Revolut X's private key, where it isn't one, is told as such before anything is sent", async () => {
     exchange = () => json({});
     for (const given of [SECRET, generateKeyPairSync('ed25519', {publicKeyEncoding: {type: 'spki', format: 'pem'}, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}}).publicKey]) {
@@ -165,8 +170,6 @@ it.each([
     ['bitget', 400, '{"code":"40018","msg":"Invalid IP"}', CCXT_OUR_ADDRESS],
     ['phemex', 401, '{"code":"401","msg":"401 Request IP mismatch."}', CCXT_OUR_ADDRESS],
     ['digifinex', 200, '{"code":10007}', CCXT_OUR_ADDRESS],
-    // (as its API's own description has it)
-    ['bithumb', 401, '{"error":{"name":"NotAllowIP","message":"not allowed client IP"}}', CCXT_OUR_ADDRESS],
     ['revolutx', 401, '{"message":"API key can only be used for authentication from whitelisted IP","error_id":"9c5b94b1-35ad-49f6-b5c1-3b7a0e5d8f11","timestamp":1797764015674}', CCXT_OUR_ADDRESS],
     ['xt', 200, '{"rc":1,"mc":"AUTH_104","ma":[],"result":null}', CCXT_OUR_ADDRESS],
     ['xt', 200, '{"rc":1,"mc":"AUTH_103","ma":[],"result":null}', CCXT_REJECTED],
@@ -513,9 +516,9 @@ describe('the account coins arrive in, beside the one traded from', () => {
 
 describe('an answer that is no data', () => {
     const PAGE_OF_WORDS = '<!DOCTYPE html><html><body>Scheduled maintenance</body></html>';
-    // (these say what is wrong in other ways: coinone isn't asked, lbank can't sign with such a secret)
+    // (these say what is wrong in other ways: bithumb and coinone aren't asked, lbank can't sign with such a secret)
     const names = [...Object.keys(PROXY_HOSTS), 'bitopro', 'blockchaincom', 'blofin', 'bybit', 'delta', 'deribit', 'gemini', 'paymium', 'upbit', 'woo']
-        .filter((name) => !['coinone', 'lbank'].includes(name));
+        .filter((name) => !['bithumb', 'coinone', 'lbank'].includes(name));
 
     it.each(names)('%s: is no answer, and not an empty account', async (name) => {
         vi.spyOn((ccxt as any)[name].prototype, 'loadMarkets').mockImplementation(async function (this: any) {

@@ -4,6 +4,7 @@ import AssetDTO, { isAddressAsset } from '../domain/AssetDTO';
 import { ADDRESS_SOURCE, addressSourceKey, isAddressSource } from '../refresh/scopeKeys';
 import { networkOf, sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
+import { exchangeTitle } from '../integrations/ccxt/exchangeNames';
 
 export interface SourceMeta {
   key: string;
@@ -17,10 +18,11 @@ export interface SourceMeta {
 }
 
 const SOURCE_LABELS: Record<string, string> = { binance: 'Binance', okx: 'OKX', monobank: 'Monobank', metamask: 'MetaMask', manual: 'Cash / Manual' };
-/** A source's name by its key, as assetSource gives it ('ccxt:kraken' → "kraken"): also for one no holding
+/** A source's name by its key, as assetSource gives it ('ccxt:binanceus' → "Binance.US"): also for one no holding
  *  comes from now. */
 export const sourceLabel = (key: string): string => SOURCE_LABELS[key]
-  ?? (key.startsWith('ccxt:') ? key.slice(5) : isAddressSource(key) ? shortAddress(key.slice(ADDRESS_SOURCE.length)) : key);
+  ?? (key.startsWith('ccxt:') ? exchangeTitle(key.slice(5))
+    : isAddressSource(key) ? shortAddress(key.slice(ADDRESS_SOURCE.length)) : key);
 
 /** An address as a source is called when it has no name: "0x1234…abcd". */
 export const shortAddress = (address: string): string => {
@@ -44,7 +46,8 @@ export function assetSource(a: AssetDTO): SourceMeta {
   if (a.address) return { key: addressSourceKey(a.address), label: a.addressName || shortAddress(a.address), ...ADDRESS_MARK, icon: null };
   if (a.isCcxtAsset) {
     const n = a.ccxtExchangeName || 'CCXT';
-    return { key: 'ccxt:' + n, label: n, mark: (n[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(n) };
+    // (called by its name, "Binance.US"; known by its id, "binanceus", as its icon is)
+    return { key: 'ccxt:' + n, label: a.ccxtExchangeName ? exchangeTitle(n) : n, mark: (n[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(n) };
   }
   return { key: 'manual', label: SOURCE_LABELS.manual, mark: '$', tint: '#8a94a6', icon: null };
 }

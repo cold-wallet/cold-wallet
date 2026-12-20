@@ -123,6 +123,14 @@ describe('isLongCode', () => {
   });
 });
 
+describe('the source of an exchange balance', () => {
+  it('is called by the exchange\'s name, and known by its id', () => {
+    const held = new AssetDTO('binanceus_BTC SPOT', 'BTC', '1', 'BTC SPOT', 8, AssetType.crypto, false, false, false, true, 'binanceus');
+    expect(assetSource(held)).toMatchObject({ key: 'ccxt:binanceus', label: 'Binance.US', mark: 'B' });
+    expect([sourceLabel('ccxt:binanceus'), sourceLabel('ccxt:kraken')]).toEqual(['Binance.US', 'Kraken']);
+  });
+});
+
 describe('the source of a balance read from an address', () => {
   const A = '0x00000000000000000000000000000000000000ab';
   const read = (metaMask: boolean, addressName?: string) => Object.assign(
