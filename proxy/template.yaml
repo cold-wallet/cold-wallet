@@ -42,7 +42,11 @@ Resources:
       Architectures: [arm64]
       Handler: index.handler
       Role: !GetAtt Role.Arn
-      MemorySize: 1024
+      # It uses about 130 MB, its largest answers too. With 512 those (1–2 MB) take about as long as with 1024, at half
+      # the cost; with 256 they take a third longer.
+      MemorySize: 512
+      # Not more at once, whatever is asked: what the proxy can cost in a month has a ceiling. It has needed 9.
+      ReservedConcurrentExecutions: 20
       # (more than the proxy waits for an exchange: TIMEOUT_MS in handler.ts)
       Timeout: 15
       Environment:
@@ -82,8 +86,8 @@ Resources:
       ApiId: !Ref Api
       StageName: $default
       AutoDeploy: true
-      # of everyone together (the proxy has a limit for each)
-      DefaultRouteSettings: { ThrottlingRateLimit: 50, ThrottlingBurstLimit: 200 }
+      # of everyone together (the proxy has a limit for each): it has had 26 in its busiest minute
+      DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 50 }
 
   MayCall:
     Type: AWS::Lambda::Permission
