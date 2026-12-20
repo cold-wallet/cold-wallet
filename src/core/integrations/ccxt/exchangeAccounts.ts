@@ -304,6 +304,9 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     // (equity: ccxt reads it)
     digifinex: [{title: 'Futures', ask: {type: 'swap'}}],
     fmfwio: [WALLET],
+    // (its staked coins are apart from its balance, in an account of their own; read as its API describes it)
+    gemini: [{title: 'Staking', ask: async (i, c) => byCoin(i, c, await i.privatePostV1BalancesStaking(), (r) => r.currency, (r) => [r.balance]),
+        every: EARN_EVERY}],
     gate: [{title: 'Futures', ask: gateFutures('usdt')}, {title: 'BTC Futures', ask: gateFutures('btc')}, {title: 'Isolated Margin', ask: gateMargin},
         {title: 'Earn', ask: gateEarn, every: EARN_EVERY}],
     hashkey: [{title: 'Futures', ask: crossFutures}],

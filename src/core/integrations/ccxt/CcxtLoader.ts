@@ -4,12 +4,12 @@ import useInterval from "../../utils/useInterval";
 import UserData from "../../domain/UserData";
 import ccxtConnector, {AccountRead, CcxtBalances} from "./ccxtConnector";
 import {
-    CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
+    CCXT_ACCOUNT_KEY, CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_PROXY_BUSY, CCXT_PROXY_FAILED,
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {accountScope, ExchangeAccount, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
 import {onDevSite} from "./accountProbe";
-import {TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
+import {servesCountriesOnly, TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
@@ -24,15 +24,18 @@ const isCcxtScope = (key: string) => key.startsWith('ccxt:');
 
 export function ccxtFailKind(code: number): FailKind {
     return [CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_UNSIGNED, CCXT_UNSUPPORTED,
-        CCXT_OUR_ADDRESS, CCXT_YOUR_ADDRESS].includes(code)
+        CCXT_OUR_ADDRESS, CCXT_YOUR_ADDRESS, CCXT_ACCOUNT_KEY].includes(code)
         ? 'fatal' : 'retry';
 }
 /** The reasons that are known, apart from keys turned down and no answer. */
 const WHY: Record<number, Refusal> = {
     [CCXT_UNKNOWN_EXCHANGE]: 'gone', [CCXT_CLOSED]: 'closed', [CCXT_CLOCK]: 'clock', [CCXT_LETTERS]: 'letters',
     [CCXT_MISSING]: 'missing', [CCXT_UNSUPPORTED]: 'unsupported', [CCXT_UNSIGNED]: 'unsigned',
-    [CCXT_OUR_ADDRESS]: 'our-address', [CCXT_YOUR_ADDRESS]: 'your-address',
+    [CCXT_OUR_ADDRESS]: 'our-address', [CCXT_YOUR_ADDRESS]: 'your-address', [CCXT_ACCOUNT_KEY]: 'account-key',
 };
+/** Why it didn't go on, of `exchange`: one that answers only in the countries it serves isn't closed to browsers. */
+const whyOf = (exchange: string, code: number): Refusal | undefined =>
+    (code === CCXT_CLOSED && servesCountriesOnly(exchange) ? 'country' : WHY[code]);
 /** Those that pass by themselves: said only where it is being switched on, and retried quietly once it is. */
 const PASSES: Record<number, Refusal> = {
     [CCXT_NO_ANSWER]: 'no-answer', [CCXT_PROXY_FAILED]: 'proxy-failed', [CCXT_PROXY_BUSY]: 'proxy-busy', [CCXT_PROXY_STOPPED]: 'proxy-stopped',
@@ -231,7 +234,7 @@ export default function CcxtLoader(
                 if (response.code === CCXT_CLOSED) closed.current.add(exchange);
                 // (one that has answered since isn't closed: it just gives no answer now)
                 const code = response.code === CCXT_NO_ANSWER && closed.current.has(exchange) && unheard(exchange) ? CCXT_CLOSED : response.code;
-                settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(code), NOTHING_TO_DO.includes(code), WHY[code]);
+                settle.fail(key, response.error || 'Balances did not load', ccxtFailKind(code), NOTHING_TO_DO.includes(code), whyOf(exchange, code));
             })));
         });
     };
@@ -251,7 +254,7 @@ export default function CcxtLoader(
         const additional = userData.settings.integrations?.[exchange]?.additionalSetting ?? null;
         const response = await ccxtConnector.loadUserData(exchange, key, secret, pass || null, additional, true);
         if (!response.success) {
-            return {refused: WHY[response.code] ?? PASSES[response.code] ?? (response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
+            return {refused: whyOf(exchange, response.code) ?? PASSES[response.code] ?? (response.code === CCXT_REJECTED ? 'rejected' : 'failed')};
         }
         return {
             take: () => {

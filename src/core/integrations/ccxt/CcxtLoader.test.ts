@@ -482,7 +482,11 @@ describe('CcxtLoader', () => {
     expect(await why(503)).toEqual({ refused: 'no-answer' });
     expect([await why(-7), await why(-8), await why(-9)]).toEqual([{ refused: 'proxy-failed' }, { refused: 'proxy-busy' }, { refused: 'proxy-stopped' }]);
     expect(await why(-1)).toEqual({ refused: 'closed' });
+    // (one that answers a page only in the countries it serves: it doesn't serve this one)
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(-1, 'x'));
+    expect(await result.current.connectCcxt('gemini', { key: 'k', secret: 's' })).toEqual({ refused: 'country' });
     expect(await why(-2)).toEqual({ refused: 'clock' });
+    expect(await why(-12)).toEqual({ refused: 'account-key' });
     expect(await why(-3)).toEqual({ refused: 'letters' });
     expect(await why(-4)).toEqual({ refused: 'missing' });
     expect(await why(404)).toEqual({ refused: 'gone' });
@@ -520,15 +524,26 @@ describe('CcxtLoader', () => {
     expect([error, running]).toEqual([null, 0]);
   });
 
+  it('one that answers only in the countries it serves, found closed here, is said not to answer in this country', async () => {
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(-1, 'x'));
+    const dev = device();
+    const { result } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...CcxtLoader(true, dev, wallet('w', { gemini: integration(true) }), tracker) };
+    });
+    await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:gemini').error)
+      .toMatchObject({ kind: 'fatal', quiet: true, why: 'country' }));
+  });
+
   it('one that is on and never answered is found closed to browsers: looked into once, said, not raised as an error', async () => {
     const start = (saved?: CcxtAccountsData) => {
       const dev = device(saved);
       return renderHook(() => {
         const tracker = useRefreshTracker();
-        return { tracker, ...CcxtLoader(true, dev, wallet('w', { gemini: integration(true) }), tracker) };
+        return { tracker, ...CcxtLoader(true, dev, wallet('w', { latoken: integration(true) }), tracker) };
       });
     };
-    const error = (r: ReturnType<typeof start>) => stateOf(r.result.current.tracker.current(), 'ccxt:gemini').error;
+    const error = (r: ReturnType<typeof start>) => stateOf(r.result.current.tracker.current(), 'ccxt:latoken').error;
     const lookedInto = () => connector.loadUserData.mock.calls.map((c) => c[5]);
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(-1, 'x'));
     const t = start();
@@ -545,9 +560,9 @@ describe('CcxtLoader', () => {
     expect(lookedInto()).toEqual([true, false]);
     expect(error(t)).toMatchObject({ kind: 'fatal', quiet: true, why: 'closed' });
     // (it is asked on, so one that opens is there by itself)
-    connector.loadUserData.mockResolvedValueOnce(ApiResponse.success(200, [coin('gemini', 'BTC')]));
+    connector.loadUserData.mockResolvedValueOnce(ApiResponse.success(200, [coin('latoken', 'BTC')]));
     await pollAt(122_000);
-    expect([error(t), currencies(t.result.current.ccxtUserData)]).toEqual([null, { gemini: ['BTC'] }]);
+    expect([error(t), currencies(t.result.current.ccxtUserData)]).toEqual([null, { latoken: ['BTC'] }]);
     // (it isn't closed, then: no answer is only that)
     connector.loadUserData.mockResolvedValueOnce(ApiResponse.fail(503, 'x'));
     await pollAt(300_000);
@@ -557,7 +572,7 @@ describe('CcxtLoader', () => {
 
     // one whose balances were here before isn't closed: it just doesn't answer now
     connector.loadUserData.mockReset().mockResolvedValue(ApiResponse.fail(503, 'x'));
-    const before = start({ gemini: [coin('gemini', 'BTC')] });
+    const before = start({ latoken: [coin('latoken', 'BTC')] });
     await waitFor(() => expect(error(before)?.kind).toBe('retry'));
     expect(lookedInto()).toEqual([false]);
   });

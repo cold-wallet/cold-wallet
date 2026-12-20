@@ -31,7 +31,7 @@ vi.mock('ccxt', () => {
             return Promise.resolve(fake.balances);
         }
     }
-    return {default: {exchanges: ['fakex', 'gate'], fakex, gate: fakex, AuthenticationError, NetworkError, InvalidNonce}};
+    return {default: {exchanges: ['fakex', 'gate', 'gemini'], fakex, gate: fakex, gemini: fakex, AuthenticationError, NetworkError, InvalidNonce}};
 });
 
 import ccxtConnector from "./ccxtConnector";
@@ -129,6 +129,32 @@ describe('what an exchange is asked with', () => {
             fake.fails = null;
             vi.unstubAllGlobals();
         }
+    });
+
+    it('one that answers only in the countries it serves is looked into each time, though it answered before', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const server = vi.fn().mockResolvedValue(new Response());
+        vi.stubGlobal('fetch', server);
+        const code = async (name: string) => {
+            fake.fails = 'network';
+            return (await ccxtConnector.loadUserData(name, 'account-k', 's', null, null, false)).code;
+        };
+        try {
+            expect([await code('gemini'), await code('fakex')]).toEqual([-1, 503]);
+            expect(server).toHaveBeenCalledTimes(1);
+            server.mockRejectedValue(new TypeError('Failed to fetch'));
+            expect(await code('gemini')).toBe(503);
+        } finally {
+            fake.fails = null;
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it("Gemini's key that isn't an account's is said so, and nothing is asked", async () => {
+        const asked = fake.askedForBalances;
+        const {code} = await ccxtConnector.loadUserData('gemini', 'master-k', 's', null, null, true);
+        expect([code, fake.askedForBalances]).toEqual([-12, asked]);
+        expect((await ccxtConnector.loadUserData('gemini', 'account-k', 's', 'p', null, true)).success).toBe(true);
     });
 
     it('says so where what is saved is not enough, or no request can carry it', async () => {
