@@ -7,6 +7,13 @@ Parameters:
   Origins:
     Type: CommaDelimitedList
     Description: The pages that may ask, by comma
+  Email:
+    Type: String
+    Default: ''
+    Description: Who hears that the proxy was stopped (kept in AWS, not here); deploy.sh keeps the last one given
+
+Conditions:
+  HasEmail: !Not [!Equals [!Ref Email, '']]
 
 Resources:
   Log:
@@ -46,6 +53,7 @@ Resources:
       # the cost; with 256 they take a third longer.
       MemorySize: 512
       # Not more at once, whatever is asked: what the proxy can cost in a month has a ceiling. It has needed 9.
+      # (deploy.sh sets it again, after the kill switch below has made it 0)
       ReservedConcurrentExecutions: 20
       # (more than the proxy waits for an exchange: TIMEOUT_MS in handler.ts)
       Timeout: 15
@@ -96,6 +104,107 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*'
+
+  # The kill switch: far more requests than people make stops the proxy (no more than 0 at once) until deploy.sh
+  # starts it again. Its busiest stretches have been about 200 in 15 minutes and 600 in a day.
+  Busy:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-5-minutes
+      Namespace: AWS/ApiGateway
+      MetricName: Count
+      Dimensions: [{ Name: ApiId, Value: !Ref Api }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1500
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Stop]
+
+  BusyDay:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-day
+      Namespace: AWS/ApiGateway
+      MetricName: Count
+      Dimensions: [{ Name: ApiId, Value: !Ref Api }]
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      Threshold: 20000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Stop]
+
+  Stop:
+    Type: AWS::SNS::Topic
+    Properties: { TopicName: !Sub '${AWS::StackName}-stop' }
+
+  StopEmail:
+    Type: AWS::SNS::Subscription
+    Condition: HasEmail
+    Properties: { TopicArn: !Ref Stop, Protocol: email, Endpoint: !Ref Email }
+
+  StopperLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-stopper
+      RetentionInDays: 7
+
+  StopperRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: stop-the-proxy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: !GetAtt StopperLog.Arn
+              - Effect: Allow
+                Action: lambda:PutFunctionConcurrency
+                Resource: !GetAtt Function.Arn
+
+  Stopper:
+    Type: AWS::Lambda::Function
+    DependsOn: StopperLog
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-stopper
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      Role: !GetAtt StopperRole.Arn
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables: { PROXY: !Ref Function }
+      Code:
+        ZipFile: |
+          const { LambdaClient, PutFunctionConcurrencyCommand } = require('@aws-sdk/client-lambda');
+          exports.handler = async () => {
+            await new LambdaClient({}).send(new PutFunctionConcurrencyCommand({ FunctionName: process.env.PROXY, ReservedConcurrentExecutions: 0 }));
+            console.log('stopped', process.env.PROXY);
+          };
+
+  StopperListens:
+    Type: AWS::SNS::Subscription
+    Properties: { TopicArn: !Ref Stop, Protocol: lambda, Endpoint: !GetAtt Stopper.Arn }
+
+  MayStop:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Stopper
+      Action: lambda:InvokeFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref Stop
 
 Outputs:
   Address:
