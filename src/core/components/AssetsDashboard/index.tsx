@@ -44,7 +44,8 @@ import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingRowName, holdingTitle, pastHoldingTitle, shortAddress, ADDRESS_MARK, METAMASK_SOURCE } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingRowName, holdingTitle, isOwnGroup, pastHoldingTitle, shortAddress, ADDRESS_MARK, MANUAL_SOURCE, METAMASK_SOURCE } from "../../ui/visual";
+import { groupSources } from "../../ui/groups";
 import { sourceNames } from "../../ui/sourceNames";
 import { anySwitchedOn } from "../../integrations/integrationKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
@@ -93,10 +94,13 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 
     // Hide sub-cent MetaMask dust unless the user turned it off in Settings → Addresses (default ON).
     const hideMmDust = props.userData.settings.metaMask?.hideSmallAssets !== false;
-    const valued = useMemo(() => valueAssets(allAssets, props.priceService, hideMmDust, props.pricePending),
+    // the sources on now: a balance typed in is listed in the one it was put in (see AssetDTO.group)
+    const onNow = useMemo(() => new Map(groupSources(props.userData.settings, props.metaMaskSettingsEnabled, allAssets).map((s) => [s.key, s] as const)),
+        [props.userData.settings, props.metaMaskSettingsEnabled, allAssets]);
+    const valued = useMemo(() => valueAssets(allAssets, props.priceService, hideMmDust, props.pricePending, onNow),
         // pricePending is a new function each render; what it answers changes with these
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [allAssets, props.priceService, hideMmDust, props.syncing, props.pricePending]);
+        [allAssets, props.priceService, hideMmDust, props.syncing, props.pricePending, onNow]);
     const total = useMemo(() => totalUsd(valued), [valued]); // true net incl. negatives — headline Total only
     // Proportion visuals (donut/treemap/legend, Fiat/Crypto cards, By source) can't draw a negative
     // slice, so they run on positives only; percentages are taken against the positive sum (0–100%).
@@ -115,7 +119,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // changed by. (There a balance gone since is a loss, one come since a gain, one still loading is as it was:
     // a token worth $300 then and a fraction of a cent now has lost $300; one with no price now is left out of
     // both sides, not counted as sold, see totalsOf.)
-    const allValued = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending),
+    const allValued = useMemo(() => valueAssets(allAssets, props.priceService, false, props.pricePending, onNow),
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
@@ -538,7 +542,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <SourceMark className="group__chip" icon={g.icon} mark={g.mark} tint={g.tint} />
                                 <span className="group__name" title={g.label}>{g.label}</span>
                                 {/* next to the name, so the sums stay aligned with the amounts below */}
-                                {g.k !== 'manual' && (
+                                {/* (nothing to refresh in Cash / Manual, nor in a group of the user's own) */}
+                                {g.k !== MANUAL_SOURCE.key && !isOwnGroup(g.k) && (
                                     <RefreshButton
                                         className="act act--sm refresh group__refresh"
                                         label={'Refresh ' + g.label}

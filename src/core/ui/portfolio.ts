@@ -89,6 +89,8 @@ export function valueAssets(
   ps: PriceService,
   hideMetaMaskDust = false,
   pricePending: (currency: string) => boolean = () => false,
+  /** the sources on now, by key (see groupSources): a balance typed in is listed in one it was put in */
+  sources?: ReadonlyMap<string, SourceMeta>,
 ): Valued[] {
   const priced: Record<string, boolean> = {};
   const valued: Valued[] = assets.map((a) => {
@@ -102,7 +104,7 @@ export function valueAssets(
       usd: known ? usdOf(ps, a) : 0,
       priced: known,
       pending: !known && pricePending(a.currency),
-      source: assetSource(a),
+      source: assetSource(a, sources),
       manual: isManual(a),
       color: assetColor(a.currency),
       sym: assetSym(a.currency),

@@ -17,7 +17,7 @@ import { useMoney } from './useMoney';
 import AmountText from './AmountText';
 import PendingValue from './PendingValue';
 import RollingNumber from './RollingNumber';
-import { holdingNetwork, holdingRowName } from '../../ui/visual';
+import { holdingNetwork, holdingRowName, MANUAL_SOURCE } from '../../ui/visual';
 import { CoinChip, SourceMark } from './AssetIcon';
 import type { Valued } from '../../ui/portfolio';
 
@@ -61,7 +61,10 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
       <CoinChip className="coin" code={h.code} kind={h.kind} color={h.color} text={h.sym}>
         {network
           ? <SourceMark className="coin__src" icon={network.icon} mark={network.name[0]} tint="#9aa7b8" title={network.name} label={'on ' + network.name} />
-          : <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />}
+          // (one typed in, listed in a source's group: Cash / Manual's badge, it isn't updated from the source)
+          : h.manual
+            ? <SourceMark className="coin__src" icon={null} mark={MANUAL_SOURCE.mark} tint={MANUAL_SOURCE.tint} title={MANUAL_SOURCE.label} />
+            : <SourceMark className="coin__src" icon={h.source.badge ?? h.source.icon} mark={h.source.mark} tint={h.source.tint} title={h.source.label} />}
       </CoinChip>
       <div className="row__main">
         <span className="row__name">{holdingRowName(a, h.code, fullName)}</span>

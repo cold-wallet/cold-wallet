@@ -8,7 +8,7 @@ import AssetDTO from "../../domain/AssetDTO";
 import {kindOf} from "../../domain/currencyKind";
 import PriceService from "../../services/PriceService";
 import {isPriced} from "../../ui/portfolio";
-import {assetSource} from "../../ui/visual";
+import {assetSource, isManual, MANUAL_SOURCE} from "../../ui/visual";
 import {SHOWN_COINS, SHOWN_FIAT} from "../../ui/money";
 import {BalanceHistory, HistoryBalance, HistoryPoint, priceKey} from "../../history/balanceHistory";
 import {CHANGE_PERIODS} from "../../history/totalChange";
@@ -35,7 +35,7 @@ export function demoHistory(assets: AssetDTO[], prices: PriceService, now: numbe
         if (isPriced(currency, prices, kind)) rates.set(priceKey(currency, kind), prices.usdOf(currency, kind));
     };
     assets.forEach((a) => {
-        balances.set(a.id, {currency: a.currency, name: a.name, kind: kindOf(a), source: assetSource(a).key});
+        balances.set(a.id, {currency: a.currency, name: a.name, kind: kindOf(a), source: isManual(a) ? MANUAL_SOURCE.key : assetSource(a).key});
         price(a.currency, kindOf(a));
     });
     SHOWN_COINS.forEach((c) => price(c, 'crypto'));
