@@ -6,6 +6,9 @@ import { SourceMark } from '../dashboard/AssetIcon';
 import { assetColor, firstMark, MANUAL_SOURCE, type SourceMeta } from '../../ui/visual';
 import useBackCloses from '../../utils/useBackCloses';
 
+/** the list's height at the least, px: about three of its lines */
+const MIN_LIST = 120;
+
 const Chevron = () => (
   <svg className="group-pick__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
 );
@@ -40,10 +43,28 @@ export default function GroupPicker({ value, sources, own, onChange, typed, onTy
   // (the list opened at the window's bottom is scrolled to; a tap elsewhere closes it)
   useEffect(() => {
     if (!open) return;
+    // Never taller than the window has room for: the window doesn't grow (on a short phone, its buttons pushed
+    // out of sight), the list scrolls in itself. At least a few lines, though: on a screen too short even for
+    // those, the window scrolls, as it does without the list.
+    const fit = () => {
+      const el = list.current;
+      const win = el?.closest<HTMLElement>('.dialog');
+      if (!el || !win) return;
+      el.style.maxHeight = '';
+      const room = parseFloat(getComputedStyle(win).maxHeight);
+      const rest = win.scrollHeight - el.offsetHeight;
+      if (isFinite(room)) el.style.maxHeight = Math.max(MIN_LIST, Math.min(el.offsetHeight, room - rest)) + 'px';
+    };
+    fit();
+    // (it opens at its top, New group… first: what is chosen is in the field above it)
     list.current?.scrollIntoView?.({ block: 'nearest' });
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) onOpen(false); };
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    window.addEventListener('resize', fit);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('resize', fit);
+    };
   }, [open, onOpen]);
 
   if (typed !== null) {

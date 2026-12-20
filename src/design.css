@@ -1103,7 +1103,10 @@ body:has(.scrim) { overflow: hidden; }
 .field .group-pick--typing input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; }
 .group-pick__mark { display: contents; }
 .group__chip--new { background: var(--line-2); color: var(--ink); font-weight: 500; font-size: 13px; }
+/* (never taller than about six of its lines, nor than the window has room for, see GroupPicker: the window
+   doesn't grow, the list scrolls in itself, the line cut at its bottom saying there is more) */
 .group-list {
+  max-height: 260px; overflow-y: auto; overscroll-behavior: contain;
   margin-top: 6px; padding: 4px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--card);
 }
 .group-opt {
