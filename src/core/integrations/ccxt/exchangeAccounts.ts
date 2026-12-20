@@ -301,6 +301,8 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bybitid: [FUNDING],
     cex: [{title: 'Trading', ask: cexTrading}],
     cryptocom: [{title: 'Staking', ask: cryptocomStaking, every: EARN_EVERY}],
+    // (as ccxt reads it: its answer has the balance alone)
+    deepcoin: [{title: 'Futures', ask: {type: 'swap'}}],
     // (equity: ccxt reads it)
     digifinex: [{title: 'Futures', ask: {type: 'swap'}}],
     fmfwio: [WALLET],
@@ -329,6 +331,8 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     phemex: [{title: 'Futures', ask: {type: 'swap'}}],
     poloniex: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.swapPrivateGetV3AccountBalance())?.data?.details, (r) => r.ccy, (r) => [r.eq])}],
     toobit: [{title: 'Futures', ask: crossFutures}],
+    // (with what open positions gain or lose, which its answer has beside the balance)
+    weex: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, await i.contractPrivateGetCapiV3AccountBalance(), (r) => r.asset, (r) => [r.balance, r.unrealizePnl])}],
     // (the profit of open futures positions is not read: WhiteBIT's own sum of it may hold margin ones, whose coins are here)
     whitebit: [{title: 'Main', ask: whitebitPart(false)}, {title: 'Hold', ask: whitebitPart(true)}, {title: 'Collateral', ask: whitebitCollateral}],
     // (the balance only, as for Phemex)
@@ -413,6 +417,7 @@ const NOT_READ: Record<string, string> = {
     bigone: 'Futures.',
     bitstamp: 'Earn. Bitstamp doesn’t tell whether the coins in it stay in the balance, so they could count twice.',
     gate: 'Fixed-term lending, Dual Investment, on-chain staking and structured products. Gate doesn’t tell clearly what they hold.',
+    gateeu: 'Earn and staking.',
     kucoin: 'Dual Investment.',
     lbank: 'Futures.',
     mexc: 'Isolated Margin. MEXC gives it one pair at a time.',

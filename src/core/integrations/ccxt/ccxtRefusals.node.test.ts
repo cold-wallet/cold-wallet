@@ -2,7 +2,8 @@
 import ccxt from 'ccxt';
 import {ccxtName} from './ccxtNames';
 
-/** What exchanges answered to a balance request signed with made-up keys (14 December 2026): status and body. */
+/** What exchanges answered to a balance request signed with made-up keys (14 December 2026; Deepcoin, Gate EU and WEEX:
+ *  20 December): status and body. */
 const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['apex', 200, '{"code":10002,"msg":"Api credential is invalid [apiKey=test-key]!","timeCost":2172}'],
     ['backpack', 400, '{"code":"INVALID_CLIENT_REQUEST","message":"Invalid X-API-Key header"}'],
@@ -32,10 +33,12 @@ const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['cryptocom', 401, '{"code":40101,"message":"Authentication failure"}'],
     ['delta', 401, '{"error":{"code":"invalid_api_key"},"success":false}'],
     ['deribit', 400, '{"jsonrpc":"2.0","error":{"code":13004,"message":"invalid_credentials"},"testnet":false,"usIn":1797199241640420,"usOut":1797199241640915,"usDiff":495}'],
+    ['deepcoin', 401, '{"code":"50113","msg":"Invalid DC-ACCESS-KEY"}'],
     ['digifinex', 200, '{"code":10002}'],
     ['fmfwio', 401, '{"error":{"code":1002,"message":"Authorization is required or has been failed","description":"unknown api_key"}}'],
     ['foxbit', 401, '{"error":{"message":"Invalid access key.","code":2003,"details":["Access key missing, invalid or not found."]}}'],
     ['gate', 401, '{"label":"INVALID_KEY","message":"Invalid key provided"}'],
+    ['gateeu', 401, '{"label":"INVALID_KEY","message":"Invalid key provided"}'],
     ['hashkey', 400, '{"code":"-1002","msg":"Unauthorized operation"}'],
     ['hitbtc', 401, '{"error":{"code":1002,"message":"Authorization is required or has been failed","description":"unknown api_key"}}'],
     ['hollaex', 401, '{"message":"Access denied: Access Denied: Invalid API Key"}'],
@@ -56,6 +59,7 @@ const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['tokocrypto', 200, '{"code":3700,"msg":"Invalid API-key","timestamp":1797199262623}'],
     ['toobit', 400, '{"code":-1107,"msg":"The accessKey is missing from the request header or parameters, or the accessKey is not in the correct format."}'],
     ['upbit', 401, '{"error":{"name":"invalid_access_key"}}'],
+    ['weex', 401, '{"code":-1044,"msg":"Invalid ACCESS_KEY."}'],
     ['whitebit', 401, '{"code":0,"errors":{},"message":"This action is unauthorized."}'],
     ['woo', 401, '{"code":-1002,"message":"The request is unauthorized. [API_KEY_INVALID]"}'],
     ['xt', 200, '{"rc":1,"mc":"AUTH_101","ma":[],"result":null}'],

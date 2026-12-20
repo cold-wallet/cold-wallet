@@ -16,7 +16,7 @@ export const DIRECT = new Set(['bitopro', 'blockchaincom', 'blofin', 'bybit', 'b
 const COUNTRIES_ONLY = new Set(['gemini']);
 export const servesCountriesOnly = (exchange: string): boolean => COUNTRIES_ONLY.has(ccxtName(exchange));
 /** Those that are sent the pass-phrase as it is: it goes through the proxy too. */
-const PASS_PHRASE_SENT = new Set(['apex', 'bitget', 'myokx', 'okxus']);
+const PASS_PHRASE_SENT = new Set(['apex', 'bitget', 'deepcoin', 'myokx', 'okxus', 'weex']);
 
 /** Where the proxy is: what the build was given, or the local server's own; null: there is none. */
 export function proxyAddress(): string | null {
