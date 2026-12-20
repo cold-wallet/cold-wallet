@@ -237,6 +237,8 @@ const ccxtConnector = {
                     // (one signed with the user's own key: it is kept where a secret is)
                     ...(signsWithOwnKey(name) ? {privateKey: apiSecret ? signingKeyForCcxt(apiSecret) : undefined} : {secret: asKey(apiSecret)}),
                     password: password,
+                    // (the account's id, where it is asked for too: Coinmate's client ID)
+                    ...(additionalSetting ? {uid: additionalSetting} : {}),
                     ...(Object.prototype.hasOwnProperty.call(OPTIONS, name) ? {options: OPTIONS[name]} : {}),
                 });
                 statusFirst(name, exchangeInstance);

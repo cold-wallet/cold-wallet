@@ -2,8 +2,8 @@
 import ccxt from 'ccxt';
 import {ccxtName} from './ccxtNames';
 
-/** What exchanges answered to a balance request signed with made-up keys (14 December 2026; Deepcoin, Gate EU, WEEX and
- *  Revolut X: 20 December): status and body. */
+/** What exchanges answered to a balance request signed with made-up keys (14 December 2026; Deepcoin, Gate EU, WEEX,
+ *  Revolut X, BTSE and Coinmate: 20 December): status and body. */
 const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['apex', 200, '{"code":10002,"msg":"Api credential is invalid [apiKey=test-key]!","timeCost":2172}'],
     ['backpack', 400, '{"code":"INVALID_CLIENT_REQUEST","message":"Invalid X-API-Key header"}'],
@@ -25,9 +25,11 @@ const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['blofin', 200, '{"code":"152401","msg":"Access key does not exist"}'],
     ['btcbox', 200, '{"result":false,"code":"100"}'],
     ['btcmarkets', 401, '{"code":"InvalidAPIKey","message":"invalid api key"}'],
+    ['btse', 401, '{"code":10002,"msg":"Unauthorized: api header is invalid","time":1797775759028,"data":null,"success":false}'],
     ['bybit', 200, '{"retCode":10003,"retMsg":"API key is invalid.","result":{},"retExtInfo":{},"time":1797199234022}'],
     ['cex', 401, '{"error":"key not passed or incorrect"}'],
     ['coincheck', 401, '{"success":false,"error":"invalid authentication"}'],
+    ['coinmate', 200, '{"error":true,"errorMessage":"Access denied.","data":null}'],
     ['coinsph', 200, '{"code":-2018,"msg":"API-key does not exist."}'],
     ['coinspot', 401, '{"status":"error","message":"invalid key/secret"}'],
     ['cryptocom', 401, '{"code":40101,"message":"Authentication failure"}'],

@@ -239,6 +239,22 @@ it('an exchange that has a pass-phrase asks for it, as typed', async () => {
   expect(toggle().disabled).toBe(false);
 });
 
+it("Coinmate asks for its client ID too, first and in plain sight: it isn't a secret", async () => {
+  connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'uid']);
+  const t = open('coinmate');
+  await screen.findByPlaceholderText('coinmate client ID');
+  expect([...document.querySelectorAll('.cfg-fields input')].map((i) => (i as HTMLInputElement).placeholder))
+    .toEqual(['coinmate client ID', 'coinmate API key', 'coinmate API secret']);
+  expect([field('coinmate client ID').type, screen.queryByRole('button', { name: 'Show coinmate client ID' })]).toEqual(['text', null]);
+  type('coinmate API key', 'k');
+  type('coinmate API secret', 's');
+  expect(save().disabled).toBe(true);
+  type('coinmate client ID', ' 123456 ');
+  fireEvent.click(save());
+  expect(t.saved()).toEqual({ uid: '123456', key: 'k', secret: 's', pass: '' });
+  expect(t.wallet().settings.integrations?.coinmate?.additionalSetting).toBe('123456');
+});
+
 it('one asked through our proxy says its keys must not be limited to an IP address, while they can be changed', async () => {
   const about = /Leave the keys without an IP limit/;
   open('kraken', { integrations: { kraken: exchange() } });

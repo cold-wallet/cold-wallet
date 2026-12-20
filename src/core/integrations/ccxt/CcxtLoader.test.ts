@@ -503,7 +503,7 @@ describe('CcxtLoader', () => {
     const { result } = renderHook(() => useCcxt(true, device(), wallet('w', {})));
     const why = (keys = {}) => result.current.connectCcxt('kucoin', { key: 'k', secret: 's', ...keys });
     const needs = connector.getRequiredCredentials;
-    needs.mockResolvedValue(['apiKey', 'secret', 'uid']);
+    needs.mockResolvedValue(['apiKey', 'secret', 'login']);
     expect(await why()).toEqual({ refused: 'unsupported' });
     needs.mockResolvedValue(null);
     expect(await why()).toEqual({ refused: 'gone' });
