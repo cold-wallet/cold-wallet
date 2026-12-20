@@ -5,9 +5,9 @@ import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import useBackCloses from '../../utils/useBackCloses';
 
-export default function ConfirmRemove({ title, text, children, onRemove, onCancel }:
+export default function ConfirmRemove({ title, text, children, onRemove, onCancel, action = 'Remove' }:
   { title: string; /** what goes with it, and what doesn't */ text: string; /** what it is about */ children?: React.ReactNode;
-    onRemove: () => void; onCancel: () => void }) {
+    onRemove: () => void; onCancel: () => void; /** what the button that removes it says (it may put another in its place) */ action?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   // (Escape and Tab as in any window: see useBackCloses)
@@ -34,7 +34,7 @@ export default function ConfirmRemove({ title, text, children, onRemove, onCance
         {children}
         <div className="dialog__actions">
           <button className="btn" ref={keep} onClick={onCancel}>Cancel</button>
-          <button className="btn btn--danger" onClick={onRemove}>Remove</button>
+          <button className="btn btn--danger" onClick={onRemove}>{action}</button>
         </div>
       </div>
     </div>,

@@ -94,13 +94,17 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
     setEdited({});
     setJustSaved(true);
   }
-  /** A private key made here, kept at once: its public half may be on the exchange before anything else is saved. */
+  /** A private key made here, kept at once: its public half may be on the exchange before anything else is saved. One
+   *  saved before is replaced only once that is confirmed, and the API key with it: it was given for the old pair. */
+  const [replacingKey, setReplacingKey] = useState(false);
   function makeKey() {
+    const replaced = !!saved.secret;
     const secret = newSigningKey();
-    keep({ ...saved, secret });
-    setDraft((d) => ({ ...d, secret }));
-    setEdited((e) => ({ ...e, secret: false }));
+    keep({ ...saved, secret, ...(replaced ? { key: '' } : {}) });
+    setDraft((d) => ({ ...d, secret, ...(replaced ? { key: '' } : {}) }));
+    setEdited((e) => ({ ...e, secret: false, ...(replaced ? { key: false } : {}) }));
     setJustSaved(false);
+    setReplacingKey(false);
   }
   const [copied, setCopied] = useState(false);
   // what comes next is the switch at the top: on a phone it may be out of view
@@ -170,7 +174,7 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
     if (!draft.secret) {
       return locked ? null : (
         <>
-          <button className="btn" style={{ flex: 'none', height: 36, padding: '0 14px', marginTop: 8 }} onClick={makeKey}>Make a key pair here</button>
+          <button className="btn" style={{ flex: 'none', height: 36, padding: '0 14px', marginTop: 8 }} onClick={() => (saved.secret ? setReplacingKey(true) : makeKey())}>Make a key pair here</button>
           <small className="hint">Or paste the private key you made, with its BEGIN and END lines.</small>
         </>
       );
@@ -203,6 +207,10 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
         <ConfirmWallet props={props} title="Show saved keys" purpose={`to show the ${title} keys`}
                        onBack={() => setAskingPinFor(null)}
                        onChecked={() => { setShowAllowed(true); setShown((sh) => ({ ...sh, [askingPinFor]: true })); setAskingPinFor(null); }} />
+      )}
+      {replacingKey && (
+        <ConfirmRemove title={`Replace the ${title} private key?`} action="Replace" onCancel={() => setReplacingKey(false)} onRemove={makeKey}
+                       text={`The saved private key is deleted, and the API key with it: ${title} takes that API key only with the old key. Add the new public key on ${title} and paste the API key it gives.`} />
       )}
       {removing && (
         <ConfirmRemove title={`Remove the ${title} ${what}?`} onCancel={() => setRemoving(false)}

@@ -176,6 +176,23 @@ describe('Revolut X, signed for with a private key the user makes', () => {
       .toEqual(['This isn’t an Ed25519 private key. Paste all of it, with its BEGIN and END lines.', true]);
   });
 
+  it('replaces a saved one only once that is confirmed, and the API key given for it with it', async () => {
+    const { privateKey } = pair();
+    const t = open('revolutx', { integrations: { revolutx: exchange({ apiKey: 'a'.repeat(64), apiSecret: privateKey.trim() }) } });
+    await shown();
+    // (cleared, to paste or make another)
+    type('revolutx private key', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+    const asked = within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' }));
+    fireEvent.click(asked.getByRole('button', { name: 'Cancel' }));
+    expect(t.saved()).toEqual({ key: 'a'.repeat(64), secret: privateKey.trim(), pass: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' })).getByRole('button', { name: 'Replace' }));
+    const { key, secret = '' } = t.saved();
+    expect([key, secret === privateKey.trim(), /^-----BEGIN PRIVATE KEY-----\n/.test(secret)]).toEqual(['', false, true]);
+    expect([field('revolutx API key').value, publicShown()?.startsWith('-----BEGIN PUBLIC KEY-----')]).toEqual(['', true]);
+  });
+
   it('makes none while it is on', async () => {
     open('revolutx', { integrations: { revolutx: exchange({ enabled: true, apiSecret: '' }) } });
     await shown();
