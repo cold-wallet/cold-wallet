@@ -110,6 +110,21 @@ it.each([
     expect(await code(name)).toBe(CCXT_REJECTED);
 });
 
+// (Deepcoin takes every answer that isn't 200 for an error of its own: its status says first what it is)
+it.each([
+    // (as OKX, whose answers its own are like, says it of a secret or a pass-phrase that isn't the key's)
+    [401, '{"code":"50113","msg":"Invalid Sign"}', CCXT_REJECTED],
+    [401, '{"code":"50105","msg":"Invalid DC-ACCESS-PASSPHRASE"}', CCXT_REJECTED],
+    [503, '{"code":"50001","msg":"Service temporarily unavailable"}', CCXT_NO_ANSWER],
+    [502, '<html><body>Bad gateway</body></html>', CCXT_NO_ANSWER],
+    [429, '{"code":"50011","msg":"Too Many Requests"}', CCXT_NO_ANSWER],
+    // (one of its own, as it says it: not about the keys, nor that it isn't there)
+    [400, '{"code":"51000","msg":"Parameter instType error"}', undefined],
+])('Deepcoin, by the status first: %s %s', async (status, body, expected) => {
+    exchange = ({headers}) => (Object.keys(headers).length ? json(body, status) : json({code: '0', msg: '', data: []}));
+    expect(await code('deepcoin')).toBe(expected);
+});
+
 it("Coinone's refusal isn't taken for an empty balance; it isn't asked while the proxy has no fixed address", async () => {
     exchange = () => json({result: 'error', errorCode: '12', errorMsg: 'Invalid access_token'});
     const coinone = new ccxt.coinone({apiKey: 'made-up-key', secret: SECRET});
@@ -486,8 +501,8 @@ describe('an answer that is no data', () => {
             // (Gemini's are of an account, and say so: ccxt takes no other)
             const key = name === 'coinbase' ? 'organizations/made-up/apiKeys/made-up' : name === 'gemini' ? 'account-made-up-key' : 'made-up-key';
             const {success, code: was} = await ccxtConnector.loadUserData(name, key, SECRET, PASS, null);
-            // (cex, cryptocom and deepcoin: ccxt itself says it isn't an answer, as an error of the exchange)
-            expect([success, was]).toEqual([false, ['cex', 'cryptocom', 'deepcoin'].includes(name) ? undefined : CCXT_NO_ANSWER]);
+            // (cex and cryptocom: ccxt itself says it isn't an answer, as an error of the exchange)
+            expect([success, was]).toEqual([false, ['cex', 'cryptocom'].includes(name) ? undefined : CCXT_NO_ANSWER]);
         }
     });
 });
