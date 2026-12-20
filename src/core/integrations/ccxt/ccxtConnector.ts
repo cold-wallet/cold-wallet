@@ -11,6 +11,7 @@ import {
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
+import {readSigningKey, signingKeyForCcxt, signsWithOwnKey} from "./signingKey";
 import {accountBalance, type Balances, cryptocomMain, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, servesCountriesOnly, viaProxy} from "./exchangeProxy";
@@ -217,6 +218,10 @@ const ccxtConnector = {
         const exchangeClass = (ccxt as any)[name];
         if (needsFixedAddress(exchange)) return ApiResponse.fail(CCXT_UNSUPPORTED, `${exchange} takes keys only from an address that doesn't change`);
         if (notAnAccountKey(name, apiKey)) return ApiResponse.fail(CCXT_ACCOUNT_KEY, `${exchange} is signed for only with an account's key`);
+        // (a private key it can't read: nothing could be signed with it)
+        if (signsWithOwnKey(name) && apiSecret && !(readSigningKey(apiSecret) instanceof Uint8Array)) {
+            return ApiResponse.fail(CCXT_UNSIGNED, `${exchange} is signed for with an Ed25519 private key, and this isn't one`);
+        }
         if (exchangeClass) {
             let exchangeInstance: any;
             let unsigned = false;
@@ -229,7 +234,8 @@ const ccxtConnector = {
             try {
                 exchangeInstance = new exchangeClass({
                     apiKey: apiKey,
-                    secret: asKey(apiSecret),
+                    // (one signed with the user's own key: it is kept where a secret is)
+                    ...(signsWithOwnKey(name) ? {privateKey: apiSecret ? signingKeyForCcxt(apiSecret) : undefined} : {secret: asKey(apiSecret)}),
                     password: password,
                     ...(Object.prototype.hasOwnProperty.call(OPTIONS, name) ? {options: OPTIONS[name]} : {}),
                 });

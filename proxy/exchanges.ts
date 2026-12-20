@@ -63,6 +63,7 @@ export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
     p2b: ['api.p2pb2b.com'],
     phemex: ['api.phemex.com'],
     poloniex: ['api.poloniex.com'],
+    revolutx: ['revx.revolut.com'],
     tokocrypto: ['www.tokocrypto.com'],
     toobit: ['api.toobit.com'],
     weex: ['api-spot.weex.com', 'api-contract.weex.com'],

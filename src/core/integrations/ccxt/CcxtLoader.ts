@@ -10,6 +10,8 @@ import {
 import {accountScope, ExchangeAccount, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
 import {onDevSite} from "./accountProbe";
 import {servesCountriesOnly, TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
+import {signsWithOwnKey} from "./signingKey";
+import {ccxtName} from "./ccxtNames";
 import {ccxtScope} from "../../refresh/scopeKeys";
 import AssetDTO from "../../domain/AssetDTO";
 import ApiResponse from "../../domain/ApiResponse";
@@ -35,7 +37,9 @@ const WHY: Record<number, Refusal> = {
 };
 /** Why it didn't go on, of `exchange`: one that answers only in the countries it serves isn't closed to browsers. */
 const whyOf = (exchange: string, code: number): Refusal | undefined =>
-    (code === CCXT_CLOSED && servesCountriesOnly(exchange) ? 'country' : WHY[code]);
+    (code === CCXT_CLOSED && servesCountriesOnly(exchange) ? 'country'
+        // (one signed with the user's own key has no secret: what can't be signed with is that key)
+        : code === CCXT_UNSIGNED && signsWithOwnKey(ccxtName(exchange)) ? 'not-a-key' : WHY[code]);
 /** Those that pass by themselves: said only where it is being switched on, and retried quietly once it is. */
 const PASSES: Record<number, Refusal> = {
     [CCXT_NO_ANSWER]: 'no-answer', [CCXT_PROXY_FAILED]: 'proxy-failed', [CCXT_PROXY_BUSY]: 'proxy-busy', [CCXT_PROXY_STOPPED]: 'proxy-stopped',

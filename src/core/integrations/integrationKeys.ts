@@ -5,6 +5,8 @@
 // Keys and "on" are two things. Keys are saved as they are typed, while the integration is off, without asking
 // anyone; it is switched on afterwards (see useIntegrationSwitches), and while it is on they don't change.
 import UserData, {UserSettings, withSettings} from "../domain/UserData";
+import {ccxtName} from "./ccxt/ccxtNames";
+import {signsWithOwnKey} from "./ccxt/signingKey";
 
 export type KeyId = 'key' | 'secret' | 'pass' | 'sub' | 'token';
 export type Keys = Partial<Record<KeyId, string>>;
@@ -53,7 +55,7 @@ const entry = (settings: UserSettings, name: string) => {
     return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : undefined;
 };
 
-/** What a ccxt exchange asks for (its `requiredCredentials`) → our field. Those not here (a private key, a
+/** What a ccxt exchange asks for (its `requiredCredentials`) → our field. Those not here (a wallet's private key, a
  *  user id…) can't be given: see ccxtFields. */
 const CCXT_FIELD: Record<string, { id: KeyId; what: string; verbatim?: boolean }> = {
     apiKey: {id: 'key', what: 'API key'},
@@ -62,13 +64,20 @@ const CCXT_FIELD: Record<string, { id: KeyId; what: string; verbatim?: boolean }
 };
 
 /** The fields of a ccxt exchange that asks for `required`; null: it asks for something that can't be given here.
- *  While that isn't known (its library is still loading), what nearly all of them ask for. */
-export function ccxtFields(name: string, required: string[] = ['apiKey', 'secret']): KeyField[] | null {
-    if (!required.length || required.some((r) => !CCXT_FIELD[r])) return null;
-    return Object.keys(CCXT_FIELD).filter((r) => required.includes(r)).map((r) => {
+ *  While that isn't known (its library is still loading), what nearly all of them ask for. A private key the user
+ *  makes to sign with (see signsWithOwnKey) stands where a secret does, and comes first: it is made before the
+ *  exchange gives the API key. */
+export function ccxtFields(name: string, asks?: string[]): KeyField[] | null {
+    const signsWithOwn = signsWithOwnKey(ccxtName(name));
+    const required = asks ?? (signsWithOwn ? ['apiKey', 'privateKey'] : ['apiKey', 'secret']);
+    const ownKey = signsWithOwn && required.includes('privateKey') && !required.includes('secret');
+    const asked = ownKey ? required.filter((r) => r !== 'privateKey') : required;
+    if (!required.length || asked.some((r) => !CCXT_FIELD[r])) return null;
+    const fields = Object.keys(CCXT_FIELD).filter((r) => asked.includes(r)).map((r) => {
         const {id, what, verbatim} = CCXT_FIELD[r];
         return field(id, `${name} ${what}`, verbatim ? {verbatim} : {});
     });
+    return ownKey ? [field('secret', `${name} private key`), ...fields] : fields;
 }
 
 /** The fields of an integration with settings of its own; undefined: a ccxt exchange (see ccxtFields). */
