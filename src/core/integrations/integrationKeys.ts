@@ -8,7 +8,7 @@ import UserData, {UserSettings, withSettings} from "../domain/UserData";
 import {ccxtName} from "./ccxt/ccxtNames";
 import {signsWithOwnKey} from "./ccxt/signingKey";
 
-export type KeyId = 'key' | 'secret' | 'pass' | 'sub' | 'token';
+export type KeyId = 'key' | 'secret' | 'pass' | 'sub' | 'token' | 'uid';
 export type Keys = Partial<Record<KeyId, string>>;
 
 export interface KeyField {
@@ -55,9 +55,11 @@ const entry = (settings: UserSettings, name: string) => {
     return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : undefined;
 };
 
-/** What a ccxt exchange asks for (its `requiredCredentials`) → our field. Those not here (a wallet's private key, a
- *  user id…) can't be given: see ccxtFields. */
-const CCXT_FIELD: Record<string, { id: KeyId; what: string; verbatim?: boolean }> = {
+/** What a ccxt exchange asks for (its `requiredCredentials`) → our field, in the order they are asked. Those not here
+ *  (a wallet's private key, a login…) can't be given: see ccxtFields. */
+const CCXT_FIELD: Record<string, { id: KeyId; what: string; verbatim?: boolean; shown?: boolean }> = {
+    // (Coinmate's: the account's number, on its API page with the keys; it isn't a secret)
+    uid: {id: 'uid', what: 'client ID', shown: true},
     apiKey: {id: 'key', what: 'API key'},
     secret: {id: 'secret', what: 'API secret'},
     password: {id: 'pass', what: 'API pass-phrase', verbatim: true},
@@ -74,8 +76,8 @@ export function ccxtFields(name: string, asks?: string[]): KeyField[] | null {
     const asked = ownKey ? required.filter((r) => r !== 'privateKey') : required;
     if (!required.length || asked.some((r) => !CCXT_FIELD[r])) return null;
     const fields = Object.keys(CCXT_FIELD).filter((r) => asked.includes(r)).map((r) => {
-        const {id, what, verbatim} = CCXT_FIELD[r];
-        return field(id, `${name} ${what}`, verbatim ? {verbatim} : {});
+        const {id, what, verbatim, shown} = CCXT_FIELD[r];
+        return field(id, `${name} ${what}`, {...(verbatim ? {verbatim} : {}), ...(shown ? {secret: false} : {})});
     });
     return ownKey ? [field('secret', `${name} private key`), ...fields] : fields;
 }
@@ -91,7 +93,9 @@ export function savedKeys(settings: UserSettings, name: string): Keys {
             .map(([id, at]) => [id, (settings[at as keyof UserSettings] as string | null) || '']));
     }
     const saved = entry(settings, name);
-    return {key: saved?.apiKey || '', secret: saved?.apiSecret || '', pass: saved?.password || ''};
+    // (the account's id some ask for as well, kept where the "additional setting" is: only where there is one)
+    const uid = saved?.additionalSetting;
+    return {key: saved?.apiKey || '', secret: saved?.apiSecret || '', pass: saved?.password || '', ...(uid ? {uid} : {})};
 }
 
 const same = (a: Keys, b: Keys) =>
@@ -136,7 +140,7 @@ export function withKeys(userData: UserData, name: string, keys: Keys): UserData
             ...settings.integrations,
             [name]: {
                 enabled: false, apiKey: keys.key || '', apiSecret: keys.secret || '', password: keys.pass || null,
-                additionalSetting: entry(settings, name)?.additionalSetting ?? null,
+                additionalSetting: keys.uid !== undefined ? keys.uid || null : entry(settings, name)?.additionalSetting ?? null,
             },
         },
     });

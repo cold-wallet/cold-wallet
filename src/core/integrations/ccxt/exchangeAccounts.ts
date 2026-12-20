@@ -296,6 +296,8 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
         {title: 'USDC Futures', ask: blofinApart({productType: 'USDC-FUTURES'})}, {title: 'Inverse Futures', ask: blofinApart({productType: 'COIN-FUTURES'})},
         {title: 'Copy Trading', ask: {accountType: 'copy_trading'}}, {title: 'Earn', ask: {accountType: 'earn'}, every: EARN_EVERY}],
     // (where its overview can't be read: see OVERVIEWS)
+    // (its cross-margin futures wallet, as ccxt reads it: what each coin holds)
+    btse: [{title: 'Futures', ask: {type: 'swap'}}],
     bybit: [FUNDING],
     bybiteu: [FUNDING],
     bybitid: [FUNDING],
@@ -416,6 +418,7 @@ const NOT_READ: Record<string, string> = {
     backpack: 'Futures.',
     bigone: 'Futures.',
     bitstamp: 'Earn. Bitstamp doesn’t tell whether the coins in it stay in the balance, so they could count twice.',
+    btse: 'Isolated futures wallets and Earn.',
     gate: 'Fixed-term lending, Dual Investment, on-chain staking and structured products. Gate doesn’t tell clearly what they hold.',
     gateeu: 'Earn and staking.',
     kucoin: 'Dual Investment.',

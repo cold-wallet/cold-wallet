@@ -19,6 +19,8 @@ const PASS = 'made-up-pass';
 /** Revolut X's: an Ed25519 private key the user makes, in place of a secret (see signingKey). */
 const OWN_KEY = generateKeyPairSync('ed25519', {privateKeyEncoding: {type: 'pkcs8', format: 'pem'}, publicKeyEncoding: {type: 'spki', format: 'pem'}}).privateKey;
 const secretOf = (name: string) => (name === 'revolutx' ? OWN_KEY : SECRET);
+/** Coinmate's client ID: the account's number, asked for with the keys. */
+const uidOf = (name: string) => (name === 'coinmate' ? '123456' : null);
 
 /** Everything in what is sent that can be read: as it is, and with what is in base64 decoded (also within another). */
 const readable = (text: string, depth = 3): string => depth === 0 ? text : [text, ...(text.match(/[\w+/-]{8,}=*/g) ?? [])
@@ -60,7 +62,8 @@ describe.each(Object.keys(PROXY_HOSTS))('%s', (name) => {
         // (LBank takes one this long for an RSA key)
         const secret = name === 'lbank' ? 'made-up-secret-made-up-secret-32' : SECRET;
         // (Revolut X is signed for with the user's own private key, which it is never sent either)
-        const instance = new (ccxt as any)[name]({apiKey: 'made-up-key', secret, password: PASS, ...(name === 'revolutx' ? {privateKey: OWN_KEY} : {})});
+        const instance = new (ccxt as any)[name]({apiKey: 'made-up-key', secret, password: PASS, ...(name === 'revolutx' ? {privateKey: OWN_KEY} : {}),
+            ...(uidOf(name) ? {uid: uidOf(name)} : {})});
         // (its markets are public, and many)
         Object.assign(instance, {loadMarkets: async () => ({}), markets: {}, markets_by_id: {}, currencies: {}, currencies_by_id: {}, throttle: async () => undefined});
         instance.fetchImplementation = fetchThroughProxy(name);
@@ -101,7 +104,7 @@ it('only exchanges that answer are offered, and those through the proxy only whe
 });
 
 const code = async (name: string, secret = secretOf(name), key = 'made-up-key') =>
-    (await ccxtConnector.loadUserData(name, key, secret, PASS, null, true)).code;
+    (await ccxtConnector.loadUserData(name, key, secret, PASS, uidOf(name), true)).code;
 
 it.each([
     // in ccxt's own words, and in words it doesn't know
@@ -518,7 +521,7 @@ describe('an answer that is no data', () => {
             });
             // (Gemini's are of an account, and say so: ccxt takes no other)
             const key = name === 'coinbase' ? 'organizations/made-up/apiKeys/made-up' : name === 'gemini' ? 'account-made-up-key' : 'made-up-key';
-            const {success, code: was} = await ccxtConnector.loadUserData(name, key, secretOf(name), PASS, null);
+            const {success, code: was} = await ccxtConnector.loadUserData(name, key, secretOf(name), PASS, uidOf(name));
             // (cex and cryptocom: ccxt itself says it isn't an answer, as an error of the exchange)
             expect([success, was]).toEqual([false, ['cex', 'cryptocom'].includes(name) ? undefined : CCXT_NO_ANSWER]);
         }
