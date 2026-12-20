@@ -6,6 +6,7 @@
 // anyone; it is switched on afterwards (see useIntegrationSwitches), and while it is on they don't change.
 import UserData, {UserSettings, withSettings} from "../domain/UserData";
 import {ccxtName} from "./ccxt/ccxtNames";
+import {exchangeTitle} from "./ccxt/exchangeNames";
 import {signsWithOwnKey} from "./ccxt/signingKey";
 
 export type KeyId = 'key' | 'secret' | 'pass' | 'sub' | 'token' | 'uid';
@@ -29,7 +30,7 @@ const OWN: Record<string, { on: keyof UserSettings; at: Keys; fields: KeyField[]
     binance: {
         on: 'binanceIntegrationEnabled',
         at: {key: 'binanceIntegrationApiKey', secret: 'binanceIntegrationApiSecret'},
-        fields: [field('key', 'binance API key'), field('secret', 'binance API secret')],
+        fields: [field('key', 'Binance API key'), field('secret', 'Binance API secret')],
     },
     okx: {
         on: 'okxIntegrationEnabled',
@@ -46,7 +47,7 @@ const OWN: Record<string, { on: keyof UserSettings; at: Keys; fields: KeyField[]
     monobank: {
         on: 'monobankIntegrationEnabled',
         at: {token: 'monobankIntegrationToken'},
-        fields: [field('token', 'monobank API token')],
+        fields: [field('token', 'Monobank API token')],
     },
 };
 const own = (name: string) => (Object.prototype.hasOwnProperty.call(OWN, name) ? OWN[name] : undefined);
@@ -77,9 +78,9 @@ export function ccxtFields(name: string, asks?: string[]): KeyField[] | null {
     if (!required.length || asked.some((r) => !CCXT_FIELD[r])) return null;
     const fields = Object.keys(CCXT_FIELD).filter((r) => asked.includes(r)).map((r) => {
         const {id, what, verbatim, shown} = CCXT_FIELD[r];
-        return field(id, `${name} ${what}`, {...(verbatim ? {verbatim} : {}), ...(shown ? {secret: false} : {})});
+        return field(id, `${exchangeTitle(name)} ${what}`, {...(verbatim ? {verbatim} : {}), ...(shown ? {secret: false} : {})});
     });
-    return ownKey ? [field('secret', `${name} private key`), ...fields] : fields;
+    return ownKey ? [field('secret', `${exchangeTitle(name)} private key`), ...fields] : fields;
 }
 
 /** The fields of an integration with settings of its own; undefined: a ccxt exchange (see ccxtFields). */

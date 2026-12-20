@@ -123,8 +123,8 @@ it('keys are saved without asking the exchange; it goes on with Settings closed,
   const saved = await openApp({ integrations: { kraken: off }, monobankIntegrationToken: 't' });
   await openSettings();
   fireEvent.click(row('Kraken'));
-  await type('kraken API key', 'k2');
-  await type('kraken API secret', 's2');
+  await type('Kraken API key', 'k2');
+  await type('Kraken API secret', 's2');
   await waitFor(() => expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false));
   press('Save');
   await waitFor(async () => expect((await saved()).integrations.kraken).toEqual({ ...off, apiKey: 'k2', apiSecret: 's2' }));
@@ -158,10 +158,10 @@ it('the keys of one that is on are changed by switching it off, and its balances
   await waitFor(() => expect(!!screen.queryByTitle('UAH card')).toBe(true));
   await openSettings();
   fireEvent.click(row('Monobank'));
-  expect((await screen.findByPlaceholderText('monobank API token') as HTMLInputElement).readOnly).toBe(true);
+  expect((await screen.findByPlaceholderText('Monobank API token') as HTMLInputElement).readOnly).toBe(true);
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   fireEvent.click(formSwitch());
-  await type('monobank API token', 'new');
+  await type('Monobank API token', 'new');
   press('Save');
   let answerNew: (r: never) => void = () => undefined;
   ask.mockReturnValueOnce(new Promise((r) => { answerNew = r; }));
@@ -241,11 +241,11 @@ it('with other keys, none of Binance\'s other accounts read with the old ones is
   await openSettings();
   fireEvent.click(row('Binance'));
   fireEvent.click(formSwitch());
-  await type('binance API key', 'bad');
+  await type('Binance API key', 'bad');
   press('Save');
   fireEvent.click(formSwitch());
   await screen.findByText(/didn’t accept the keys/);
-  await type('binance API key', 'another');
+  await type('Binance API key', 'another');
   press('Save');
   expect(screen.queryByText(/didn’t accept the keys/)).toBeNull();
   fireEvent.click(formSwitch());
@@ -266,7 +266,7 @@ it.each([false, true])('one turned down while another\'s settings are open says 
   fireEvent.click(switchOf('Kraken'));
   await waitFor(() => expect(asked).toHaveLength(2));
   fireEvent.click(row('Bybit'));
-  await screen.findByPlaceholderText('bybit API key');
+  await screen.findByPlaceholderText('Bybit API key');
   await answer('kraken', ApiResponse.fail(401, 'no'));
   close();
   await openSettings();

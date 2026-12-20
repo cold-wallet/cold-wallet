@@ -43,25 +43,25 @@ const show = (label: string) => fireEvent.click(screen.getByRole('button', { nam
 it('are hidden without being a password field, and can not be copied until shown', async () => {
   vi.stubGlobal('CSS', { supports: (name: string) => name === '-webkit-text-security' });
   settingsFor('binance');
-  const key = field('binance API key');
+  const key = field('Binance API key');
   expect([key.type, key.className, key.autocomplete]).toEqual(['text', 'is-masked', 'off']);
   expect(document.querySelector('input[type=password]')).toBeNull();
   // (false: the browser is told not to)
   expect([fireEvent.copy(key), fireEvent.cut(key), fireEvent.dragStart(key), fireEvent.paste(key)]).toEqual([false, false, false, true]);
-  show('binance API key');
+  show('Binance API key');
   typePin('2580');
   await waitFor(() => expect(key.className).toBe(''));
   expect(key.type).toBe('text');
   expect(fireEvent.copy(key)).toBe(true);
-  expect(field('binance API secret').className).toBe('is-masked');
+  expect(field('Binance API secret').className).toBe('is-masked');
   vi.unstubAllGlobals();
 });
 
 it('a double-click picks the whole key, not the part up to the next - or /', () => {
   settingsFor('binance', { userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true } });
-  const key = field('binance API key');
+  const key = field('Binance API key');
   for (const shown of [false, true]) {
-    if (shown) show('binance API key');
+    if (shown) show('Binance API key');
     key.setSelectionRange(0, 7);
     fireEvent.doubleClick(key);
     expect([key.selectionStart, key.selectionEnd]).toEqual([0, 11]);
@@ -74,13 +74,13 @@ it('a hidden saved key is not in its field; what is typed there is a new one', (
   const { userData } = settingsFor('binance', { saveIntegrationKeys, userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true },
     userData: { id: 'u', assets: [], settings: { binanceIntegrationApiKey: 'BINANCE-KEY', binanceIntegrationApiSecret: 'BINANCE-SECRET' } } }).props;
   expect(userData.settings.binanceIntegrationEnabled).toBeFalsy();
-  const [key, secret] = [field('binance API key'), field('binance API secret')];
+  const [key, secret] = [field('Binance API key'), field('Binance API secret')];
   expect([key.value, secret.value]).toEqual(['•'.repeat(11), '•'.repeat(14)]);
   const save = () => screen.getByRole('button', { name: /^Saved?$/ }) as HTMLButtonElement;
   expect(save().disabled).toBe(true);
-  show('binance API key');
+  show('Binance API key');
   expect(key.value).toBe('BINANCE-KEY');
-  fireEvent.click(screen.getByRole('button', { name: 'Hide binance API key' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Hide Binance API key' }));
   expect(key.value).toBe('•'.repeat(11));
   // typed at the end of the dots, then on
   fireEvent.change(key, { target: { value: '•'.repeat(11) + 'N' } });
@@ -98,8 +98,8 @@ it('a hidden saved key is not in its field; what is typed there is a new one', (
 describe('showing saved keys', () => {
   it('keeps API keys and secrets hidden by default', () => {
     settingsFor('binance');
-    expect(field('binance API key').type).toBe('password');
-    expect(field('binance API secret').type).toBe('password');
+    expect(field('Binance API key').type).toBe('password');
+    expect(field('Binance API secret').type).toBe('password');
   });
 
   it('asks for the PIN once, then shows the other keys of the same integration without asking', async () => {
@@ -131,31 +131,31 @@ describe('showing saved keys', () => {
     // the same Settings dialog, now on Binance
     (props as unknown as Record<string, unknown>).integrationWindowNameSelected = 'binance';
     view.rerender(<SettingsDialog props={props} />);
-    show('binance API key');
+    show('Binance API key');
     await screen.findByRole('dialog', { name: 'Show saved keys' });
-    expect(field('binance API key').type).toBe('password');
+    expect(field('Binance API key').type).toBe('password');
   });
 
   it('cancelling leaves the keys hidden', async () => {
     settingsFor('binance');
-    show('binance API secret');
+    show('Binance API secret');
     const dialog = await screen.findByRole('dialog', { name: 'Show saved keys' });
     fireEvent.click(within(dialog).getByText('Back'));
     expect(screen.queryByRole('dialog', { name: 'Show saved keys' })).toBeNull();
-    expect(field('binance API secret').type).toBe('password');
+    expect(field('Binance API secret').type).toBe('password');
   });
 
   it('never calls a browser failure a wrong PIN', async () => {
     settingsFor('binance', { verifyPin: vi.fn(async () => { throw new Error('out of memory'); }) });
-    show('binance API secret');
+    show('Binance API secret');
     typePin('2580');
     await waitFor(() => expect(screen.getAllByRole('status').map((s) => s.textContent).join(' ')).toMatch(/couldn't check the PIN/));
-    expect(field('binance API secret').type).toBe('password');
+    expect(field('Binance API secret').type).toBe('password');
   });
 
   it('a wallet without a PIN (the demo) shows them without asking', () => {
     settingsFor('binance', { userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true } });
-    show('binance API secret');
-    expect(field('binance API secret').type).toBe('text');
+    show('Binance API secret');
+    expect(field('Binance API secret').type).toBe('text');
   });
 });

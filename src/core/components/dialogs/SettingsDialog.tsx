@@ -12,7 +12,12 @@ import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
 import { ccxtName } from "../../integrations/ccxt/ccxtNames";
 import { givenHere, isConfigured, keptMetaMaskAddresses, metaMaskGives } from "./integrationActions";
-import { PARTNERS, integrationLook, titleCase } from "./partners";
+import { PARTNERS, integrationLook } from "./partners";
+import { exchangeMatches, exchangeTitle } from "../../integrations/ccxt/exchangeNames";
+
+/** Whether its id or its name starts with what was typed. */
+const startsWith = (exchange: string, typed: string) =>
+  [exchange, exchangeTitle(exchange)].some((s) => s.toLowerCase().startsWith(typed));
 import IntegrationForm from "./IntegrationForm";
 import DemoNote from "./DemoNote";
 import { isSwitchedOn, keysSaved } from "../../integrations/integrationKeys";
@@ -384,9 +389,9 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
 
   const query = q.trim().toLowerCase();
   const matches = (exchanges || [])
-    .filter((e) => !taken.some((name) => ccxtName(name) === e) && (!query || e.toLowerCase().includes(query)))
+    .filter((e) => !taken.some((name) => ccxtName(name) === e) && (!query || exchangeMatches(e, query)))
     // names starting with what was typed come first
-    .sort((a, b) => Number(!a.toLowerCase().startsWith(query)) - Number(!b.toLowerCase().startsWith(query)));
+    .sort((a, b) => Number(!startsWith(a, query)) - Number(!startsWith(b, query)));
 
   function choose(exchange: string) {
     hide();
@@ -437,7 +442,7 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
                 // a mouseover, not a mouseenter: React leaves that out where the pointer comes from something it
                 // hasn't seen it leave (see pointAt), as a list that has just appeared under it
                 onMouseOver={() => setActive(i)}>
-              {titleCase(e)}
+              {exchangeTitle(e)}
             </li>
           ))}
       </ul>
