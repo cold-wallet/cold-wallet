@@ -44,7 +44,7 @@ it('changes one exchange and leaves the others', () => {
 });
 
 it('asks of a ccxt exchange what it needs, and says when that cannot be given', () => {
-  expect(ccxtFields('kraken')?.map((f) => f.label)).toEqual(['kraken API key', 'kraken API secret']);
+  expect(ccxtFields('kraken')?.map((f) => f.label)).toEqual(['Kraken API key', 'Kraken API secret']);
   expect(ccxtFields('kucoin', ['password', 'secret', 'apiKey'])?.map((f) => [f.id, !!f.verbatim]))
     .toEqual([['key', false], ['secret', false], ['pass', true]]);
   expect(ccxtFields('onetrading', ['apiKey'])?.map((f) => f.id)).toEqual(['key']);
@@ -52,11 +52,11 @@ it('asks of a ccxt exchange what it needs, and says when that cannot be given', 
   // (Revolut X's private key is one the user makes, kept where a secret is, and asked first: it is made before the API
   // key is given; another's is a wallet's)
   expect(ccxtFields('revolutx', ['apiKey', 'privateKey'])?.map((f) => [f.id, f.label, f.secret]))
-    .toEqual([['secret', 'revolutx private key', true], ['key', 'revolutx API key', true]]);
+    .toEqual([['secret', 'Revolut X private key', true], ['key', 'Revolut X API key', true]]);
   expect(ccxtFields('dydx', ['apiKey', 'privateKey'])).toBeNull();
   // (Coinmate's client ID: the account's number, shown as typed, and asked first, as Coinmate shows it)
   expect(ccxtFields('coinmate', ['apiKey', 'secret', 'uid'])?.map((f) => [f.id, f.label, f.secret]))
-    .toEqual([['uid', 'coinmate client ID', false], ['key', 'coinmate API key', true], ['secret', 'coinmate API secret', true]]);
+    .toEqual([['uid', 'Coinmate client ID', false], ['key', 'Coinmate API key', true], ['secret', 'Coinmate API secret', true]]);
   expect(ccxtFields('ndax', ['apiKey', 'secret', 'uid', 'login', 'password'])).toBeNull();
   expect(ccxtFields('unknown', [])).toBeNull();
 });

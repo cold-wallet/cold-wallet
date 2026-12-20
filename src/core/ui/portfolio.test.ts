@@ -42,6 +42,16 @@ describe('sidebarGroups without prices', () => {
   });
 });
 
+describe('sidebarGroups searched', () => {
+  it('finds an exchange\'s holdings by its name or its id, and an address\'s not by the word "address"', () => {
+    const fx = new PriceService({}, [], {}, {});
+    const held = new AssetDTO('revolutx_EUR SPOT', 'EUR', '1', 'EUR SPOT', 2, AssetType.fiat, false, false, false, true, 'revolutx');
+    const there = Object.assign(new AssetDTO('a ETH', 'ETH', '1', 'ETH', 8, AssetType.crypto), { address: '0x00000000000000000000000000000000000000ab' });
+    const found = (q: string) => sidebarGroups(valueAssets([held, there], fx, false, () => false), q).map((g) => g.label);
+    expect([found('Revolut X'), found('revolutx'), found('address')]).toEqual([['Revolut X'], ['Revolut X'], []]);
+  });
+});
+
 describe('valueAssets: prices on the way', () => {
   const noFx = new PriceService({}, [], {}, {});
   const mm = (code: string) => Object.assign(asset(code, '3', AssetType.crypto), { isMetaMaskAsset: true });

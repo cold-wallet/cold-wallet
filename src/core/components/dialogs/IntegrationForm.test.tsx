@@ -56,21 +56,21 @@ beforeEach(() => {
 it('keys are saved while it is off, changed and saved again, and only then it can be turned on', () => {
   const t = open('binance');
   expect([save().disabled, toggle().disabled, note()]).toEqual([true, true, 'Save the keys to turn it on']);
-  type('binance API key', ' one ');
+  type('Binance API key', ' one ');
   expect(save().disabled).toBe(true); // (the secret is missing)
-  type('binance API secret', 'two');
+  type('Binance API secret', 'two');
   expect([save().disabled, toggle().disabled]).toEqual([false, true]);
   fireEvent.click(save());
   expect(t.saved()).toEqual({ key: 'one', secret: 'two' });
   expect([save().textContent, save().disabled, toggle().disabled, note()]).toEqual(['Saved', true, false, 'Keys saved. Turn it on to load balances.']);
   expect(document.activeElement).toBe(toggle());
 
-  type('binance API secret', 'three');
+  type('Binance API secret', 'three');
   expect([save().textContent, save().disabled, toggle().disabled, note()]).toEqual(['Save', false, true, 'Save the changes to turn it on']);
   // (back to what is saved: nothing to save)
-  type('binance API secret', 'two');
+  type('Binance API secret', 'two');
   expect([save().disabled, toggle().disabled, note()]).toEqual([true, false, 'Keys saved']);
-  type('binance API secret', 'three');
+  type('Binance API secret', 'three');
   fireEvent.click(save());
   expect(t.saved()).toEqual({ key: 'one', secret: 'three' });
   expect(t.turn).not.toHaveBeenCalled(); // (Save turns nothing on)
@@ -81,7 +81,7 @@ it('keys are saved while it is off, changed and saved again, and only then it ca
 it('while it is connecting and on, the keys are shown but not changed', () => {
   const t = open('monobank', { monobankIntegrationToken: 'tok' }, { connecting: true });
   const locked = () => {
-    expect(field('monobank API token').readOnly).toBe(true);
+    expect(field('Monobank API token').readOnly).toBe(true);
     expect(screen.queryByRole('button', { name: /^Save|^Remove/ })).toBeNull();
     expect(screen.getByText('Turn it off to change the token.')).toBeTruthy();
     fireEvent.click(toggle());
@@ -92,28 +92,28 @@ it('while it is connecting and on, the keys are shown but not changed', () => {
   t.answer({}, true);
   expect(screen.getByText('On')).toBeTruthy();
   locked();
-  fireEvent.click(screen.getByRole('button', { name: 'Show monobank API token' }));
-  expect(field('monobank API token').type).toBe('text');
+  fireEvent.click(screen.getByRole('button', { name: 'Show Monobank API token' }));
+  expect(field('Monobank API token').type).toBe('text');
   t.answer({}, false);
-  expect(field('monobank API token').readOnly).toBe(false);
-  expect(field('monobank API token').value).toBe('tok');
+  expect(field('Monobank API token').readOnly).toBe(false);
+  expect(field('Monobank API token').value).toBe('tok');
 });
 
 it('turned down, it says so at the switch, until the keys are changed', () => {
   const t = open('binance', { binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' }, { refused: 'rejected' });
   expect(note()).toBe('Binance didn’t accept the keys. Check them and their permissions.');
   expect(toggle().disabled).toBe(false);
-  type('binance API key', 'k2');
+  type('Binance API key', 'k2');
   expect(note()).toBe('Save the changes to turn it on');
   expect(t.saved().key).toBe('k');
 });
 
 it('what is typed and not saved goes with the form', () => {
   const t = open('binance', { binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
-  type('binance API key', 'k2');
+  type('Binance API key', 'k2');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: 'Binance' }));
-  expect(field('binance API key').value).toBe('•'); // (the saved one, hidden)
+  expect(field('Binance API key').value).toBe('•'); // (the saved one, hidden)
   expect(t.saved().key).toBe('k');
 });
 
@@ -135,7 +135,7 @@ describe('Revolut X, signed for with a private key the user makes', () => {
   const publicShown = () => document.querySelector('#own-key-public')?.textContent ?? undefined;
   beforeEach(() => connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'privateKey']));
   /** The form, once it knows what the exchange asks for (its fields are the same before). */
-  const shown = async () => { await screen.findByPlaceholderText('revolutx private key'); await act(() => Promise.resolve()); };
+  const shown = async () => { await screen.findByPlaceholderText('Revolut X private key'); await act(() => Promise.resolve()); };
 
   it('makes one here, kept at once, and shows its public half to give the exchange', async () => {
     const t = open('revolutx');
@@ -143,13 +143,13 @@ describe('Revolut X, signed for with a private key the user makes', () => {
     const make = screen.getByRole('button', { name: 'Make a key pair here' });
     // (the private key is asked first: it is made before the exchange gives the API key)
     expect([...document.querySelectorAll('.cfg-fields input')].map((i) => (i as HTMLInputElement).placeholder))
-      .toEqual(['revolutx private key', 'revolutx API key']);
+      .toEqual(['Revolut X private key', 'Revolut X API key']);
     fireEvent.click(make);
     const { secret = '' } = t.saved();
     expect(secret).toMatch(/^-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=]{64}\n-----END PRIVATE KEY-----\n$/);
     expect(publicShown()).toMatch(/^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=]{60}\n-----END PUBLIC KEY-----$/);
     expect(screen.queryByRole('button', { name: 'Make a key pair here' })).toBeNull();
-    type('revolutx API key', 'a'.repeat(64));
+    type('Revolut X API key', 'a'.repeat(64));
     fireEvent.click(save());
     expect(t.saved()).toEqual({ key: 'a'.repeat(64), secret, pass: '' });
     expect(toggle().disabled).toBe(false);
@@ -159,19 +159,19 @@ describe('Revolut X, signed for with a private key the user makes', () => {
     const { privateKey, publicKey } = pair();
     open('revolutx');
     await shown();
-    type('revolutx private key', privateKey.replace(/\n/g, ' '));
-    type('revolutx API key', 'a'.repeat(64));
+    type('Revolut X private key', privateKey.replace(/\n/g, ' '));
+    type('Revolut X API key', 'a'.repeat(64));
     expect([publicShown(), save().disabled]).toEqual([publicKey.trim(), false]);
   });
 
   it('says what is wrong where it is the public half, or no key, and keeps it from being saved', async () => {
     open('revolutx');
     await shown();
-    type('revolutx API key', 'a'.repeat(64));
-    type('revolutx private key', pair().publicKey);
+    type('Revolut X API key', 'a'.repeat(64));
+    type('Revolut X private key', pair().publicKey);
     expect([screen.getByRole('alert').textContent, save().disabled, publicShown()])
       .toEqual(['This is the public key. The private one goes here.', true, undefined]);
-    type('revolutx private key', 'made-up-secret');
+    type('Revolut X private key', 'made-up-secret');
     expect([screen.getByRole('alert').textContent, save().disabled])
       .toEqual(['This isn’t an Ed25519 private key. Paste all of it, with its BEGIN and END lines.', true]);
   });
@@ -181,16 +181,16 @@ describe('Revolut X, signed for with a private key the user makes', () => {
     const t = open('revolutx', { integrations: { revolutx: exchange({ apiKey: 'a'.repeat(64), apiSecret: privateKey.trim() }) } });
     await shown();
     // (cleared, to paste or make another)
-    type('revolutx private key', '');
+    type('Revolut X private key', '');
     fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
-    const asked = within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' }));
+    const asked = within(screen.getByRole('dialog', { name: 'Replace the Revolut X private key?' }));
     fireEvent.click(asked.getByRole('button', { name: 'Cancel' }));
     expect(t.saved()).toEqual({ key: 'a'.repeat(64), secret: privateKey.trim(), pass: '' });
     fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' })).getByRole('button', { name: 'Replace' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolut X private key?' })).getByRole('button', { name: 'Replace' }));
     const { key, secret = '' } = t.saved();
     expect([key, secret === privateKey.trim(), /^-----BEGIN PRIVATE KEY-----\n/.test(secret)]).toEqual(['', false, true]);
-    expect([field('revolutx API key').value, publicShown()?.startsWith('-----BEGIN PUBLIC KEY-----')]).toEqual(['', true]);
+    expect([field('Revolut X API key').value, publicShown()?.startsWith('-----BEGIN PUBLIC KEY-----')]).toEqual(['', true]);
   });
 
   it('says "Copied" of the public key copied, for a moment, and not of one made after it', async () => {
@@ -210,9 +210,9 @@ describe('Revolut X, signed for with a private key the user makes', () => {
       expect(said()).toBe('Copy');
       // (copied, then another key made in its place: that one isn't)
       await copy();
-      type('revolutx private key', '');
+      type('Revolut X private key', '');
       fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
-      fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' })).getByRole('button', { name: 'Replace' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolut X private key?' })).getByRole('button', { name: 'Replace' }));
       expect(said()).toBe('Copy');
     } finally {
       vi.useRealTimers();
@@ -231,9 +231,9 @@ it('an exchange that has a pass-phrase asks for it, as typed', async () => {
   connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
   // (saved before there was a field for it)
   const t = open('kucoin', { integrations: { kucoin: exchange() } });
-  await screen.findByPlaceholderText('kucoin API pass-phrase');
+  await screen.findByPlaceholderText('KuCoin API pass-phrase');
   expect([toggle().disabled, note()]).toEqual([true, 'Fill in what is missing and save to turn it on']);
-  type('kucoin API pass-phrase', ' my phrase ');
+  type('KuCoin API pass-phrase', ' my phrase ');
   fireEvent.click(save());
   expect(t.saved()).toEqual({ key: 'k', secret: 's', pass: ' my phrase ' });
   expect(toggle().disabled).toBe(false);
@@ -242,14 +242,14 @@ it('an exchange that has a pass-phrase asks for it, as typed', async () => {
 it("Coinmate asks for its client ID too, first and in plain sight: it isn't a secret", async () => {
   connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'uid']);
   const t = open('coinmate');
-  await screen.findByPlaceholderText('coinmate client ID');
+  await screen.findByPlaceholderText('Coinmate client ID');
   expect([...document.querySelectorAll('.cfg-fields input')].map((i) => (i as HTMLInputElement).placeholder))
-    .toEqual(['coinmate client ID', 'coinmate API key', 'coinmate API secret']);
-  expect([field('coinmate client ID').type, screen.queryByRole('button', { name: 'Show coinmate client ID' })]).toEqual(['text', null]);
-  type('coinmate API key', 'k');
-  type('coinmate API secret', 's');
+    .toEqual(['Coinmate client ID', 'Coinmate API key', 'Coinmate API secret']);
+  expect([field('Coinmate client ID').type, screen.queryByRole('button', { name: 'Show Coinmate client ID' })]).toEqual(['text', null]);
+  type('Coinmate API key', 'k');
+  type('Coinmate API secret', 's');
   expect(save().disabled).toBe(true);
-  type('coinmate client ID', ' 123456 ');
+  type('Coinmate client ID', ' 123456 ');
   fireEvent.click(save());
   expect(t.saved()).toEqual({ uid: '123456', key: 'k', secret: 's', pass: '' });
   expect(t.wallet().settings.integrations?.coinmate?.additionalSetting).toBe('123456');
@@ -284,8 +284,8 @@ it('keys of an exchange wait to be saved until it is known what it asks for', as
   let answer: (r: string[]) => void = () => undefined;
   connector.getRequiredCredentials.mockReturnValue(new Promise((r) => { answer = r; }));
   open('kraken');
-  type('kraken API key', 'k');
-  type('kraken API secret', 's');
+  type('Kraken API key', 'k');
+  type('Kraken API secret', 's');
   expect(save().disabled).toBe(true);
   await act(async () => answer(['apiKey', 'secret']));
   expect(save().disabled).toBe(false);
@@ -366,7 +366,7 @@ describe('one that is on', () => {
     connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
     status = fail({}, 'ccxt:kucoin', 3, 'x', 'fatal', true, 'closed');
     open('kucoin', { integrations: { kucoin: exchange({ enabled: true }) } });
-    await screen.findByPlaceholderText('kucoin API pass-phrase');
+    await screen.findByPlaceholderText('KuCoin API pass-phrase');
     expect(note()).toMatch(/^Ku[cC]oin doesn’t seem to allow connecting from a browser\.$/);
   });
 
@@ -374,7 +374,7 @@ describe('one that is on', () => {
     connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
     status = fail({}, 'ccxt:gemini', 3, 'x', 'fatal', true, 'country');
     open('gemini', { integrations: { gemini: exchange({ enabled: true }) } });
-    await screen.findByPlaceholderText('gemini API pass-phrase');
+    await screen.findByPlaceholderText('Gemini API pass-phrase');
     expect(note()).toBe('Gemini doesn’t answer in the country this device is in.');
   });
 
@@ -383,7 +383,7 @@ describe('one that is on', () => {
     // (saved as on before there was a field for the pass-phrase)
     connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'password']);
     open('kucoin', { integrations: { kucoin: exchange({ enabled: true }) } });
-    await screen.findByPlaceholderText('kucoin API pass-phrase');
+    await screen.findByPlaceholderText('KuCoin API pass-phrase');
     expect([state(), note()]).toEqual(['On', 'The saved keys aren’t complete']);
   });
 });

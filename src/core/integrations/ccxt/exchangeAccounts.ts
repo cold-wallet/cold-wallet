@@ -417,6 +417,7 @@ export function accountTitleOf(key: string): string {
 const NOT_READ: Record<string, string> = {
     backpack: 'Futures.',
     bigone: 'Futures.',
+    binanceus: 'Staking.',
     bitstamp: 'Earn. Bitstamp doesn’t tell whether the coins in it stay in the balance, so they could count twice.',
     btse: 'Isolated futures wallets and Earn.',
     gate: 'Fixed-term lending, Dual Investment, on-chain staking and structured products. Gate doesn’t tell clearly what they hold.',

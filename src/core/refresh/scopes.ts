@@ -15,6 +15,7 @@ import {
 import {isUnder, RETRY_DELAYS_MS} from "./refreshState";
 import {shortAddress} from "../ui/visual";
 import {CHAIN_NAMES, networkOfAddress, utxoNetworksOf} from "../integrations/chains/chainAddresses";
+import {exchangeTitle} from "../integrations/ccxt/exchangeNames";
 
 /** The scope an OKX holding's own refresh loads: its coin in the trading account, or its whole other account. */
 export const okxPartScope = ({part, ccy}: { part: string, ccy: string }): string =>
@@ -60,8 +61,7 @@ const SOURCE_LABELS: Record<string, string> = {
 /** The source a scope belongs to, as the dashboard names it. */
 export function sourceLabelOf(key: string): string {
     if (key.startsWith('ccxt:')) {
-        const name = key.slice(5).split('/')[0];
-        return name.charAt(0).toUpperCase() + name.slice(1);
+        return exchangeTitle(key.slice(5).split('/')[0]);
     }
     // an address's own: "0x1234…abcd" (a Tron one as it is written: its key is in lower case)
     if (isChainScope(key)) return shortAddress(assetIdOfAddressScope(key).slice('chain '.length));

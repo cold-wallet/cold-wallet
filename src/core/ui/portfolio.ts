@@ -322,7 +322,8 @@ export function sidebarGroups(v: Valued[], query: string, nameOf?: (h: Valued) =
   const q = query.toLowerCase();
   const filtered = v.filter((h) => {
     if (!query) return true;
-    return [h.code, h.source.label, h.asset.name, nameOf?.(h) ?? '']
+    // (an exchange by its id too: "binanceus" as well as "Binance.US")
+    return [h.code, h.source.label, h.source.key.startsWith('ccxt:') ? h.source.key.slice(5) : '', h.asset.name, nameOf?.(h) ?? '']
       .some((text) => text.toLowerCase().includes(q));
   });
   const by: Record<string, Valued[]> = {};

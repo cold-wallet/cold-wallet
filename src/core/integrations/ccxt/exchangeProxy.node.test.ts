@@ -95,7 +95,7 @@ it('the exchanges were checked with the ccxt that is used (if not: check them, s
 it('only exchanges that answer are offered, and those through the proxy only where there is one', async () => {
     const offered = await ccxtConnector.getExchangesAsync();
     expect(offered).toEqual(expect.arrayContaining(['bybit', 'kraken', 'coinbase', 'gemini', ...Object.keys(PROXY_HOSTS)]));
-    ['binanceus', 'alpaca', 'bitteam', 'hyperliquid', 'binance'].forEach((name) => expect(offered).not.toContain(name));
+    ['latoken', 'alpaca', 'bitteam', 'hyperliquid', 'binance'].forEach((name) => expect(offered).not.toContain(name));
     expect([viaProxy('huobi'), viaProxy('bybit'), viaProxy('constructor')]).toEqual([true, false, false]);
     vi.stubEnv('VITE_EXCHANGE_PROXY', '');
     vi.stubEnv('DEV', false);
@@ -118,6 +118,8 @@ it.each([
     ['btse', 401, '{"code":10002,"msg":"Unauthorized: api header is invalid","time":1797775759028,"data":null,"success":false}'],
     // (its refusal answers 200; signed with the client ID too)
     ['coinmate', 200, '{"error":true,"errorMessage":"Access denied.","data":null}'],
+    // (from Frankfurt, 20 December 2026: a key of the right form, which it doesn't know)
+    ['binanceus', 401, '{"code":-2015,"msg":"Invalid API-key, IP, or permissions for action."}'],
 ])('keys turned down are told as such: %s', async (name, status, body) => {
     exchange = ({headers, url}) => (Object.keys(headers).length || /signature/i.test(url) ? json(body, status) : json({code: 0, data: [], result: 'success', currencies: [], markets: []}));
     expect(await code(name)).toBe(CCXT_REJECTED);
@@ -148,6 +150,12 @@ it("Coinone's refusal isn't taken for an empty balance; it isn't asked while the
     expect(sent).toEqual([]);
 });
 
+it("Bithumb isn't asked either: its keys work only from addresses given for them", async () => {
+    sent = [];
+    expect(await code('bithumb')).toBe(CCXT_UNSUPPORTED);
+    expect(sent).toEqual([]);
+});
+
 it("Revolut X's private key, where it isn't one, is told as such before anything is sent", async () => {
     exchange = () => json({});
     for (const given of [SECRET, generateKeyPairSync('ed25519', {publicKeyEncoding: {type: 'spki', format: 'pem'}, privateKeyEncoding: {type: 'pkcs8', format: 'pem'}}).publicKey]) {
@@ -162,14 +170,13 @@ it.each([
     ['bitget', 400, '{"code":"40018","msg":"Invalid IP"}', CCXT_OUR_ADDRESS],
     ['phemex', 401, '{"code":"401","msg":"401 Request IP mismatch."}', CCXT_OUR_ADDRESS],
     ['digifinex', 200, '{"code":10007}', CCXT_OUR_ADDRESS],
-    // (as its API's own description has it)
     ['revolutx', 401, '{"message":"API key can only be used for authentication from whitelisted IP","error_id":"9c5b94b1-35ad-49f6-b5c1-3b7a0e5d8f11","timestamp":1797764015674}', CCXT_OUR_ADDRESS],
     ['xt', 200, '{"rc":1,"mc":"AUTH_104","ma":[],"result":null}', CCXT_OUR_ADDRESS],
     ['xt', 200, '{"rc":1,"mc":"AUTH_103","ma":[],"result":null}', CCXT_REJECTED],
     // (what it may be: as likely the key)
     ['tokocrypto', 200, '{"code":-2015,"msg":"Invalid API-key, IP, or permissions for action."}', CCXT_REJECTED],
 ] as const)('keys limited to other IP addresses are told as such where the exchange says so: %s', async (name, status, body, is) => {
-    exchange = ({headers, url}) => (Object.keys(headers).some((h) => /key|sign/i.test(h)) || /signature/i.test(url) ? json(body, status)
+    exchange = ({headers, url}) => (Object.keys(headers).some((h) => /key|sign|authorization/i.test(h)) || /signature/i.test(url) ? json(body, status)
         : json({code: name === 'bitget' ? '00000' : name === 'kucoin' ? '200000' : 0, data: name === 'phemex' ? {} : []}));
     expect(await code(name)).toBe(is);
 });
@@ -509,9 +516,9 @@ describe('the account coins arrive in, beside the one traded from', () => {
 
 describe('an answer that is no data', () => {
     const PAGE_OF_WORDS = '<!DOCTYPE html><html><body>Scheduled maintenance</body></html>';
-    // (these say what is wrong in other ways: coinone isn't asked, lbank can't sign with such a secret)
+    // (these say what is wrong in other ways: bithumb and coinone aren't asked, lbank can't sign with such a secret)
     const names = [...Object.keys(PROXY_HOSTS), 'bitopro', 'blockchaincom', 'blofin', 'bybit', 'delta', 'deribit', 'gemini', 'paymium', 'upbit', 'woo']
-        .filter((name) => !['coinone', 'lbank'].includes(name));
+        .filter((name) => !['bithumb', 'coinone', 'lbank'].includes(name));
 
     it.each(names)('%s: is no answer, and not an empty account', async (name) => {
         vi.spyOn((ccxt as any)[name].prototype, 'loadMarkets').mockImplementation(async function (this: any) {

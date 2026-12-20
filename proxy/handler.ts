@@ -9,7 +9,7 @@
 // Nothing is logged or kept, apart from what is in memory for a while: how often an address asks, fingerprints of
 // keys Kraken doesn't know, and that Binance asked to wait (see below).
 import { createHash } from 'node:crypto';
-import { ALLOWED_HOSTS, BINANCE_HOSTS } from './exchanges';
+import { ALLOWED_HOSTS, BAN_HOSTS } from './exchanges';
 import { UNKNOWN_KEYS } from './reasons';
 
 export const STATUS_HEADER = 'x-exchange-status';
@@ -63,9 +63,9 @@ const UNKNOWN_KEY_TRIES = 3;
 const UNKNOWN_KEYS_FROM_ONE = 9;
 const UNKNOWN_KEY_MS = 20 * 60_000;
 
-/** Binance counts what an address asks, with any keys, and bans one that goes on after "too many requests" (429): for
- *  minutes first, for days in the end (418). Here the address is everyone's, so until the time it names it isn't asked,
- *  and what it said is the answer. (Each of its hosts counts for itself.) */
+/** Binance (and Binance.US) counts what an address asks, with any keys, and bans one that goes on after "too many
+ *  requests" (429): for minutes first, for days in the end (418). Here the address is everyone's, so until the time it
+ *  names it isn't asked, and what it said is the answer. (Each of its hosts counts for itself.) */
 const WAIT = [429, 418];
 /** where it names no time */
 const WAIT_MS = 60_000;
@@ -218,7 +218,7 @@ export function createProxy({ allowed, fetch: ask = fetch, now = Date.now }: Pro
         } else if (response.ok && !body.includes('"EGeneral:')) unknownKeys.delete(fingerprint);
       }
       const answer = answered(response.status, response.headers.get('content-type'), body);
-      if (BINANCE_HOSTS.includes(host) && WAIT.includes(response.status)) waitFor(host, response, answer);
+      if (BAN_HOSTS.includes(host) && WAIT.includes(response.status)) waitFor(host, response, answer);
       return answer;
     } catch (error) {
       if ((error as Error)?.name === 'TimeoutError') return refuse(504, 'no answer from the exchange in time');
