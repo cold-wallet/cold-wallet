@@ -115,6 +115,9 @@ it.each([
     ['revolutx', 401, '{"message":"Unable to resolve API key","error_id":"34529f70-242c-420a-b57e-d7e70d87a381","timestamp":1797764015674}'],
     // (a code ccxt doesn't know, in words about the key)
     ['deepcoin', 401, '{"code":"50113","msg":"Invalid DC-ACCESS-KEY"}'],
+    ['btse', 401, '{"code":10002,"msg":"Unauthorized: api header is invalid","time":1797775759028,"data":null,"success":false}'],
+    // (its refusal answers 200; signed with the client ID too)
+    ['coinmate', 200, '{"error":true,"errorMessage":"Access denied.","data":null}'],
 ])('keys turned down are told as such: %s', async (name, status, body) => {
     exchange = ({headers, url}) => (Object.keys(headers).length || /signature/i.test(url) ? json(body, status) : json({code: 0, data: [], result: 'success', currencies: [], markets: []}));
     expect(await code(name)).toBe(CCXT_REJECTED);
