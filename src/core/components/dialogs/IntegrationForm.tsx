@@ -19,6 +19,7 @@ import ConfirmWallet from '../passkey/ConfirmWallet';
 import { SourceMark } from '../dashboard/AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
 import { maskedInput } from '../../ui/maskedInput';
+import copyText from '../../utils/copyText';
 import AskRealWallet from './AskRealWallet';
 import ConfirmRemove from './ConfirmRemove';
 import DemoNote from './DemoNote';
@@ -106,7 +107,22 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
     setJustSaved(false);
     setReplacingKey(false);
   }
-  const [copied, setCopied] = useState(false);
+  /** The public key copied, for a moment: "Copied" is said of that one only, not of one made or pasted after it. */
+  const [copied, setCopied] = useState<string | null>(null);
+  const copiedReset = useRef<ReturnType<typeof setTimeout>>();
+  // (nothing is set once the form is gone: a copy still answering when it was closed)
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; clearTimeout(copiedReset.current); };
+  }, []);
+  async function copyPublic(text: string) {
+    clearTimeout(copiedReset.current);
+    const done = await copyText(text);
+    if (!alive.current) return;
+    setCopied(done ? text : null);
+    if (done) copiedReset.current = setTimeout(() => { if (alive.current) setCopied(null); }, 1600);
+  }
   // what comes next is the switch at the top: on a phone it may be out of view
   useEffect(() => {
     if (!justSaved) return;
@@ -191,8 +207,8 @@ export default function IntegrationForm({ props, name }: { props: Props; name: s
         <div id="own-key-public" className="own-key" aria-labelledby="own-key-public-label">{publicKey.trim()}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
           <button className="btn" style={{ flex: 'none', height: 32, padding: '0 14px' }}
-                  onClick={() => { void navigator.clipboard?.writeText(publicKey.trim()).then(() => setCopied(true), () => setCopied(false)); }}>
-            {copied ? 'Copied' : 'Copy'}
+                  onClick={() => { void copyPublic(publicKey.trim()); }}>
+            {copied === publicKey.trim() ? 'Copied' : 'Copy'}
           </button>
           <small className="hint" style={{ marginTop: 0 }}>Add it on {title} in Profile → API Keys, then paste the API key it gives below.</small>
         </div>

@@ -193,6 +193,33 @@ describe('Revolut X, signed for with a private key the user makes', () => {
     expect([field('revolutx API key').value, publicShown()?.startsWith('-----BEGIN PUBLIC KEY-----')]).toEqual(['', true]);
   });
 
+  it('says "Copied" of the public key copied, for a moment, and not of one made after it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    vi.useFakeTimers();
+    try {
+      open('revolutx');
+      await act(() => Promise.resolve());
+      await act(() => Promise.resolve());
+      fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+      const copy = async () => { fireEvent.click(screen.getByRole('button', { name: /^Cop(y|ied)$/ })); await act(() => Promise.resolve()); };
+      const said = () => screen.getByRole('button', { name: /^Cop(y|ied)$/ }).textContent;
+      await copy();
+      expect([writeText.mock.calls[0][0], said()]).toEqual([publicShown(), 'Copied']);
+      act(() => { vi.advanceTimersByTime(1600); });
+      expect(said()).toBe('Copy');
+      // (copied, then another key made in its place: that one isn't)
+      await copy();
+      type('revolutx private key', '');
+      fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the Revolutx private key?' })).getByRole('button', { name: 'Replace' }));
+      expect(said()).toBe('Copy');
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('makes none while it is on', async () => {
     open('revolutx', { integrations: { revolutx: exchange({ enabled: true, apiSecret: '' }) } });
     await shown();
