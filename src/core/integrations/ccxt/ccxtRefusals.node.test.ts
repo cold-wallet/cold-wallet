@@ -3,18 +3,20 @@ import ccxt from 'ccxt';
 import {ccxtName} from './ccxtNames';
 
 /** What exchanges answered to a balance request signed with made-up keys (14 December 2026; Deepcoin, Gate EU, WEEX,
- *  Revolut X, BTSE and Coinmate: 20 December): status and body. */
+ *  Revolut X, BTSE, Coinmate, Binance.US and Bithumb: 20 December): status and body. */
 const REFUSALS: [exchange: string, status: number, body: string][] = [
     ['apex', 200, '{"code":10002,"msg":"Api credential is invalid [apiKey=test-key]!","timeCost":2172}'],
     ['backpack', 400, '{"code":"INVALID_CLIENT_REQUEST","message":"Invalid X-API-Key header"}'],
     ['bequant', 401, '{"error":{"code":1002,"message":"Authorization is required or has been failed","description":"unknown api_key"}}'],
     ['bigone', 401, '{"code":40004,"message":"invalid jwt"}'],
     ['binance', 400, '{"code":-2008,"msg":"Invalid Api-Key ID."}'],
+    ['binanceus', 401, '{"code":-2015,"msg":"Invalid API-key, IP, or permissions for action."}'],
     ['bingx', 200, '{"code":100413,"msg":"Incorrect apiKey, please check your valid api key in https://bingx.com/en/account/api","timestamp":1797199225098}'],
     ['bitbank', 200, '{"success":0,"data":{"code":20001}}'],
     ['bitbns', 403, '{"data":null,"status":0,"error":"invalid api key","code":401}'],
     ['bitflyer', 401, '{"status":-500,"error_message":"Key not found","data":null}'],
     ['bitget', 400, '{"code":"40037","msg":"Apikey does not exist","requestTime":1797199231414,"data":null}'],
+    ['bithumb', 401, '{"error":{"name":"invalid_access_key"}}'],
     ['bitopro', 401, '{"error":"Invalid api key"}'],
     ['bitrue', 401, '{"code":-1022,"msg":"No login","data":null}'],
     ['bitso', 401, '{"error":{"code":"0201","details":[],"errorData":null,"message":"Invalid Nonce or Invalid Credentials"},"success":false}'],

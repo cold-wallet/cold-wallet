@@ -228,6 +228,16 @@ describe('Binance asking to wait', () => {
     expect((await said(proxy, at(other)))[1]).toBe('200');
   });
 
+  it('Binance.US too, apart from Binance', async () => {
+    const proxy = start();
+    const us = { ...spot, url: 'https://api.binance.us/api/v3/account?timestamp=1&signature=s' };
+    exchange.mockImplementationOnce(busy(429, '60'));
+    expect((await said(proxy, us))[1]).toBe('429');
+    expect((await said(proxy, us, { ip: '2.2.2.2' }))[1]).toBe('429');
+    expect(exchange).toHaveBeenCalledTimes(1);
+    expect((await said(proxy))[1]).toBe('200');
+  });
+
   it('a page of ours at another address may read it too', async () => {
     const proxy = createProxy({ allowed: () => true, fetch: exchange as unknown as typeof fetch, now: () => time });
     exchange.mockImplementationOnce(busy(429));

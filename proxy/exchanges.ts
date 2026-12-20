@@ -3,9 +3,11 @@
 // They answer anyone but a page in a browser: nothing in their answer lets one read it. The proxy asks these
 // addresses and no others; the app sends through it only what goes to them (see ccxt/exchangeProxy).
 //
-// Not here, though closed to browsers: those that turn away a country or an address (binanceus, bithumb, latoken), and
-// those sent the secret itself, which must not come here (alpaca, bitteam, luno, probit, timex). Gemini turns away a
-// country too, but lets a page read its answers where it serves: it is asked directly.
+// Not here, though closed to browsers: one that turns away the proxy's addresses (latoken: AWS in any region), and
+// those sent the secret itself, which must not come here (alpaca, bitteam, luno, probit, timex). Binance.US and Bithumb
+// turn away some countries, but not the proxy's: their accounts are only for those they serve (KYC), so the proxy
+// lets their own users ask from abroad, and nobody else. Gemini lets a page read its answers where it serves: it is
+// asked directly.
 
 /** The ccxt this list, and that of the exchanges asked directly (ccxt/exchangeProxy), were checked with: with made-up
  *  keys, each exchange answered that they are wrong. Another ccxt may ask at other addresses, in another way, or
@@ -19,12 +21,14 @@ export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
     backpack: ['api.backpack.exchange'],
     bequant: ['api.bequant.io'],
     bigone: ['big.one'],
+    binanceus: ['api.binance.us'],
     bingx: ['open-api.bingx.com'],
     bitbank: ['api.bitbank.cc'],
     bitbns: ['bitbns.com', 'api.bitbns.com'],
     bitfinex: ['api-pub.bitfinex.com', 'api.bitfinex.com'],
     bitflyer: ['api.bitflyer.com'],
     bitget: ['api.bitget.com'],
+    bithumb: ['api.bithumb.com'],
     bitrue: ['www.bitrue.com', 'fapi.bitrue.com'],
     bitso: ['bitso.com'],
     bitstamp: ['www.bitstamp.net'],
@@ -78,5 +82,8 @@ export const PROXY_HOSTS: Readonly<Record<string, readonly string[]>> = {
  *  for here: `api` has all of it but the options, which are at `eapi` (the app doesn't read them yet). Its prices, and its
  *  futures and unified account (fapi, dapi, papi), answer a page themselves. */
 export const BINANCE_HOSTS: readonly string[] = ['api.binance.com', 'eapi.binance.com'];
+
+/** Those that ban an address that goes on after "too many requests", as Binance does (see the proxy's handler). */
+export const BAN_HOSTS: readonly string[] = [...BINANCE_HOSTS, 'api.binance.us'];
 
 export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([...Object.values(PROXY_HOSTS).flat(), ...BINANCE_HOSTS]);
