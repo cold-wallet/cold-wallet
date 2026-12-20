@@ -103,9 +103,26 @@ it.each([
     ['bequant', 401, '{"error":{"code":1002,"message":"Authorization is required or has been failed"}}'],
     ['tokocrypto', 200, '{"code":3700,"msg":"Invalid API-key","timestamp":1797199262623}'],
     ['mexc', 400, '{"code":10072,"msg":"Api key info invalid"}'],
+    // (a code ccxt doesn't know, in words about the key)
+    ['deepcoin', 401, '{"code":"50113","msg":"Invalid DC-ACCESS-KEY"}'],
 ])('keys turned down are told as such: %s', async (name, status, body) => {
     exchange = ({headers, url}) => (Object.keys(headers).length || /signature/i.test(url) ? json(body, status) : json({code: 0, data: [], result: 'success', currencies: [], markets: []}));
     expect(await code(name)).toBe(CCXT_REJECTED);
+});
+
+// (Deepcoin takes every answer that isn't 200 for an error of its own: its status says first what it is)
+it.each([
+    // (as OKX, whose answers its own are like, says it of a secret or a pass-phrase that isn't the key's)
+    [401, '{"code":"50113","msg":"Invalid Sign"}', CCXT_REJECTED],
+    [401, '{"code":"50105","msg":"Invalid DC-ACCESS-PASSPHRASE"}', CCXT_REJECTED],
+    [503, '{"code":"50001","msg":"Service temporarily unavailable"}', CCXT_NO_ANSWER],
+    [502, '<html><body>Bad gateway</body></html>', CCXT_NO_ANSWER],
+    [429, '{"code":"50011","msg":"Too Many Requests"}', CCXT_NO_ANSWER],
+    // (one of its own, as it says it: not about the keys, nor that it isn't there)
+    [400, '{"code":"51000","msg":"Parameter instType error"}', undefined],
+])('Deepcoin, by the status first: %s %s', async (status, body, expected) => {
+    exchange = ({headers}) => (Object.keys(headers).length ? json(body, status) : json({code: '0', msg: '', data: []}));
+    expect(await code('deepcoin')).toBe(expected);
 });
 
 it("Coinone's refusal isn't taken for an empty balance; it isn't asked while the proxy has no fixed address", async () => {
@@ -788,6 +805,14 @@ describe('futures and margin', () => {
         [['USDT Futures', '100.25']]],
         ['toobit', (u) => (at(/futures\/balance/, u) ? [{asset: 'USDT', balance: '100', availableBalance: '95', positionMargin: '5', crossUnRealizedPnl: '-2.5'}] : {balances: []}),
         [['USDT Futures', '97.5']]],
+        // (as its API describes it: what open positions gain or lose beside the balance)
+        ['weex', (u) => (at(/capi\/v3\/account\/balance/, u) ? [{asset: 'USDT', balance: '100', availableBalance: '95', frozen: '5', unrealizePnl: '-2.5'}]
+            : at(/api\/v3\/account/, u) ? {accountType: 'SPOT', balances: [{asset: 'BTC', free: '0.5', locked: '0.25'}]} : []),
+        [['BTC SPOT', '0.75'], ['USDT Futures', '97.5']]],
+        // (one address for both, by the kind asked: the balance alone)
+        ['deepcoin', (u) => ({code: '0', msg: '', data: at(/account\/balances/, u) ? (u.searchParams.get('instType') === 'SWAP'
+            ? [{ccy: 'USDT', bal: '100.25', frozenBal: '10', availBal: '90.25'}] : [{ccy: 'BTC', bal: '0.5', frozenBal: '0', availBal: '0.5'}]) : []}),
+        [['BTC SPOT', '0.5'], ['USDT Futures', '100.25']]],
         // (as its documentation names the coin)
         ['toobit', (u) => (at(/futures\/balance/, u) ? [{coin: 'USDT', balance: '100', availableBalance: '95', positionMargin: '5', crossUnRealizedPnl: '-2.5', coupon: '0'}] : {balances: []}),
         [['USDT Futures', '97.5']]],

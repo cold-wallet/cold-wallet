@@ -7,7 +7,7 @@ import {sendableHeaders} from "../sendable";
 import {giveUpAfter} from "../answerTime";
 import {
     CCXT_ACCOUNT_KEY, CCXT_CLOCK, CCXT_CLOSED, CCXT_LETTERS, CCXT_MISSING, CCXT_NO_ANSWER, CCXT_OUR_ADDRESS, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE,
-    CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, answerOf, refusalIn, tieAnswers, told,
+    CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS, answerOf, refusalIn, statusFirst, tieAnswers, told,
 } from "./ccxtErrors";
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
@@ -233,6 +233,7 @@ const ccxtConnector = {
                     password: password,
                     ...(Object.prototype.hasOwnProperty.call(OPTIONS, name) ? {options: OPTIONS[name]} : {}),
                 });
+                statusFirst(name, exchangeInstance);
                 tieAnswers(exchangeInstance);
                 if (viaProxy(exchange)) {
                     const ask = fetchThroughProxy(exchange);

@@ -50,6 +50,24 @@ export function refusalIn(name: string, answer: unknown): string | null {
     return null;
 }
 
+/** Those whose own reading of an answer takes every one that isn't 200 for an error of the exchange, whatever it says. */
+const STATUS_FIRST = new Set(['deepcoin']);
+
+/** Where an exchange's own reading of its answers takes any that isn't 200 for an error of its own (Deepcoin), its status
+ *  says first what is known by it, as ccxt reads it for the others: keys turned down (401), too many requests (429), not
+ *  there now (5xx); and an answer that is no data is left to be found as such. */
+export function statusFirst(name: string, instance: { handleErrors?: unknown }): void {
+    const own = instance.handleErrors;
+    if (!STATUS_FIRST.has(name) || typeof own !== 'function') return;
+    instance.handleErrors = function (this: unknown, ...answered: unknown[]) {
+        const [status, , , , , , said] = answered;
+        const byStatus = status === 401 || status === 429 || Number(status) >= 500;
+        // (none of its own: ccxt goes on to what the status says)
+        if (byStatus || !said || typeof said !== 'object') return undefined;
+        return own.apply(this, answered);
+    };
+}
+
 /** The answer an error came of, as it came (see tieAnswers): none where nothing was answered. */
 export function answerOf(e: unknown): string | undefined {
     const answer = e && typeof e === 'object' ? (e as { answer?: unknown }).answer : undefined;
