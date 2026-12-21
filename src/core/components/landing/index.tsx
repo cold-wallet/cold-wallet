@@ -1,12 +1,21 @@
 import './index.css';
 import React, { useEffect, useRef, useState } from 'react';
+import Slideshow from './Slideshow';
+import Integrations from './Integrations';
 
 // ---- outbound links & token facts (wired per the design handoff) ----
 const CONTRACT = '0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
 const CONTRACT_SHORT = '0xa999…eb208';
+const CONTRACT_BNB = '0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676';
+const CONTRACT_BNB_SHORT = '0x4DF4…fe676';
 const SUSHI = 'https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
+const PANCAKE = `https://pancakeswap.finance/swap?chain=bsc&inputCurrency=0x55d398326f99059fF775485246999027B3197955&outputCurrency=${CONTRACT_BNB}`;
 const CMC_DEX = 'https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/';
+const CMC_DEX_BNB = `https://dex.coinmarketcap.com/token/bsc/${CONTRACT_BNB.toLowerCase()}/`;
 const GITHUB = 'https://github.com/cold-wallet/cold-wallet';
+const X = 'https://x.com/offColdWallet';
+const THREADS = 'https://www.threads.com/@thecoldwalletapp';
+const INSTAGRAM = 'https://www.instagram.com/thecoldwalletapp/';
 const WHITEPAPER = '/whitepaper.pdf';
 const DEMO = '/demo';
 const TERMS = '/terms';
@@ -15,12 +24,6 @@ const PRIVACY = '/privacy-policy';
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
 // ---- icons ----
-const IconArrowUpRight = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 7h10v10" /><path d="M7 17 17 7" /></svg>
-);
-const IconChart = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l5-5 4 4 8-9" /></svg>
-);
 const IconArrowRight = () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></svg>
 );
@@ -39,16 +42,19 @@ const IconGithub = () => (
 const IconX = () => (
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2H21.5l-7.5 8.57L23 22h-6.594l-5.165-6.753L5.34 22H2.08l8.02-9.166L1.5 2h6.76l4.668 6.17L18.244 2Zm-1.16 18h1.83L7.01 3.9H5.06l12.024 16.1Z" /></svg>
 );
-const IconTelegram = () => (
-    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.94 4.6 18.66 20c-.24 1.08-.9 1.34-1.82.84l-5-3.68-2.42 2.32c-.27.27-.49.5-1 .5l.36-5.07L18 6.3c.4-.36-.09-.56-.62-.2L7.3 13.07 2.36 11.5c-1.07-.34-1.1-1.07.22-1.58L20.55 3.1c.9-.33 1.68.2 1.39 1.5Z" /></svg>
+const IconThreads = () => (
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65Zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z" /></svg>
+);
+const IconInstagram = () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" /><circle cx="12" cy="12" r="4.4" /><circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" stroke="none" /></svg>
 );
 
 // ---- copy-to-clipboard contract button (flashes accent on success) ----
-function CopyButton() {
+function CopyButton({ address = CONTRACT, label = 'Copy contract address' }: { address?: string; label?: string }) {
     const [ok, setOk] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     function copy() {
-        navigator.clipboard?.writeText(CONTRACT).catch(() => { /* clipboard unavailable */ });
+        navigator.clipboard?.writeText(address).catch(() => { /* clipboard unavailable */ });
         setOk(true);
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => setOk(false), 1400);
@@ -56,13 +62,34 @@ function CopyButton() {
     useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
     return (
         <button className={'copy' + (ok ? ' ok' : '')} onClick={copy}
-                title="Copy contract address" aria-label="Copy contract address">
+                title={label} aria-label={label}>
             <IconCopy />
         </button>
     );
 }
 
-type Feature = { n: string; title: string; body: string; icon: React.ReactNode };
+/** where CWT is bought and its price is watched: a row for each network (what is bought is said on the button,
+ *  or "Ethereum: Buy…" reads as if it were Ethereum) */
+const MARKETS = [
+    { network: 'Ethereum', dex: 'SushiSwap', buy: SUSHI, chart: CMC_DEX },
+    { network: 'BNB Chain', dex: 'PancakeSwap', buy: PANCAKE, chart: CMC_DEX_BNB },
+];
+
+function Markets() {
+    return (
+        <div className="markets">
+            {MARKETS.map(({ network, dex, buy, chart }) => (
+                <div className="market" role="group" aria-label={'CWT on ' + network} key={network}>
+                    <span className="market__net">{network}</span>
+                    <a className="btn btn--p" href={buy} {...ext}>Buy CWT on {dex}</a>
+                    <a className="btn" href={chart} {...ext} title={`CWT's price on ${network}, on CoinMarketCap`}>Price chart</a>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+type Feature = { n: string; title: string; body: string; icon: React.ReactNode; link?: { href: string; text: string } };
 const FEATURES: Feature[] = [
     {
         n: '01', title: 'Anonymous by design',
@@ -92,6 +119,7 @@ const FEATURES: Feature[] = [
     {
         n: '06', title: 'Connect what you use',
         body: 'MetaMask, Binance, OKX, Monobank or manual entries. Connect a source and its balances join the rest of your portfolio.',
+        link: { href: '#integrations', text: 'See all integrations' },
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 7H6a3 3 0 0 0 0 6h3" /><path d="M15 7h3a3 3 0 0 1 0 6h-3" /><path d="M8 10h8" /></svg>,
     },
 ];
@@ -187,53 +215,59 @@ export default function Landing() {
             <section className="hero">
                 <div className="wrap hero__grid">
                     <div className="hero__copy">
-                        <p className="eyebrow"><span className="dot">●</span> CWT · Ethereum · DEX-traded</p>
+                        <p className="eyebrow"><span className="dot">●</span> CWT · Ethereum · BNB Chain · DEX-traded</p>
                         <h1>All your money.<br /><span className="g">One cold,<br />private view.</span></h1>
                         <p className="hero__sub">The anonymous portfolio dashboard for everything you own: fiat and crypto from every source on one screen. You don't need to sign up. Powered by the CWT utility token. <a className="hero__sublink" href={WHITEPAPER} {...ext}>Read the whitepaper <IconArrowRight /></a></p>
-                        <div className="hero__cta">
-                            <a className="btn btn--p" href={SUSHI} {...ext}><IconArrowUpRight /> Buy on SushiSwap</a>
-                            <a className="btn" href={CMC_DEX} {...ext}><IconChart /> Watch on CoinMarketCap DEX</a>
-                        </div>
+                        <Markets />
                     </div>
 
-                    {/* The demo CTA lives on the screenshot itself (button + the whole window links to /demo). */}
+                    {/* The demo CTA lives on the pictures themselves (button + the whole window links to /demo). */}
                     <div className="shot reveal">
                         <div className="shot__glow" />
-                        <a className="window" href={DEMO} aria-label="Open the live demo">
+                        <Slideshow href={DEMO} bar={
                             <div className="window__bar">
                                 <div className="window__dots"><i /><i /><i /></div>
                                 <span className="window__url"><IconLock /> cold-wallet.app</span>
                             </div>
-                            <img src="/hero-demo.png" alt="Cold Wallet portfolio dashboard" loading="eager" />
-                        </a>
-                        <a className="btn btn--sm btn--p shot__try" href={DEMO}><IconPlay /> Try the demo</a>
+                        }>
+                            <a className="btn btn--sm btn--p shot__try" href={DEMO}><IconPlay /> Try the demo</a>
+                        </Slideshow>
                     </div>
                 </div>
 
                 {/* token meta strip */}
                 <div className="strip reveal">
                     <div className="wrap"><div className="strip__in">
-                        <div className="stat">
-                            <div className="stat__k">Network</div>
+                        <div className="stat stat--wide">
+                            <div className="stat__k">Networks</div>
                             <div className="stat__v">Ethereum <span className="chainbadge">ERC-20</span></div>
+                            <div className="stat__v">BNB Chain <span className="chainbadge chainbadge--bnb">BEP-20</span></div>
                         </div>
                         <div className="stat">
                             <div className="stat__k">Token</div>
                             <div className="stat__v">CWT <span className="num" style={{ color: 'var(--ink-3)', fontSize: 14 }}>· Cold Wallet</span></div>
                         </div>
                         <div className="stat">
-                            <div className="stat__k">Trading pair</div>
+                            <div className="stat__k">Trading pairs</div>
                             <div className="stat__v">CWT <span className="num" style={{ color: 'var(--ink-3)' }}>/</span> USDC</div>
+                            <div className="stat__v">CWT <span className="num" style={{ color: 'var(--ink-3)' }}>/</span> USDT</div>
                         </div>
-                        <div className="stat">
-                            <div className="stat__k">Contract</div>
+                        <div className="stat stat--wide">
+                            <div className="stat__k">Contracts</div>
                             <div className="stat__v">
-                                <span className="addr"><code>{CONTRACT_SHORT}</code><CopyButton /></span>
+                                <span className="addr"><span className="chainbadge">ETH</span><code>{CONTRACT_SHORT}</code>
+                                    <CopyButton label="Copy the contract's address on Ethereum" /></span>
+                            </div>
+                            <div className="stat__v">
+                                <span className="addr"><span className="chainbadge chainbadge--bnb">BNB</span><code>{CONTRACT_BNB_SHORT}</code>
+                                    <CopyButton address={CONTRACT_BNB} label="Copy the contract's address on BNB Chain" /></span>
                             </div>
                         </div>
                     </div></div>
                 </div>
             </section>
+
+            <Integrations />
 
             {/* ===== READ-ONLY / TRUST ===== */}
             <section className="band band--alt" id="security">
@@ -266,6 +300,7 @@ export default function Landing() {
                                 <span className="feat__num">{f.n}</span>
                                 <h3>{f.title}</h3>
                                 <p>{f.body}</p>
+                                {f.link && <a className="feat__link" href={f.link.href}>{f.link.text} <IconArrowRight /></a>}
                             </div>
                         ))}
                     </div>
@@ -275,11 +310,11 @@ export default function Landing() {
             {/* ===== CWT UTILITY ===== */}
             <section className="band cwt" id="cwt">
                 <div className="wrap cwt__grid">
-                    <div className="reveal">
+                    <div className="cwt__copy reveal">
                         <p className="eyebrow"><span className="dot">●</span> The CWT utility token</p>
                         <h2 className="cwt__title">What CWT unlocks in the wallet</h2>
-                        <p className="cwt__intro">CWT is the native ERC-20 utility token of Cold Wallet. It trades on-chain on SushiSwap.</p>
-                        <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: advanced charts, balance-history graphs that show how your wealth changed over time, unlimited sources and priority market sync. CWT is how you'll get it cheaper or without paying at all.</p>
+                        <p className="cwt__intro">CWT is the utility token of Cold Wallet, on Ethereum and BNB Chain. A LayerZero bridge links the two networks, so the total supply is the same 1,000,000,000 CWT. It trades on-chain on SushiSwap and PancakeSwap.</p>
+                        <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: your wallet in sync across all your devices, balances that keep updating while you're offline, advanced charts, unlimited sources and priority market sync. CWT is how you'll get it cheaper or without paying at all.</p>
 
                         <div className="util-list">
                             {CWT_UTILS.map((u) => <UtilRow key={u.title} {...u} />)}
@@ -295,19 +330,21 @@ export default function Landing() {
                             </div>
                         </div>
                         <div className="tokencard__rows">
-                            <div className="trow"><span className="trow__k">Network</span><span className="trow__v">Ethereum <span className="chainbadge">ERC-20</span></span></div>
+                            <div className="trow"><span className="trow__k">Networks</span><span className="trow__v">Ethereum · BNB Chain</span></div>
                             <div className="trow"><span className="trow__k">Symbol</span><span className="trow__v num">CWT</span></div>
                             <div className="trow"><span className="trow__k">Total supply</span><span className="trow__v num">1,000,000,000</span></div>
-                            <div className="trow"><span className="trow__k">Trade on</span><span className="trow__v">SushiSwap · CMC DEX</span></div>
-                            <div className="trow"><span className="trow__k">Contract</span><span className="trow__v">
-                                <span className="addr"><code className="num" style={{ fontSize: 13 }}>{CONTRACT_SHORT}</code><CopyButton /></span>
+                            <div className="trow"><span className="trow__k">Trade on</span><span className="trow__v">SushiSwap · PancakeSwap</span></div>
+                            <div className="trow"><span className="trow__k">On Ethereum</span><span className="trow__v">
+                                <span className="addr"><code className="num" style={{ fontSize: 13 }}>{CONTRACT_SHORT}</code>
+                                    <CopyButton label="Copy the contract's address on Ethereum" /></span>
+                            </span></div>
+                            <div className="trow"><span className="trow__k">On BNB Chain</span><span className="trow__v">
+                                <span className="addr"><code className="num" style={{ fontSize: 13 }}>{CONTRACT_BNB_SHORT}</code>
+                                    <CopyButton address={CONTRACT_BNB} label="Copy the contract's address on BNB Chain" /></span>
                             </span></div>
                         </div>
-                        <div className="tokencard__cta">
-                            <a className="btn btn--p" href={SUSHI} {...ext}><IconArrowUpRight /> Buy on SushiSwap</a>
-                            <a className="btn" href={CMC_DEX} {...ext}><IconChart /> Watch on CoinMarketCap DEX</a>
-                        </div>
-                        <p className="tokencard__note">Always verify the contract address before trading. CWT involves risk. The whitepaper explains it.</p>
+                        <Markets />
+                        <p className="tokencard__note">Always verify the contract address and its network before trading. CWT involves risk. The whitepaper explains it.</p>
                     </aside>
                 </div>
             </section>
@@ -337,8 +374,9 @@ export default function Landing() {
                             </a>
                             <p className="foot__blurb">The anonymous, self-custodied portfolio dashboard for every asset you own, powered by the CWT utility token.</p>
                             <div className="socials" style={{ marginTop: 18 }}>
-                                <a href="#" aria-label="X / Twitter"><IconX /></a>
-                                <a href="#" aria-label="Telegram"><IconTelegram /></a>
+                                <a href={X} {...ext} aria-label="X"><IconX /></a>
+                                <a href={THREADS} {...ext} aria-label="Threads"><IconThreads /></a>
+                                <a href={INSTAGRAM} {...ext} aria-label="Instagram"><IconInstagram /></a>
                                 <a href={GITHUB} {...ext} aria-label="GitHub"><IconGithub /></a>
                             </div>
                         </div>
@@ -359,7 +397,6 @@ export default function Landing() {
                             <h4>Legal</h4>
                             <a href={TERMS}>Terms of Use</a>
                             <a href={PRIVACY}>Privacy Policy</a>
-                            <a href={WHITEPAPER} {...ext}>Whitepaper (PDF)</a>
                         </div>
                     </div>
 
