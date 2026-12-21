@@ -15,6 +15,11 @@ export default class AssetDTO {
     addressName?: string;
     /** For a balance read from an address's tokens: the EVM network it is on (its chain id). */
     chainId?: number;
+    /** For a typed-in balance: the group it is listed in instead of Cash / Manual. A source's key ('binance',
+     *  'ccxt:kraken', 'metamask', 'address:0x…'), or 'own:' and a name for a group of the user's own. There is
+     *  no list of groups: one of the user's own is there while a balance is in it. (A source switched off,
+     *  its balances are in Cash / Manual until it is on again, see assetSource.) */
+    group?: string;
 
     constructor(
         public id: string,

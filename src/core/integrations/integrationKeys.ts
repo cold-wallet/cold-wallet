@@ -123,9 +123,12 @@ export const isSwitchedOn = (settings: UserSettings, name: string): boolean => {
     return !!(mine ? settings[mine.on] : entry(settings, name)?.enabled);
 };
 
+/** Those that are on, by name: Binance, OKX and Monobank first, then the ccxt exchanges by their ids. */
+export const switchedOn = (settings: UserSettings): string[] =>
+    [...Object.keys(OWN), ...Object.keys(settings.integrations || {})].filter((name) => isSwitchedOn(settings, name));
+
 /** Whether any of them is on. */
-export const anySwitchedOn = (settings: UserSettings): boolean =>
-    [...Object.keys(OWN), ...Object.keys(settings.integrations || {})].some((name) => isSwitchedOn(settings, name));
+export const anySwitchedOn = (settings: UserSettings): boolean => switchedOn(settings).length > 0;
 
 /** The wallet with these keys saved. Not while it is on: its balances are read with those it was switched on with. */
 export function withKeys(userData: UserData, name: string, keys: Keys): UserData {

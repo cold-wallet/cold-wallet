@@ -36,27 +36,65 @@ export const ADDRESS_MARK = { mark: '◇', tint: '#7d8fb3' };
 
 export const METAMASK_SOURCE: SourceMeta = { key: 'metamask', label: SOURCE_LABELS.metamask, mark: 'M', tint: '#e2761b', icon: sourceIconUrl('metamask') };
 
-/** Which funding source a holding came from (derived from the AssetDTO origin flags). */
-export function assetSource(a: AssetDTO): SourceMeta {
-  if (a.isBinanceAsset) return { key: 'binance', label: SOURCE_LABELS.binance, mark: 'B', tint: '#e0a82e', icon: sourceIconUrl('binance') };
-  if (a.isOkxAsset) return { key: 'okx', label: SOURCE_LABELS.okx, mark: 'X', tint: '#c9ccd1', icon: sourceIconUrl('okx') };
-  if (a.isMonobankAsset) return { key: 'monobank', label: SOURCE_LABELS.monobank, mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
+/** Where the balances typed in are, those not put in another group. */
+export const MANUAL_SOURCE: SourceMeta = { key: 'manual', label: SOURCE_LABELS.manual, mark: '$', tint: '#8a94a6', icon: null };
+
+/** An integration as a source, by its name: Binance, OKX, Monobank, or a ccxt exchange by its id. */
+export function integrationSource(name: string): SourceMeta {
+  if (name === 'binance') return { key: 'binance', label: SOURCE_LABELS.binance, mark: 'B', tint: '#e0a82e', icon: sourceIconUrl('binance') };
+  if (name === 'okx') return { key: 'okx', label: SOURCE_LABELS.okx, mark: 'X', tint: '#c9ccd1', icon: sourceIconUrl('okx') };
+  if (name === 'monobank') return { key: 'monobank', label: SOURCE_LABELS.monobank, mark: 'm', tint: '#b6bcc6', icon: sourceIconUrl('monobank'), badge: sourceBadgeUrl('monobank') };
+  // (called by its name, "Binance.US"; known by its id, "binanceus", as its icon is)
+  return { key: 'ccxt:' + name, label: exchangeTitle(name), mark: (name[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(name) };
+}
+
+/** An address as a source: called by its name, or by itself. */
+export const addressSource = (address: string, name?: string): SourceMeta =>
+  ({ key: addressSourceKey(address), label: name || shortAddress(address), ...ADDRESS_MARK, icon: null });
+
+/** A group of the user's own (see AssetDTO.group): its key starts so. */
+export const OWN_GROUP = 'own:';
+export const isOwnGroup = (key: unknown): key is string => typeof key === 'string' && key.startsWith(OWN_GROUP) && key.length > OWN_GROUP.length;
+
+/** A name's first character as it is seen (an emoji with its joiners, a letter with its accent), in capitals. */
+export function firstMark(name: string): string {
+  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter;
+  const first = Seg ? new Seg(undefined, { granularity: 'grapheme' }).segment(name)[Symbol.iterator]().next().value?.segment : Array.from(name)[0];
+  return (first ?? '').toUpperCase();
+}
+
+/** A group of the user's own as a source: its name's first character on a color of its name's (the same for
+ *  "Pension" and "pension", which are one group). */
+export function ownGroupSource(key: string): SourceMeta {
+  const name = key.slice(OWN_GROUP.length);
+  return { key, label: name, mark: firstMark(name), tint: assetColor(name.toLowerCase()), icon: null };
+}
+
+/** Which funding source a holding came from (derived from the AssetDTO origin flags). A balance typed in is in
+ *  the group it was put in: one of the user's own, or a source among `sources` (those on now, see groupSources);
+ *  otherwise, in Cash / Manual. */
+export function assetSource(a: AssetDTO, sources?: ReadonlyMap<string, SourceMeta>): SourceMeta {
+  if (a.isBinanceAsset) return integrationSource('binance');
+  if (a.isOkxAsset) return integrationSource('okx');
+  if (a.isMonobankAsset) return integrationSource('monobank');
   if (a.isMetaMaskAsset) return METAMASK_SOURCE;
   // an address of its own (not counted under MetaMask): a source of its own, called by its name
-  if (a.address) return { key: addressSourceKey(a.address), label: a.addressName || shortAddress(a.address), ...ADDRESS_MARK, icon: null };
+  if (a.address) return addressSource(a.address, a.addressName);
   if (a.isCcxtAsset) {
-    const n = a.ccxtExchangeName || 'CCXT';
-    // (called by its name, "Binance.US"; known by its id, "binanceus", as its icon is)
-    return { key: 'ccxt:' + n, label: a.ccxtExchangeName ? exchangeTitle(n) : n, mark: (n[0] || 'C').toUpperCase(), tint: '#9aa7b8', icon: sourceIconUrl(n) };
+    return a.ccxtExchangeName ? integrationSource(a.ccxtExchangeName) : { key: 'ccxt:CCXT', label: 'CCXT', mark: 'C', tint: '#9aa7b8', icon: sourceIconUrl('CCXT') };
   }
-  return { key: 'manual', label: SOURCE_LABELS.manual, mark: '$', tint: '#8a94a6', icon: null };
+  // (stored data, a backup, may hold anything there: what isn't a key is no group)
+  const group = typeof a.group === 'string' ? a.group : undefined;
+  if (isOwnGroup(group)) return ownGroupSource(group);
+  return (group && sources?.get(group)) || MANUAL_SOURCE;
 }
 
 /** The source a holding is in in the history: an address's balances are the address's own, MetaMask's
  *  too, so that MetaMask switched off, locked or not on the device changes nothing there (see pointSources);
- *  the rest, as on the dashboard. */
+ *  one typed in, Cash / Manual's, whatever group it is listed in (were it Binance's, Binance not loading would
+ *  leave it out of a point); the rest, as on the dashboard. */
 export function historySource(a: AssetDTO): string {
-  return a.address ? addressSourceKey(a.address) : assetSource(a).key;
+  return a.address ? addressSourceKey(a.address) : isManual(a) ? MANUAL_SOURCE.key : assetSource(a).key;
 }
 
 /** True for hand-entered holdings (editable/deletable); integration assets are synced/locked. */

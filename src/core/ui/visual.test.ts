@@ -1,4 +1,4 @@
-import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingOwnName, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
+import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingOwnName, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, isOwnGroup, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -292,5 +292,39 @@ describe('accountName', () => {
       .toEqual(['Cross Margin', 'Isolated Margin', 'DeFi Flexible', 'DeFi Locked']);
     expect(['Earning Fixed 4.5%', 'Futures USD-M', 'Unified Trading', 'Margin Staked SOL', 'binance'].map(accountName))
       .toEqual(['Earning Fixed 4.5%', 'Futures USD-M', 'Unified Trading', 'Margin Staked SOL', 'binance']);
+  });
+});
+
+describe('the group of a balance typed in', () => {
+  const typed = (group?: string) => Object.assign(new AssetDTO('t1', 'USDT', '5', 'USDT Earn', 2, AssetType.crypto), group ? { group } : {});
+  const on = new Map([['binance', assetSource(new AssetDTO('binance_BTC', 'BTC', '1', 'BTC', 8, AssetType.crypto, true))]]);
+  it('is the source it was put in while that source is on, else Cash / Manual (the group kept for when it is on again)', () => {
+    expect(assetSource(typed('binance'), on)).toMatchObject({ key: 'binance', label: 'Binance' });
+    expect(assetSource(typed('okx'), on)).toMatchObject({ key: 'manual', label: 'Cash / Manual' });
+    expect(assetSource(typed('binance'))).toMatchObject({ key: 'manual' });
+    expect(assetSource(typed())).toMatchObject({ key: 'manual' });
+  });
+  it('is a group of the user\'s own, by its name, marked with its first character', () => {
+    expect(assetSource(typed('own:Pension fund'))).toMatchObject({ key: 'own:Pension fund', label: 'Pension fund', mark: 'P', icon: null });
+    expect(assetSource(typed('own:🏠 Home')).mark).toBe('🏠');
+    expect(assetSource(typed('own:Home')).tint).toBe(assetSource(typed('own:home')).tint);
+    // ('own:' and nothing: none)
+    expect(assetSource(typed('own:'))).toMatchObject({ key: 'manual' });
+  });
+  it('leaves it typed in (editable) and in Cash / Manual in the history, wherever it is listed', () => {
+    expect(isManual(typed('binance'))).toBe(true);
+    expect(historySource(typed('binance'))).toBe('manual');
+    expect(historySource(typed('own:Safe'))).toBe('manual');
+  });
+  it('is Cash / Manual for a group that isn\'t text (stored data, a backup, may hold anything)', () => {
+    for (const group of [5, null, {}, ['own:Safe'], true]) {
+      const a = Object.assign(new AssetDTO('t1', 'USDT', '5', 'USDT Earn', 2, AssetType.crypto), { group });
+      expect(assetSource(a, new Map()).key).toBe('manual');
+    }
+    expect(isOwnGroup(5)).toBe(false);
+  });
+  it('is no group for a synced balance', () => {
+    const synced = Object.assign(new AssetDTO('binance_BTC', 'BTC', '1', 'BTC', 8, AssetType.crypto, true), { group: 'own:Safe' });
+    expect(assetSource(synced).key).toBe('binance');
   });
 });

@@ -1,7 +1,7 @@
 // components/dialogs/EditDialog.tsx — add / edit a manual asset (new look, old mechanics).
 // Drives the real ColdWallet new-asset state (Props) + changeUserData. Two add stages:
 // pick currency → details; edit jumps straight to details.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AmountInput from './AmountInput';
 import Props from '../Props';
 import type { CurrencyChoice } from '../../services/CurrencyService';
@@ -12,7 +12,9 @@ import {
   AMOUNT_ERROR_TEXT, MAX_ASSET_NAME_LENGTH, MAX_SCALE, NAME_ERROR_TEXT, amountScale,
   defaultAssetName, normalizeAmount, validateAmount, validateAssetName, type AmountError, type NameError,
 } from '../../utils/amount';
-import { assetColor } from '../../ui/visual';
+import { assetColor, assetSource, MANUAL_SOURCE } from '../../ui/visual';
+import { groupNamed, groupSources, isWalletGroup, isWalletName, ownGroups } from '../../ui/groups';
+import GroupPicker from './GroupPicker';
 import { CoinChip } from '../dashboard/AssetIcon';
 import useBackCloses from '../../utils/useBackCloses';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
@@ -61,6 +63,17 @@ export default function EditDialog({ props }: { props: Props }) {
   const [q, setQ] = useState('');
   const [amountError, setAmountError] = useState<AmountError | null>(null);
   const [nameError, setNameError] = useState<NameError | null>(null);
+  // The group it is listed in (see AssetDTO.group): the sources on now and the user's own groups to choose from.
+  // null: as it was (a source switched off is kept, its balance in Cash / Manual until it is on again).
+  const sources = useMemo(() => groupSources(props.userData.settings, props.allAssets ?? []),
+    [props.userData.settings, props.allAssets]);
+  const own = useMemo(() => ownGroups(props.userData.assets), [props.userData.assets]);
+  const [group, setGroup] = useState<string | null>(null);
+  const [groupTyped, setGroupTyped] = useState<string | null>(null);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [groupError, setGroupError] = useState<'too-long' | 'wallet' | null>(null);
+  const shownGroup = group ?? (editing ? assetSource(editing, new Map(sources.map((s) => [s.key, s]))).key : MANUAL_SOURCE.key);
+  const groupNameLength = Array.from((groupTyped ?? '').replace(/\s+/g, ' ').trim()).length;
   // Decimal places the amount may have: ISO minor units for fiat (EUR 2, JPY 0), exchange
   // precision for crypto (a coin with a fiat's ticker doesn't get the fiat's). Drives both the input mask and the rounding on save. An existing
   // holding that already stores more decimals keeps them (it may predate the mask), so editing
@@ -119,7 +132,17 @@ export default function EditDialog({ props }: { props: Props }) {
     setNameError(name.ok ? null : name.error);
     if (!amount.ok) props.setIsNewAssetAmountInvalid(true);
     if (!name.ok) props.setIsNewAssetNameInvalid(true);
-    if (!amount.ok || !name.ok) return;
+    const named = groupTyped?.trim() ? groupTyped : null;
+    const badGroup = named === null ? null : groupNameLength > MAX_ASSET_NAME_LENGTH ? 'too-long'
+      : isWalletName(named, props.userData.settings) ? 'wallet' : null;
+    setGroupError(badGroup);
+    if (!amount.ok || !name.ok || badGroup) return;
+    // where it goes: a group named now (a new one of the user's, or the one of that name), one chosen, or as it
+    // was (not MetaMask's or an address's, should it have been put there before they were left out)
+    const was = editing?.group;
+    const kept = typeof was === 'string' && was && !isWalletGroup(was) ? was : undefined;
+    const chosen = named !== null ? groupNamed(named, sources, own, MANUAL_SOURCE.label)
+      : group !== null ? (group === MANUAL_SOURCE.key ? undefined : group) : kept;
 
     // Stored precision follows the value actually saved: the currency's scale, or more only if this
     // value itself has more decimals (a kept legacy amount) — never the replaced value's decimals.
@@ -129,6 +152,7 @@ export default function EditDialog({ props }: { props: Props }) {
     const asset = editing
       ? new AssetDTO(editing.id, editing.currency, amount.value, name.value, savedScale, editing.type)
       : new AssetDTO(uuidGenerator.generateUUID(), currency as string, amount.value, name.value, savedScale, typeOf(kind));
+    if (chosen) asset.group = chosen;
     props.changeUserData((now) => ({
       ...now, assets: editing ? now.assets.map((a) => (a.id === asset.id ? asset : a)) : [asset, ...now.assets],
     }));
@@ -284,6 +308,20 @@ export default function EditDialog({ props }: { props: Props }) {
                 : <small className="hint">
                     Shown as the label in your holdings list.
                     {nameLength > MAX_ASSET_NAME_LENGTH - 10 && <> {nameLength}/{MAX_ASSET_NAME_LENGTH}</>}
+                  </small>}
+            </div>
+            <div className="field">
+              <label>Group</label>
+              <GroupPicker value={shownGroup} sources={sources} own={own} onChange={setGroup}
+                           typed={groupTyped} onType={(t) => { setGroupError(null); setGroupTyped(t); }}
+                           open={groupOpen} onOpen={setGroupOpen} invalid={groupError !== null} />
+              {groupError
+                ? <small className="hint hint--error" role="alert">
+                    {groupError === 'wallet' ? 'MetaMask and addresses list only what they hold: call the group another name.' : NAME_ERROR_TEXT['too-long']}
+                  </small>
+                : <small className="hint">
+                    {groupTyped !== null ? 'A group of your own. It goes once nothing is in it.' : 'Where it\'s listed. Balances you type in don\'t update by themselves.'}
+                    {groupNameLength > MAX_ASSET_NAME_LENGTH - 10 && <> {groupNameLength}/{MAX_ASSET_NAME_LENGTH}</>}
                   </small>}
             </div>
             <div className="dialog__actions">
