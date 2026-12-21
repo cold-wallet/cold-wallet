@@ -139,7 +139,8 @@ export default function EditDialog({ props }: { props: Props }) {
     if (!amount.ok || !name.ok || badGroup) return;
     // where it goes: a group named now (a new one of the user's, or the one of that name), one chosen, or as it
     // was (not MetaMask's or an address's, should it have been put there before they were left out)
-    const kept = editing?.group && !isWalletGroup(editing.group) ? editing.group : undefined;
+    const was = editing?.group;
+    const kept = typeof was === 'string' && was && !isWalletGroup(was) ? was : undefined;
     const chosen = named !== null ? groupNamed(named, sources, own, MANUAL_SOURCE.label)
       : group !== null ? (group === MANUAL_SOURCE.key ? undefined : group) : kept;
 

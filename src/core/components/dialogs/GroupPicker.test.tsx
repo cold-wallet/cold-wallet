@@ -161,4 +161,13 @@ describe('the Group field', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(saved('t1')?.group).toBeUndefined();
   });
+
+  it('opens and saves a balance whose stored group isn\'t text, in Cash / Manual', async () => {
+    const edited = Object.assign(typed(), { group: 5 });
+    const { saved } = open(edited, [edited]);
+    await settled();
+    expect(pick()).toHaveTextContent('Cash / Manual');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(saved('t1')?.group).toBeUndefined();
+  });
 });

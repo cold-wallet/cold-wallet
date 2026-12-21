@@ -1,4 +1,4 @@
-import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingOwnName, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
+import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingOwnName, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, isOwnGroup, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 
 describe('assetSym', () => {
@@ -315,6 +315,13 @@ describe('the group of a balance typed in', () => {
     expect(isManual(typed('binance'))).toBe(true);
     expect(historySource(typed('binance'))).toBe('manual');
     expect(historySource(typed('own:Safe'))).toBe('manual');
+  });
+  it('is Cash / Manual for a group that isn\'t text (stored data, a backup, may hold anything)', () => {
+    for (const group of [5, null, {}, ['own:Safe'], true]) {
+      const a = Object.assign(new AssetDTO('t1', 'USDT', '5', 'USDT Earn', 2, AssetType.crypto), { group });
+      expect(assetSource(a, new Map()).key).toBe('manual');
+    }
+    expect(isOwnGroup(5)).toBe(false);
   });
   it('is no group for a synced balance', () => {
     const synced = Object.assign(new AssetDTO('binance_BTC', 'BTC', '1', 'BTC', 8, AssetType.crypto, true), { group: 'own:Safe' });

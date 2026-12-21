@@ -31,6 +31,7 @@ describe('the groups of the user\'s own', () => {
     const own = ownGroups([typed('1', 'own:Safe'), typed('2', 'own:Pension'), typed('3', 'own:Safe'), typed('4', 'binance'), typed('5')]);
     expect(own.map((s) => s.label)).toEqual(['Pension', 'Safe']);
     expect(ownGroups([typed('5')])).toEqual([]);
+    expect(ownGroups([Object.assign(typed('6'), { group: 5 })])).toEqual([]);
   });
 });
 

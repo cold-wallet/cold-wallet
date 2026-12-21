@@ -54,7 +54,7 @@ export const addressSource = (address: string, name?: string): SourceMeta =>
 
 /** A group of the user's own (see AssetDTO.group): its key starts so. */
 export const OWN_GROUP = 'own:';
-export const isOwnGroup = (key: string | undefined): key is string => !!key && key.startsWith(OWN_GROUP) && key.length > OWN_GROUP.length;
+export const isOwnGroup = (key: unknown): key is string => typeof key === 'string' && key.startsWith(OWN_GROUP) && key.length > OWN_GROUP.length;
 
 /** A name's first character as it is seen (an emoji with its joiners, a letter with its accent), in capitals. */
 export function firstMark(name: string): string {
@@ -83,7 +83,8 @@ export function assetSource(a: AssetDTO, sources?: ReadonlyMap<string, SourceMet
   if (a.isCcxtAsset) {
     return a.ccxtExchangeName ? integrationSource(a.ccxtExchangeName) : { key: 'ccxt:CCXT', label: 'CCXT', mark: 'C', tint: '#9aa7b8', icon: sourceIconUrl('CCXT') };
   }
-  const group = a.group;
+  // (stored data, a backup, may hold anything there: what isn't a key is no group)
+  const group = typeof a.group === 'string' ? a.group : undefined;
   if (isOwnGroup(group)) return ownGroupSource(group);
   return (group && sources?.get(group)) || MANUAL_SOURCE;
 }
