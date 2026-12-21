@@ -1,4 +1,4 @@
-# ColdWallet
+# Cold Wallet
 
 Decentralized, anonymous and free open-source financial dashboard running entirely on your device.
 
@@ -6,28 +6,55 @@ Decentralized, anonymous and free open-source financial dashboard running entire
 [Watch CWT trading on CoinMarketCap DEX](https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/)  
 [Whitepaper](public/whitepaper.pdf)
 
-## Why ColdWallet?
+The app is at [cold-wallet.app](https://cold-wallet.app). To look around first, open the [demo](https://cold-wallet.app/demo).
 
-- Front-end as a Service (FaaS): all code runs locally on your machine.
-- Your data is encrypted and stored only on your device. API secrets are never sent to our proxy.
-- Exchanges that can't be asked from a browser are asked through our proxy on AWS. It passes requests on: it sees the API key (for a few exchanges the pass-phrase too) and the balances, and stores nothing.
-- Integrations with MetaMask, Binance, OKX, Monobank and top exchanges via CCXT.
-- Manual asset entry for any currency.
-- Ready-to-use MVP at [cold-wallet.app](https://cold-wallet.app).
+## What it does
+
+- Shows everything you hold on one screen: crypto and ordinary money, with the total in the currency you choose.
+- Reads balances by itself, once you connect them:
+  - **Exchanges:** Binance, OKX and about 70 others, such as Bybit, Kraken, Coinbase, KuCoin and WhiteBIT.
+  - **Blockchain addresses:** Ethereum and other EVM networks, Bitcoin, Litecoin, Solana, Tron and TON. A Bitcoin or Litecoin wallet can be added by its public key.
+  - **MetaMask** and **monobank**.
+- Lets you type in anything else by hand, in groups of your own.
+- Draws your portfolio as a donut, a treemap or a heatmap, and shows how your balance changed over time.
+
+## Your data
+
+- There is no account and no sign-up. The app runs in your browser.
+- Your wallet is kept only on your device, encrypted with your PIN, pass-phrase or passkey. You can make an encrypted backup to restore it elsewhere.
+- The app only reads. It sends no request that trades, withdraws or moves anything, and read-only API keys are all it needs.
+- Some exchanges don't answer a web page, so requests to them go through our proxy on AWS. It sees the API key, the balances and, for a few exchanges, the pass-phrase, and passes them on without storing them. API secrets are never sent to it.
+- Visits to the site are counted with Google Analytics, which gets no balances, keys or addresses.
+
+The [Privacy Policy](https://cold-wallet.app/privacy-policy) has the details.
+
+## Run it yourself
+
+You need Node.js 22.
+
+```bash
+npm ci
+npm run dev
+```
+
+The app opens at [localhost:3000](http://localhost:3000), with the proxy running beside it.
+
+| Command | What it does |
+| --- | --- |
+| `npm run test:ci` | runs all tests |
+| `npm run typecheck` | checks the types |
+| `npm run build` | builds the site into `build` |
 
 ## CWT Token
 
 - Contract: [0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208](https://etherscan.io/token/0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208)
 - Total supply: 1,000,000,000 CWT
-- Utility token powering ColdWallet development and unlocking premium features with discounts when paying in CWT.
-
-## Roadmap
-
-- **H1 2025:** MVP live and token launched on Ethereum.
-- **H2 2025:** Major redesign and more wallet integrations.
-- **H1 2026:** Balance history, premium features payable with CWT or discounted; AI-powered portfolio analysis and advice.
+- Utility token of Cold Wallet. Paid features, once there are any, will be cheaper with it.
 
 ## Terms and Privacy
 
 [Terms of Use](https://cold-wallet.app/terms) | [Privacy Policy](https://cold-wallet.app/privacy-policy)
 
+## License
+
+[GNU General Public License, version 3](LICENSE)
