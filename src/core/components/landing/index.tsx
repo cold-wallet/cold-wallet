@@ -24,12 +24,6 @@ const PRIVACY = '/privacy-policy';
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
 // ---- icons ----
-const IconArrowUpRight = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 7h10v10" /><path d="M7 17 17 7" /></svg>
-);
-const IconChart = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l5-5 4 4 8-9" /></svg>
-);
 const IconArrowRight = () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></svg>
 );
@@ -71,6 +65,27 @@ function CopyButton({ address = CONTRACT, label = 'Copy contract address' }: { a
                 title={label} aria-label={label}>
             <IconCopy />
         </button>
+    );
+}
+
+/** where CWT is bought and its price is watched: a row for each network (what is bought is said on the button,
+ *  or "Ethereum: Buy…" reads as if it were Ethereum) */
+const MARKETS = [
+    { network: 'Ethereum', dex: 'SushiSwap', buy: SUSHI, chart: CMC_DEX },
+    { network: 'BNB Chain', dex: 'PancakeSwap', buy: PANCAKE, chart: CMC_DEX_BNB },
+];
+
+function Markets() {
+    return (
+        <div className="markets">
+            {MARKETS.map(({ network, dex, buy, chart }) => (
+                <div className="market" role="group" aria-label={'CWT on ' + network} key={network}>
+                    <span className="market__net">{network}</span>
+                    <a className="btn btn--p" href={buy} {...ext}>Buy CWT on {dex}</a>
+                    <a className="btn" href={chart} {...ext} title={`CWT's price on ${network}, on CoinMarketCap`}>Price chart</a>
+                </div>
+            ))}
+        </div>
     );
 }
 
@@ -203,10 +218,7 @@ export default function Landing() {
                         <p className="eyebrow"><span className="dot">●</span> CWT · Ethereum · BNB Chain · DEX-traded</p>
                         <h1>All your money.<br /><span className="g">One cold,<br />private view.</span></h1>
                         <p className="hero__sub">The anonymous portfolio dashboard for everything you own: fiat and crypto from every source on one screen. You don't need to sign up. Powered by the CWT utility token. <a className="hero__sublink" href={WHITEPAPER} {...ext}>Read the whitepaper <IconArrowRight /></a></p>
-                        <div className="hero__cta">
-                            <a className="btn btn--p" href={SUSHI} {...ext}><IconArrowUpRight /> Buy on SushiSwap</a>
-                            <a className="btn" href={CMC_DEX} {...ext}><IconChart /> Watch on CoinMarketCap DEX</a>
-                        </div>
+                        <Markets />
                     </div>
 
                     {/* The demo CTA lives on the pictures themselves (button + the whole window links to /demo). */}
@@ -331,16 +343,7 @@ export default function Landing() {
                                     <CopyButton address={CONTRACT_BNB} label="Copy the contract's address on BNB Chain" /></span>
                             </span></div>
                         </div>
-                        <div className="tokencard__cta">
-                            <div className="tokencard__pair">
-                                <a className="btn btn--p" href={SUSHI} {...ext}><span>Buy on SushiSwap<small>Ethereum</small></span></a>
-                                <a className="btn btn--p" href={PANCAKE} {...ext}><span>Buy on PancakeSwap<small>BNB Chain</small></span></a>
-                            </div>
-                            <div className="tokencard__pair">
-                                <a className="btn" href={CMC_DEX} {...ext}><span>Watch on CoinMarketCap<small>Ethereum</small></span></a>
-                                <a className="btn" href={CMC_DEX_BNB} {...ext}><span>Watch on CoinMarketCap<small>BNB Chain</small></span></a>
-                            </div>
-                        </div>
+                        <Markets />
                         <p className="tokencard__note">Always verify the contract address and its network before trading. CWT involves risk. The whitepaper explains it.</p>
                     </aside>
                 </div>
