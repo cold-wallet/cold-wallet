@@ -25,7 +25,63 @@ export default function Terms() {
             <h1>Terms of Use</h1>
             <p>Last updated: December 21, 2026</p>
             <p>Please read these Terms of Use carefully before using Our Service.</p>
-            <Section title="I. GENERAL PROVISIONS">
+            <Section title="I. THE MAIN IDEA OF THESE TERMS">
+                <div className="mb-20">
+                    <p>
+                        By agreeing to these Terms of Use, the User confirms the following. The words written
+                        with a capital letter are defined in section III.
+                    </p>
+                </div>
+                <Clauses>
+                    <li>
+                        The source code of the Cold-Wallet Software is open: anyone can read it
+                        at <a href="https://github.com/cold-wallet/cold-wallet" target="_blank"
+                              rel="noopener noreferrer">github.com/cold-wallet/cold-wallet</a>. The way it works
+                        is simple: it runs in the User’s web-browser, keeps the Wallet on the User’s device
+                        only, and only reads what the User holds. The User has acquainted himself/herself with
+                        how it works, as these Terms of Use and
+                        the <a href="/privacy-policy">Privacy Policy</a> describe it.
+                    </li>
+                    <li>
+                        The User understands and agrees that the Cold-Wallet Software cannot do any harm to the
+                        User: it never has the User’s funds, and it sends no request that moves, exchanges,
+                        trades or withdraws anything.
+                    </li>
+                    <li>
+                        The User will enter read-only API-keys only: keys that allow neither trading nor
+                        withdrawal. With such keys the User’s funds cannot be moved, whoever uses them.
+                    </li>
+                    <li>
+                        The User understands that harm can come only from the User’s own negligence, for
+                        example: entering API-keys that allow trading or withdrawal; disclosing or losing the
+                        Wallet Credentials or a Backup Token; leaving the Wallet open on a device that others
+                        use; using a device or a web-browser that someone else controls; entering the Wallet’s
+                        data on a website that only looks like the Cold-Wallet Site; keeping no Backup Token.
+                        The User answers for the consequences of this himself/herself.
+                    </li>
+                    <li>
+                        Cold-Wallet does everything it can on its side to keep the User’s data from third
+                        parties: the Wallet is kept encrypted on the User’s device only, Cold-Wallet keeps no
+                        copy of it, secret API-keys are never sent to our Proxy, and the Proxy writes nothing
+                        of what passes through it to a log or storage. If the User’s data reaches third parties
+                        nevertheless, Cold-Wallet is not at fault and is not liable for it, to the fullest
+                        extent permitted by law.
+                    </li>
+                    <li>
+                        The User will not bring any claim or lawsuit against Cold-Wallet about anything
+                        connected with the Cold-Wallet Software and the Services, to the fullest extent
+                        permitted by law.
+                    </li>
+                    <li>
+                        The User promises to use the exchanges, banks and applications that the Cold-Wallet
+                        Software can be connected to according to the rules of those exchanges, banks and
+                        applications, and not to get round those rules unlawfully or break them in any other
+                        way: for example, the limits on the countries they serve, their identity checks, or
+                        the terms of their API.
+                    </li>
+                </Clauses>
+            </Section>
+            <Section title="II. GENERAL PROVISIONS">
                 <Clauses>
                     <li>
                         These Terms of Use contain an electronic agreement between you (hereinafter the “User”)
@@ -76,7 +132,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="II. DEFINITIONS">
+            <Section title="III. DEFINITIONS">
                 <div className="mb-20">
                     <p>
                         Terms used in these Terms of Use shall be interpreted in accordance with the definitions
@@ -121,7 +177,7 @@ export default function Terms() {
                     </p>
                 </div>
             </Section>
-            <Section title="III. OUR SERVICES">
+            <Section title="IV. OUR SERVICES">
                 <Clauses>
                     <li>
                         The Services show the User, in one place and on the User’s own device, what the User
@@ -173,7 +229,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="IV. OUR RIGHTS, RESPONSIBILITIES AND WARRANTIES">
+            <Section title="V. OUR RIGHTS, RESPONSIBILITIES AND WARRANTIES">
                 <Clauses>
                     <li>
                         Cold-Wallet undertakes to provide the Services with the appropriate effort, due care
@@ -208,7 +264,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="V. THE USER’S RIGHTS, RESPONSIBILITIES AND WARRANTIES">
+            <Section title="VI. THE USER’S RIGHTS, RESPONSIBILITIES AND WARRANTIES">
                 <Clauses>
                     <li>
                         The User has the right to enter and/or use the Site and the Services, as long as he/she
@@ -285,7 +341,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="VI. INTELLECTUAL PROPERTY RIGHTS">
+            <Section title="VII. INTELLECTUAL PROPERTY RIGHTS">
                 <Clauses>
                     <li>
                         All content on this Site is the property of Cold-Wallet and is protected by copyright,
@@ -310,7 +366,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="VII. WALLET MAINTENANCE">
+            <Section title="VIII. WALLET MAINTENANCE">
                 <Clauses>
                     <li>
                         The Site is for the User’s personal and non-commercial use only. Cold-Wallet is
@@ -328,7 +384,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="VIII. WALLET SECURITY">
+            <Section title="IX. WALLET SECURITY">
                 <Clauses>
                     <li>
                         The User is responsible for maintaining the confidentiality of their Wallet Credentials,
@@ -374,7 +430,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="IX. TERMINATION OF THE TERMS OF USE">
+            <Section title="X. TERMINATION OF THE TERMS OF USE">
                 <Clauses>
                     <li>
                         In order to terminate the Terms of Use, the User stops using the Site and removes the
@@ -386,7 +442,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="X. SERVICES AVAILABILITY">
+            <Section title="XI. SERVICES AVAILABILITY">
                 <Clauses>
                     <li>
                         All Services are provided “AS IS”, without guarantees of any kind, either expressed or
@@ -410,7 +466,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="XI. NOTICES AND COMMUNICATION">
+            <Section title="XII. NOTICES AND COMMUNICATION">
                 <Clauses>
                     <li>
                         The official information channel of Cold-Wallet is the Website. The Website may contain
@@ -420,7 +476,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="XII. GOVERNING LAW AND DISPUTE RESOLUTION">
+            <Section title="XIII. GOVERNING LAW AND DISPUTE RESOLUTION">
                 <Clauses>
                     <li>
                         These Terms of Use shall be governed by and construed in accordance with the laws of
@@ -453,7 +509,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="XIII. LIMITATION OF LIABILITY">
+            <Section title="XIV. LIMITATION OF LIABILITY">
                 <div className="mb-20">
                     <p>
                         IN NO EVENT SHALL Cold-Wallet, ITS OFFICERS, DIRECTORS, EMPLOYEES, AGENTS, AND ALL THIRD PARTY
@@ -485,7 +541,7 @@ export default function Terms() {
                     </p>
                 </div>
             </Section>
-            <Section title="XIV. INDEMNITY">
+            <Section title="XV. INDEMNITY">
                 <div className="mb-20">
                     <p>
                         The User agrees to protect, defend, indemnify and hold harmless Cold-Wallet and its officers,
@@ -502,7 +558,7 @@ export default function Terms() {
                     </p>
                 </div>
             </Section>
-            <Section title="XV. MODIFICATIONS AND AMENDMENTS">
+            <Section title="XVI. MODIFICATIONS AND AMENDMENTS">
                 <Clauses>
                     <li>
                         Cold-Wallet reserves the right to amend or modify any portion of these Terms of Use at
@@ -521,7 +577,7 @@ export default function Terms() {
                     </li>
                 </Clauses>
             </Section>
-            <Section title="XVI. FORCE MAJEURE">
+            <Section title="XVII. FORCE MAJEURE">
                 <div className="mb-20">
                     <p>
                         If Cold-Wallet is unable to perform the Services outlined in the Terms of Use due to the factors
@@ -531,7 +587,7 @@ export default function Terms() {
                     </p>
                 </div>
             </Section>
-            <Section title="XVII. LINKS TO THIRD-PARTY WEBSITES">
+            <Section title="XVIII. LINKS TO THIRD-PARTY WEBSITES">
                 <div className="mb-20">
                     <p>
                         This Site and the Services found at this Site may contain links to third-party websites that are
