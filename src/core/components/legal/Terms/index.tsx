@@ -79,6 +79,15 @@ export default function Terms() {
                         way: for example, the limits on the countries they serve, their identity checks, or
                         the terms of their API.
                     </li>
+                    <li>
+                        The User agrees to these Terms of Use and to their later changes. Cold-Wallet may
+                        change them when the Cold-Wallet Software, the Third-Party Services it is connected to
+                        or the law change, or to make them clearer, by publishing the new version on the Site
+                        with its date, and may tell the User of the change in the Cold-Wallet Software. The
+                        User accepts a change by using the Services after it is published, without agreeing to
+                        it separately. A User who does not agree with a change stops using the Services and
+                        removes the Wallet, as section X describes.
+                    </li>
                 </Clauses>
             </Section>
             <Section title="II. GENERAL PROVISIONS">
@@ -562,7 +571,8 @@ export default function Terms() {
                 <Clauses>
                     <li>
                         Cold-Wallet reserves the right to amend or modify any portion of these Terms of Use at
-                        any time by publishing the revised version of the Terms of Use on the Site. The changes
+                        any time by publishing the revised version of the Terms of Use on the Site. Cold-Wallet
+                        may also tell the User of the revised version in the Cold-Wallet Software. The changes
                         will become effective and shall be deemed accepted by the User, the first time the User
                         uses the Services after the publishing of the revised Terms of Use and shall apply on a
                         going-forward basis with respect to any activity initiated after publishing. In the
