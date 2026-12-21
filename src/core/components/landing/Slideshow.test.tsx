@@ -1,20 +1,20 @@
 // The slideshow on the landing's first screen: it goes round by itself, once the next picture is there, and
 // stays on a picture chosen by hand.
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Slideshow from './Slideshow';
-import { SLIDES } from './slides';
+import { PHONE, SLIDES } from './slides';
 
 const PICTURES = Object.keys(import.meta.glob('/public/shots/*.jpg', { query: '?url' }));
 
 // (jsdom has no animations: React listens for the prefixed event there)
 const ENDED = 'animation' in document.createElement('i').style && 'AnimationEvent' in window ? 'animationend' : 'webkitAnimationEnd';
 
-let reduced = false;
+let reduced = false, phone = false;
 beforeEach(() => {
-  reduced = false;
-  vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
+  reduced = phone = false;
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE ? phone : reduced }));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -72,6 +72,18 @@ describe('Slideshow', () => {
     swipe(w, -60, 200);
     swipe(w, -10, 0);
     expect(title(c)).toBe(SLIDES[SLIDES.length - 1].title);
+  });
+
+  it('names the other device: the phone on a desktop, the desktop on a phone', () => {
+    const c = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Show: On your phone too' }));
+    expect(title(c)).toBe('On your phone too');
+    cleanup();
+    phone = true;
+    const p = show();
+    expect(screen.queryByRole('button', { name: 'Show: On your phone too' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show: On your desktop too' }));
+    expect(title(p)).toBe('On your desktop too');
   });
 
   it('stands still where the system asks for less motion', () => {

@@ -3,7 +3,8 @@
 // as it is full: that animation is the clock, so holding it (see .slides in index.css: a mouse or the focus on
 // the picture) holds the show. A picture chosen by hand stays.
 import React, { useEffect, useRef, useState } from 'react';
-import { SLIDES } from './slides';
+import useMedia from '../../utils/useMedia';
+import { PHONE, SLIDES } from './slides';
 
 /** a finger moved this far sideways, in px, and more so than up or down, turns the picture */
 const SWIPE = 40;
@@ -19,6 +20,8 @@ export default function Slideshow({ href, bar, children }: {
     /** what lies on the window */
     children?: React.ReactNode;
 }) {
+    const phone = useMedia(PHONE);
+    const slides = SLIDES.map((s) => (phone ? { ...s, ...s.phone } : s));
     const [at, setAt] = useState(0);
     const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     // the first picture loads with the page, the others once it is loaded
@@ -47,16 +50,16 @@ export default function Slideshow({ href, bar, children }: {
     return (
         <div className="slides" role="group" aria-roledescription="carousel" aria-label="Pictures of the demo">
             <div className="slides__stage">
-                <a className="window" href={href} aria-label={'Open the live demo. In the picture: ' + SLIDES[at].title}
+                <a className="window" href={href} aria-label={'Open the live demo. In the picture: ' + slides[at].title}
                    onTouchStart={(e) => {
                        touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
                    }}
                    onTouchEnd={onTouchEnd} onTouchCancel={() => { touch.current = null; }}>
                     {bar}
                     <div className="slides__pics">
-                        {SLIDES.map((s, i) => (i === 0 || i === at || rest) && (
+                        {slides.map((s, i) => (i === 0 || i === at || rest) && (
                             <picture key={s.key} className={i === at ? 'on' : ''}>
-                                <source media="(max-width:680px)" srcSet={`/shots/tall-${s.key}.jpg`} />
+                                <source media={PHONE} srcSet={`/shots/tall-${s.key}.jpg`} />
                                 <img src={`/shots/wide-${s.key}.jpg`} alt="" draggable={false}
                                      onLoad={() => setLoaded((l) => ({ ...l, [i]: true }))} />
                             </picture>
@@ -69,7 +72,7 @@ export default function Slideshow({ href, bar, children }: {
             <div className="slides__foot">
                 {/* all the texts lie in one place, so its height is the tallest one's and nothing under it moves */}
                 <div className="slides__texts">
-                    {SLIDES.map((s, i) => (
+                    {slides.map((s, i) => (
                         <p key={s.key} className={i === at ? 'on' : ''} aria-hidden={i !== at}><b>{s.title}</b>{s.text}</p>
                     ))}
                 </div>
@@ -79,7 +82,7 @@ export default function Slideshow({ href, bar, children }: {
                 </button>
             </div>
             <div className="slides__bars">
-                {SLIDES.map((s, i) => (
+                {slides.map((s, i) => (
                     <button type="button" key={s.key} aria-label={'Show: ' + s.title} aria-current={i === at}
                             onClick={() => pick(i)}>
                         <i>{i === at && (
