@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react'
 import '../index.css'
+import useTitle from "../../../utils/useTitle";
 import {termsDateText} from "../../../domain/termsDate";
 
 function Section({title, children}: { title: string, children: ReactNode }) {
@@ -21,6 +22,7 @@ function Clauses({children}: { children: ReactNode }) {
 }
 
 export default function Terms() {
+    useTitle('Terms of Use');
     return (
         <div className="terms-of-use--container">
             <h1>Terms of Use</h1>

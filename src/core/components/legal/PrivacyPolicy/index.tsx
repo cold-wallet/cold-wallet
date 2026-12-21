@@ -1,4 +1,5 @@
 import '../index.css'
+import useTitle from "../../../utils/useTitle";
 import {termsDateText} from "../../../domain/termsDate";
 import {PROXY_HOSTS} from "../../../../../proxy/exchanges";
 import {DIRECT, PASS_PHRASE_SENT} from "../../../integrations/ccxt/exchangeProxy";
@@ -9,6 +10,7 @@ const named = (exchanges: Iterable<string>): string =>
     [...new Set([...exchanges].map(exchangeTitle))].sort((a, b) => a.localeCompare(b, 'en', {sensitivity: 'base'})).join(', ');
 
 export default function PrivacyPolicy() {
+    useTitle('Privacy Policy');
     return (
         <div className="privacy-policy--container">
             <h1>Privacy Policy</h1>

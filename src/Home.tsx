@@ -16,7 +16,7 @@ export default function Home() {
     // Back to the landing after a wallet was made at /app: the browser may show the page as it was left.
     useEffect(() => {
         if (app) return;
-        const onShow = (e: PageTransitionEvent) => { if (e.persisted && walletHere()) setApp(true); };
+        const onShow = (e: PageTransitionEvent) => { if (e.persisted && walletHere()) { setApp(true); document.title = 'Cold Wallet'; } };
         window.addEventListener('pageshow', onShow);
         return () => window.removeEventListener('pageshow', onShow);
     }, [app]);

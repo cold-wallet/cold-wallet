@@ -101,7 +101,7 @@ export default function NotLoggedIn({ props, replacing }: {
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
                     </div>
                     <div className="welcome__name">Cold Wallet</div>
-                    <div className="welcome__tag">Your private, self-custodied portfolio</div>
+                    <div className="welcome__tag">All your money in one private view</div>
                 </div>
 
                 {replacing && (

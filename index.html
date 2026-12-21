@@ -12,9 +12,23 @@
         gtag('js', new Date());
         gtag('config', 'G-2CWGTRX202');
     </script>
-    <title>Cold Wallet</title>
+    <title>Cold Wallet: all your money in one private view</title>
+    <!-- The page comes with the landing's markup in it (the build puts it there, see scripts/agentPages.ts), and is the
+         same at every address. Where the app opens, or the Terms or the Privacy Policy, the landing isn't shown while the
+         scripts load. At "/" that is where this device has a wallet: the same question as in src/Home.tsx. -->
+    <script>
+        (function () {
+            var at = location.pathname.replace(/\/+$/, ''), app;
+            try { app = at === '' ? localStorage.getItem('userDataHolder') !== null : at !== '/landing'; } catch (e) { app = true; }
+            if (!app) return;
+            document.documentElement.classList.add('is-app');
+            document.title = 'Cold Wallet';
+        })();
+    </script>
+    <style>html.is-app #root > .landing { display: none; }</style>
+    <noscript><style>.landing .reveal { opacity: 1 !important; transform: none !important; }</style></noscript>
     <meta content="Cold Wallet" name="name">
-    <meta content="Free, open-source dashboard for fiat and crypto. Exchanges, wallets, banks and cash on one screen. No sign-up, and your wallet is encrypted on your device."
+    <meta content="Free, open-source, read-only dashboard for fiat and crypto. Exchanges, wallets, banks and cash on one screen. No sign-up, and your wallet is encrypted on your device."
           name="description">
     <!-- What is shown where a link to the site is pasted (Telegram, X, Threads, Facebook…). The picture's address
          has to be whole. No og:url: a link to the demo has to stay one. X writes the title over the picture's
@@ -22,7 +36,7 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Cold Wallet">
     <meta property="og:title" content="All your money in one private view">
-    <meta property="og:description" content="Free, open-source dashboard for fiat and crypto. Exchanges, wallets, banks and cash on one screen. No sign-up, and your wallet is encrypted on your device.">
+    <meta property="og:description" content="Free, open-source, read-only dashboard for fiat and crypto. Exchanges, wallets, banks and cash on one screen. No sign-up, and your wallet is encrypted on your device.">
     <meta property="og:image" content="https://cold-wallet.app/link-preview.png">
     <meta property="og:image:type" content="image/png">
     <meta property="og:image:width" content="1200">
@@ -66,8 +80,8 @@
     <link rel="preload" href="/src/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin/>
 </head>
 <body>
-<noscript>You need to enable JavaScript to run this app.</noscript>
 <div class="root" id="root"></div>
+<noscript>The app itself needs JavaScript.</noscript>
 <script type="module" src="/src/index.tsx"></script>
 </body>
 </html>

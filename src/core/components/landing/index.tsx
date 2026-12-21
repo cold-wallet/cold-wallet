@@ -3,21 +3,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import Slideshow from './Slideshow';
 import Integrations from './Integrations';
 import { APP } from '../../utils/routes';
+import { CMC_DEX, CMC_DEX_BNB, CONTRACT, CONTRACT_BNB, GITHUB, INSTAGRAM, PANCAKE, QUESTIONS, SAFE, SUSHI, THREADS, X } from './facts';
 
-// ---- outbound links & token facts (wired per the design handoff) ----
-const CONTRACT = '0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
 const CONTRACT_SHORT = '0xa999…eb208';
-const CONTRACT_BNB = '0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676';
 const CONTRACT_BNB_SHORT = '0x4DF4…fe676';
-const SUSHI = 'https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
-const PANCAKE = `https://pancakeswap.finance/swap?chain=bsc&inputCurrency=0x55d398326f99059fF775485246999027B3197955&outputCurrency=${CONTRACT_BNB}`;
-const CMC_DEX = 'https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/';
-const CMC_DEX_BNB = `https://dex.coinmarketcap.com/token/bsc/${CONTRACT_BNB.toLowerCase()}/`;
-const GITHUB = 'https://github.com/cold-wallet/cold-wallet';
-const X = 'https://x.com/offColdWallet';
-const THREADS = 'https://www.threads.com/@thecoldwalletapp';
-const INSTAGRAM = 'https://www.instagram.com/thecoldwalletapp/';
 const WHITEPAPER = '/whitepaper.pdf';
+
 const DEMO = '/demo';
 const TERMS = '/terms';
 const PRIVACY = '/privacy-policy';
@@ -92,41 +83,6 @@ function Markets() {
         </div>
     );
 }
-
-/** said on the first screen: what the app can't do and never asks for */
-const SAFE = [
-    { title: 'It only reads.', text: "It can't send, swap or spend." },
-    { title: 'No seed phrase, ever.', text: 'A public address is enough.' },
-    { title: 'Nothing to sign.', text: 'No transactions, no approvals.' },
-    { title: 'It holds no coins.', text: 'They stay where they are.' },
-];
-
-const QUESTIONS = [
-    {
-        q: 'Is Cold Wallet a hardware or an offline wallet?',
-        a: 'No. It is a dashboard that shows what you own. Your coins stay on your exchanges and in your own wallets, and your money stays in your bank. Cold Wallet never holds any of it.',
-    },
-    {
-        q: "Does it need my seed phrase or my wallet's private keys?",
-        a: "No, never. To show a wallet's balance, its public address is enough. If anyone asks for your seed phrase in our name, it's a scam.",
-    },
-    {
-        q: 'What can it do with my API keys?',
-        a: 'Only read your balances. The app sends no request that trades or withdraws. Create the key as read-only, and the exchange itself will refuse anything else. Your keys are kept encrypted on your device.',
-    },
-    {
-        q: 'Will it ask me to sign or approve something?',
-        a: 'No. If you connect MetaMask, it only reads your addresses and their balances. It never asks for a signature, a transaction or a token approval.',
-    },
-    {
-        q: 'Do I need CWT to use it?',
-        a: 'No. The app is free, and everything it does today works without the token.',
-    },
-    {
-        q: 'Has it been audited?',
-        a: 'Not by an independent firm. All the code is on GitHub, so anyone can check what it does. You can also start with the demo: it needs no keys and no wallet.',
-    },
-];
 
 type Feature = { n: string; title: string; body: string; icon: React.ReactNode; link?: { href: string; text: string } };
 const FEATURES: Feature[] = [
@@ -378,7 +334,7 @@ export default function Landing() {
 
                     <aside className="tokencard reveal">
                         <div className="tokencard__top">
-                            <img className="tokencard__mark" src="/cold-wallet.svg" alt="CWT" />
+                            <img className="tokencard__mark" loading="lazy" src="/cold-wallet.svg" alt="CWT" />
                             <div>
                                 <div className="tokencard__name">Cold Wallet Token</div>
                                 <div className="tokencard__sym">$CWT</div>

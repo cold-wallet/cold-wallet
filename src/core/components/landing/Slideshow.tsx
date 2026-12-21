@@ -23,14 +23,18 @@ export default function Slideshow({ href, bar, children }: {
     const phone = useMedia(PHONE);
     const slides = SLIDES.map((s) => (phone ? { ...s, ...s.phone } : s));
     const [at, setAt] = useState(0);
-    const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // (nothing here is asked of the browser as it is first drawn: the build draws it too, see forAgents.tsx)
+    const still = useMedia('(prefers-reduced-motion: reduce)');
+    const [chosen, setPlaying] = useState<boolean | null>(null);
+    const playing = chosen ?? !still;
     // the first picture loads with the page, the others once it is loaded
-    const [rest, setRest] = useState(() => document.readyState === 'complete');
+    const [rest, setRest] = useState(false);
     const [loaded, setLoaded] = useState<Record<number, boolean>>({});
     const touch = useRef<{ x: number; y: number } | null>(null);
 
     useEffect(() => {
         if (rest) return;
+        if (document.readyState === 'complete') { setRest(true); return; }
         const on = () => setRest(true);
         window.addEventListener('load', on);
         return () => window.removeEventListener('load', on);
@@ -60,7 +64,9 @@ export default function Slideshow({ href, bar, children }: {
                         {slides.map((s, i) => (i === 0 || i === at || rest) && (
                             <picture key={s.key} className={i === at ? 'on' : ''}>
                                 <source media={PHONE} srcSet={`/shots/tall-${s.key}.jpg`} />
-                                <img src={`/shots/wide-${s.key}.jpg`} alt="" draggable={false}
+                                {/* (it may have loaded with the page, before anything here could hear of it) */}
+                                <img loading="lazy" src={`/shots/wide-${s.key}.jpg`} alt="" draggable={false}
+                                     ref={(img) => { if (!loaded[i] && img?.complete && img.naturalWidth) setLoaded((l) => ({ ...l, [i]: true })); }}
                                      onLoad={() => setLoaded((l) => ({ ...l, [i]: true }))} />
                             </picture>
                         ))}
