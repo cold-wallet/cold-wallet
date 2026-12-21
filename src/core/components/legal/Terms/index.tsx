@@ -44,6 +44,11 @@ export default function Terms() {
                         the <a href="/privacy-policy">Privacy Policy</a> describe it.
                     </li>
                     <li>
+                        The Cold-Wallet Software is free open-source software under the GNU General Public
+                        License, version 3, which gives it without warranty. The User uses it by his/her own
+                        choice and at his/her own risk.
+                    </li>
+                    <li>
                         The User understands and agrees that the Cold-Wallet Software cannot do any harm to the
                         User: it never has the User’s funds, and it sends no request that moves, exchanges,
                         trades or withdraws anything.
@@ -51,6 +56,13 @@ export default function Terms() {
                     <li>
                         The User will enter read-only API-keys only: keys that allow neither trading nor
                         withdrawal. With such keys the User’s funds cannot be moved, whoever uses them.
+                    </li>
+                    <li>
+                        The Wallet and everything in it are the User’s own data. They are kept on the User’s
+                        device only and are under the User’s control alone: Cold-Wallet keeps no copy of them
+                        and cannot open the Wallet. The User alone decides what happens to them: whether to
+                        keep, copy, export or remove them, and answers for the consequences of that
+                        himself/herself.
                     </li>
                     <li>
                         The User understands that harm can come only from the User’s own negligence, for
@@ -72,6 +84,13 @@ export default function Terms() {
                         The User will not bring any claim or lawsuit against Cold-Wallet about anything
                         connected with the Cold-Wallet Software and the Services, to the fullest extent
                         permitted by law.
+                    </li>
+                    <li>
+                        Every request to an exchange, a bank or a network is made by the User: from the User’s
+                        device and, where a key is needed, with the User’s own API-keys. For that exchange,
+                        bank or network it is the User’s own action. Cold-Wallet does not act for the User and
+                        is not the User’s agent, intermediary or custodian; where a request goes through our
+                        Proxy, the Proxy only passes it on without changing what it asks.
                     </li>
                     <li>
                         The User promises to use the exchanges, banks and applications that the Cold-Wallet

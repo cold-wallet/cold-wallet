@@ -35,6 +35,31 @@ describe('Terms of Use', () => {
   });
 });
 
+describe('the main idea of the Terms of Use', () => {
+  const clauses = () => {
+    const { container } = render(<Terms />);
+    const first = [...container.querySelectorAll('h3')].find((h) => (h.textContent ?? "").startsWith('I.'));
+    return [...(first?.parentElement?.querySelectorAll('li') ?? [])].map((li) => (li.textContent ?? "").replace(/\s+/g, ' ').trim());
+  };
+
+  it('says whose the data, the requests and the risk are', () => {
+    const said = clauses();
+    expect(said).toHaveLength(11);
+    for (const words of [
+      'which gives it without warranty',
+      'are the User’s own data',
+      'it is the User’s own action',
+      'is not the User’s agent, intermediary or custodian',
+    ]) {
+      if (!said.some((clause) => clause.includes(words))) throw new Error(`no clause says "${words}"`);
+    }
+  });
+
+  it('ends with the clause about later changes', () => {
+    expect(clauses().pop()).toContain('agrees to these Terms of Use and to their later changes');
+  });
+});
+
 describe('Privacy Policy', () => {
   it('names every exchange asked through the proxy, and those asked directly', () => {
     const { container } = render(<PrivacyPolicy />);
