@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- The source of public/whitepaper.pdf. After a change, make the PDF anew (Chrome's own print):
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --allow-file-access-from-files \
+       --no-pdf-header-footer --print-to-pdf=public/whitepaper.pdf docs/whitepaper.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ColdWallet Token (CWT) Whitepaper</title>
+<meta name="author" content="Cold Wallet">
+<style>
+  @font-face { font-family: 'Space Grotesk'; src: url('../src/fonts/space-grotesk-latin-wght-normal.woff2') format('woff2'); font-weight: 300 700; }
+  @font-face { font-family: 'JetBrains Mono'; src: url('../src/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; }
+  @page { size: A4; margin: 20mm 20mm 18mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 400 10.5pt/1.5 'Space Grotesk', sans-serif; color: #16211d; }
+  header { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 2px solid #1c9b6e; margin-bottom: 16px; }
+  header img { width: 46px; height: 46px; }
+  h1 { font-size: 21pt; line-height: 1.15; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+  header p { margin: 3px 0 0; color: #5b6b65; font-size: 9.5pt; }
+  h2 { font-size: 13.5pt; line-height: 1.25; font-weight: 700; margin: 17px 0 5px; break-after: avoid; }
+  p { margin: 0 0 7px; }
+  ul { margin: 0 0 7px; padding-left: 17px; }
+  li { margin-bottom: 3px; break-inside: avoid; }
+  li::marker { color: #1c9b6e; }
+  a { color: #0f7a54; text-decoration: none; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; break-inside: avoid; }
+  th, td { text-align: left; vertical-align: top; padding: 5px 0; border-bottom: 1px solid #dfe7e3; }
+  th { width: 132px; font-weight: 500; color: #5b6b65; }
+  .mono { font-family: 'JetBrains Mono', monospace; font-size: 9pt; }
+  .when th { width: 168px; font-weight: 600; color: #16211d; }
+</style>
+</head>
+<body>
+<header>
+  <img src="../public/cold-wallet.svg" alt="">
+  <div>
+    <h1>ColdWallet Token (CWT) Whitepaper</h1>
+    <p>Updated December 21, 2026</p>
+  </div>
+</header>
+
+<p>Cold Wallet is a free, open-source and anonymous financial dashboard. It shows everything a person holds, crypto
+  and ordinary money, on one screen, runs in the web browser and never holds anyone’s funds. ColdWallet Token (CWT) is
+  its utility token on the Ethereum blockchain.</p>
+
+<h2>The token</h2>
+<table>
+  <tr><th>Name and symbol</th><td>ColdWallet Token, CWT</td></tr>
+  <tr><th>Network</th><td>Ethereum, ERC-20, 18 decimals</td></tr>
+  <tr><th>Total supply</th><td>1,000,000,000 CWT. It is fixed: the contract has no function that makes new tokens.</td></tr>
+  <tr><th>Contract</th><td class="mono"><a href="https://etherscan.io/token/0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208">0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208</a></td></tr>
+  <tr><th>Where it trades</th><td><a href="https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&amp;token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208">SushiSwap</a></td></tr>
+</table>
+<p>The contract is a plain ERC-20 one: it can be asked about balances, and tokens can be transferred. It has no owner,
+  and nobody can pause it, freeze tokens or change it.</p>
+
+<h2>What the token is for</h2>
+<p>CWT is a utility token designed to finance the ongoing development of Cold Wallet and to reward early adopters. The
+  app is free, and today it has no paid features. Those are what CWT is meant for: once there are any, they will be
+  cheaper with it. Nothing in the app needs CWT.</p>
+
+<h2>What the app does</h2>
+<ul>
+  <li><b>Reads balances by itself:</b> from Binance, OKX and about 70 other exchanges, MetaMask, monobank, and blockchain
+    addresses on Ethereum and other EVM networks, Bitcoin, Litecoin, Solana, Tron and TON. Anything else can be typed
+    in by hand.</li>
+  <li><b>Shows the whole portfolio:</b> the total in the currency you choose, a donut, a treemap, a heatmap, and how the
+    balance changed over time.</li>
+  <li><b>Only reads:</b> it sends no request that trades, withdraws or moves anything.</li>
+</ul>
+
+<h2>Data and privacy</h2>
+<ul>
+  <li>There is no account and no sign-up. The wallet is kept only on the user’s device, encrypted with a PIN, a
+    pass-phrase or a passkey.</li>
+  <li>Some exchanges don’t answer a web page, so requests to them go through our proxy. It sees the API key, the balances
+    and, for a few exchanges, the pass-phrase, and passes them on without storing them. API secrets are never sent to
+    it.</li>
+  <li>Visits to the site are counted with Google Analytics, which gets no balances, keys or addresses.</li>
+  <li>All the code is public, under the GNU General Public License, version 3.</li>
+</ul>
+
+<h2>Roadmap: what has been done</h2>
+<table class="when">
+  <tr><th>May 2020 – May 2023</th><td>The proof of concept, begun on May 3, 2020 and still open at
+    <a href="https://cold-wallet.github.io">cold-wallet.github.io</a>: balances typed in by hand, charts, history,
+    monobank and, later, Binance.</td></tr>
+  <tr><th>July – October 2023</th><td>Cold Wallet written anew, at cold-wallet.app: balances typed in by hand, monobank, Binance, OKX, MetaMask and
+    more exchanges, charts, a wallet encrypted with a PIN.</td></tr>
+  <tr><th>February – June 2025</th><td>The total of the portfolio, and the demo.</td></tr>
+  <tr><th>August 2025</th><td>CWT was launched on Ethereum on August 18. Faster and steadier MetaMask balances, the landing page and the first whitepaper.</td></tr>
+  <tr><th>June 2026</th><td>The redesign: a new dashboard and a new landing page.</td></tr>
+  <tr><th>November 2026</th><td>Security: a PIN for every wallet, auto-lock, an optional pass-phrase, unlocking with a
+    passkey, balances saved encrypted on the device.</td></tr>
+  <tr><th>December 2026</th><td>Balance history with its charts, the total in any currency, about 60 more exchanges
+    through our own proxy, blockchain addresses without MetaMask, new Terms of Use and Privacy Policy.</td></tr>
+</table>
+
+<h2>Risks</h2>
+<ul>
+  <li><b>The price can fall, even to nothing.</b> Digital assets are volatile. Don’t spend on CWT what you can’t afford
+    to lose.</li>
+  <li><b>It may be hard to sell.</b> CWT trades on a decentralized exchange. When few people trade it, a sale can move the
+    price a lot or not be possible at all.</li>
+  <li><b>Paid features may never come.</b> The use of CWT described here depends on features that don’t exist today, and
+    this paper doesn’t promise them or a date for them.</li>
+  <li><b>Mistakes can’t be undone.</b> Tokens sent to a wrong address, or lost with a wallet’s keys, can’t be returned.</li>
+  <li><b>There are fakes.</b> Anyone can make a token with the same name. Check the contract address above before you
+    trade.</li>
+  <li><b>Laws change.</b> The rules for digital assets differ between countries and may limit buying, holding or using
+    CWT.</li>
+</ul>
+
+<h2>Legal</h2>
+<p>Cold Wallet is an open-source, non-custodial project. CWT is not a security; it is a utility token. It gives no share
+  in the project, no vote and no income. Nothing in this paper is financial advice or an offer to sell securities.</p>
+
+<h2>Links</h2>
+<ul>
+  <li>The app: <a href="https://cold-wallet.app">cold-wallet.app</a>, and its <a href="https://cold-wallet.app/landing">landing page</a></li>
+  <li>The code: <a href="https://github.com/cold-wallet/cold-wallet">github.com/cold-wallet/cold-wallet</a></li>
+  <li><a href="https://cold-wallet.app/terms">Terms of Use</a> and <a href="https://cold-wallet.app/privacy-policy">Privacy Policy</a></li>
+  <li>Contact: <a href="mailto:info@cold-wallet.app">info@cold-wallet.app</a></li>
+</ul>
+</body>
+</html>
