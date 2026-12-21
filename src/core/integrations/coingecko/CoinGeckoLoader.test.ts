@@ -76,6 +76,23 @@ describe('CoinGecko: which prices came lately', () => {
     expect(result.current.coinGeckoVisitPrices).toEqual({ btc: { usd: 60000 } });
     expect(result.current.coinGeckoPricesSince(Date.now() + 1)).toEqual({});
   });
+
+  it('the saved ones are the wallet\'s: kept in its own storage, and not written over before they are read', async () => {
+    const market = new InMemoryStorage();
+    const own = new InMemoryStorage();
+    own.setItem('coinGeckoPrices', JSON.stringify({ odd: { usd: 7 } }));
+    const stores = [market, own].map((s) => { const [repo, nullable] = StorageRepositoryFactory(s); return { createStorage: repo, createStorageNullable: nullable }; });
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } }));
+    const { result, rerender } = renderHook(({ read, coins }) => CoinGeckoLoader(stores[0], coins, useRefreshTracker(), true, stores[1], read),
+      { initialProps: { read: false, coins: ['BTC', 'ODD'] } });
+    await waitFor(() => expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 }));
+    expect(JSON.parse(own.getItem('coinGeckoPrices')!)).toEqual({ odd: { usd: 7 } });
+    // (read now; the set of coins changing has the prices saved)
+    rerender({ read: true, coins: ['BTC', 'ODD', 'NOPE'] });
+    await waitFor(() => expect(JSON.parse(own.getItem('coinGeckoPrices')!)).toEqual({ btc: { usd: 60000 }, odd: { usd: 7 } }), { timeout: 3_000 });
+    expect(market.getItem('coinGeckoPrices')).toBeNull();
+  });
 });
 
 describe('CoinGecko: requests stay within its rate limit', () => {

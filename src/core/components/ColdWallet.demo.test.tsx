@@ -112,14 +112,15 @@ describe('the demo page keeps to itself', () => {
     // prices and rates saved on an earlier visit for all the demo may hold (there is no network here): with
     // a holding left unpriced, the loading screen would hold the dashboard back for 8 s, or not, by how its
     // first renders fell
-    market.storage.setItem('coinGeckoPrices', JSON.stringify(Object.fromEntries(DEMO_COINS.map((c) => [c.toLowerCase(), { usd: 2 }]))));
+    const saved = JSON.stringify(Object.fromEntries(DEMO_COINS.map((c) => [c.toLowerCase(), { usd: 2 }])));
+    const priced = () => { const s = integrationStore(); s.storage.setItem('coinGeckoPrices', saved); return s.factory; };
     market.storage.setItem('coinGeckoFiatRates', JSON.stringify(Object.fromEntries(DEMO_FIAT.map((c) => [c, c === 'USD' ? 1 : 1.25]))));
     const prefs = integrationStore();
     const wallet: { holder?: UserDataHolder } = {};
     const open = (seen?: { holder?: UserDataHolder }) => render(<ColdWallet startInDemoMode properties={{
       storageFactory: market.factory,
       userDataStorageFactory: noWallet(seen),
-      integrationUserDataStorageFactory: integrationStore().factory,
+      integrationUserDataStorageFactory: priced(),
       preferencesStorageFactory: prefs.factory,
     }} />);
     const total = () => screen.getByTitle('Show amounts in another currency');

@@ -98,11 +98,12 @@ const BinanceLoader = (
         binanceCurrenciesFetchedAt,
         setBinanceCurrenciesFetchedAt
     ] = storageFactory.createStorage<number>("binanceCurrenciesFetchedAt", () => 0);
-    // held coins the list was found not to have although fresh (delisted, left in a wallet)
+    // held coins the list was found not to have although fresh (delisted, left in a wallet): the wallet's
+    // own, kept with its balances
     const [
         binanceUnlisted,
         setBinanceUnlisted
-    ] = storageFactory.createStorage<string[]>("binanceUnlisted", () => []);
+    ] = userDataStorageFactory.createStorage<string[]>("binanceUnlisted", () => []);
     const [binanceCurrenciesLoaded, setBinanceCurrenciesLoaded] = useState(() => !!binanceCurrencies);
     const listAtStart = useAnsweredAtStart(!!binanceCurrencies);
     // what Binance says its coins are (see BinanceMoney): kept, so a visit types the balances at once

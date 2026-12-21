@@ -203,7 +203,7 @@ export default function ColdWallet(
         prefetchCoinGeckoPrice,
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince, coinGeckoVisitPrices,
         refreshCoinGeckoPrices,
-    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive)
+    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive, balanceStorage, balancesReadable)
     const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
         CoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
 

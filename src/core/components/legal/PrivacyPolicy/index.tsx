@@ -50,8 +50,9 @@ export default function PrivacyPolicy() {
                     public key of a Bitcoin or Litecoin wallet) and the names you give them; the addresses MetaMask
                     gives; your settings. It is encrypted with a key that only your PIN, your pass-phrase or your
                     passkey gives.</p></li>
-                <li><p><b>The balances read</b> from exchanges, banks and addresses, kept so that they are shown at
-                    once the next time. They are encrypted with a key kept inside the wallet.</p></li>
+                <li><p><b>The balances read</b> from exchanges, banks and addresses, and the prices of the coins you
+                    hold, kept so that they are shown at once the next time. They are encrypted with a key kept
+                    inside the wallet.</p></li>
                 <li><p><b>The balance history:</b> the amount of each balance and the prices at moments in time, from
                     which the app shows how your wallet changed. It is encrypted with a key kept inside the wallet.
                     A device keeps the histories of its last four wallets: when another wallet takes a wallet’s
@@ -62,7 +63,7 @@ export default function PrivacyPolicy() {
                     its identifier beside the wallet, and not the secret it gives. A wallet with a pass-phrase also
                     has a key of this browser’s own, which can’t be taken out of the browser.</p></li>
                 <li><p><b>Not encrypted</b> is only what says nothing about what you hold: public lists of coins,
-                    prices and rates, and how the dashboard is shown (the chart chosen, whether amounts are
+                    the price lists of Binance and OKX, rates, and how the dashboard is shown (the chart chosen, whether amounts are
                     hidden).</p></li>
             </ul>
             <p>A <b>backup token</b> is a text you make in the app’s settings. It holds your wallet, with the keys of
@@ -135,7 +136,8 @@ export default function PrivacyPolicy() {
                 the address and your IP address:</p>
             <ul>
                 <li><p>EVM networks (Ethereum, BNB Smart Chain, Polygon, Arbitrum, Optimism, Base, Avalanche and
-                    others): public nodes of PublicNode and Cloudflare, and the networks’ own public nodes;</p></li>
+                    others): public nodes of PublicNode and the networks’ own public nodes, and when one of them
+                    doesn’t answer, also of Cloudflare (Ethereum), QuickNode (Polygon) and dRPC (Fantom);</p></li>
                 <li><p>Tron: TronGrid. TON: tonapi.io. Solana: Jupiter and a public node of PublicNode;</p></li>
                 <li><p>Bitcoin: blockstream.info and mempool.space. Litecoin: litecoinspace.org.</p></li>
             </ul>

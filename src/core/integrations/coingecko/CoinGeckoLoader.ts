@@ -78,6 +78,11 @@ export default function CoinGeckoLoader(
     /** false while the wallet is locked: the coin list isn't read and no price is asked for, so the
      *  PIN keypad has the page to itself */
     active = true,
+    /** where the wallet's own values are kept (encrypted, see walletCache): the prices saved are those of the
+     *  coins it holds, and so name them */
+    walletStorage: StorageFactory = storageFactory,
+    /** what is saved there has been read (nothing is saved over it before that) */
+    walletStorageRead = true,
 ) {
     // The directory is big (16k coins, megabytes): kept where reading it doesn't block the page, and
     // read only once the wallet is open. `…Ready`: that read is done.
@@ -293,12 +298,16 @@ export default function CoinGeckoLoader(
     const [
         persistedPrices,
         setPersistedPrices
-    ] = storageFactory.createStorage<CoinGeckoPriceResponse>("coinGeckoPrices", () => {
+    ] = walletStorage.createStorage<CoinGeckoPriceResponse>("coinGeckoPrices", () => {
         return {} as CoinGeckoPriceResponse
     });
-    // every price that came on this visit, the coins picked in the add-asset dialog too; it starts from
-    // the saved ones
-    const [coinGeckoPrices, setCoinGeckoPrices] = useState<CoinGeckoPriceResponse>(() => persistedPrices);
+    const savedRead = useRef(walletStorageRead);
+    savedRead.current = walletStorageRead;
+    const savePrices = (prices: CoinGeckoPriceResponse) => { if (savedRead.current) setPersistedPrices(prices); };
+    // every price that came on this visit, the coins picked in the add-asset dialog too, over the saved ones
+    // (which are read once the wallet is open)
+    const [visitPrices, setCoinGeckoPrices] = useState<CoinGeckoPriceResponse>(() => ({} as CoinGeckoPriceResponse));
+    const coinGeckoPrices = useMemo(() => ({...persistedPrices, ...visitPrices}), [persistedPrices, visitPrices]);
     const [coinGeckoPricesLoaded, setCoinGeckoPricesLoaded] = useState(false);
 
     // Which coins a price may still come for: CoinGecko hasn't answered a request that included
@@ -408,7 +417,7 @@ export default function CoinGeckoLoader(
                     });
                     pricesRef.current = merged;
                     setCoinGeckoPrices(merged)
-                    setPersistedPrices(pickNeeded(merged))
+                    savePrices(pickNeeded(merged))
                     setCoinGeckoPricesLoaded(true)
                 } else {
                     if (track) {
@@ -457,7 +466,7 @@ export default function CoinGeckoLoader(
         const t = setTimeout(() => {
             if (!allAnsweredLately()) void fetchRef.current(neededRef.current, {track: true, queue: true});
             // a coin saved right after it was picked: its price came before it was needed, so is saved now
-            else setPersistedPrices(pickNeeded(pricesRef.current));
+            else savePrices(pickNeeded(pricesRef.current));
         }, NEEDED_SETTLE_MS);
         return () => clearTimeout(t);
     }, [neededSet, coinGeckoCurrencies, active]); // eslint-disable-line react-hooks/exhaustive-deps
