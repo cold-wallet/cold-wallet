@@ -198,7 +198,7 @@ export default function Landing() {
             <section className="hero">
                 <div className="wrap hero__grid">
                     <div className="hero__copy">
-                        <p className="eyebrow"><span className="dot">●</span> CWT · Ethereum · DEX-traded</p>
+                        <p className="eyebrow"><span className="dot">●</span> CWT · Ethereum · BNB Chain · DEX-traded</p>
                         <h1>All your money.<br /><span className="g">One cold,<br />private view.</span></h1>
                         <p className="hero__sub">The anonymous portfolio dashboard for everything you own: fiat and crypto from every source on one screen. You don't need to sign up. Powered by the CWT utility token. <a className="hero__sublink" href={WHITEPAPER} {...ext}>Read the whitepaper <IconArrowRight /></a></p>
                         <div className="hero__cta">
@@ -224,22 +224,29 @@ export default function Landing() {
                 {/* token meta strip */}
                 <div className="strip reveal">
                     <div className="wrap"><div className="strip__in">
-                        <div className="stat">
-                            <div className="stat__k">Network</div>
+                        <div className="stat stat--wide">
+                            <div className="stat__k">Networks</div>
                             <div className="stat__v">Ethereum <span className="chainbadge">ERC-20</span></div>
+                            <div className="stat__v">BNB Chain <span className="chainbadge chainbadge--bnb">BEP-20</span></div>
                         </div>
                         <div className="stat">
                             <div className="stat__k">Token</div>
                             <div className="stat__v">CWT <span className="num" style={{ color: 'var(--ink-3)', fontSize: 14 }}>· Cold Wallet</span></div>
                         </div>
                         <div className="stat">
-                            <div className="stat__k">Trading pair</div>
+                            <div className="stat__k">Trading pairs</div>
                             <div className="stat__v">CWT <span className="num" style={{ color: 'var(--ink-3)' }}>/</span> USDC</div>
+                            <div className="stat__v">CWT <span className="num" style={{ color: 'var(--ink-3)' }}>/</span> USDT</div>
                         </div>
-                        <div className="stat">
-                            <div className="stat__k">Contract</div>
+                        <div className="stat stat--wide">
+                            <div className="stat__k">Contracts</div>
                             <div className="stat__v">
-                                <span className="addr"><code>{CONTRACT_SHORT}</code><CopyButton /></span>
+                                <span className="addr"><span className="chainbadge">ETH</span><code>{CONTRACT_SHORT}</code>
+                                    <CopyButton label="Copy the contract's address on Ethereum" /></span>
+                            </div>
+                            <div className="stat__v">
+                                <span className="addr"><span className="chainbadge chainbadge--bnb">BNB</span><code>{CONTRACT_BNB_SHORT}</code>
+                                    <CopyButton address={CONTRACT_BNB} label="Copy the contract's address on BNB Chain" /></span>
                             </div>
                         </div>
                     </div></div>
@@ -289,10 +296,10 @@ export default function Landing() {
             {/* ===== CWT UTILITY ===== */}
             <section className="band cwt" id="cwt">
                 <div className="wrap cwt__grid">
-                    <div className="reveal">
+                    <div className="cwt__copy reveal">
                         <p className="eyebrow"><span className="dot">●</span> The CWT utility token</p>
                         <h2 className="cwt__title">What CWT unlocks in the wallet</h2>
-                        <p className="cwt__intro">CWT is the utility token of Cold Wallet, on Ethereum and BNB Chain. It trades on-chain on SushiSwap and PancakeSwap.</p>
+                        <p className="cwt__intro">CWT is the utility token of Cold Wallet, on Ethereum and BNB Chain. A LayerZero bridge links the two networks, so the total supply is the same 1,000,000,000 CWT. It trades on-chain on SushiSwap and PancakeSwap.</p>
                         <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: your wallet in sync across all your devices, balances that keep updating while you're offline, advanced charts, unlimited sources and priority market sync. CWT is how you'll get it cheaper or without paying at all.</p>
 
                         <div className="util-list">

@@ -184,7 +184,8 @@
 .landing .strip__in{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);}
 .landing .stat{background:var(--bg);padding:22px 26px;}
 .landing .stat__k{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);}
-.landing .stat__v{font-size:21px;font-weight:600;margin-top:7px;display:flex;align-items:center;gap:9px;}
+/* (higher than the copy button, so that a network's rows are level in all the columns) */
+.landing .stat__v{font-size:21px;font-weight:600;margin-top:7px;height:32px;display:flex;align-items:center;gap:9px;white-space:nowrap;}
 .landing .stat__v .num{font-size:19px;}
 .landing .addr{display:inline-flex;align-items:center;gap:9px;}
 .landing .addr code{font-family:var(--mono);font-size:13px;color:var(--ink);}
@@ -196,6 +197,7 @@
 .landing .chainbadge{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
   color:var(--fiat);border:1px solid color-mix(in oklab, var(--fiat) 40%, transparent);
   background:color-mix(in oklab, var(--fiat) 12%, transparent);border-radius:6px;padding:3px 7px;}
+.landing .chainbadge--bnb{color:#f0b90b;border-color:rgb(240 185 11 / 40%);background:rgb(240 185 11 / 12%);}
 
 /* ===== section scaffold ===== */
 .landing section.band{padding:96px 0;}
@@ -238,8 +240,10 @@
 
 /* ===== CWT utility ===== */
 .landing .cwt{position:relative;}
-.landing .cwt__grid{display:grid;grid-template-columns:1fr 0.92fr;gap:56px;align-items:start;}
-.landing .util-list{display:flex;flex-direction:column;gap:12px;margin-top:40px;}
+/* (the two columns end level: what is left over goes above the list) */
+.landing .cwt__grid{display:grid;grid-template-columns:1fr 0.92fr;gap:56px;align-items:stretch;}
+.landing .cwt__copy{display:flex;flex-direction:column;}
+.landing .util-list{display:flex;flex-direction:column;gap:12px;margin-top:auto;padding-top:40px;}
 .landing .util{display:flex;gap:16px;align-items:flex-start;padding:18px 20px;background:var(--card);
   border:1px solid var(--line);border-radius:var(--r-md);transition:.15s;}
 .landing .util:hover{border-color:var(--accent-dim);background:var(--card-hi);}
@@ -324,6 +328,7 @@
 
 /* responsive */
 @media (max-width:1040px){
+  .landing .strip__in{grid-template-columns:1fr 1fr;}
   .landing .hero__grid{grid-template-columns:1fr;gap:40px;}
   .landing .shot{max-width:560px;}
   .landing .cwt__grid, .landing .trust__grid{grid-template-columns:1fr;gap:36px;}
@@ -355,7 +360,6 @@
   .landing .btn--sm{min-height:42px;}
   .landing .slides__pics{aspect-ratio:3/4;}
 
-  .landing .strip__in{grid-template-columns:1fr 1fr;}
   .landing .stat{padding:16px 16px;}
   .landing .stat__v{font-size:18px;}
 
@@ -371,7 +375,8 @@
   .landing .integ__two{grid-template-columns:1fr;gap:14px;margin-top:26px;}
   .landing .integ__two > div{padding:20px 18px;}
   .landing .feat{padding:22px 20px 24px;}
-  .landing .util-list,.landing .trust__list{margin-top:28px;}
+  .landing .trust__list{margin-top:28px;}
+  .landing .util-list{padding-top:28px;}
   .landing .tokencard{padding:24px 20px;}
   .landing .finalcta{padding:72px 0;}
   .landing .finalcta__cta .btn{width:100%;}
@@ -381,6 +386,7 @@
 }
 /* (the window's bar has no room for the dots beside the address and the button, then for the address) */
 @media (max-width:430px){
+  .landing .stat--wide{grid-column:1/-1;}
   .landing .window__dots{display:none;}
   .landing .window__url{margin-left:0;padding:5px 10px;}
 }
