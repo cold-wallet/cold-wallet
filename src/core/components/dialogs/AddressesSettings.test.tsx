@@ -131,11 +131,25 @@ describe('the list', () => {
     expect(screen.getByText('25%')).toBeTruthy();
   });
 
+  /** where Explorer leads, by pressing it. (Never a link: Google Analytics records where a link to another site leads,
+   *  and there the address would be.) */
+  const pressExplorer = (): string | undefined => {
+    expect(screen.queryByRole('link', { name: 'Explorer' })).toBeNull();
+    const button = screen.queryByRole('button', { name: 'Explorer' });
+    if (!button) return undefined;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(button);
+    const [url, target, features] = open.mock.calls[0];
+    open.mockRestore();
+    expect([target, features]).toEqual(['_blank', 'noopener,noreferrer']);
+    return String(url);
+  };
+
   it('opens each address on its network\'s explorer; a Tron or TON one alone has no token search to start', () => {
     show([{ address: A }, { address: TRON, network: 'tron' }, { address: TON, network: 'ton' }]);
     const explorer = (a: string) => {
       fireEvent.click(more(short(a)));
-      return screen.getByRole('link', { name: 'Explorer' }).getAttribute('href');
+      return pressExplorer();
     };
     expect(explorer(A)).toBe(`https://blockscan.com/address/${A}`);
     expect(explorer(TRON)).toBe(`https://tronscan.org/#/address/${TRON}`);
@@ -155,7 +169,7 @@ describe('the list', () => {
     });
     const explorer = (called: string) => {
       fireEvent.click(more(called));
-      return screen.queryByRole('link', { name: 'Explorer' })?.getAttribute('href');
+      return pressExplorer();
     };
     expect(explorer(short(BTC))).toBe(`https://mempool.space/address/${BTC}`);
     expect(explorer(short(LTC))).toBe(`https://litecoinspace.org/address/${LTC}`);

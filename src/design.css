@@ -1549,7 +1549,7 @@ body:has(.scrim) { overflow: hidden; }
 .addr-row__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
 .addr-row__bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
 .addr-row__acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; }
-.addr-row__acts .row__btn { flex: 0 0 auto; text-decoration: none; }
+.addr-row__acts .row__btn { flex: 0 0 auto; }
 .addr-row__why { font-size: 11.5px; color: var(--ink-3); }
 .addr-dust { margin: 10px 0 0; }
 /* (the narrowest phones: the address keeps its end beside a long total, and Add its place in the column) */

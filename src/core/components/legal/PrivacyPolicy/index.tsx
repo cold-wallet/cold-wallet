@@ -90,7 +90,9 @@ export default function PrivacyPolicy() {
                 texts; their addresses hold nothing of your wallet) and when, the site you came from, your browser,
                 device, screen size and language, and an approximate location worked out from your IP address. Its
                 automatic measurements may also record scrolling and clicks on links that lead to other sites, with
-                the address of the link. The app gives Google Analytics no balances and no keys.</p>
+                the address of the link. The button that opens a blockchain address in an explorer is not such a
+                link, so the address is not recorded. The app gives Google Analytics no balances, no keys and no
+                blockchain addresses.</p>
             <p>You can refuse it: block cookies or analytics for this site in your web-browser, or
                 use <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">Google’s
                     opt-out add-on</a>. The app works the same without it.</p>

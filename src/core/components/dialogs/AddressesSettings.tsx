@@ -181,7 +181,9 @@ export default function AddressesSettings({ props }: { props: Props }) {
                 {isOpen && (
                   <div className="addr-row__acts">
                     <button className="btn row__btn" onClick={() => setForm(a)}>{t.name ? 'Rename' : 'Name it'}</button>
-                    {!demo && explorer && <a className="btn row__btn" href={explorer} target="_blank" rel="noopener noreferrer">Explorer</a>}
+                    {/* (not a link: Google Analytics records the address of a link to another site as it is pressed, and
+                        this one holds the wallet's) */}
+                    {!demo && explorer && <button className="btn row__btn" onClick={() => window.open(explorer, '_blank', 'noopener,noreferrer')}>Explorer</button>}
                     {inMetaMask(a)
                       ? <small className="addr-row__why">MetaMask gives it here. To remove it, disconnect it in MetaMask first.</small>
                       : <button className="btn row__btn row__btn--del" aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>Remove</button>}
