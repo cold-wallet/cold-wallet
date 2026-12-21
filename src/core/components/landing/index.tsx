@@ -17,6 +17,7 @@ const X = 'https://x.com/offColdWallet';
 const THREADS = 'https://www.threads.com/@thecoldwalletapp';
 const INSTAGRAM = 'https://www.instagram.com/thecoldwalletapp/';
 const WHITEPAPER = '/whitepaper.pdf';
+const APP = '/';
 const DEMO = '/demo';
 const TERMS = '/terms';
 const PRIVACY = '/privacy-policy';
@@ -26,6 +27,9 @@ const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 // ---- icons ----
 const IconArrowRight = () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></svg>
+);
+const IconCheck = () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
 );
 const IconPlay = () => (
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
@@ -89,6 +93,41 @@ function Markets() {
     );
 }
 
+/** said on the first screen: what the app can't do and never asks for */
+const SAFE = [
+    { title: 'It only reads.', text: "It can't send, swap or spend." },
+    { title: 'No seed phrase, ever.', text: 'A public address is enough.' },
+    { title: 'Nothing to sign.', text: 'No transactions, no approvals.' },
+    { title: 'It holds no coins.', text: 'They stay where they are.' },
+];
+
+const QUESTIONS = [
+    {
+        q: 'Is Cold Wallet a hardware or an offline wallet?',
+        a: 'No. It is a dashboard that shows what you own. Your coins stay on your exchanges and in your own wallets, and your money stays in your bank. Cold Wallet never holds any of it.',
+    },
+    {
+        q: "Does it need my seed phrase or my wallet's private keys?",
+        a: "No, never. To show a wallet's balance, its public address is enough. If anyone asks for your seed phrase in our name, it's a scam.",
+    },
+    {
+        q: 'What can it do with my API keys?',
+        a: 'Only read your balances. The app sends no request that trades or withdraws. Create the key as read-only, and the exchange itself will refuse anything else. Your keys are kept encrypted on your device.',
+    },
+    {
+        q: 'Will it ask me to sign or approve something?',
+        a: 'No. If you connect MetaMask, it only reads your addresses and their balances. It never asks for a signature, a transaction or a token approval.',
+    },
+    {
+        q: 'Do I need CWT to use it?',
+        a: 'No. The app is free, and everything it does today works without the token.',
+    },
+    {
+        q: 'Has it been audited?',
+        a: 'Not by an independent firm. All the code is on GitHub, so anyone can check what it does. You can also start with the demo: it needs no keys and no wallet.',
+    },
+];
+
 type Feature = { n: string; title: string; body: string; icon: React.ReactNode; link?: { href: string; text: string } };
 const FEATURES: Feature[] = [
     {
@@ -108,7 +147,7 @@ const FEATURES: Feature[] = [
     },
     {
         n: '04', title: 'Your data stays yours',
-        body: 'Local-first and self-custodied. Export an encrypted backup, restore it anywhere, and lock the app behind a PIN.',
+        body: 'It is kept on your device, encrypted. Export an encrypted backup, restore it anywhere, and lock the app behind a PIN.',
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>,
     },
     {
@@ -199,12 +238,13 @@ export default function Landing() {
                     </a>
                     <nav className="nav__links">
                         <a href="#why">Why Cold Wallet</a>
+                        <a href="#security">Security</a>
+                        <a href="#questions">Questions</a>
                         <a href="#cwt">CWT Token</a>
                         <a href={WHITEPAPER} {...ext}>Whitepaper</a>
                     </nav>
                     <div className="nav__cta">
-                        <a className="btn btn--sm nav__pill" href={CMC_DEX} {...ext}><span className="live" /> CWT live on Ethereum</a>
-                        <a className="btn btn--sm btn--p" href={SUSHI} {...ext}>Buy CWT</a>
+                        <a className="btn btn--sm btn--p" href={APP}>Open the app</a>
                     </div>
                 </div>
             </header>
@@ -215,10 +255,12 @@ export default function Landing() {
             <section className="hero">
                 <div className="wrap hero__grid">
                     <div className="hero__copy">
-                        <p className="eyebrow"><span className="dot">●</span> CWT · Ethereum · BNB Chain · DEX-traded</p>
+                        <p className="eyebrow"><span className="dot">●</span> Free · Open source · Read-only</p>
                         <h1>All your money.<br /><span className="g">One cold,<br />private view.</span></h1>
-                        <p className="hero__sub">The anonymous portfolio dashboard for everything you own: fiat and crypto from every source on one screen. You don't need to sign up. Powered by the CWT utility token. <a className="hero__sublink" href={WHITEPAPER} {...ext}>Read the whitepaper <IconArrowRight /></a></p>
-                        <Markets />
+                        <p className="hero__sub">A free dashboard for everything you own: fiat and crypto from your banks, exchanges, wallets and cash on one screen. No sign-up, no email.</p>
+                        <ul className="hero__safe">
+                            {SAFE.map(({ title, text }) => <li key={title}><IconCheck /><span><b>{title}</b> {text}</span></li>)}
+                        </ul>
                     </div>
 
                     {/* The demo CTA lives on the pictures themselves (button + the whole window links to /demo). */}
@@ -284,8 +326,21 @@ export default function Landing() {
                 </div>
             </section>
 
+            {/* ===== QUESTIONS ===== */}
+            <section className="band" id="questions">
+                <div className="wrap">
+                    <div className="sec-head reveal">
+                        <p className="eyebrow"><span className="dot">●</span> Questions</p>
+                        <h2>Good to ask before you connect anything</h2>
+                    </div>
+                    <dl className="qa">
+                        {QUESTIONS.map(({ q, a }) => <div className="qa__item reveal" key={q}><dt>{q}</dt><dd>{a}</dd></div>)}
+                    </dl>
+                </div>
+            </section>
+
             {/* ===== WHY ===== */}
-            <section className="band" id="why">
+            <section className="band band--alt" id="why">
                 <div className="wrap">
                     <div className="sec-head reveal">
                         <p className="eyebrow"><span className="dot">●</span> Why Cold Wallet</p>
@@ -353,12 +408,12 @@ export default function Landing() {
             <section className="finalcta">
                 <div className="finalcta__glow" />
                 <div className="wrap finalcta__in reveal">
-                    <p className="eyebrow"><span className="dot">●</span> Private and self-custodied</p>
-                    <h2>Take your portfolio cold</h2>
+                    <p className="eyebrow"><span className="dot">●</span> Free and private</p>
+                    <h2>See all of it in one place</h2>
                     <p>Open the dashboard in your browser or on your phone. There's nothing to download and no account to create. When Pro launches, CWT gets you in for less.</p>
                     <div className="finalcta__cta">
                         <a className="btn btn--p" href={DEMO}><IconPlay /> Try the demo</a>
-                        <a className="btn" href={SUSHI} {...ext}>Buy on SushiSwap</a>
+                        <a className="btn" href={APP}>Open the app</a>
                     </div>
                 </div>
             </section>
@@ -372,7 +427,7 @@ export default function Landing() {
                                 <img className="brand__mark" src="/favicon.svg" alt="Cold Wallet" />
                                 <span className="brand__name">Cold Wallet</span>
                             </a>
-                            <p className="foot__blurb">The anonymous, self-custodied portfolio dashboard for every asset you own, powered by the CWT utility token.</p>
+                            <p className="foot__blurb">The free, read-only portfolio dashboard for everything you own.</p>
                             <div className="socials" style={{ marginTop: 18 }}>
                                 <a href={X} {...ext} aria-label="X"><IconX /></a>
                                 <a href={THREADS} {...ext} aria-label="Threads"><IconThreads /></a>
@@ -384,14 +439,14 @@ export default function Landing() {
                             <h4>Product</h4>
                             <a href={DEMO}>Try the demo</a>
                             <a href="#why">Why Cold Wallet</a>
+                            <a href="#security">Security</a>
+                            <a href="#questions">Questions</a>
                             <a href={GITHUB} {...ext}>Open source · GitHub</a>
-                            <a href={WHITEPAPER} {...ext}>Whitepaper</a>
                         </div>
                         <div className="foot__col">
                             <h4>CWT Token</h4>
-                            <a href={SUSHI} {...ext}>Buy on SushiSwap</a>
-                            <a href={CMC_DEX} {...ext}>CoinMarketCap DEX</a>
                             <a href="#cwt">Token utility</a>
+                            <a href={WHITEPAPER} {...ext}>Whitepaper</a>
                         </div>
                         <div className="foot__col">
                             <h4>Legal</h4>
