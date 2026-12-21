@@ -1,5 +1,6 @@
 import './index.css';
 import React, { useEffect, useRef, useState } from 'react';
+import Slideshow from './Slideshow';
 
 // ---- outbound links & token facts (wired per the design handoff) ----
 const CONTRACT = '0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
@@ -196,17 +197,17 @@ export default function Landing() {
                         </div>
                     </div>
 
-                    {/* The demo CTA lives on the screenshot itself (button + the whole window links to /demo). */}
+                    {/* The demo CTA lives on the pictures themselves (button + the whole window links to /demo). */}
                     <div className="shot reveal">
                         <div className="shot__glow" />
-                        <a className="window" href={DEMO} aria-label="Open the live demo">
+                        <Slideshow href={DEMO} bar={
                             <div className="window__bar">
                                 <div className="window__dots"><i /><i /><i /></div>
                                 <span className="window__url"><IconLock /> cold-wallet.app</span>
                             </div>
-                            <img src="/hero-demo.png" alt="Cold Wallet portfolio dashboard" loading="eager" />
-                        </a>
-                        <a className="btn btn--sm btn--p shot__try" href={DEMO}><IconPlay /> Try the demo</a>
+                        }>
+                            <a className="btn btn--sm btn--p shot__try" href={DEMO}><IconPlay /> Try the demo</a>
+                        </Slideshow>
                     </div>
                 </div>
 

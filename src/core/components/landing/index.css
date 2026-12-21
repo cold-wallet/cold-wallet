@@ -135,16 +135,49 @@
   transition:transform .2s ease, border-color .2s ease;
   border:1px solid var(--line-2);background:var(--panel-2);
   box-shadow:0 40px 90px -34px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.03) inset;}
-.landing .window__bar{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);
+.landing .window__bar{display:flex;align-items:center;gap:8px;height:52px;padding:0 14px;border-bottom:1px solid var(--line);
   background:linear-gradient(180deg, var(--panel-2), var(--panel));}
 .landing .window__dots{display:flex;gap:7px;}
 .landing .window__dots i{width:11px;height:11px;border-radius:50%;background:var(--line-2);display:block;}
-.landing .window__url{margin:0 auto;display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;
+.landing .window__url{margin:0 0 0 8px;display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;
   color:var(--ink-3);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 14px;}
 .landing .window__url svg{width:12px;height:12px;color:var(--accent);}
-.landing .window img{display:block;width:100%;height:auto;}
 .landing a.window:hover{transform:translateY(-3px);border-color:var(--accent-dim);}
-.landing .shot__try{position:absolute;z-index:2;right:16px;bottom:16px;}
+/* (on the window's bar, so as not to lie on the picture) */
+.landing .btn.shot__try{position:absolute;z-index:2;right:10px;top:10px;height:34px;min-height:0;padding:0 14px;font-size:13px;border-radius:10px;}
+/* the slideshow of the demo in it (see Slideshow.tsx) */
+.landing .slides{position:relative;z-index:1;}
+.landing .slides__stage{position:relative;}
+.landing .slides .window{touch-action:pan-y;}
+.landing .slides__pics{position:relative;aspect-ratio:8/5;background:var(--panel);}
+.landing .slides__pics picture{position:absolute;inset:0;opacity:0;}
+.landing .slides__pics picture.on{opacity:1;}
+.landing .slides__pics img{display:block;width:100%;height:100%;object-fit:cover;object-position:top;}
+.landing .slides__foot{display:flex;align-items:flex-start;gap:16px;margin-top:18px;}
+.landing .slides__texts{flex:1;min-width:0;display:grid;}
+.landing .slides__texts p{grid-area:1/1;margin:0;font-size:15px;color:var(--ink-2);visibility:hidden;opacity:0;}
+.landing .slides__texts p.on{visibility:visible;opacity:1;}
+.landing .slides__texts b{display:block;font-size:18px;color:var(--ink);}
+.landing .slides__play{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border-radius:50%;cursor:pointer;
+  background:var(--card);border:1px solid var(--line-2);color:var(--ink-2);}
+.landing .slides__play svg{width:16px;height:16px;}
+.landing .slides__bars{display:flex;gap:8px;margin-top:4px;}
+/* (a thin bar in a button tall enough for a finger) */
+.landing .slides__bars button{flex:1;height:36px;padding:0;border:0;background:none;cursor:pointer;display:flex;align-items:center;}
+.landing .slides__bars button > i{display:block;width:100%;height:4px;border-radius:2px;background:var(--line-2);overflow:hidden;}
+.landing .slides__bars button > i > i{display:block;height:100%;border-radius:2px;background:var(--accent);transform-origin:left;}
+.landing .slides__bars .wait{transform:scaleX(0);}
+.landing .slides__bars .run{animation:slides-run 6s linear both;}
+.landing .slides .window:is(:hover,:focus-visible){border-color:var(--accent-dim);}
+.landing .slides:has(.window:focus-visible) .run{animation-play-state:paused;}
+@media (hover:hover){
+  .landing .slides__play:hover{color:var(--ink);border-color:var(--accent-dim);}
+  .landing .slides__bars button:hover > i{background:color-mix(in oklab, var(--accent) 40%, transparent);}
+  .landing .slides:has(.window:hover) .run{animation-play-state:paused;}
+}
+.landing .slides button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px;}
+.landing .slides .slides__play:focus-visible{border-radius:50%;}
+@keyframes slides-run{from{transform:scaleX(0);}to{transform:scaleX(1);}}
 
 /* ===== ticker / token strip ===== */
 .landing .strip{border-block:1px solid var(--line);background:color-mix(in oklab, var(--panel) 60%, transparent);margin-top:34px;}
@@ -266,6 +299,7 @@
 @media (prefers-reduced-motion: no-preference){
   .landing .reveal{opacity:0;transform:translateY(18px);transition:opacity .7s ease, transform .7s ease;}
   .landing .reveal.in{opacity:1;transform:none;}
+  .landing .slides__pics picture,.landing .slides__texts p{transition:opacity .45s ease;}
 }
 
 /* responsive */
@@ -298,7 +332,7 @@
   /* let long CTA labels wrap instead of overflowing */
   .landing .btn{white-space:normal;text-align:center;line-height:1.25;min-height:52px;height:auto;padding-top:13px;padding-bottom:13px;}
   .landing .btn--sm{min-height:42px;}
-  .landing .shot__try{right:12px;bottom:12px;}
+  .landing .slides__pics{aspect-ratio:3/4;}
 
   .landing .strip__in{grid-template-columns:1fr 1fr;}
   .landing .stat{padding:16px 16px;}
@@ -315,6 +349,14 @@
 
   .landing .foot__grid{grid-template-columns:1fr;gap:30px;}
   .landing .foot__bottom{flex-direction:column;align-items:flex-start;gap:14px;}
+}
+/* (the window's bar has no room for the dots beside the address and the button, then for the address) */
+@media (max-width:430px){
+  .landing .window__dots{display:none;}
+  .landing .window__url{margin-left:0;padding:5px 10px;}
+}
+@media (max-width:350px){
+  .landing .window__url{display:none;}
 }
 @media (max-width:380px){
   .landing .hero h1{font-size:30px;}
