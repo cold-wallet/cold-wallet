@@ -51,6 +51,21 @@ The app opens at [localhost:3000](http://localhost:3000), with the proxy running
 - Total supply: 1,000,000,000 CWT
 - Utility token of Cold Wallet. Paid features, once there are any, will be cheaper with it.
 
+## Roadmap
+
+What has been done so far:
+
+- **July – October 2023:** the first version. Balances typed in by hand, monobank, Binance, OKX and MetaMask, more exchanges through CCXT, prices from CoinGecko, pie and treemap charts, a wallet encrypted with a PIN, import and export.
+- **H1 2025:** the MVP went live and the CWT token was launched on Ethereum. The total of the portfolio, and the demo.
+- **August 2025:** faster and steadier MetaMask balances, the landing page and the whitepaper.
+- **June 2026:** the redesign: a new dashboard and a new landing page.
+- **November 2026:** security. A PIN for every wallet, auto-lock, an optional pass-phrase, unlocking with a passkey, balances saved encrypted on the device.
+- **December 2026:**
+  - Balance history: the change of the total over a period, the heatmap, the history chart, the total in a currency of your choice.
+  - About 60 more exchanges through our own proxy, with their funding, futures, margin, earning and staking accounts where they can be read.
+  - Blockchain addresses without MetaMask: EVM networks, Tron, TON, Bitcoin, Litecoin and Solana.
+  - Backup tokens several times shorter, groups of your own, and updated Terms of Use and Privacy Policy.
+
 ## Terms and Privacy
 
 [Terms of Use](https://cold-wallet.app/terms) | [Privacy Policy](https://cold-wallet.app/privacy-policy)
