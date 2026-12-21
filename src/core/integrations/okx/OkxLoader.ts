@@ -15,6 +15,7 @@ import {ConnectAnswer, refusalOf} from "../connecting";
 import {sendableKeys} from "../sendable";
 import {createDemoOkxAssets} from "../../utils/DemoAssetsGenerator";
 import type AssetDTO from "../../domain/AssetDTO";
+import {errorKind} from "../../utils/errorKind";
 
 type OkxCurrencies = { [index: string]: OkxCurrencyResponse } | null;
 
@@ -260,7 +261,7 @@ const OkxLoader = (
             failed.forEach((e, key) => {
                 // (it would be said of one that is off, or of its new keys)
                 if (!settle.live() || !asWhenSent()) { settle.skip(key); return; }
-                console.warn(`failed to load ${key} from OKX`, e);
+                console.warn(`failed to load ${key} from OKX:`, errorKind(e));
                 const kind = okxFailKind(key, e);
                 const onlySub = key === OKX_SPOT && kind === 'fatal' && !!sub && gives(OKX_SUB);
                 const noSub = key === OKX_SUB && kind === 'unavailable' && gives(OKX_SPOT);
@@ -287,7 +288,7 @@ const OkxLoader = (
             return answered(OKX_SPOT, {spotAccountBalances: await okxApiClient.fetchSpotBalances(credentials, markets)});
         } catch (e) {
             const kind = okxFailKind(OKX_SPOT, e);
-            console.warn('could not connect OKX', e);
+            console.warn('could not connect OKX:', errorKind(e));
             if (clockOff(e)) return {refused: 'clock'};
             if (!sub || kind === 'retry') return {refused: refusalOf(kind)};
             try {

@@ -7,6 +7,7 @@ import reduceToObject from "../../utils/reduceToObject";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {kindByCode, typeOf} from "../../domain/currencyKind";
+import {errorKind} from "../../utils/errorKind";
 
 // A user-data refresh is split into sections so the slow-changing, heavier ones can be
 // refreshed less often (see BinanceLoader). Each maps to one signed request / AccountInfo field.
@@ -164,7 +165,7 @@ const binanceApiClient = {
                         flexibleLoaded = true;
                         unclear.filter(a => earnUnclear(a, binanceCurrencies, accountInfo.savingsFlexible)).forEach(a => earnCoins.add(a));
                     } catch (e) {
-                        console.warn('could not load Flexible Simple Earn to tell an LD balance apart', e);
+                        console.warn('could not load Flexible Simple Earn to tell an LD balance apart:', errorKind(e));
                     }
                 }
                 accountInfo.account = {
@@ -223,7 +224,7 @@ const binanceApiClient = {
                 await load();
                 onSection?.(section, {...accountInfo});
             } catch (e) {
-                console.warn(`failed to load ${section} from binance`, e)
+                console.warn(`failed to load ${section} from binance:`, errorKind(e))
                 onSection?.(section, {...accountInfo}, e);
             }
         }
@@ -313,7 +314,7 @@ async function askMoney(service: BinanceApiService, store: MoneyStore): Promise<
         store.save({odd, at: now});
         moneyFailedAt = 0;
     } catch (e) {
-        console.warn('could not load which Binance coins are money; going by their codes', e);
+        console.warn('could not load which Binance coins are money; going by their codes:', errorKind(e));
         moneyFailedAt = now;
     } finally {
         moneyAsking = false;

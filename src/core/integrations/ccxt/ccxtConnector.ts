@@ -15,6 +15,7 @@ import {readSigningKey, signingKeyForCcxt, signsWithOwnKey} from "./signingKey";
 import {accountBalance, type Balances, cryptocomMain, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, servesCountriesOnly, viaProxy} from "./exchangeProxy";
+import {errorKind, withoutQuery} from "../../utils/errorKind";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
@@ -89,7 +90,7 @@ async function needMarkets(name: string, instance: any): Promise<void> {
     try {
         await instance.loadMarkets();
     } catch (e) {
-        console.warn(`could not load the currencies of ${name}:`, e);
+        console.warn(`could not load the currencies of ${name}:`, errorKind(e));
         const last = marketsOf.get(name);
         if (last) instance.setMarketsFromExchange(last.kept);
     }
@@ -309,7 +310,7 @@ const ccxtConnector = {
                         // are read one by one then, and their answers say what is wrong if anything is. One that didn't
                         // answer, or failed otherwise ("system error, try again later"), is asked again later.)
                         if (![ccxt.AuthenticationError, ccxt.BadRequest, ccxt.NotSupported].some((no) => no && e instanceof no)) throw e;
-                        console.warn(`could not read the overview of ${exchange}, so its accounts one by one:`, e);
+                        console.warn(`could not read the overview of ${exchange}, so its accounts one by one:`, errorKind(e));
                         refused = true;
                     }
                 }
@@ -338,7 +339,7 @@ const ccxtConnector = {
                         accounts[account.title] = unanswered ? 'no-answer' : 'ok';
                         if (!unanswered) read.push([account.title, held]);
                     } catch (e) {
-                        console.warn(`could not read the ${account.title} account of ${exchange}:`, e);
+                        console.warn(`could not read the ${account.title} account of ${exchange}:`, errorKind(e));
                         accounts[account.title] = ccxt.AccountNotEnabled && e instanceof ccxt.AccountNotEnabled ? 'none'
                             : ccxt.OperationFailed && e instanceof ccxt.OperationFailed ? 'no-answer'
                             // (its own answer: others of the exchange's may be asked at once)
@@ -372,11 +373,10 @@ const ccxtConnector = {
                         );
                     });
                 const assets = read.flatMap(([title, held]) => assetsOf(held, title));
-                console.log(`successfully loaded ${exchange} account data`, assets.map((a) => `${a.name}: ${a.amount}`));
                 return Object.assign(ApiResponse.success(200, assets), Object.keys(accounts).length ? {accounts} : {},
                     refused ? {overview: 'refused' as const} : {});
             } catch (error: any) {
-                console.error(error)
+                console.warn(`could not load ${exchange}:`, errorKind(error));
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;
                 // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
                 const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError
@@ -402,7 +402,8 @@ const ccxtConnector = {
                     letters ? CCXT_LETTERS : unsigned ? CCXT_UNSIGNED : closed ? CCXT_CLOSED : clock ? CCXT_CLOCK
                         : address ? (viaProxy(exchange) ? CCXT_OUR_ADDRESS : CCXT_YOUR_ADDRESS) : rejected ? CCXT_REJECTED
                         : noResponse && proxyFailed !== null ? proxyFailed : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
-                    error.message || error.response?.data?.errorDescription,
+                    // (shown where there are no words of ours for it)
+                    withoutQuery(String(error.message || error.response?.data?.errorDescription || '')),
                 )
             } finally {
                 keepMarkets(name, exchangeInstance);

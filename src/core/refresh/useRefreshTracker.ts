@@ -19,6 +19,7 @@ import {
     settle as settleRun,
     succeed as succeedRun,
 } from "./refreshState";
+import { errorKind } from '../utils/errorKind';
 
 /** Market data (prices, rates, market lists) isn't any wallet's: a lock or another wallet keeps
  *  its status, and its requests on their way still count. */
@@ -174,7 +175,7 @@ export function useScopedRunner(tracker: RefreshTracker, serial: boolean) {
         entry.done = start
             .then(() => work(fresh, settle))
             .catch((e: unknown) => {
-                console.warn('refresh failed', e);
+                console.warn('refresh failed:', errorKind(e));
             })
             .finally(() => {
                 Array.from(open).forEach((key) => settle.fail(key, 'Request did not finish', 'retry'));
