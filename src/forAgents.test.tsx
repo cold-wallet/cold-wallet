@@ -6,6 +6,7 @@ import { landingHtml, structuredData, textFiles, textOf } from './forAgents';
 import { QUESTIONS, SAFE } from './core/components/landing/facts';
 import { EXCHANGES } from './core/components/landing/sources';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
+import { PASS_PHRASE_SENT } from './core/integrations/ccxt/exchangeProxy';
 import { HOLDER_KEY } from './core/services/UserDataService';
 
 const files = textFiles(whitepaper);
@@ -21,6 +22,13 @@ describe('what is given to those who run no scripts', () => {
     for (const words of said) expect(files['llms.txt']).toContain(words);
     const data = JSON.stringify(structuredData());
     for (const { q, a } of QUESTIONS) for (const words of [q, a]) expect(data).toContain(JSON.stringify(words));
+  });
+
+  it('says what the proxy receives, as the Privacy Policy does', () => {
+    const text = files['llms.txt'];
+    expect(text).toContain('It receives the signed request with the API key');
+    const named = text.slice(text.indexOf('the API pass-phrase too: '), text.indexOf('It passes the request'));
+    for (const id of PASS_PHRASE_SENT) expect(named).toContain(exchangeTitle(id));
   });
 
   it('leads from llms.txt to files that are there', () => {
@@ -46,6 +54,26 @@ describe('textOf', () => {
 });
 
 describe('the start page', () => {
+  /** its script, run at an address: whether it hides the landing */
+  const hidden = (pathname: string, wallet: string | null | Error) => {
+    const added: string[] = [];
+    const script = /<script>\s*(\(function \(\) \{\s*var at[^]*?)<\/script>/.exec(startPage)![1];
+    new Function('location', 'localStorage', 'document', script)(
+      { pathname },
+      { getItem: () => { if (wallet instanceof Error) throw wallet; return wallet; } },
+      { documentElement: { classList: { add: (c: string) => added.push(c) } } });
+    return added.includes('is-app');
+  };
+
+  it.each([
+    ['/', null, false], ['/', '{}', true], ['/', new Error('denied'), true],
+    // (the router takes an address in any case, and with a slash after it)
+    ['/landing', '{}', false], ['/landing/', '{}', false], ['/Landing', null, false],
+    ['/app', null, true], ['/demo', null, true], ['/terms', null, true], ['/privacy-policy', null, true],
+  ])('at %s, with %s stored: the landing hidden: %s', (at, wallet, is) => {
+    expect(hidden(at, wallet)).toBe(is);
+  });
+
   it('asks for the wallet where the app keeps it, and has the place for the landing', () => {
     expect(startPage).toContain(`localStorage.getItem('${HOLDER_KEY}')`);
     expect(startPage).toContain('<div class="root" id="root"></div>');

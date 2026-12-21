@@ -7,6 +7,7 @@ import Landing from './core/components/landing';
 import Terms from './core/components/legal/Terms';
 import PrivacyPolicy from './core/components/legal/PrivacyPolicy';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
+import { PASS_PHRASE_SENT } from './core/integrations/ccxt/exchangeProxy';
 import { networkOf } from './core/ui/assetIcons';
 import { EVM, EXCHANGES, KNOWN, OTHERS } from './core/components/landing/sources';
 import { CMC_DEX, CMC_DEX_BNB, CONTRACT, CONTRACT_BNB, GITHUB, INSTAGRAM, PANCAKE, QUESTIONS, SAFE, SUSHI, THREADS, X } from './core/components/landing/facts';
@@ -50,7 +51,7 @@ ${QUESTIONS.map(({ q, a }) => `### ${q}\n\n${a}`).join('\n\n')}
 
 ### Where is my data kept?
 
-On your device only, encrypted. There are no accounts. The app asks the exchanges, the bank and the public nodes of blockchains for your balances itself. Exchanges that don't answer a web page are asked through our proxy, which passes requests on and doesn't store keys or balances. API secrets are never sent to it. Visits to the site are counted with Google Analytics, which gets no balances, keys or addresses.
+On your device only, encrypted. There are no accounts. The app asks the exchanges, the bank and the public nodes of blockchains for your balances itself. Exchanges that don't answer a web page are asked through our proxy. It receives the signed request with the API key, your IP address, and the exchange's answer with the balances. For a few exchanges it receives the API pass-phrase too: ${[...PASS_PHRASE_SENT].map(exchangeTitle).join(', ')}. It passes the request and the answer on and doesn't store keys, pass-phrases or balances. The API secret key is never sent to it. Visits to the site are counted with Google Analytics, which gets no balances, keys or addresses.
 
 ## What it reads
 

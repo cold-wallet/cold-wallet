@@ -51,10 +51,13 @@ const page = (
     </React.StrictMode>
 );
 // The landing is in the page already (see index.html): taken over as it is, so that one who has scrolled it stays
-// where they are. Elsewhere it is there too, hidden, and the page takes its place.
+// where they are. Elsewhere it is there too, hidden, and the page takes its place: what hid it goes with it, for the
+// page may be the landing after all (the storage couldn't be read as the start page asked it, and now it can).
 if (root.querySelector('.landing') && !document.documentElement.classList.contains('is-app')) {
     ReactDOM.hydrateRoot(root, page);
 } else {
+    root.replaceChildren();
+    document.documentElement.classList.remove('is-app');
     ReactDOM.createRoot(root).render(page);
 }
 

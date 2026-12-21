@@ -18,7 +18,7 @@
          scripts load. At "/" that is where this device has a wallet: the same question as in src/Home.tsx. -->
     <script>
         (function () {
-            var at = location.pathname.replace(/\/+$/, ''), app;
+            var at = location.pathname.replace(/\/+$/, '').toLowerCase(), app;
             try { app = at === '' ? localStorage.getItem('userDataHolder') !== null : at !== '/landing'; } catch (e) { app = true; }
             if (!app) return;
             document.documentElement.classList.add('is-app');
