@@ -360,7 +360,6 @@ export default function Landing() {
                             <h4>Legal</h4>
                             <a href={TERMS}>Terms of Use</a>
                             <a href={PRIVACY}>Privacy Policy</a>
-                            <a href={WHITEPAPER} {...ext}>Whitepaper (PDF)</a>
                         </div>
                     </div>
 
