@@ -55,9 +55,10 @@ The app opens at [localhost:3000](http://localhost:3000), with the proxy running
 
 What has been done so far:
 
-- **July – October 2023:** the first version. Balances typed in by hand, monobank, Binance, OKX and MetaMask, more exchanges through CCXT, prices from CoinGecko, pie and treemap charts, a wallet encrypted with a PIN, import and export.
-- **H1 2025:** the MVP went live and the CWT token was launched on Ethereum. The total of the portfolio, and the demo.
-- **August 2025:** faster and steadier MetaMask balances, the landing page and the whitepaper.
+- **May 2020 – May 2023:** the proof of concept, begun on May 3, 2020 and still open at [cold-wallet.github.io](https://cold-wallet.github.io) ([its code](https://github.com/cold-wallet/cold-wallet.github.io)). Balances typed in by hand and kept in the browser, the total across currencies, pie and treemap charts, charts of the history, monobank and, later, Binance.
+- **July – October 2023:** Cold Wallet written anew, at [cold-wallet.app](https://cold-wallet.app) from July 2023. Balances typed in by hand, monobank, Binance, OKX and MetaMask, more exchanges through CCXT, prices from CoinGecko, pie and treemap charts, a wallet encrypted with a PIN, import and export.
+- **February – June 2025:** the total of the portfolio, and the demo.
+- **August 2025:** the CWT token was launched on Ethereum on August 18. Faster and steadier MetaMask balances, the landing page and the whitepaper.
 - **June 2026:** the redesign: a new dashboard and a new landing page.
 - **November 2026:** security. A PIN for every wallet, auto-lock, an optional pass-phrase, unlocking with a passkey, balances saved encrypted on the device.
 - **December 2026:**
