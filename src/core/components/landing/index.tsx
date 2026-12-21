@@ -291,7 +291,7 @@ export default function Landing() {
                         <p className="eyebrow"><span className="dot">●</span> The CWT utility token</p>
                         <h2 className="cwt__title">What CWT unlocks in the wallet</h2>
                         <p className="cwt__intro">CWT is the native ERC-20 utility token of Cold Wallet. It trades on-chain on SushiSwap.</p>
-                        <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: advanced charts, balance-history graphs that show how your wealth changed over time, unlimited sources and priority market sync. CWT is how you'll get it cheaper or without paying at all.</p>
+                        <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: advanced charts, unlimited sources and priority market sync. CWT is how you'll get it cheaper or without paying at all.</p>
 
                         <div className="util-list">
                             {CWT_UTILS.map((u) => <UtilRow key={u.title} {...u} />)}
