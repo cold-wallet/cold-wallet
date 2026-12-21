@@ -162,7 +162,7 @@ body {
     grid-template-rows: repeat(4, auto) 1fr; min-height: 0;
     column-gap: 16px; align-content: start; padding-top: 8px;
   }
-  .app:not(.m-classic) .not-stored { grid-column: 1 / -1; grid-row: 1; }
+  .app:not(.m-classic) .main__notes { grid-column: 1 / -1; grid-row: 1; }
   .app:not(.m-classic) .brand { grid-column: 1; grid-row: 2; padding-top: 0; margin-bottom: var(--col-gap); gap: 5px; }
   .app:not(.m-classic) .kpi-total { grid-column: 1; grid-row: 3; margin-bottom: var(--col-gap); }
   /* (to the bottom of the rows beside Allocation, see below) */
@@ -1898,6 +1898,8 @@ body:has(.scrim) { overflow: hidden; }
   border-color: color-mix(in oklab, var(--danger) 40%, transparent);
   background: color-mix(in oklab, var(--danger) 8%, transparent);
 }
+/* The Terms of Use or the Privacy Policy changed (dashboard): said once. */
+.terms-note { margin: 0 0 14px; }
 /* The words to write down: blurred under a cover until tapped. */
 .phrase-reveal { position: relative; }
 .phrase-reveal:not(.is-revealed) .phrase-words { filter: blur(5px); user-select: none; }

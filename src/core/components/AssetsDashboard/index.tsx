@@ -52,6 +52,7 @@ import { trackedAddresses, walletAddresses } from "../../integrations/metamask/w
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { normalizeAmount } from "../../utils/amount";
+import { termsDateText } from "../../domain/termsDate";
 import {
     assetSlices,
     chartData,
@@ -623,13 +624,25 @@ export default function AssetsDashboard({ props }: { props: Props }) {
 
             {/* ===== Overview ===== */}
             <main className="main">
-                {props.walletNotStored && (
-                    <p className="pin-changed not-stored" role="alert">
-                        This browser couldn&apos;t save the wallet (its storage may be full), so it won&apos;t be here once this page
-                        is closed. Export a backup now.{' '}
-                        <button className="pin-changed__link" onClick={() => { props.setShowConfigsWindow(true); props.setImportOrExportSettingRequested('export'); }}>Export backup</button>
-                    </p>
-                )}
+                {(props.walletNotStored || props.termsChanged) && <div className="main__notes">
+                    {props.walletNotStored && (
+                        <p className="pin-changed not-stored" role="alert">
+                            This browser couldn&apos;t save the wallet (its storage may be full), so it won&apos;t be here once this page
+                            is closed. Export a backup now.{' '}
+                            <button className="pin-changed__link" onClick={() => { props.setShowConfigsWindow(true); props.setImportOrExportSettingRequested('export'); }}>Export backup</button>
+                        </p>
+                    )}
+                    {/* said once: closing it keeps the date of these texts in the wallet (see termsDate). The links open
+                        in a tab of their own: this one's wallet stays open */}
+                    {props.termsChanged && (
+                        <p className="pin-changed terms-note" role="note">
+                            The <a className="pin-changed__link" href="/terms" target="_blank" rel="noopener">Terms of Use</a> and
+                            the <a className="pin-changed__link" href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a> changed
+                            on {termsDateText()}. Using Cold Wallet from now on means you accept them.{' '}
+                            <button className="pin-changed__link" onClick={props.acknowledgeTerms}>Got it</button>
+                        </p>
+                    )}
+                </div>}
                 <div className="main__head">
                     <div className="main__title">
                         Overview {!empty && <span>· {valued.length} holding{valued.length === 1 ? '' : 's'}<span className="main__across"> across </span><span className="main__dot"> · </span>{sourceCount} source{sourceCount === 1 ? '' : 's'}</span>}

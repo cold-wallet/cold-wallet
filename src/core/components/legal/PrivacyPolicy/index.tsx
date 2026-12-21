@@ -1,4 +1,5 @@
 import '../index.css'
+import {termsDateText} from "../../../domain/termsDate";
 import {PROXY_HOSTS} from "../../../../../proxy/exchanges";
 import {DIRECT, PASS_PHRASE_SENT} from "../../../integrations/ccxt/exchangeProxy";
 import {exchangeTitle} from "../../../integrations/ccxt/exchangeNames";
@@ -11,7 +12,7 @@ export default function PrivacyPolicy() {
     return (
         <div className="privacy-policy--container">
             <h1>Privacy Policy</h1>
-            <p><b>Version from: December 21, 2026</b></p>
+            <p><b>Version from: {termsDateText()}</b></p>
             <p><b>Cold-Wallet</b> (hereinafter <b>“we”</b>, <b>“us”</b>, <b>“our”</b>) respects and understands the
                 importance of protecting your private data, and is committed to protecting your privacy rights to the
                 maximum extent possible.</p>
@@ -192,7 +193,8 @@ export default function PrivacyPolicy() {
             <p>We may update this Policy from time to time by posting a new version on our website. Any changes we make
                 to this Policy will be posted on our website so that you are always aware of what information we
                 collect, how we may use that information, and under what circumstances we may disclose it to third
-                parties.</p>
+                parties. The app tells you of a new version of this Policy or of the Terms of Use when your wallet
+                is next opened, and keeps in the wallet the date of the version you were told of.</p>
             <h2>Your rights</h2>
             <p>Your main rights regarding our processing of your personal data include:</p>
             <ol>

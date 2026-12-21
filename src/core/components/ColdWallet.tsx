@@ -42,6 +42,7 @@ import {assetRefreshScope, okxPartScope} from "../refresh/scopes";
 import {binanceSectionOf} from "../integrations/binance/binanceApiClient";
 import {okxAssetPart} from "../integrations/okx/okxApiClient";
 import {isCacheKey, newCacheKey} from "../utils/cacheKey";
+import {TERMS_DATE, termsChangedSince} from "../domain/termsDate";
 import {isAddressSource, METAMASK} from "../refresh/scopeKeys";
 import type {DeviceKeyStore} from "../services/DeviceKeyStore";
 import {page} from "../utils/page";
@@ -109,6 +110,17 @@ export default function ColdWallet(
         lockedBefore: startInDemoMode ? null : lockedBeforeUpdate,
         passkeyAskedBefore: !startInDemoMode && passkeyAskedBefore,
     });
+
+    // The Terms of Use and the Privacy Policy changed since this wallet's user agreed to them or was told: said
+    // once on the dashboard, until the note is closed. One who ticked the box on the start screen in this visit
+    // (a wallet restored there) has agreed to those in force: it is kept without a note.
+    const termsToTell = loggedIn && !isDemoMode && !shouldEnterPinCode && userDataHolder.pinCodeEncrypted
+        && termsChangedSince(userData.terms);
+    const acknowledgeTerms = () => changeUserData((now) => termsChangedSince(now.terms) ? {...now, terms: TERMS_DATE} : now);
+    useEffect(() => {
+        if (termsToTell && termsAndPolicyAgreed) acknowledgeTerms();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [termsToTell, termsAndPolicyAgreed, userData]);
 
     // The wallet's balances and addresses are saved encrypted with its own cache key, kept inside its
     // encrypted data: readable only while it is open. So is its history, with a key of its own. A wallet
@@ -461,6 +473,8 @@ export default function ColdWallet(
     // A new wallet is created locked with a passkey or a PIN and opens unlocked.
     async function createNewWallet(create: (data: UserData) => Promise<void>) {
         const newUserData = new UserData(uuidGenerator.generateUUID());
+        // (created with the box ticked)
+        newUserData.terms = TERMS_DATE;
         // set before the wallet opens: the render that opens it picks this up
         addAssetAfterCreate.current = newUserData.id;
         try {
@@ -856,6 +870,7 @@ export default function ColdWallet(
         pinChanged, setPinChanged,
         verifyPin, setWalletPin,
         vaultInfo, setPassPhrase, verifyPassPhrase, walletNotStored,
+        termsChanged: termsToTell && !termsAndPolicyAgreed, acknowledgeTerms,
         passPhraseSettingsRequested, setPassPhraseSettingsRequested,
         passPhraseJustSet, setPassPhraseJustSet,
         passkeysHere, verifyPasskey, addPasskey, removePasskey,

@@ -214,6 +214,10 @@ export default interface Props {
     setPassPhrase: (phrase: string, check: PinCheck, kind?: PassPhraseKind) => Promise<void>,
     /** the wallet couldn't be stored in this browser (storage full): it is only in this page */
     walletNotStored: boolean,
+    /** the Terms of Use or the Privacy Policy changed since this wallet's user agreed to them or was told */
+    termsChanged: boolean,
+    /** the user has seen that: not told again */
+    acknowledgeTerms: () => void,
     /** Settings → Pass-phrase is open */
     passPhraseSettingsRequested: boolean,
     setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,

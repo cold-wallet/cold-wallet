@@ -109,6 +109,10 @@ export default class UserData {
      *  Added the first time the wallet opens without one. */
     historyKey?: string;
 
+    /** The date of the Terms of Use and the Privacy Policy this wallet's user agreed to, or was last told of
+     *  (see termsDate). None, or an earlier one than those in force: the wallet is told of the change once. */
+    terms?: string;
+
     /** Set on a demo wallet's data: a backup made in the demo says so inside what is encrypted too,
      *  so it can't pass for a real wallet's (see parseBackupToken). */
     demo?: true;

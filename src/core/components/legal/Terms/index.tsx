@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react'
 import '../index.css'
+import {termsDateText} from "../../../domain/termsDate";
 
 function Section({title, children}: { title: string, children: ReactNode }) {
     return (
@@ -23,7 +24,7 @@ export default function Terms() {
     return (
         <div className="terms-of-use--container">
             <h1>Terms of Use</h1>
-            <p>Last updated: December 21, 2026</p>
+            <p>Last updated: {termsDateText()}</p>
             <p>Please read these Terms of Use carefully before using Our Service.</p>
             <Section title="I. THE MAIN IDEA OF THESE TERMS">
                 <div className="mb-20">
@@ -83,7 +84,8 @@ export default function Terms() {
                         The User agrees to these Terms of Use and to their later changes. Cold-Wallet may
                         change them when the Cold-Wallet Software, the Third-Party Services it is connected to
                         or the law change, or to make them clearer, by publishing the new version on the Site
-                        with its date, and may tell the User of the change in the Cold-Wallet Software. The
+                        with its date, and tells the User of the change in the Cold-Wallet Software when the
+                        Wallet is next opened. The
                         User accepts a change by using the Services after it is published, without agreeing to
                         it separately. A User who does not agree with a change stops using the Services and
                         removes the Wallet, as section X describes.
@@ -571,8 +573,9 @@ export default function Terms() {
                 <Clauses>
                     <li>
                         Cold-Wallet reserves the right to amend or modify any portion of these Terms of Use at
-                        any time by publishing the revised version of the Terms of Use on the Site. Cold-Wallet
-                        may also tell the User of the revised version in the Cold-Wallet Software. The changes
+                        any time by publishing the revised version of the Terms of Use on the Site. The
+                        Cold-Wallet Software tells the User of the revised version when the Wallet is next
+                        opened. The changes
                         will become effective and shall be deemed accepted by the User, the first time the User
                         uses the Services after the publishing of the revised Terms of Use and shall apply on a
                         going-forward basis with respect to any activity initiated after publishing. In the

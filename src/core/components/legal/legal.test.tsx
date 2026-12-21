@@ -7,6 +7,7 @@ import PrivacyPolicy from './PrivacyPolicy';
 import { PROXY_HOSTS } from '../../../../proxy/exchanges';
 import { DIRECT, PASS_PHRASE_SENT } from '../../integrations/ccxt/exchangeProxy';
 import { exchangeTitle } from '../../integrations/ccxt/exchangeNames';
+import { termsDateText } from '../../domain/termsDate';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII',
   'XVIII', 'XIX', 'XX'];
@@ -29,7 +30,7 @@ describe('Terms of Use', () => {
 
   it('is dated, and links to the Privacy Policy', () => {
     const { container } = render(<Terms />);
-    expect(container.textContent).toContain('Last updated: December 21, 2026');
+    expect(container.textContent).toContain('Last updated: ' + termsDateText());
     expect(container.querySelector('a[href="/privacy-policy"]')).toBeTruthy();
   });
 });
@@ -54,6 +55,6 @@ describe('Privacy Policy', () => {
 
   it('is dated', () => {
     const { container } = render(<PrivacyPolicy />);
-    expect(container.textContent).toContain('Version from: December 21, 2026');
+    expect(container.textContent).toContain('Version from: ' + termsDateText());
   });
 });
