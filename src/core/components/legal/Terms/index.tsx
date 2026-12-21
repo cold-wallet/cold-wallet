@@ -639,7 +639,7 @@ export default function Terms() {
                     <p>
                         If you have any questions relating to these Terms of Use, your rights and obligations arising
                         from these Terms and/or your use of the Site and the Service, your Wallet or any other matter,
-                        please, contact us:
+                        please contact us:
                     </p>
                     <address>Email: <a href="mailto:info@cold-wallet.app">info@cold-wallet.app</a></address>
                 </div>
