@@ -25,7 +25,7 @@ The app is at [cold-wallet.app/app](https://cold-wallet.app/app). To look around
 - There is no account and no sign-up. The app runs in your browser.
 - Your wallet is kept only on your device, encrypted with your PIN, pass-phrase or passkey. You can make an encrypted backup to restore it elsewhere.
 - The app only reads. It sends no request that trades, withdraws or moves anything, and read-only API keys are all it needs.
-- Some exchanges don't answer a web page, so requests to them go through our proxy on AWS. It sees the API key, the balances and, for a few exchanges, the pass-phrase, and passes them on without storing them. API secrets are never sent to it.
+- Some exchanges don't answer a web page, so requests to them go through our proxy on AWS. It passes on requests already signed on your device, without the secret key they were signed with, and stores nothing. To be safe, give the app read-only API keys: nothing can be traded or withdrawn with them.
 - Visits to the site are counted with Google Analytics, which gets no balances, keys or addresses.
 
 The [Privacy Policy](https://cold-wallet.app/privacy-policy) has the details.

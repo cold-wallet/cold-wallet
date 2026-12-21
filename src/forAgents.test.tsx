@@ -6,7 +6,6 @@ import { landingHtml, structuredData, textFiles, textOf } from './forAgents';
 import { QUESTIONS, SAFE } from './core/components/landing/facts';
 import { EXCHANGES } from './core/components/landing/sources';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
-import { PASS_PHRASE_SENT } from './core/integrations/ccxt/exchangeProxy';
 import { HOLDER_KEY } from './core/services/UserDataService';
 
 const files = textFiles(whitepaper);
@@ -24,11 +23,9 @@ describe('what is given to those who run no scripts', () => {
     for (const { q, a } of QUESTIONS) for (const words of [q, a]) expect(data).toContain(JSON.stringify(words));
   });
 
-  it('says what the proxy receives, as the Privacy Policy does', () => {
-    const text = files['llms.txt'];
-    expect(text).toContain('It receives the signed request with the API key');
-    const named = text.slice(text.indexOf('the API pass-phrase too: '), text.indexOf('It passes the request'));
-    for (const id of PASS_PHRASE_SENT) expect(named).toContain(exchangeTitle(id));
+  it('says of the proxy that it passes signed requests on, without the secret, and what keeps a key safe', () => {
+    expect(files['llms.txt']).toContain('It passes on requests already signed on your device, without the secret key');
+    expect(files['llms.txt']).toContain('give the app read-only API keys');
   });
 
   it('leads from llms.txt to files that are there', () => {
