@@ -232,7 +232,7 @@ export default function PrivacyPolicy() {
                 it may take us longer than you might expect to respond.</p>
             <h2>Contact Information</h2>
             <p>If you have any questions about this Policy, please contact <span>us</span> :</p>
-            <address>Email: <a href="mailto:cold.wallet.app@gmail.com">cold.wallet.app@gmail.com</a></address>
+            <address>Email: <a href="mailto:info@cold-wallet.app">info@cold-wallet.app</a></address>
         </div>
     )
 }
