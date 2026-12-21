@@ -1,6 +1,7 @@
 import './index.css';
 import React, { useEffect, useRef, useState } from 'react';
 import Slideshow from './Slideshow';
+import Integrations from './Integrations';
 
 // ---- outbound links & token facts (wired per the design handoff) ----
 const CONTRACT = '0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
@@ -63,7 +64,7 @@ function CopyButton() {
     );
 }
 
-type Feature = { n: string; title: string; body: string; icon: React.ReactNode };
+type Feature = { n: string; title: string; body: string; icon: React.ReactNode; link?: { href: string; text: string } };
 const FEATURES: Feature[] = [
     {
         n: '01', title: 'Anonymous by design',
@@ -93,6 +94,7 @@ const FEATURES: Feature[] = [
     {
         n: '06', title: 'Connect what you use',
         body: 'MetaMask, Binance, OKX, Monobank or manual entries. Connect a source and its balances join the rest of your portfolio.',
+        link: { href: '#integrations', text: 'See all integrations' },
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 7H6a3 3 0 0 0 0 6h3" /><path d="M15 7h3a3 3 0 0 1 0 6h-3" /><path d="M8 10h8" /></svg>,
     },
 ];
@@ -236,6 +238,8 @@ export default function Landing() {
                 </div>
             </section>
 
+            <Integrations />
+
             {/* ===== READ-ONLY / TRUST ===== */}
             <section className="band band--alt" id="security">
                 <div className="wrap trust__grid">
@@ -267,6 +271,7 @@ export default function Landing() {
                                 <span className="feat__num">{f.n}</span>
                                 <h3>{f.title}</h3>
                                 <p>{f.body}</p>
+                                {f.link && <a className="feat__link" href={f.link.href}>{f.link.text} <IconArrowRight /></a>}
                             </div>
                         ))}
                     </div>

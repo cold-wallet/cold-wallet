@@ -156,13 +156,17 @@ const OWN_SOURCES = {
     `<path fill="#fff" transform="translate(3.5 9.08) scale(.228)" d="${MONO_WORDMARK}"/></svg>`,
 };
 
+// Huobi's white flame is all but unseen on the pale tile web3icons gives it: its own blue instead.
+const TILE_COLOURS = { huobi: ['#E6EEFA', '#2CA6E0'] };
+
 function buildSources() {
   const dir = path.join(OUT, 'source');
   resetDir(dir);
   const done = [];
   for (const [key, [folder, file]] of Object.entries(SOURCES)) {
-    const svg = w3svg(path.join(W3, folder, file + '.svg.js'));
+    let svg = w3svg(path.join(W3, folder, file + '.svg.js'));
     if (!svg) throw new Error(`source icon missing: ${key} (${folder}/${file})`);
+    if (TILE_COLOURS[key]) svg = svg.replace(...TILE_COLOURS[key]);
     fs.writeFileSync(path.join(dir, key + '.svg'), minify(svg));
     done.push(key);
   }
