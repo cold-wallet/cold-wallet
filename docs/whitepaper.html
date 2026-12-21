@@ -78,9 +78,9 @@
 <ul>
   <li>There is no account and no sign-up. The wallet is kept only on the user’s device, encrypted with a PIN, a
     pass-phrase or a passkey.</li>
-  <li>Some exchanges don’t answer a web page, so requests to them go through our proxy. It sees the API key, the balances
-    and, for a few exchanges, the pass-phrase, and passes them on without storing them. API secrets are never sent to
-    it.</li>
+  <li>Some exchanges don’t answer a web page, so requests to them go through our proxy. It passes on requests already signed on
+    your device, without the secret key they were signed with, and stores nothing. To be safe, give the app read-only API
+    keys: nothing can be traded or withdrawn with them.</li>
   <li>Visits to the site are counted with Google Analytics, which gets no balances, keys or addresses.</li>
   <li>All the code is public, under the GNU General Public License, version 3.</li>
 </ul>
