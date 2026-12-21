@@ -9,6 +9,9 @@ const CONTRACT_SHORT = '0xa999…eb208';
 const SUSHI = 'https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
 const CMC_DEX = 'https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/';
 const GITHUB = 'https://github.com/cold-wallet/cold-wallet';
+const X = 'https://x.com/offColdWallet';
+const THREADS = 'https://www.threads.com/@thecoldwalletapp';
+const INSTAGRAM = 'https://www.instagram.com/thecoldwalletapp/';
 const WHITEPAPER = '/whitepaper.pdf';
 const DEMO = '/demo';
 const TERMS = '/terms';
@@ -41,8 +44,11 @@ const IconGithub = () => (
 const IconX = () => (
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2H21.5l-7.5 8.57L23 22h-6.594l-5.165-6.753L5.34 22H2.08l8.02-9.166L1.5 2h6.76l4.668 6.17L18.244 2Zm-1.16 18h1.83L7.01 3.9H5.06l12.024 16.1Z" /></svg>
 );
-const IconTelegram = () => (
-    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.94 4.6 18.66 20c-.24 1.08-.9 1.34-1.82.84l-5-3.68-2.42 2.32c-.27.27-.49.5-1 .5l.36-5.07L18 6.3c.4-.36-.09-.56-.62-.2L7.3 13.07 2.36 11.5c-1.07-.34-1.1-1.07.22-1.58L20.55 3.1c.9-.33 1.68.2 1.39 1.5Z" /></svg>
+const IconThreads = () => (
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65Zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z" /></svg>
+);
+const IconInstagram = () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" /><circle cx="12" cy="12" r="4.4" /><circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" stroke="none" /></svg>
 );
 
 // ---- copy-to-clipboard contract button (flashes accent on success) ----
@@ -343,8 +349,9 @@ export default function Landing() {
                             </a>
                             <p className="foot__blurb">The anonymous, self-custodied portfolio dashboard for every asset you own, powered by the CWT utility token.</p>
                             <div className="socials" style={{ marginTop: 18 }}>
-                                <a href="#" aria-label="X / Twitter"><IconX /></a>
-                                <a href="#" aria-label="Telegram"><IconTelegram /></a>
+                                <a href={X} {...ext} aria-label="X"><IconX /></a>
+                                <a href={THREADS} {...ext} aria-label="Threads"><IconThreads /></a>
+                                <a href={INSTAGRAM} {...ext} aria-label="Instagram"><IconInstagram /></a>
                                 <a href={GITHUB} {...ext} aria-label="GitHub"><IconGithub /></a>
                             </div>
                         </div>
