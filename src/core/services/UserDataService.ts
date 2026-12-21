@@ -21,7 +21,7 @@ import {
 } from "./passkey";
 
 /** where the wallet is stored */
-const HOLDER_KEY = "userDataHolder";
+export const HOLDER_KEY = "userDataHolder";
 /** how often an open wallet checks that what it is stored with is still there */
 export const STILL_HERE_CHECK_MS = 10_000;
 /** how many of this tab's latest saves are told from another tab's */

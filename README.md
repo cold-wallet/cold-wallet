@@ -6,7 +6,7 @@ Decentralized, anonymous and free open-source financial dashboard running entire
 [Watch CWT trading on CoinMarketCap DEX](https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/)  
 [Whitepaper](public/whitepaper.pdf)
 
-The app is at [cold-wallet.app](https://cold-wallet.app). To look around first, open the [demo](https://cold-wallet.app/demo).
+The app is at [cold-wallet.app/app](https://cold-wallet.app/app). To look around first, open the [demo](https://cold-wallet.app/demo).
 
 ## What it does
 

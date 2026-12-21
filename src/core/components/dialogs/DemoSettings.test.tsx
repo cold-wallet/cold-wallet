@@ -141,7 +141,7 @@ describe('leaving the demo from "Not in the demo"', () => {
     demoSettings(null);
     fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Leave the demo' }));
-    expect(go).toHaveBeenCalledWith('/');
+    expect(go).toHaveBeenCalledWith('/app');
   });
 });
 

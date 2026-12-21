@@ -5,6 +5,7 @@
 // start screen, or the wallet that is there.)
 import React, { useEffect, useRef } from 'react';
 import { page } from '../../utils/page';
+import { APP } from '../../utils/routes';
 import useBackCloses from '../../utils/useBackCloses';
 
 export default function RealWalletNeeded({ what, onStay }: { what: string; onStay: () => void }) {
@@ -30,7 +31,7 @@ export default function RealWalletNeeded({ what, onStay }: { what: string; onSta
         </p>
         <div className="dialog__actions">
           <button className="btn" ref={stay} onClick={onStay}>Stay in demo</button>
-          <button className="btn btn--p" onClick={() => page.go('/')}>Leave the demo</button>
+          <button className="btn btn--p" onClick={() => page.go(APP)}>Leave the demo</button>
         </div>
       </div>
     </div>

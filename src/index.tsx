@@ -6,6 +6,8 @@ import './fonts/fonts.css';
 import './index.css';
 import './design.css';
 import App from './App';
+import Home from './Home';
+import { APP } from './core/utils/routes';
 import reportWebVitals from './reportWebVitals';
 import Terms from "./core/components/legal/Terms";
 import PrivacyPolicy from "./core/components/legal/PrivacyPolicy";
@@ -15,11 +17,11 @@ import Landing from "./core/components/landing";
 const router = createBrowserRouter([
     {
         path: "/",
-        element: <App/>,
+        element: <Home/>,
         errorElement: <ErrorPage/>
     },
     {
-        path: "",
+        path: APP,
         element: <App/>,
         errorElement: <ErrorPage/>
     },

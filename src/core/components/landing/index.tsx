@@ -2,6 +2,7 @@ import './index.css';
 import React, { useEffect, useRef, useState } from 'react';
 import Slideshow from './Slideshow';
 import Integrations from './Integrations';
+import { APP } from '../../utils/routes';
 
 // ---- outbound links & token facts (wired per the design handoff) ----
 const CONTRACT = '0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
@@ -17,7 +18,6 @@ const X = 'https://x.com/offColdWallet';
 const THREADS = 'https://www.threads.com/@thecoldwalletapp';
 const INSTAGRAM = 'https://www.instagram.com/thecoldwalletapp/';
 const WHITEPAPER = '/whitepaper.pdf';
-const APP = '/';
 const DEMO = '/demo';
 const TERMS = '/terms';
 const PRIVACY = '/privacy-policy';
