@@ -17,6 +17,7 @@ import { coinGeckoFailed, coinGeckoPausedFor } from '../coingecko/gate';
 import { addressSourceKey } from './walletAddresses';
 import useWalletCache from '../../../web/storage/walletCache';
 import { newCacheKey } from '../../utils/cacheKey';
+import { HttpRequestError } from 'viem';
 
 /** a holding's refresh scope, of an address of its own (MetaMask isn't on the device in these tests) */
 const ownScope = (id: string) => addressScope(addressSourceKey(id.slice(id.lastIndexOf(' ') + 1)), id);
@@ -657,6 +658,93 @@ describe('the token search', () => {
     rerender({ coins: null, read: true, listed: null });
     await waitFor(() => expect(amounts(result.current.metaMaskAssets)).toEqual(['ETH 1.5']), { timeout: 5_000 });
   }, 15_000);
+
+  describe('with a network whose nodes refuse', () => {
+    beforeEach(() => { vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
+    afterEach(() => vi.useRealTimers());
+    const pass = async (ms: number) => {
+      for (let t = 0; t < ms; t += 500) await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    };
+    const REFUSED = { status: 'failure', error: new HttpRequestError({ url: 'https://node.example', status: 429 }) };
+    /** the tokens answered by this (their balances: see `held`) */
+    const answering = (answers: (c: { address: string, chainId: number }) => boolean) =>
+      chain.readContracts.mockImplementation(async (_config: unknown, { contracts }: { contracts: { address: string, chainId: number, functionName: string }[] }) =>
+        contracts.map((c) => (answers(c) ? { status: 'success', result: c.functionName === 'decimals' ? 18 : (held[c.address] ?? 0n) } : REFUSED)));
+    const asksOf = (chainId: number) => chain.readContracts.mock.calls
+      .filter(([, { contracts }]) => contracts.some((c: { chainId: number }) => c.chainId === chainId)).length;
+    const nodesUp = () => chain.getPublicClient.mockImplementation(() => ({ getBalance: async () => 0n }));
+    const POL = POL_CONTRACT;
+
+    it('the others are searched, it is asked again later, and only then is the address wholly searched', async () => {
+      nodesUp();
+      held = { [POL]: 5n * 10n ** 18n, [WETH]: 10n ** 18n };
+      let up = false;
+      answering((c) => c.chainId !== 137 || up);
+      const { result, done, scanNow } = searching({}, {}, { binance, coins: tailCoins });
+      await pass(4_000);
+      expect(done()).toBe(true);
+      expect(amounts(result.current.metaMaskAssets)).toEqual(['WETH 1']);
+      expect(result.current.addressRead(WALLET)).toBe(false);
+      expect(result.current.noteOf(WALLET)).toMatch(/^Not all tokens on Polygon are checked yet/);
+      expect(sourceOf(result.current, WALLET)).toMatchObject({ searched: false, asRead: false });
+      expect(scanNow().behind).toMatchObject({ 137: { whole: true } });
+      // asked again, less and less often
+      await pass(60_000);
+      expect(asksOf(137)).toBeGreaterThanOrEqual(3);
+      expect(asksOf(137)).toBeLessThanOrEqual(4);
+      const others = asksOf(1);
+      up = true;
+      await pass(90_000);
+      expect(amounts(result.current.metaMaskAssets)).toEqual(['POL 5', 'WETH 1']);
+      expect(result.current.addressRead(WALLET)).toBe(true);
+      expect(result.current.noteOf(WALLET)).toBeNull();
+      expect(scanNow().behind).toBeUndefined();
+      expect(asksOf(1)).toBe(others); // the other networks weren't asked over again
+    });
+
+    it('a token\'s decimals refused: it is found the next time, not a day later', async () => {
+      nodesUp();
+      held = { [WETH]: 10n ** 18n };
+      let refusals = 1;
+      chain.readContracts.mockImplementation(async (_config: unknown, { contracts }: { contracts: { address: string, functionName: string }[] }) =>
+        contracts.map((c) => (c.functionName !== 'decimals' ? { status: 'success', result: held[c.address] ?? 0n }
+          : refusals-- > 0 ? REFUSED : { status: 'success', result: 18 })));
+      const { result } = searching({}, {}, { binance, coins: tailCoins });
+      await pass(4_000);
+      expect(result.current.metaMaskAssets).toEqual([]);
+      expect(result.current.addressRead(WALLET)).toBe(false);
+      await pass(15_000);
+      expect(amounts(result.current.metaMaskAssets)).toEqual(['WETH 1']);
+      expect(result.current.addressRead(WALLET)).toBe(true);
+    });
+
+    it('a token it never reads, while it reads the rest, is passed by after a few tries', async () => {
+      nodesUp();
+      held = { [ZZB]: 10n ** 18n };
+      answering((c) => c.address !== ZZA);
+      const { result, scanNow } = searching({}, {}, { binance, coins: tailCoins });
+      await pass(5_000);
+      expect(result.current.addressRead(WALLET)).toBe(false);
+      expect(amounts(result.current.metaMaskAssets)).toEqual(['ZZB 1']);
+      await pass(11 * 60_000);
+      expect(scanNow().behind).toBeUndefined();
+      expect(result.current.addressRead(WALLET)).toBe(true);
+    });
+
+    it('no network answers: it is the connection, and the search stays where it is', async () => {
+      chain.getPublicClient.mockImplementation(() => ({ getBalance: async () => { throw new Error('offline'); } }));
+      let up = false;
+      answering(() => up);
+      const { result, scanNow } = searching({}, {}, { binance, coins: tailCoins });
+      await pass(30_000);
+      expect(scanNow()).toBeUndefined();
+      expect(asksOf(1)).toBe(1);
+      up = true;
+      nodesUp();
+      await pass(40_000);
+      expect(result.current.addressRead(WALLET)).toBe(true);
+    });
+  });
 });
 
 describe('the addresses kept with the wallet', () => {

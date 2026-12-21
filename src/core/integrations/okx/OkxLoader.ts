@@ -114,11 +114,12 @@ const OkxLoader = (
         okxCurrenciesFetchedAt,
         setOkxCurrenciesFetchedAt
     ] = storageFactory.createStorage<number>("okxCurrenciesFetchedAt", () => 0);
-    // held coins the list was found not to have although fresh (delisted, left in a wallet)
+    // held coins the list was found not to have although fresh (delisted, left in a wallet): the wallet's
+    // own, kept with its balances
     const [
         okxUnlisted,
         setOkxUnlisted
-    ] = storageFactory.createStorage<string[]>("okxUnlisted", () => []);
+    ] = userDataStorageFactory.createStorage<string[]>("okxUnlisted", () => []);
     const [okxCurrenciesLoaded, setOkxCurrenciesLoaded] = useState(() => !!okxCurrencies);
     const listAtStart = useAnsweredAtStart(!!okxCurrencies);
     const marketsTriedAt = useRef(0);

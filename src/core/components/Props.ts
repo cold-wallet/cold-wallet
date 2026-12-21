@@ -49,7 +49,8 @@ export interface RefreshControls {
     scanOfAddress?: (address: string) => MetaMaskScanProgress | null;
     /** an address's tokens were looked for, and what was found can be shown (false: nothing is known of it yet) */
     addressRead?: (address: string) => boolean;
-    /** what to say, quietly, of an address that is read, but not all of it (see ChainAddressLoader.chainNoteOf) */
+    /** what to say, quietly, of an address that is read, but not all of it (see ChainAddressLoader.chainNoteOf,
+     *  MetaMaskLoader.noteOf) */
     addressNote?: (address: string) => string | null;
     /** the wallet's Bitcoin or Litecoin key an address is one of (its balance is counted there); undefined: none */
     keyOfAddress?: (address: string) => TrackedAddress | undefined;
@@ -214,6 +215,10 @@ export default interface Props {
     setPassPhrase: (phrase: string, check: PinCheck, kind?: PassPhraseKind) => Promise<void>,
     /** the wallet couldn't be stored in this browser (storage full): it is only in this page */
     walletNotStored: boolean,
+    /** the Terms of Use or the Privacy Policy changed since this wallet's user agreed to them or was told */
+    termsChanged: boolean,
+    /** the user has seen that: not told again */
+    acknowledgeTerms: () => void,
     /** Settings → Pass-phrase is open */
     passPhraseSettingsRequested: boolean,
     setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,

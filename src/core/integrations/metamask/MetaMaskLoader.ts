@@ -22,8 +22,9 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
 import {erc20Abi, formatUnits} from "viem";
-import {afterBatch, askedProgress, askPopular, balancesOf, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, withoutAddress} from "./scanQueue";
+import {afterBatch, afterCatchUp, askedProgress, askPopular, balancesOf, behindAfter, behindOf, BehindPart, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, wentThrough, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
+import {isNetworkRefusal, RestingNetworks} from "./networkRefusal";
 import type {MetaMaskAnswer} from "./useMetaMaskSwitch";
 import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
 
@@ -173,7 +174,14 @@ export interface BalanceRequest {
 
 const BATCH_SIZE = 300;
 const REQUEST_DELAY_MS = 2000;
-const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (rate limit etc.)
+const FAILURE_PAUSE_MS = 60_000;       // back off after a whole-batch RPC failure (no connection etc.)
+/** this many networks asked at once, and none answers: it is the device's connection, not they */
+const NO_CONNECTION_FROM = 3;
+/** a network that answers, but refuses the same tokens this many times in a row: it is these tokens (one that takes
+ *  all a request may use, say), and they are passed by */
+const SAME_TOKENS_REFUSED = 6;
+/** a network that refused everything this many times in a row is told of (see noteOf) */
+const TOLD_FROM = 3;
 const SCAN_INTERVAL_MS = 30 * 60_000;  // the popular tokens are searched again this often (no re-scan per mount)
 const FULL_SCAN_INTERVAL_MS = 24 * 60 * 60_000; // all of them (the long tail too) this often, or when asked
 /** how often the chains' own coins are read while there is no list of tokens to search yet (see readFirst) */
@@ -425,6 +433,9 @@ export default function MetaMaskLoader(
     const [savedScans, setScanState] = storageFactory.createStorage<unknown>("metamaskScan", () => ({}));
     const scanStates = useMemo(() => readScanStates(savedScans), [savedScans]);
     const scanPauseUntil = useRef(0); // RPC backoff after a whole-batch failure
+    const networks = useRef(new RestingNetworks()).current; // those that refused, each resting on its own
+    /** how many times in a row the same tokens were refused, by address and network (see SAME_TOKENS_REFUSED) */
+    const sameRefused = useRef(new Map<string, { at: number, times: number }>());
     const scanning = useRef(false);   // prevent overlapping ticks when a batch runs > REQUEST_DELAY_MS
 
 
@@ -523,7 +534,10 @@ export default function MetaMaskLoader(
         // (demo mode not on yet / binanceCurrencies still null) and stayed [] until balances changed.
     }, [isDemoMode, metaMaskKept, demoAssets, binanceCurrencies, reading, scanAccounts, inMetaMask, names, metaMaskUserData])
 
-    const fetchAllBalances = async (requests: BalanceRequest[]) => {
+    /** The balances, one for each request (null: not read), and which of the requests the network's nodes refused
+     *  (`refused`: they are to be asked again; a contract's own error isn't one). */
+    const fetchAllBalances = async (requests: BalanceRequest[]): Promise<{ results: Array<AddressBalanceResult | null>, refused: Set<number> }> => {
+        const refused = new Set<number>();
         const tokenRequests = requests
             .map((req, index) => ({req, index}))
             .filter(({req}) => !!req.token);
@@ -543,12 +557,15 @@ export default function MetaMaskLoader(
         } catch (e) {
             console.warn("Error fetching token balance", e)
             if (requests.length === 1) {
-                return [null];
+                return {results: [null], refused: new Set([0])};
             }
             throw new Error(REDUCE_BATCH_SIZE_ERROR);
         }
 
-        // non-zero hits (a revert / down RPC / etc. stays null and is skipped, as before)
+        tokenResults.forEach((res, idx) => {
+            if (res.status !== 'success' && isNetworkRefusal(res.error)) refused.add(tokenRequests[idx].index);
+        });
+        // non-zero hits (a revert / down RPC / etc. stays null and is skipped)
         const hits = tokenResults
             .map((res, idx) => ({res, ...tokenRequests[idx]}))
             .filter(({res}) => res.status === 'success' && (res.result as bigint) > 0n)
@@ -566,8 +583,9 @@ export default function MetaMaskLoader(
                     })),
                     allowFailure: true,
                 });
-            } catch { /* whole decimals call failed — those tokens just resolve next round */ }
+            } catch { needDecimals.forEach(h => refused.add(h.index)); }
             decResults.forEach((res, i) => {
+                if (res && res.status !== 'success' && isNetworkRefusal(res.error)) refused.add(needDecimals[i].index);
                 if (res && res.status === 'success') {
                     const h = needDecimals[i];
                     decimalsCache.current.set(decimalsKey(h.req.chainId, h.req.token!), Number(res.result));
@@ -582,7 +600,7 @@ export default function MetaMaskLoader(
             return client.getBalance({address: req.address})
                 .then(result => ({index, result}))
                 // chain RPC down / flaky → skip this native balance, never reject the batch
-                .catch(() => ({index, result: null}));
+                .catch(() => { refused.add(index); return {index, result: null}; });
         }).filter(Boolean)) as Promise<{ index: number, result: bigint | null }>[];
 
         const nativeResults = await Promise.all(nativePromises);
@@ -643,7 +661,7 @@ export default function MetaMaskLoader(
             }
         });
 
-        return results;
+        return {results, refused};
     }
 
     // Addresses taken off the wallet (see forgetMetaMaskAddress), or of a wallet another one replaced (see
@@ -699,7 +717,7 @@ export default function MetaMaskLoader(
             const isForgotten = forgottenSince();
             let results: Array<AddressBalanceResult | null>;
             try {
-                results = await fetchAllBalances(asked.map(a => a.request));
+                results = (await fetchAllBalances(asked.map(a => a.request))).results;
             } catch {
                 // the whole batch failed (a network that doesn't answer): each is tried again
                 asked.forEach(a => settle.fail(a.key, 'The network did not answer', 'retry', !loud(a.key)));
@@ -801,18 +819,91 @@ export default function MetaMaskLoader(
         return options;
     };
 
+    /** the networks an address's search went on without */
+    const behindNow = (address: string) => behindOf(scanOf(scanStates, address), tokenList.length, Date.now(), SCAN_INTERVAL_MS,
+        popularTokens, FULL_SCAN_INTERVAL_MS, tokenListPlaces);
+
+    /** Ask a network the search went on without for its tokens again, from where it refused. */
+    const catchUp = async (address: string, {chainId, at, end}: BehindPart) => {
+        const options = optionsFor(address);
+        const isForgotten = forgottenSince();
+        /** the network's next `count` places of the list from `from` on */
+        const placesFrom = (from: number, count: number) => {
+            const found: number[] = [];
+            for (let i = from; i < end && found.length < count; i++) if (options[i].chainId === chainId) found.push(i);
+            return found;
+        };
+        scanning.current = true;
+        try {
+            const asked = placesFrom(at, batchSize);
+            const last = asked[asked.length - 1] ?? end;
+            /** where it is after this (null: nothing of it is missing any more) */
+            let then: number | null = placesFrom(last + 1, 1)[0] ?? null;
+            if (asked.length) {
+                // (and the address's own balance there: does the network answer at all?)
+                const {results, refused} = await fetchAllBalances([...asked.map(i => options[i]), {address: address as `0x${string}`, chainId, symbol: ''}]);
+                if (isForgotten(address)) return;
+                const read = results.slice(0, asked.length);
+                setMetaMaskUserData(prev => {
+                    const updated = JSON.parse(JSON.stringify(prev)) as MetaMaskAccount;
+                    const out = applyBalances(updated, read) ? updated : prev;
+                    latestData.current = out;
+                    return out;
+                });
+                const same = `${address}|${chainId}`;
+                const first = asked.findIndex((_, i) => refused.has(i));
+                if (first < 0) {
+                    networks.answered(chainId);
+                    sameRefused.current.delete(same);
+                } else {
+                    const answers = refused.size <= asked.length; // (something of it all was answered)
+                    networks.refused(chainId, Date.now(), first > 0);
+                    const was = sameRefused.current.get(same);
+                    const times = !answers ? 0 : was?.at === asked[first] ? was.times + 1 : 1;
+                    then = asked[first];
+                    if (times >= SAME_TOKENS_REFUSED) {
+                        const beyond = asked.findIndex((_, i) => i > first && !refused.has(i));
+                        then = placesFrom(beyond < 0 ? last + 1 : asked[beyond], 1)[0] ?? null;
+                        console.warn(`metamask: ${chainIdToName[chainId] || chainId} doesn't read some tokens, passed by`);
+                        networks.answered(chainId); // (it does, for the rest)
+                        sameRefused.current.delete(same);
+                    } else {
+                        sameRefused.current.set(same, {at: asked[first], times});
+                    }
+                }
+            }
+            if (listNow.current === tokenList) {
+                setScanState((prev: unknown) => afterCatchUp(readScanStates(prev), address, chainId, then, tokenListPlaces));
+            }
+        } catch (e) {
+            scanPauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
+            setBatchSize(b => Math.max(1, Math.floor(b / 2)));
+            console.log("metamask: pausing + reducing batch", e instanceof Error ? e.message : String(e));
+        } finally {
+            scanning.current = false;
+        }
+    };
+
     // One sweep slice per tick, of one address at a time. Resumes from the persisted cursor, backs off
     // on RPC failure, and leaves an address alone while it rests: its popular tokens are searched again
     // after half an hour, all of them after a day (no re-scan on every mount).
     const scanTick = async () => {
         if (scanning.current) return;
         if (!reading || !tokenList.length || !loadingUserDataAllowed) return;
-        if (Date.now() < scanPauseUntil.current) return;
+        const now = Date.now();
+        if (now < scanPauseUntil.current) return;
 
         // Which address, where and up to where: a half-finished sweep is resumed ONLY when still mid-list
         // and recent (last tick < half an hour ago — older means its head data has aged out); see nextScan.
-        const next = nextScan(scanStates, scanAccounts, tokenList.length, Date.now(), SCAN_INTERVAL_MS,
+        const next = nextScan(scanStates, scanAccounts, tokenList.length, now, SCAN_INTERVAL_MS,
             popularTokens, FULL_SCAN_INTERVAL_MS, tokenListPlaces);
+        // a network the search went on without, once it has rested: before the long tail, after the popular tokens
+        if (!next || next.index >= popularTokens) {
+            for (const a of scanAccounts) {
+                const part = behindNow(a).find(p => !networks.isResting(p.chainId, now));
+                if (part) return catchUp(a, part);
+            }
+        }
         if (!next) return;
         const {address, index, until} = next;
         const options = optionsFor(address);
@@ -820,8 +911,23 @@ export default function MetaMaskLoader(
 
         scanning.current = true;
         try {
-            const slice = options.slice(index, Math.min(until, index + (batchSize === 2 ? 1 : batchSize)));
-            const nextIndex = index + slice.length;
+            // The next tokens, but for those of the networks it goes on without: behind already (from their place
+            // on), or resting after they refused (behind from here).
+            const parts = behindNow(address);
+            const behindFrom = new Map(parts.map(p => [p.chainId, p.at]));
+            const missed = new Map<number, number>(); // by network: the first place of it not read
+            const miss = (chainId: number, at: number) => { if (at < (missed.get(chainId) ?? Infinity)) missed.set(chainId, at); };
+            const slice: BalanceRequest[] = [];
+            const placeOf: number[] = [];
+            const size = batchSize === 2 ? 1 : batchSize;
+            let nextIndex = index;
+            for (; nextIndex < until && slice.length < size; nextIndex++) {
+                const {chainId} = options[nextIndex];
+                if (nextIndex >= (behindFrom.get(chainId) ?? Infinity)) continue;
+                if (networks.isResting(chainId, now)) { miss(chainId, nextIndex); continue; }
+                slice.push(options[nextIndex]);
+                placeOf.push(nextIndex);
+            }
             const complete = nextIndex >= options.length;
             // a search of the popular tokens alone ends at the end of them
             const ended = complete || nextIndex >= until;
@@ -829,9 +935,19 @@ export default function MetaMaskLoader(
             // search no longer covers, so they don't freeze (see keptOutsideSearch).
             const extra = complete
                 ? keptOutsideSearch(balancesOf(latestData.current, address), options, coinGeckoCurrencies, coinGeckoTokens) : [];
-            const results = await fetchAllBalances([...slice, ...extra]);
+            const {results, refused} = await fetchAllBalances([...slice, ...extra]);
             // the address was taken off the wallet meanwhile (and maybe put on it again): nothing of it comes back
             if (isForgotten(address)) return;
+            const answering = new Set(slice.filter((_, i) => !refused.has(i)).map(r => r.chainId));
+            const refusing = new Set(slice.filter((_, i) => refused.has(i)).map(r => r.chainId));
+            if (!answering.size && refusing.size >= NO_CONNECTION_FROM) {
+                // none answers: this batch is asked again later
+                scanPauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
+                return;
+            }
+            slice.forEach((r, i) => { if (refused.has(i)) miss(r.chainId, placeOf[i]); });
+            refusing.forEach(chainId => networks.refused(chainId, Date.now(), answering.has(chainId)));
+            answering.forEach(chainId => { if (!refusing.has(chainId)) networks.answered(chainId); });
             // Applied to the latest balances, not a copy from when this batch started: a token
             // refreshed by hand meanwhile keeps its new amount.
             setMetaMaskUserData(prev => {
@@ -857,7 +973,7 @@ export default function MetaMaskLoader(
             // where it is now, and this slice is searched again)
             if (listNow.current === tokenList) {
                 setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended,
-                    tokenListPlaces, popularTokens, index));
+                    tokenListPlaces, popularTokens, index, behindAfter(parts, missed, tokenListPlaces)));
             }
             if (complete) {
                 console.log(`metamask scan complete: ${options.length} tokens`);
@@ -896,7 +1012,7 @@ export default function MetaMaskLoader(
         if (!due.length) return;
         due.forEach(a => firstReadAt.current.set(a, now));
         const isForgotten = forgottenSince();
-        const results = await fetchAllBalances(due.flatMap(nativeRequests));
+        const {results} = await fetchAllBalances(due.flatMap(nativeRequests));
         // (an address taken off the wallet meanwhile: nothing of it comes back)
         const kept = results.map(r => (r && !isForgotten(r.address) ? r : null));
         setMetaMaskUserData(prev => {
@@ -953,7 +1069,7 @@ export default function MetaMaskLoader(
     // The tokens already found are read again once the wallet opens, then every now and then: a whole
     // search takes longer than most visits. Not before one has been done (it reads them as it goes);
     // what failed is left to its retry.
-    const searched = scanAccounts.some(a => wasSearched(scanOf(scanStates, a)));
+    const searched = scanAccounts.some(a => wentThrough(scanOf(scanStates, a)));
     const readKnown = () => {
         const status = tracker.current();
         const now = Date.now();
@@ -1025,6 +1141,19 @@ export default function MetaMaskLoader(
     /** an address's tokens were looked for, and what was found is shown: one that shows none has none */
     const addressRead = (address: string) => isDemoMode || isRead(address.toLowerCase());
 
+    /** what to say, quietly, of an address whose search went on without some networks: they don't answer, and what
+     *  it holds there may be missing; null: nothing (nor while the search goes on, or for a refusal or two) */
+    const noteOf = (address: string): string | null => {
+        const a = address.toLowerCase();
+        if (isDemoMode || !scanAccounts.includes(a) || searchOf([a])) return null;
+        const names = behindNow(a)
+            .filter(p => !wasSearched(scanOf(scanStates, a)) || networks.timesRefused(p.chainId) >= TOLD_FROM)
+            .map(p => chainIdToName[p.chainId] || String(p.chainId));
+        if (!names.length) return null;
+        const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+        return `Not all tokens on ${listed} are checked yet: ${names.length > 1 ? 'the networks aren’t' : 'the network isn’t'} answering. The app keeps asking.`;
+    };
+
     // Forget the cached balances and scan progress (a new wallet replaced the old one). The answers still
     // on their way for the old one's addresses don't land in the new one (those it has too are searched
     // from the start, see timesForgotten).
@@ -1063,6 +1192,7 @@ export default function MetaMaskLoader(
         searchOfAddress,
         awaitedSearchOf,
         addressRead,
+        noteOf,
         metaMaskWallet: wallet,
         /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it
          *  gives, or until it answers, those it gave last time */

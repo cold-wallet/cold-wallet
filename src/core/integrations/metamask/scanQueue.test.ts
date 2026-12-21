@@ -1,4 +1,4 @@
-import { afterBatch, askedProgress, askPopular, balancesOf, tokenId, tokenPlaces, isAddress, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
+import { afterBatch, afterCatchUp, askedProgress, askPopular, balancesOf, behindAfter, behindOf, tokenId, tokenPlaces, isAddress, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, uniqueAddresses, wasSearched, withoutAddress } from './scanQueue';
 
 const A = '0x00000000000000000000000000000000000000a1';
 // a list of `length` tokens named by number, the first 1200 the popular ones; `removed` tokens of the
@@ -355,5 +355,68 @@ describe('Binance\'s coins coming while a search goes on', () => {
   it('one still among the first popular tokens, or not begun, is left as it is', () => {
     const half = run({}, before, 2, 1);
     expect(popularGrew(half.states, [A, B], 2)).toBe(half.states);
+  });
+});
+
+describe('a network the search goes on without', () => {
+  const DAY = 24 * REST * 2;
+  const places = placesOf(10_000);
+  const behind = (scan: object | undefined, now = NOW, at = places) => behindOf(scan as never, 10_000, now, REST, 1200, DAY, at);
+  /** a batch of a whole search from `from` to `to`, with networks refusing at these places */
+  const batch = (states: object, from: number, to: number, refused: [number, number][] = [], now = NOW) =>
+    afterBatch(states as never, A, to, to >= 10_000, now, to >= 10_000, places, 1200, from,
+      behindAfter(behind(scanOf(states as never, A), now), new Map(refused), places));
+
+  it('is behind from the first place it refused, up to where the search has got; kept in the saved search', () => {
+    let states = batch({}, 0, 300, [[250, 40]]);
+    expect(behind(states[A])).toEqual([{ chainId: 250, at: 40, end: 300, whole: false }]);
+    states = batch(JSON.parse(JSON.stringify(states)), 300, 1500);
+    expect(behind(states[A])).toEqual([{ chainId: 250, at: 40, end: 1500, whole: false }]);
+    // caught up on with the search still going on: the search asks that network itself from there on
+    states = afterCatchUp(states, A, 250, 700, places);
+    expect(behind(states[A])).toEqual([{ chainId: 250, at: 700, end: 1500, whole: false }]);
+    states = afterCatchUp(states, A, 250, null, places);
+    expect(behind(states[A])).toEqual([]);
+    expect(states[A].behind).toBeUndefined();
+    expect(wasSearched(states[A])).toBe(false);
+  });
+
+  it('a search that ended without a network is whole once it is caught up on, not before', () => {
+    let states = batch(batch({}, 0, 5000, [[250, 40], [1, 3000]]), 5000, 10_000);
+    expect(nextScan(states, [A], 10_000, NOW, REST, 1200, DAY, places)).toBeNull(); // (it rests: the others were read)
+    expect(wasSearched(states[A])).toBe(false);
+    expect(behind(states[A])).toEqual([{ chainId: 1, at: 3000, end: 10_000, whole: true }, { chainId: 250, at: 40, end: 10_000, whole: true }]);
+    states = afterCatchUp(states, A, 1, null, places);
+    expect(wasSearched(states[A])).toBe(false);
+    // a search of the popular tokens alone meanwhile doesn't make it whole either
+    states = afterBatch(states, A, 1200, false, NOW + REST, true, places, 1200, 0, behindAfter(behind(states[A], NOW + REST), new Map(), places));
+    expect(wasSearched(states[A])).toBe(false);
+    expect(behind(states[A])).toEqual([{ chainId: 250, at: 40, end: 10_000, whole: true }]);
+    states = afterCatchUp(states, A, 250, null, places);
+    expect(wasSearched(states[A])).toBe(true);
+  });
+
+  it('a new search of all the tokens takes over what the last one missed, and is whole only when it ends', () => {
+    const old = batch({}, 0, 10_000, [[250, 40]]);
+    expect(behind(old[A], NOW + DAY)).toEqual([]);
+    const states = batch(old, 0, 300, [], NOW + DAY);
+    expect(states[A].behind).toBeUndefined();
+    expect(wasSearched(states[A])).toBe(false);
+    expect(wasSearched(batch(states, 300, 10_000, [], NOW + DAY)[A])).toBe(true);
+  });
+
+  it('refusing only popular tokens searched again: behind to their end, and the address stays searched', () => {
+    const done = batch({}, 0, 10_000);
+    const again = afterBatch(done, A, 1200, false, NOW + REST, true, places, 1200, 0, behindAfter([], new Map([[250, 40]]), places));
+    expect(behind(again[A], NOW + REST)).toEqual([{ chainId: 250, at: 40, end: 1200, whole: false }]);
+    expect(wasSearched(again[A])).toBe(true);
+  });
+
+  it('its place is found again when the list changed; a search started over forgets it', () => {
+    const states = batch(batch({}, 0, 5000, [[1, 3000]]), 5000, 10_000);
+    expect(behind(states[A], NOW, placesOf(9_990, 10))).toMatchObject([{ chainId: 1, at: 2990 }]);
+    const over = searchAllAgain(states, [A]);
+    expect(behind(over[A])).toEqual([]);
+    expect(afterCatchUp(over, A, 1, null, places)).toBe(over);
   });
 });
