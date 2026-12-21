@@ -1,0 +1,59 @@
+// The Terms of Use and the Privacy Policy: their sections are numbered without gaps, and the Policy names every
+// exchange asked through our proxy, and those sent the pass-phrase, as the app has them.
+import React from 'react';
+import { render } from '@testing-library/react';
+import Terms from './Terms';
+import PrivacyPolicy from './PrivacyPolicy';
+import { PROXY_HOSTS } from '../../../../proxy/exchanges';
+import { DIRECT, PASS_PHRASE_SENT } from '../../integrations/ccxt/exchangeProxy';
+import { exchangeTitle } from '../../integrations/ccxt/exchangeNames';
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII',
+  'XVIII', 'XIX', 'XX'];
+
+/** The paragraph that starts with `label`, as text. */
+const paragraph = (container: HTMLElement, label: string): string => {
+  const found = [...container.querySelectorAll('p')].find((p) => (p.textContent ?? "").startsWith(label));
+  if (!found) throw new Error(`no paragraph starts with "${label}"`);
+  return found.textContent ?? "";
+};
+
+describe('Terms of Use', () => {
+  it('numbers its sections without gaps, the contacts last', () => {
+    const { container } = render(<Terms />);
+    const titles = [...container.querySelectorAll('h3')].map((h) => (h.textContent ?? "").trim());
+    expect(titles.pop()).toBe('CONTACT US');
+    expect(titles.length).toBeGreaterThan(10);
+    expect(titles.map((t) => t.split('.')[0])).toEqual(ROMAN.slice(0, titles.length));
+  });
+
+  it('is dated, and links to the Privacy Policy', () => {
+    const { container } = render(<Terms />);
+    expect(container.textContent).toContain('Last updated: December 21, 2026');
+    expect(container.querySelector('a[href="/privacy-policy"]')).toBeTruthy();
+  });
+});
+
+describe('Privacy Policy', () => {
+  it('names every exchange asked through the proxy, and those asked directly', () => {
+    const { container } = render(<PrivacyPolicy />);
+    const through = paragraph(container, 'Asked through the proxy:');
+    Object.keys(PROXY_HOSTS).forEach((exchange) => expect(through).toContain(exchangeTitle(exchange)));
+    expect(through).toContain('Binance, for everything of the account but its futures');
+    const directly = paragraph(container, 'Asked directly from your browser:');
+    DIRECT.forEach((exchange) => expect(directly).toContain(exchangeTitle(exchange)));
+  });
+
+  it('names the exchanges whose pass-phrase the proxy receives', () => {
+    const { container } = render(<PrivacyPolicy />);
+    const receives = paragraph(container, 'What the proxy receives:');
+    expect(PASS_PHRASE_SENT.size).toBeGreaterThan(0);
+    PASS_PHRASE_SENT.forEach((exchange) => expect(receives).toContain(exchangeTitle(exchange)));
+    expect(receives).toContain('Your secret key is never sent to the proxy');
+  });
+
+  it('is dated', () => {
+    const { container } = render(<PrivacyPolicy />);
+    expect(container.textContent).toContain('Version from: December 21, 2026');
+  });
+});
