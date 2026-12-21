@@ -269,6 +269,10 @@
 .landing .trow__v{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;}
 .landing .tokencard__cta{display:flex;flex-direction:column;gap:11px;margin-top:24px;}
 .landing .tokencard__cta .btn{width:100%;}
+/* (a link for each network, side by side where both fit) */
+.landing .tokencard__pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:11px;}
+.landing .tokencard__pair .btn{padding:0 12px;text-align:center;line-height:1.2;}
+.landing .tokencard__pair small{display:block;font-size:11.5px;font-weight:500;opacity:.75;margin-top:2px;}
 .landing .tokencard__note{font-size:11.5px;color:var(--ink-3);text-align:center;margin-top:16px;line-height:1.5;}
 
 /* ===== CTA band ===== */

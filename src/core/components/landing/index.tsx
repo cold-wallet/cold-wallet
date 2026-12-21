@@ -9,7 +9,9 @@ const CONTRACT_SHORT = '0xa999…eb208';
 const CONTRACT_BNB = '0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676';
 const CONTRACT_BNB_SHORT = '0x4DF4…fe676';
 const SUSHI = 'https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
+const PANCAKE = `https://pancakeswap.finance/swap?chain=bsc&inputCurrency=0x55d398326f99059fF775485246999027B3197955&outputCurrency=${CONTRACT_BNB}`;
 const CMC_DEX = 'https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/';
+const CMC_DEX_BNB = `https://dex.coinmarketcap.com/token/bsc/${CONTRACT_BNB.toLowerCase()}/`;
 const GITHUB = 'https://github.com/cold-wallet/cold-wallet';
 const X = 'https://x.com/offColdWallet';
 const THREADS = 'https://www.threads.com/@thecoldwalletapp';
@@ -330,8 +332,14 @@ export default function Landing() {
                             </span></div>
                         </div>
                         <div className="tokencard__cta">
-                            <a className="btn btn--p" href={SUSHI} {...ext}><IconArrowUpRight /> Buy on SushiSwap</a>
-                            <a className="btn" href={CMC_DEX} {...ext}><IconChart /> Watch on CoinMarketCap DEX</a>
+                            <div className="tokencard__pair">
+                                <a className="btn btn--p" href={SUSHI} {...ext}><span>Buy on SushiSwap<small>Ethereum</small></span></a>
+                                <a className="btn btn--p" href={PANCAKE} {...ext}><span>Buy on PancakeSwap<small>BNB Chain</small></span></a>
+                            </div>
+                            <div className="tokencard__pair">
+                                <a className="btn" href={CMC_DEX} {...ext}><span>Watch on CoinMarketCap<small>Ethereum</small></span></a>
+                                <a className="btn" href={CMC_DEX_BNB} {...ext}><span>Watch on CoinMarketCap<small>BNB Chain</small></span></a>
+                            </div>
                         </div>
                         <p className="tokencard__note">Always verify the contract address and its network before trading. CWT involves risk. The whitepaper explains it.</p>
                     </aside>
