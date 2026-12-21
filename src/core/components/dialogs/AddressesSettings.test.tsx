@@ -177,6 +177,15 @@ describe('the list', () => {
     expect(container.querySelector('.addr-row')?.textContent).toMatch(/counted in Ledger/);
   });
 
+  it('a network that isn\'t answering: so far, and which one it is on hover and under More', () => {
+    const note = 'Not all tokens on Fantom are checked yet: the network isn’t answering. The app keeps asking.';
+    show([{ address: A }], { refresh: { store: idleStore, addressRead: () => true, addressNote: () => note } });
+    expect(screen.getByText('none found so far').title).toBe(note);
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.click(more(short(A)));
+    expect(screen.getByText(note)).toBeTruthy();
+  });
+
   it('says that what is shown of an address is so far, while its tokens aren\'t all checked', () => {
     const trx = new AssetDTO('chain TRX Tron ' + TRON, 'TRX', '10', 'TRX Tron', 6, AssetType.crypto);
     trx.address = TRON;

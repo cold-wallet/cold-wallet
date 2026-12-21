@@ -49,7 +49,8 @@ export interface RefreshControls {
     scanOfAddress?: (address: string) => MetaMaskScanProgress | null;
     /** an address's tokens were looked for, and what was found can be shown (false: nothing is known of it yet) */
     addressRead?: (address: string) => boolean;
-    /** what to say, quietly, of an address that is read, but not all of it (see ChainAddressLoader.chainNoteOf) */
+    /** what to say, quietly, of an address that is read, but not all of it (see ChainAddressLoader.chainNoteOf,
+     *  MetaMaskLoader.noteOf) */
     addressNote?: (address: string) => string | null;
     /** the wallet's Bitcoin or Litecoin key an address is one of (its balance is counted there); undefined: none */
     keyOfAddress?: (address: string) => TrackedAddress | undefined;

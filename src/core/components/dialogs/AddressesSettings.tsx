@@ -151,7 +151,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
             const explorer = explorerUrl(t);
             // (one of a key's addresses on the list too: its balance is counted in the key)
             const inKey = props.refresh.keyOfAddress?.(a);
-            // (read, but not all of it: said on hover, the row says only that)
+            // (read, but not all of it: said on hover and under More, the row says only that)
             const note = props.refresh.addressNote?.(a);
             return (
               <li className={'addr-row' + (isOpen ? ' is-open' : '')} key={a}>
@@ -170,6 +170,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                     // (some of its tokens aren't checked yet: what is shown is so far)
                     : own.length ? `${own.length} token${own.length === 1 ? '' : 's'}${props.refresh.addressRead?.(a) === false || note ? ' so far' : ''}`
                       : small.some((v) => v.asset.address === a) ? 'all hidden'
+                        : note ? 'none found so far'
                         // (what to look for, or to show, may not have loaded: nothing is known of it then)
                         : props.refresh.addressRead?.(a) === false ? 'not checked yet' : 'no tokens found'}</small>
                 </div>
@@ -187,6 +188,7 @@ export default function AddressesSettings({ props }: { props: Props }) {
                     {inMetaMask(a)
                       ? <small className="addr-row__why">MetaMask gives it here. To remove it, disconnect it in MetaMask first.</small>
                       : <button className="btn row__btn row__btn--del" aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>Remove</button>}
+                    {note && <small className="addr-row__why">{note}</small>}
                   </div>
                 )}
               </li>

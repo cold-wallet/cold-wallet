@@ -3,7 +3,19 @@
 // the start, and the addresses are searched one at a time (the public nodes are asked less at once).
 // The popular tokens (the head of the list, see searchOrder) are searched often; all of them, the long
 // tail too, seldom (or when asked).
+// A network whose nodes refuse doesn't hold the others up, nor are its tokens taken for read: the search goes
+// on without it, and it is caught up on by itself from where it stopped (see Behind).
 import {MetaMaskAccount} from "./MetaMaskWallet";
+
+/** A network the search went on without: its tokens from this place of the list on aren't read yet. */
+export interface Behind {
+    index: number;
+    /** the token at that place, as in tailToken */
+    token?: string;
+    /** a search of all the tokens ended without them: they are missing to the end of the list, not only among
+     *  the popular ones */
+    whole?: boolean;
+}
 
 /** What is saved of the token search of one address. */
 export interface AddressScan {
@@ -25,6 +37,8 @@ export interface AddressScan {
     updatedAt: number;
     /** a whole search was done at some time (also while the next one goes) */
     searched?: boolean;
+    /** the networks still to be caught up on, by chain id (none: left out) */
+    behind?: { [chainId: string]: Behind };
     /** a search of the popular tokens was asked for (see askPopular) and hasn't ended yet */
     asked?: boolean;
 }
@@ -56,8 +70,11 @@ export function readScanStates(raw: unknown): ScanStates {
 
 export const scanOf = (states: ScanStates, address: string): AddressScan | undefined => states[key(address)];
 
-/** A whole search of the address was done at some time. */
-export const wasSearched = (scan: AddressScan | undefined) => !!scan && (!!scan.searched || !!scan.completedAt);
+/** A search of the address got to the end of the list at some time, maybe without some network. */
+export const wentThrough = (scan: AddressScan | undefined) => !!scan && (!!scan.searched || !!scan.completedAt);
+/** A whole search of the address was done at some time, on every network. (Not said in a search saved long ago:
+ *  then one that ended was.) */
+export const wasSearched = (scan: AddressScan | undefined) => !!scan && (scan.searched ?? !!scan.completedAt);
 
 /** The rests between searches: of the popular tokens (`restMs`; also how long a half-done search waits to
  *  go on — older, its start has aged out and it starts over), and of all of them (`fullRestMs`). */
@@ -105,6 +122,55 @@ const keptTail = (s: AddressScan | undefined, length: number, popular: number, p
     const t = tailPlace(s, popular, places);
     return t >= popular && t < length ? t : 0;
 };
+
+/** A network to catch up on: its tokens of the list from `at` up to `end` aren't read. */
+export interface BehindPart { chainId: number, at: number, end: number, whole: boolean }
+
+/** The networks an address's search is behind on, as the list is now. While the search goes on, up to where it
+ *  has got (from there on it asks that network itself again); once it ended, up to where it ended. */
+export function behindOf(
+    s: AddressScan | undefined, length: number, now: number, restMs: number,
+    popular = length, fullRestMs = restMs, places?: TokenPlaces,
+): BehindPart[] {
+    if (!s?.behind) return [];
+    const all = allDue(s, {now, restMs, fullRestMs});
+    const reached = Math.max(s.index, keptTail(s, length, popular, places));
+    return Object.entries(s.behind).flatMap(([chainId, b]) => {
+        const found = b.token && places && places.at(b.index) !== b.token ? places.find(b.token) : -1;
+        const at = found >= 0 ? found : b.index;
+        const end = all ? reached : b.whole ? length : s.index > 0 ? Math.min(s.index, popular) : Math.min(popular, length);
+        return at < end ? [{chainId: Number(chainId), at, end, whole: !!b.whole}] : [];
+    });
+}
+
+/** What the search is behind on after a batch: what it was, and the networks that `refused` in it, each from the
+ *  first place not read. */
+export function behindAfter(parts: BehindPart[], refused: Map<number, number>, places?: TokenPlaces): { [chainId: string]: Behind } {
+    const behind: { [chainId: string]: Behind } = {};
+    const put = (chainId: number, index: number, whole: boolean) => {
+        behind[chainId] = {index, token: places?.at(index), ...(whole ? {whole} : {})};
+    };
+    parts.forEach((p) => put(p.chainId, p.at, p.whole));
+    refused.forEach((at, chainId) => {
+        const was = behind[chainId];
+        if (!was || at < was.index) put(chainId, at, !!was?.whole);
+    });
+    return behind;
+}
+
+/** The searches after a network was caught up on to `index` (null: to the end of what was missing). */
+export function afterCatchUp(states: ScanStates, address: string, chainId: number, index: number | null, places?: TokenPlaces): ScanStates {
+    const s = scanOf(states, address);
+    // (the search was started over meanwhile, or the address taken off the list)
+    if (!s?.behind?.[chainId]) return states;
+    const {[chainId]: was, ...others} = s.behind;
+    const behind = index === null ? others : {...others, [chainId]: {...was, index, token: places?.at(index)}};
+    const rest = {...s};
+    delete rest.behind;
+    // (the last of those the whole search ended without: it is whole now)
+    const whole = index === null && !!was.whole && !Object.values(others).some((b) => b.whole);
+    return {...states, [key(address)]: {...rest, ...(Object.keys(behind).length ? {behind} : {}), ...(whole ? {searched: true} : {})}};
+}
 
 /** The address searched next, where in its list of `length` tokens, and up to where (the end of the
  *  list, or of the first `popular` of it: the ones a wallet most likely holds, see searchOrder):
@@ -177,10 +243,10 @@ export function askedProgress(
 
 /** The searches after a batch of the address's, `from` a place of its list of tokens to `index` (`places`: of
  *  which the popular ones are the first `popular`): at the end of it (`complete`), or where this search ends
- *  (`ended`: its popular tokens), or going on. */
+ *  (`ended`: its popular tokens), or going on. `behind`: the networks it goes on, or ends, without. */
 export function afterBatch(
     states: ScanStates, address: string, index: number, complete: boolean, now: number, ended = complete,
-    places?: TokenPlaces, popular = 0, from = index,
+    places?: TokenPlaces, popular = 0, from = index, behind: { [chainId: string]: Behind } = {},
 ): ScanStates {
     const before = scanOf(states, address);
     // of a search of the popular tokens called off meanwhile (they were asked for again, see askPopular)
@@ -194,10 +260,13 @@ export function afterBatch(
     const began = Math.min(now, (from > 0 && before?.popularFrom) || now);
     const popularAt = popularEnded ? began : before?.popularAt;
     const popularFrom = index < popular ? {popularFrom: began} : {};
+    const without = Object.entries(behind);
+    const left = !without.length ? {}
+        : {behind: complete ? Object.fromEntries(without.map(([chainId, b]) => [chainId, {...b, whole: true}])) : behind};
     return {
         ...states,
-        [key(address)]: {...asked, ...(complete
-            ? {index: 0, completedAt: now, popularAt: popularAt || now, updatedAt: now, searched: true}
+        [key(address)]: {...asked, ...left, ...(complete
+            ? {index: 0, completedAt: now, popularAt: popularAt || now, updatedAt: now, searched: searched || !without.length}
             : ended
                 ? {index: 0, completedAt: before?.completedAt || 0, popularAt: popularAt || now, updatedAt: now, searched,
                     tailIndex: before?.tailIndex, tailToken: before?.tailToken}

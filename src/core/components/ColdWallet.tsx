@@ -341,6 +341,7 @@ export default function ColdWallet(
         searchOfAddress,
         awaitedSearchOf,
         addressRead,
+        noteOf,
         metaMaskWallet,
         metaMaskGiven,
         metaMaskHasProvider,
@@ -795,7 +796,7 @@ export default function ColdWallet(
         tokenListRetryAt: coinListRetryAt,
         addressRead: (address: string) => (chains.isChainAddress(address) ? chains.chainAddressRead(address) : addressRead(address)),
         keyOfAddress: chains.chainKeyOf,
-        addressNote: chains.chainNoteOf,
+        addressNote: (address: string) => (chains.isChainAddress(address) ? chains.chainNoteOf(address) : noteOf(address)),
         scopesOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainScopesOf(sourceKey)
             : sourceKey === METAMASK || isAddressSource(sourceKey) ? scopesOf(sourceKey) : undefined),
     };
