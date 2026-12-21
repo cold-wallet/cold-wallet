@@ -95,12 +95,7 @@ export default class PriceService {
         const rate = this.monobankPrices.filter(r => (r.currencyCodeA === left)
             && (r.currencyCodeB === right))[0];
 
-        if (rate) {
-            return (rate.rateCross || rate.rateBuy)// ((rate.rateBuy + rate.rateSell) / 2));
-        } else {
-            console.warn("no rate!!!", left, right)
-            return 0
-        }
+        return rate ? rate.rateCross || rate.rateBuy : 0;
     }
 
     private findFiatRateToEUR(currencyNumCode: number) {
@@ -131,6 +126,8 @@ export default class PriceService {
         return amountInEUR / rateCross;
     }
 
+    /** 1 `left` in `right`, by the sources that have either way round; 0 where none does. (Nothing is said of that in
+     *  the console: it is asked at every render, and the dashboard shows which prices are missing.) */
     private getCryptoPrice(left: string, right: string) {
         const fetchPrice = (receiver: (left: string, right: string) => number) => {
             try {
@@ -147,7 +144,6 @@ export default class PriceService {
             .filter(o => o) as number[]
 
         if (!prices.length) {
-            console.warn(`price ${left}-${right} not found`)
             return 0
         }
         const pricesSum = prices.reduce((a, b) => a + b, 0)
@@ -224,12 +220,7 @@ export default class PriceService {
     }
 
     private transformCrypto(amountFrom: number, currencyFrom: string, currencyTo: string) {
-        let price = this.getCryptoPrice(currencyFrom, currencyTo);
-        if (price) {
-            return amountFrom * price;
-        }
-        price = this.getCryptoPrice(currencyTo, currencyFrom);
-        return amountFrom / price;
+        return amountFrom * this.getCryptoPrice(currencyFrom, currencyTo);
     }
 
     /**

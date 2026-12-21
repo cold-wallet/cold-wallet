@@ -27,6 +27,7 @@ import {searchOrder} from "./searchOrder";
 import {isNetworkRefusal, RestingNetworks} from "./networkRefusal";
 import type {MetaMaskAnswer} from "./useMetaMaskSwitch";
 import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
+import {errorKind} from "../../utils/errorKind";
 
 /** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
  *  from its saved contract, or — for a balance saved before contracts were kept — by looking its
@@ -302,7 +303,7 @@ export default function MetaMaskLoader(
         }
 
         getProvider()
-            .catch(e => console.warn('metamask: could not ask for its accounts', e))
+            .catch(e => console.warn('metamask: could not ask for its accounts:', errorKind(e)))
             // however it went (none on this device, none allowed here, a failure), MetaMask has had its say:
             // what it gave last time no longer stands in for it
             .finally(() => { if (!closed) setAnswered(true) })
@@ -555,7 +556,7 @@ export default function MetaMaskLoader(
         try {
             tokenResults = contracts.length ? await readContracts(wagmiConfig(), {contracts, allowFailure: true}) : [];
         } catch (e) {
-            console.warn("Error fetching token balance", e)
+            console.warn("Error fetching token balance:", errorKind(e))
             if (requests.length === 1) {
                 return {results: [null], refused: new Set([0])};
             }
@@ -878,7 +879,7 @@ export default function MetaMaskLoader(
         } catch (e) {
             scanPauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
             setBatchSize(b => Math.max(1, Math.floor(b / 2)));
-            console.log("metamask: pausing + reducing batch", e instanceof Error ? e.message : String(e));
+            console.warn("metamask: pausing + reducing batch:", errorKind(e));
         } finally {
             scanning.current = false;
         }
@@ -975,11 +976,6 @@ export default function MetaMaskLoader(
                 setScanState((prev: unknown) => afterBatch(readScanStates(prev), address, nextIndex, complete, Date.now(), ended,
                     tokenListPlaces, popularTokens, index, behindAfter(parts, missed, tokenListPlaces)));
             }
-            if (complete) {
-                console.log(`metamask scan complete: ${options.length} tokens`);
-            } else if (index === 0) {
-                console.log(`metamask scan: sweeping ${until} of ${options.length} tokens`);
-            }
             if (batchSize < BATCH_SIZE) {
                 setBatchSize(b => Math.min(BATCH_SIZE, b * 2));
             }
@@ -988,7 +984,7 @@ export default function MetaMaskLoader(
             scanPauseUntil.current = Date.now() + FAILURE_PAUSE_MS;
             setBatchSize(b => Math.max(1, Math.floor(b / 2)));
             if (message !== REDUCE_BATCH_SIZE_ERROR) {
-                console.log("metamask: pausing + reducing batch", message)
+                console.warn("metamask: pausing + reducing batch:", errorKind(e))
             }
         } finally {
             scanning.current = false;
@@ -996,7 +992,7 @@ export default function MetaMaskLoader(
     };
 
     useInterval(
-        () => { scanTick().catch(e => console.warn(e)); },
+        () => { scanTick().catch(e => console.warn('metamask: the search failed:', errorKind(e))); },
         (reading && loadingUserDataAllowed) ? REQUEST_DELAY_MS : null
     );
 
@@ -1023,7 +1019,7 @@ export default function MetaMaskLoader(
         });
     };
     useInterval(
-        () => { readFirst().catch(e => console.warn(e)); },
+        () => { readFirst().catch(e => console.warn('metamask: the balances could not be read:', errorKind(e))); },
         (reading && loadingUserDataAllowed && !isDemoMode && savedListRead && !coinGeckoCurrencies) ? REQUEST_DELAY_MS : null
     );
 

@@ -19,6 +19,7 @@ import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefres
 import {ccxtFields, Keys, sameKeys, savedKeys} from "../integrationKeys";
 import {ConnectAnswer, Refusal} from "../connecting";
 import {dueForPoll, FailKind, planManual, RefreshStatus, stateOf} from "../../refresh/refreshState";
+import {errorKind, withoutQuery} from "../../utils/errorKind";
 
 const USER_DATA_INTERVAL_MS = 60_000;
 const exchangeOfScope = (key: string) => key.slice('ccxt:'.length).split('/')[0];
@@ -215,8 +216,8 @@ export default function CcxtLoader(
                 notDue(exchange, exchangeAccounts(exchange), tracker.current(), Date.now(), manual),
                 noOverview(exchange, integrations[exchange].apiKey),
             ).catch((e: unknown) => {
-                console.info(`could not sync ${exchange}`, e);
-                return ApiResponse.fail<AssetDTO[]>(0, String(e)) as CcxtBalances;
+                console.warn(`could not sync ${exchange}:`, errorKind(e));
+                return ApiResponse.fail<AssetDTO[]>(0, withoutQuery(String(e))) as CcxtBalances;
             }).then(response => {
                 const key = ccxtScope(exchange);
                 const enabledNow = savedEnabledCcxtIntegrations(openWallet.current);

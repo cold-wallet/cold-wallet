@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import type {UserSettings} from "../domain/UserData";
 import {ConnectAnswer, CONNECT_TIMEOUT_MS, Refusal} from "./connecting";
 import {isSwitchedOn, Keys, sameKeys, savedKeys} from "./integrationKeys";
+import {errorKind} from "../utils/errorKind";
 
 /** The switches of the integrations with keys, the same wherever they are shown. */
 export interface IntegrationSwitches {
@@ -65,7 +66,7 @@ export default function useIntegrationSwitches({walletId, settings, connect, sav
         let timer: ReturnType<typeof setTimeout>;
         const answer = Promise.race<ConnectAnswer>([
             now.current.connect(name, keys).catch((e: unknown): ConnectAnswer => {
-                console.warn(`could not connect ${name}`, e);
+                console.warn(`could not connect ${name}:`, errorKind(e));
                 return {refused: 'failed'};
             }),
             new Promise((late) => { timer = setTimeout(() => late({refused: 'no-answer'}), CONNECT_TIMEOUT_MS); }),

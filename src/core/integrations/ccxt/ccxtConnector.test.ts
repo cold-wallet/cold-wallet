@@ -24,7 +24,7 @@ vi.mock('ccxt', () => {
         last_request_url = 'https://api.fakex.test/v1/balance?key=k';
         requiredCredentials = {apiKey: true, secret: true, login: fake.needsLogin, password: true};
         fetchTotalBalance() {
-            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : fake.fails === 'timeout' ? new RequestTimeout() : fake.fails === 'clock' ? new InvalidNonce() : new Error('odd'));
+            if (fake.fails) return Promise.reject(fake.fails === 'keys' ? new AuthenticationError() : fake.fails === 'network' ? new NetworkError() : fake.fails === 'timeout' ? new RequestTimeout() : fake.fails === 'clock' ? new InvalidNonce() : new Error(fake.fails));
             // (as ccxt's own: what is public is asked for first, then nothing is signed without all it needs)
             if (!this.checkRequiredCredentials()) return Promise.reject(new AuthenticationError());
             fake.askedForBalances++;
@@ -195,5 +195,29 @@ describe('what an exchange is asked with', () => {
         expect(r.result?.map((a) => a.id)).toContain('gateio_BTC SPOT'); // (its holdings stay the same ones)
         expect(await ccxtConnector.getRequiredCredentials('gateio')).toEqual(['apiKey', 'secret', 'password']);
         expect(await ccxtConnector.getRequiredCredentials('gone')).toBeNull();
+    });
+});
+
+describe('what is said in the console', () => {
+    const spied = () => (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+
+    it('is nothing when the balances loaded: they would stay there after the wallet is locked', async () => {
+        const said = spied();
+        fake.balances = {BTC: 1};
+        expect((await ccxtConnector.loadUserData('fakex', 'k', 's', null, null)).success).toBe(true);
+        said.forEach((level) => expect(level).not.toHaveBeenCalled());
+    });
+
+    it('is the kind of error when they did not, not the request: some exchanges take the key in its address', async () => {
+        const said = spied();
+        fake.fails = 'fakex GET https://api.fakex.test/v1/balance?AccessKeyId=MYKEY&Signature=MYSIGN 500 busy';
+        try {
+            const answer = await ccxtConnector.loadUserData('fakex', 'MYKEY', 's', null, null);
+            expect(answer.error).toBe('fakex GET https://api.fakex.test/v1/balance 500 busy');
+            const all = said.flatMap((level) => level.mock.calls).flat();
+            expect(all).toEqual(['could not load fakex:', 'Error']);
+        } finally {
+            fake.fails = null;
+        }
     });
 });

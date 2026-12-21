@@ -62,6 +62,14 @@ describe('PriceService crypto → USD', () => {
         }
     });
 
+    it('says nothing in the console of a price that is missing: it is asked for at every render', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        new PriceService(binanceFull, [], okxFull, {}).usdOf('NOPE', 'crypto');
+        new PriceService({}, [], {}, {}).usdOf('GBP', 'fiat');
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
     it('ignores zero or garbage quotes instead of pricing at them', () => {
         const ps = new PriceService({ BTCUSDT: '0', ETHUSDT: 'oops' }, [], { 'BTC-USDT': '' }, { btc: { usd: 0 } });
         expect(priced(usd(ps, 'BTC'))).toBe(false);

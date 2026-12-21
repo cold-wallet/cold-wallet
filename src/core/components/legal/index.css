@@ -6,3 +6,9 @@
 .terms-of-use--container {
   padding: 2% 10%;
 }
+
+/* The dashboard keeps the page from scrolling on a wide screen (design.css): it scrolls inside. These are read
+   as pages: the page itself scrolls, by the keyboard too, and on a phone the browser's bars hide as it does. */
+body:has(> .root > .privacy-policy--container, > .root > .terms-of-use--container) {
+  overflow: auto;
+}

@@ -8,6 +8,7 @@ import { PROXY_HOSTS } from '../../../../proxy/exchanges';
 import { DIRECT, PASS_PHRASE_SENT } from '../../integrations/ccxt/exchangeProxy';
 import { exchangeTitle } from '../../integrations/ccxt/exchangeNames';
 import { termsDateText } from '../../domain/termsDate';
+import '../../../design.css';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII',
   'XVIII', 'XIX', 'XX'];
@@ -82,4 +83,12 @@ describe('Privacy Policy', () => {
     const { container } = render(<PrivacyPolicy />);
     expect(container.textContent).toContain('Version from: ' + termsDateText());
   });
+});
+
+it.each([['Terms of Use', Terms], ['Privacy Policy', PrivacyPolicy]])('%s: the page scrolls, which the dashboard keeps it from', (_, Page) => {
+  expect(getComputedStyle(document.body).overflow).toBe('hidden');
+  const root = document.body.appendChild(document.createElement('div'));
+  root.className = 'root';
+  render(<Page />, { container: root });
+  expect(getComputedStyle(document.body).overflow).toBe('auto');
 });
