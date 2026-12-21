@@ -160,9 +160,11 @@ export default function PrivacyPolicy() {
             <h2>Older versions of the app</h2>
             <p>A version of the app from before December 2026 that is still open in a browser, and our earlier
                 sites, ask two earlier proxies of ours at Amazon Web Services. The one for Binance passes requests
-                on and doesn’t write them to its log. The one for monobank’s public rates receives no keys or
-                tokens; it writes every request to a log, with the IP address, the browser’s description and the
-                request’s headers, and the log is kept for one year. This version of the app uses neither.</p>
+                on and writes a line to a log for each: the request’s method and its path without what follows
+                the “?”, the page it came from (its origin and referer) and the browser’s description. It doesn’t
+                log the API key, the signature or the answer. The one for monobank’s public rates receives no keys
+                or tokens; it writes every request to a log, with the IP address, the browser’s description and
+                the request’s headers. Both logs are kept for one year. This version of the app uses neither.</p>
 
             <h2>How we use your data</h2>
             <p>What we and our service providers receive is used for:</p>
