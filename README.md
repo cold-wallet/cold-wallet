@@ -2,11 +2,13 @@
 
 Decentralized, anonymous and free open-source financial dashboard running entirely on your device.
 
+It is a read-only dashboard, not a wallet that holds your coins. It never asks for a seed phrase or a wallet's private keys, and never asks you to sign or approve a transaction. To report a security problem, see [SECURITY.md](SECURITY.md).
+
 [Buy on SushiSwap](https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208)  
 [Watch CWT trading on CoinMarketCap DEX](https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/)  
 [Whitepaper](public/whitepaper.pdf)
 
-The app is at [cold-wallet.app](https://cold-wallet.app). To look around first, open the [demo](https://cold-wallet.app/demo).
+The app is at [cold-wallet.app/app](https://cold-wallet.app/app). To look around first, open the [demo](https://cold-wallet.app/demo).
 
 ## What it does
 

@@ -1,4 +1,5 @@
-// utils/useMedia.ts — whether a media query matches, as it changes (false where there is no matchMedia).
+// utils/useMedia.ts — whether a media query matches, as it changes (false where there is no matchMedia, and
+// in a page made ahead by the build, see forAgents.tsx: the browser's own answer comes as it takes the page over).
 import { useCallback, useSyncExternalStore } from 'react';
 
 export default function useMedia(query: string): boolean {
@@ -8,5 +9,6 @@ export default function useMedia(query: string): boolean {
     m?.addEventListener?.('change', changed);
     return () => m?.removeEventListener?.('change', changed);
   }, [query]);
-  return useSyncExternalStore(subscribe, () => typeof matchMedia === 'function' && !!matchMedia(query)?.matches);
+  return useSyncExternalStore(subscribe, () => typeof matchMedia === 'function' && !!matchMedia(query)?.matches,
+    () => false);
 }

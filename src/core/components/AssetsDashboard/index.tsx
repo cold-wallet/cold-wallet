@@ -2,6 +2,7 @@ import './index.css';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
+import { APP } from "../../utils/routes";
 import useInterval from "../../utils/useInterval";
 import AssetDTO from "../../domain/AssetDTO";
 import Props from "../Props";
@@ -424,7 +425,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <div className="brand__spacer" />
                         {props.isDemoMode && (
                             // in words: an icon here reads as signing out, and a phone shows no tooltip
-                            <button className="iconbtn exitdemo" onClick={() => page.go('/')} aria-label="Exit demo">
+                            <button className="iconbtn exitdemo" onClick={() => page.go(APP)} aria-label="Exit demo">
                                 Exit<span className="exitdemo__what">&nbsp;demo</span>
                             </button>
                         )}

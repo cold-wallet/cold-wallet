@@ -267,6 +267,6 @@ describe('the way out of the demo', () => {
     const exit = await screen.findByRole('button', { name: 'Exit demo' });
     expect(exit.textContent).toMatch(/^Exit\sdemo$/);
     fireEvent.click(exit);
-    expect(go).toHaveBeenCalledWith('/');
+    expect(go).toHaveBeenCalledWith('/app');
   });
 });

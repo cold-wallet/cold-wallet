@@ -5,6 +5,7 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { configDefaults } from 'vitest/config';
 import { ccxtCommonJsInDev, ccxtForBrowser } from './scripts/ccxtForBrowser';
 import { localProxy } from './proxy/local';
+import { agentPages } from './scripts/agentPages';
 
 /** The number of this build, in the start page: each build has a higher one than those before it (the
  *  time it was made, in seconds). A page left open compares it with the site's (see core/utils/update). */
@@ -21,6 +22,7 @@ export default defineConfig({
   plugins: [
     react(),
     buildNumber(),
+    agentPages(),
     ccxtForBrowser(),
     ccxtCommonJsInDev(),
     localProxy(),

@@ -2,21 +2,13 @@ import './index.css';
 import React, { useEffect, useRef, useState } from 'react';
 import Slideshow from './Slideshow';
 import Integrations from './Integrations';
+import { APP } from '../../utils/routes';
+import { CMC_DEX, CMC_DEX_BNB, CONTRACT, CONTRACT_BNB, GITHUB, INSTAGRAM, PANCAKE, QUESTIONS, SAFE, SUSHI, THREADS, X } from './facts';
 
-// ---- outbound links & token facts (wired per the design handoff) ----
-const CONTRACT = '0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
 const CONTRACT_SHORT = '0xa999…eb208';
-const CONTRACT_BNB = '0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676';
 const CONTRACT_BNB_SHORT = '0x4DF4…fe676';
-const SUSHI = 'https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
-const PANCAKE = `https://pancakeswap.finance/swap?chain=bsc&inputCurrency=0x55d398326f99059fF775485246999027B3197955&outputCurrency=${CONTRACT_BNB}`;
-const CMC_DEX = 'https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/';
-const CMC_DEX_BNB = `https://dex.coinmarketcap.com/token/bsc/${CONTRACT_BNB.toLowerCase()}/`;
-const GITHUB = 'https://github.com/cold-wallet/cold-wallet';
-const X = 'https://x.com/offColdWallet';
-const THREADS = 'https://www.threads.com/@thecoldwalletapp';
-const INSTAGRAM = 'https://www.instagram.com/thecoldwalletapp/';
 const WHITEPAPER = '/whitepaper.pdf';
+
 const DEMO = '/demo';
 const TERMS = '/terms';
 const PRIVACY = '/privacy-policy';
@@ -26,6 +18,9 @@ const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 // ---- icons ----
 const IconArrowRight = () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></svg>
+);
+const IconCheck = () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
 );
 const IconPlay = () => (
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
@@ -108,7 +103,7 @@ const FEATURES: Feature[] = [
     },
     {
         n: '04', title: 'Your data stays yours',
-        body: 'Local-first and self-custodied. Export an encrypted backup, restore it anywhere, and lock the app behind a PIN.',
+        body: 'It is kept on your device, encrypted. Export an encrypted backup, restore it anywhere, and lock the app behind a PIN.',
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>,
     },
     {
@@ -199,12 +194,13 @@ export default function Landing() {
                     </a>
                     <nav className="nav__links">
                         <a href="#why">Why Cold Wallet</a>
+                        <a href="#security">Security</a>
+                        <a href="#questions">Questions</a>
                         <a href="#cwt">CWT Token</a>
                         <a href={WHITEPAPER} {...ext}>Whitepaper</a>
                     </nav>
                     <div className="nav__cta">
-                        <a className="btn btn--sm nav__pill" href={CMC_DEX} {...ext}><span className="live" /> CWT live on Ethereum</a>
-                        <a className="btn btn--sm btn--p" href={SUSHI} {...ext}>Buy CWT</a>
+                        <a className="btn btn--sm btn--p" href={APP}>Open the app</a>
                     </div>
                 </div>
             </header>
@@ -215,10 +211,12 @@ export default function Landing() {
             <section className="hero">
                 <div className="wrap hero__grid">
                     <div className="hero__copy">
-                        <p className="eyebrow"><span className="dot">●</span> CWT · Ethereum · BNB Chain · DEX-traded</p>
+                        <p className="eyebrow"><span className="dot">●</span> Free · Open source · Read-only</p>
                         <h1>All your money.<br /><span className="g">One cold,<br />private view.</span></h1>
-                        <p className="hero__sub">The anonymous portfolio dashboard for everything you own: fiat and crypto from every source on one screen. You don't need to sign up. Powered by the CWT utility token. <a className="hero__sublink" href={WHITEPAPER} {...ext}>Read the whitepaper <IconArrowRight /></a></p>
-                        <Markets />
+                        <p className="hero__sub">A free dashboard for everything you own: fiat and crypto from your banks, exchanges, wallets and cash on one screen. No sign-up, no email.</p>
+                        <ul className="hero__safe">
+                            {SAFE.map(({ title, text }) => <li key={title}><IconCheck /><span><b>{title}</b> {text}</span></li>)}
+                        </ul>
                     </div>
 
                     {/* The demo CTA lives on the pictures themselves (button + the whole window links to /demo). */}
@@ -284,8 +282,21 @@ export default function Landing() {
                 </div>
             </section>
 
+            {/* ===== QUESTIONS ===== */}
+            <section className="band" id="questions">
+                <div className="wrap">
+                    <div className="sec-head reveal">
+                        <p className="eyebrow"><span className="dot">●</span> Questions</p>
+                        <h2>Good to ask before you connect anything</h2>
+                    </div>
+                    <dl className="qa">
+                        {QUESTIONS.map(({ q, a }) => <div className="qa__item reveal" key={q}><dt>{q}</dt><dd>{a}</dd></div>)}
+                    </dl>
+                </div>
+            </section>
+
             {/* ===== WHY ===== */}
-            <section className="band" id="why">
+            <section className="band band--alt" id="why">
                 <div className="wrap">
                     <div className="sec-head reveal">
                         <p className="eyebrow"><span className="dot">●</span> Why Cold Wallet</p>
@@ -323,7 +334,7 @@ export default function Landing() {
 
                     <aside className="tokencard reveal">
                         <div className="tokencard__top">
-                            <img className="tokencard__mark" src="/cold-wallet.svg" alt="CWT" />
+                            <img className="tokencard__mark" loading="lazy" src="/cold-wallet.svg" alt="CWT" />
                             <div>
                                 <div className="tokencard__name">Cold Wallet Token</div>
                                 <div className="tokencard__sym">$CWT</div>
@@ -353,12 +364,12 @@ export default function Landing() {
             <section className="finalcta">
                 <div className="finalcta__glow" />
                 <div className="wrap finalcta__in reveal">
-                    <p className="eyebrow"><span className="dot">●</span> Private and self-custodied</p>
-                    <h2>Take your portfolio cold</h2>
+                    <p className="eyebrow"><span className="dot">●</span> Free and private</p>
+                    <h2>See all of it in one place</h2>
                     <p>Open the dashboard in your browser or on your phone. There's nothing to download and no account to create. When Pro launches, CWT gets you in for less.</p>
                     <div className="finalcta__cta">
                         <a className="btn btn--p" href={DEMO}><IconPlay /> Try the demo</a>
-                        <a className="btn" href={SUSHI} {...ext}>Buy on SushiSwap</a>
+                        <a className="btn" href={APP}>Open the app</a>
                     </div>
                 </div>
             </section>
@@ -372,7 +383,7 @@ export default function Landing() {
                                 <img className="brand__mark" src="/favicon.svg" alt="Cold Wallet" />
                                 <span className="brand__name">Cold Wallet</span>
                             </a>
-                            <p className="foot__blurb">The anonymous, self-custodied portfolio dashboard for every asset you own, powered by the CWT utility token.</p>
+                            <p className="foot__blurb">The free, read-only portfolio dashboard for everything you own.</p>
                             <div className="socials" style={{ marginTop: 18 }}>
                                 <a href={X} {...ext} aria-label="X"><IconX /></a>
                                 <a href={THREADS} {...ext} aria-label="Threads"><IconThreads /></a>
@@ -384,14 +395,14 @@ export default function Landing() {
                             <h4>Product</h4>
                             <a href={DEMO}>Try the demo</a>
                             <a href="#why">Why Cold Wallet</a>
+                            <a href="#security">Security</a>
+                            <a href="#questions">Questions</a>
                             <a href={GITHUB} {...ext}>Open source · GitHub</a>
-                            <a href={WHITEPAPER} {...ext}>Whitepaper</a>
                         </div>
                         <div className="foot__col">
                             <h4>CWT Token</h4>
-                            <a href={SUSHI} {...ext}>Buy on SushiSwap</a>
-                            <a href={CMC_DEX} {...ext}>CoinMarketCap DEX</a>
                             <a href="#cwt">Token utility</a>
+                            <a href={WHITEPAPER} {...ext}>Whitepaper</a>
                         </div>
                         <div className="foot__col">
                             <h4>Legal</h4>
