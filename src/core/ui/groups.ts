@@ -1,22 +1,32 @@
-// ui/groups.ts — the groups a balance typed in can be listed in (see AssetDTO.group): the sources on now, and
-// the groups of the user's own that have a balance in them.
+// ui/groups.ts — the groups a balance typed in can be listed in (see AssetDTO.group): the exchanges and banks on
+// now, and the groups of the user's own that have a balance in them. Never MetaMask's or an address's: they list
+// only what they hold.
 import AssetDTO from '../domain/AssetDTO';
 import type { UserSettings } from '../domain/UserData';
 import { switchedOn } from '../integrations/integrationKeys';
 import { trackedAddresses } from '../integrations/metamask/walletAddresses';
+import { isAddressSource } from '../refresh/scopeKeys';
 import { addressSource, assetSource, integrationSource, isManual, isOwnGroup, METAMASK_SOURCE, OWN_GROUP, ownGroupSource, type SourceMeta } from './visual';
 
-/** The sources on now, each once: the integrations switched on, MetaMask while it is, the addresses on the list
- *  (those that hold nothing now too), then any other a balance comes from (the demo's, which has no settings
- *  for them). */
-export function groupSources(settings: UserSettings | null | undefined, metaMaskOn: boolean, assets: AssetDTO[]): SourceMeta[] {
+/** MetaMask's and an address's: they list only what they hold, a balance typed in is never put in them. */
+export const isWalletGroup = (key: string): boolean => key === METAMASK_SOURCE.key || isAddressSource(key);
+
+/** The sources on now that a balance typed in can be put in, each once: the integrations switched on, then any
+ *  other a balance comes from (the demo's, which has no settings for them); not MetaMask or the addresses. */
+export function groupSources(settings: UserSettings | null | undefined, assets: AssetDTO[]): SourceMeta[] {
   const on = [
     ...(settings ? switchedOn(settings).map(integrationSource) : []),
-    ...(metaMaskOn ? [METAMASK_SOURCE] : []),
-    ...trackedAddresses(settings).map((a) => addressSource(a.address, a.name)),
     ...assets.filter((a) => !isManual(a)).map((a) => assetSource(a)),
-  ];
+  ].filter((s) => !isWalletGroup(s.key));
   return on.filter((s, i) => on.findIndex((x) => x.key === s.key) === i);
+}
+
+/** A name that is MetaMask's or an address's (its name, or the address itself): no group of the user's is
+ *  called so, it would be taken for the wallet's. Compared as groupNamed compares. */
+export function isWalletName(typed: string, settings: UserSettings | null | undefined): boolean {
+  const name = typed.replace(/\s+/g, ' ').trim().toLowerCase();
+  return [METAMASK_SOURCE.label, ...trackedAddresses(settings).flatMap((a) => [a.address, addressSource(a.address, a.name).label])]
+    .some((label) => label.toLowerCase() === name);
 }
 
 /** The groups of the user's own that have a balance in them, by name. */

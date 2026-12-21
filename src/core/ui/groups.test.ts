@@ -1,27 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import { UserSettings } from '../domain/UserData';
-import { groupNamed, groupSources, ownGroups } from './groups';
+import { groupNamed, groupSources, isWalletGroup, isWalletName, ownGroups } from './groups';
 
 const typed = (id: string, group?: string) => Object.assign(new AssetDTO(id, 'USD', '5', 'Cash', 2, AssetType.fiat), group ? { group } : {});
 const A = '0x00000000000000000000000000000000000000ab';
 
 describe('the sources a balance typed in can be put in', () => {
-  it('are those on now: integrations switched on, MetaMask while on, the addresses (holding nothing too), each once', () => {
+  it('are the integrations switched on, each once; not MetaMask or the addresses', () => {
     const settings = Object.assign(new UserSettings(), {
       binanceIntegrationEnabled: true, okxIntegrationEnabled: false,
       integrations: { kraken: { enabled: true, apiKey: 'k', apiSecret: 's' }, bybit: { enabled: false, apiKey: 'k', apiSecret: 's' } },
       addresses: [{ network: 'evm', address: A, addedAt: 1, name: 'Main' }],
     });
     const binanceHeld = new AssetDTO('binance_BTC', 'BTC', '1', 'BTC', 8, AssetType.crypto, true);
-    expect(groupSources(settings, true, [binanceHeld, typed('t1')]).map((s) => [s.key, s.label])).toEqual([
-      ['binance', 'Binance'], ['ccxt:kraken', 'Kraken'], ['metamask', 'MetaMask'], [`address:${A}`, 'Main'],
+    const metaMaskHeld = Object.assign(new AssetDTO('metamask ETH', 'ETH', '1', 'ETH', 8, AssetType.crypto), { address: A, isMetaMaskAsset: true });
+    const addressHeld = Object.assign(new AssetDTO('address ETH', 'ETH', '1', 'ETH', 8, AssetType.crypto), { address: A });
+    expect(groupSources(settings, [binanceHeld, metaMaskHeld, addressHeld, typed('t1')]).map((s) => [s.key, s.label])).toEqual([
+      ['binance', 'Binance'], ['ccxt:kraken', 'Kraken'],
     ]);
-    expect(groupSources(settings, false, []).map((s) => s.key)).not.toContain('metamask');
   });
   it('are also those a balance comes from with no setting for it (the demo\'s)', () => {
     const okxHeld = new AssetDTO('okx_BTC', 'BTC', '1', 'BTC', 8, AssetType.crypto, false, false, true);
-    expect(groupSources(new UserSettings(), false, [okxHeld]).map((s) => s.key)).toEqual(['okx']);
+    expect(groupSources(new UserSettings(), [okxHeld]).map((s) => s.key)).toEqual(['okx']);
   });
 });
 
@@ -41,5 +42,22 @@ describe('a group named in the window', () => {
     expect(groupNamed('BINANCE', sources, own, 'Cash / Manual')).toBe('binance');
     expect(groupNamed('cash / manual', sources, own, 'Cash / Manual')).toBeUndefined();
     expect(groupNamed(' Pension  fund ', sources, own, 'Cash / Manual')).toBe('own:Pension fund');
+  });
+});
+
+describe('MetaMask and the addresses', () => {
+  it('are no group of a balance typed in', () => {
+    expect(isWalletGroup('metamask')).toBe(true);
+    expect(isWalletGroup(`address:${A}`)).toBe(true);
+    expect(isWalletGroup('binance')).toBe(false);
+    expect(isWalletGroup('own:Safe')).toBe(false);
+  });
+  it('give no name to a group of the user\'s: MetaMask, an address\'s name, or the address', () => {
+    const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, addedAt: 1, name: 'Main' }] });
+    expect(isWalletName(' metamask ', settings)).toBe(true);
+    expect(isWalletName('MAIN', settings)).toBe(true);
+    expect(isWalletName(A.toUpperCase(), settings)).toBe(true);
+    expect(isWalletName('Pension', settings)).toBe(false);
+    expect(isWalletName('Main', null)).toBe(false);
   });
 });

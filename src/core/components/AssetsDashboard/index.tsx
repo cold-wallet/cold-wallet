@@ -95,8 +95,8 @@ export default function AssetsDashboard({ props }: { props: Props }) {
     // Hide sub-cent MetaMask dust unless the user turned it off in Settings → Addresses (default ON).
     const hideMmDust = props.userData.settings.metaMask?.hideSmallAssets !== false;
     // the sources on now: a balance typed in is listed in the one it was put in (see AssetDTO.group)
-    const onNow = useMemo(() => new Map(groupSources(props.userData.settings, props.metaMaskSettingsEnabled, allAssets).map((s) => [s.key, s] as const)),
-        [props.userData.settings, props.metaMaskSettingsEnabled, allAssets]);
+    const onNow = useMemo(() => new Map(groupSources(props.userData.settings, allAssets).map((s) => [s.key, s] as const)),
+        [props.userData.settings, allAssets]);
     const valued = useMemo(() => valueAssets(allAssets, props.priceService, hideMmDust, props.pricePending, onNow),
         // pricePending is a new function each render; what it answers changes with these
         // eslint-disable-next-line react-hooks/exhaustive-deps

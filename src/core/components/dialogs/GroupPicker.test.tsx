@@ -14,8 +14,15 @@ const binanceHeld = new AssetDTO('binance_BTC', 'BTC', '1', 'BTC', 8, AssetType.
 const typed = (group?: string) => Object.assign(new AssetDTO('t1', 'USDT', '1500', 'USDT Earn', 2, AssetType.crypto), group ? { group } : {});
 const safe = Object.assign(new AssetDTO('t2', 'USD', '100', 'Cash', 2, AssetType.fiat), { group: 'own:Safe at home' });
 
-function open(editing: AssetDTO | null, assets: AssetDTO[]) {
-  const userData = new UserData('u1', Object.assign(new UserSettings(), { binanceIntegrationEnabled: true }), assets);
+const A = '0x00000000000000000000000000000000000000ab';
+const wallets = { addresses: [{ network: 'evm', address: A, addedAt: 1, name: 'Main' }] };
+const walletHeld = [
+  Object.assign(new AssetDTO('metamask ETH', 'ETH', '1', 'ETH', 8, AssetType.crypto), { address: A, isMetaMaskAsset: true }),
+  Object.assign(new AssetDTO('address USDC', 'USDC', '1', 'USDC', 6, AssetType.crypto), { address: A, addressName: 'Main' }),
+];
+
+function open(editing: AssetDTO | null, assets: AssetDTO[], withWallets = false) {
+  const userData = new UserData('u1', Object.assign(new UserSettings(), { binanceIntegrationEnabled: true }, withWallets ? wallets : {}), assets);
   const changeUserData = vi.fn();
   const base: Record<string, unknown> = {
     assetToEdit: editing,
@@ -27,8 +34,8 @@ function open(editing: AssetDTO | null, assets: AssetDTO[]) {
     binanceCurrencies: null,
     currencyOptions: () => [],
     userData,
-    allAssets: [binanceHeld, ...assets],
-    metaMaskSettingsEnabled: false,
+    allAssets: [binanceHeld, ...(withWallets ? walletHeld : []), ...assets],
+    metaMaskSettingsEnabled: withWallets,
     changeUserData,
   };
   const props = new Proxy(base, {
@@ -130,6 +137,27 @@ describe('the Group field', () => {
     await settled();
     fireEvent.click(pick());
     fireEvent.click(screen.getByRole('option', { name: 'Cash / Manual' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(saved('t1')?.group).toBeUndefined();
+  });
+
+  it('lists no MetaMask or address, and takes neither\'s name for a new group', async () => {
+    const { saved } = open(null, [], true);
+    await settled();
+    fireEvent.click(pick());
+    expect(options()).toEqual(['New group…', 'Cash / Manual', 'Binance']);
+    fireEvent.click(screen.getByRole('button', { name: 'New group…' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New group name' }), { target: { value: 'main' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add asset' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('MetaMask and addresses list only what they hold');
+    expect(() => saved()).toThrow();
+  });
+
+  it('takes an edited balance out of MetaMask\'s or an address\'s group it was put in before', async () => {
+    const edited = typed('metamask');
+    const { saved } = open(edited, [edited], true);
+    await settled();
+    expect(pick()).toHaveTextContent('Cash / Manual');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(saved('t1')?.group).toBeUndefined();
   });
