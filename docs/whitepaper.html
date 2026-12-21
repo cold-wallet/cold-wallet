@@ -41,18 +41,23 @@
 
 <p>Cold Wallet is a free, open-source and anonymous financial dashboard. It shows everything a person holds, crypto
   and ordinary money, on one screen, runs in the web browser and never holds anyone’s funds. ColdWallet Token (CWT) is
-  its utility token on the Ethereum blockchain.</p>
+  its utility token, on Ethereum and BNB Chain.</p>
 
 <h2>The token</h2>
 <table>
   <tr><th>Name and symbol</th><td>ColdWallet Token, CWT</td></tr>
-  <tr><th>Network</th><td>Ethereum, ERC-20, 18 decimals</td></tr>
-  <tr><th>Total supply</th><td>1,000,000,000 CWT. It is fixed: the contract has no function that makes new tokens.</td></tr>
-  <tr><th>Contract</th><td class="mono"><a href="https://etherscan.io/token/0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208">0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208</a></td></tr>
-  <tr><th>Where it trades</th><td><a href="https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&amp;token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208">SushiSwap</a></td></tr>
+  <tr><th>Networks</th><td>Ethereum (ERC-20) and BNB Chain (BEP-20), 18 decimals on both</td></tr>
+  <tr><th>Total supply</th><td>1,000,000,000 CWT on both networks together. The Ethereum contract has no function that makes new tokens.</td></tr>
+  <tr><th>On Ethereum</th><td class="mono"><a href="https://etherscan.io/token/0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208">0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208</a></td></tr>
+  <tr><th>On BNB Chain</th><td class="mono"><a href="https://bscscan.com/token/0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676">0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676</a></td></tr>
+  <tr><th>Where it trades</th><td><a href="https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&amp;token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208">SushiSwap</a> on Ethereum, <a href="https://pancakeswap.finance/swap?chain=bsc&amp;inputCurrency=0x55d398326f99059fF775485246999027B3197955&amp;outputCurrency=0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676">PancakeSwap</a> on BNB Chain</td></tr>
 </table>
-<p>The contract is a plain ERC-20 one: it can be asked about balances, and tokens can be transferred. It has no owner,
-  and nobody can pause it, freeze tokens or change it.</p>
+<p>The Ethereum contract is a plain ERC-20 one: it can be asked about balances, and tokens can be transferred. It has no
+  owner, and nobody can pause it, freeze tokens or change it.</p>
+<p>CWT moves between the networks over a LayerZero bridge. The tokens on BNB Chain stand for the same number of tokens
+  locked in <a href="https://etherscan.io/address/0xe4f463645d3cae3e16fd409c9657797d7efa33e4">the bridge’s contract on
+  Ethereum</a>: 500,000,000 CWT at the date of this paper. The BNB Chain contract and the bridge have an owner, who can
+  change the bridge’s settings.</p>
 
 <h2>What the token is for</h2>
 <p>CWT is a utility token designed to finance the ongoing development of Cold Wallet and to reward early adopters. The
@@ -88,7 +93,7 @@
   <tr><th>July – October 2023</th><td>Cold Wallet written anew, at cold-wallet.app: balances typed in by hand, monobank, Binance, OKX, MetaMask and
     more exchanges, charts, a wallet encrypted with a PIN.</td></tr>
   <tr><th>February – June 2025</th><td>The total of the portfolio, and the demo.</td></tr>
-  <tr><th>August 2025</th><td>CWT was launched on Ethereum on August 18. Faster and steadier MetaMask balances, the landing page and the first whitepaper.</td></tr>
+  <tr><th>August 2025</th><td>CWT was launched on Ethereum on August 18 and brought to BNB Chain on August 26. Faster and steadier MetaMask balances, the landing page and the first whitepaper.</td></tr>
   <tr><th>June 2026</th><td>The redesign: a new dashboard and a new landing page.</td></tr>
   <tr><th>November 2026</th><td>Security: a PIN for every wallet, auto-lock, an optional pass-phrase, unlocking with a
     passkey, balances saved encrypted on the device.</td></tr>
@@ -100,13 +105,13 @@
 <ul>
   <li><b>The price can fall, even to nothing.</b> Digital assets are volatile. Don’t spend on CWT what you can’t afford
     to lose.</li>
-  <li><b>It may be hard to sell.</b> CWT trades on a decentralized exchange. When few people trade it, a sale can move the
+  <li><b>It may be hard to sell.</b> CWT trades on decentralized exchanges. When few people trade it, a sale can move the
     price a lot or not be possible at all.</li>
   <li><b>Paid features may never come.</b> The use of CWT described here depends on features that don’t exist today, and
     this paper doesn’t promise them or a date for them.</li>
   <li><b>Mistakes can’t be undone.</b> Tokens sent to a wrong address, or lost with a wallet’s keys, can’t be returned.</li>
-  <li><b>There are fakes.</b> Anyone can make a token with the same name. Check the contract address above before you
-    trade.</li>
+  <li><b>There are fakes.</b> Anyone can make a token with the same name. Check the contract addresses above before
+    you trade.</li>
   <li><b>Laws change.</b> The rules for digital assets differ between countries and may limit buying, holding or using
     CWT.</li>
 </ul>

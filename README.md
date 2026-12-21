@@ -47,8 +47,9 @@ The app opens at [localhost:3000](http://localhost:3000), with the proxy running
 
 ## CWT Token
 
-- Contract: [0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208](https://etherscan.io/token/0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208)
-- Total supply: 1,000,000,000 CWT
+- On Ethereum: [0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208](https://etherscan.io/token/0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208)
+- On BNB Chain: [0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676](https://bscscan.com/token/0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676)
+- Total supply: 1,000,000,000 CWT on both networks together. The tokens on BNB Chain stand for the same number locked in a [LayerZero bridge](https://etherscan.io/address/0xe4f463645d3cae3e16fd409c9657797d7efa33e4) on Ethereum.
 - Utility token of Cold Wallet. Paid features, once there are any, will be cheaper with it.
 
 ## Roadmap
@@ -58,7 +59,7 @@ What has been done so far:
 - **May 2020 – May 2023:** the proof of concept, begun on May 3, 2020 and still open at [cold-wallet.github.io](https://cold-wallet.github.io) ([its code](https://github.com/cold-wallet/cold-wallet.github.io)). Balances typed in by hand and kept in the browser, the total across currencies, pie and treemap charts, charts of the history, monobank and, later, Binance.
 - **July – October 2023:** Cold Wallet written anew, at [cold-wallet.app](https://cold-wallet.app) from July 2023. Balances typed in by hand, monobank, Binance, OKX and MetaMask, more exchanges through CCXT, prices from CoinGecko, pie and treemap charts, a wallet encrypted with a PIN, import and export.
 - **February – June 2025:** the total of the portfolio, and the demo.
-- **August 2025:** the CWT token was launched on Ethereum on August 18. Faster and steadier MetaMask balances, the landing page and the whitepaper.
+- **August 2025:** the CWT token was launched on Ethereum on August 18 and brought to BNB Chain on August 26. Faster and steadier MetaMask balances, the landing page and the whitepaper.
 - **June 2026:** the redesign: a new dashboard and a new landing page.
 - **November 2026:** security. A PIN for every wallet, auto-lock, an optional pass-phrase, unlocking with a passkey, balances saved encrypted on the device.
 - **December 2026:**

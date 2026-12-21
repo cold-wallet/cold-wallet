@@ -6,6 +6,8 @@ import Integrations from './Integrations';
 // ---- outbound links & token facts (wired per the design handoff) ----
 const CONTRACT = '0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
 const CONTRACT_SHORT = '0xa999…eb208';
+const CONTRACT_BNB = '0x4DF4AC4a87C75D8697363E35E372b9ab5B2fe676';
+const CONTRACT_BNB_SHORT = '0x4DF4…fe676';
 const SUSHI = 'https://www.sushi.com/ethereum/swap?token0=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&token1=0xa9995a928EbFa3030B86Ab62e85007e1AB7eb208';
 const CMC_DEX = 'https://dex.coinmarketcap.com/token/ethereum/0xa9995a928ebfa3030b86ab62e85007e1ab7eb208/';
 const GITHUB = 'https://github.com/cold-wallet/cold-wallet';
@@ -52,11 +54,11 @@ const IconInstagram = () => (
 );
 
 // ---- copy-to-clipboard contract button (flashes accent on success) ----
-function CopyButton() {
+function CopyButton({ address = CONTRACT, label = 'Copy contract address' }: { address?: string; label?: string }) {
     const [ok, setOk] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     function copy() {
-        navigator.clipboard?.writeText(CONTRACT).catch(() => { /* clipboard unavailable */ });
+        navigator.clipboard?.writeText(address).catch(() => { /* clipboard unavailable */ });
         setOk(true);
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => setOk(false), 1400);
@@ -64,7 +66,7 @@ function CopyButton() {
     useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
     return (
         <button className={'copy' + (ok ? ' ok' : '')} onClick={copy}
-                title="Copy contract address" aria-label="Copy contract address">
+                title={label} aria-label={label}>
             <IconCopy />
         </button>
     );
@@ -290,7 +292,7 @@ export default function Landing() {
                     <div className="reveal">
                         <p className="eyebrow"><span className="dot">●</span> The CWT utility token</p>
                         <h2 className="cwt__title">What CWT unlocks in the wallet</h2>
-                        <p className="cwt__intro">CWT is the native ERC-20 utility token of Cold Wallet. It trades on-chain on SushiSwap.</p>
+                        <p className="cwt__intro">CWT is the utility token of Cold Wallet, on Ethereum and BNB Chain. It trades on-chain on SushiSwap and PancakeSwap.</p>
                         <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: your wallet in sync across all your devices, balances that keep updating while you're offline, advanced charts, unlimited sources and priority market sync. CWT is how you'll get it cheaper or without paying at all.</p>
 
                         <div className="util-list">
@@ -307,19 +309,24 @@ export default function Landing() {
                             </div>
                         </div>
                         <div className="tokencard__rows">
-                            <div className="trow"><span className="trow__k">Network</span><span className="trow__v">Ethereum <span className="chainbadge">ERC-20</span></span></div>
+                            <div className="trow"><span className="trow__k">Networks</span><span className="trow__v">Ethereum · BNB Chain</span></div>
                             <div className="trow"><span className="trow__k">Symbol</span><span className="trow__v num">CWT</span></div>
                             <div className="trow"><span className="trow__k">Total supply</span><span className="trow__v num">1,000,000,000</span></div>
-                            <div className="trow"><span className="trow__k">Trade on</span><span className="trow__v">SushiSwap · CMC DEX</span></div>
-                            <div className="trow"><span className="trow__k">Contract</span><span className="trow__v">
-                                <span className="addr"><code className="num" style={{ fontSize: 13 }}>{CONTRACT_SHORT}</code><CopyButton /></span>
+                            <div className="trow"><span className="trow__k">Trade on</span><span className="trow__v">SushiSwap · PancakeSwap</span></div>
+                            <div className="trow"><span className="trow__k">On Ethereum</span><span className="trow__v">
+                                <span className="addr"><code className="num" style={{ fontSize: 13 }}>{CONTRACT_SHORT}</code>
+                                    <CopyButton label="Copy the contract's address on Ethereum" /></span>
+                            </span></div>
+                            <div className="trow"><span className="trow__k">On BNB Chain</span><span className="trow__v">
+                                <span className="addr"><code className="num" style={{ fontSize: 13 }}>{CONTRACT_BNB_SHORT}</code>
+                                    <CopyButton address={CONTRACT_BNB} label="Copy the contract's address on BNB Chain" /></span>
                             </span></div>
                         </div>
                         <div className="tokencard__cta">
                             <a className="btn btn--p" href={SUSHI} {...ext}><IconArrowUpRight /> Buy on SushiSwap</a>
                             <a className="btn" href={CMC_DEX} {...ext}><IconChart /> Watch on CoinMarketCap DEX</a>
                         </div>
-                        <p className="tokencard__note">Always verify the contract address before trading. CWT involves risk. The whitepaper explains it.</p>
+                        <p className="tokencard__note">Always verify the contract address and its network before trading. CWT involves risk. The whitepaper explains it.</p>
                     </aside>
                 </div>
             </section>
