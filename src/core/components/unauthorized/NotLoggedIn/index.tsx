@@ -26,6 +26,8 @@ export default function NotLoggedIn({ props, replacing }: {
 }) {
     const accepted = props.termsAndPolicyAgreed;
     const [choosingPin, setChoosingPin] = useState(false);
+    // the backup's window over it
+    const [importing, setImporting] = useState(false);
     // A click on an option that needs the terms points at the checkbox: the row shakes (unless the
     // system asks for less motion), the box is highlighted until ticked, and it takes the focus.
     const [pointed, setPointed] = useState(false);
@@ -52,11 +54,11 @@ export default function NotLoggedIn({ props, replacing }: {
         page.go('/demo');
     }
     function startImport() {
-        if (accepted) props.setImportOrExportSettingRequested('import');
+        if (accepted) setImporting(true);
     }
 
-    if (props.importOrExportSettingRequested === 'import') {
-        return <WelcomeImport props={props} replacing={!!replacing} />;
+    if (importing) {
+        return <WelcomeImport props={props} replacing={!!replacing} onClose={() => setImporting(false)} />;
     }
     if (choosingPin) {
         return <DeviceUnlockSetup
@@ -143,7 +145,7 @@ export default function NotLoggedIn({ props, replacing }: {
     );
 }
 
-function WelcomeImport({ props, replacing }: { props: Props, replacing: boolean }) {
+function WelcomeImport({ props, replacing, onClose }: { props: Props, replacing: boolean, onClose: () => void }) {
     // Same flow as Settings → Import: the token (and its PIN, if it has one) is decrypted and
     // validated before anything is replaced; a rejected token keeps the dialog open with the reason.
     return <BackupImportDialog props={props}
@@ -152,10 +154,6 @@ function WelcomeImport({ props, replacing }: { props: Props, replacing: boolean 
                                    ? "Paste a token exported from Cold Wallet and enter its PIN. It replaces the locked wallet once both check out."
                                    : "Paste a backup token exported from Cold Wallet to restore your portfolio."}
                                submitLabel="Import"
-                               onCancel={() => props.stateReset()}
-                               onImported={() => {
-                                   props.stateReset();
-                                   props.setShowCreateNewAssetWindow(false);
-                                   props.setCreatingNewAsset(false);
-                               }} />;
+                               onCancel={onClose}
+                               onImported={onClose} />;
 }

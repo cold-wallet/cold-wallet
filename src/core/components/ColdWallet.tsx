@@ -19,7 +19,7 @@ import AssetDTO, {AssetType, isAddressAsset} from "../domain/AssetDTO";
 import OnStartupLoader from "./OnStartupLoader";
 import { anyHoldingExists, collectHoldings } from "./holdings";
 import { isPriced } from "../ui/portfolio";
-import Props, { type PinSaved } from "./Props";
+import Props from "./Props";
 import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
 import {CurrencyChoice, CurrencyService} from "../services/CurrencyService";
 import {CurrencyPick, isFiatCode, kindOf} from "../domain/currencyKind";
@@ -34,7 +34,6 @@ import UserDataStorageFactory from "../domain/UserDataStorageFactory";
 import {buildDemoUserDataHolder} from "../utils/DemoAssetsGenerator";
 import uuidGenerator from "../utils/uuidGenerator";
 import PinSetup from "./pin/PinSetup";
-import usePassPhraseJustSet from "./passphrase/usePassPhraseJustSet";
 import type {ImportedWallet} from "../services/UserDataService";
 import type {PasskeyCandidate} from "../services/passkey";
 import useRefreshTracker from "../refresh/useRefreshTracker";
@@ -274,16 +273,6 @@ export default function ColdWallet(
         marketActive,
     );
 
-    const [newAssetCurrency, setNewAssetCurrency] = useState<CurrencyPick | null>(null);
-    const [newAssetAmount, setNewAssetAmount] = useState<string | null>(null);
-    const [newAssetName, setNewAssetName] = useState<string | null>(null);
-    const [isNewAssetAmountInvalid, setIsNewAssetAmountInvalid] = useState(false);
-    const [isNewAssetNameInvalid, setIsNewAssetNameInvalid] = useState(false);
-    const [assetToDelete, setAssetToDelete] = useState<AssetDTO | null>(null);
-    const [assetToEdit, setAssetToEdit] = useState<AssetDTO | null>(null);
-    const [showConfigsWindow, setShowConfigsWindow] = useState(false);
-    const [integrationWindowNameSelected, setIntegrationWindowNameSelected] = useState<string | null>(null);
-
     const {
         ccxtUserData, setCcxtUserData,
         connectCcxt,
@@ -402,15 +391,12 @@ export default function ColdWallet(
         () => anyHoldingExists(userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, addressAssets),
         [userData, binanceUserData, okxUserData, monobankUserData, ccxtUserData, addressAssets]
     )
-    // The "Add asset" window. It opens by itself once, right after a new wallet is created; after
-    // that only when asked for (the empty dashboard has its own "Add asset" button), so closing it
-    // always works.
-    const [showCreateNewAssetWindow, setShowCreateNewAssetWindow] = useState(false);
-    const [creatingNewAsset, setCreatingNewAsset] = useState(false);
+    // The "Add asset" window opens by itself once, right after a new wallet is created; after that only when
+    // asked for (the empty dashboard has its own "Add asset" button), so closing it always works.
     // the id of a wallet just created, whose first opening shows "Add asset"
     const addAssetAfterCreate = useRef<string | null>(null);
-
-    const [selectedPageNumber, setSelectedPageNumber] = useState(0);
+    // the wallet opened is that one: the dashboard opens with "Add asset" (until it says it did)
+    const [addAssetFirst, setAddAssetFirst] = useState(false);
     // This device's display preferences: kept in the browser, not in the wallet or its backup.
     const preferences = properties.preferencesStorageFactory ?? properties.storageFactory;
     // Representation-only privacy toggle: when on, all amounts/USD equivalents render as a
@@ -446,15 +432,6 @@ export default function ColdWallet(
     const totalCurrency = isShownCurrency(savedTotalCurrency) ? savedTotalCurrency : USD;
     const setTotalCurrency = (currency: CurrencyPick) =>
         changeUserData((now) => withSettings(now, {totalCurrency: currency}));
-
-    const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(null);
-    const [importDataBuffer, setImportDataBuffer] = useState<string | null>(null);
-
-    const [pinCodeSettingsRequested, setPinCodeSettingsRequested] = useState(false);
-    const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
-    const [passPhraseJustSet, setPassPhraseJustSet] = usePassPhraseJustSet(importOrExportSettingRequested === 'export');
-    const [passkeySettingsRequested, setPasskeySettingsRequested] = useState(false);
-    const [pinChanged, setPinChanged] = useState<PinSaved>(false);
 
     // Cached integration balances belong to the wallet they were fetched for; they are dropped when
     // another wallet takes its place, so none of them show up in the new one.
@@ -544,52 +521,28 @@ export default function ColdWallet(
     // Set or change the wallet's PIN: the data is locked with the new one and stays unlocked.
     const setWalletPin = setUserDataPin;
 
-    function stateReset() {
-        setShowCreateNewAssetWindow(false);
-        setCreatingNewAsset(false);
-        setNewAssetCurrency(null);
-        setNewAssetAmount(null);
-        setNewAssetName(null);
-        setIsNewAssetAmountInvalid(false);
-        setIsNewAssetNameInvalid(false);
-        setAssetToDelete(null);
-        setAssetToEdit(null);
-        setShowConfigsWindow(false);
-        setIntegrationWindowNameSelected(null);
-
-        setImportOrExportSettingRequested(null);
-        setImportDataBuffer(null);
-
-        setPinCodeSettingsRequested(false);
-        setPinChanged(false);
-        setPassPhraseSettingsRequested(false);
-        setPassPhraseJustSet(false);
-        setPasskeySettingsRequested(false);
-
-    }
-
     // Every lock (idle, the Lock button, a PIN changed in another tab) closes whatever was open:
-    // settings, a backup token on screen, half-typed keys or amounts. Nothing typed survives it.
-    // Unlocking resets once more, from the data just opened, so the dashboard starts clean.
+    // settings, a backup token on screen, half-typed keys or amounts. Nothing typed survives it: what is
+    // open is kept by the dashboard and the windows on it, which go as the lock screen comes.
     const wasLocked = useRef(shouldEnterPinCode);
     useEffect(() => {
         if (wasLocked.current === shouldEnterPinCode) return;
         wasLocked.current = shouldEnterPinCode;
         // nothing of the closed wallet keeps spinning, and its retries stop
         refreshTracker.reset();
-        stateReset();
         setStartingOver(false);
-        if (!shouldEnterPinCode) setIntegrationsReload((n) => n + 1);
+        if (shouldEnterPinCode) setAddAssetFirst(false);
+        else setIntegrationsReload((n) => n + 1);
     });
     // A wallet forgotten because its stored copy was cleared: nothing of it stays on screen (an open
-    // dialog, a half-filled form) for the next wallet to show.
+    // dialog, a half-filled form) for the next wallet to show (the start screen is a new one, see its key).
     const forgottenSeen = useRef(forgottenCount);
     useEffect(() => {
         if (forgottenSeen.current === forgottenCount) return;
         forgottenSeen.current = forgottenCount;
         refreshTracker.reset();
-        stateReset();
         setStartingOver(false);
+        setAddAssetFirst(false);
     });
     // Balances wait for the doors to open and the saved ones to be read (see loadingUserDataAllowed):
     // load them as soon as that is allowed, for the wallet just opened (or imported) too.
@@ -605,7 +558,7 @@ export default function ColdWallet(
         if (!created || !loggedIn || shouldEnterPinCode) return;
         // whichever wallet opens next ends the wait: only the one just created gets the window
         addAssetAfterCreate.current = null;
-        if (userData.id === created) setCreatingNewAsset(true);
+        if (userData.id === created) setAddAssetFirst(true);
     }, [loggedIn, shouldEnterPinCode, userData.id]);
 
     const currencyService = useMemo(() => new CurrencyService(
@@ -810,22 +763,10 @@ export default function ColdWallet(
 
     const props: Props = {
         anyAssetExist,
-        showCreateNewAssetWindow, setShowCreateNewAssetWindow,
-        creatingNewAsset, setCreatingNewAsset,
         userData, changeUserData,
         userDataHolder, importWallet: importReplacing, importWalletWithPasskey: importReplacingWithPasskey, makeBackup,
         isDemoMode,
         demoPage: startInDemoMode,
-        newAssetAmount, setNewAssetAmount,
-        newAssetCurrency, setNewAssetCurrency,
-        newAssetName, setNewAssetName,
-        isNewAssetAmountInvalid, setIsNewAssetAmountInvalid,
-        isNewAssetNameInvalid, setIsNewAssetNameInvalid,
-        assetToDelete, setAssetToDelete,
-        assetToEdit, setAssetToEdit,
-        stateReset,
-        showConfigsWindow, setShowConfigsWindow,
-        integrationWindowNameSelected, setIntegrationWindowNameSelected,
         termsAndPolicyAgreed, setTermsAndPolicyAgreed,
 
         integrationSwitches, saveIntegrationKeys, removeIntegrationKeys,
@@ -859,23 +800,14 @@ export default function ColdWallet(
         loadMonobankUserData, loadBinanceUserData, loadOkxUserData, loaded, syncing,
         pricesStale, pricePending, allAssets, refresh,
 
-        selectedPageNumber, setSelectedPageNumber,
         firstPageChartView, setFirstPageChartView,
         hideAmounts, toggleHideAmounts,
         totalCurrency, setTotalCurrency,
         totalHistory, deleteHistoryPoint, changePeriod, setChangePeriod, allocationPeriod, setAllocationPeriod, historyKind, setHistoryKind,
-        importOrExportSettingRequested, setImportOrExportSettingRequested,
-        importDataBuffer, setImportDataBuffer,
-
-        pinCodeSettingsRequested, setPinCodeSettingsRequested,
-        pinChanged, setPinChanged,
         verifyPin, setWalletPin,
         vaultInfo, setPassPhrase, verifyPassPhrase, walletNotStored,
         termsChanged: termsToTell && !termsAndPolicyAgreed, acknowledgeTerms,
-        passPhraseSettingsRequested, setPassPhraseSettingsRequested,
-        passPhraseJustSet, setPassPhraseJustSet,
         passkeysHere, verifyPasskey, addPasskey, removePasskey,
-        passkeySettingsRequested, setPasskeySettingsRequested,
         createWallet, createWalletWithPasskey,
         lockWallet: () => lockWallet('manual'),
         currencyService,
@@ -885,8 +817,8 @@ export default function ColdWallet(
     return (
         <div className={"app-root"}>
             {shouldEnterPinCode ? (startingOver
-                ? <NotLoggedIn props={props}
-                               replacing={{ onBack: () => { stateReset(); setStartingOver(false); } }}/>
+                ? <NotLoggedIn key={`replacing-${forgottenCount}`} props={props}
+                               replacing={{ onBack: () => setStartingOver(false) }}/>
                 : null
             ) : pinSetupRequired
                 ? <PinSetup title="Set a PIN"
@@ -895,8 +827,9 @@ export default function ColdWallet(
                 : loggedIn
                     // not before the saved balances are read: a wallet held on exchanges would show
                     // "No holdings yet" for a moment
-                    ? (balancesReadable ? <AssetsDashboard props={props}/> : null)
-                    : <NotLoggedIn props={props}/>
+                    ? (balancesReadable ? <AssetsDashboard props={props} addFirst={addAssetFirst}
+                                                           onAddShown={() => setAddAssetFirst(false)}/> : null)
+                    : <NotLoggedIn key={`start-${forgottenCount}`} props={props}/>
             }
             {vault.phase !== 'open' && !(shouldEnterPinCode && startingOver) && (
                 <Vault phase={vault.phase} onSkip={vault.skip}>
@@ -919,7 +852,7 @@ export default function ColdWallet(
                         onState: onLockScreenState,
                         updating,
                         reloading,
-                        startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } stateReset(); setStartingOver(true); },
+                        startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } setStartingOver(true); },
                     }}/>}
                 </Vault>
             )}

@@ -4,13 +4,13 @@
 // PIN twice (PinSetup). The wallet is locked with the new PIN only after it is confirmed; Back on any
 // step returns to Settings unchanged.
 import React, { useRef, useState } from 'react';
-import Props from '../Props';
+import type { SettingsProps } from '../dialogs/settingsNav';
 import PinSetup from './PinSetup';
 import type { PinCheck } from '../../services/UserDataService';
 import ConfirmWallet from '../passkey/ConfirmWallet';
 import { confirmWays } from '../passkey/walletWays';
 
-export default function ChangePin({ props }: { props: Props }) {
+export default function ChangePin({ props }: { props: SettingsProps }) {
   // a wallet without any lock yet (an old one, a restored backup that had none) has nothing to confirm
   const locked = props.userDataHolder.pinCodeEncrypted;
   const hasPin = confirmWays(props).pin;

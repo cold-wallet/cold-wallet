@@ -16,30 +16,39 @@ vi.mock('../../integrations/ccxt/ccxtConnector', () => ({ default: connector }))
 const exchange = (more = {}) => ({ enabled: false, apiKey: 'k', apiSecret: 's', password: null, additionalSetting: null, ...more });
 
 let status: RefreshStatus = {};
-function open(name: string, settings: Partial<UserSettings> = {}, asked: { connecting?: boolean; refused?: Refusal } = {}) {
+function open(name: string, settings: Partial<UserSettings> = {}, asked: { connecting?: boolean; refused?: Refusal } = {}, listed = true) {
   let wallet = new UserData('w', Object.assign(new UserSettings(), settings));
-  let set: { wallet: (w: UserData) => void; view: (v: string | null) => void; asked: (a: typeof asked) => void };
+  let set: { wallet: (w: UserData) => void; asked: (a: typeof asked) => void };
   const turn = vi.fn();
   const change = (next: UserData) => { wallet = next; set.wallet(next); };
   function App() {
     const [data, setData] = useState(wallet);
-    const [view, setView] = useState<string | null>(name);
     const [now, setNow] = useState(asked);
-    set = { wallet: setData, view: setView, asked: setNow };
+    set = { wallet: setData, asked: setNow };
     const base: Record<string, unknown> = {
-      integrationWindowNameSelected: view, setIntegrationWindowNameSelected: setView, userData: data,
-      importOrExportSettingRequested: null, userDataHolder: { pinCodeEncrypted: false }, metaMaskSwitch: {}, refresh: { store: storeOf(() => status) }, allAssets: [],
+      userData: data, userDataHolder: { pinCodeEncrypted: false }, metaMaskSwitch: {}, refresh: { store: storeOf(() => status) }, allAssets: [],
       integrationSwitches: { connecting: () => !!now.connecting, refused: () => now.refused ?? null, turn, forgetRefusal: vi.fn() },
       saveIntegrationKeys: (n: string, keys: Record<string, string>) => change(withKeys(wallet, n, keys)),
       removeIntegrationKeys: (n: string) => change(withoutKeys(wallet, n)),
     };
-    return <SettingsDialog props={new Proxy(base, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props} />;
+    return <SettingsDialog props={new Proxy(base, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props} onClose={vi.fn()} />;
   }
   render(<App />);
+  // (its row in the list of integrations opens it, as a tap does)
+  if (name && listed) fireEvent.click(document.querySelector(`.intg__name[data-view="${name}"]`) as HTMLElement);
   return {
     turn, saved: () => savedKeys(wallet.settings, name), wallet: () => wallet,
     answer: (a: typeof asked, on = false) => act(() => { set.asked(a); change(withSwitch(wallet, name, on)); }),
   };
+}
+/** An exchange with no keys saved yet, which has no row in the list: picked from the exchanges to add. */
+async function add(name: string, settings: Partial<UserSettings> = {}) {
+  connector.getExchangesAsync.mockResolvedValueOnce([name]);
+  const t = open(name, settings, {}, false);
+  fireEvent.click(screen.getByRole('button', { name: /^Add exchange/ }));
+  await act(() => Promise.resolve());
+  fireEvent.mouseDown(document.getElementById(`xpick-${name}`) as HTMLElement);
+  return t;
 }
 const field = (label: string) => screen.getByPlaceholderText(label) as HTMLInputElement;
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
@@ -138,7 +147,7 @@ describe('Revolut X, signed for with a private key the user makes', () => {
   const shown = async () => { await screen.findByPlaceholderText('Revolut X private key'); await act(() => Promise.resolve()); };
 
   it('makes one here, kept at once, and shows its public half to give the exchange', async () => {
-    const t = open('revolutx');
+    const t = await add('revolutx');
     await shown();
     const make = screen.getByRole('button', { name: 'Make a key pair here' });
     // (the private key is asked first: it is made before the exchange gives the API key)
@@ -157,7 +166,7 @@ describe('Revolut X, signed for with a private key the user makes', () => {
 
   it('takes one made elsewhere, and shows the public half the exchange has of it', async () => {
     const { privateKey, publicKey } = pair();
-    open('revolutx');
+    await add('revolutx');
     await shown();
     type('Revolut X private key', privateKey.replace(/\n/g, ' '));
     type('Revolut X API key', 'a'.repeat(64));
@@ -165,7 +174,7 @@ describe('Revolut X, signed for with a private key the user makes', () => {
   });
 
   it('says what is wrong where it is the public half, or no key, and keeps it from being saved', async () => {
-    open('revolutx');
+    await add('revolutx');
     await shown();
     type('Revolut X API key', 'a'.repeat(64));
     type('Revolut X private key', pair().publicKey);
@@ -198,7 +207,7 @@ describe('Revolut X, signed for with a private key the user makes', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     vi.useFakeTimers();
     try {
-      open('revolutx');
+      await add('revolutx');
       await act(() => Promise.resolve());
       await act(() => Promise.resolve());
       fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
@@ -241,7 +250,7 @@ it('an exchange that has a pass-phrase asks for it, as typed', async () => {
 
 it("Coinmate asks for its client ID too, first and in plain sight: it isn't a secret", async () => {
   connector.getRequiredCredentials.mockResolvedValue(['apiKey', 'secret', 'uid']);
-  const t = open('coinmate');
+  const t = await add('coinmate');
   await screen.findByPlaceholderText('Coinmate client ID');
   expect([...document.querySelectorAll('.cfg-fields input')].map((i) => (i as HTMLInputElement).placeholder))
     .toEqual(['Coinmate client ID', 'Coinmate API key', 'Coinmate API secret']);
@@ -264,7 +273,7 @@ it('one asked through our proxy says its keys must not be limited to an IP addre
   await screen.findByText(/requests go through our proxy on AWS/);
   expect(screen.queryByText(about)).toBeNull();
   cleanup();
-  open('bybit');
+  await add('bybit');
   await screen.findByText(/Use read-only keys/);
   expect(screen.queryByText(about)).toBeNull();
 });
@@ -283,7 +292,7 @@ it('Coinone says why it cannot be connected yet, and takes no keys; those saved 
 it('keys of an exchange wait to be saved until it is known what it asks for', async () => {
   let answer: (r: string[]) => void = () => undefined;
   connector.getRequiredCredentials.mockReturnValue(new Promise((r) => { answer = r; }));
-  open('kraken');
+  await add('kraken');
   type('Kraken API key', 'k');
   type('Kraken API secret', 's');
   expect(save().disabled).toBe(true);
@@ -293,7 +302,7 @@ it('keys of an exchange wait to be saved until it is known what it asks for', as
 
 it('one that asks for what cannot be given says so, and takes no keys', async () => {
   connector.getRequiredCredentials.mockResolvedValue(['privateKey', 'walletAddress']);
-  open('hyperliquid');
+  await add('hyperliquid');
   await screen.findByText(/can’t be connected here yet/);
   expect(screen.queryByPlaceholderText(/hyperliquid/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
@@ -419,10 +428,10 @@ it('the list says what is wrong with one that is on, as its own settings do', ()
 });
 
 it('an exchange with something not supported yet says what, and why where there is more to it; one with nothing of the kind says nothing', async () => {
-  open('gate');
+  await add('gate');
   await screen.findByText(/Not supported yet: Fixed-term lending, Dual Investment/);
   cleanup();
-  open('bybit');
+  await add('bybit');
   await screen.findByText(/Use read-only keys/);
   expect(screen.queryByText(/Not supported yet/)).toBeNull();
 });

@@ -25,12 +25,6 @@ function open(editing: AssetDTO | null, assets: AssetDTO[], withWallets = false)
   const userData = new UserData('u1', Object.assign(new UserSettings(), { binanceIntegrationEnabled: true }, withWallets ? wallets : {}), assets);
   const changeUserData = vi.fn();
   const base: Record<string, unknown> = {
-    assetToEdit: editing,
-    newAssetCurrency: editing ? null : { code: 'BTC', kind: 'crypto' },
-    newAssetName: editing ? editing.name : 'BTC amount',
-    newAssetAmount: editing ? editing.amount : '0.25',
-    isNewAssetAmountInvalid: false,
-    isNewAssetNameInvalid: false,
     binanceCurrencies: null,
     currencyOptions: () => [],
     userData,
@@ -39,9 +33,16 @@ function open(editing: AssetDTO | null, assets: AssetDTO[], withWallets = false)
     changeUserData,
   };
   const props = new Proxy(base, {
-    get: (t, k: string) => (k in t ? t[k] : /^(set|stateReset|prefetch)/.test(k) ? vi.fn() : undefined),
+    get: (t, k: string) => (k in t ? t[k] : /^(set|prefetch)/.test(k) ? vi.fn() : undefined),
   }) as unknown as Props;
-  render(<EditDialog props={props} />);
+  render(<EditDialog props={props} editing={editing} onClose={vi.fn()} onSettings={vi.fn()} />);
+  // a new one: BTC picked, its amount and name typed (an edited one opens with its own)
+  if (!editing) {
+    fireEvent.click(screen.getByText('BTC', { selector: '.asset-card__code' }));
+    const field = (label: string) => screen.getByText(label, { selector: 'label' }).closest('.field')?.querySelector('input') as HTMLInputElement;
+    fireEvent.change(field('Amount'), { target: { value: '0.25' } });
+    fireEvent.change(field('Name'), { target: { value: 'BTC amount' } });
+  }
   /** what was saved: the holding of id `id` */
   const saved = (id?: string) => {
     const change = changeUserData.mock.calls[0][0] as (now: UserData) => UserData;

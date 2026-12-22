@@ -6,7 +6,7 @@
 // what it is good for.
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CautionNote } from '../pin/PinDialog';
-import Props from '../Props';
+import type { SettingsProps } from '../dialogs/settingsNav';
 import type { PinCheck } from '../../services/UserDataService';
 import type { PasskeyInfo } from '../../services/KeyVault';
 import { passkeysKeptHere } from '../../services/passkey';
@@ -24,7 +24,7 @@ const ANOTHER_PLACE = 'This device already has a passkey for this wallet.';
 
 type Step = 'about' | 'confirm' | 'create' | 'added' | 'remove';
 
-export default function PasskeySettings({ props }: { props: Props }) {
+export default function PasskeySettings({ props }: { props: SettingsProps }) {
   const close = () => props.setPasskeySettingsRequested(false);
   const [step, setStep] = useState<Step>('about');
   const mounted = useRef(true);
@@ -130,7 +130,7 @@ export default function PasskeySettings({ props }: { props: Props }) {
         intro={<p>The lock screen asks for a passkey first.{others && ` ${others.charAt(0).toUpperCase() + others.slice(1)} ${ways.pin && hasPhrase ? 'keep' : 'keeps'} working.`}</p>}
       >
         <div className="dialog__actions passkey-go">
-          <button className="btn btn--p" autoFocus onClick={() => props.stateReset()}>Done</button>
+          <button className="btn btn--p" autoFocus onClick={() => props.closeSettings()}>Done</button>
         </div>
       </PassPhraseDialog>
     );

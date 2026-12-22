@@ -1,5 +1,5 @@
 // components/dialogs/SettingsDialog.tsx — settings modal (new look, real mechanics).
-// Routes the same Props sub-state the legacy SettingsWindow used:
+// Keeps where it is (see settingsNav), and routes by it:
 //   integrationWindowNameSelected → AddressesSettings ('addresses'), MetaMaskConfig ('metamask') or IntegrationForm (an integration with keys)
 //   importOrExportSettingRequested → Export / Import (a backup token)
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
@@ -7,6 +7,9 @@
 //   else → default view (Integrations · Data · Security)
 import React, { useContext, useEffect, useRef, useState } from "react";
 import Props from "../Props";
+import type { SettingsNav, SettingsProps, SettingsStart } from "./settingsNav";
+import type { PinSaved } from "../Props";
+import usePassPhraseJustSet from "../passphrase/usePassPhraseJustSet";
 import { useBackupImport } from "../settings/ImportData/useBackupImport";
 import BackupImportFields from "../settings/ImportData/BackupImportFields";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
@@ -46,8 +49,26 @@ import useBackCloses from "../../utils/useBackCloses";
 const GearIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" clipRule="evenodd" style={{ width: 15, height: 15 }}><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14.13 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.07.66-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.14.24.42.32.61.22l2.49-1c.52.39 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.19.1.47.02.61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" /></svg>
 );
-export default function SettingsDialog({ props }: { props: Props }) {
-  const close = () => props.stateReset();
+export default function SettingsDialog({ props: app, start = null, onClose }: { props: Props; start?: SettingsStart; onClose: () => void }) {
+  const [integrationWindowNameSelected, setIntegrationWindowNameSelected] = useState<string | null>(null);
+  const [importOrExportSettingRequested, setImportOrExportSettingRequested] = useState<string | null>(start);
+  const [pinCodeSettingsRequested, setPinCodeSettingsRequested] = useState(false);
+  const [pinChanged, setPinChanged] = useState<PinSaved>(false);
+  const [passPhraseSettingsRequested, setPassPhraseSettingsRequested] = useState(false);
+  const [passPhraseJustSet, setPassPhraseJustSet] = usePassPhraseJustSet(importOrExportSettingRequested === 'export');
+  const [passkeySettingsRequested, setPasskeySettingsRequested] = useState(false);
+  const nav: SettingsNav = {
+    integrationWindowNameSelected, setIntegrationWindowNameSelected,
+    importOrExportSettingRequested, setImportOrExportSettingRequested,
+    pinCodeSettingsRequested, setPinCodeSettingsRequested,
+    pinChanged, setPinChanged,
+    passPhraseSettingsRequested, setPassPhraseSettingsRequested,
+    passPhraseJustSet, setPassPhraseJustSet,
+    passkeySettingsRequested, setPasskeySettingsRequested,
+    closeSettings: onClose,
+  };
+  const props: SettingsProps = { ...app, ...nav };
+  const close = onClose;
   // (Back and Escape close it, or the integration open in it; Tab stays in it)
   const dialog = useRef<HTMLDivElement>(null);
   useBackCloses(close, false, dialog);
@@ -124,7 +145,7 @@ export default function SettingsDialog({ props }: { props: Props }) {
 
 /** Why an integration didn't go on is said until Settings, where it was seen, is closed: in the list (no `view`) or
  *  in its own settings. One that came with another view open, or with Settings closed, is said the next time. */
-function useSeenRefusals(props: Props, view: string): void {
+function useSeenRefusals(props: SettingsProps, view: string): void {
   const refused = (key: string) => (key === 'metamask' ? props.metaMaskSwitch.refused : !!props.integrationSwitches.refused(key));
   const forget = (key: string) => (key === 'metamask' ? props.metaMaskSwitch : props.integrationSwitches).forgetRefusal(key);
   const seen = useRef(new Set<string>());
@@ -148,14 +169,14 @@ function useSeenRefusals(props: Props, view: string): void {
 }
 
 /** Whether an integration is on, as its switch shows it. */
-function integrationEnabled(props: Props, key: string): boolean {
+function integrationEnabled(props: SettingsProps, key: string): boolean {
   // MetaMask: on only where it is on this device: the wallet (and its backups) keeps it on for those that have
   // it; elsewhere its addresses are the wallet's own (see walletAddresses)
   if (key === 'metamask') return props.metaMaskSettingsEnabled && (props.metaMaskHasProvider || !!props.demoPage);
   return isSwitchedOn(props.userData.settings, key);
 }
 
-function statusNote(props: Props, key: string, on: boolean): string {
+function statusNote(props: SettingsProps, key: string, on: boolean): string {
   if (!on) {
     return key === 'metamask' || !isConfigured(props, key) ? 'Not connected'
       : key === 'monobank' ? 'Token saved · off' : 'Keys saved · off';
@@ -179,14 +200,14 @@ function statusNote(props: Props, key: string, on: boolean): string {
 
 /** MetaMask's switch pressed, in the list or its own settings: it shows on while MetaMask is asked too, so that
  *  it can be called off (see useMetaMaskSwitch). */
-function flipMetaMask(props: Props): void {
+function flipMetaMask(props: SettingsProps): void {
   props.metaMaskSwitch.turn(!(props.metaMaskSwitch.asking || integrationEnabled(props, 'metamask')));
 }
 /** (it may wait for as long as it isn't opened) */
 const ASKING_METAMASK = 'Connecting… Allow it in MetaMask.';
 const METAMASK_REFUSED = 'Not allowed in MetaMask. Open it and try again.';
 
-function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled: React.MutableRefObject<boolean> }) {
+function DefaultView({ props, pinNoteScrolled }: { props: SettingsProps; pinNoteScrolled: React.MutableRefObject<boolean> }) {
   const metaMask = props.metaMaskSwitch;
   const switches = props.integrationSwitches;
   const status = useRefreshStatus(props.refresh.store);
@@ -338,7 +359,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: Props; pinNoteScrolled
 }
 
 /** The wallet's addresses among the integrations: how many, and how far the search of their tokens is. */
-function AddressesRow({ props }: { props: Props }) {
+function AddressesRow({ props }: { props: SettingsProps }) {
   const count = trackedAddresses(props.userData.settings).length;
   const scan = props.refresh?.metaMaskScan;
   return (
@@ -358,7 +379,7 @@ function AddressesRow({ props }: { props: Props }) {
 }
 
 /** "+ Add exchange integration…": opens a search over the exchanges ccxt supports. */
-function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
+function ExchangePicker({ props, taken }: { props: SettingsProps; taken: string[] }) {
   const askReal = useContext(AskRealWallet);
   // The ccxt library is tens of MB; loading it just to list exchange names would block the app.
   // The list loads only when the picker is opened.
@@ -451,7 +472,7 @@ function ExchangePicker({ props, taken }: { props: Props; taken: string[] }) {
 }
 
 /** MetaMask's settings. It has no keys: its switch and all else are saved at once. */
-function MetaMaskConfig({ props }: { props: Props }) {
+function MetaMaskConfig({ props }: { props: SettingsProps }) {
   const metaMask = props.metaMaskSwitch;
   const demo = props.demoPage;
   const askReal = useContext(AskRealWallet);
@@ -554,7 +575,7 @@ function safariMayClearData(): boolean {
   return ios && !homeScreen;
 }
 
-function ExportView({ props }: { props: Props }) {
+function ExportView({ props }: { props: SettingsProps }) {
   // a backup opens with the pass-phrase, or the PIN: a wallet with passkeys only can't make one yet
   // (the PIN goes into the token only without the device layer, see portableV3)
   if (props.vaultInfo && !props.demoPage && !props.vaultInfo.hasPassPhrase && props.vaultInfo.pin !== 'pin') {
@@ -581,7 +602,7 @@ function ExportView({ props }: { props: Props }) {
   return <ExportToken props={props} />;
 }
 
-function ExportToken({ props }: { props: Props }) {
+function ExportToken({ props }: { props: SettingsProps }) {
   // made anew (a moment later) when the wallet is saved meanwhile; the previous one stays until then
   const [token, setToken] = useState<string | null>(null);
   const { makeBackup } = props;
@@ -675,10 +696,10 @@ function ExportToken({ props }: { props: Props }) {
   );
 }
 
-function ImportView({ props }: { props: Props }) {
+function ImportView({ props }: { props: SettingsProps }) {
   // Nothing is replaced unless the token decrypts (with its PIN, if it has one) into a valid backup;
   // on failure the dialog stays open with the reason.
-  const state = useBackupImport(props, () => props.stateReset());
+  const state = useBackupImport(props, () => props.closeSettings());
   return (
     <div className="dlg__body">
       <div className="cfg-head">

@@ -18,7 +18,6 @@ const TON = 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p';
 
 function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
-    integrationWindowNameSelected: 'addresses',
     demoPage: false,
     userDataHolder: { pinCodeEncrypted: true, encryptedData: 'x' },
     userData: { id: 'w', assets: [], settings: {
@@ -39,12 +38,19 @@ function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
     ...over,
   };
   return new Proxy(base, {
-    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? (t[k] = vi.fn()) : undefined),
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|toggle|revert|handle)/.test(k) ? (t[k] = vi.fn()) : undefined),
   }) as unknown as Props;
 }
-const show = (list: Entry[], over: Record<string, unknown> = {}) => {
+/** Settings with Addresses open in it, its row in the list of integrations tapped (`listed`: left at the list). */
+const open = (props: Props, listed = false) => {
+  const onClose = vi.fn();
+  const view = render(<SettingsDialog props={props} onClose={onClose} />);
+  if (!listed) fireEvent.click(document.querySelector('.intg__name[data-view="addresses"]') as HTMLElement);
+  return { onClose, ...view };
+};
+const show = (list: Entry[], over: Record<string, unknown> = {}, listed = false) => {
   const props = propsFor(list, over);
-  return { props, ...render(<SettingsDialog props={props} />) };
+  return { props, ...open(props, listed) };
 };
 const gives = (...accounts: string[]) => ({ metaMaskSettingsEnabled: true, metaMaskHasProvider: true, metaMaskWallet: { accounts } });
 const short = (a: string) => a.slice(0, 6) + '…' + a.slice(-4);
@@ -84,7 +90,7 @@ describe('the list', () => {
     unmount();
     const all = propsFor([{ address: A }, { address: B }], { allAssets });
     all.userData.settings.metaMask = { ...all.userData.settings.metaMask, hideSmallAssets: false };
-    const shown = render(<SettingsDialog props={all} />).container;
+    const shown = open(all).container;
     expect([...shown.querySelectorAll('.addr-row__worth small')].map((e) => e.textContent)).toEqual(['2 tokens', '1 token']);
     expect(screen.queryByText(/hidden now/)).toBeNull();
   });
@@ -199,9 +205,10 @@ describe('the list', () => {
   });
 
   it('is reached from the integrations, which say how many there are', () => {
-    const { props } = show([{ address: A }, { address: B }], { integrationWindowNameSelected: null, refresh: { store: idleStore, metaMaskScan: { done: 42, total: 100 } } });
+    show([{ address: A }, { address: B }], { refresh: { store: idleStore, metaMaskScan: { done: 42, total: 100 } } }, true);
+    expect(document.querySelector('.cfg-title')).toBeNull();
     fireEvent.click(screen.getByText('2 addresses · searching tokens 42%'));
-    expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith('addresses');
+    expect(document.querySelector('.cfg-title')?.textContent).toBe('Addresses');
   });
 });
 
@@ -311,7 +318,7 @@ describe('taking one off', () => {
     askFor(A);
     expect(within(question()).getByText('Savings')).toBeTruthy();
     unmount();
-    const { props } = show([{ address: A }, { address: B }]);
+    const { props, onClose } = show([{ address: A }, { address: B }]);
     askFor(B);
     expect(question().textContent).toContain(B);
     fireEvent.click(within(question()).getByRole('button', { name: 'Cancel' }));
@@ -329,7 +336,8 @@ describe('taking one off', () => {
     fireEvent.click(scrim);
     expect(question()).toBeNull();
     expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
-    expect(props.stateReset).not.toHaveBeenCalled(); // the Settings window stays
+    expect(onClose).not.toHaveBeenCalled(); // the Settings window stays
+    expect(document.querySelector('.cfg-title')?.textContent).toBe('Addresses');
     askFor(B);
     fireEvent.click(within(question()).getByRole('button', { name: 'Remove' }));
     expect(props.removeMetaMaskAddress).toHaveBeenCalledWith(B);
@@ -346,11 +354,11 @@ describe('taking one off', () => {
   it('the question goes when MetaMask starts giving the address meanwhile, and isn\'t back after', () => {
     const { props, rerender } = show([{ address: A }, { address: B }]);
     askFor(B);
-    rerender(<SettingsDialog props={propsFor([{ address: A }, { address: B }], gives(B))} />);
+    rerender(<SettingsDialog props={propsFor([{ address: A }, { address: B }], gives(B))} onClose={vi.fn()} />);
     expect(question()).toBeNull();
     expect(marks()).toHaveLength(1);
     expect(document.activeElement).toBe(more(short(B))); // the keyboard stays in the Settings window
-    rerender(<SettingsDialog props={propsFor([{ address: A }, { address: B }])} />);
+    rerender(<SettingsDialog props={propsFor([{ address: A }, { address: B }])} onClose={vi.fn()} />);
     expect(question()).toBeNull();
     expect(props.removeMetaMaskAddress).not.toHaveBeenCalled();
   });

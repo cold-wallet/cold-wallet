@@ -8,14 +8,14 @@ import PinSetup from '../pin/PinSetup';
 import { page } from '../../utils/page';
 import { idleStore } from '../../refresh/refreshTestKit';
 
+/** what closes the Settings window last opened */
+let onClose = vi.fn();
+
+/** Settings in the demo, at the list of integrations (no `name`), or at the one named: its row tapped. */
 function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
     demoPage: true,
     isDemoMode: true,
-    integrationWindowNameSelected: name,
-    importOrExportSettingRequested: null,
-    pinCodeSettingsRequested: false,
-    passPhraseSettingsRequested: false,
     userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: true },
     userData: { id: 'd', assets: [], settings: {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
@@ -26,14 +26,15 @@ function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
     refresh: { store: idleStore },
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     changeUserData: vi.fn(),
-    stateReset: vi.fn(),
     ...over,
   };
   const props = new Proxy(base, {
-    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
     set: (t, k: string, v) => { t[k] = v; return true; },
   }) as unknown as Props;
-  render(<SettingsDialog props={props} />);
+  onClose = vi.fn();
+  render(<SettingsDialog props={props} onClose={onClose} />);
+  if (name) fireEvent.click(document.querySelector(`.intg__name[data-view="${name}"]`) as HTMLElement);
   return props;
 }
 
@@ -96,7 +97,7 @@ describe('Settings in the demo', () => {
   });
 
   it('"Not in the demo" takes the focus, keeps Escape to itself and gives the focus back', () => {
-    const props = demoSettings(null);
+    demoSettings(null);
     const opener = screen.getByRole('button', { name: /Add exchange integration/ });
     opener.focus();
     fireEvent.click(opener);
@@ -111,7 +112,8 @@ describe('Settings in the demo', () => {
       window.removeEventListener('keydown', under);
     }
     expect(taken).toEqual([true]);
-    expect(props.stateReset).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Not in the demo' })).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
@@ -161,21 +163,20 @@ describe('a PIN chosen in the demo', () => {
 
 describe('the rows of Settings, from the keyboard', () => {
   it('are buttons, and the keyboard goes on from Back, then from the row left', () => {
-    const opened = vi.fn();
-    const props = (name: string | null) => new Proxy({
-      demoPage: true, isDemoMode: true, integrationWindowNameSelected: name, importOrExportSettingRequested: null,
-      pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
+    const props = new Proxy({
+      demoPage: true, isDemoMode: true,
       userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, refresh: { store: idleStore }, allAssets: [],
-      priceService: { usdOf: () => 1 }, setIntegrationWindowNameSelected: opened, metaMaskSwitch: {},
+      priceService: { usdOf: () => 1 }, metaMaskSwitch: {},
     } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
-    const view = render(<SettingsDialog props={props(null)} />);
+    render(<SettingsDialog props={props} onClose={vi.fn()} />);
     const row = screen.getByRole('button', { name: 'Addresses' });
     row.focus();
     fireEvent.click(row);
-    expect(opened.mock.calls).toEqual([['addresses']]); // (once: the click of the button is the row's)
-    view.rerender(<SettingsDialog props={props('addresses')} />);
+    // (the click of the button is the row's: Addresses is open)
+    expect(document.querySelector('.cfg-title')?.textContent).toBe('Addresses');
     expect(document.activeElement?.textContent).toBe('Back');
-    view.rerender(<SettingsDialog props={props(null)} />);
+    fireEvent.click(document.activeElement as HTMLElement);
+    expect(document.querySelector('.cfg-title')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Addresses' }));
     expect(screen.getByRole('button', { name: 'Binance' })).toBeTruthy();
   });

@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import type Props from '../Props';
+import type { SettingsProps } from '../dialogs/settingsNav';
 import PassPhraseSettings from './PassPhraseSettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
 import WORDS from '../../services/passPhraseWords';
@@ -15,7 +16,7 @@ function typePin(pin: string) {
 const status = () => screen.getAllByRole('status').map((s) => s.textContent).join(' ');
 const CHECK = { pinKey: null, proof: null };
 
-function settings(overrides: Partial<Props> = {}) {
+function settings(overrides: Partial<SettingsProps> = {}) {
   const props = {
     vaultInfo: null,
     userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false },
@@ -24,7 +25,7 @@ function settings(overrides: Partial<Props> = {}) {
     setPassPhraseSettingsRequested: vi.fn(),
     setImportOrExportSettingRequested: vi.fn(),
     ...overrides,
-  } as unknown as Props;
+  } as unknown as SettingsProps;
   render(<PassPhraseSettings props={props} />);
   return props;
 }
@@ -129,7 +130,7 @@ describe('Settings: pass-phrase', () => {
   });
 
   it('a first pass-phrase offers a passkey next (it is what a wallet needs for one); not in the demo, not on a change', async () => {
-    const props = settings({ passkeysHere: true, setPasskeySettingsRequested: vi.fn() } as Partial<Props>);
+    const props = settings({ passkeysHere: true, setPasskeySettingsRequested: vi.fn() } as Partial<SettingsProps>);
     const words = await toWords();
     fireEvent.click(screen.getByText('I wrote them down'));
     const positions = screen.getAllByText(/^Word \d$/).map((el) => Number(el.textContent?.slice(5)) - 1);
@@ -196,7 +197,7 @@ describe('Settings: pass-phrase', () => {
   });
 
   it('opened from Export: once saved, straight back to the export, which says it is set', async () => {
-    const props = settings({ importOrExportSettingRequested: 'export', setPassPhraseJustSet: vi.fn() } as Partial<Props>);
+    const props = settings({ importOrExportSettingRequested: 'export', setPassPhraseJustSet: vi.fn() } as Partial<SettingsProps>);
     const words = await toWords();
     fireEvent.click(screen.getByText('I wrote them down'));
     const positions = screen.getAllByText(/^Word \d$/).map((el) => Number(el.textContent?.slice(5)) - 1);
@@ -221,27 +222,29 @@ describe('Settings: pass-phrase', () => {
 });
 
 describe('Settings: export', () => {
+  // Settings opened at Export (as the not-saved note's "Export backup" opens it); where it goes from there is its own
   function exportView(overrides: Partial<Props>) {
     const props = {
-      importOrExportSettingRequested: 'export',
       integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, metaMaskSwitch: { refused: false, forgetRefusal: vi.fn() }, userData: { settings: {} },
-      setImportOrExportSettingRequested: vi.fn(),
-      setPassPhraseSettingsRequested: vi.fn(),
-      stateReset: vi.fn(),
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false },
       vaultInfo: null,
       makeBackup: () => new Promise(() => undefined), // the token itself isn't looked at here
       ...overrides,
     } as unknown as Props;
-    render(<SettingsDialog props={props} />);
-    return props;
+    const onClose = vi.fn();
+    const view = render(<SettingsDialog props={props} start="export" onClose={onClose} />);
+    return { props, onClose, rerender: view.rerender };
   }
+  // the pass-phrase screen in place of Settings, at its start
+  const passPhraseShown = () => screen.getByText(/Day to day you still unlock/);
 
   it('tells a PIN-only wallet its backup has only the PIN, and offers a pass-phrase', () => {
-    const props = exportView({});
+    const { onClose } = exportView({});
     expect(screen.getByText(/protected only by your PIN/)).toBeTruthy();
     fireEvent.click(screen.getByText('Set a pass-phrase'));
-    expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
+    expect(passPhraseShown()).toBeTruthy();
+    expect(screen.queryByText(/protected only by your PIN/)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('tells a wallet with passkeys that they stay out of the backup', () => {
@@ -250,18 +253,21 @@ describe('Settings: export', () => {
   });
 
   it('a wallet with passkeys only makes no token: it is sent to set a pass-phrase or a PIN first', () => {
-    const props = exportView({ setPinCodeSettingsRequested: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: null, passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    exportView({ vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: null, passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
     expect(screen.getByText(/opens with a pass-phrase or a PIN, and this wallet has neither yet/)).toBeTruthy();
     expect(screen.queryByText('Copy token')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
-    expect(props.setImportOrExportSettingRequested).not.toHaveBeenCalled(); // back here once it is set
-    expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
+    expect(passPhraseShown()).toBeTruthy();
+    // back here once it is set (or left): the export stays open underneath
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByText(/opens with a pass-phrase or a PIN, and this wallet has neither yet/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Set a PIN' }));
-    expect(props.setPinCodeSettingsRequested).toHaveBeenCalledWith(true);
+    expect(screen.queryByText(/has neither yet/)).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Set a PIN' })).toBeTruthy(); // in place of Settings
   });
 
   it('a PIN still tied to this browser (an earlier version) makes no token yet: it says to unlock with it once', () => {
-    exportView({ setPinCodeSettingsRequested: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
+    exportView({ vaultInfo: { id: 'x', hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin-device', passkeys: [{ cred: 'c', label: 'Mac', at: 1 }] } } as Partial<Props>);
     expect(screen.getByText(/once you unlock with it again: lock the wallet, unlock it with the PIN, then export/)).toBeTruthy();
     expect(screen.queryByText(/has neither yet/)).toBeNull();
     expect(screen.queryByText('Copy token')).toBeNull();
@@ -276,24 +282,38 @@ describe('Settings: export', () => {
     expect(screen.getByText(/protected only by your PIN: if the token gets out, a PIN can be guessed/)).toBeTruthy();
   });
 
-  it('back from setting the pass-phrase: says it is set, above the token', () => {
-    exportView({ passPhraseJustSet: true, setPassPhraseJustSet: vi.fn(), vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } } as Partial<Props>);
+  it('back from setting the pass-phrase: says it is set, above the token', async () => {
+    const { props, onClose, rerender } = exportView({
+      verifyPin: vi.fn(async (pin: string) => (pin === '2580' ? CHECK : null)),
+      setPassPhrase: vi.fn(async () => undefined),
+    } as Partial<Props>);
+    expect(screen.queryByText('Pass-phrase set. This backup opens with it.')).toBeNull();
+    fireEvent.click(screen.getByText('Set a pass-phrase'));
+    const words = await toWords();
+    fireEvent.click(screen.getByText('I wrote them down'));
+    const positions = screen.getAllByText(/^Word \d$/).map((el) => Number(el.textContent?.slice(5)) - 1);
+    screen.getAllByRole('textbox').forEach((f, i) => fireEvent.change(f, { target: { value: words[positions[i]] } }));
+    fireEvent.click(screen.getByText('Save pass-phrase'));
+    await screen.findByText('Pass-phrase set. This backup opens with it.');
+    // the wallet, saved with it, has a pass-phrase now
+    rerender(<SettingsDialog props={{ ...props, vaultInfo: { id: 'x', hasPassPhrase: true, passkeys: [], phraseSetAt: 1, phraseKind: null, pin: 'pin-device' } }} start="export" onClose={onClose} />);
     expect(screen.getByText('Pass-phrase set. This backup opens with it.')).toBeTruthy();
     expect(screen.getByText('Copy token')).toBeTruthy();
   });
 
   it('shows the token once it is made, and a new one when the wallet is saved meanwhile', async () => {
-    const props = { importOrExportSettingRequested: 'export', vaultInfo: null, stateReset: vi.fn(), integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, metaMaskSwitch: { refused: false, forgetRefusal: vi.fn() }, userData: { settings: {} },
+    const props = { vaultInfo: null, integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, metaMaskSwitch: { refused: false, forgetRefusal: vi.fn() }, userData: { settings: {} },
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false } } as unknown as Props;
     let done: (token: string) => void = () => undefined;
-    const { rerender } = render(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} />);
+    const onClose = vi.fn();
+    const { rerender } = render(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} start="export" onClose={onClose} />);
     expect((screen.getByText('Copy token').closest('button') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText(/characters/)).toBeNull();
     await act(async () => { done('cwb1_first'); });
     expect(screen.getByText('cwb1_first')).toBeTruthy();
     expect(screen.getByText('10 characters')).toBeTruthy();
     const late = done;
-    rerender(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} />);
+    rerender(<SettingsDialog props={{ ...props, makeBackup: () => new Promise((r) => { done = r; }) }} start="export" onClose={onClose} />);
     expect(screen.getByText('cwb1_first')).toBeTruthy(); // until the new one is there
     await act(async () => { done('cwb1_second'); late('cwb1_first'); });
     expect(screen.getByText('cwb1_second')).toBeTruthy();

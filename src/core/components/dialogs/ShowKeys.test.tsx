@@ -11,12 +11,10 @@ function typePin(pin: string) {
   fireEvent.keyDown(window, { key: 'Enter' });
 }
 
+const NAMES: Record<string, string> = { binance: 'Binance', okx: 'OKX' };
+
 function settingsFor(name: string, over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
-    integrationWindowNameSelected: name,
-    importOrExportSettingRequested: null,
-    pinCodeSettingsRequested: false,
-    passPhraseSettingsRequested: false,
     userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.x', demo: false },
     refresh: { store: idleStore },
     userData: { id: 'u', assets: [], settings: {
@@ -30,10 +28,12 @@ function settingsFor(name: string, over: Record<string, unknown> = {}) {
   };
   // anything else Settings reads: setters and loaders do nothing, flags are off
   const props = new Proxy(base, {
-    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
     set: (t, k: string, v) => { t[k] = v; return true; },
   }) as unknown as Props;
-  const view = render(<SettingsDialog props={props} />);
+  const view = render(<SettingsDialog props={props} onClose={vi.fn()} />);
+  // (its row in the list of integrations opens it, as a tap does)
+  fireEvent.click(screen.getByRole('button', { name: NAMES[name] }));
   return { props, view };
 }
 const field = (label: string) => screen.getByPlaceholderText(label) as HTMLInputElement;
@@ -124,13 +124,13 @@ describe('showing saved keys', () => {
   });
 
   it('asks again when the same dialog switches to another integration', async () => {
-    const { props, view } = settingsFor('okx');
+    settingsFor('okx');
     show('OKX API key');
     typePin('2580');
     await waitFor(() => expect(field('OKX API key').type).toBe('text'));
     // the same Settings dialog, now on Binance
-    (props as unknown as Record<string, unknown>).integrationWindowNameSelected = 'binance';
-    view.rerender(<SettingsDialog props={props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Binance' }));
     show('Binance API key');
     await screen.findByRole('dialog', { name: 'Show saved keys' });
     expect(field('Binance API key').type).toBe('password');
