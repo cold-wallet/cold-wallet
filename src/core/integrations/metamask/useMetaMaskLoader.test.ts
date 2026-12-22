@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import useMetaMaskLoader, { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './useMetaMaskLoader';
+import useMetaMaskLoader from './useMetaMaskLoader';
+import { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './balanceRequests';
 import { stateOf } from '../../refresh/refreshState';
 import { headerView } from '../../refresh/describe';
 import { addressScope } from '../../refresh/scopeKeys';
