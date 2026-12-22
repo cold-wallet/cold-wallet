@@ -3,7 +3,6 @@ import './index.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import { APP } from "../../utils/routes";
-import useInterval from "../../utils/useInterval";
 import AssetDTO from "../../domain/AssetDTO";
 import type Props from "../Props";
 import type { ViewProps } from "../Props";
@@ -11,14 +10,16 @@ import type { EditDialogProps } from "../dialogs/EditDialog";
 import type { ConfirmDeleteProps } from "../dialogs/ConfirmDelete";
 import type { SettingsAppProps } from "../dialogs/settingsNav";
 import type { LoadingViewProps } from "../dashboard/LoadingView";
-import type { MetaMaskScanProgress } from "../../integrations/metamask/useMetaMaskLoader";
 
 import EditDialog from "../dialogs/EditDialog";
 import ConfirmDelete from "../dialogs/ConfirmDelete";
 import SettingsDialog from "../dialogs/SettingsDialog";
-import type { SettingsStart } from "../dialogs/settingsNav";
 import LoadingView from "../dashboard/LoadingView";
 import ChartModal from "../dashboard/ChartModal";
+import HoldingList from "../dashboard/HoldingList";
+import StartPanel from "../dashboard/StartPanel";
+import useDashboardWindows from "./useDashboardWindows";
+import useHoldingSearch from "./useHoldingSearch";
 import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
 import useLingeringHover, { pointAt } from "../dashboard/useLingeringHover";
@@ -30,7 +31,6 @@ import HistoryChart from "../dashboard/HistoryChart";
 import HistoryKinds from "../dashboard/HistoryKinds";
 import { ChoiceGhost } from "../dashboard/ChoiceMenu";
 import { KIND_CHOICES, periodChoices } from "../dashboard/viewChoices";
-import HoldingRow from "../dashboard/HoldingRow";
 import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
 import RollingNumber from "../dashboard/RollingNumber";
@@ -41,22 +41,21 @@ import TotalChange from "../dashboard/TotalChange";
 import { CHANGE_WAIT_MS, compactSum, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { historyPointsDrawn, historySeries, isHistoryKind } from "../../history/historySeries";
 import usePointsDue from "../../history/usePointsDue";
-import { assetView, balancesComing, headerView, sourceView } from "../../refresh/describe";
-import { type RefreshStore, useRefreshStatus } from "../../refresh/useRefreshTracker";
-import type { RefreshStatus } from "../../refresh/refreshState";
-import { AMOUNT_MASK, amountDisplay, shareText } from "../../ui/format";
+import { balancesComing, headerView } from "../../refresh/describe";
+import { useRefreshStatus } from "../../refresh/useRefreshTracker";
+import { AMOUNT_MASK, amountDisplay, holdings, shareText } from "../../ui/format";
 import { makeMoney, USD } from "../../ui/money";
 import { MoneyContext } from "../dashboard/useMoney";
 import CurrencyDialog from "../dialogs/CurrencyDialog";
 import ConfirmPointDelete from "../dialogs/ConfirmPointDelete";
 import { pointTime } from "../dashboard/historyAxis";
 import type { CurrencyPick } from "../../domain/currencyKind";
-import { assetSym, currencyFullName, historySource, holdingRowName, holdingTitle, isOwnGroup, pastHoldingTitle, shortAddress, ADDRESS_MARK, MANUAL_SOURCE, METAMASK_SOURCE } from "../../ui/visual";
+import { assetSym, currencyFullName, historySource, holdingRowName, holdingTitle, pastHoldingTitle, shortAddress } from "../../ui/visual";
 import { groupSources } from "../../ui/groups";
 import { sourceNames } from "../../ui/sourceNames";
 import { anySwitchedOn } from "../../integrations/integrationKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
-import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
+import { addressSourceKey, METAMASK } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { termsDateText } from "../../domain/termsDate";
 import {
@@ -68,24 +67,12 @@ import {
     classSlices,
     heldClasses,
     isPriced,
-    searchNames,
-    sidebarGroups,
     sourceBreakdown,
     totalUsd,
     withOthers,
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
-
-/** The window open over the dashboard: one at a time. `n` tells each opening apart, so a window opened again
- *  starts as new (nothing typed in it before is there). */
-type DashboardWindow = { n: number } & (
-    | { kind: 'add' }
-    | { kind: 'edit', asset: AssetDTO }
-    | { kind: 'delete', asset: AssetDTO }
-    | { kind: 'settings', start: SettingsStart }
-);
-type WindowOpening = DashboardWindow extends infer W ? W extends DashboardWindow ? Omit<W, 'n'> : never : never;
 
 /** What the dashboard reads of the app, with what the windows over it do. Not the start screen's. */
 export type DashboardProps = ViewProps
@@ -102,25 +89,10 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     addFirst?: boolean,
     onAddShown?: () => void,
 }) {
-    // (kept here: the dashboard goes when the wallet locks or another takes its place, and what was open with it)
-    const [open, setOpen] = useState<DashboardWindow | null>(null);
-    const openings = useRef(0);
-    const show = (w: WindowOpening) => setOpen({ ...w, n: ++openings.current } as DashboardWindow);
-    const closeWindow = () => setOpen(null);
-    useEffect(() => {
-        if (!addFirst) return;
-        show({ kind: 'add' });
-        onAddShown?.();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [addFirst]);
-    const [q, setQ] = useState("");
-    const query = q.trim(); // (an address pasted with a space after it)
+    const { open, closeWindow, openAdd, openSettings, openImport, editAsset, deleteAsset } = useDashboardWindows(addFirst, onAddShown);
     const [hot, setHotNow] = useState<string | null>(null);
     // the charts and the legend share the focus: leaving one for the other keeps it (useLingeringHover)
     const setHot = useLingeringHover(setHotNow);
-    const [activeId, setActiveId] = useState<string | null>(null);
-    /** the source group whose "+N not counted" is explained under its header */
-    const [noteFor, setNoteFor] = useState<string | null>(null);
     const [breakdownOpen, setBreakdownOpen] = useState(false);
     const [currencyOpen, setCurrencyOpen] = useState(false);
     // the total card and the Fiat / Crypto cards: where each one's label goes (see useKpiLabels)
@@ -165,31 +137,9 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     // (what they answer changes with `valued`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [valued]);
-    // What the list shows. A search finds the balances hidden from it too (small, or without a price), and
-    // says so ("3 balances hidden · Show"): shown until the search is cleared, the setting as it is.
-    const [smallShown, setSmallShown] = useState(false);
-    const searchField = useRef<HTMLInputElement>(null);
-    useEffect(() => { if (!query) setSmallShown(false); }, [query]);
-    const [groups, smallFound] = useMemo(() => {
-        const namesOf = (h: Valued) => searchNames(h, coins);
-        const shown = new Set(valued.map((h) => h.id));
-        const small = query ? allValued.filter((h) => !shown.has(h.id)) : [];
-        return [sidebarGroups(smallShown ? [...valued, ...small] : valued, query, namesOf),
-            smallShown ? 0 : sidebarGroups(small, query, namesOf).reduce((n, g) => n + g.items.length, 0)];
-    }, [valued, allValued, smallShown, query, coins]);
-    // Sources with nothing here (nor a hidden balance that the search has shown) whose tokens are being looked
-    // for: an address just added, MetaMask just connected, or any as a click on refresh asked
-    const found = new Set([...valued.map((h) => h.source.key), ...groups.map((g) => g.k)]);
-    const awaited = [
-        { ...METAMASK_SOURCE, address: '' },
-        ...trackedAddresses(props.userData.settings).map((a) =>
-            ({ key: addressSourceKey(a.address), label: a.name || shortAddress(a.address), icon: null, ...ADDRESS_MARK, address: a.address })),
-    ].flatMap((source) => {
-        const progress = found.has(source.key) ? null : props.refresh.awaitedScanOf?.(source.key);
-        return progress && [source.label, source.address].some((text) => text.toLowerCase().includes(query.toLowerCase())) ? [{ ...source, progress }] : [];
+    const { q, setQ, query, setSmallShown, searchField, groups, smallFound, awaited, unread } = useHoldingSearch({
+        valued, allValued, coins, settings: props.userData.settings, refresh: props.refresh,
     });
-    // (what some address holds isn't known yet: its tokens were never looked for, or can't be shown yet)
-    const unread = walletAddresses(props.userData.settings).some((a) => props.refresh.addressRead?.(a) === false);
     const sources = useMemo(() => sourceBreakdown(chartValued, chartTotal), [chartValued, chartTotal]);
 
     const sourceCount = new Set(valued.map((h) => h.source.key)).size;
@@ -204,7 +154,6 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const noPriceCount = valued.filter((h) => !h.priced && !h.pending).length;
     const notCounted = loadingCount + noPriceCount;
     const nothingPriced = valued.length > 0 && notCounted === valued.length;
-    const holdings = (n: number) => `${n} holding${n === 1 ? '' : 's'}`;
     const maxLeaf = Math.max(...chart.leafSegs.map((l) => l.usd), 1);
     // The treemap's tile of the small holdings of a type (withOthers), by each of them: pointed at, it lights
     // them all in the list; one of them pointed at in the list lights it.
@@ -372,22 +321,6 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const shareIn = (c: { usd: number }) => (a: { key: string; label: string; usd: number; color: string }) =>
         ({ key: a.key, label: a.label, share: c.usd ? a.usd / c.usd * 100 : 0, color: a.color });
 
-    // a holding's own refresh button, for sources that can load part of an account
-    function refreshOf(asset: AssetDTO) {
-        const scope = props.refresh.assetScope(asset);
-        if (!scope) return undefined;
-        return {
-            store: props.refresh.store,
-            view: (status: RefreshStatus, now: number) => assetView(status, scope, now),
-            onClick: () => props.refresh.refreshAsset(asset),
-        };
-    }
-
-    const openAdd = () => show({ kind: 'add' });
-    const openSettings = (start: SettingsStart = null) => show({ kind: 'settings', start });
-    const openImport = () => openSettings('import');
-    const editAsset = (asset: AssetDTO) => show({ kind: 'edit', asset });
-    const deleteAsset = (asset: AssetDTO) => show({ kind: 'delete', asset });
 
     return (
         <MoneyContext.Provider value={money}>
@@ -559,90 +492,11 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                     </button>
                 </div>}
 
-                <div className="list">
-                    {groups.map((g) => (
-                        <div className="group" key={g.k}>
-                            <div className="group__head">
-                                <SourceMark className="group__chip" icon={g.icon} mark={g.mark} tint={g.tint} />
-                                <span className="group__name" title={g.label}>{g.label}</span>
-                                {/* next to the name, so the sums stay aligned with the amounts below */}
-                                {/* (nothing to refresh in Cash / Manual, nor in a group of the user's own) */}
-                                {g.k !== MANUAL_SOURCE.key && !isOwnGroup(g.k) && (
-                                    <RefreshButton
-                                        className="act act--sm refresh group__refresh"
-                                        label={'Refresh ' + g.label}
-                                        store={props.refresh.store}
-                                        // (an address by its name; the others as the refresh tooltips call them: "Kraken")
-                                        view={(status, now) => sourceView(status, g.k, now, props.refresh.scopesOf?.(g.k), isAddressSource(g.k) ? g.label : undefined, names.ofPart)}
-                                        onClick={() => props.refresh.refreshSource(g.k)}
-                                    />
-                                )}
-                                <span className="group__sum num">
-                                    {g.unpriced === g.items.length
-                                        ? (g.pending ? <PendingValue /> : '—')
-                                        : <RollingNumber text={money.mask(g.sum, hidden, { cents: false })} />}
-                                    {g.unpriced > 0 && g.unpriced < g.items.length && (
-                                        // a tap says what "+3" means (a touch screen shows no tooltip)
-                                        <button type="button" className="group__more" aria-expanded={noteFor === g.k}
-                                            title={`${holdings(g.unpriced)} not counted: ${g.pending ? 'price loading' : 'no price'}`}
-                                            onClick={() => setNoteFor((k) => (k === g.k ? null : g.k))}>+{g.unpriced}</button>
-                                    )}
-                                </span>
-                            </div>
-                            {noteFor === g.k && g.unpriced > 0 && g.unpriced < g.items.length && (
-                                <div className="group__note">{holdings(g.unpriced)} not counted in the total: {g.pending ? 'price loading' : 'no price'}</div>
-                            )}
-                            {(() => {
-                                // the search of the tokens of its addresses (MetaMask's, an address's own)
-                                const scan = props.refresh.scanOf?.(g.k);
-                                return scan ? <ScanLine label="Searching tokens" progress={scan} retryAt={props.refresh.tokenListRetryAt} /> : null;
-                            })()}
-                            {g.items.map((h) => (
-                                <HoldingRow
-                                    key={h.id}
-                                    h={h}
-                                    hidden={hidden}
-                                    active={activeId === h.id}
-                                    onSelect={(id) => setActiveId((cur) => (cur === id ? null : id))}
-                                    onEdit={() => editAsset(h.asset)}
-                                    onDelete={() => deleteAsset(h.asset)}
-                                    fullName={fullNameOf(h)}
-                                    refresh={refreshOf(h.asset)}
-                                />
-                            ))}
-                        </div>
-                    ))}
-                    {awaited.map((a) => (
-                        <div className="group" key={a.key}>
-                            <div className="group__head">
-                                <SourceMark className="group__chip" icon={a.icon} mark={a.mark} tint={a.tint} />
-                                <span className="group__name">{a.label}</span>
-                            </div>
-                            <ScanLine label="Searching tokens" progress={a.progress} retryAt={props.refresh.tokenListRetryAt} />
-                        </div>
-                    ))}
-                    {smallFound > 0 && (
-                        <div className="list__small">
-                            {smallFound} balance{smallFound === 1 ? '' : 's'} hidden
-                            {/* (it goes once pressed: the keyboard goes on from the search, see `detail`; a tap
-                                would only bring a phone's keyboard up) */}
-                            <button type="button" onClick={(e) => { setSmallShown(true); if (e.detail === 0) searchField.current?.focus(); }}>Show</button>
-                        </div>
-                    )}
-                    {groups.length === 0 && awaited.length === 0 && smallFound === 0 && (
-                        // an empty portfolio: the ways to start are in the overview, so this only says where
-                        // holdings will appear (and is left out where the overview sits right above it)
-                        <div className={'emptylist' + (empty ? ' emptylist--start' : '')}>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-                            <div className="emptylist__t">
-                                {empty ? 'No holdings yet' : query ? `No holdings match “${query}”.` : 'Only hidden balances'}
-                            </div>
-                            {empty && <div className="emptylist__s">Your holdings will show up here.</div>}
-                            {/* holdings exist, but all of them are addresses' hidden balances */}
-                            {!empty && !query && <div className="emptylist__s">They are worth less than $0.01 or have no price. To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
-                        </div>
-                    )}
-                </div>
+                <HoldingList groups={groups} awaited={awaited} smallFound={smallFound} empty={empty} query={query} hidden={hidden}
+                             refresh={props.refresh} names={names} fullNameOf={fullNameOf} onEdit={editAsset} onDelete={deleteAsset}
+                             // (it goes once pressed: the keyboard goes on from the search, see `detail`; a tap would only bring a
+                             // phone's keyboard up)
+                             onShowSmall={(e) => { setSmallShown(true); if (e.detail === 0) searchField.current?.focus(); }} />
             </aside>
 
             {/* ===== Overview ===== */}
@@ -805,115 +659,5 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
             </main>
         </div>
         </MoneyContext.Provider>
-    );
-}
-
-/** The overview of an empty portfolio: the ways to add what you hold, as on the start screen. */
-function StartPanel({ sourcesOn, searching, unread, store, onAdd, onConnect, onImport }: {
-    /** a source is switched on */
-    sourcesOn: boolean;
-    /** the tokens of an address are being looked for: for the first time, or asked for by a click on refresh
-     *  (not while there is no list of tokens to look for yet: its line says so) */
-    searching: boolean;
-    /** what an address holds isn't known yet */
-    unread: boolean;
-    /** what is loading right now: a switched-on source may still be bringing its balances */
-    store: RefreshStore;
-    onAdd: () => void;
-    onConnect: () => void;
-    onImport: () => void;
-}) {
-    const loading = headerView(useRefreshStatus(store), Date.now()).spinning;
-    const [title, sub] = !sourcesOn
-        ? ['Start your portfolio', 'Add what you hold: by hand, from an exchange or wallet, or from a backup.']
-        : searching
-            ? ['Looking for tokens…', 'What the address holds will show up here as it is found, the popular tokens first. You can also add what you hold another way.']
-        : loading
-            ? ['Syncing your sources…', 'Balances from your connected sources are on their way. You can also add what you hold another way.']
-            : unread
-            ? ['Not checked yet', 'What is on an address of yours isn’t known yet: it will show up here once its tokens are looked for. You can also add what you hold another way.']
-            : ['No balances yet', 'Your connected sources report no balances. Add what you hold another way, or check them in Settings.'];
-    return (
-        <div className="panel-lg startpanel">
-            <div className="startpanel__title">{title}</div>
-            <p className="startpanel__sub">{sub}</p>
-            <div className="startpanel__grid">
-                <button className="optbtn" onClick={onAdd}>
-                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg></span>
-                    <span>Add an asset<small>Enter an amount by hand</small></span>
-                </button>
-                <button className="optbtn" onClick={onConnect}>
-                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg></span>
-                    <span>Connect a source<small>Binance, OKX, MetaMask and more</small></span>
-                </button>
-                <button className="optbtn" onClick={onImport}>
-                    <span className="optbtn__chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12M8 11l4 4 4-4M4 21h16" /></svg></span>
-                    <span>Import a backup<small>Paste a backup token</small></span>
-                </button>
-            </div>
-        </div>
-    );
-}
-
-/** The token search can't begin: the list of tokens to look for isn't here. Says when it is asked for again
- *  (the time left counts down; the request goes with the next check, up to half a minute after it). */
-function WaitingLine({ retryAt }: { retryAt?: number | null }) {
-    const [, setNow] = useState(0);
-    useInterval(() => setNow(Date.now()), retryAt ? 15_000 : null);
-    // CoinGecko didn't give the list: so said till it comes, while it is asked again too
-    const [failed, setFailed] = useState(false);
-    if (retryAt && !failed) setFailed(true);
-    // whole minutes left, rounded down: never later than said
-    const minutes = retryAt ? Math.floor((retryAt - Date.now()) / 60_000) : 0;
-    const reason = 'CoinGecko didn’t give the list of tokens to look for.';
-    const when = !retryAt ? 'Asking again now…' : `Asking again ${minutes >= 1 ? `in ${minutes} min` : 'in under a minute'}.`;
-    const text = failed ? `${reason} ${when}` : 'Getting the list of tokens to look for…';
-    // a screen reader says the reason once, when it happens: not the list being got, nor each minute counted
-    return (
-        <div className="scanline scanline--waiting" title={text}>
-            <span className="scanline__txt">
-                {!failed && text}
-                <span role="status">{failed ? reason : ''}</span>
-                {failed && ` ${when}`}
-            </span>
-        </div>
-    );
-}
-
-/** A Tron or TON address read for the first time: on its way, or why it couldn't be and when it is asked again
- *  (the time left counts down). */
-function ReadingLine({ reading }: { reading: NonNullable<MetaMaskScanProgress['reading']> }) {
-    const [, setNow] = useState(0);
-    useInterval(() => setNow(Date.now()), reading.failed ? 15_000 : null);
-    const seconds = reading.retryAt ? Math.max(0, Math.ceil((reading.retryAt - Date.now()) / 1000)) : 0;
-    const when = seconds >= 60 ? `Asking again in ${Math.floor(seconds / 60)} min.` : 'Asking again in under a minute.';
-    const reason = reading.failed ? reading.failed.replace(/\.?$/, '.') : '';
-    const text = reading.failed ? `${reason} ${when}` : `Reading its ${reading.network} balances…`;
-    // (a screen reader says the reason once, when it happens: not each minute counted)
-    return (
-        <div className="scanline scanline--waiting" title={text}>
-            <span className="scanline__txt">
-                {!reading.failed && text}
-                <span role="status">{reason}</span>
-                {reading.failed && ` ${when}`}
-            </span>
-        </div>
-    );
-}
-
-/** A long background job with a known size (the MetaMask token search): a thin bar and a count. */
-function ScanLine({ label, progress, retryAt }: { label: string; progress: MetaMaskScanProgress; retryAt?: number | null }) {
-    if (progress.reading) return <ReadingLine reading={progress.reading} />;
-    // nothing can be searched yet: the list of tokens isn't here (only the chains' own coins are read meanwhile,
-    // see readFirst)
-    if (progress.waiting) return <WaitingLine retryAt={retryAt} />;
-    const pct = progress.total ? Math.min(100, (progress.done / progress.total) * 100) : 0;
-    const text = `${label} · ${progress.done.toLocaleString('en-US')} / ${progress.total.toLocaleString('en-US')}`;
-    return (
-        <div className="scanline" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={progress.total}
-             aria-valuenow={progress.done} title={text}>
-            <span className="scanline__bar"><i style={{ width: pct + '%' }} /></span>
-            <span className="scanline__txt">{label} {Math.floor(pct)}%</span>
-        </div>
     );
 }

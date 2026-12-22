@@ -123,3 +123,6 @@ export function amountString(amt: AmountParts): string {
   return numericFormatter(roundLikeNumericFormat(amt.value, amt.decimalScale),
     { thousandSeparator: true, decimalScale: amt.decimalScale });
 }
+
+/** "1 holding", "3 holdings" */
+export const holdings = (n: number) => `${n} holding${n === 1 ? '' : 's'}`;
