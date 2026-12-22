@@ -407,6 +407,24 @@ describe('UserDataService with a pass-phrase', () => {
     }
   });
 
+  it('the lock screen knows at once how the stored wallet opens, before this browser is looked at', async () => {
+    // a wallet with only a PIN
+    const { svc: pinOnly } = run(await sealed('2580'));
+    expect(pinOnly().unlockOptions).toEqual({ methods: ['pin'], deviceKeyMissing: false, hasPin: true, phraseSetAt: null, phraseKind: null });
+    // a wallet with a pass-phrase, on its first render: what is stored says it all
+    const { stored } = await withPhrase();
+    const { svc: again } = run(stored());
+    expect(again().unlockOptions).toEqual({ methods: ['pin', 'passphrase'], deviceKeyMissing: false, hasPin: true, phraseSetAt: expect.any(Number), phraseKind: null });
+  });
+
+  it('a locked wallet replaced in another tab shows how the new one opens, not the old one', async () => {
+    const { svc, saveElsewhere } = await withPhrase();
+    act(() => svc().lock());
+    await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['pin', 'passphrase']));
+    saveElsewhere(await sealed('1111', wallet('u2')));
+    expect(svc().unlockOptions).toEqual({ methods: ['pin'], deviceKeyMissing: false, hasPin: true, phraseSetAt: null, phraseKind: null });
+  });
+
   it('a wallet without a pass-phrase has no device key and no pass-phrase info', async () => {
     const { svc } = run(await sealed('2580'));
     await act(async () => { await svc().unlock('2580'); });
