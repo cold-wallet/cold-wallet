@@ -19,6 +19,8 @@ const WAIT_NOTICE_MS = 3_000;
 const LONG_PRESS_MS = 500;
 /** a finger that moves this far scrolls the page: it doesn't hold the button */
 const PRESS_SLOP_PX = 10;
+/** how long after a press that showed the tip its click may still come (a phone that sends none: Android) */
+const CLICK_AFTER_PRESS_MS = 400;
 /** the tip's distance from the button, and from the edges of the screen */
 const TIP_GAP_PX = 10;
 const TIP_MARGIN_PX = 8;
@@ -75,13 +77,21 @@ export default function RefreshButton({ store, view, onClick, className, label }
   const [tip, setTip] = useState(false);
   const press = useRef<{ x: number, y: number, timer: ReturnType<typeof setTimeout> } | null>(null);
   const held = useRef(false);
+  const release = useRef<ReturnType<typeof setTimeout>>();
   const letGo = () => {
     if (press.current) clearTimeout(press.current.timer);
     press.current = null;
   };
-  useEffect(() => letGo, []);
+  // (the finger lifted: the click a held press ends with is no refresh, but no later one is kept from it)
+  const lift = () => {
+    letGo();
+    clearTimeout(release.current);
+    if (held.current) release.current = setTimeout(() => { held.current = false; }, CLICK_AFTER_PRESS_MS);
+  };
+  useEffect(() => () => { letGo(); clearTimeout(release.current); }, []);
   const onPointerDown = (e: React.PointerEvent) => {
     letGo();
+    clearTimeout(release.current);
     held.current = false;
     if (e.pointerType === 'mouse') return;
     press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press.current = null; held.current = true; setTip(true); }, LONG_PRESS_MS) };
@@ -94,6 +104,8 @@ export default function RefreshButton({ store, view, onClick, className, label }
     const el = tipRef.current;
     const at = button.current?.getBoundingClientRect();
     if (!tip || !el || !at) return;
+    // (its button no longer shown: a phone's row that is no longer failing, or opened, shows it elsewhere)
+    if (!at.width && !at.height) { setTip(false); return; }
     const { width, height } = el.getBoundingClientRect();
     const left = Math.max(TIP_MARGIN_PX, Math.min(at.left - 14, window.innerWidth - width - TIP_MARGIN_PX));
     const above = at.bottom + TIP_GAP_PX + height > window.innerHeight - TIP_MARGIN_PX && at.top - TIP_GAP_PX - height >= TIP_MARGIN_PX;
@@ -111,7 +123,12 @@ export default function RefreshButton({ store, view, onClick, className, label }
     window.addEventListener('scroll', close, true);
     window.addEventListener('resize', close);
     document.addEventListener('keydown', key);
+    const hidden = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(([seen]) => {
+      if (!seen.contentRect.width && !seen.contentRect.height) close();
+    });
+    if (button.current) hidden?.observe(button.current);
     return () => {
+      hidden?.disconnect();
       document.removeEventListener('pointerdown', away, true);
       window.removeEventListener('scroll', close, true);
       window.removeEventListener('resize', close);
@@ -137,8 +154,8 @@ export default function RefreshButton({ store, view, onClick, className, label }
       aria-describedby={tip ? tipId : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={letGo}
-      onPointerCancel={letGo}
+      onPointerUp={lift}
+      onPointerCancel={lift}
       // (the menu a long press opens on some phones)
       onContextMenu={(e) => { if (press.current || held.current) e.preventDefault(); }}
       onClick={(e) => {
@@ -154,9 +171,11 @@ export default function RefreshButton({ store, view, onClick, className, label }
         <span className="refresh__wait" role="status">in {Math.max(1, Math.ceil((v.blockedUntil - now) / 1000))}s</span>
       )}
     </button>
-    {/* (beside the button, not in it: a tap on the tip is no click of the button) */}
+    {/* (beside the button, not in it: a tap on the tip is no click of the button; nor of what holds the button,
+        such as a holding's row, which React would pass it on to) */}
     {tip && createPortal(
-      <div ref={tipRef} id={tipId} role="tooltip" className={'refresh-tip refresh-tip--' + v.tone}>
+      <div ref={tipRef} id={tipId} role="tooltip" className={'refresh-tip refresh-tip--' + v.tone}
+        onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
         <div className="refresh-tip__head">{head}</div>
         {rest.map((line, i) => (
           <div key={i} className={line.startsWith('Updated ') ? 'refresh-tip__when' : 'refresh-tip__line'}>{line}</div>
