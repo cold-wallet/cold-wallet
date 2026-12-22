@@ -1225,6 +1225,42 @@ describe('the addresses kept with the wallet', () => {
     expect([...new Set(balanceOf)]).toEqual([OTHER]);
   }, 15_000);
 
+  it('MetaMask\'s changes are followed: other accounts, another network, and none (a balance late for the ones before stays out)', async () => {
+    const handlers: { [event: string]: (value: unknown) => void } = {};
+    const late: ((balance: string) => void)[] = [];
+    browser.provider = {};
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      request: ({ method, params }: { method: string; params?: unknown[] }) => {
+        if (method === 'eth_accounts') return Promise.resolve([WALLET]);
+        if (method === 'eth_chainId') return Promise.resolve('0x1');
+        // (1 ETH; the other account's comes late)
+        return params?.[0] === OTHER ? new Promise((r) => late.push(r)) : Promise.resolve('0xde0b6b3a7640000');
+      },
+      on: (event: string, handler: (value: unknown) => void) => { handlers[event] = handler; },
+      removeListener: () => undefined,
+    };
+    const { result } = opened([]);
+    await settledOpening(result);
+    await waitFor(() => expect(result.current.metaMaskWallet).toEqual({ accounts: [WALLET], balance: '1', chainId: '0x1' }));
+    act(() => handlers.chainChanged('0x89'));
+    expect(result.current.metaMaskWallet.chainId).toBe('0x89');
+    act(() => handlers.accountsChanged([OTHER]));
+    expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]);
+    expect(result.current.metaMaskGiven).toEqual([OTHER]);
+    act(() => handlers.accountsChanged([]));
+    expect(result.current.metaMaskWallet).toEqual({});
+    expect(result.current.metaMaskGiven).toEqual([]);
+    await act(async () => { late.forEach((answer) => answer('0x1')); await new Promise((r) => setTimeout(r, 0)); });
+    expect(result.current.metaMaskWallet).toEqual({});
+  });
+
+  it('without MetaMask on the device, it says there is none', async () => {
+    const { result } = opened([]);
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(result.current.metaMaskHasProvider).toBe(false);
+    expect(result.current.metaMaskWallet).toEqual({});
+  });
+
   it('an address taken off the wallet takes its balances and its search with it', async () => {
     const storage = new InMemoryStorage();
     const eth = { ETH: { 1: { address: OTHER, chainId: 1, symbol: 'ETH', decimals: 18, value: '1', formatted: '1' } } };
