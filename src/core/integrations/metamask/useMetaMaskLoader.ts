@@ -1,9 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from "react";
-import detectEthereumProvider from "@metamask/detect-provider";
 import UserData from "../../domain/UserData";
-import {AddressBalanceResult, MetaMaskAccount, MetaMaskWallet} from "./MetaMaskWallet";
-import {getPublicClient, readContracts} from "@wagmi/core";
-import {wagmiConfig} from '../../../wagmiConfig';
+import {AddressBalanceResult, MetaMaskAccount} from "./MetaMaskWallet";
 import useInterval from "../../utils/useInterval";
 import {RefreshTracker, useRetry, useScopedRunner} from "../../refresh/useRefreshTracker";
 import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
@@ -11,167 +8,20 @@ import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {addressScope, assetIdOfAddressScope, isAddressScope, isChainScope, METAMASK, metaMaskScope} from "../../refresh/scopeKeys";
 import StorageFactory from "../../domain/StorageFactory";
 import AssetDTO, {crypto} from "../../domain/AssetDTO";
-import {chainIdToName, metaMaskChains} from "./MetaMaskChains";
+import {chainIdToName} from "./MetaMaskChains";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
-import PLATFORM_CHAINID from "../coingecko/platforms";
-import {CoinGeckoTokenIndex, indexedToken, sameAsset} from "../coingecko/tokenIndex";
-import {isNativeCoin, NATIVE_COINS, searchedSymbol} from "./nativeCoins";
-import coinGeckoApi from "../coingecko/apiClient";
-import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
+import {CoinGeckoTokenIndex} from "../coingecko/tokenIndex";
 import type {MetaMaskState} from "../../history/snapshot";
 import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/DemoAssetsGenerator";
-import {erc20Abi, formatUnits} from "viem";
 import {afterBatch, afterCatchUp, askedProgress, askPopular, balancesOf, behindAfter, behindOf, BehindPart, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, wentThrough, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
-import {isNetworkRefusal, RestingNetworks} from "./networkRefusal";
-import type {MetaMaskAnswer} from "./useMetaMaskSwitch";
+import {RestingNetworks} from "./networkRefusal";
 import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
 import {errorKind} from "../../utils/errorKind";
-
-/** Rebuild the request that re-checks a stored balance (single-token refresh, search clean-up):
- *  from its saved contract, or — for a balance saved before contracts were kept — by looking its
- *  symbol up in the CoinGecko coin list for that chain, then among the coins that list leaves out.
- *  Null: it can't be checked any more. */
-export function balanceRequestFor(
-    b: AddressBalanceResult,
-    coinGeckoCurrencies: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
-    coinGeckoTokens?: CoinGeckoTokenIndex | null,
-): BalanceRequest | null {
-    // the chain's own coin (it has no contract): never mistaken for a token that took its symbol. Before
-    // each chain's own coin was read, a contract was kept under its symbol (WXDAI as XDAI on Gnosis): the row
-    // is the coin's now.
-    if (isNativeCoin(b.chainId, b.symbol)) {
-        return {address: b.address, chainId: b.chainId, symbol: b.symbol};
-    }
-    const coin = coinGeckoCurrencies?.[b.symbol];
-    const entry = coin?.platforms && Object.entries(coin.platforms)
-        .find(([p, addr]) => PLATFORM_CHAINID[p] === b.chainId && addr);
-    const listed = entry ? entry[1].toLowerCase() as `0x${string}` : null;
-    if (b.token) {
-        const token = b.token.toLowerCase();
-        // The symbol's coin can be another one than when the balance was found (each symbol's coin is the one worth
-        // the most, see coinChoice). Then a contract the directory leaves out is judged as such (see tokenIndex), and
-        // where the symbol's coin has a contract of its own there, the row is another coin's: not counted as this
-        // one, as the search of the address wouldn't. (Not a contract searched under a symbol of its own, as WXDAI.)
-        if (listed !== token && !searchedSymbol(b.chainId, token, '')) {
-            const candidates = coinGeckoTokens?.[b.chainId]?.[b.symbol];
-            const indexed = Array.isArray(candidates) ? candidates.find((c) => Array.isArray(c) && c[0] === token) : undefined;
-            if (indexed) return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol, coinId: indexed[1]};
-            if (listed) return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol, otherCoin: true};
-        }
-        return {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol};
-    }
-    if (listed) {
-        return {address: b.address, token: listed, chainId: b.chainId, symbol: b.symbol};
-    }
-    const indexed = indexedToken(coinGeckoTokens, b.chainId, b.symbol);
-    if (indexed) {
-        return {address: b.address, token: indexed.token, chainId: b.chainId, symbol: b.symbol, coinId: indexed.coinId};
-    }
-    return null;
-}
-
-/** After a complete token search: the stored balances minus those it no longer covers and that
- *  can't be checked otherwise (no saved contract, not in today's coin list). Such a balance was
- *  found under an older coin list — a coin renamed since (MATIC → POL on Polygon, whose old entry
- *  doubles the new one), or a copy the list no longer names for that chain — and would stay frozen,
- *  counted in the totals, for good. Null when nothing goes. */
-export function withoutUncheckable(
-    data: MetaMaskAccount,
-    searched: BalanceRequest[],
-    coinGeckoCurrencies: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
-    coinGeckoTokens?: CoinGeckoTokenIndex | null,
-): MetaMaskAccount | null {
-    const id = (address: string, chainId: number, symbol: string) => `${address.toLowerCase()}|${chainId}|${symbol}`;
-    const covered = new Set(searched.map(r => id(r.address, r.chainId, r.symbol)));
-    const stale: AddressBalanceResult[] = [];
-    Object.values(data).forEach(bySymbol => Object.values(bySymbol).forEach(byChain =>
-        Object.values(byChain).forEach(b => {
-            if (!covered.has(id(b.address, b.chainId, b.symbol)) && !balanceRequestFor(b, coinGeckoCurrencies, coinGeckoTokens)) {
-                stale.push(b);
-            }
-        })));
-    if (!stale.length) return null;
-    const next = JSON.parse(JSON.stringify(data)) as MetaMaskAccount;
-    stale.forEach(b => {
-        delete next[b.address]?.[b.symbol]?.[b.chainId];
-        if (next[b.address]?.[b.symbol] && !Object.keys(next[b.address][b.symbol]).length) delete next[b.address][b.symbol];
-        if (next[b.address] && !Object.keys(next[b.address]).length) delete next[b.address];
-    });
-    return next;
-}
-
-/** Requests re-checking the stored balances that have a saved contract but that a search over
- *  `searched` doesn't ask (the coin list stopped naming that contract): without these, such a
- *  balance would stay as it was found, counted in the totals even after it was sold. */
-export function keptOutsideSearch(
-    data: MetaMaskAccount,
-    searched: BalanceRequest[],
-    coinGeckoCurrencies?: { [symbol: string]: CoinGeckoCurrencyResponse } | null,
-    coinGeckoTokens?: CoinGeckoTokenIndex | null,
-): BalanceRequest[] {
-    const id = (address: string, chainId: number, token: string) => `${address.toLowerCase()}|${chainId}|${token.toLowerCase()}`;
-    const asked = new Set(searched.flatMap(r => r.token ? [id(r.address, r.chainId, r.token)] : []));
-    const requests: BalanceRequest[] = [];
-    Object.values(data).forEach(bySymbol => Object.values(bySymbol).forEach(byChain =>
-        Object.values(byChain).forEach(b => {
-            // (a contract kept under the chain's own coin's symbol: the search reads the coin into that row)
-            if (b.token && !isNativeCoin(b.chainId, b.symbol) && !asked.has(id(b.address, b.chainId, b.token))) {
-                // (judged, or not counted, when the symbol's coin is another one now: see balanceRequestFor)
-                const request = coinGeckoCurrencies ? balanceRequestFor(b, coinGeckoCurrencies, coinGeckoTokens) : null;
-                requests.push(request?.token === b.token ? request
-                    : {address: b.address, token: b.token, chainId: b.chainId, symbol: b.symbol});
-            }
-        })));
-    return requests;
-}
-
-/** Is `r` an answer about the balance `stored`? A stored balance belongs to the contract it was found
- *  with: an answer from another contract under the same symbol and chain (a bridged copy) leaves it. */
-const sameContract = (stored: AddressBalanceResult, r: { token?: string }) =>
-    !stored.token || !r.token || stored.token.toLowerCase() === r.token.toLowerCase();
-
-/** Store a non-zero balance, unless the row holds another contract's balance. */
-export function putBalance(acc: MetaMaskAccount, b: AddressBalanceResult): boolean {
-    const stored = acc[b.address]?.[b.symbol]?.[b.chainId];
-    if (stored && !sameContract(stored, b)) return false;
-    ((acc[b.address] ||= {})[b.symbol] ||= {})[b.chainId] = b;
-    return true;
-}
-
-/** Drop a balance confirmed empty, unless the row holds another contract's balance. */
-export function dropBalance(acc: MetaMaskAccount, b: { address: `0x${string}`; symbol: string; chainId: number; token?: string }): boolean {
-    const stored = acc[b.address]?.[b.symbol]?.[b.chainId];
-    if (!stored || !sameContract(stored, b)) return false;
-    delete acc[b.address][b.symbol][b.chainId];
-    if (!Object.keys(acc[b.address][b.symbol]).length) delete acc[b.address][b.symbol];
-    if (!Object.keys(acc[b.address]).length) delete acc[b.address];
-    return true;
-}
-
-/** Apply a batch of answers: the empty ones first, then the held ones. So when the wallet moved from
- *  one copy of a token to another, the old copy's zero clears the row before the new copy is put in
- *  (in the other order the new copy would be refused, the row still being the old one's). */
-export function applyBalances(acc: MetaMaskAccount, results: Array<AddressBalanceResult | null>): boolean {
-    let changed = false;
-    results.forEach(r => { if (r && !Number(r.value) && dropBalance(acc, r)) changed = true; });
-    results.forEach(r => { if (r && Number(r.value) && putBalance(acc, r)) changed = true; });
-    return changed;
-}
-
-export interface BalanceRequest {
-    token?: `0x${string}` // undefined → native balance
-    chainId: number
-    symbol: string
-    address: `0x${string}` // the WALLET address being scanned
-    /** a coin the CoinGecko directory leaves out (see tokenIndex): its balance counts under `symbol`
-     *  only once its price shows it is the same asset as the directory's coin of that symbol */
-    coinId?: string
-    /** a contract kept from when the symbol's coin was another one (see balanceRequestFor): not that coin, so its
-     *  balance isn't counted under `symbol`, and the row goes */
-    otherCoin?: true
-}
+import useMetaMaskProvider from "./useMetaMaskProvider";
+import useBalanceReader, {REDUCE_BATCH_SIZE_ERROR} from "./useBalanceReader";
+import {applyBalances, balanceAssetId, BalanceRequest, balanceRequestFor, keptOutsideSearch, nativeRequests, searchOptions, withoutUncheckable} from "./balanceRequests";
 
 const BATCH_SIZE = 300;
 const REQUEST_DELAY_MS = 2000;
@@ -191,25 +41,6 @@ const FIRST_READ_GAP_MS = 60_000;
 const within = (at: number | undefined, now: number, ms: number) => !!at && now >= at && now - at < ms;
 const ASK_GAP_MS = 60_000; // a click on refresh searches an address's popular tokens at most this often
 const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read again this often
-
-// Scan only chains we can and should query: configured in wagmi AND live mainnets.
-// (PLATFORM_CHAINID already limits us to EVM mainnets; this also drops anything wagmi no
-// longer knows, which otherwise produced ChainNotConfiguredError.)
-const SCANNABLE_CHAIN_IDS = new Set(
-    metaMaskChains.filter(c => !c.testnet).map(c => c.id)
-);
-
-/** The requests reading each searched chain's own coin of `address` (see NATIVE_COINS). */
-const nativeRequests = (address: string): BalanceRequest[] => Object.entries(NATIVE_COINS)
-    .filter(([chainId]) => SCANNABLE_CHAIN_IDS.has(Number(chainId)))
-    .map(([chainId, symbol]) => ({address: address as `0x${string}`, chainId: Number(chainId), symbol}));
-
-// The AssetDTO id for a stored balance. Kept in one place so the per-asset refresh can
-// match an asset id back to its balance entry without parsing the name string.
-const balanceAssetId = (b: AddressBalanceResult) =>
-    `metamask ${b.symbol} ${chainIdToName[b.chainId] || b.chainId} ${b.address}`;
-
-const REDUCE_BATCH_SIZE_ERROR = "error, reduce batch size";
 
 /** none given (one list, so that what is worked out of it isn't worked out again on every render) */
 const NONE_GIVEN: string[] = [];
@@ -234,10 +65,6 @@ export interface MetaMaskScanProgress {
     reading?: { network: string; failed?: string; retryAt?: number };
 }
 
-/** MetaMask's answer to a request while the site's earlier one is still open in it (EIP-1474: resource
- *  unavailable) */
-const ALREADY_ASKING = -32002;
-
 export default function useMetaMaskLoader(
     isDemoMode: boolean,
     loadingUserDataAllowed: boolean,
@@ -257,168 +84,14 @@ export default function useMetaMaskLoader(
     savedListRead = true,
 ) {
 
-    const [hasProvider, setHasProvider] = useState<boolean>(false)
-    const initialState = {} as MetaMaskWallet
-    const [wallet, setWallet] = useState(initialState)
-    // The accounts MetaMask gave this site the last time it was asked, on this device (kept with the wallet's
-    // balances here, not in its backups): until it answers on this visit, its addresses are counted under
-    // it as they were, not shown as addresses of their own for a moment and then moved.
-    const [lastGiven, setLastGiven] = storageFactory.createStorage<string[]>("metamaskGiven", () => [])
-    const [answered, setAnswered] = useState(false)
+    // MetaMask on this device: whether it is here, and the accounts it gives this site (see useMetaMaskProvider)
+    const {hasProvider, wallet, lastGiven, setLastGiven, answered, handleConnect} = useMetaMaskProvider(storageFactory, providerAllowed);
 
-    useEffect(() => {
-        const refreshAccounts = (accounts: any) => {
-            setAnswered(true)
-            if (Array.isArray(accounts) && accounts.length > 0) {
-                updateWallet(accounts)
-            } else {
-                // if length 0, user is disconnected (a balance still on its way for the last accounts stays out)
-                walletAsked.current++
-                setWallet(initialState)
-            }
-        }
-
-        const refreshChain = (chainId: any) => {
-            setWallet((wallet) => ({...wallet, chainId}))
-        }
-
-        // closed before MetaMask is found (React runs each effect twice in development): that run follows
-        // and asks nothing, as its cleanup has nothing left to remove then
-        let closed = false
-        const getProvider = async () => {
-            if (!providerAllowed) return
-            const provider = await detectEthereumProvider({silent: true})
-            if (closed) return
-            setHasProvider(Boolean(provider))
-            const ethereum = window.ethereum
-            if (!provider || !ethereum) return
-            // followed first: whatever the first ask comes to, the accounts it gives later come in
-            ethereum.on('accountsChanged', refreshAccounts)
-            ethereum.on("chainChanged", refreshChain)
-            // (one that fails, MetaMask busy with another request, is as none given)
-            const accounts = await Promise.resolve()
-                .then(() => ethereum.request({method: 'eth_accounts'}))
-                .catch(() => [])
-            if (!closed) refreshAccounts(accounts)
-        }
-
-        getProvider()
-            .catch(e => console.warn('metamask: could not ask for its accounts:', errorKind(e)))
-            // however it went (none on this device, none allowed here, a failure), MetaMask has had its say:
-            // what it gave last time no longer stands in for it
-            .finally(() => { if (!closed) setAnswered(true) })
-
-        return () => {
-            closed = true
-            window.ethereum?.removeListener('accountsChanged', refreshAccounts)
-            window.ethereum?.removeListener("chainChanged", refreshChain)
-        }
-    }, [])
-
-    // The accounts are what is read: taken at once. The balance and chain only come along, asked of the
-    // network MetaMask is on, which may answer late or not at all (a custom one whose node is down).
-    const walletAsked = useRef(0);
-    const updateWallet = async (accounts: string[]) => {
-        const asked = ++walletAsked.current;
-        setWallet((wallet) => ({...wallet, accounts}))
-        const ask = (method: string, params?: unknown[]) =>
-            window.ethereum!.request({method, params}).catch(() => undefined)
-        const [rawBalance, chainId] = await Promise.all([ask("eth_getBalance", [accounts[0], "latest"]), ask("eth_chainId")])
-        if (asked !== walletAsked.current) return // other accounts came meanwhile: theirs is the wallet
-        const balance = rawBalance === undefined ? "" : formatBalance(rawBalance)
-        const newWallet = {accounts, balance, chainId} as MetaMaskWallet;
-        setWallet(newWallet)
-    }
-
-    /** Ask MetaMask for its accounts. Refused without MetaMask on this device (or in the demo) too. */
-    const handleConnect = async (): Promise<MetaMaskAnswer> => {
-        if (!providerAllowed || !window.ethereum) return 'refused'
-        try {
-            const accounts: string[] = await window.ethereum.request({method: "eth_requestAccounts"})
-            if (!accounts?.length) return 'refused'
-            void updateWallet(accounts) // the accounts are set at once; the rest comes when it comes
-            return 'given'
-        } catch (err: any) {
-            return err?.code === ALREADY_ASKING ? 'asking' : 'refused'
-        }
-    }
-
-    // ERC-20 decimals never change for a deployed contract, so resolve them once (lazily, only
-    // for tokens the wallet actually holds) and reuse. Keyed chainId:contract (lowercased).
-    const decimalsCache = useRef<Map<string, number>>(new Map());
-    const decimalsKey = (chainId: number, token: string) => `${chainId}:${token.toLowerCase()}`;
-
-    // Build the scan list from the CoinGecko per-chain contract addresses (covers ~all popular
-    // tokens, e.g. XAUT, that the small Uniswap list omitted). No decimals here — fetched lazily.
-    const getAllOptions = (address: string): BalanceRequest[] => {
-        const natives = nativeRequests(address);
-        if (!coinGeckoCurrencies) {
-            return natives;
-        }
-        const tokenOptions: BalanceRequest[] = [];
-        Object.values(coinGeckoCurrencies).forEach(coin => {
-            if (!coin.platforms) return;
-            Object.entries(coin.platforms).forEach(([platform, rawAddr]) => {
-                const chainId = PLATFORM_CHAINID[platform];
-                if (!chainId || !SCANNABLE_CHAIN_IDS.has(chainId) || !rawAddr) return;
-                const token = rawAddr.toLowerCase();
-                if (!/^0x[0-9a-f]{40}$/.test(token)) return;
-                const symbol = searchedSymbol(chainId, token, coin.symbol.toUpperCase());
-                if (isNativeCoin(chainId, symbol)) return; // (read as the chain's own coin)
-                tokenOptions.push({
-                    address: address as `0x${string}`,
-                    token: token as `0x${string}`,
-                    chainId,
-                    symbol,
-                });
-            });
-        });
-        // … and those of the coins the directory leaves out: bridged copies such as WETH on Polygon
-        Object.entries(coinGeckoTokens || {}).forEach(([chain, bySymbol]) => {
-            const chainId = Number(chain);
-            if (!SCANNABLE_CHAIN_IDS.has(chainId)) return;
-            Object.entries(bySymbol).forEach(([symbol, candidates]) => {
-                if (isNativeCoin(chainId, symbol) || !Array.isArray(candidates?.[0])) return; // (not a list of [contract, coin] pairs)
-                candidates.forEach(([token, coinId]) => tokenOptions.push({
-                    address: address as `0x${string}`, token, chainId, symbol, coinId,
-                }));
-            });
-        });
-        return [...natives, ...tokenOptions];
-    }
+    // the balances asked, read of the networks (see useBalanceReader)
+    const {fetchAllBalances, verdictFor} = useBalanceReader(coinGeckoCurrencies);
 
     const requestForBalance = (b: AddressBalanceResult): BalanceRequest | null =>
         balanceRequestFor(b, coinGeckoCurrencies, coinGeckoTokens);
-
-    // Coins the directory leaves out that were found on the wallet: is each the same asset as the
-    // directory's coin of its symbol ('same'), another coin that took the symbol ('other'), or can't
-    // it be told because the directory's coin has no price ('unpriced')?
-    // By the coin and the directory's coin it is judged against (that one can change: see coinChoice).
-    const sameAssetVerdicts = useRef(new Map<string, 'same' | 'other' | 'unpriced'>());
-    const verdictFor = (req: BalanceRequest) => {
-        const mainId = coinGeckoCurrencies?.[req.symbol]?.id;
-        return req.coinId && mainId ? sameAssetVerdicts.current.get(`${req.coinId}|${mainId}`) : undefined;
-    };
-    const judgeSameAsset = async (requests: BalanceRequest[]) => {
-        const pairs: { coinId: string, mainId: string }[] = [];
-        requests.forEach(({coinId, symbol}) => {
-            const mainId = coinGeckoCurrencies?.[symbol]?.id;
-            if (coinId && mainId && !sameAssetVerdicts.current.has(`${coinId}|${mainId}`)
-                && !pairs.some(p => p.coinId === coinId && p.mainId === mainId)) pairs.push({coinId, mainId});
-        });
-        if (!pairs.length) return;
-        // after the other requests to CoinGecko, not while it is asked to wait (see gate): asked next time
-        if (!(await coinGeckoTurn())) return;
-        const response = await coinGeckoApi.fetchUsdPricesById([...new Set(pairs.flatMap(p => [p.coinId, p.mainId]))]);
-        if (!response.success) {
-            coinGeckoFailed();
-            return; // asked again next time
-        }
-        pairs.forEach(p => {
-            const verdict = sameAsset(response.result, p.coinId, p.mainId);
-            sameAssetVerdicts.current.set(`${p.coinId}|${p.mainId}`, verdict === undefined ? 'unpriced' : verdict ? 'same' : 'other');
-        });
-    };
 
     const [batchSize, setBatchSize] = useState(BATCH_SIZE)
 
@@ -535,135 +208,6 @@ export default function useMetaMaskLoader(
         // (demo mode not on yet / binanceCurrencies still null) and stayed [] until balances changed.
     }, [isDemoMode, metaMaskKept, demoAssets, binanceCurrencies, reading, scanAccounts, inMetaMask, names, metaMaskUserData])
 
-    /** The balances, one for each request (null: not read), and which of the requests the network's nodes refused
-     *  (`refused`: they are to be asked again; a contract's own error isn't one). */
-    const fetchAllBalances = async (requests: BalanceRequest[]): Promise<{ results: Array<AddressBalanceResult | null>, refused: Set<number> }> => {
-        const refused = new Set<number>();
-        const tokenRequests = requests
-            .map((req, index) => ({req, index}))
-            .filter(({req}) => !!req.token);
-
-        // Phase A — balanceOf (raw bigint; detecting non-zero needs no decimals)
-        const contracts = tokenRequests.map(({req}) => ({
-            address: req.token!,
-            abi: erc20Abi,
-            functionName: 'balanceOf',
-            args: [req.address],
-            chainId: req.chainId,
-        }));
-
-        let tokenResults;
-        try {
-            tokenResults = contracts.length ? await readContracts(wagmiConfig(), {contracts, allowFailure: true}) : [];
-        } catch (e) {
-            console.warn("Error fetching token balance:", errorKind(e))
-            if (requests.length === 1) {
-                return {results: [null], refused: new Set([0])};
-            }
-            throw new Error(REDUCE_BATCH_SIZE_ERROR);
-        }
-
-        tokenResults.forEach((res, idx) => {
-            if (res.status !== 'success' && isNetworkRefusal(res.error)) refused.add(tokenRequests[idx].index);
-        });
-        // non-zero hits (a revert / down RPC / etc. stays null and is skipped)
-        const hits = tokenResults
-            .map((res, idx) => ({res, ...tokenRequests[idx]}))
-            .filter(({res}) => res.status === 'success' && (res.result as bigint) > 0n)
-            .map(({req, index, res}) => ({req, index, value: res.result as bigint}));
-        await judgeSameAsset(hits.map(h => h.req));
-
-        // Phase B — resolve decimals ONLY for the non-zero hits we haven't seen before
-        const needDecimals = hits.filter(h => !decimalsCache.current.has(decimalsKey(h.req.chainId, h.req.token!)));
-        if (needDecimals.length) {
-            let decResults: any[] = [];
-            try {
-                decResults = await readContracts(wagmiConfig(), {
-                    contracts: needDecimals.map(h => ({
-                        address: h.req.token!, abi: erc20Abi, functionName: 'decimals', chainId: h.req.chainId,
-                    })),
-                    allowFailure: true,
-                });
-            } catch { needDecimals.forEach(h => refused.add(h.index)); }
-            decResults.forEach((res, i) => {
-                if (res && res.status !== 'success' && isNetworkRefusal(res.error)) refused.add(needDecimals[i].index);
-                if (res && res.status === 'success') {
-                    const h = needDecimals[i];
-                    decimalsCache.current.set(decimalsKey(h.req.chainId, h.req.token!), Number(res.result));
-                }
-            });
-        }
-
-        const nativePromises = (requests.map((req, index) => {
-            if (req.token) return null;
-            const client = getPublicClient(wagmiConfig(), {chainId: req.chainId});
-            if (!client) return Promise.resolve({index, result: null});
-            return client.getBalance({address: req.address})
-                .then(result => ({index, result}))
-                // chain RPC down / flaky → skip this native balance, never reject the batch
-                .catch(() => { refused.add(index); return {index, result: null}; });
-        }).filter(Boolean)) as Promise<{ index: number, result: bigint | null }>[];
-
-        const nativeResults = await Promise.all(nativePromises);
-        const results: Array<AddressBalanceResult | null> = new Array(requests.length).fill(null);
-
-        hits.forEach(({req, index, value}) => {
-            if (req.coinId || req.otherCoin) {
-                const verdict = req.otherCoin ? 'other' : verdictFor(req);
-                // not judged yet (retried next round), or nothing to compare its price with: not
-                // counted when new, and a balance kept from before stays as it is
-                if (verdict === undefined || verdict === 'unpriced') return;
-                if (verdict === 'other') {
-                    // another coin under a famous symbol: not counted as that coin, so not shown
-                    results[index] = {
-                        chainId: req.chainId, address: req.address, symbol: req.symbol,
-                        decimals: 0, formatted: "0", value: "0", token: req.token,
-                    };
-                    return;
-                }
-            }
-            const decimals = decimalsCache.current.get(decimalsKey(req.chainId, req.token!));
-            if (decimals === undefined) return; // decimals unresolved (rare) → skip; retried next round
-            results[index] = {
-                chainId: req.chainId,
-                address: req.address,
-                decimals,
-                formatted: formatUnits(value, decimals),
-                symbol: req.symbol,
-                value: value.toString(),
-                token: req.token,
-            }
-        });
-
-        // confirmed-zero tokens (success but balance 0) → a "0" marker, distinct from null
-        // (errored/skipped). Lets the sweep / refresh DROP a sold-out token without re-fetching
-        // decimals, while never removing a token whose chain just errored.
-        tokenResults.forEach((res, idx) => {
-            const {req, index} = tokenRequests[idx];
-            if (res.status === 'success' && (res.result as bigint) === 0n) {
-                results[index] = {
-                    chainId: req.chainId, address: req.address, symbol: req.symbol,
-                    decimals: 0, formatted: "0", value: "0", token: req.token,
-                }
-            }
-        });
-
-        nativeResults.forEach(({index, result}) => {
-            const req = requests[index];
-            if (result !== null) {
-                results[index] = {
-                    chainId: req.chainId,
-                    address: req.address,
-                    decimals: 18,
-                    formatted: formatUnits(result, 18),
-                    symbol: req.symbol,
-                    value: result.toString(),
-                }
-            }
-        });
-
-        return {results, refused};
-    }
 
     // Addresses taken off the wallet (see forgetMetaMaskAddress), or of a wallet another one replaced (see
     // clearMetaMaskData): the answers of reads still on their way for them don't land, nor once one is on the
@@ -792,7 +336,7 @@ export default function useMetaMaskLoader(
         if (!coinGeckoCurrencies) {
             return {list: [] as BalanceRequest[], popular: 0, places: tokenPlaces([])}
         }
-        const {list, popular} = searchOrder(getAllOptions(''), new Set(Object.keys(binanceCurrencies || {})));
+        const {list, popular} = searchOrder(searchOptions('', coinGeckoCurrencies, coinGeckoTokens), new Set(Object.keys(binanceCurrencies || {})));
         return {list, popular, places: tokenPlaces(list)};
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [coinGeckoCurrencies, coinGeckoTokens, binanceCurrencies])
@@ -1196,8 +740,4 @@ export default function useMetaMaskLoader(
         metaMaskHandleConnect: handleConnect,
         metaMaskHasProvider: hasProvider,
     }
-}
-
-export const formatBalance = (rawBalance: string) => {
-    return String(parseInt(rawBalance) / 1000000000000000000)
 }
