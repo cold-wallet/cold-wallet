@@ -1,4 +1,4 @@
-// OnStartupLoader — when the market-data screen may give way to the dashboard, and how fresh the
+// useOnStartupLoader — when the market-data screen may give way to the dashboard, and how fresh the
 // prices are. Prices come from Binance and OKX, plus CoinGecko for coins the exchanges don't list;
 // fiat is priced by exchange rates (CoinGecko's, Monobank's where it has none). The full-screen "Syncing market data" view is only for a
 // dashboard that opens with holdings it can't price yet (a first launch, an import): prices saved
@@ -33,7 +33,7 @@ export interface MarketSources {
     dashboardOpen: boolean,
 }
 
-export default function OnStartupLoader(s: MarketSources) {
+export default function useOnStartupLoader(s: MarketSources) {
     const synced = s.binancePricesAnswered && s.binanceCurrenciesAnswered
         && s.okxPricesAnswered && s.okxCurrenciesAnswered
         && s.fiatRatesFresh;

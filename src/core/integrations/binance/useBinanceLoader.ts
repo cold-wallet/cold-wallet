@@ -33,7 +33,7 @@ const ALL: BinanceSection[] = [...CORE_SECTIONS, ...HEAVY_SECTIONS];
 
 const message = (e: unknown) => (e as any)?.message || String(e);
 
-const BinanceLoader = (
+const useBinanceLoader = (
     isDemoMode: boolean,
     loadingUserDataAllowed: boolean,
     storageFactory: StorageFactory,
@@ -343,4 +343,4 @@ const BinanceLoader = (
     }
 }
 
-export default BinanceLoader;
+export default useBinanceLoader;

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import CoinGeckoLoader from './CoinGeckoLoader';
-import CoinGeckoRatesLoader from './CoinGeckoRatesLoader';
+import useCoinGeckoLoader from './useCoinGeckoLoader';
+import useCoinGeckoRatesLoader from './useCoinGeckoRatesLoader';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import inMemoryStorageFactory from '../../../web/storage/InMemoryStorageFactory';
 import ApiResponse from '../../domain/ApiResponse';
@@ -34,7 +34,7 @@ describe('CoinGecko: is a price still on the way?', () => {
   it('yes while the coin directory loads, no once it failed to load', async () => {
     let fail: (r: unknown) => void = () => {};
     api.fetchCurrencies.mockReturnValue(new Promise((r) => { fail = r; }));
-    const { result } = renderHook(() => CoinGeckoLoader(inMemoryStorageFactory, ['ODD'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(inMemoryStorageFactory, ['ODD'], useRefreshTracker()));
     expect(result.current.coinGeckoPricePending('ODD')).toBe(true);
     await act(async () => fail(ApiResponse.fail(0, 'blocked')));
     expect(result.current.coinGeckoPricePending('ODD')).toBe(false);
@@ -45,7 +45,7 @@ describe('CoinGecko: is a price still on the way?', () => {
     api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
     let answer: (r: unknown) => void = () => {};
     api.fetchPrices.mockReturnValue(new Promise((r) => { answer = r; }));
-    const { result } = renderHook(() => CoinGeckoLoader(inMemoryStorageFactory, ['ODD', 'NOPE'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(inMemoryStorageFactory, ['ODD', 'NOPE'], useRefreshTracker()));
     await waitFor(() => expect(api.fetchPrices).toHaveBeenCalled());
     expect(result.current.coinGeckoPricePending('ODD')).toBe(true);
     expect(result.current.coinGeckoPricePending('NOPE')).toBe(false);
@@ -67,7 +67,7 @@ describe('CoinGecko: which prices came lately', () => {
     api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } })); // ODD left out
     const asked = Date.now();
-    const { result } = renderHook(() => CoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ODD'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ODD'], useRefreshTracker()));
     expect(result.current.coinGeckoPricesSince(0)).toEqual({});
     expect(result.current.coinGeckoVisitPrices).toEqual({});
     await waitFor(() => expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 }));
@@ -84,7 +84,7 @@ describe('CoinGecko: which prices came lately', () => {
     const stores = [market, own].map((s) => { const [repo, nullable] = StorageRepositoryFactory(s); return { createStorage: repo, createStorageNullable: nullable }; });
     api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens: {} }));
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } }));
-    const { result, rerender } = renderHook(({ read, coins }) => CoinGeckoLoader(stores[0], coins, useRefreshTracker(), true, stores[1], read),
+    const { result, rerender } = renderHook(({ read, coins }) => useCoinGeckoLoader(stores[0], coins, useRefreshTracker(), true, stores[1], read),
       { initialProps: { read: false, coins: ['BTC', 'ODD'] } });
     await waitFor(() => expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 }));
     expect(JSON.parse(own.getItem('coinGeckoPrices')!)).toEqual({ odd: { usd: 7 } });
@@ -116,7 +116,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
   it('opening a wallet sends one request, even while its holdings are still arriving', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
     const storage = device();
-    const { rerender } = renderHook(({ coins }) => CoinGeckoLoader(storage, coins, useRefreshTracker()),
+    const { rerender } = renderHook(({ coins }) => useCoinGeckoLoader(storage, coins, useRefreshTracker()),
       { initialProps: { coins: ['BTC'] } });
     await flush(100);
     rerender({ coins: ['BTC', 'ODD'] });
@@ -130,7 +130,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     api.fetchPrices.mockReturnValueOnce(new Promise((r) => { answer = r; }))
       .mockResolvedValue(ApiResponse.success(200, {}));
     const storage = device();
-    const { rerender } = renderHook(({ coins }) => CoinGeckoLoader(storage, coins, useRefreshTracker()),
+    const { rerender } = renderHook(({ coins }) => useCoinGeckoLoader(storage, coins, useRefreshTracker()),
       { initialProps: { coins: ['BTC'] } });
     await flush(800);
     expect(api.fetchPrices).toHaveBeenCalledTimes(1);
@@ -145,7 +145,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
 
   it('asks only for the held and popular coins, every tick, never the rest of the directory', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
-    renderHook(() => CoinGeckoLoader(device(), ['ODD'], useRefreshTracker()));
+    renderHook(() => useCoinGeckoLoader(device(), ['ODD'], useRefreshTracker()));
     await flush(65_000); // opening and two ticks
     expect(api.fetchPrices).toHaveBeenCalledTimes(3);
     [0, 1, 2].forEach((call) => expect(coinsAsked(call)).toEqual(['BTC', 'ODD', 'USDT']));
@@ -153,7 +153,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
 
   it('asks for XDAI\'s price for WXDAI, which CoinGecko has no coin of its own for', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
-    renderHook(() => CoinGeckoLoader(device(), ['WXDAI'], useRefreshTracker()));
+    renderHook(() => useCoinGeckoLoader(device(), ['WXDAI'], useRefreshTracker()));
     await flush(1_000);
     expect(coinsAsked(0)).toEqual(['BTC', 'USDT', 'XDAI']);
   });
@@ -161,7 +161,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
   it('asks for a coin picked in the add-asset dialog at once, but not for one whose price just came', async () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))
       .mockResolvedValue(ApiResponse.success(200, { odd: { usd: 2 } }));
-    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
     await flush(800);
     expect(api.fetchPrices).toHaveBeenCalledTimes(1);
     act(() => result.current.prefetchCoinGeckoPrice('BTC')); // came a moment ago
@@ -178,7 +178,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     const kept = new InMemoryStorage();
     const [repo, nullable] = StorageRepositoryFactory(kept);
     const storage: StorageFactory = { createStorage: repo, createStorageNullable: nullable };
-    const { result, rerender } = renderHook(({ coins }) => CoinGeckoLoader(storage, coins, useRefreshTracker()),
+    const { result, rerender } = renderHook(({ coins }) => useCoinGeckoLoader(storage, coins, useRefreshTracker()),
       { initialProps: { coins: ['BTC'] } });
     await flush(800);
     act(() => result.current.prefetchCoinGeckoPrice('ODD'));
@@ -194,7 +194,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
   it("doesn't ask for a popular coin picked while the tick's own request is on its way", async () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))
       .mockReturnValue(new Promise(() => undefined)); // the tick's request: no answer yet
-    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
     await flush(30_600); // the answer at 0.5 s, the tick at 30 s
     expect(api.fetchPrices).toHaveBeenCalledTimes(2);
     act(() => result.current.prefetchCoinGeckoPrice('BTC'));
@@ -207,7 +207,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     kept.setItem('coinGeckoPrices', JSON.stringify({ uah: { usd: 0.5 }, all: { usd: 3 }, btc: { usd: 1 } }));
     const [repo, nullable] = StorageRepositoryFactory(kept);
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 } }));
-    const { result } = renderHook(() => CoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ALL'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader({ createStorage: repo, createStorageNullable: nullable }, ['BTC', 'ALL'], useRefreshTracker()));
     expect(result.current.coinGeckoPrices.uah).toEqual({ usd: 0.5 });
     await flush(800);
     expect(result.current.coinGeckoPrices.btc).toEqual({ usd: 60000 });
@@ -218,7 +218,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
   it('a coin picked during the pause after a failure goes with the next request for the held coins', async () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.fail(429, 'Too many requests'))
       .mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 }, odd: { usd: 2 } }));
-    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
     await flush(800);
     act(() => result.current.prefetchCoinGeckoPrice('ODD'));
     await flush(100);
@@ -233,7 +233,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))   // held
       .mockResolvedValueOnce(ApiResponse.fail(429, 'Too many requests'))                       // the picked coin
       .mockResolvedValue(ApiResponse.success(200, { btc: { usd: 60000 }, odd: { usd: 2 } }));
-    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(device(), ['BTC'], useRefreshTracker()));
     await flush(800);
     act(() => result.current.prefetchCoinGeckoPrice('ODD'));
     act(() => result.current.prefetchCoinGeckoPrice('NOPE')); // not listed: nothing to ask
@@ -251,7 +251,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
   it("a picked coin's failed requests don't count toward giving up on the held coins", async () => {
     api.fetchPrices.mockReturnValueOnce(new Promise(() => undefined)) // the held coins: no answer yet
       .mockResolvedValue(ApiResponse.fail(429, 'Too many requests'));
-    const { result } = renderHook(() => CoinGeckoLoader(device(), ['ODD'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(device(), ['ODD'], useRefreshTracker()));
     await flush(800);
     for (const coin of ['F1', 'F2', 'F3']) {
       act(() => result.current.prefetchCoinGeckoPrice(coin));
@@ -267,7 +267,7 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     const storage = device();
     const { result } = renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, loader: CoinGeckoLoader(storage, ['BTC'], tracker) };
+      return { tracker, loader: useCoinGeckoLoader(storage, ['BTC'], tracker) };
     });
     await flush(800);
     expect(api.fetchPrices).toHaveBeenCalledTimes(1);
@@ -301,7 +301,7 @@ describe('CoinGecko while the wallet is locked', () => {
     const start = Date.now();
     const at: number[] = [];
     api.fetchCurrencies.mockImplementation(async () => { at.push(Math.round((Date.now() - start) / 1000)); return ApiResponse.fail(0, 'offline'); });
-    renderHook(() => CoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), true));
+    renderHook(() => useCoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), true));
     for (let t = 0; t < seconds; t++) await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     return at.map((t, i) => (i ? t - at[i - 1] : t));
   };
@@ -321,7 +321,7 @@ describe('CoinGecko while the wallet is locked', () => {
     let answer: ((r: ApiResponse<unknown>) => void) | undefined;
     api.fetchCurrencies.mockResolvedValueOnce(ApiResponse.fail(0, 'offline'))
       .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-    const { result } = renderHook(() => CoinGeckoLoader(device(), ['BTC'], useRefreshTracker(), true));
+    const { result } = renderHook(() => useCoinGeckoLoader(device(), ['BTC'], useRefreshTracker(), true));
     await flush(1_000);
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
     expect(seconds(result.current.coinListRetryAt)).toBe(60);
@@ -364,7 +364,7 @@ describe('CoinGecko while the wallet is locked', () => {
 
   it('leaves the coin list and the prices until the wallet opens', async () => {
     const storage = device();
-    const { rerender } = renderHook(({ open }) => CoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), open),
+    const { rerender } = renderHook(({ open }) => useCoinGeckoLoader(storage, ['BTC'], useRefreshTracker(), open),
       { initialProps: { open: false } });
     await flush(65_000); // two ticks
     expect(api.fetchCurrencies).not.toHaveBeenCalled();
@@ -391,7 +391,7 @@ describe('CoinGecko: the saved coin directory', () => {
     api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies: directory, tokens }));
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
     const { storage, factory } = saved(2);
-    const { result } = renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, [], useRefreshTracker()));
     await waitFor(() => expect(result.current.coinGeckoTokens).toEqual(tokens));
     expect(JSON.parse(storage.getItem('coinGeckoTokens')!)).toEqual(tokens);
   });
@@ -401,7 +401,7 @@ describe('CoinGecko: the saved coin directory', () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
     const { storage, factory } = saved(1);
     storage.setItem('coinGeckoTokens', JSON.stringify({ 137: { WETH: ['0x00000000000000000000000000000000000000cc', 'polygon-pos-bridged-weth-polygon-pos'] } }));
-    const { result } = renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, [], useRefreshTracker()));
     await waitFor(() => expect(api.fetchCurrencies).toHaveBeenCalled());
     await act(async () => { await Promise.resolve(); });
     expect(result.current.coinGeckoTokens).toBeNull();
@@ -410,7 +410,7 @@ describe('CoinGecko: the saved coin directory', () => {
   it('is kept for the week once saved by this version, even where the browser could not keep the contracts', async () => {
     api.fetchPrices.mockResolvedValue(ApiResponse.success(200, {}));
     const { factory } = saved(4);
-    renderHook(() => CoinGeckoLoader(factory, [], useRefreshTracker()));
+    renderHook(() => useCoinGeckoLoader(factory, [], useRefreshTracker()));
     await act(async () => { await Promise.resolve(); });
     expect(api.fetchCurrencies).not.toHaveBeenCalled();
   });
@@ -436,8 +436,8 @@ describe('CoinGecko: the prices and the exchange rates keep one pace', () => {
     const storage = device();
     renderHook(() => {
       const tracker = useRefreshTracker();
-      CoinGeckoLoader(storage, ['BTC'], tracker);
-      CoinGeckoRatesLoader(storage, tracker);
+      useCoinGeckoLoader(storage, ['BTC'], tracker);
+      useCoinGeckoRatesLoader(storage, tracker);
     });
   };
 
@@ -526,7 +526,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
       return page(n);
     });
     const { storage, factory } = device();
-    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(2_000);
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
     expect(api.fetchCurrencies.mock.calls[0][0]).toBeNull(); // (none yet: each symbol's coin is the first of the list)
@@ -552,11 +552,11 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     api.fetchMarketCaps.mockImplementation(async (n: number) => page(n));
     const { storage, factory } = device();
     saved(storage);
-    const first = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const first = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(4 * 60_000);
     expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2]);
     first.unmount();
-    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(2_000);
     expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun'); // (as made with them)
     await flush(6 * 60_000);
@@ -573,7 +573,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     storage.setItem('coinGeckoMarketCapsRound', JSON.stringify({ startedAt: weekAgo, next: 5, caps: { 'pump-fun': 9e8, gone: 5 } }));
     storage.setItem('coinGeckoDirectoryRankedAt', JSON.stringify(weekAgo));
     api.fetchMarketCaps.mockImplementation(async (n: number) => ApiResponse.success(200, { [`coin-${n}`]: n, ...(n === 3 ? { 'pump-fun': 8e8 } : {}) }));
-    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(4 * 60_000);
     expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2]);
     expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'pump-fun': 9e8, gone: 5, 'coin-1': 1, 'coin-2': 2 });
@@ -585,7 +585,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
   it('none in the first minute of a visit', async () => {
     const { storage, factory } = device();
     saved(storage);
-    renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(50_000);
     expect(api.fetchMarketCaps).not.toHaveBeenCalled();
     await flush(31_000);
@@ -598,7 +598,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
       .mockImplementation(async (n: number) => page(n));
     const { storage, factory } = device();
     saved(storage);
-    renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(210_000);
     expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1, 2]);
     expect(JSON.parse(storage.getItem('coinGeckoMarketCaps')!)).toEqual({ 'coin-1': 1 }); // (page 1's: kept and used)
@@ -615,7 +615,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     api.fetchMarketCaps.mockImplementation(async (n: number) => page(n));
     const { storage, factory } = device();
     saved(storage);
-    const { rerender } = renderHook(({ active }) => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker(), active), { initialProps: { active: true } });
+    const { rerender } = renderHook(({ active }) => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker(), active), { initialProps: { active: true } });
     await flush(100_000);
     expect(api.fetchMarketCaps.mock.calls.map(([n]) => n)).toEqual([1]);
     rerender({ active: false });
@@ -631,7 +631,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     saved(storage);
     storage.setItem('coinGeckoMarketCaps', JSON.stringify(CAPS));
     storage.setItem('coinGeckoMarketCapsAt', JSON.stringify(Date.now()));
-    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(2_000);
     expect(result.current.coinGeckoCurrencies?.PUMP.id).toBe('pump-fun');
     expect(api.fetchCurrencies).not.toHaveBeenCalled();
@@ -645,7 +645,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     storage.setItem('coinGeckoDirectoryRest', JSON.stringify({ of: JSON.parse(storage.getItem('coinGeckoCurrenciesFetchedAt')!), coins: makeDirectory(list, CAPS).rest }));
     storage.setItem('coinGeckoMarketCaps', JSON.stringify(CAPS));
     storage.setItem('coinGeckoMarketCapsAt', JSON.stringify(Date.now()));
-    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(2_000);
     // (not made of them, which would leave pump-fun out: downloaded)
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
@@ -658,7 +658,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     saved(storage);
     // four short visits, a page each; the coins left out lost after each
     for (let visit = 1; visit <= 4; visit++) {
-      const { unmount } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+      const { unmount } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
       await flush(100_000);
       expect(api.fetchMarketCaps).toHaveBeenCalledTimes(visit);
       expect(api.fetchCurrencies).toHaveBeenCalledTimes(visit < 4 ? 0 : 1);
@@ -674,7 +674,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     saved(storage, { withRest: false });
     storage.setItem('coinGeckoMarketCaps', JSON.stringify(CAPS));
     storage.setItem('coinGeckoMarketCapsAt', JSON.stringify(Date.now()));
-    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(2_000);
     expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
     expect(api.fetchCurrencies.mock.calls[0][0]).toEqual(CAPS);
@@ -691,7 +691,7 @@ describe('CoinGecko: which coin a symbol stands for, by market cap', () => {
     api.fetchMarketCaps.mockImplementation(async (n: number) => page(n));
     const { storage, factory } = device();
     saved(storage, { at: Date.now() - 8 * 24 * 3_600_000 }); // (a week old: downloaded again)
-    const { result } = renderHook(() => CoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoLoader(factory, ['BTC'], useRefreshTracker()));
     await flush(9 * 60_000);
     expect(api.fetchMarketCaps).toHaveBeenCalledTimes(4);
     // (the saved one isn't made again meanwhile: the download is)

@@ -13,11 +13,11 @@ import {historySources, scopeHolds} from '../../history/historySources';
 import {type BalanceHistory, emptyHistory} from '../../history/balanceHistory';
 import PriceService from '../../services/PriceService';
 import type {RefreshTracker} from '../../refresh/useRefreshTracker';
-import type BinanceLoader from '../../integrations/binance/BinanceLoader';
-import type OkxLoader from '../../integrations/okx/OkxLoader';
-import type MonobankLoader from '../../integrations/monobank/MonobankLoader';
-import type CcxtLoader from '../../integrations/ccxt/CcxtLoader';
-import type CoinGeckoLoader from '../../integrations/coingecko/CoinGeckoLoader';
+import type useBinanceLoader from '../../integrations/binance/useBinanceLoader';
+import type useOkxLoader from '../../integrations/okx/useOkxLoader';
+import type useMonobankLoader from '../../integrations/monobank/useMonobankLoader';
+import type useCcxtLoader from '../../integrations/ccxt/useCcxtLoader';
+import type useCoinGeckoLoader from '../../integrations/coingecko/useCoinGeckoLoader';
 import type {PriceSources} from './usePrices';
 
 /** the history of a wallet that keeps none on this device */
@@ -26,11 +26,11 @@ const NO_HISTORY = emptyHistory();
 export default function useWalletHistory({
     serverTime, historyStore, keysWanted, historyKey, newHistoryKey, setNewHistoryKey, isDemoMode, userData,
     open, since, refreshTracker, allAssets, heldCoins, addressSources, priceService, pricePending, syncing, ...s
-}: Pick<ReturnType<typeof BinanceLoader>, 'binanceUserData' | 'binancePrices'>
-    & Pick<ReturnType<typeof OkxLoader>, 'okxUserData' | 'okxPrices'>
-    & Pick<ReturnType<typeof MonobankLoader>, 'monobankRates' | 'monobankCurrencies'>
-    & Pick<ReturnType<typeof CcxtLoader>, 'ccxtUserData'>
-    & Pick<ReturnType<typeof CoinGeckoLoader>, 'coinGeckoMayHavePrice' | 'coinGeckoPricesSince'>
+}: Pick<ReturnType<typeof useBinanceLoader>, 'binanceUserData' | 'binancePrices'>
+    & Pick<ReturnType<typeof useOkxLoader>, 'okxUserData' | 'okxPrices'>
+    & Pick<ReturnType<typeof useMonobankLoader>, 'monobankRates' | 'monobankCurrencies'>
+    & Pick<ReturnType<typeof useCcxtLoader>, 'ccxtUserData'>
+    & Pick<ReturnType<typeof useCoinGeckoLoader>, 'coinGeckoMayHavePrice' | 'coinGeckoPricesSince'>
     & Pick<PriceSources, 'savedCoinGeckoRates'>
     & {
     /** a server's time, for the history's points (see historyClock); none in the demo */

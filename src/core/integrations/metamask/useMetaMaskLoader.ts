@@ -229,7 +229,7 @@ export interface MetaMaskScanProgress {
     total: number;
     /** nothing can be searched yet: the list of tokens (CoinGecko's directory) isn't here (see readFirst) */
     waiting?: boolean;
-    /** not a search: a Tron or TON address read in one answer (see ChainAddressLoader), on its way; or why it
+    /** not a search: a Tron or TON address read in one answer (see useChainAddressLoader), on its way; or why it
      *  couldn't be (`failed`) and when it is asked again */
     reading?: { network: string; failed?: string; retryAt?: number };
 }
@@ -238,7 +238,7 @@ export interface MetaMaskScanProgress {
  *  unavailable) */
 const ALREADY_ASKING = -32002;
 
-export default function MetaMaskLoader(
+export default function useMetaMaskLoader(
     isDemoMode: boolean,
     loadingUserDataAllowed: boolean,
     binanceCurrencies: { [symbol: string]: BinanceCurrencyResponse } | null,
@@ -446,7 +446,7 @@ export default function MetaMaskLoader(
     // the token reads (viem checks it), and no token of it would ever be found. They are read whether
     // MetaMask is on or not: switched off, its addresses are the wallet's own.
     const metaMaskKept = !!userData.settings?.metaMask?.enabled;
-    // (EVM ones: Tron's and TON's are read by ChainAddressLoader)
+    // (EVM ones: Tron's and TON's are read by useChainAddressLoader)
     const tracked = useMemo(() => trackedAddresses(userData.settings).filter(a => a.network === 'evm'),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [userData.settings?.addresses, userData.settings?.metaMask?.accounts]);
@@ -475,7 +475,7 @@ export default function MetaMaskLoader(
     const scopeOf = (assetId: string) => isDemoMode && !assetId.startsWith('metamask ') ? metaMaskScope(assetId)
         : addressScope(addressSourceKey(assetId.slice(assetId.lastIndexOf(' ') + 1)), assetId);
 
-    // a demo session gets one sample set of tokens when it opens (see BinanceLoader), not a new one
+    // a demo session gets one sample set of tokens when it opens (see useBinanceLoader), not a new one
     // whenever the market list or the settings change
     const [demoAssets, setDemoAssets] = useState<AssetDTO[]>([]);
     useEffect(() => {
@@ -766,7 +766,7 @@ export default function MetaMaskLoader(
 
     // (those of MetaMask, and of each address of its own)
     useRetry(tracker, '', keys => {
-        // (a Tron or TON address's are ChainAddressLoader's)
+        // (a Tron or TON address's are useChainAddressLoader's)
         const own = keys.filter(k => isAddressScope(k) && !isChainScope(k));
         if (own.length) void loadBalances(own.map(assetIdOfScope), false);
     });

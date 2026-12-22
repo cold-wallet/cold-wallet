@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import MonobankLoader, { keepLastKnown } from './MonobankLoader';
+import useMonobankLoader, { keepLastKnown } from './useMonobankLoader';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { activeUnder, stateOf } from '../../refresh/refreshState';
 import { headerView, sourceView } from '../../refresh/describe';
@@ -18,7 +18,7 @@ const accounts = { clientId: 'c', name: 'n', webHookUrl: '', permissions: '', ac
 function render(enabled = true, demo = false) {
   return renderHook(() => {
     const tracker = useRefreshTracker();
-    const loader = MonobankLoader(demo, !demo, inMemoryStorageFactory, inMemoryStorageFactory, enabled, enabled ? 'test-token' : null, tracker);
+    const loader = useMonobankLoader(demo, !demo, inMemoryStorageFactory, inMemoryStorageFactory, enabled, enabled ? 'test-token' : null, tracker);
     return { tracker, ...loader };
   });
 }
@@ -191,7 +191,7 @@ describe('failed Monobank exchange rates while the wallet is locked', () => {
     try {
       const { rerender } = renderHook(({ active }) => {
         const tracker = useRefreshTracker();
-        return MonobankLoader(false, true, inMemoryStorageFactory, inMemoryStorageFactory, false, null, tracker, active);
+        return useMonobankLoader(false, true, inMemoryStorageFactory, inMemoryStorageFactory, false, null, tracker, active);
       }, { initialProps: { active: false } });
       await act(async () => { await Promise.resolve(); });
       expect(api.fetchMonobankRatesAndCurrencies).toHaveBeenCalledTimes(1); // the load at start still runs
@@ -347,7 +347,7 @@ describe('keepLastKnown', () => {
 });
 
 /** Monobank switched on: its answer is taken, as it is while it is still waited for */
-async function switchOn(result: { current: ReturnType<typeof MonobankLoader> }, token: string) {
+async function switchOn(result: { current: ReturnType<typeof useMonobankLoader> }, token: string) {
   let answer: Awaited<ReturnType<typeof result.current.connectMonobank>> = { refused: 'failed' };
   await act(async () => { answer = await result.current.connectMonobank({ token }); if ('take' in answer) answer.take(); });
   return answer;
@@ -417,7 +417,7 @@ describe('a Monobank answer asked with a token no longer set', () => {
     let token = 'old-token';
     const { result, rerender } = renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...MonobankLoader(false, true, inMemoryStorageFactory, inMemoryStorageFactory, true, token, tracker) };
+      return { tracker, ...useMonobankLoader(false, true, inMemoryStorageFactory, inMemoryStorageFactory, true, token, tracker) };
     });
     await act(async () => { await Promise.resolve(); });
 

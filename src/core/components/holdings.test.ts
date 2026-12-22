@@ -1,6 +1,6 @@
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import UserData, { IntegrationSettingsData } from '../domain/UserData';
-import type { CcxtAccountsData } from '../integrations/ccxt/CcxtLoader';
+import type { CcxtAccountsData } from '../integrations/ccxt/useCcxtLoader';
 import { anyHoldingExists, collectHoldings, enabledCcxtHoldings } from './holdings';
 
 const ccxtAsset = (exchange: string, currency: string) =>

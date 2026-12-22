@@ -19,7 +19,7 @@ import {errorKind, withoutQuery} from "../../utils/errorKind";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
-// app start (this module is pulled in by CcxtLoader, the settings dialog, etc.). Load it
+// app start (this module is pulled in by useCcxtLoader, the settings dialog, etc.). Load it
 // LAZILY instead — only when an exchange list or balance is actually requested.
 let ccxtPromise: Promise<any> | null = null;
 let exchangesCache: string[] = [];

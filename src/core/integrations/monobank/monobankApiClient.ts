@@ -33,7 +33,7 @@ export interface MonobankUserInfo {
     unread: UnreadMonobankItem[];
 }
 
-/** The answer came, but not in a shape that can be read (see MonobankLoader: retried quietly). */
+/** The answer came, but not in a shape that can be read (see useMonobankLoader: retried quietly). */
 export const MONOBANK_UNREADABLE = "Monobank's answer could not be read";
 
 const currencyOf = (code: number): FiatCurrency => {

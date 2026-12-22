@@ -71,7 +71,7 @@ const readRound = (saved: unknown): MarketCapsRound | null => {
         && r.caps && typeof r.caps === 'object' ? r : null;
 };
 
-export default function CoinGeckoLoader(
+export default function useCoinGeckoLoader(
     storageFactory: StorageFactory,
     neededSymbols: string[],
     tracker: RefreshTracker,
@@ -216,7 +216,7 @@ export default function CoinGeckoLoader(
     const listTriedAt = useRef(0);
     const listInFlight = useRef(false);
     /** how long after a try the next one may be: with no directory saved, or one an older version saved (Tron's
-     *  and TON's tokens can't be told from it, see ChainAddressLoader), sooner after the first failures */
+     *  and TON's tokens can't be told from it, see useChainAddressLoader), sooner after the first failures */
     const listRetryGap = () => ((coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA) || !listFailures.current ? CURRENCIES_RETRY_MS
         : FIRST_LIST_RETRIES_MS[listFailures.current - 1] ?? CURRENCIES_RETRY_MS);
     // The market caps, page by page (see MARKET_PAGES), one with a check of the directory when its time has come:
@@ -533,7 +533,7 @@ export default function CoinGeckoLoader(
         // only as saved by this version: an older build kept them in another shape
         coinGeckoTokens: directorySchema === DIRECTORY_SCHEMA ? coinGeckoTokens : null,
         /** the directory as saved by this version (an older one kept no Tron, TON or Solana contracts: its tokens there
-         *  can't be told from it, see ChainAddressLoader) */
+         *  can't be told from it, see useChainAddressLoader) */
         coinGeckoDirectoryCurrent: !!coinGeckoCurrencies && directorySchema === DIRECTORY_SCHEMA,
         coinGeckoCurrenciesLoaded: !!coinGeckoCurrencies,
         /** the directory saved on this device was read (or there is none) */

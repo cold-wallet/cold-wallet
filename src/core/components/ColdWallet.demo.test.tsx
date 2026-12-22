@@ -20,7 +20,7 @@ vi.unmock('./ColdWallet');
 // Binance records whether each render asked it for a demo, and prices the demo's coins (without a price
 // there is nothing to compare, and no change view); the other loaders run for real.
 const { binanceDemo } = vi.hoisted(() => ({ binanceDemo: vi.fn() }));
-vi.mock('../integrations/binance/BinanceLoader', async () => {
+vi.mock('../integrations/binance/useBinanceLoader', async () => {
   const { DEMO_COINS } = await vi.importActual<typeof import('../utils/DemoAssetsGenerator')>('../utils/DemoAssetsGenerator');
   const binancePrices = Object.fromEntries(DEMO_COINS.filter((c) => c !== 'USDT').map((c) => [c + 'USDT', '2']));
   return { default: (demo: boolean) => {

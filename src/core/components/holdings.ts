@@ -2,7 +2,7 @@
 // Shared by ColdWallet (is any price still missing?) and the dashboard (what to list and value).
 import AssetDTO from "../domain/AssetDTO";
 import UserData from "../domain/UserData";
-import type { CcxtAccountsData } from "../integrations/ccxt/CcxtLoader";
+import type { CcxtAccountsData } from "../integrations/ccxt/useCcxtLoader";
 import { AccountInfo } from "../integrations/binance/binanceApiClient";
 import { OkxAccount } from "../integrations/okx/okxApiClient";
 import MonobankUserData from "../integrations/monobank/MonobankUserData";

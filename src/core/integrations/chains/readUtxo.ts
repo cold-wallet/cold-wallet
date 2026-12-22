@@ -26,7 +26,7 @@ export const GAP = 20;
 const MOST = 2_000;
 
 /** A request of a server (`host` and its path): its answer, given in turn with the others to the same server
- *  (see ChainAddressLoader). It throws a ChainReadError. `again`: one that didn't answer is asked again a moment
+ *  (see useChainAddressLoader). It throws a ChainReadError. `again`: one that didn't answer is asked again a moment
  *  after (the last of the network's servers left to ask: there is no other to ask instead). */
 export type Esplora = (host: string, path: string, again: boolean) => Promise<unknown>;
 
@@ -131,7 +131,7 @@ const balanceOf = (network: UtxoNetwork, address: string, sats: bigint): ChainBa
     ({network, address, symbol: NATIVE[network], decimals: 8, value: sats.toString(), formatted: formatUnits(sats, 8)});
 
 /** What a key's read is when a line of it was cut (see scan): its addresses past MOST aren't counted, and the
- *  read says so as one that isn't whole (as a token missed: see ChainAddressLoader), not as a failure asked again. */
+ *  read says so as one that isn't whole (as a token missed: see useChainAddressLoader), not as a failure asked again. */
 export const CUT = `addresses past ${MOST}`;
 
 type Settled<T> = { r: T } | { e: unknown };

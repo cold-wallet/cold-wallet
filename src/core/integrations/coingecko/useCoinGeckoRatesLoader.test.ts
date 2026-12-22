@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from './apiClient';
-import CoinGeckoRatesLoader from './CoinGeckoRatesLoader';
+import useCoinGeckoRatesLoader from './useCoinGeckoRatesLoader';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import ApiResponse from '../../domain/ApiResponse';
 import StorageFactory from '../../domain/StorageFactory';
@@ -36,7 +36,7 @@ describe('CoinGecko\'s fiat rates', () => {
   });
 });
 
-describe('CoinGeckoRatesLoader', () => {
+describe('useCoinGeckoRatesLoader', () => {
   const rates = Object.fromEntries(['USD', 'EUR', 'GBP', 'PLN', 'UAH', 'JPY', 'CHF', 'CAD', 'AUD', 'SEK']
     .map((code, i) => [code, 1 / (i + 1)]));
   const device = (storage = new InMemoryStorage()): StorageFactory => {
@@ -47,7 +47,7 @@ describe('CoinGeckoRatesLoader', () => {
   it('loads them at start and keeps them for the next visit', async () => {
     const ask = vi.spyOn(apiClient, 'fetchFiatRates').mockResolvedValue(ApiResponse.success(200, rates));
     const storage = new InMemoryStorage();
-    const { result } = renderHook(() => CoinGeckoRatesLoader(device(storage), useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoRatesLoader(device(storage), useRefreshTracker()));
     expect(result.current.coinGeckoRatesFresh).toBe(false);
     await waitFor(() => expect(result.current.coinGeckoRatesFresh).toBe(true));
     expect(result.current.coinGeckoRates).toEqual(rates);
@@ -56,7 +56,7 @@ describe('CoinGeckoRatesLoader', () => {
     expect(ask).toHaveBeenCalledTimes(1);
 
     ask.mockReturnValue(new Promise(() => undefined));
-    const next = renderHook(() => CoinGeckoRatesLoader(device(storage), useRefreshTracker()));
+    const next = renderHook(() => useCoinGeckoRatesLoader(device(storage), useRefreshTracker()));
     // saved ones at once, with when they came, but not fresh until they come again
     expect(next.result.current.coinGeckoRates).toEqual(rates);
     expect(next.result.current.coinGeckoRatesAt).toBe(at);
@@ -67,7 +67,7 @@ describe('CoinGeckoRatesLoader', () => {
     vi.spyOn(apiClient, 'fetchFiatRates').mockReturnValue(new Promise(() => undefined));
     const storage = new InMemoryStorage();
     storage.setItem('coinGeckoFiatRates', JSON.stringify(rates));
-    const { result } = renderHook(() => CoinGeckoRatesLoader(device(storage), useRefreshTracker()));
+    const { result } = renderHook(() => useCoinGeckoRatesLoader(device(storage), useRefreshTracker()));
     expect(result.current.coinGeckoRates).toEqual(rates);
     expect(result.current.coinGeckoRatesAt).toBe(0);
   });
@@ -75,7 +75,7 @@ describe('CoinGeckoRatesLoader', () => {
   it('doesn\'t take an answer with hardly any currencies for the rates', async () => {
     vi.spyOn(apiClient, 'fetchFiatRates').mockResolvedValue(ApiResponse.success(200, { USD: 1, EUR: 1.2 }));
     const tracker = renderHook(() => useRefreshTracker()).result;
-    const { result } = renderHook(() => CoinGeckoRatesLoader(device(), tracker.current));
+    const { result } = renderHook(() => useCoinGeckoRatesLoader(device(), tracker.current));
     await waitFor(() => expect(stateOf(tracker.current.current(), COINGECKO_RATES).error?.kind).toBe('retry'));
     expect(result.current.coinGeckoRates).toBeNull();
     expect(result.current.coinGeckoRatesFresh).toBe(false);
@@ -84,7 +84,7 @@ describe('CoinGeckoRatesLoader', () => {
   it('asks again every 10 minutes while the wallet is open, not while it is locked', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const ask = vi.spyOn(apiClient, 'fetchFiatRates').mockResolvedValue(ApiResponse.success(200, rates));
-    const { result, rerender } = renderHook(({ open }) => CoinGeckoRatesLoader(device(), useRefreshTracker(), open),
+    const { result, rerender } = renderHook(({ open }) => useCoinGeckoRatesLoader(device(), useRefreshTracker(), open),
       { initialProps: { open: true } });
     await waitFor(() => expect(result.current.coinGeckoRatesFresh).toBe(true));
     await act(async () => { await vi.advanceTimersByTimeAsync(COINGECKO_RATES_INTERVAL_MS); });
@@ -103,7 +103,7 @@ describe('CoinGeckoRatesLoader', () => {
     // (the prices' request has just failed)
     coinGeckoFailed();
     const tracker = renderHook(() => useRefreshTracker()).result;
-    const { result } = renderHook(() => CoinGeckoRatesLoader(device(), tracker.current));
+    const { result } = renderHook(() => useCoinGeckoRatesLoader(device(), tracker.current));
     await act(async () => { await vi.advanceTimersByTimeAsync(COINGECKO_FAILURE_PAUSE_MS - 1_000); });
     expect(ask).not.toHaveBeenCalled();
     // nothing recorded: no failure, and no attempt a click would have to wait a minute after
@@ -124,7 +124,7 @@ describe('CoinGeckoRatesLoader', () => {
     const start = Date.now();
     const at: number[] = [];
     ask.mockImplementation(() => { at.push(Math.round((Date.now() - start) / 60_000)); return Promise.resolve(ApiResponse.fail(500, 'Server error')); });
-    renderHook(() => CoinGeckoRatesLoader(device(), useRefreshTracker()));
+    renderHook(() => useCoinGeckoRatesLoader(device(), useRefreshTracker()));
     for (let i = 0; i < 9 * 30; i++) await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
     expect(at).toEqual([0, 1, 6]);
   });

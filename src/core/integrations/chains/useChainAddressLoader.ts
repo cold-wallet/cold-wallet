@@ -1,6 +1,6 @@
-// integrations/chains/ChainAddressLoader.ts — the balances of the wallet's Tron, TON, Bitcoin, Litecoin and Solana addresses
+// integrations/chains/useChainAddressLoader.ts — the balances of the wallet's Tron, TON, Bitcoin, Litecoin and Solana addresses
 // (and its Bitcoin and Litecoin keys: see utxoKeys): read once it opens, every ten minutes after that, and when asked
-// (a click on refresh). Each address is a source of its own, as an EVM address is (see MetaMaskLoader): its group on
+// (a click on refresh). Each address is a source of its own, as an EVM address is (see useMetaMaskLoader): its group on
 // the dashboard, its line in the history. Its holdings are all read at once, so one refresh scope covers them (see
 // chainScope). What was read is kept on this device, not in the wallet's backups: it is read again on another.
 //
@@ -20,7 +20,7 @@ import useInterval from "../../utils/useInterval";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {createDemoChainBalances} from "../../utils/DemoAssetsGenerator";
 import type {MetaMaskState} from "../../history/snapshot";
-import type {AddressSource, MetaMaskScanProgress} from "../metamask/MetaMaskLoader";
+import type {AddressSource, MetaMaskScanProgress} from "../metamask/useMetaMaskLoader";
 import {addressLabel, trackedAddress, trackedAddresses} from "../metamask/walletAddresses";
 import {CHAIN_IDS, CHAIN_NAMES, ChainNetwork} from "./chainAddresses";
 import {ChainBalance, ChainRead, ChainReadError, chainTokens, failure, readTon, readTron, tronDecimals} from "./readChains";
@@ -109,7 +109,7 @@ export function withRead(kept: ChainBalance[] | undefined, read: ChainRead, toke
     return [...coin, ...tokens].filter(b => b.value !== '0');
 }
 
-export default function ChainAddressLoader(
+export default function useChainAddressLoader(
     isDemoMode: boolean,
     loadingUserDataAllowed: boolean,
     binanceCurrencies: { [symbol: string]: BinanceCurrencyResponse } | null,

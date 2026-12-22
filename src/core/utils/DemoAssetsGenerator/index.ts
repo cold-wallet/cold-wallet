@@ -96,7 +96,7 @@ export const DEMO_ADDRESS = "0xc01dc01dc01dc01dc01dc01dc01dc01dc01dc01d";
  *  name as real ones have it. */
 const DEMO_NATIVE: [string, string, number][] = [["ETH", "Base", 8453], ["BNB", "BNB Smart Chain", 56], ["AVAX", "Avalanche", 43114]];
 
-/** The tokens of an address, with the ids real ones have (see MetaMaskLoader): a chain's own coin, and a few
+/** The tokens of an address, with the ids real ones have (see useMetaMaskLoader): a chain's own coin, and a few
  *  tokens. */
 export function createDemoAddressAssets(address: string) {
     const chain = names(DEMO_CHAINS);
@@ -123,7 +123,7 @@ export const DEMO_LITECOIN_ADDRESS = "LKDxGDJq5fF4FohAB8zJH24mDDNHDNtqsE";
 export const DEMO_SOLANA_ADDRESS = "7tkzFg8RHBmMw1ncRJZCCZAizgq4rwCftTKYLce8RU8t";
 
 /** What an address of the demo holds: its network's own coin, and a token or two where it has tokens, as read
- *  (see ChainAddressLoader). */
+ *  (see useChainAddressLoader). */
 export function createDemoChainBalances(network: ChainNetwork, address: string): ChainBalance[] {
     if (network === 'bitcoin' || network === 'litecoin') {
         const symbol = NATIVE[network].symbol;

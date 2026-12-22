@@ -1,16 +1,16 @@
 // components/coldWallet/keyedSources.ts — the sources of balances with keys of their own that the app reads by itself
 // (Binance, OKX, Monobank), in one list: what is done with each of them alike (switched on, keys changed, another
-// wallet opened, a refresh) goes through it. The ccxt exchanges are read by one loader (CcxtLoader), the addresses
-// by theirs (MetaMaskLoader, ChainAddressLoader).
+// wallet opened, a refresh) goes through it. The ccxt exchanges are read by one loader (useCcxtLoader), the addresses
+// by theirs (useMetaMaskLoader, useChainAddressLoader).
 import type AssetDTO from '../../domain/AssetDTO';
 import type {Keys} from '../../integrations/integrationKeys';
 import type {ConnectAnswer} from '../../integrations/connecting';
 import {binanceSectionOf} from '../../integrations/binance/binanceApiClient';
 import {okxAssetPart} from '../../integrations/okx/okxApiClient';
 import {okxPartScope} from '../../refresh/scopes';
-import type BinanceLoader from '../../integrations/binance/BinanceLoader';
-import type OkxLoader from '../../integrations/okx/OkxLoader';
-import type MonobankLoader from '../../integrations/monobank/MonobankLoader';
+import type useBinanceLoader from '../../integrations/binance/useBinanceLoader';
+import type useOkxLoader from '../../integrations/okx/useOkxLoader';
+import type useMonobankLoader from '../../integrations/monobank/useMonobankLoader';
 
 export interface KeyedSource {
     /** its name in the wallet's settings, and its key on the dashboard */
@@ -30,7 +30,7 @@ export interface KeyedSource {
     refreshHolding: (asset: AssetDTO) => boolean;
 }
 
-export function binanceSource(b: ReturnType<typeof BinanceLoader>): KeyedSource {
+export function binanceSource(b: ReturnType<typeof useBinanceLoader>): KeyedSource {
     return {
         key: 'binance',
         connect: b.connectBinance,
@@ -47,7 +47,7 @@ export function binanceSource(b: ReturnType<typeof BinanceLoader>): KeyedSource 
     };
 }
 
-export function okxSource(o: ReturnType<typeof OkxLoader>): KeyedSource {
+export function okxSource(o: ReturnType<typeof useOkxLoader>): KeyedSource {
     return {
         key: 'okx',
         connect: o.connectOkx,
@@ -64,7 +64,7 @@ export function okxSource(o: ReturnType<typeof OkxLoader>): KeyedSource {
     };
 }
 
-export function monobankSource(m: ReturnType<typeof MonobankLoader>): KeyedSource {
+export function monobankSource(m: ReturnType<typeof useMonobankLoader>): KeyedSource {
     return {
         key: 'monobank',
         connect: m.connectMonobank,

@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import OnStartupLoader, { MarketSources, SYNC_GIVE_UP, SYNC_SCREEN_MAX } from './OnStartupLoader';
+import useOnStartupLoader, { MarketSources, SYNC_GIVE_UP, SYNC_SCREEN_MAX } from './useOnStartupLoader';
 
 const nothingYet: MarketSources = {
   binancePricesAnswered: false, binanceCurrenciesAnswered: false,
@@ -11,7 +11,7 @@ const allFresh: MarketSources = {
   binancePricesAnswered: true, binanceCurrenciesAnswered: true,
   okxPricesAnswered: true, okxCurrenciesAnswered: true, fiatRatesFresh: true,
 };
-const hook = (initialProps: MarketSources) => renderHook((s: MarketSources) => OnStartupLoader(s), { initialProps });
+const hook = (initialProps: MarketSources) => renderHook((s: MarketSources) => useOnStartupLoader(s), { initialProps });
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

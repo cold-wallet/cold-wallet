@@ -1,25 +1,25 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import BinanceLoader from "./../integrations/binance/BinanceLoader";
-import MonobankLoader from "./../integrations/monobank/MonobankLoader";
+import useBinanceLoader from "./../integrations/binance/useBinanceLoader";
+import useMonobankLoader from "./../integrations/monobank/useMonobankLoader";
 import NotLoggedIn from "./unauthorized/NotLoggedIn";
 import AssetsDashboard from "./AssetsDashboard";
 import StorageFactory from "../domain/StorageFactory";
 import PinCodeOnLogin from "./unauthorized/PinCodeOnLogin";
 import Vault from "./vault/Vault";
 import useVault from "./vault/useVault";
-import OkxLoader from "../integrations/okx/OkxLoader";
+import useOkxLoader from "../integrations/okx/useOkxLoader";
 import UserDataService from "../services/UserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate, {type LockScreenState} from "../utils/useUpdate";
 import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
 import UserData, {withSettings} from "../domain/UserData";
-import CoinGeckoLoader from "../integrations/coingecko/CoinGeckoLoader";
-import CoinGeckoRatesLoader from "../integrations/coingecko/CoinGeckoRatesLoader";
+import useCoinGeckoLoader from "../integrations/coingecko/useCoinGeckoLoader";
+import useCoinGeckoRatesLoader from "../integrations/coingecko/useCoinGeckoRatesLoader";
 import {anyHoldingExists, collectHoldings} from "./holdings";
 import Props from "./Props";
-import CcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
+import useCcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/useCcxtLoader";
 import {isFiatCode, kindOf} from "../domain/currencyKind";
-import MetaMaskLoader from "../integrations/metamask/MetaMaskLoader";
+import useMetaMaskLoader from "../integrations/metamask/useMetaMaskLoader";
 import useMetaMaskSwitch from "../integrations/metamask/useMetaMaskSwitch";
 import useIntegrationSwitches from "../integrations/useIntegrationSwitches";
 import {isSwitchedOn, Keys, withKeys, withoutKeys, withSwitch} from "../integrations/integrationKeys";
@@ -32,7 +32,7 @@ import {page} from "../utils/page";
 import type {HistoryStore} from "../domain/HistoryStore";
 import type {ServerTime} from "../history/historyClock";
 import {withAddresses, withAddressNetwork, withNamedAddress, withoutTrackedAddress} from "../integrations/metamask/walletAddresses";
-import ChainAddressLoader from "../integrations/chains/ChainAddressLoader";
+import useChainAddressLoader from "../integrations/chains/useChainAddressLoader";
 import useTermsNote from "./coldWallet/useTermsNote";
 import useWalletStores from "./coldWallet/useWalletStores";
 import useMarketActive from "./coldWallet/useMarketActive";
@@ -138,9 +138,9 @@ export default function ColdWallet(
         prefetchCoinGeckoPrice,
         coinGeckoPricePending, coinGeckoMayHavePrice, coinGeckoPricesSince, coinGeckoVisitPrices,
         refreshCoinGeckoPrices,
-    } = CoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive, balanceStorage, balancesReadable)
+    } = useCoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive, balanceStorage, balancesReadable)
     const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
-        CoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
+        useCoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
     // not before the saved ones are read
@@ -150,7 +150,7 @@ export default function ColdWallet(
     // carries the demo flag (its empty default holder), but nothing demo may be generated for its
     // start screen.
     const demoSession = isDemoMode && (loggedIn || shouldEnterPinCode);
-    const binance = BinanceLoader(
+    const binance = useBinanceLoader(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
@@ -166,7 +166,7 @@ export default function ColdWallet(
         binanceCurrencies, binanceCurrenciesLoaded,
         binanceUserData,
     } = binance;
-    const okx = OkxLoader(
+    const okx = useOkxLoader(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
@@ -184,7 +184,7 @@ export default function ColdWallet(
         okxCurrencies, okxCurrenciesLoaded,
         okxUserData,
     } = okx;
-    const monobank = MonobankLoader(
+    const monobank = useMonobankLoader(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
@@ -210,7 +210,7 @@ export default function ColdWallet(
         connectCcxt,
         loadCcxtUserData,
         refreshCcxt,
-    } = CcxtLoader(loadingUserDataAllowed, balanceStorage, userData, refreshTracker)
+    } = useCcxtLoader(loadingUserDataAllowed, balanceStorage, userData, refreshTracker)
 
     // (kept here, not in Settings: one may answer once that is closed)
     const integrationSwitches = useIntegrationSwitches({
@@ -227,13 +227,13 @@ export default function ColdWallet(
         changeUserData(change);
         integrationSwitches.forgetRefusal(name);
         keyedSource(name)?.forget();
-        // (a ccxt exchange's went when it was switched off, see CcxtLoader)
+        // (a ccxt exchange's went when it was switched off, see useCcxtLoader)
     };
     const saveIntegrationKeys = (name: string, keys: Keys) => changeKeys(name, (now) => withKeys(now, name, keys));
     const removeIntegrationKeys = (name: string) => changeKeys(name, (now) => withoutKeys(now, name));
 
     // MetaMask's accounts as it gives them to this site, kept on the wallet's list of addresses: in its
-    // backups, so a wallet opened on a device without MetaMask goes on reading them (see MetaMaskLoader)
+    // backups, so a wallet opened on a device without MetaMask goes on reading them (see useMetaMaskLoader)
     const keepMetaMaskAccounts = (accounts: string[]) => {
         changeUserData((now) => ({...now, settings: withAddresses(now.settings, accounts, Date.now())}));
     };
@@ -258,11 +258,11 @@ export default function ColdWallet(
         metaMaskGiven,
         metaMaskHasProvider,
         metaMaskHandleConnect,
-    } = MetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
+    } = useMetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
     // the wallet's Tron, TON, Bitcoin, Litecoin and Solana addresses (and keys): each a source of its own, as an EVM
     // address (their tokens are those of the directory as this version keeps it: an older one has none of their
     // contracts, or not Solana's)
-    const chains = ChainAddressLoader(demoSession, loadingUserDataAllowed, binanceCurrencies,
+    const chains = useChainAddressLoader(demoSession, loadingUserDataAllowed, binanceCurrencies,
         coinGeckoDirectoryCurrent ? coinGeckoCurrencies : null, balanceStorage, userData, refreshTracker,
         (address, network) => changeUserData((now) => ({...now, settings: withAddressNetwork(now.settings, address, network)})))
     const addressAssets = useMemo(() => [...metaMaskAssets, ...chains.chainAssets], [metaMaskAssets, chains.chainAssets])
