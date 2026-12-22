@@ -1,6 +1,7 @@
 // integrations/metamask/useMetaMaskProvider.ts — MetaMask on this device: whether it is here, the accounts it gives
 // this site (followed as they change, and those it gave last time), and asking it for them (see useMetaMaskLoader).
 import {useEffect, useRef, useState} from "react";
+import useLatest from "../../utils/useLatest";
 import detectEthereumProvider from "@metamask/detect-provider";
 import {MetaMaskWallet} from "./MetaMaskWallet";
 import StorageFactory from "../../domain/StorageFactory";
@@ -18,14 +19,15 @@ export default function useMetaMaskProvider(
     providerAllowed: boolean,
 ) {
     const [hasProvider, setHasProvider] = useState<boolean>(false)
-    const initialState = {} as MetaMaskWallet
-    const [wallet, setWallet] = useState(initialState)
+    const [wallet, setWallet] = useState({} as MetaMaskWallet)
     // The accounts MetaMask gave this site the last time it was asked, on this device (kept with the wallet's
     // balances here, not in its backups): until it answers on this visit, its addresses are counted under
     // it as they were, not shown as addresses of their own for a moment and then moved.
     const [lastGiven, setLastGiven] = storageFactory.createStorage<string[]>("metamaskGiven", () => [])
     const [answered, setAnswered] = useState(false)
 
+    // (asked once, as it starts: see useLatest)
+    const allowed = useLatest(providerAllowed)
     useEffect(() => {
         const refreshAccounts = (accounts: unknown) => {
             setAnswered(true)
@@ -34,7 +36,7 @@ export default function useMetaMaskProvider(
             } else {
                 // if length 0, user is disconnected (a balance still on its way for the last accounts stays out)
                 walletAsked.current++
-                setWallet(initialState)
+                setWallet({} as MetaMaskWallet)
             }
         }
 
@@ -46,7 +48,7 @@ export default function useMetaMaskProvider(
         // and asks nothing, as its cleanup has nothing left to remove then
         let closed = false
         const getProvider = async () => {
-            if (!providerAllowed) return
+            if (!allowed.current) return
             const provider = await detectEthereumProvider({silent: true})
             if (closed) return
             setHasProvider(Boolean(provider))
@@ -73,7 +75,7 @@ export default function useMetaMaskProvider(
             window.ethereum?.removeListener('accountsChanged', refreshAccounts)
             window.ethereum?.removeListener("chainChanged", refreshChain)
         }
-    }, [])
+    }, [allowed])
 
     // The accounts are what is read: taken at once. The balance and chain only come along, asked of the
     // network MetaMask is on, which may answer late or not at all (a custom one whose node is down).

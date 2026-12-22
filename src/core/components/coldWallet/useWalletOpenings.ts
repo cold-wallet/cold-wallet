@@ -96,7 +96,7 @@ export default function useWalletOpenings({
         setStartingOver(false);
         if (locked) setAddAssetFirst(false);
         else setBalancesReload((n) => n + 1);
-    });
+    }, [locked, refreshTracker, setStartingOver]);
     // A wallet forgotten because its stored copy was cleared: nothing of it stays on screen (an open
     // dialog, a half-filled form) for the next wallet to show (the start screen is a new one, see its key).
     const forgottenSeen = useRef(forgottenCount);
@@ -106,7 +106,7 @@ export default function useWalletOpenings({
         refreshTracker.reset();
         setStartingOver(false);
         setAddAssetFirst(false);
-    });
+    }, [forgottenCount, refreshTracker, setStartingOver]);
     // Balances wait for the doors to open and the saved ones to be read (see loadingUserDataAllowed):
     // load them as soon as that is allowed, for the wallet just opened (or imported) too.
     const wasBalancesActive = useRef(balancesActive);

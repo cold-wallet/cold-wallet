@@ -328,11 +328,13 @@ export default function useCoinGeckoLoader(
     const pricedAt = useRef<Map<string, number>>(new Map());
     const [failuresInRow, setFailuresInRow] = useState(0);
 
+    // (made again only when the coins change, not when the same ones come in a new list)
+    const neededKey = neededSymbols.join(',');
     const neededSet = useMemo(() => {
         const set = new Set<string>(POPULAR_SYMBOLS);
-        neededSymbols.forEach(s => set.add(priceTicker(s)));
+        (neededKey ? neededKey.split(',') : []).forEach(s => set.add(priceTicker(s)));
         return set;
-    }, [neededSymbols.join(',')]);
+    }, [neededKey]);
 
     // how many coins the directory lists, counted once per directory (not on every check)
     const directorySize = useMemo(
