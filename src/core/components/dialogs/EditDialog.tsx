@@ -1,6 +1,5 @@
-// components/dialogs/EditDialog.tsx — add / edit a manual asset (new look, old mechanics).
-// Drives the real ColdWallet new-asset state (Props) + changeUserData. Two add stages:
-// pick currency → details; edit jumps straight to details.
+// components/dialogs/EditDialog.tsx — add / edit a manual asset. What is typed is its own: it goes when the
+// window closes, whichever way. Two add stages: pick currency → details; edit jumps straight to details.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AmountInput from './AmountInput';
 import Props from '../Props';
@@ -51,15 +50,28 @@ function searchCurrencies(options: CurrencyChoice[], query: string, limit = 60):
     .map((x) => x.o);
 }
 
-export default function EditDialog({ props }: { props: Props }) {
-  const editing = props.assetToEdit;
-  const currency = editing ? editing.currency : props.newAssetCurrency?.code;
+export default function EditDialog({ props, editing, onClose, onSettings }: {
+  props: Props;
+  /** the holding edited; null: a new one is added */
+  editing: AssetDTO | null;
+  onClose: () => void;
+  /** Settings in its place, at its start or at Import */
+  onSettings: (start: 'import' | null) => void;
+}) {
+  // the currency picked for a new holding, and what it is (ALL is the lek and a coin)
+  const [picked, setPicked] = useState<CurrencyPick | null>(null);
+  // Opens with the canonical value (a legacy "1012.0000000000000000000" shows as "1012") but never rounded to
+  // the currency's precision: opening a holding to rename it must not change its amount. Falls back to the raw
+  // string if it can't be parsed.
+  const [newAmount, setNewAmount] = useState<string | null>(editing ? normalizeAmount(editing.amount) ?? editing.amount : null);
+  const [newName, setNewName] = useState<string | null>(editing ? editing.name : null);
+  const currency = editing ? editing.currency : picked?.code;
   // an address to track: what was pasted in the search, or '' (null: a holding is added)
   const [address, setAddress] = useState<string | null>(null);
   const [askReal, setAskReal] = useState(false);
   const stage: 'pick' | 'details' | 'address' = currency ? 'details' : address !== null ? 'address' : 'pick';
   // what the holding is: its own type, or what was picked (ALL is the lek and a coin)
-  const kind: CurrencyKind = editing ? kindOf(editing) : props.newAssetCurrency?.kind ?? 'crypto';
+  const kind: CurrencyKind = editing ? kindOf(editing) : picked?.kind ?? 'crypto';
   const [q, setQ] = useState('');
   const [amountError, setAmountError] = useState<AmountError | null>(null);
   const [nameError, setNameError] = useState<NameError | null>(null);
@@ -84,18 +96,18 @@ export default function EditDialog({ props }: { props: Props }) {
   const storedDecimals = editing ? ((normalizeAmount(editing.amount) ?? '').split('.')[1] ?? '').length : 0;
   const scale = Math.min(MAX_SCALE, Math.max(currencyScale, storedDecimals));
   // counted like validateAssetName (characters after trimming / collapsing spaces)
-  const nameLength = Array.from((props.newAssetName ?? '').replace(/\s+/g, ' ').trim()).length;
+  const nameLength = Array.from((newName ?? '').replace(/\s+/g, ' ').trim()).length;
 
   // default the name when first entering the details stage for a brand-new asset
   useEffect(() => {
-    if (!editing && currency && props.newAssetName == null) {
-      props.setNewAssetName(defaultAssetName(currency));
+    if (!editing && currency && newName == null) {
+      setNewName(defaultAssetName(currency));
     }
     // eslint-disable-next-line
   }, [editing, currency]);
 
   function close() {
-    props.stateReset();
+    onClose();
   }
   // Back: from a new holding's details to the currencies (as Change), else closes. (The step first: what
   // opens at once is put on top in the reverse order, see useBackCloses.)
@@ -104,34 +116,29 @@ export default function EditDialog({ props }: { props: Props }) {
   // (Escape as Back; Tab stays in it)
   const box = useRef<HTMLDivElement>(null);
   useBackCloses(close, false, box);
-  function pick(picked: CurrencyPick) {
-    props.setNewAssetCurrency({ code: picked.code, kind: picked.kind });
-    props.setShowCreateNewAssetWindow(false);
+  function pick(choice: CurrencyPick) {
+    setPicked({ code: choice.code, kind: choice.kind });
     // warm up a coin's price before the asset is even saved, so its USD value is ready (fiat is
     // priced from the rates)
-    if (picked.kind === 'crypto') props.prefetchPrice(picked.code);
+    if (choice.kind === 'crypto') props.prefetchPrice(choice.code);
   }
   function back() {
-    props.setNewAssetCurrency(null);
-    props.setNewAssetName(null);
-    props.setNewAssetAmount(null);
+    setPicked(null);
+    setNewName(null);
+    setNewAmount(null);
     // don't carry the previous currency's errors into the next one
     setAmountError(null);
     setNameError(null);
-    props.setIsNewAssetAmountInvalid(false);
-    props.setIsNewAssetNameInvalid(false);
   }
   // (the demo reads nothing real)
   const track = (pasted: string) => { if (props.demoPage) setAskReal(true); else setAddress(pasted); };
   function save() {
     // Validate AND canonicalise: the stored amount is rounded to the currency's precision with
     // trailing zeros stripped, the name is trimmed — so "1,012.000…000" is saved as "1012".
-    const amount = validateAmount(props.newAssetAmount, scale);
-    const name = validateAssetName(props.newAssetName);
+    const amount = validateAmount(newAmount, scale);
+    const name = validateAssetName(newName);
     setAmountError(amount.ok ? null : amount.error);
     setNameError(name.ok ? null : name.error);
-    if (!amount.ok) props.setIsNewAssetAmountInvalid(true);
-    if (!name.ok) props.setIsNewAssetNameInvalid(true);
     const named = groupTyped?.trim() ? groupTyped : null;
     const badGroup = named === null ? null : groupNameLength > MAX_ASSET_NAME_LENGTH ? 'too-long'
       : isWalletName(named, props.userData.settings) ? 'wallet' : null;
@@ -156,7 +163,7 @@ export default function EditDialog({ props }: { props: Props }) {
     props.changeUserData((now) => ({
       ...now, assets: editing ? now.assets.map((a) => (a.id === asset.id ? asset : a)) : [asset, ...now.assets],
     }));
-    props.stateReset();
+    close();
   }
 
   const results = q ? searchCurrencies(props.currencyOptions(), q) : [];
@@ -243,7 +250,7 @@ export default function EditDialog({ props }: { props: Props }) {
                   <span className="connect-cta__main"><b>Track a wallet address</b><small>Its balances update by themselves</small></span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg>
                 </button>
-                <button className="connect-cta" onClick={() => { props.stateReset(); props.setShowConfigsWindow(true); }}>
+                <button className="connect-cta" onClick={() => onSettings(null)}>
                   <span className="connect-cta__ico">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg>
                   </span>
@@ -253,11 +260,7 @@ export default function EditDialog({ props }: { props: Props }) {
                 {!props.anyAssetExist && (
                   <p className="import-hint">
                     Have a backup token?{' '}
-                    <button className="import-hint__link" onClick={() => {
-                      props.stateReset();
-                      props.setShowConfigsWindow(true);
-                      props.setImportOrExportSettingRequested('import');
-                    }}>Import it</button>
+                    <button className="import-hint__link" onClick={() => onSettings('import')}>Import it</button>
                   </p>
                 )}
               </>
@@ -273,22 +276,22 @@ export default function EditDialog({ props }: { props: Props }) {
               <CoinChip className="sel-chip__ico" code={cur} kind={kind} color={color} />
               <div className="sel-chip__main">
                 <div className="sel-chip__code" title={cur}>{cur} <span style={{ color: 'var(--ink-3)', fontWeight: 400, fontSize: 12 }}>· {kind}</span></div>
-                <div className="sel-chip__name">{props.newAssetName || defaultAssetName(cur)}</div>
+                <div className="sel-chip__name">{newName || defaultAssetName(cur)}</div>
               </div>
               {!editing && <button className="sel-chip__change" onClick={back}>Change</button>}
             </div>
             <div className="field">
               <label>Amount</label>
               <AmountInput
-                value={props.newAssetAmount ?? ''}
+                value={newAmount ?? ''}
                 scale={scale}
                 currencyScale={currencyScale}
                 currency={cur}
                 placeholder={(scale ? '0.' + '0'.repeat(Math.min(scale, 2)) : '0') + ' ' + cur}
-                className={props.isNewAssetAmountInvalid ? 'invalid' : ''}
+                className={amountError ? 'invalid' : ''}
                 invalid={!!amountError}
                 autoFocus
-                onChange={(v) => { props.setIsNewAssetAmountInvalid(false); setAmountError(null); props.setNewAssetAmount(v); }}
+                onChange={(v) => { setAmountError(null); setNewAmount(v); }}
               />
               {amountError && <small className="hint hint--error" role="alert">{AMOUNT_ERROR_TEXT[amountError]}</small>}
             </div>
@@ -297,10 +300,10 @@ export default function EditDialog({ props }: { props: Props }) {
               {/* No maxLength: it counts UTF-16 units (an emoji is 2), unlike the 40-character rule in
                   validateAssetName. A live counter near the limit + the save check cover it instead. */}
               <input
-                value={props.newAssetName ?? ''}
-                className={props.isNewAssetNameInvalid ? 'invalid' : ''}
+                value={newName ?? ''}
+                className={nameError ? 'invalid' : ''}
                 aria-invalid={!!nameError}
-                onChange={(e) => { props.setIsNewAssetNameInvalid(false); setNameError(null); props.setNewAssetName(e.target.value); }}
+                onChange={(e) => { setNameError(null); setNewName(e.target.value); }}
                 placeholder={defaultAssetName(cur)}
               />
               {nameError

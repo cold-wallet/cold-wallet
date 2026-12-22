@@ -8,27 +8,33 @@ import type Props from '../Props';
 // Minimal Props for the dialog; only the fields it reads or calls.
 function makeProps(over: Partial<Props>): Props {
   return {
-    assetToEdit: null,
-    newAssetCurrency: null,
-    newAssetName: null,
-    newAssetAmount: null,
-    isNewAssetAmountInvalid: false,
-    isNewAssetNameInvalid: false,
     binanceCurrencies: null,
     currencyOptions: () => [],
     userData: new UserData('u1', new UserSettings(), []),
     changeUserData: vi.fn(),
-    stateReset: vi.fn(),
-    setNewAssetCurrency: vi.fn(),
-    setNewAssetName: vi.fn(),
-    setNewAssetAmount: vi.fn(),
-    setIsNewAssetAmountInvalid: vi.fn(),
-    setIsNewAssetNameInvalid: vi.fn(),
-    setShowCreateNewAssetWindow: vi.fn(),
-    setShowConfigsWindow: vi.fn(),
     prefetchPrice: vi.fn(),
     ...over,
   } as unknown as Props;
+}
+
+/** the dialog, adding (no `editing`) or editing a holding; its callbacks are mocks */
+function renderDialog(props: Props, editing: AssetDTO | null = null) {
+  const onClose = vi.fn();
+  const onSettings = vi.fn();
+  const view = render(<EditDialog props={props} editing={editing} onClose={onClose} onSettings={onSettings} />);
+  return { ...view, onClose, onSettings };
+}
+
+/** the input of the details' field labelled `label` (Amount, Name) */
+const input = (label: string) => screen.getByText(label, { selector: 'label' }).closest('.field')?.querySelector('input') as HTMLInputElement;
+/** typed into the details' field labelled `label` */
+const type = (label: string, value: string) => fireEvent.change(input(label), { target: { value } });
+/** one of the popular currencies picked */
+const pickPopular = (code: string) => fireEvent.click(screen.getByText(code, { selector: '.asset-card__code' }));
+/** a currency found by the search and picked: the result named `name` */
+function pickFound(query: string, name: string) {
+  fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: query } });
+  fireEvent.click(screen.getByText(name));
 }
 
 /** the wallet after the change it was asked for (a new holding: of a wallet with none) */
@@ -39,15 +45,13 @@ describe('EditDialog', () => {
     // e.g. entered before the input mask existed: 12 decimals, Binance precision for BTC is 8
     const btc = new AssetDTO('a1', 'BTC', '0.123456789012', 'Cold storage', 8, AssetType.crypto);
     const changeUserData = vi.fn();
-    render(<EditDialog props={makeProps({
-      assetToEdit: btc,
-      newAssetAmount: '0.123456789012',
-      newAssetName: 'Renamed only',
+    renderDialog(makeProps({
       binanceCurrencies: { BTC: { precision: 8 } } as unknown as Props['binanceCurrencies'],
       userData: new UserData('u1', new UserSettings(), [btc]),
       changeUserData,
-    })} />);
+    }), btc);
     expect((screen.getAllByRole('textbox')[0] as HTMLInputElement).value).toBe('0.123456789012');
+    type('Name', 'Renamed only');
     fireEvent.click(screen.getByText('Save'));
     const saved = savedBy(changeUserData, new UserData('u1', new UserSettings(), [btc])).assets[0];
     expect(saved.amount).toBe('0.123456789012');
@@ -57,14 +61,13 @@ describe('EditDialog', () => {
   it('saving a new amount for a legacy holding stores the currency precision, not the old one', () => {
     const btc = new AssetDTO('a1', 'BTC', '0.123456789012', 'Cold storage', 12, AssetType.crypto);
     const changeUserData = vi.fn();
-    render(<EditDialog props={makeProps({
-      assetToEdit: btc,
-      newAssetAmount: '5',
-      newAssetName: 'Cold storage',
+    renderDialog(makeProps({
       binanceCurrencies: { BTC: { precision: 8 } } as unknown as Props['binanceCurrencies'],
       userData: new UserData('u1', new UserSettings(), [btc]),
       changeUserData,
-    })} />);
+    }), btc);
+    expect(input('Name').value).toBe('Cold storage');
+    type('Amount', '5');
     fireEvent.click(screen.getByText('Save'));
     const saved = savedBy(changeUserData, new UserData('u1', new UserSettings(), [btc])).assets[0];
     expect(saved.amount).toBe('5');
@@ -72,15 +75,29 @@ describe('EditDialog', () => {
   });
 
   it('a new holding is still rounded to the currency precision', () => {
+    // (the field takes no more decimals than the precision it knows: more can be there only when the coin's
+    // precision comes after the amount was typed)
     const changeUserData = vi.fn();
-    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'EUR', kind: 'fiat' }, newAssetAmount: '10.555', newAssetName: 'Cash', changeUserData })} />);
+    const props = makeProps({ changeUserData });
+    const { rerender, onClose, onSettings } = renderDialog(props);
+    pickPopular('BTC');
+    type('Amount', '10.555');
+    type('Name', 'Cash');
+    rerender(<EditDialog props={{ ...props, binanceCurrencies: { BTC: { precision: 2 } } } as unknown as Props}
+                         editing={null} onClose={onClose} onSettings={onSettings} />);
     fireEvent.click(screen.getByText('Add asset'));
-    expect(savedBy(changeUserData).assets[0].amount).toBe('10.56');
+    const saved = savedBy(changeUserData).assets[0];
+    expect([saved.amount, saved.decimalScale]).toEqual(['10.56', 2]);
   });
 
   it('a coin whose ticker is a fiat code is saved as a coin, with a coin\'s decimals', () => {
     const changeUserData = vi.fn();
-    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'ALL', kind: 'crypto' }, newAssetAmount: '1.12345678', newAssetName: 'Token', changeUserData })} />);
+    renderDialog(makeProps({ changeUserData, currencyOptions: () => [
+      { code: 'ALL', kind: 'fiat', name: 'Albanian Lek' }, { code: 'ALL', kind: 'crypto', name: 'All Coin' },
+    ] }));
+    pickFound('all', 'All Coin');
+    type('Amount', '1.12345678');
+    type('Name', 'Token');
     expect(screen.getByText('· crypto')).toBeTruthy();
     fireEvent.click(screen.getByText('Add asset'));
     const saved = savedBy(changeUserData).assets[0];
@@ -89,21 +106,32 @@ describe('EditDialog', () => {
 
   it('the fiat of that code is saved as fiat', () => {
     const changeUserData = vi.fn();
-    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'ALL', kind: 'fiat' }, newAssetAmount: '1.555', newAssetName: 'Cash', changeUserData })} />);
+    renderDialog(makeProps({ changeUserData, currencyOptions: () => [
+      { code: 'ALL', kind: 'fiat', name: 'Albanian Lek' }, { code: 'ALL', kind: 'crypto', name: 'All Coin' },
+    ] }));
+    pickFound('all', 'Albanian Lek');
+    // (a fiat's decimals: the third one isn't taken)
+    type('Amount', '1.55');
+    type('Amount', '1.555');
+    expect(input('Amount').value).toBe('1.55');
+    type('Name', 'Cash');
     fireEvent.click(screen.getByText('Add asset'));
     const saved = savedBy(changeUserData).assets[0];
-    expect([saved.type, saved.amount]).toEqual([AssetType.fiat, '1.56']);
+    expect([saved.type, saved.amount, saved.decimalScale]).toEqual([AssetType.fiat, '1.55', 2]);
   });
 
   it('the search offers both, and a pick carries what it is', () => {
     const props = makeProps({ refresh: {} as Props['refresh'], currencyOptions: () => [
       { code: 'ALL', kind: 'fiat', name: 'Albanian Lek' }, { code: 'ALL', kind: 'crypto', name: 'All Coin' },
     ] });
-    render(<EditDialog props={props} />);
+    renderDialog(props);
     fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'all' } });
     expect(screen.getByText('Albanian Lek')).toBeTruthy();
     fireEvent.click(screen.getByText('All Coin'));
-    expect(props.setNewAssetCurrency).toHaveBeenCalledWith({ code: 'ALL', kind: 'crypto' });
+    // (its details: the coin, not the lek)
+    expect(screen.getByRole('heading', { name: 'New asset' })).toBeTruthy();
+    expect(screen.getByText('ALL', { selector: '.sel-chip__code', exact: false })).toBeTruthy();
+    expect(screen.getByText('· crypto')).toBeTruthy();
     expect(props.prefetchPrice).toHaveBeenCalledWith('ALL');
   });
 
@@ -115,7 +143,7 @@ describe('EditDialog', () => {
       { code: 'SETH', kind: 'crypto', name: 'sETH' },
       { code: 'ALL', kind: 'fiat', name: 'Albanian Lek' },
     ] });
-    const { container } = render(<EditDialog props={props} />);
+    const { container } = renderDialog(props);
     const found = (query: string) => {
       fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: query } });
       return [...container.querySelectorAll('.asset-li__code')].map((e) => e.textContent);
@@ -126,23 +154,24 @@ describe('EditDialog', () => {
   });
 
   it('shows a character counter near the 40-character name limit, counting emoji as one', () => {
-    render(<EditDialog props={makeProps({ newAssetCurrency: { code: 'EUR', kind: 'fiat' }, newAssetAmount: '1', newAssetName: '🙂'.repeat(35) })} />);
+    renderDialog(makeProps({}));
+    pickPopular('EUR');
+    type('Amount', '1');
+    type('Name', '🙂'.repeat(35));
     expect(screen.getByText(/35\/40/)).toBeTruthy();
   });
 });
 
 describe('EditDialog for an empty wallet', () => {
   it('offers to import a backup token, which opens Settings → Import', () => {
-    const props = makeProps({ anyAssetExist: false, setImportOrExportSettingRequested: vi.fn() });
-    render(<EditDialog props={props} />);
+    const { onSettings } = renderDialog(makeProps({ anyAssetExist: false }));
     fireEvent.click(screen.getByText('Import it'));
-    expect(props.stateReset).toHaveBeenCalled();
-    expect(props.setShowConfigsWindow).toHaveBeenCalledWith(true);
-    expect(props.setImportOrExportSettingRequested).toHaveBeenCalledWith('import');
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    expect(onSettings).toHaveBeenCalledWith('import');
   });
 
   it('does not offer it once the wallet has assets', () => {
-    render(<EditDialog props={makeProps({ anyAssetExist: true })} />);
+    renderDialog(makeProps({ anyAssetExist: true }));
     expect(screen.queryByText('Import it')).toBeNull();
   });
 });
@@ -152,22 +181,21 @@ describe('an address to track, in Add asset', () => {
   const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Search all currencies/), { target: { value: text } });
   const open = (over: Partial<Props> = {}) => {
     const props = makeProps({ saveAddress: vi.fn(), ...over });
-    render(<EditDialog props={props} />);
-    return props;
+    return { props, ...renderDialog(props) };
   };
 
   it('is offered under the currencies, and once one is pasted in the search', () => {
-    const props = open();
+    const { props, onClose } = open();
     fireEvent.click(screen.getByText('Track a wallet address'));
     expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); // (back to the choice)
-    expect(props.stateReset).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     search(ADDRESS);
     fireEvent.click(screen.getByText('Track 0xc02a…6cc2'));
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Main' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
     expect(props.saveAddress).toHaveBeenCalledWith(ADDRESS.toLowerCase(), 'Main');
-    expect(props.stateReset).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('already tracked, or of a network not read yet, is said so', () => {
@@ -196,13 +224,13 @@ describe('an address to track, in Add asset', () => {
   });
 
   it('in the demo, asks for a wallet of one\'s own', () => {
-    const props = open({ demoPage: true });
+    const { onClose } = open({ demoPage: true });
     fireEvent.click(screen.getByText('Track a wallet address'));
     expect(screen.queryByLabelText('Address')).toBeNull();
     expect(screen.getByText(/an address of your own/)).toBeTruthy();
     // a tap beside it closes it alone: Add asset is still there
     fireEvent.click(screen.getByText('Not in the demo').closest('.scrim') as HTMLElement);
     expect(screen.queryByText('Not in the demo')).toBeNull();
-    expect(props.stateReset).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

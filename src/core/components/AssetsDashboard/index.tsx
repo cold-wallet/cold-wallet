@@ -11,6 +11,7 @@ import type { MetaMaskScanProgress } from "../../integrations/metamask/MetaMaskL
 import EditDialog from "../dialogs/EditDialog";
 import ConfirmDelete from "../dialogs/ConfirmDelete";
 import SettingsDialog from "../dialogs/SettingsDialog";
+import type { SettingsStart } from "../dialogs/settingsNav";
 import LoadingView from "../dashboard/LoadingView";
 import ChartModal from "../dashboard/ChartModal";
 import FitText from "../dashboard/FitText";
@@ -52,7 +53,6 @@ import { anySwitchedOn } from "../../integrations/integrationKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import { addressSourceKey, isAddressSource, METAMASK } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
-import { normalizeAmount } from "../../utils/amount";
 import { termsDateText } from "../../domain/termsDate";
 import {
     assetSlices,
@@ -72,7 +72,33 @@ import {
     type Valued,
 } from "../../ui/portfolio";
 
-export default function AssetsDashboard({ props }: { props: Props }) {
+/** The window open over the dashboard: one at a time. `n` tells each opening apart, so a window opened again
+ *  starts as new (nothing typed in it before is there). */
+type DashboardWindow = { n: number } & (
+    | { kind: 'add' }
+    | { kind: 'edit', asset: AssetDTO }
+    | { kind: 'delete', asset: AssetDTO }
+    | { kind: 'settings', start: SettingsStart }
+);
+type WindowOpening = DashboardWindow extends infer W ? W extends DashboardWindow ? Omit<W, 'n'> : never : never;
+
+export default function AssetsDashboard({ props, addFirst = false, onAddShown }: {
+    props: Props,
+    /** opens with Add asset (a wallet just created); `onAddShown` once it is open */
+    addFirst?: boolean,
+    onAddShown?: () => void,
+}) {
+    // (kept here: the dashboard goes when the wallet locks or another takes its place, and what was open with it)
+    const [open, setOpen] = useState<DashboardWindow | null>(null);
+    const openings = useRef(0);
+    const show = (w: WindowOpening) => setOpen({ ...w, n: ++openings.current } as DashboardWindow);
+    const closeWindow = () => setOpen(null);
+    useEffect(() => {
+        if (!addFirst) return;
+        show({ kind: 'add' });
+        onAddShown?.();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [addFirst]);
     const [q, setQ] = useState("");
     const query = q.trim(); // (an address pasted with a space after it)
     const [hot, setHotNow] = useState<string | null>(null);
@@ -343,32 +369,11 @@ export default function AssetsDashboard({ props }: { props: Props }) {
         };
     }
 
-    function openAdd() {
-        props.stateReset();
-        props.setShowCreateNewAssetWindow(true);
-        props.setCreatingNewAsset(true);
-    }
-    function openSettings() {
-        props.stateReset();
-        props.setShowConfigsWindow(true);
-    }
-    function openImport() {
-        openSettings();
-        props.setImportOrExportSettingRequested('import');
-    }
-    function editAsset(asset: AssetDTO) {
-        props.stateReset();
-        props.setAssetToEdit(asset);
-        // Open with the canonical value (a legacy "1012.0000000000000000000" shows as "1012") but
-        // never rounded to the currency's precision: opening a holding to rename it must not change
-        // its amount. Falls back to the raw string if it can't be parsed.
-        props.setNewAssetAmount(normalizeAmount(asset.amount) ?? asset.amount);
-        props.setNewAssetName(asset.name);
-    }
-    function deleteAsset(asset: AssetDTO) {
-        props.stateReset();
-        props.setAssetToDelete(asset);
-    }
+    const openAdd = () => show({ kind: 'add' });
+    const openSettings = (start: SettingsStart = null) => show({ kind: 'settings', start });
+    const openImport = () => openSettings('import');
+    const editAsset = (asset: AssetDTO) => show({ kind: 'edit', asset });
+    const deleteAsset = (asset: AssetDTO) => show({ kind: 'delete', asset });
 
     return (
         <MoneyContext.Provider value={money}>
@@ -382,9 +387,12 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 onClose={() => setCurrencyOpen(false)} />
             )}
             {/* CRUD dialogs (new look, real mechanics); settings restyled in a later phase */}
-            {(props.creatingNewAsset || props.assetToEdit) ? <EditDialog props={props} /> : null}
-            {props.assetToDelete ? <ConfirmDelete props={props} /> : null}
-            {props.showConfigsWindow ? <SettingsDialog props={props} /> : null}
+            {open?.kind === 'add' || open?.kind === 'edit'
+                ? <EditDialog key={open.n} props={props} editing={open.kind === 'edit' ? open.asset : null}
+                              onClose={closeWindow} onSettings={openSettings} />
+                : null}
+            {open?.kind === 'delete' ? <ConfirmDelete key={open.n} props={props} asset={open.asset} onClose={closeWindow} /> : null}
+            {open?.kind === 'settings' ? <SettingsDialog key={open.n} props={props} start={open.start} onClose={closeWindow} /> : null}
             {breakdownOpen ? (
                 <ChartModal
                     total={chartTotal}
@@ -455,7 +463,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                                 <circle cx="12" cy="12" r="3" />
                             </svg>
                         </button>
-                        <button className="iconbtn" title="Settings" onClick={openSettings}>
+                        <button className="iconbtn" title="Settings" onClick={() => openSettings()}>
                             <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" clipRule="evenodd"><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14.13 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.07.66-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46c.14.24.42.32.61.22l2.49-1c.52.39 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.19.1.47.02.61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" /></svg>
                         </button>
                     </div>
@@ -630,7 +638,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                         <p className="pin-changed not-stored" role="alert">
                             This browser couldn&apos;t save the wallet (its storage may be full), so it won&apos;t be here once this page
                             is closed. Export a backup now.{' '}
-                            <button className="pin-changed__link" onClick={() => { props.setShowConfigsWindow(true); props.setImportOrExportSettingRequested('export'); }}>Export backup</button>
+                            <button className="pin-changed__link" onClick={() => openSettings('export')}>Export backup</button>
                         </p>
                     )}
                     {/* said once: closing it keeps the date of these texts in the wallet (see termsDate). The links open
@@ -651,7 +659,7 @@ export default function AssetsDashboard({ props }: { props: Props }) {
                 </div>
 
                 {empty ? (
-                    <StartPanel sourcesOn={anySourceOn} searching={awaited.some((a) => !a.progress.waiting) || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={openSettings} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} searching={awaited.some((a) => !a.progress.waiting) || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={() => openSettings()} onImport={openImport} />
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {

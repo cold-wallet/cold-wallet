@@ -1,6 +1,7 @@
 // components/dialogs/ConfirmDelete.tsx — delete-confirm modal (new look, old delete mechanics).
 import React, { useRef } from 'react';
 import Props from '../Props';
+import type AssetDTO from '../../domain/AssetDTO';
 import { kindOf } from '../../domain/currencyKind';
 import { amountDisplay } from '../../ui/format';
 import { useMoney } from '../dashboard/useMoney';
@@ -11,8 +12,7 @@ import { CoinChip } from '../dashboard/AssetIcon';
 import PendingValue from '../dashboard/PendingValue';
 import useBackCloses from '../../utils/useBackCloses';
 
-export default function ConfirmDelete({ props }: { props: Props }) {
-  const a = props.assetToDelete!;
+export default function ConfirmDelete({ props, asset: a, onClose }: { props: Props; asset: AssetDTO; onClose: () => void }) {
   const money = useMoney();
   const color = assetColor(a.currency);
   const kind = kindOf(a);
@@ -22,7 +22,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
   const hidden = props.hideAmounts;
 
   function cancel() {
-    props.stateReset();
+    onClose();
   }
   // (Back and Escape cancel; Tab stays in it)
   const box = useRef<HTMLDivElement>(null);
@@ -30,7 +30,7 @@ export default function ConfirmDelete({ props }: { props: Props }) {
   function confirm() {
     props.changeUserData((now) => ({ ...now, assets: now.assets.filter((x) => x.id !== a.id) }));
     // deleting the last holding leaves the empty dashboard, which offers ways to add one
-    props.stateReset();
+    onClose();
   }
 
   return (

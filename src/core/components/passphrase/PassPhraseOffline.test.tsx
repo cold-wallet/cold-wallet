@@ -2,7 +2,7 @@
 // didn't load): that is said as such, not as a weak pass-phrase.
 import React from 'react';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
-import type Props from '../Props';
+import type { SettingsProps } from '../dialogs/settingsNav';
 import PassPhraseSettings from './PassPhraseSettings';
 
 vi.mock('@zxcvbn-ts/core', () => { throw new Error('offline'); });
@@ -15,7 +15,7 @@ it("says the strength check couldn't load, never that the pass-phrase is weak", 
     setPassPhrase: vi.fn(),
     setPassPhraseSettingsRequested: vi.fn(),
     setImportOrExportSettingRequested: vi.fn(),
-  } as unknown as Props;
+  } as unknown as SettingsProps;
   render(<PassPhraseSettings props={props} />);
   fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
   '2580'.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));

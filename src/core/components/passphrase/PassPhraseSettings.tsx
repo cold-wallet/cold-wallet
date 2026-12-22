@@ -5,7 +5,7 @@
 // saved, with an offer to export a new backup (opened from Export, it goes straight back there).
 // Back on any step before saving leaves nothing changed.
 import React, { useEffect, useRef, useState } from 'react';
-import Props from '../Props';
+import type { SettingsProps } from '../dialogs/settingsNav';
 import type { PinCheck } from '../../services/UserDataService';
 import type { PassPhraseKind } from '../../services/KeyVault';
 import {
@@ -40,7 +40,7 @@ function ownHint(own: string, check: OwnPassPhraseCheck | null): { text: string;
   }
 }
 
-export default function PassPhraseSettings({ props }: { props: Props }) {
+export default function PassPhraseSettings({ props }: { props: SettingsProps }) {
   const [changing] = useState(!!props.vaultInfo?.hasPassPhrase); // fixed: after saving, the wallet has one either way
   // a wallet with a PIN could make backups (protected by the PIN); one with passkeys only couldn't
   const [hadPinBackups] = useState(!props.vaultInfo || !!props.vaultInfo.pin);

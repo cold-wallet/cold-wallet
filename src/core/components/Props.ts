@@ -26,7 +26,7 @@ import type {IntegrationSwitches} from "../integrations/useIntegrationSwitches";
 import type {Keys} from "../integrations/integrationKeys";
 import type {RefreshStore} from "../refresh/useRefreshTracker";
 
-/** What was just done to the PIN, said in Settings (see `pinChanged`). */
+/** What was just done to the PIN, said in Settings (see SettingsNav.pinChanged). */
 export type PinSaved = 'changed' | 'set' | false;
 
 /** Manual refresh of the dashboard's data, and what is loading right now. */
@@ -67,10 +67,6 @@ export interface RefreshControls {
 
 export default interface Props {
     anyAssetExist: boolean,
-    showCreateNewAssetWindow: boolean,
-    setShowCreateNewAssetWindow: Dispatch<SetStateAction<boolean>>,
-    creatingNewAsset: boolean,
-    setCreatingNewAsset: Dispatch<SetStateAction<boolean>>,
     userData: UserData,
     /** change the wallet, from its data as it is now (see UserDataService) */
     changeUserData: (change: UserDataChange) => void,
@@ -81,27 +77,6 @@ export default interface Props {
     /** the demo page (/demo): its wallet is a demo one. Unlike isDemoMode, false on the start screen of
      *  a device without a wallet (whose empty placeholder also carries the demo flag). */
     demoPage: boolean,
-
-    newAssetAmount: string | null,
-    setNewAssetAmount: Dispatch<SetStateAction<string | null>>,
-    /** the currency picked for a new holding, and what it is (ALL is the lek and a coin) */
-    newAssetCurrency: CurrencyPick | null,
-    setNewAssetCurrency: Dispatch<SetStateAction<CurrencyPick | null>>,
-    newAssetName: string | null,
-    setNewAssetName: Dispatch<SetStateAction<string | null>>,
-    isNewAssetAmountInvalid: boolean,
-    setIsNewAssetAmountInvalid: Dispatch<SetStateAction<boolean>>,
-    isNewAssetNameInvalid: boolean,
-    setIsNewAssetNameInvalid: Dispatch<SetStateAction<boolean>>,
-    assetToDelete: AssetDTO | null,
-    setAssetToDelete: Dispatch<SetStateAction<AssetDTO | null>>,
-    assetToEdit: AssetDTO | null,
-    setAssetToEdit: Dispatch<SetStateAction<AssetDTO | null>>,
-    stateReset: () => void,
-    showConfigsWindow: boolean,
-    setShowConfigsWindow: Dispatch<SetStateAction<boolean>>,
-    integrationWindowNameSelected: string | null,
-    setIntegrationWindowNameSelected: Dispatch<SetStateAction<string | null>>,
     termsAndPolicyAgreed: boolean,
     setTermsAndPolicyAgreed: Dispatch<SetStateAction<boolean>>,
 
@@ -150,8 +125,6 @@ export default interface Props {
     /** search all the tokens of MetaMask's addresses now, not waiting for the day's rest to end */
     searchAllMetaMaskTokens: () => void,
 
-    selectedPageNumber: number,
-    setSelectedPageNumber: Dispatch<SetStateAction<number>>,
     /** Allocation's chart: 'change', 'tree', 'pie' (the donut) or 'history'; the wallet's setting (UserSettings.chartView) */
     firstPageChartView: string,
     setFirstPageChartView: (view: string) => void,
@@ -176,10 +149,6 @@ export default interface Props {
     /** what the History view draws ('total', 'type', 'currency', 'holding', see historySeries): the wallet's setting */
     historyKind: string,
     setHistoryKind: (kind: string) => void,
-    importOrExportSettingRequested: string | null,
-    setImportOrExportSettingRequested: Dispatch<SetStateAction<string | null>>,
-    importDataBuffer: string | null,
-    setImportDataBuffer: Dispatch<SetStateAction<string | null>>,
 
     loadMonobankUserData: () => void,
     loadBinanceUserData: () => void,
@@ -196,12 +165,6 @@ export default interface Props {
     allAssets: AssetDTO[],
     refresh: RefreshControls,
 
-    pinCodeSettingsRequested: boolean,
-    setPinCodeSettingsRequested: Dispatch<SetStateAction<boolean>>,
-    /** the PIN was just saved: Settings says so ('changed': older backups keep the PIN they were made
-     *  with; 'set': the first one, what it adds); false otherwise */
-    pinChanged: PinSaved,
-    setPinChanged: Dispatch<SetStateAction<PinSaved>>,
     /** check a PIN against the stored wallet without changing anything: null when it is wrong */
     verifyPin: (pin: string) => Promise<PinCheck | null>,
     /** set or change the wallet's PIN: the data is locked with it and stays unlocked. A wallet with
@@ -219,12 +182,6 @@ export default interface Props {
     termsChanged: boolean,
     /** the user has seen that: not told again */
     acknowledgeTerms: () => void,
-    /** Settings → Pass-phrase is open */
-    passPhraseSettingsRequested: boolean,
-    setPassPhraseSettingsRequested: Dispatch<SetStateAction<boolean>>,
-    /** a pass-phrase was just set from Export: the export screen it returned to says so */
-    passPhraseJustSet: boolean,
-    setPassPhraseJustSet: Dispatch<SetStateAction<boolean>>,
     /** this browser can use passkeys */
     passkeysHere: boolean,
     /** a passkey in place of the PIN (call it right from a click): null when it doesn't open the wallet;
@@ -234,9 +191,6 @@ export default interface Props {
     addPasskey: (check: PinCheck, pending?: PasskeyCandidate) => Promise<void>,
     /** remove a passkey from the wallet */
     removePasskey: (cred: string) => Promise<void>,
-    /** Settings → Passkeys is open */
-    passkeySettingsRequested: boolean,
-    setPasskeySettingsRequested: Dispatch<SetStateAction<boolean>>,
     /** Create a new empty wallet locked with `pin` (replaces whatever is stored on this device). */
     createWallet: (pin: string) => Promise<void>,
     /** Create a new empty wallet that opens with a new passkey (call it right from a click). */

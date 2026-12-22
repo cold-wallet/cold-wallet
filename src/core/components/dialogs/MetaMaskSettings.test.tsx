@@ -10,14 +10,10 @@ import { idleStore } from '../../refresh/refreshTestKit';
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
 
-function propsFor(name: string | null, over: Record<string, unknown> = {}, accounts: Record<string, object> = {}) {
+function propsFor(over: Record<string, unknown> = {}, accounts: Record<string, object> = {}) {
   const base: Record<string, unknown> = {
     demoPage: false,
     isDemoMode: false,
-    integrationWindowNameSelected: name,
-    importOrExportSettingRequested: null,
-    pinCodeSettingsRequested: false,
-    passPhraseSettingsRequested: false,
     userDataHolder: { pinCodeEncrypted: true, encryptedData: 'x' },
     userData: { id: 'w', assets: [], settings: { metaMask: { enabled: false, accounts } } },
     metaMaskSettingsEnabled: false,
@@ -26,19 +22,25 @@ function propsFor(name: string | null, over: Record<string, unknown> = {}, accou
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     refresh: { store: idleStore },
     metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
-    setIntegrationWindowNameSelected: vi.fn(),
     changeUserData: vi.fn(),
     ...over,
   };
   return new Proxy(base, {
-    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
     set: (t, k: string, v) => { t[k] = v; return true; },
   }) as unknown as Props;
 }
 
+/** Settings, open at the list of integrations (no `name`), or at the one named: its row tapped. */
+function open(name: string | null, props: Props) {
+  const view = render(<SettingsDialog props={props} onClose={vi.fn()} />);
+  if (name) fireEvent.click(document.querySelector(`.intg__name[data-view="${name}"]`) as HTMLElement);
+  return view;
+}
+
 function settings(name: string | null, over: Record<string, unknown> = {}, accounts: Record<string, object> = {}) {
-  const props = propsFor(name, over, accounts);
-  render(<SettingsDialog props={props} />);
+  const props = propsFor(over, accounts);
+  open(name, props);
   return props;
 }
 
@@ -51,7 +53,7 @@ const switchSays = (over: object) => ({ metaMaskSwitch: { asking: false, refused
 describe('MetaMask\'s switch', () => {
   it('can\'t be turned without MetaMask on this device, though addresses are kept: they are read anyway, as the wallet\'s own', () => {
     for (const accounts of [{}, { [A]: {} }, { hello: {} }] as Record<string, object>[]) { // (the last: an edited backup)
-      const { unmount } = render(<SettingsDialog props={propsFor('metamask', {}, accounts)} />);
+      const { unmount } = open('metamask', propsFor({}, accounts));
       expect((panelSwitch() as HTMLButtonElement).disabled).toBe(true);
       expect(panelSwitch().title).toBe('MetaMask isn’t on this device');
       expect(screen.queryByText(/hello/)).toBeNull();
@@ -75,8 +77,8 @@ describe('MetaMask\'s switch', () => {
         [{}, { asking: true }, true, false],
         [{}, { refused: true }, false, true],
       ] as const) {
-        const props = propsFor(where, { metaMaskHasProvider: true, ...over, ...switchSays(says) }, { [A]: {} });
-        const { unmount } = render(<SettingsDialog props={props} />);
+        const props = propsFor({ metaMaskHasProvider: true, ...over, ...switchSays(says) }, { [A]: {} });
+        const { unmount } = open(where, props);
         const button = (where ? panelSwitch() : listSwitch()) as HTMLButtonElement;
         expect(button.disabled).toBe(false);
         expect(button.classList.contains('on')).toBe(shownOn);
@@ -100,11 +102,13 @@ describe('the addresses in MetaMask\'s settings', () => {
   const on = { metaMaskSettingsEnabled: true, metaMaskHasProvider: true };
 
   it('are those it gives here; the wallet\'s others are a tap away, in Addresses', () => {
-    const props = settings('metamask', { ...on, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} });
+    settings('metamask', { ...on, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} });
     expect(screen.getByRole('button', { name: 'Copy address ' + A })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Copy address ' + B })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Addresses, names and token search' }));
-    expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith('addresses');
+    // (Addresses is open in its place, with the wallet's others too)
+    expect(document.querySelector('.cfg-title')?.textContent).toBe('Addresses');
+    expect(screen.getByRole('button', { name: 'Copy address ' + B })).toBeTruthy();
   });
 
   it('until MetaMask answers on this visit, are those it gave last time', () => {
@@ -114,7 +118,7 @@ describe('the addresses in MetaMask\'s settings', () => {
 
   it('MetaMask off or not on this device, the way to the wallet\'s addresses stays usable; what is its own is dimmed', () => {
     for (const over of [{ metaMaskHasProvider: true }, { metaMaskSettingsEnabled: true, metaMaskHasProvider: false }]) {
-      const { unmount } = render(<SettingsDialog props={propsFor('metamask', over, { [A]: {} })} />);
+      const { unmount } = open('metamask', propsFor(over, { [A]: {} }));
       // (a dimmed part takes no taps: .cfg-fields.off has pointer-events: none)
       const dimmed = (el: Element) => !!el.closest('.off');
       expect(dimmed(screen.getByRole('button', { name: 'Addresses, names and token search' }))).toBe(false);
@@ -129,10 +133,10 @@ describe('the addresses in MetaMask\'s settings', () => {
 describe('MetaMask in the list of integrations', () => {
   it('names the accounts it gives here; none (locked, or none allowed to the site) is said so', () => {
     const on = { metaMaskSettingsEnabled: true, metaMaskHasProvider: true };
-    const { unmount } = render(<SettingsDialog props={propsFor(null, { ...on, metaMaskWallet: { accounts: [] } }, { [A]: {}, [B]: {} })} />);
+    const { unmount } = open(null, propsFor({ ...on, metaMaskWallet: { accounts: [] } }, { [A]: {}, [B]: {} }));
     expect(screen.getByText('No account shared now')).toBeTruthy();
     unmount();
-    render(<SettingsDialog props={propsFor(null, { ...on, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} })} />);
+    open(null, propsFor({ ...on, metaMaskWallet: { accounts: [A] } }, { [A]: {}, [B]: {} }));
     expect(screen.getByText('0x0000…00a1')).toBeTruthy();
   });
 
@@ -144,7 +148,7 @@ describe('MetaMask in the list of integrations', () => {
     for (const userData of [none, added]) {
       for (const metaMaskHasProvider of [true, false]) {
         for (const metaMaskGiven of [[], [A]]) {
-          const { unmount } = render(<SettingsDialog props={propsFor(null, { metaMaskHasProvider, metaMaskGiven, userData })} />);
+          const { unmount } = open(null, propsFor({ metaMaskHasProvider, metaMaskGiven, userData }));
           expect(!!row().querySelector('.switch')).toBe(metaMaskHasProvider);
           unmount();
         }
@@ -154,9 +158,9 @@ describe('MetaMask in the list of integrations', () => {
 
   it('switched off while MetaMask is locked, keeps its switch', () => {
     const on = { metaMaskHasProvider: true, metaMaskGiven: [] };
-    const { rerender } = render(<SettingsDialog props={propsFor(null, { ...on, metaMaskSettingsEnabled: true })} />);
+    const { rerender } = open(null, propsFor({ ...on, metaMaskSettingsEnabled: true }));
     fireEvent.click(listSwitch());
-    rerender(<SettingsDialog props={propsFor(null, { ...on, metaMaskSettingsEnabled: false })} />);
+    rerender(<SettingsDialog props={propsFor({ ...on, metaMaskSettingsEnabled: false })} onClose={vi.fn()} />);
     expect((listSwitch() as HTMLButtonElement).disabled).toBe(false);
     expect(row().textContent).toContain('Not connected');
   });

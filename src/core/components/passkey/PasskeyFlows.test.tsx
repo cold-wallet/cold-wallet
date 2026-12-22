@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, fireEvent, screen, waitFor, act, cleanup } from '@testing-library/react';
 import type Props from '../Props';
+import type { SettingsProps } from '../dialogs/settingsNav';
 import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import PasskeySettings from './PasskeySettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
@@ -591,7 +592,7 @@ describe('lock screen with a passkey', () => {
 });
 
 describe('Settings: passkeys', () => {
-  function settings(over: Partial<Props> = {}) {
+  function settings(over: Partial<SettingsProps> = {}) {
     const props = {
       vaultInfo: INFO,
       passkeysHere: true,
@@ -603,15 +604,15 @@ describe('Settings: passkeys', () => {
       removePasskey: vi.fn(async () => undefined),
       setPasskeySettingsRequested: vi.fn(),
       setPassPhraseSettingsRequested: vi.fn(),
-      stateReset: vi.fn(),
+      closeSettings: vi.fn(),
       ...over,
-    } as unknown as Props;
+    } as unknown as SettingsProps;
     const view = render(<PasskeySettings props={props} />);
-    shown = (next) => view.rerender(<PasskeySettings props={{ ...props, ...next } as Props} />);
+    shown = (next) => view.rerender(<PasskeySettings props={{ ...props, ...next } as SettingsProps} />);
     return props;
   }
   /** the same screen with props changed (e.g. the wallet after a passkey was removed) */
-  let shown: (next: Partial<Props>) => void = () => undefined;
+  let shown: (next: Partial<SettingsProps>) => void = () => undefined;
   /** Add a passkey: the wallet confirmed with the passkey it has, up to the "Create passkey" button. */
   async function toCreate() {
     fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
@@ -635,9 +636,9 @@ describe('Settings: passkeys', () => {
     fireEvent.click(create);
     await added('The lock screen asks for a passkey first. The PIN and the pass-phrase keep working.');
     expect(props.addPasskey).toHaveBeenCalledWith(PASSKEY_CHECK);
-    expect(props.stateReset).not.toHaveBeenCalled();
+    expect(props.closeSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(props.stateReset).toHaveBeenCalledTimes(1); // Settings closes
+    expect(props.closeSettings).toHaveBeenCalledTimes(1); // Settings closes
   });
 
   it('the PIN stands in for the passkey when confirming', async () => {
@@ -891,54 +892,82 @@ describe('Settings: passkeys', () => {
 describe('Settings: the passkey entry', () => {
   function security(over: Record<string, unknown>) {
     const base: Record<string, unknown> = {
-      integrationWindowNameSelected: null, importOrExportSettingRequested: null,
-      pinCodeSettingsRequested: false, passPhraseSettingsRequested: false, passkeySettingsRequested: false,
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw3.x', demo: false },
       userData: { id: 'u', assets: [], settings: {} },
       integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, metaMaskSwitch: { asking: false, refused: false },
-      vaultInfo: INFO, passkeysHere: true, isDemoMode: false, setPasskeySettingsRequested: vi.fn(),
+      vaultInfo: INFO, passkeysHere: true, isDemoMode: false,
       refresh: { store: idleStore },
+      // (what the views opened from it use: Settings gives them its props as they are, with where it is)
+      verifyPin: vi.fn(async () => null),
+      verifyPasskey: vi.fn(async () => PASSKEY_CHECK),
+      verifyPassPhrase: vi.fn(async () => null),
+      setWalletPin: vi.fn(async () => undefined),
+      makeBackup: () => new Promise(() => undefined), // the token itself isn't looked at here
       ...over,
     };
     const props = new Proxy(base, {
-      get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+      get: (t, k: string) => (k in t ? t[k] : /^(set|load|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
     }) as unknown as Props;
-    const view = render(<SettingsDialog props={props} />);
-    // the same Settings with some props changed (e.g. another view of it shown, then Back)
-    reshow = (next) => { Object.assign(base, next); view.rerender(<SettingsDialog props={props} />); };
+    const onClose = vi.fn();
+    const view = render(<SettingsDialog props={props} onClose={onClose} />);
+    // the same Settings with some props changed (e.g. the wallet once a PIN is saved)
+    reshow = (next) => { Object.assign(base, next); view.rerender(<SettingsDialog props={props} onClose={onClose} />); };
     return props;
   }
   let reshow: (next: Record<string, unknown>) => void = () => undefined;
   const entry = () => screen.getByRole('button', { name: /^Passkey/ }) as HTMLButtonElement;
+  /** Change PIN (Set a PIN, for a wallet without one) from Settings, as it is gone through: the wallet confirmed with its
+   *  passkey (where it is locked), the new PIN twice; then back in Settings. */
+  async function savePin(pin = '4321') {
+    fireEvent.click(screen.getByRole('button', { name: /^(Change PIN|Set a PIN)/ }));
+    const passkey = screen.queryByRole('button', { name: /Use passkey/ });
+    if (passkey) {
+      fireEvent.click(passkey);
+      await screen.findByText(/Step 2 of 3/);
+    }
+    typePin(pin);
+    typePin(pin);
+    await screen.findByRole('dialog', { name: 'Settings' });
+  }
+  /** INFO before it had a PIN: the passkey and the pass-phrase */
+  const NO_PIN: V3Info = { ...INFO, pin: null };
 
-  it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', () => {
-    security({ pinChanged: 'changed', vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
+  it('after a PIN change, with a pass-phrase: backups from before it, if any, still ask for the old PIN', async () => {
+    security({ vaultInfo: { ...INFO, phraseSetAt: Date.UTC(2026, 10, 12, 12) } }); // noon: the same day everywhere
+    expect(screen.queryByRole('status')).toBeNull();
+    await savePin();
     const note = screen.getByRole('status').textContent ?? '';
     expect(note).toMatch(/PIN changed\. Backups exported before the pass-phrase was set \(12 Nov 2026\), if you have any, still open only with the PIN the wallet had then\. Newer ones open with the pass-phrase\./);
     expect(screen.queryByRole('button', { name: 'Export a new backup' })).toBeNull(); // new ones open with the pass-phrase as before
   });
 
-  it('after a first PIN in a wallet with no passkey (an old one, the demo): it locks with it now', () => {
-    security({ pinChanged: 'set', vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin', passkeys: [] } });
+  it('after a first PIN in a wallet with no passkey (an old one, the demo): it locks with it now', async () => {
+    // a wallet locked with nothing yet: the PIN is set without confirming anything
+    security({ vaultInfo: null, userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x', demo: false } });
+    await savePin();
+    // the wallet, saved with it
+    reshow({ vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin', passkeys: [] }, userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw3.x', demo: false } });
     expect(screen.getByRole('status').textContent).toBe('PIN set. The wallet now locks with it.');
     expect(screen.queryByRole('button', { name: 'Export a backup' })).toBeNull();
   });
 
-  it('the PIN note is at the bottom: it is scrolled into view (Settings opens at the top)', () => {
+  it('the PIN note is at the bottom: it is scrolled into view (Settings opens at the top)', async () => {
     const seen = vi.fn();
     const before = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function (this: Element) { seen(this.textContent); } as typeof before;
     try {
-      security({ pinChanged: 'set' });
+      security({ vaultInfo: NO_PIN });
+      await savePin();
+      reshow({ vaultInfo: INFO }); // the wallet, saved with it
       expect(seen).toHaveBeenCalledWith(expect.stringMatching(/^PIN set\./));
       // once: not again on coming Back from Import (the main view mounts anew)
-      reshow({ importOrExportSettingRequested: 'import' });
-      reshow({ importOrExportSettingRequested: null });
+      fireEvent.click(screen.getByRole('button', { name: /^Import/ }));
+      expect(screen.queryByText(/^PIN set\./)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
       expect(screen.getByText(/^PIN set\./)).toBeTruthy();
       expect(seen).toHaveBeenCalledTimes(1);
       // the PIN changed again: once more
-      reshow({ pinCodeSettingsRequested: true });
-      reshow({ pinCodeSettingsRequested: false, pinChanged: 'changed' });
+      await savePin('5678');
       expect(seen).toHaveBeenCalledTimes(2);
       expect(seen).toHaveBeenLastCalledWith(expect.stringMatching(/^PIN changed\./));
     } finally {
@@ -946,37 +975,45 @@ describe('Settings: the passkey entry', () => {
     }
   });
 
-  it('after a first PIN, with a passkey and no pass-phrase: says what it adds, and offers a backup', () => {
-    const props = security({ pinChanged: 'set', vaultInfo: { ...PASSKEY_ONLY, pin: 'pin' }, setImportOrExportSettingRequested: vi.fn() });
+  it('after a first PIN, with a passkey and no pass-phrase: says what it adds, and offers a backup', async () => {
+    security({ vaultInfo: PASSKEY_ONLY });
+    await savePin();
+    reshow({ vaultInfo: { ...PASSKEY_ONLY, pin: 'pin' } }); // the wallet, saved with it
     expect(screen.getByRole('status').textContent).toMatch(/^PIN set\. The lock screen asks for your passkey first; the PIN works too\. Backups can be made now: they open with this PIN\. Export a backup$/);
     fireEvent.click(screen.getByRole('button', { name: 'Export a backup' }));
-    expect(props.setImportOrExportSettingRequested).toHaveBeenCalledWith('export');
+    expect(screen.getByText('Export backup')).toBeTruthy(); // Export, with the token (the PIN opens it)
+    expect(screen.getByText('Copy token')).toBeTruthy();
   });
 
-  it('after a first PIN with a pass-phrase: no word of backups (they open with the pass-phrase)', () => {
-    security({ pinChanged: 'set' });
+  it('after a first PIN with a pass-phrase: no word of backups (they open with the pass-phrase)', async () => {
+    security({ vaultInfo: NO_PIN });
+    await savePin();
+    reshow({ vaultInfo: INFO }); // the wallet, saved with it
     expect(screen.getByRole('status').textContent).toBe('PIN set. The lock screen asks for your passkey first; the PIN works too.');
   });
 
-  it('after a PIN change, without a pass-phrase: backups made earlier, if any, ask for the old PIN', () => {
-    security({ pinChanged: 'changed', vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
+  it('after a PIN change, without a pass-phrase: backups made earlier, if any, ask for the old PIN', async () => {
+    security({ vaultInfo: { ...INFO, hasPassPhrase: false, phraseSetAt: null, phraseKind: null, pin: 'pin' } });
+    await savePin();
     expect(screen.getByRole('status').textContent).toMatch(/PIN changed\. Backup tokens exported earlier, if you have any, still open only with the PIN the wallet had when they were made\./);
     expect(screen.getByRole('button', { name: 'Export a new backup' })).toBeTruthy();
   });
 
   it('opens the passkeys and counts them', () => {
-    const props = security({});
+    security({});
     expect(entry().textContent).toMatch(/1 passkey/);
     fireEvent.click(entry());
-    expect(props.setPasskeySettingsRequested).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Add a passkey' })).toBeTruthy(); // Passkeys, in place of Settings
+    expect(screen.getByText('iPhone')).toBeTruthy();
   });
 
   it('a wallet with only a passkey: "Set a PIN", and a note that the passkey alone opens it', () => {
-    const props = security({ vaultInfo: PASSKEY_ONLY, setPassPhraseSettingsRequested: vi.fn() });
+    security({ vaultInfo: PASSKEY_ONLY });
     expect(screen.getByRole('button', { name: /Set a PIN/ })).toBeTruthy();
     expect(screen.getByText(/Only your passkey unlocks this wallet: if it is lost, so is the wallet/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Set a pass-phrase' }));
-    expect(props.setPassPhraseSettingsRequested).toHaveBeenCalledWith(true);
+    expect(screen.getByText(/A pass-phrase makes backups possible/)).toBeTruthy(); // Pass-phrase, in place of Settings
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
   });
 
   it('a PIN and a passkey but no pass-phrase: no note (Export says what its PIN backup is worth)', () => {
@@ -1015,7 +1052,7 @@ describe('Change PIN with a passkey', () => {
       setWalletPin: vi.fn(async () => undefined),
       setPinCodeSettingsRequested: vi.fn(), setPinChanged: vi.fn(),
       ...over,
-    } as unknown as Props;
+    } as unknown as SettingsProps;
     render(<ChangePin props={props} />);
     return props;
   }

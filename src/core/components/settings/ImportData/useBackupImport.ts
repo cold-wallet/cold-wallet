@@ -37,7 +37,6 @@ export function useBackupImport(props: Props, onImported: () => void) {
 
     function setText(value: string) {
         setTextState(value);
-        props.setImportDataBuffer(value);
         setError(null);
     }
     function setPin(value: string | null) {

@@ -11,6 +11,7 @@ import PinDialog from '../pin/PinDialog';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';
 import BackupImportDialog from '../settings/ImportData/BackupImportDialog';
 import UserData, { UserSettings } from '../../domain/UserData';
+import type AssetDTO from '../../domain/AssetDTO';
 import { startOver } from '../../utils/backTestKit';
 import { idleStore } from '../../refresh/refreshTestKit';
 
@@ -22,17 +23,13 @@ afterEach(startOver);
 
 function propsOf(base: Record<string, unknown>): Props {
   return new Proxy(base, {
-    get: (t, k: string) => (k in t ? t[k] : /^(set|load|stateReset|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
+    get: (t, k: string) => (k in t ? t[k] : /^(set|load|toggle|revert|handle)/.test(k) ? vi.fn() : undefined),
     set: (t, k: string, v) => { t[k] = v; return true; },
   }) as unknown as Props;
 }
 
 function settings(over: Record<string, unknown> = {}) {
   return propsOf({
-    integrationWindowNameSelected: null,
-    importOrExportSettingRequested: null,
-    pinCodeSettingsRequested: false,
-    passPhraseSettingsRequested: false,
     userDataHolder: { pinCodeEncrypted: false, encryptedData: 'x' },
     userData: { id: 'd', assets: [], settings: {
       binanceIntegrationEnabled: false, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
@@ -43,10 +40,27 @@ function settings(over: Record<string, unknown> = {}) {
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     refresh: { store: idleStore },
     changeUserData: vi.fn(),
-    stateReset: vi.fn(),
-    setIntegrationWindowNameSelected: vi.fn(),
     ...over,
   });
+}
+
+/** Settings, and what closes it */
+function openSettings(props: Props) {
+  const onClose = vi.fn();
+  render(<SettingsDialog props={props} onClose={onClose} />);
+  return onClose;
+}
+/** Settings with an integration opened from its list */
+function openIntegration(name: string) {
+  const onClose = openSettings(settings());
+  fireEvent.click(screen.getByRole('button', { name }));
+  expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+  return onClose;
+}
+/** Settings shows its list (no integration open in it) */
+function onTheList() {
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Binance' })).toBeTruthy();
 }
 
 const press = (key: string, shiftKey = false) => fireEvent.keyDown(document.activeElement ?? window, { key, shiftKey });
@@ -92,87 +106,78 @@ describe('Escape and Tab in the windows', () => {
   it('Settings: the keyboard goes into it, Tab stays in it, Escape closes it and gives the keyboard back', () => {
     const opener = document.body.appendChild(document.createElement('button'));
     opener.focus();
-    const props = settings();
-    render(<SettingsDialog props={props} />);
+    const onClose = openSettings(settings());
     // (a window, named, for a screen reader)
     const box = screen.getByRole('dialog', { name: 'Settings' });
     expect(box.contains(document.activeElement)).toBe(true);
     tabStaysIn(box);
     escape();
-    expect(props.stateReset).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
     opener.remove();
   });
 
   it('Settings on an integration, Escape in its field: the field left, then back to the list, the keyboard on its row', () => {
-    const props = settings({ integrationWindowNameSelected: 'binance' });
-    const { rerender } = render(<SettingsDialog props={props} />);
+    openIntegration('Binance');
     const field = document.querySelector<HTMLInputElement>('.dialog input:not([type="checkbox"])') as HTMLInputElement;
     field.focus();
     escape();
-    expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith(null);
-    (props as unknown as Record<string, unknown>).integrationWindowNameSelected = null;
-    rerender(<SettingsDialog props={{ ...props } as Props} />);
+    onTheList();
     expect((document.activeElement as HTMLElement).dataset.view).toBe('binance');
   });
 
   it('Settings on an integration: Escape goes back to the list, not out of Settings', () => {
-    const props = settings({ integrationWindowNameSelected: 'binance' });
-    render(<SettingsDialog props={props} />);
+    const onClose = openIntegration('Binance');
     tabStaysIn(document.querySelector('.dialog') as HTMLElement);
     escape();
-    expect(props.setIntegrationWindowNameSelected).toHaveBeenCalledWith(null);
-    expect(props.stateReset).not.toHaveBeenCalled();
+    onTheList();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('Settings\' list of exchanges: Escape closes the list, then Settings', async () => {
-    const props = settings();
-    render(<SettingsDialog props={props} />);
+    const onClose = openSettings(settings());
     fireEvent.click(screen.getByRole('button', { name: /Add exchange integration/ }));
     await act(async () => undefined);
     expect(screen.getByRole('combobox', { name: 'Search exchanges' })).toBeTruthy();
     // (its search is its own: Escape there closes the list)
     press('Escape');
     expect(screen.queryByRole('combobox', { name: 'Search exchanges' })).toBeNull();
-    expect(props.stateReset).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     escape();
-    expect(props.stateReset).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('a holding\'s window: Escape goes where Back does, from its details to the currencies, then closes', () => {
     const props = propsOf({
-      assetToEdit: null,
-      newAssetCurrency: { code: 'EUR', kind: 'fiat' },
-      newAssetName: 'Cash',
-      newAssetAmount: '10',
-      isNewAssetAmountInvalid: false,
-      isNewAssetNameInvalid: false,
       binanceCurrencies: null,
       currencyOptions: () => [],
       userData: new UserData('u1', new UserSettings(), []),
-      setNewAssetCurrency: vi.fn(),
-      stateReset: vi.fn(),
     });
-    const { rerender } = render(<EditDialog props={props} />);
+    const onClose = vi.fn();
+    render(<EditDialog props={props} editing={null} onClose={onClose} onSettings={vi.fn()} />);
+    // (EUR picked, its amount and name typed)
+    fireEvent.click(screen.getByText('EUR', { selector: '.asset-card__code' }));
+    const field = (label: string) => screen.getByText(label, { selector: 'label' }).closest('.field')?.querySelector('input') as HTMLInputElement;
+    fireEvent.change(field('Amount'), { target: { value: '10' } });
+    fireEvent.change(field('Name'), { target: { value: 'Cash' } });
     tabStaysIn(screen.getByRole('dialog', { name: 'New asset' }));
     escape();
-    expect(props.setNewAssetCurrency).toHaveBeenCalledWith(null);
-    expect(props.stateReset).not.toHaveBeenCalled();
-    (props as unknown as Record<string, unknown>).newAssetCurrency = null;
-    rerender(<EditDialog props={{ ...props } as Props} />);
+    // (the currencies shown)
+    expect(screen.getByRole('dialog', { name: 'Add asset' })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
     escape();
-    expect(props.stateReset).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('"Delete asset?": Tab goes round Cancel and Delete, Escape cancels', () => {
     const props = propsOf({
-      assetToDelete: { id: 'a1', currency: 'EUR', amount: '10', normalizedName: 'Cash', type: 'fiat' },
       priceService: { usdOf: () => 1.1 },
       pricePending: () => false,
       hideAmounts: true,
       changeUserData: vi.fn(),
-      stateReset: vi.fn(),
     });
-    render(<ConfirmDelete props={props} />);
+    const asset = { id: 'a1', currency: 'EUR', amount: '10', normalizedName: 'Cash', type: 'fiat' } as unknown as AssetDTO;
+    const onClose = vi.fn();
+    render(<ConfirmDelete props={props} asset={asset} onClose={onClose} />);
     const box = screen.getByRole('alertdialog', { name: 'Delete asset?' });
     expect(document.activeElement).toBe(box);
     press('Tab');
@@ -182,7 +187,7 @@ describe('Escape and Tab in the windows', () => {
     press('Tab');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
     escape();
-    expect(props.stateReset).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(props.changeUserData).not.toHaveBeenCalled();
   });
 

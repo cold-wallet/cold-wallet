@@ -2,7 +2,7 @@
 // Those MetaMask gives on this device are marked as its: they can be given a name, but not taken off while
 // it gives them (it would give them again). Each says what it holds, or how far the search of its tokens is. All is saved at once.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type Props from '../Props';
+import type { SettingsProps } from './settingsNav';
 import { withSettings, type TrackedAddress } from '../../domain/UserData';
 import { isAddressAsset } from '../../domain/AssetDTO';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
@@ -43,7 +43,7 @@ export const AddressesIcon = () => (
   </svg>
 );
 
-export default function AddressesSettings({ props }: { props: Props }) {
+export default function AddressesSettings({ props }: { props: SettingsProps }) {
   const askReal = useContext(AskRealWallet);
   const demo = props.demoPage;
   const tracked = trackedAddresses(props.userData.settings);
