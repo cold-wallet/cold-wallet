@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import App from './App';
 import Landing from './core/components/landing';
 import userDataStorageFactory from './impl/UserDataStorage';
-import { HOLDER_KEY } from './core/services/UserDataService';
+import { HOLDER_KEY } from './core/services/storedWallet';
 
 // (storage that can't be read right now counts as having one: a wallet's owner is never sent to the landing)
 const walletHere = () => userDataStorageFactory.isStored?.(HOLDER_KEY) ?? true;

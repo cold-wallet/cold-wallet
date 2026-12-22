@@ -8,7 +8,7 @@ import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import inMemoryUserDataStorageFactory from '../../web/storage/InMemoryUserDataStorageFactory';
 import { HistoryDb, memoryHistoryDb } from '../../web/storage/historyDb';
 import { createHistoryStore } from '../../web/storage/historyStore';
-import { initUserDataHolder, sealUserDataHolder } from '../services/UserDataService';
+import { initUserDataHolder, sealUserDataHolder } from '../services/storedWallet';
 import { longBackupToken } from '../services/backupToken';
 import { newCacheKey } from '../utils/cacheKey';
 import type UserDataHolder from '../domain/UserDataHolder';

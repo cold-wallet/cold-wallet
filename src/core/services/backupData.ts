@@ -46,7 +46,7 @@ function fullAsset(a: unknown): unknown {
 function leanData(data: unknown): unknown {
     if (!isObject(data)) return data;
     const lean: Fields = { ...data };
-    // this device's own: a restored wallet gets a new one (see UserDataService)
+    // this device's own: a restored wallet gets a new one (see useUserDataService)
     delete lean.cacheKey;
     if (isObject(data.settings)) lean.settings = without(data.settings, SETTINGS_DEFAULTS);
     if (Array.isArray(data.assets)) lean.assets = data.assets.map(leanAsset);

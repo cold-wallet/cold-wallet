@@ -3,7 +3,7 @@ import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useBackupImport } from './useBackupImport';
 import BackupImportFields from './BackupImportFields';
 import { longBackupToken } from '../../../services/backupToken';
-import { sealUserDataHolder } from '../../../services/UserDataService';
+import { sealUserDataHolder } from '../../../services/storedWallet';
 import { newPinKey } from '../../../services/PinVault';
 import { createV3 } from '../../../services/KeyVault';
 import { BACKUP_ERROR_TEXT } from '../../../services/userDataValidation';

@@ -6,7 +6,7 @@ import { landingHtml, structuredData, textFiles, textOf } from './forAgents';
 import { QUESTIONS, SAFE } from './core/components/landing/facts';
 import { EXCHANGES } from './core/components/landing/sources';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
-import { HOLDER_KEY } from './core/services/UserDataService';
+import { HOLDER_KEY } from './core/services/storedWallet';
 
 const files = textFiles(whitepaper);
 const said = [...SAFE.flatMap((s) => [s.title, s.text]), ...QUESTIONS.flatMap((s) => [s.q, s.a])];

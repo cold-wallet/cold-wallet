@@ -2,7 +2,7 @@
 
 Гілка: `redesign`. Дизайн-система: `src/design.css` (копія `handoff/reference/styles.css`).
 Принцип: **редагуємо лише презентаційний шар** (розмітка + класи + CSS), механіку (`ColdWallet`
-стан, `UserDataService`, 6 лоадерів, `PriceService`/`CurrencyService`, storage, `CypherService`,
+стан, `useUserDataService`, 6 лоадерів, `PriceService`/`CurrencyService`, storage, `CypherService`,
 `dataImporter`, `Props.ts`) **не чіпаємо**. Highcharts → рукописні SVG-чарти на реальних даних.
 
 ## Фази
@@ -24,7 +24,7 @@
 - **Новий презентаційний шар** у `src/core/components/redesign/` (geometry, palette, format,
   visual, portfolio, DonutChart, TreemapChart, HoldingRow, EditDialog, ConfirmDelete,
   LoadingView, PinPad, SettingsDialog). Споживає `Props`/`AssetDTO`/`PriceService`.
-  Механіка (`ColdWallet`, `UserDataService`, лоадери, сервіси, storage, `CypherService`,
+  Механіка (`ColdWallet`, `useUserDataService`, лоадери, сервіси, storage, `CypherService`,
   `dataImporter`, валідації) **не змінювалась**.
 - `AssetsDashboard` переписано на `.app/.side/.main`; рендериться як JSX-компонент
   (`<AssetsDashboard props={...}/>`), бо має власні хуки (стара функціональна форма ламала

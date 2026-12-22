@@ -1,7 +1,7 @@
 // utils/update.ts — whether the site has a newer version than this page, and reloading into it at most
 // once for each version, so a reload that doesn't help is never repeated.
 import { page } from './page';
-import type { LockReason } from '../services/UserDataService';
+import type { LockReason } from '../services/storedWallet';
 
 /** What a start page says it is. */
 interface Version {

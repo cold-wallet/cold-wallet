@@ -8,7 +8,7 @@ import PinCodeOnLogin from "./unauthorized/PinCodeOnLogin";
 import Vault from "./vault/Vault";
 import useVault from "./vault/useVault";
 import useOkxLoader from "../integrations/okx/useOkxLoader";
-import UserDataService from "../services/UserDataService";
+import useUserDataService from "../services/useUserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate, {type LockScreenState} from "../utils/useUpdate";
 import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
@@ -84,7 +84,7 @@ export default function ColdWallet(
         walletNotStored, forgottenCount,
         createWallet: createStoredWallet, createWalletWithPasskey: createStoredWalletWithPasskey,
         importWallet, importWalletWithPasskey, startDemo, makeBackup, storedAsHere,
-    } = UserDataService({
+    } = useUserDataService({
         storageFactory: properties.userDataStorageFactory,
         demo: startInDemoMode,
         deviceKeys: properties.deviceKeys,

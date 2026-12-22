@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import UserDataService, {
+import useUserDataService from './useUserDataService';
+import {
   initUserDataHolder, PasskeyNotSavedError, sealUserDataHolder, type ImportedWallet, type PassPhraseCheck, type PasskeyCheck, type PinCheck,
-} from './UserDataService';
+} from './storedWallet';
 import { installFakePasskeys, type FakePasskeys } from './fakePasskeys';
 import { PasskeyCancelledError, PasskeyUnavailableError } from './passkey';
 import { DeviceKeyMissingError, isV3, openV3, portableV3 } from './KeyVault';
@@ -56,7 +57,7 @@ function memoryStorage(initial: UserDataHolder, options: StorageOptions = {}) {
 
 function run(holder: UserDataHolder, options: StorageOptions = {}) {
   const storage = memoryStorage(holder, options);
-  const hook = renderHook(() => UserDataService({ storageFactory: storage.factory }));
+  const hook = renderHook(() => useUserDataService({ storageFactory: storage.factory }));
   // `options` can be changed later: `failWrites` (writes from then on fail: storage full), `onStoredCheck`
   return { ...storage, hook, svc: () => hook.result.current, options };
 }
@@ -65,7 +66,7 @@ const wallet = (id = 'u1') => new UserData(id, new UserSettings(), []);
 const sealed = async (pin: string, data = wallet()) => sealUserDataHolder(data, await newPinKey(pin));
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-describe('UserDataService', () => {
+describe('useUserDataService', () => {
   it('starts locked, refuses a wrong PIN and unlocks with the right one', async () => {
     const { svc } = run(await sealed('2580'));
     expect(svc().shouldEnterPinCode).toBe(true);
@@ -340,7 +341,7 @@ describe('UserDataService', () => {
 
 const PHRASE = 'tundra pebble outrun gravity sulfur lantern';
 
-describe('UserDataService with a pass-phrase', () => {
+describe('useUserDataService with a pass-phrase', () => {
   // an unlocked PIN wallet given a pass-phrase
   async function withPhrase(pin = '2580') {
     const ctx = run(await sealed(pin));
@@ -680,14 +681,14 @@ describe('UserDataService with a pass-phrase', () => {
 });
 
 
-describe('UserDataService in the demo', () => {
+describe('useUserDataService in the demo', () => {
   // the demo page: its own device keys, in memory; this browser's (deviceKeyStore()) stay untouched
   function runDemo() {
     const demoKeys = memoryDeviceKeyStore();
     const data = wallet('demo-1');
     data.demo = true;
     const storage = memoryStorage(initUserDataHolder(data, true));
-    const hook = renderHook(() => UserDataService({ storageFactory: storage.factory, demo: true, deviceKeys: demoKeys }));
+    const hook = renderHook(() => useUserDataService({ storageFactory: storage.factory, demo: true, deviceKeys: demoKeys }));
     return { ...storage, demoKeys, svc: () => hook.result.current };
   }
   const browserKeys = () => (deviceKeyStore() as ReturnType<typeof memoryDeviceKeyStore>).keys;
@@ -734,7 +735,7 @@ describe('UserDataService in the demo', () => {
   });
 });
 
-describe('UserDataService with a passkey', () => {
+describe('useUserDataService with a passkey', () => {
   let fake: FakePasskeys;
   beforeEach(() => { fake = installFakePasskeys(); });
   afterEach(() => fake.uninstall());
@@ -754,7 +755,7 @@ describe('UserDataService with a passkey', () => {
     await act(async () => { await ctx.svc().addPasskey(check as unknown as PinCheck); });
     return ctx;
   }
-  const checkPasskey = async (svc: () => ReturnType<typeof UserDataService>) => {
+  const checkPasskey = async (svc: () => ReturnType<typeof useUserDataService>) => {
     let check: PasskeyCheck | null = null;
     await act(async () => { check = await svc().checkPasskey(); });
     return check as PasskeyCheck | null;
@@ -764,7 +765,7 @@ describe('UserDataService with a passkey', () => {
     beforeEach(() => {
       (fake.env.publicKeyCredential as Record<string, unknown>).isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
     });
-    const onOpen = async (svc: () => ReturnType<typeof UserDataService>) => {
+    const onOpen = async (svc: () => ReturnType<typeof useUserDataService>) => {
       let yes = false;
       await act(async () => { yes = await svc().passkeyOnOpen.worthAsking(); });
       return yes;
@@ -784,7 +785,7 @@ describe('UserDataService with a passkey', () => {
 
     it('a page an update reloaded goes on from the one before: asked for there, not again', async () => {
       const storage = memoryStorage(await sealed('2580'));
-      const { result } = renderHook(() => UserDataService({ storageFactory: storage.factory, passkeyAskedBefore: true }));
+      const { result } = renderHook(() => useUserDataService({ storageFactory: storage.factory, passkeyAskedBefore: true }));
       expect(result.current.passkeyOnOpen.asked()).toBe(true);
       expect(result.current.passkeyOnOpen.claim()).toBe(false);
       let yes = true;
@@ -1009,7 +1010,7 @@ describe('UserDataService with a passkey', () => {
     await act(async () => { otherCheck = await other().verifyPin('2580'); });
     await act(async () => { await other().setUserDataPin('8642', otherCheck); });
     await settle();
-    const changed = (other as unknown as () => ReturnType<typeof UserDataService>)().userDataHolder;
+    const changed = (other as unknown as () => ReturnType<typeof useUserDataService>)().userDataHolder;
     await saveElsewhere(changed);
     await settle();
     expect(svc().loggedIn).toBe(true); // a PIN change elsewhere keeps this tab open (same data key)
@@ -1046,7 +1047,7 @@ describe('UserDataService with a passkey', () => {
     data.demo = true;
     const storage = memoryStorage(initUserDataHolder(data, true));
     const demoKeys = memoryDeviceKeyStore();
-    const hook = renderHook(() => UserDataService({ storageFactory: storage.factory, demo: true, deviceKeys: demoKeys }));
+    const hook = renderHook(() => useUserDataService({ storageFactory: storage.factory, demo: true, deviceKeys: demoKeys }));
     const svc = () => hook.result.current;
     await act(async () => { await svc().setUserDataPin('2580'); });
     let check: PinCheck | null = null;
@@ -1385,7 +1386,7 @@ describe('UserDataService with a passkey', () => {
 describe('a page reloaded by an update', () => {
   it('says why the wallet was locked before it', async () => {
     const { factory } = memoryStorage(await sealed('2580'));
-    const { result } = renderHook(() => UserDataService({ storageFactory: factory, lockedBefore: 'idle' }));
+    const { result } = renderHook(() => useUserDataService({ storageFactory: factory, lockedBefore: 'idle' }));
     expect(result.current.shouldEnterPinCode).toBe(true);
     expect(result.current.lockReason).toBe('idle');
   });

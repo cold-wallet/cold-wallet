@@ -3,7 +3,7 @@
 import { PasskeyCancelledError, PasskeyExistsError, PasskeyPrfUnsupportedError, PasskeyUnavailableError, deviceLabel } from '../../services/passkey';
 import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
-import { PasskeyNotSavedError } from '../../services/UserDataService';
+import { PasskeyNotSavedError } from '../../services/storedWallet';
 
 /** What this kind of device can ask for when a passkey of its own is used: all its ways, since a site
  *  isn't told which of them this one has (an iPhone SE has Touch ID, some Android phones a face that

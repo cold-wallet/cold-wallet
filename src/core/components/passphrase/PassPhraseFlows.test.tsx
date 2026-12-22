@@ -7,7 +7,7 @@ import SettingsDialog from '../dialogs/SettingsDialog';
 import WORDS from '../../services/passPhraseWords';
 import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import { DeviceKeyMissingError } from '../../services/KeyVault';
-import type { UnlockOptions } from '../../services/UserDataService';
+import type { UnlockOptions } from '../../services/storedWallet';
 
 function typePin(pin: string) {
   pin.split('').forEach((d) => fireEvent.keyDown(window, { key: d }));

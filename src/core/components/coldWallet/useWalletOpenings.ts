@@ -2,7 +2,7 @@
 // a new wallet created, a backup imported, the balances loaded anew, the "Add asset" window of a wallet just made.
 import {type Dispatch, type SetStateAction, useEffect, useRef, useState} from 'react';
 import UserData from '../../domain/UserData';
-import type {ImportedWallet} from '../../services/UserDataService';
+import type {ImportedWallet} from '../../services/storedWallet';
 import type {PasskeyCandidate} from '../../services/passkey';
 import type {RefreshTracker} from '../../refresh/useRefreshTracker';
 import uuidGenerator from '../../utils/uuidGenerator';
@@ -18,7 +18,7 @@ export default function useWalletOpenings({
     loggedIn: boolean,
     /** the id of the wallet open */
     walletId: string | null,
-    /** counts the wallets forgotten because their stored copy was cleared (see UserDataService) */
+    /** counts the wallets forgotten because their stored copy was cleared (see useUserDataService) */
     forgottenCount: number,
     /** the balances may load (see loadingUserDataAllowed) */
     balancesActive: boolean,

@@ -5,7 +5,7 @@
 // pass-phrase also stands in for a forgotten PIN.
 import React, { useEffect, useRef, useState } from 'react';
 import type Props from '../Props';
-import type { PinCheck } from '../../services/UserDataService';
+import type { PinCheck } from '../../services/storedWallet';
 import PinDialog, { BROWSER_PIN_ERROR, CautionNote, NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { PIN_MIN } from '../pin/PinPad';
 import { NewerFormatError } from '../../services/PinVault';

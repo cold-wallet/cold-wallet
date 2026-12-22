@@ -1,5 +1,5 @@
 import {BackupResult, parseBackupToken} from "../../../services/userDataValidation";
-import type {ImportedWallet} from "../../../services/UserDataService";
+import type {ImportedWallet} from "../../../services/storedWallet";
 
 export const dataImporter = {
 

@@ -39,7 +39,7 @@ export default function UserDataStorageRepositoryFactory(storage: Storage):
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [getter, key]);
 
-        // Another tab saved the wallet: pick up its value (UserDataService decides what that means
+        // Another tab saved the wallet: pick up its value (useUserDataService decides what that means
         // for this tab). Storage events only fire in the other tabs, never in the one that wrote.
         useEffect(() => {
             if (typeof window === 'undefined') return;
@@ -52,7 +52,7 @@ export default function UserDataStorageRepositoryFactory(storage: Storage):
                 if (document.visibilityState !== 'visible') return;
                 try {
                     const stored = storage.getItem(key);
-                    // (nothing there: cleared, which is UserDataService's to see to)
+                    // (nothing there: cleared, which is useUserDataService's to see to)
                     if (stored === null || stored === lastSeen.current) return;
                 } catch {
                     return; // can't be read right now

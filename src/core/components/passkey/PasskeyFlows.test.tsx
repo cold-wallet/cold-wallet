@@ -7,7 +7,7 @@ import PasskeySettings from './PasskeySettings';
 import SettingsDialog from '../dialogs/SettingsDialog';
 import ChangePin from '../pin/ChangePin';
 import { PasskeyCancelledError, PasskeyExistsError, PasskeyNeedsUseError, PasskeyPrfUnsupportedError, PasskeyUnavailableError } from '../../services/passkey';
-import { PasskeyNotSavedError, type UnlockOptions } from '../../services/UserDataService';
+import { PasskeyNotSavedError, type UnlockOptions } from '../../services/storedWallet';
 import { NewerFormatError } from '../../services/PinVault';
 import { NEWER_VERSION_PIN_ERROR } from '../pin/PinDialog';
 import { DeviceKeyMissingError } from '../../services/KeyVault';
