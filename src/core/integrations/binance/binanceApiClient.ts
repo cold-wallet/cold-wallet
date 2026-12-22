@@ -8,6 +8,7 @@ import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
 import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import {kindByCode, typeOf} from "../../domain/currencyKind";
 import {errorKind} from "../../utils/errorKind";
+import {failedRequest, statusOf} from "../../utils/errorKind";
 
 // A user-data refresh is split into sections so the slow-changing, heavier ones can be
 // refreshed less often (see useBinanceLoader). Each maps to one signed request / AccountInfo field.
@@ -89,19 +90,20 @@ async function fromMarkets<T>(ask: (client: ReturnType<typeof Binance>) => Promi
 }
 
 const binanceApiClient = {
-    fetchBinancePrices: async (): Promise<ApiResponse<{ [p: string]: string } | any>> => {
+    fetchBinancePrices: async (): Promise<ApiResponse<{ [p: string]: string }>> => {
         try {
-            const prices = await fromMarkets((binance) => binance.prices());
+            const prices = await fromMarkets<{ [p: string]: string }>((binance) => binance.prices());
             return ApiResponse.success(200, prices,)
-        } catch (error: any) {
-            console.warn('Error fetching prices from binance:', error.message || error);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn('Error fetching prices from binance:', error.message || caught);
             return ApiResponse.fail(
-                error?.response?.status,
-                error.message || error.response?.data?.errorDescription,
+                statusOf(error),
+                error.message || error.response?.data?.errorDescription || '',
             )
         }
     },
-    fetchBinanceCurrencies: async (): Promise<ApiResponse<{ [index: string]: BinanceCurrencyResponse } | any>> => {
+    fetchBinanceCurrencies: async (): Promise<ApiResponse<{ [index: string]: BinanceCurrencyResponse }>> => {
         try {
             // without the permission sets of every pair: they are most of the reply (17 MB → 7 MB)
             // and nothing here reads them
@@ -118,11 +120,12 @@ const binanceApiClient = {
                 ]
             })
             return ApiResponse.success(200, binanceCurrenciesLoaded,)
-        } catch (error: any) {
-            console.warn('Error fetching currencies from binance:', error.message || error);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn('Error fetching currencies from binance:', error.message || caught);
             return ApiResponse.fail(
-                error?.response?.status,
-                error.message || error.response?.data?.errorDescription,
+                statusOf(error),
+                error.message || error.response?.data?.errorDescription || '',
             )
         }
     },

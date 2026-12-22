@@ -31,7 +31,7 @@ const sectionOfScope = binanceSectionOfScope;
 const isHeavy = (section: BinanceSection) => HEAVY_SECTIONS.includes(section);
 const ALL: BinanceSection[] = [...CORE_SECTIONS, ...HEAVY_SECTIONS];
 
-const message = (e: unknown) => (e as any)?.message || String(e);
+const message = (e: unknown) => (e as { message?: string } | null)?.message || String(e);
 
 const useBinanceLoader = (
     isDemoMode: boolean,
@@ -57,7 +57,7 @@ const useBinanceLoader = (
     const pricesAtStart = useAnsweredAtStart();
     const pricesRunner = useScopedRunner(tracker, false);
     const loadBinancePrices = (manual = false) => pricesRunner([PRICES_SCOPE], manual, async (_, settle) => {
-        const response: ApiResponse<{ [p: string]: string } | any> = await binanceApiClient.fetchBinancePrices();
+        const response: ApiResponse<{ [p: string]: string }> = await binanceApiClient.fetchBinancePrices();
         if (response.success) {
             setBinancePrices(response.result);
             setBinancePricesLoaded(true);
@@ -118,7 +118,7 @@ const useBinanceLoader = (
     const loadBinanceCurrencies = (manual = false) => {
         marketsTriedAt.current = Date.now();
         return pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
-            const response: ApiResponse<{ [index: string]: BinanceCurrencyResponse } | any> = await binanceApiClient.fetchBinanceCurrencies();
+            const response: ApiResponse<{ [index: string]: BinanceCurrencyResponse }> = await binanceApiClient.fetchBinanceCurrencies();
             if (response.success && plausibleMarkets(response.result)) {
                 setBinanceCurrencies(response.result);
                 setBinanceCurrenciesFetchedAt(Date.now());

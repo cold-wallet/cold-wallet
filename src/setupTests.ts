@@ -14,8 +14,8 @@ vi.mock('./core/components/ColdWallet', () => ({ default: () => 'ColdWallet' }))
 // warning. We shim the module so that any consumers (like the test utilities)
 // receive the new `act` implementation instead.
 vi.mock('react-dom/test-utils', async () => {
-  const actual = await vi.importActual<any>('react-dom/test-utils');
-  const { act } = await vi.importActual<any>('react');
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom/test-utils');
+  const { act } = await vi.importActual<typeof import('react')>('react');
   return { ...actual, act };
 });
 

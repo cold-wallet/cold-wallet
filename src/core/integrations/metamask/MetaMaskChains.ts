@@ -3,7 +3,7 @@ import type { Chain } from 'viem/chains';
 
 // Gather all chain objects exported from viem
 const allChains = Object.values(viemChains).filter(
-  (chain) => typeof chain === 'object' && chain !== null && 'id' in (chain as any)
+  (chain) => typeof chain === 'object' && chain !== null && 'id' in chain
 ) as Chain[];
 
 if (allChains.length === 0) {

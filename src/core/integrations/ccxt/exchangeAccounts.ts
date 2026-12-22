@@ -10,6 +10,7 @@ import {ccxtScope} from "../../refresh/scopeKeys";
 import {ccxtName} from "./ccxtNames";
 import {answerOf} from "./ccxtErrors";
 import type AssetDTO from "../../domain/AssetDTO";
+import type {Ccxt, CcxtExchange} from "./ccxtTypes";
 
 /** Each coin's amount: a number, as ccxt gives it, or the exchange's own exact one, where it is read as given. */
 export type Balances = Record<string, number | string>;
@@ -18,11 +19,23 @@ export interface ExchangeAccount {
     /** as the exchange calls it: in a holding's name ("BTC Funding") and, in lower case, in its refresh scope */
     title: string;
     /** what ccxt's balance is asked with to be this account's, or a way of its own */
-    ask: object | ((instance: any, ccxt: any) => Promise<Balances>);
+    ask: object | ((instance: CcxtExchange, ccxt: Ccxt) => Promise<Balances>);
     /** read at most this often (ms; earning changes slowly, and is many requests at some): its balances are kept
      *  meanwhile. A manual refresh reads it at once. */
     every?: number;
 }
+
+/** Each coin's total balance, as ccxt reads it: its types take the answer for one coin's balance, and a code for
+ *  what may be none. */
+export const totalBalance = (instance: CcxtExchange, params?: object): Promise<Balances> =>
+    instance.fetchTotalBalance(params as Record<string, unknown> | undefined) as unknown as Promise<Balances>;
+const totalsOf = (parsed: unknown): Record<string, number> => (parsed as { total: Record<string, number> }).total;
+/** The code ccxt gives a coin by the exchange's id of it: the id itself where it has none other. */
+const codeOf = (instance: CcxtExchange, id: string): string => instance.safeCurrencyCode(id) ?? id;
+
+/** Exact sums of amounts given as text (ccxt types them as maybe none: only where one of them is none). */
+const plus = (ccxt: Ccxt, a: string, b: string): string => ccxt.Precise.stringAdd(a, b) as string;
+const minus = (ccxt: Ccxt, a: string, b: string): string => ccxt.Precise.stringSub(a, b) as string;
 
 const FUNDING: ExchangeAccount = {title: 'Funding', ask: {type: 'funding'}};
 /** (earning changes slowly) */
@@ -30,18 +43,18 @@ const EARN_EVERY = 5 * 60_000;
 const WALLET: ExchangeAccount = {title: 'Wallet', ask: {type: 'wallet'}};
 
 /** ccxt asks for Bitget's only in its unified mode. */
-async function bitgetFunding(instance: any): Promise<Balances> {
-    if (instance.options?.uta) return instance.fetchTotalBalance({type: 'funding'});
+async function bitgetFunding(instance: CcxtExchange): Promise<Balances> {
+    if (instance.options?.uta) return totalBalance(instance, {type: 'funding'});
     const answer = await instance.privateSpotGetV2AccountFundingAssets();
     return instance.parseUtaBalance(answer.data ?? [], answer).total;
 }
 
 /** CEX.IO's trading account, by name '', and those made in it. (Its own wallet, where coins arrive, is ccxt's balance.) */
-async function cexTrading(instance: any): Promise<Balances> {
+async function cexTrading(instance: CcxtExchange): Promise<Balances> {
     const answer = await instance.privatePostGetMyAccountStatusV3({accountIds: []});
     const sum: Balances = {};
     Object.values<object>(answer.data?.balancesPerAccounts ?? {}).forEach((account) => {
-        Object.entries<number>(instance.parseBalance(account).total).forEach(([code, total]) => {
+        Object.entries(totalsOf(instance.parseBalance(account))).forEach(([code, total]) => {
             sum[code] = instance.sum(sum[code], total);
         });
     });
@@ -49,11 +62,11 @@ async function cexTrading(instance: any): Promise<Balances> {
 }
 
 /** WhiteBIT's main account, asked once for both its parts: a coin kept in its Hold program (WBT-HOLD) is that coin. */
-const whitebitMain = (instance: any): Promise<Balances> =>
-    (instance.whitebitMain ??= instance.fetchTotalBalance({account: 'main'}));
+const whitebitMain = (instance: CcxtExchange): Promise<Balances> =>
+    (instance.whitebitMain ??= totalBalance(instance, {account: 'main'}));
 const HELD = /^(.+)-HOLD$/;
 
-const whitebitPart = (held: boolean) => async (instance: any): Promise<Balances> =>
+const whitebitPart = (held: boolean) => async (instance: CcxtExchange): Promise<Balances> =>
     Object.fromEntries(Object.entries(await whitebitMain(instance)).flatMap(([code, total]) => {
         const coin = HELD.exec(code)?.[1];
         return held === !!coin ? [[coin ?? code, total]] : [];
@@ -65,36 +78,39 @@ const WHITEBIT_BONUS = 'USDTB';
 
 /** WhiteBIT's collateral account, which futures and margin trade with: what is borrowed there is told apart from the
  *  balance (a balance goes below zero only by fees, funding or a loss), and is taken from it. Its bonus is left out. */
-async function whitebitCollateral(instance: any, ccxt: any): Promise<Balances> {
+async function whitebitCollateral(instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> {
     const rows: { asset: string, balance: string | number, borrow: string | number }[] = await instance.v4PrivatePostCollateralAccountBalanceSummary();
     return Object.fromEntries(rows.filter(({asset}) => asset !== WHITEBIT_BONUS).map(({asset, balance, borrow}) =>
-        [instance.safeCurrencyCode(asset), Number(ccxt.Precise.stringSub(String(balance ?? 0), String(borrow ?? 0)))]));
+        [codeOf(instance, asset), Number(minus(ccxt, String(balance ?? 0), String(borrow ?? 0)))]));
 }
 
 /** BloFin's unified account (an account level other than 0) is its futures one, the main: it has no spot or other
  *  futures accounts beside it. Where its level isn't told, it is taken as unified: a coin is better left out than
  *  counted twice. */
-const blofinUnified = async (instance: any): Promise<boolean> =>
+const blofinUnified = async (instance: CcxtExchange): Promise<boolean> =>
     String((await (instance.blofinConfig ??= instance.privateGetAccountConfig()))?.data?.accountLevel) !== '0';
 
 /** A BloFin account that only one not unified has, asked as ccxt's balance is asked with `ask`. */
-const blofinApart = (ask: object) => async (instance: any): Promise<Balances> =>
-    ((await blofinUnified(instance)) ? {} : instance.fetchTotalBalance(ask));
+const blofinApart = (ask: object) => async (instance: CcxtExchange): Promise<Balances> =>
+    ((await blofinUnified(instance)) ? {} : totalBalance(instance, ask));
+
+/** A row of an exchange's answer, as it is read: field by field. */
+type Row = Record<string, unknown>;
 
 /** An amount as the exchange gave it, for exact sums: none, or not a number, is 0. */
 const exact = (amount: unknown): string =>
     (amount === undefined || amount === null || amount === '' || !Number.isFinite(Number(amount)) ? '0' : String(amount).toLowerCase());
 
 /** The rows of an exchange's answer summed by coin, exactly: each row's parts, with what is owed taken away (`owed`). */
-function byCoin(instance: any, ccxt: any, rows: unknown, coin: (row: any) => unknown, parts: (row: any) => unknown[],
-                owed: (row: any) => unknown[] = () => []): Balances {
+function byCoin(instance: CcxtExchange, ccxt: Ccxt, rows: unknown, coin: (row: Row) => unknown, parts: (row: Row) => unknown[],
+                owed: (row: Row) => unknown[] = () => []): Balances {
     const sum: Record<string, string> = {};
     (Array.isArray(rows) ? rows : []).forEach((row) => {
         const id = row && coin(row);
         if (id === undefined || id === null || id === '') return;
-        const code = instance.safeCurrencyCode(String(id));
-        const held = parts(row).reduce<string>((s, part) => ccxt.Precise.stringAdd(s, exact(part)), sum[code] ?? '0');
-        sum[code] = owed(row).reduce<string>((s, debt) => ccxt.Precise.stringSub(s, exact(debt)), held);
+        const code = codeOf(instance, String(id));
+        const held = parts(row).reduce<string>((s, part) => plus(ccxt, s, exact(part)), sum[code] ?? '0');
+        sum[code] = owed(row).reduce<string>((s, debt) => minus(ccxt, s, exact(debt)), held);
     });
     return sum;
 }
@@ -105,22 +121,22 @@ function byCoin(instance: any, ccxt: any, rows: unknown, coin: (row: any) => unk
 
 /** An account read apart only where the account isn't unified: a unified one holds it, and is read as the main one
  *  (ccxt reads it so once it finds that these keys' account is unified, which it asks before the main one is read). */
-const apart = (read: (instance: any, ccxt: any) => Promise<Balances>, unified: (instance: any, ccxt: any) => boolean | Promise<boolean>) =>
-    async (instance: any, ccxt: any): Promise<Balances> => ((await unified(instance, ccxt)) ? {} : read(instance, ccxt));
+const apart = (read: (instance: CcxtExchange, ccxt: Ccxt) => Promise<Balances>, unified: (instance: CcxtExchange, ccxt: Ccxt) => boolean | Promise<boolean>) =>
+    async (instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> => ((await unified(instance, ccxt)) ? {} : read(instance, ccxt));
 
-const bitgetUnified = (instance: any) => instance.options?.uta === true;
-const kucoinUnified = (instance: any) => instance.options?.uta === true;
+const bitgetUnified = (instance: CcxtExchange) => instance.options?.uta === true;
+const kucoinUnified = (instance: CcxtExchange) => instance.options?.uta === true;
 /** Gate's account mode, asked once for all of its accounts read apart. ccxt finds a unified account only of the older
  *  kind (by its keys' mode); the account's own mode says it of the ones of now too. Unified where either says so. Where these keys may not ask it,
  *  what ccxt found; one that didn't answer is no answer of the accounts (they are asked again). */
 const gateModes = new WeakMap<object, Promise<boolean>>();
-const gateUnified = (instance: any, ccxt: any): Promise<boolean> => {
+const gateUnified = (instance: CcxtExchange, ccxt: Ccxt): Promise<boolean> => {
     let unified = gateModes.get(instance);
     if (!unified) {
         const found = () => instance.options?.unifiedAccount === true;
         unified = Promise.resolve().then(() => instance.privateUnifiedGetUnifiedMode()).then(
             // (either says so: the account's mode may call one of the older kind classic, which ccxt reads as unified)
-            (answer: any) => (typeof answer?.mode === 'string' && answer.mode !== 'classic') || found(),
+            (answer: Row | undefined) => (typeof answer?.mode === 'string' && answer.mode !== 'classic') || found(),
             (e: unknown) => {
                 if (ccxt.NetworkError && e instanceof ccxt.NetworkError) throw e;
                 return found();
@@ -146,8 +162,8 @@ const kucoinFutures = apart(async (instance, ccxt) => {
 
 /** An account the exchange says, by one of these codes, the user hasn't opened: none, where ccxt takes the code for
  *  something else (KuCoin's "you haven't yet enabled the margin trading" for keys that may not read it). */
-const opened = (read: (instance: any, ccxt: any) => Promise<Balances>, notOpened: string[]) =>
-    async (instance: any, ccxt: any): Promise<Balances> => {
+const opened = (read: (instance: CcxtExchange, ccxt: Ccxt) => Promise<Balances>, notOpened: string[]) =>
+    async (instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> => {
         try {
             return await read(instance, ccxt);
         } catch (e) {
@@ -193,7 +209,7 @@ const gateMargin = apart(async (instance, ccxt) => {
 
 /** The rows of all of an answer's pages, at most `most` of them (a page told it is the last, or one not full, is). A
  *  page without rows (none is an empty list), or more pages than that, is an error: the account would be short of them. */
-async function allPages(ccxt: any, ask: (page: number) => Promise<{ rows: unknown, last: boolean }>, most = 20): Promise<unknown[]> {
+async function allPages(ccxt: Ccxt, ask: (page: number) => Promise<{ rows: unknown, last: boolean }>, most = 20): Promise<unknown[]> {
     const rows: unknown[] = [];
     for (let page = 1; page <= most; page++) {
         const answer = await ask(page);
@@ -206,15 +222,15 @@ async function allPages(ccxt: any, ask: (page: number) => Promise<{ rows: unknow
 
 /** KuCoin's earning (savings, staking, its promotions), with what is being redeemed: its ETH staking is left out, as
  *  the coin it gives for it (ksETH) is in the balance. */
-const kucoinEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin(instance, ccxt,
+const kucoinEarn = async (instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> => byCoin(instance, ccxt,
     (await allPages(ccxt, async (currentPage) => {
         const data = (await instance.earnGetEarnHoldAssets({currentPage, pageSize: 500}))?.data;
         return {rows: data?.items, last: !(currentPage < Number(data?.totalPage))};
-    })).filter((r: any) => r?.productCategory !== 'ETH2'), (r) => r.currency, (r) => [r.holdAmount]);
+    })).filter((r) => (r as Row | null)?.productCategory !== 'ETH2'), (r) => r.currency, (r) => [r.holdAmount]);
 
 /** Gate's Simple Earn (lending): what is lent and what waits to be. */
 const GATE_PAGE = 100;
-const gateEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin(instance, ccxt,
+const gateEarn = async (instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> => byCoin(instance, ccxt,
     await allPages(ccxt, async (page) => {
         const rows = await instance.privateEarnGetUniLends({page, limit: GATE_PAGE});
         return {rows, last: !Array.isArray(rows) || rows.length < GATE_PAGE};
@@ -224,15 +240,15 @@ const gateEarn = async (instance: any, ccxt: any): Promise<Balances> => byCoin(i
 const STAKED = /^(.+)\.STAKED$/i;
 
 /** Crypto.com's balance with its staked coins as those coins (see cryptocomStaking). */
-export function cryptocomMain(instance: any, ccxt: any, balances: Balances): Balances {
+export function cryptocomMain(instance: CcxtExchange, ccxt: Ccxt, balances: Balances): Balances {
     const sum: Record<string, string> = {};
     const staked = new Set<string>();
     Object.entries(balances).forEach(([code, total]) => {
         const coin = STAKED.exec(code)?.[1];
-        const to = coin ? instance.safeCurrencyCode(coin) : code;
+        const to = coin ? codeOf(instance, coin) : code;
         // (one listed with nothing is no sign of it)
         if (coin && Number(exact(total))) staked.add(to);
-        sum[to] = ccxt.Precise.stringAdd(sum[to] ?? '0', exact(total));
+        sum[to] = plus(ccxt, sum[to] ?? '0', exact(total));
     });
     instance.stakedInBalance = staked;
     return sum;
@@ -241,7 +257,7 @@ export function cryptocomMain(instance: any, ccxt: any, balances: Balances): Bal
 /** Crypto.com's coins staked on chain, which it takes from the balance. A coin its balance lists as staked too is read
  *  there (cryptocomMain), and not again. Those waiting to be staked or unstaked are left out: whether they are in it
  *  isn't told. (A coin that earns as staked, TSTON.staked, is told in that coin.) */
-async function cryptocomStaking(instance: any, ccxt: any): Promise<Balances> {
+async function cryptocomStaking(instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> {
     const held = byCoin(instance, ccxt, (await instance.v1PrivatePostPrivateStakingGetStakingPosition({}))?.result?.data,
         (r) => String(r.instrument_name ?? '').replace(STAKED, '$1'), (r) => [r.staked_quantity]);
     const inBalance: Set<string> = instance.stakedInBalance ?? new Set();
@@ -251,13 +267,13 @@ async function cryptocomStaking(instance: any, ccxt: any): Promise<Balances> {
 /** Bitfinex's margin wallet, its balance (what open positions gain or lose isn't told by coin). What derivatives are
  *  traded with is a coin of its own there (BTCF0): that coin. */
 const DERIVATIVE = /^(.+)F0$/;
-async function bitfinexMargin(instance: any, ccxt: any): Promise<Balances> {
+async function bitfinexMargin(instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> {
     const sum: Record<string, string> = {};
-    Object.entries<number | string>(await instance.fetchTotalBalance({type: 'margin'})).forEach(([code, total]) => {
+    Object.entries<number | string>(await totalBalance(instance, {type: 'margin'})).forEach(([code, total]) => {
         const base = DERIVATIVE.exec(code)?.[1];
-        const coin = base && instance.safeCurrencyCode(base);
+        const coin = base && codeOf(instance, base);
         const to = coin && instance.currencies?.[coin] ? coin : code;
-        sum[to] = ccxt.Precise.stringAdd(sum[to] ?? '0', exact(total));
+        sum[to] = plus(ccxt, sum[to] ?? '0', exact(total));
     });
     return sum;
 }
@@ -265,12 +281,12 @@ async function bitfinexMargin(instance: any, ccxt: any): Promise<Balances> {
 /** HTX's margin, by its rows: what can be traded, what is held for orders, and what is borrowed and its interest (rows
  *  below zero). Cross margin is one account, isolated margin one per pair, whose coins are summed. */
 const HTX_HELD = ['trade', 'frozen', 'loan', 'interest'];
-const htxMargin = (rows: unknown, instance: any, ccxt: any): Balances =>
+const htxMargin = (rows: unknown, instance: CcxtExchange, ccxt: Ccxt): Balances =>
     byCoin(instance, ccxt, (Array.isArray(rows) ? rows : []).filter((r) => HTX_HELD.includes(r?.type)), (r) => r.currency, (r) => [r.balance]);
 
 /** Toobit's and HashKey's futures: the balance with what cross positions gain or lose. (Toobit's documentation names
  *  the coin `coin`, ccxt `asset`.) */
-const crossFutures = async (instance: any, ccxt: any): Promise<Balances> =>
+const crossFutures = async (instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> =>
     byCoin(instance, ccxt, await instance.privateGetApiV1FuturesBalance(), (r) => r.asset ?? r.coin, (r) => [r.balance, r.crossUnRealizedPnl]);
 
 const ACCOUNTS: Record<string, ExchangeAccount[]> = {
@@ -283,9 +299,9 @@ const ACCOUNTS: Record<string, ExchangeAccount[]> = {
     bitfinex: [FUNDING, {title: 'Margin', ask: bitfinexMargin}],
     // (USDT, USDC and coin-margined futures are apart, each asked by its product type; cross and isolated margin too)
     bitget: [{title: 'Funding', ask: bitgetFunding},
-        {title: 'Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'USDT-FUTURES'}), bitgetUnified)},
-        {title: 'USDC Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'USDC-FUTURES'}), bitgetUnified)},
-        {title: 'Coin Futures', ask: apart((i) => i.fetchTotalBalance({type: 'swap', productType: 'COIN-FUTURES'}), bitgetUnified)},
+        {title: 'Futures', ask: apart((i) => totalBalance(i, {type: 'swap', productType: 'USDT-FUTURES'}), bitgetUnified)},
+        {title: 'USDC Futures', ask: apart((i) => totalBalance(i, {type: 'swap', productType: 'USDC-FUTURES'}), bitgetUnified)},
+        {title: 'Coin Futures', ask: apart((i) => totalBalance(i, {type: 'swap', productType: 'COIN-FUTURES'}), bitgetUnified)},
         {title: 'Margin', ask: bitgetMargin(false)}, {title: 'Isolated Margin', ask: bitgetMargin(true)}],
     bitrue: [{title: 'Futures', ask: async (i, c) => byCoin(i, c, (await i.fapiV2PrivateGetAccount())?.data?.account, (r) => r.marginCoin, (r) => [r.totalEquity])}],
     // (its Auto Earn stays in the balance; staked for a term, coins are taken from it)
@@ -351,7 +367,7 @@ export function mainTitle(exchange: string): string {
 }
 
 /** Each account's balances, by its title. */
-export type Overview = (instance: any, ccxt: any) => Promise<[title: string, held: Balances][]>;
+export type Overview = (instance: CcxtExchange, ccxt: Ccxt) => Promise<[title: string, held: Balances][]>;
 
 /** Bybit's name of an account in its overview, as it is in a holding's: "CopyTrading" is "Copy Trading",
  *  "FundingAccount" is "Funding" (the account beside the main one, where the overview can't be read). */
@@ -364,7 +380,7 @@ interface BybitAccount { accountType: string, coinDetail?: BybitHolding[], categ
 /** Bybit's overview of all the accounts of these keys: unified trading, funding, earn, bots, copy trading, loans (what
  *  is owed, below zero)… An account's parts (its earn products, its kinds of bots) are summed, exactly. A pool's share
  *  is told in what it is worth (USD), not in its coins. */
-async function bybitOverview(instance: any, ccxt: any): Promise<[string, Balances][]> {
+async function bybitOverview(instance: CcxtExchange, ccxt: Ccxt): Promise<[string, Balances][]> {
     await instance.loadMarkets();
     const accounts: BybitAccount[] | undefined = (await instance.privateGetV5AssetAssetOverview())?.result?.list;
     // (not there in a form read here: the accounts are read one by one instead, see OVERVIEWS)
@@ -376,8 +392,8 @@ async function bybitOverview(instance: any, ccxt: any): Promise<[string, Balance
         [...coinDetail ?? [], ...(categories ?? []).flatMap((c) => c.coinDetail ?? [])].forEach(({coin, equity, extMap}) => {
             const id = extMap?.equityUnit ?? coin;
             if (!id) return;
-            const code = instance.safeCurrencyCode(id);
-            held[code] = ccxt.Precise.stringAdd(held[code] ?? '0', equity && Number.isFinite(Number(equity)) ? String(equity) : '0');
+            const code = codeOf(instance, id);
+            held[code] = plus(ccxt, held[code] ?? '0', equity && Number.isFinite(Number(equity)) ? String(equity) : '0');
         });
         read.set(title, held);
     });
@@ -400,8 +416,8 @@ export function exchangeAccounts(exchange: string): ExchangeAccount[] {
     return Object.prototype.hasOwnProperty.call(ACCOUNTS, name) ? ACCOUNTS[name] : [];
 }
 
-export async function accountBalance(account: ExchangeAccount, instance: any, ccxt: any): Promise<Balances> {
-    return typeof account.ask === 'function' ? account.ask(instance, ccxt) : instance.fetchTotalBalance(account.ask);
+export async function accountBalance(account: ExchangeAccount, instance: CcxtExchange, ccxt: Ccxt): Promise<Balances> {
+    return typeof account.ask === 'function' ? account.ask(instance, ccxt) : totalBalance(instance, account.ask);
 }
 
 /** The title of the account a refresh scope is of, as the exchange calls it ("ccxt:gate/earn": "Earn"); where it is no

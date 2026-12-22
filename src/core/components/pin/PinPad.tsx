@@ -34,7 +34,7 @@ function canScrollAround(el: Element): boolean {
 export default function PinPad({ pinCode, setPinCode, acceptPinCode, disabled = false }: PinPadProps) {
   const len = pinCode?.length || 0;
   const press = (d: string) => { if (!disabled && len < PIN_MAX) setPinCode((pinCode || '') + d); };
-  const back = () => { if (!disabled && len) setPinCode(pinCode!.slice(0, -1) || null); };
+  const back = () => { if (!disabled && pinCode) setPinCode(pinCode.slice(0, -1) || null); };
   const accept = () => { if (!disabled && len >= PIN_MIN) acceptPinCode(); };
 
   // The key last tapped or clicked, lit up briefly. A digit typed on the keyboard lights nothing:

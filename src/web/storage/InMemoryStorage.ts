@@ -14,7 +14,7 @@ export default class InMemoryStorage implements Storage {
     }
 
     getItem(key: string): string | null {
-        return this.map.has(key) ? this.map.get(key)! : null;
+        return this.map.get(key) ?? null;
     }
 
     key(index: number): string | null {
@@ -29,5 +29,5 @@ export default class InMemoryStorage implements Storage {
         this.map.set(key, String(value));
     }
 
-    [name: string]: any;
+    [name: string]: unknown;
 }

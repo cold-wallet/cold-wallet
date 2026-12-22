@@ -31,7 +31,8 @@ const cache = new Map<string, string | null>();
 /** Display symbol for a fiat code, or null when it has none (the code is shown instead). */
 export function fiatSymbol(code: string): string | null {
   const c = code.toUpperCase();
-  if (cache.has(c)) return cache.get(c)!;
+  const known = cache.get(c);
+  if (known !== undefined) return known;
   let sym: string | null;
   if (c in OVERRIDES) sym = OVERRIDES[c];
   else {

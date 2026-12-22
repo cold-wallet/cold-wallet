@@ -92,13 +92,14 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   // Tether USD · Binance", "United States dollar · Cash / Manual"): on a phone there are no labels around the
   // donut to say which it is. Where that doesn't fit, its coin's name goes first: the amount under its sum
   // says its ticker ("Futures USD-M · Binance" over "4,081.9 USDT"; "MetaMask" for an address's).
-  const isHolding = !!hotInfo && !hot!.startsWith('type:') && !hot!.startsWith('cur:');
+  const hotKey = hot ?? '';
+  const isHolding = !!hotInfo && !hotKey.startsWith('type:') && !hotKey.startsWith('cur:');
   const withCoin = isHolding ? String(hotInfo.fullName || hotInfo.label) : '';
   const noCoin = isHolding && typeof hotInfo.own === 'string' ? hotInfo.own : withCoin;
   const hotSrc = isHolding ? String(hotInfo.srcLabel || '') : '';
   const hotSub = hotInfo
-    ? (hot!.startsWith('type:') ? 'Type'
-      : hot!.startsWith('cur:') ? 'Currency'
+    ? (hotKey.startsWith('type:') ? 'Type'
+      : hotKey.startsWith('cur:') ? 'Currency'
         : [withCoin, hotSrc].filter(Boolean).join(' · '))
     : '';
   // under its sum, how much of its currency that is ("1,214.10 EUR"; a type has none: "Crypto"), its share

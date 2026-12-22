@@ -67,7 +67,8 @@ export function squarify(children: SquarifyInput[], x: number, y: number, w: num
     const side = Math.min(area.w, area.h) || 1;
     const c = remaining[0];
     if (row.length === 0 || worst(row.concat([c]), side) <= worst(row, side)) {
-      row.push(remaining.shift()!);
+      row.push(c);
+      remaining.shift();
     } else {
       place(row); row = [];
     }

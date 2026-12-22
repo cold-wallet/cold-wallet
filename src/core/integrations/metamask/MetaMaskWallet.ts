@@ -16,6 +16,6 @@ export interface MetaMaskAccount {
 
 export interface MetaMaskWallet {
     accounts: string[],
-    balance: "",
-    chainId: "",
+    balance: string,
+    chainId: string,
 }

@@ -14,15 +14,15 @@ describe('the coin directory', () => {
   it('names each symbol\'s coin by the market caps given, the canonical ones over them', async () => {
     const r = await apiClient.fetchCurrencies({ 'pump-fun': 9e8, 'the-ticker-is-eth': 5e12 });
     expect(r.success).toBe(true);
-    expect(r.result.currencies.PUMP.id).toBe('pump-fun');
-    expect(r.result.currencies.ETH.id).toBe('ethereum'); // (canonical, however big an impostor says it is)
-    expect(r.result.currencies.TAIL.id).toBe('tail-a');
+    expect(r.result!.currencies.PUMP.id).toBe('pump-fun');
+    expect(r.result!.currencies.ETH.id).toBe('ethereum'); // (canonical, however big an impostor says it is)
+    expect(r.result!.currencies.TAIL.id).toBe('tail-a');
   });
 
   it('with none given: the first of the list, as before', async () => {
     const r = await apiClient.fetchCurrencies(null);
-    expect(r.result.currencies.PUMP.id).toBe('big-pump');
-    expect(r.result.currencies.ETH.id).toBe('ethereum');
+    expect(r.result!.currencies.PUMP.id).toBe('big-pump');
+    expect(r.result!.currencies.ETH.id).toBe('ethereum');
   });
 });
 
@@ -33,9 +33,9 @@ describe('the market caps', () => {
       { id: 'bitcoin', market_cap: 2e12 }, { id: 'wrapped-solana', market_cap: 8e8, market_cap_rank: null },
       { id: 'no-cap', market_cap: null }, { id: 'zero', market_cap: 0 }, { market_cap: 5 }, ...rest] });
     const r = await apiClient.fetchMarketCaps(3);
-    expect(Object.keys(r.result)).toHaveLength(250);
-    expect(r.result).toMatchObject({ bitcoin: 2e12, 'wrapped-solana': 8e8, 'coin-0': 1e6 });
-    expect(r.result['no-cap'] ?? r.result.zero).toBeUndefined();
+    expect(Object.keys(r.result!)).toHaveLength(250);
+    expect(r.result!).toMatchObject({ bitcoin: 2e12, 'wrapped-solana': 8e8, 'coin-0': 1e6 });
+    expect(r.result!['no-cap'] ?? r.result!.zero).toBeUndefined();
     expect(get.mock.calls[0][0]).toBe('https://api.coingecko.com/api/v3/coins/markets');
     expect((get.mock.calls[0][1] as { params: unknown }).params)
       .toEqual({ vs_currency: 'usd', order: 'market_cap_desc', per_page: MARKET_PAGE_SIZE, page: 3 });

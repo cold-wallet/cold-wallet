@@ -12,22 +12,23 @@ import {
 import {ccxtName} from "./ccxtNames";
 import {currencySigns} from "./currencySigns";
 import {readSigningKey, signingKeyForCcxt, signsWithOwnKey} from "./signingKey";
-import {accountBalance, type Balances, cryptocomMain, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
+import {accountBalance, type Balances, cryptocomMain, totalBalance, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, servesCountriesOnly, viaProxy} from "./exchangeProxy";
-import {errorKind, withoutQuery} from "../../utils/errorKind";
+import {errorKind, failedRequest, statusOf, withoutQuery} from "../../utils/errorKind";
+import type {Ccxt, CcxtExchange} from "./ccxtTypes";
 
 // ccxt bundles ~100 exchange modules (tens of MB unbundled in dev). Importing it at the
 // top of this module used to drag the whole library into the initial render path on every
 // app start (this module is pulled in by useCcxtLoader, the settings dialog, etc.). Load it
 // LAZILY instead — only when an exchange list or balance is actually requested.
-let ccxtPromise: Promise<any> | null = null;
+let ccxtPromise: Promise<Ccxt> | null = null;
 let exchangesCache: string[] = [];
 
-function loadCcxt(): Promise<any> {
+function loadCcxt(): Promise<Ccxt> {
     if (!ccxtPromise) {
         ccxtPromise = import("ccxt").then((m) => {
-            const lib = (m as any).default || m;
+            const lib = (m.default || m) as Ccxt;
             exchangesCache = lib.exchanges || [];
             return lib;
         });
@@ -62,30 +63,35 @@ const OPTIONS: Record<string, object> = {gemini: {fetchCurrencies: {webApiEnable
  *  down itself, before anything is sent. */
 const notAnAccountKey = (name: string, apiKey: string): boolean => name === 'gemini' && !String(apiKey ?? '').includes('account');
 
+/** An exchange's class in ccxt, by ccxt's name of it. */
+type ExchangeClass = new (config?: object) => CcxtExchange;
+const exchangeClassOf = (ccxt: Ccxt, name: string): ExchangeClass | undefined =>
+    (ccxt as unknown as Record<string, ExchangeClass | undefined>)[name];
+
 /** What an exchange's API asks for, by ccxt's names. */
-const requiredOf = (instance: any): string[] => {
-    const required: Record<string, boolean> = instance.requiredCredentials || {};
+const requiredOf = (instance: CcxtExchange): string[] => {
+    const required: Record<string, boolean | undefined> = instance.requiredCredentials || {};
     return Object.keys(required).filter((name) => required[name]);
 };
 
 /** An exchange's markets and currencies, without the keys they were loaded with. They are megabytes in up to 20
  *  requests, and the same from minute to minute: only the balances are asked for each time. */
 const MARKETS_MS = 6 * 60 * 60_000;
-const marketsOf = new Map<string, { at: number, kept: any }>();
+const marketsOf = new Map<string, { at: number, kept: CcxtExchange }>();
 
-function takeMarkets(name: string, instance: any): void {
+function takeMarkets(name: string, instance: CcxtExchange): void {
     const known = marketsOf.get(name);
     if (known && Date.now() - known.at < MARKETS_MS) instance.setMarketsFromExchange(known.kept);
 }
 
-function keepMarkets(name: string, instance: any): void {
+function keepMarkets(name: string, instance: CcxtExchange | undefined): void {
     if (!instance?.markets || !instance.setMarketsFromExchange || instance.markets === marketsOf.get(name)?.kept.markets) return;
-    marketsOf.set(name, {at: Date.now(), kept: new instance.constructor().setMarketsFromExchange(instance)});
+    marketsOf.set(name, {at: Date.now(), kept: new (instance.constructor as ExchangeClass)().setMarketsFromExchange(instance)});
 }
 
 /** Some exchanges' balances are asked for without their markets, which tell money from coins (see exchangeAssetType).
  *  Where they don't come either, those that came last, so that a holding stays what it was. */
-async function needMarkets(name: string, instance: any): Promise<void> {
+async function needMarkets(name: string, instance: CcxtExchange): Promise<void> {
     if (instance.markets) return;
     try {
         await instance.loadMarkets();
@@ -127,7 +133,7 @@ function krakenCoin(code: string, known: object): string {
 
 
 /** `more` put to `balances`, to the last digit. */
-function add(ccxt: any, balances: Balances, more: Balances, coinOf = (code: string) => code): Balances {
+function add(ccxt: Ccxt, balances: Balances, more: Balances, coinOf = (code: string) => code): Balances {
     const sum = {...balances};
     Object.entries(more).forEach(([code, total]) => {
         const coin = coinOf(code);
@@ -141,7 +147,7 @@ export const written = (total: number | string): string => (typeof total === 'st
     : total.toLocaleString('en-US', {useGrouping: false, maximumFractionDigits: 20}));
 
 /** Coinbase gives its accounts by pages of at most 100, and ccxt asks only for the first. */
-function askForAllPages(instance: any): void {
+function askForAllPages(instance: CcxtExchange): void {
     const page = instance.v2PrivateGetAccounts.bind(instance);
     instance.v2PrivateGetAccounts = async (request: object) => {
         // (by their ids: were a page given twice, its accounts would count once)
@@ -160,7 +166,7 @@ function askForAllPages(instance: any): void {
 
 /** Asks for what ccxt learns of the account only while it loads the markets, and kept markets leave out: whether
  *  KuCoin's trading account is the "high-frequency" one, which is asked for by another name. */
-const knowAccount = async (name: string, instance: any): Promise<void> => {
+const knowAccount = async (name: string, instance: CcxtExchange): Promise<void> => {
     if (name === 'kucoin' && instance.markets) await instance.loadMigrationStatus();
 };
 
@@ -184,7 +190,7 @@ const ccxtConnector = {
         const name = ccxtName(exchange);
         if (!PROBES[name]) throw new Error(`nothing to ask of ${exchange}; there is: ${Object.keys(PROBES).join(', ')}`);
         const ccxt = await loadCcxt();
-        const instance = new ccxt[name]({apiKey, secret: asKey(apiSecret), password});
+        const instance = new (exchangeClassOf(ccxt, name) as ExchangeClass)({apiKey, secret: asKey(apiSecret), password});
         if (viaProxy(exchange)) instance.fetchImplementation = fetchThroughProxy(exchange);
         return probe(name, instance);
     },
@@ -204,7 +210,7 @@ const ccxtConnector = {
         const ccxt = await loadCcxt();
         const name = ccxtName(exchange);
         if (!exchangesCache.includes(name)) return null;
-        return requiredOf(new ccxt[name]());
+        return requiredOf(new (exchangeClassOf(ccxt, name) as ExchangeClass)());
     },
     async loadUserData(exchange: string, apiKey: string, apiSecret: string | null, password: string | null,
                        additionalSetting: string | null,
@@ -216,7 +222,7 @@ const ccxtConnector = {
                        noOverview = false): Promise<CcxtBalances> {
         const ccxt = await loadCcxt();
         const name = ccxtName(exchange);
-        const exchangeClass = (ccxt as any)[name];
+        const exchangeClass = exchangeClassOf(ccxt, name);
         if (needsFixedAddress(exchange)) return ApiResponse.fail(CCXT_UNSUPPORTED, `${exchange} takes keys only from an address that doesn't change`);
         if (notAnAccountKey(name, apiKey)) return ApiResponse.fail(CCXT_ACCOUNT_KEY, `${exchange} is signed for only with an account's key`);
         // (a private key it can't read: nothing could be signed with it)
@@ -224,7 +230,7 @@ const ccxtConnector = {
             return ApiResponse.fail(CCXT_UNSIGNED, `${exchange} is signed for with an Ed25519 private key, and this isn't one`);
         }
         if (exchangeClass) {
-            let exchangeInstance: any;
+            let exchangeInstance: CcxtExchange | undefined;
             let unsigned = false;
             let proxyFailed: number | null = null;
             /** A question about the account left without an answer. ccxt asks Gate and Bitget which kind of account it is,
@@ -256,7 +262,7 @@ const ccxtConnector = {
                     });
                 }
                 const request = exchangeInstance.fetch;
-                exchangeInstance.fetch = async function (...asked: unknown[]) {
+                exchangeInstance.fetch = async function (this: CcxtExchange, ...asked: Parameters<CcxtExchange['fetch']>) {
                     // (ccxt signs a request right before it sends it)
                     const account = aboutAccount;
                     try {
@@ -281,7 +287,7 @@ const ccxtConnector = {
                     }
                 };
                 const sign = exchangeInstance.sign;
-                exchangeInstance.sign = function (...request: unknown[]) {
+                exchangeInstance.sign = function (this: CcxtExchange, ...request: Parameters<CcxtExchange['sign']>) {
                     // (Bitbns calls its own "v1" and "v2", and the public one "www"; KuCoin's earn is signed too)
                     const api = String(request[1]);
                     aboutAccount = name === 'bitbns' ? !/^www/.test(api) : /private/i.test(api) || (name === 'kucoin' && /^earn\b/.test(api));
@@ -316,8 +322,9 @@ const ccxtConnector = {
                 }
                 const overviewed = !!read;
                 if (!read) {
-                    let balances: Balances = await exchangeInstance.fetchTotalBalance();
-                    if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, exchangeInstance.currencies ?? {}));
+                    const instance = exchangeInstance;
+                    let balances: Balances = await totalBalance(instance);
+                    if (name === 'kraken') balances = add(ccxt, {}, balances, (code) => krakenCoin(code, instance.currencies ?? {}));
                     if (name === 'cryptocom') balances = cryptocomMain(exchangeInstance, ccxt, balances);
                     read = [[mainTitle(exchange), balances]];
                 }
@@ -351,12 +358,13 @@ const ccxtConnector = {
                     await needMarkets(name, exchangeInstance);
                 }
                 // (an amount too small to be written, below 1e-20, is none)
+                const instance = exchangeInstance;
                 const assetsOf = (account: Balances, title: string) => Object.entries(account)
                     .map(([currency, total]): [string, string] => [currency, written(total)])
                     .filter(([, total]) => Number(total))
                     .map(([currency, total]) => {
                         const holding = `${currency} ${title}`;
-                        const type = exchangeAssetType(currency, currencySigns(exchangeInstance, currency));
+                        const type = exchangeAssetType(currency, currencySigns(instance, currency));
                         return new AssetDTO(
                             `${exchange}_${holding}`,
                             currency,
@@ -375,8 +383,9 @@ const ccxtConnector = {
                 const assets = read.flatMap(([title, held]) => assetsOf(held, title));
                 return Object.assign(ApiResponse.success(200, assets), Object.keys(accounts).length ? {accounts} : {},
                     refused ? {overview: 'refused' as const} : {});
-            } catch (error: any) {
+            } catch (error) {
                 console.warn(`could not load ${exchange}:`, errorKind(error));
+                const failed = failedRequest(error);
                 const unreachable = ccxt.NetworkError && error instanceof ccxt.NetworkError;
                 // rejected keys or missing permissions: retrying won't help (see CCXT_REJECTED)
                 const rejected = ccxt.AuthenticationError && error instanceof ccxt.AuthenticationError
@@ -401,9 +410,9 @@ const ccxtConnector = {
                 return ApiResponse.fail(
                     letters ? CCXT_LETTERS : unsigned ? CCXT_UNSIGNED : closed ? CCXT_CLOSED : clock ? CCXT_CLOCK
                         : address ? (viaProxy(exchange) ? CCXT_OUR_ADDRESS : CCXT_YOUR_ADDRESS) : rejected ? CCXT_REJECTED
-                        : noResponse && proxyFailed !== null ? proxyFailed : unreachable ? CCXT_NO_ANSWER : error?.response?.status,
+                        : noResponse && proxyFailed !== null ? proxyFailed : unreachable ? CCXT_NO_ANSWER : statusOf(failed),
                     // (shown where there are no words of ours for it)
-                    withoutQuery(String(error.message || error.response?.data?.errorDescription || '')),
+                    withoutQuery(String(failed.message || failed.response?.data?.errorDescription || '')),
                 )
             } finally {
                 keepMarkets(name, exchangeInstance);

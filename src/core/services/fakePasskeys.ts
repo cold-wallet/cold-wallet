@@ -79,7 +79,8 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
         credentials: {
             async create(o?: CredentialCreationOptions) {
                 fake.lastCreate = o;
-                const pk = o!.publicKey!;
+                const pk = o?.publicKey;
+                if (!pk) throw new TypeError('no publicKey options');
                 const mode = takeNext();
                 if (mode === 'cancel') throw domError('NotAllowedError');
                 if (mode === 'broken') throw domError('NotReadableError'); // e.g. Chrome on Android
@@ -94,14 +95,15 @@ export function installFakePasskeys(options: Partial<Pick<PasskeyEnv, 'userAgent
             },
             async get(o?: CredentialRequestOptions) {
                 fake.lastGet = o;
-                const pk = o!.publicKey!;
+                const pk = o?.publicKey;
+                if (!pk) throw new TypeError('no publicKey options');
                 const mode = takeNext();
                 if (mode === 'cancel') throw domError('NotAllowedError');
                 if (mode === 'broken') throw domError('NotReadableError');
                 const allowed = (pk.allowCredentials ?? []).map((c) => toB64url(bytes(c.id)));
                 const id = fake.pick && allowed.includes(fake.pick) ? fake.pick : allowed.find((a) => fake.passkeys.has(a));
-                if (!id || !fake.passkeys.has(id)) throw domError('NotAllowedError');
-                const secret = fake.passkeys.get(id)!;
+                const secret = id ? fake.passkeys.get(id) : undefined;
+                if (!id || !secret) throw domError('NotAllowedError');
                 const raw = fromB64url(id);
                 if (mode === 'no-prf') return credential(raw, undefined) as unknown as Credential;
                 const p = pk.extensions?.prf;

@@ -36,7 +36,7 @@ const ACCOUNTS: Record<string, [keyof OkxAccount, (c: OkxCredentials, m: OkxCurr
 };
 const PRICES_INTERVAL_MS = 15_000;
 
-const clockOff = (e: unknown) => CLOCK_OKX_CODES.includes(String((e as any)?.code));
+const clockOff = (e: unknown) => CLOCK_OKX_CODES.includes(String((e as { code?: unknown } | null)?.code));
 
 /** Retry or give up. Network errors and throttling are retried. Any other error on the trading
  *  account means the keys don't work; on another account or a single coin, that it isn't there (or these keys
@@ -47,7 +47,7 @@ export function okxFailKind(scope: string, e: unknown): FailKind {
 }
 const sameCredentials = (a: OkxCredentials, b: OkxCredentials) =>
     a.apiKey === b.apiKey && a.apiSecret === b.apiSecret && a.apiPass === b.apiPass;
-const message = (e: unknown) => (e as any)?.msg || (e as any)?.message || String(e);
+const message = (e: unknown) => (e as { msg?: string, message?: string } | null)?.msg || (e as { message?: string } | null)?.message || String(e);
 
 const useOkxLoader = (
     isDemoMode: boolean,
@@ -75,7 +75,7 @@ const useOkxLoader = (
     const pricesAtStart = useAnsweredAtStart();
     const pricesRunner = useScopedRunner(tracker, false);
     const loadOkxPrices = (manual = false) => pricesRunner([PRICES_SCOPE], manual, async (_, settle) => {
-        const response: ApiResponse<{ [p: string]: string } | any> = await okxApiClient.fetchPrices();
+        const response: ApiResponse<{ [p: string]: string }> = await okxApiClient.fetchPrices();
         if (response.success) {
             setOkxPrices(response.result);
             setOkxPricesLoaded(true);
@@ -127,7 +127,7 @@ const useOkxLoader = (
     const loadOkxCurrencies = (manual = false) => {
         marketsTriedAt.current = Date.now();
         return pricesRunner([PAIRS_SCOPE], manual, async (_, settle) => {
-            const response: ApiResponse<{ [index: string]: OkxCurrencyResponse } | any> = await okxApiClient.fetchCurrencies();
+            const response: ApiResponse<{ [index: string]: OkxCurrencyResponse }> = await okxApiClient.fetchCurrencies();
             if (response.success && plausibleMarkets(response.result)) {
                 setOkxCurrencies(response.result);
                 setOkxCurrenciesFetchedAt(Date.now());
