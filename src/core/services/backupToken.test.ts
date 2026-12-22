@@ -1,7 +1,7 @@
 import { deflateSync } from 'fflate';
 import { createV3With, type VaultKeys } from './KeyVault';
 import { newPinKey, seal, type PinKey } from './PinVault';
-import { DEFAULT_PIN_CODE, initUserDataHolder } from './UserDataService';
+import { DEFAULT_PIN_CODE, initUserDataHolder } from './storedWallet';
 import { longBackupToken, readShortToken, shortBackupToken } from './backupToken';
 import { fullData, MAX_DATA_BYTES, packData, unpackData } from './backupData';
 import { parseBackupToken } from './userDataValidation';

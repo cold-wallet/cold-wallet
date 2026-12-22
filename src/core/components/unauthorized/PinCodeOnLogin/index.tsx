@@ -17,7 +17,7 @@ import { BROWSER_PHRASE_ERROR } from "../../passphrase/passPhraseText";
 import { NewerFormatError } from "../../../services/PinVault";
 import { DeviceKeyMissingError, type UnlockMethod } from "../../../services/KeyVault";
 import { PasskeyCancelledError, PasskeyPrfUnsupportedError, type PasskeyCandidate } from "../../../services/passkey";
-import type { LockReason, PassPhraseCheck, PasskeyCheck, PasskeyOnOpen, UnlockOptions } from "../../../services/UserDataService";
+import type { LockReason, PassPhraseCheck, PasskeyCheck, PasskeyOnOpen, UnlockOptions } from "../../../services/storedWallet";
 import { AUTO_LOCK_AFTER } from "../../../utils/useIdleLock";
 import type { LockScreenState } from "../../../utils/useUpdate";
 import VaultEmblem from "../../vault/VaultEmblem";

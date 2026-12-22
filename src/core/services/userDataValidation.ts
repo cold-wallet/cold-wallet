@@ -1,10 +1,10 @@
 // services/userDataValidation.ts — checks a pasted backup token before it can replace what's stored.
-// (Data decrypted from localStorage is canonicalised in UserDataService.sanitizeUserData.)
+// (Data decrypted from localStorage is canonicalised in useUserDataService.sanitizeUserData.)
 import { z } from 'zod';
 import UserDataHolder from '../domain/UserDataHolder';
 import cypherService from './CypherService';
 import UserData from '../domain/UserData';
-import { DEFAULT_PIN_CODE, openUserDataHolder, type ImportedWallet } from './UserDataService';
+import { DEFAULT_PIN_CODE, openUserDataHolder, type ImportedWallet } from './storedWallet';
 import { isNewerFormat, isSealed, isSealedByNewer, NewerFormatError, seal, WrongPinError } from './PinVault';
 import { readShortToken } from './backupToken';
 import { backupLockOf, isV3, isV3FromNewer, openV3, portableV3, sealV3, v3Info, WrongPassPhraseError, type PassPhraseKind } from './KeyVault';

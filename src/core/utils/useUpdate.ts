@@ -26,7 +26,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { newerBuild, reloadedUnremembered, reloadInto } from './update';
 import { onPasskeyPrompt, passkeyPromptOpen } from '../services/passkey';
-import type { LockReason } from '../services/UserDataService';
+import type { LockReason } from '../services/storedWallet';
 
 /** The site is asked at most this often while the page stays as it is (locked, with nobody there). */
 export const UPDATE_CHECK_EVERY = 5 * 60_000;

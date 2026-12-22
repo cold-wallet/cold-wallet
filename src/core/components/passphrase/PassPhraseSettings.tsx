@@ -12,7 +12,7 @@ export type PassPhraseSettingsProps = ConfirmWalletProps & Pick<SettingsProps,
   | 'isDemoMode' | 'setPassPhrase'
   | 'importOrExportSettingRequested' | 'setImportOrExportSettingRequested' | 'setPassPhraseJustSet'
   | 'setPassPhraseSettingsRequested' | 'setPasskeySettingsRequested'>;
-import type { PinCheck } from '../../services/UserDataService';
+import type { PinCheck } from '../../services/storedWallet';
 import type { PassPhraseKind } from '../../services/KeyVault';
 import {
   checkOwnPassPhrase, generatePassPhrase, GENERATED_WORDS, hasForeignLetters, MAX_LENGTH, MAX_OWN_WORDS, MIN_OWN_LENGTH, normalizePassPhrase, randomIndex,

@@ -2,7 +2,7 @@ import AssetDTO, {AssetType} from "../../domain/AssetDTO";
 import uuidGenerator from "../uuidGenerator";
 import UserData, {MetaMaskIntegrationSettingsData, UserSettings} from "../../domain/UserData";
 import {AddressBalanceResult, MetaMaskAccount} from "../../integrations/metamask/MetaMaskWallet";
-import {initUserDataHolder} from "../../services/UserDataService";
+import {initUserDataHolder} from "../../services/storedWallet";
 import type {ChainNetwork} from "../../integrations/chains/chainAddresses";
 import {ChainBalance, NATIVE} from "../../integrations/chains/readChains";
 

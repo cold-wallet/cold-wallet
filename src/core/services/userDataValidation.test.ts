@@ -1,6 +1,6 @@
 import UserData, { UserSettings } from '../domain/UserData';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
-import { initUserDataHolder, sanitizeUserData, sealUserDataHolder } from './UserDataService';
+import { initUserDataHolder, sanitizeUserData, sealUserDataHolder } from './storedWallet';
 import { newPinKey } from './PinVault';
 import { createV3With } from './KeyVault';
 import UserDataHolder from '../domain/UserDataHolder';

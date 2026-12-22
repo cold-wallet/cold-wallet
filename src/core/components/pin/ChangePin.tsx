@@ -10,7 +10,7 @@ import type { ConfirmWalletProps } from '../passkey/ConfirmWallet';
 export type ChangePinProps = ConfirmWalletProps
   & Pick<SettingsProps, 'setWalletPin' | 'demoPage' | 'setPinChanged' | 'setPinCodeSettingsRequested'>;
 import PinSetup from './PinSetup';
-import type { PinCheck } from '../../services/UserDataService';
+import type { PinCheck } from '../../services/storedWallet';
 import ConfirmWallet from '../passkey/ConfirmWallet';
 import { confirmWays } from '../passkey/walletWays';
 

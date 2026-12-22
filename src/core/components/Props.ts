@@ -1,7 +1,7 @@
 import {Dispatch, SetStateAction} from "react";
 import UserData, {TrackedAddress, UserDataChange} from "../domain/UserData";
 import UserDataHolder from "../domain/UserDataHolder";
-import type {ImportedWallet, PinCheck} from "../services/UserDataService";
+import type {ImportedWallet, PinCheck} from "../services/storedWallet";
 import type {PassPhraseKind, V3Info} from "../services/KeyVault";
 import type {PasskeyCandidate} from "../services/passkey";
 import AssetDTO from "../domain/AssetDTO";
@@ -64,7 +64,7 @@ export interface RefreshControls {
 export interface WalletProps {
     anyAssetExist: boolean,
     userData: UserData,
-    /** change the wallet, from its data as it is now (see UserDataService) */
+    /** change the wallet, from its data as it is now (see useUserDataService) */
     changeUserData: (change: UserDataChange) => void,
     userDataHolder: UserDataHolder,
     isDemoMode: boolean,

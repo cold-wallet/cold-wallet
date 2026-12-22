@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import Home from './Home';
-import { HOLDER_KEY } from './core/services/UserDataService';
+import { HOLDER_KEY } from './core/services/storedWallet';
 
 const landing = () => screen.queryAllByRole('link', { name: 'Open the app' });
 const shownAgain = () => {

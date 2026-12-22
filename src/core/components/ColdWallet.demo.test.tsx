@@ -4,7 +4,7 @@ import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import StorageRepositoryFactory from '../../web/storage/StorageRepositoryFactory';
 import InMemoryStorage from '../../web/storage/InMemoryStorage';
-import { DEFAULT_PIN_CODE, initUserDataHolder } from '../services/UserDataService';
+import { DEFAULT_PIN_CODE, initUserDataHolder } from '../services/storedWallet';
 import cypherService from '../services/CypherService';
 import UserData from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';

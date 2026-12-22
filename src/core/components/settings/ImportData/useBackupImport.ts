@@ -10,7 +10,7 @@ import { useState } from "react";
 import type Props from "../../Props";
 import { dataImporter } from "./index";
 import { BACKUP_ERROR_TEXT, parseBackupToken, type BackupError, type BackupResult } from "../../../services/userDataValidation";
-import type { ImportedWallet } from "../../../services/UserDataService";
+import type { ImportedWallet } from "../../../services/storedWallet";
 import type { PassPhraseKind } from "../../../services/KeyVault";
 import type { PasskeyCandidate } from "../../../services/passkey";
 import { PIN_MIN } from "../../pin/PinPad";

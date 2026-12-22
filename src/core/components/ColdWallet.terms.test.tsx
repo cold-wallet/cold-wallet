@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
-import { initUserDataHolder, sealUserDataHolder } from '../services/UserDataService';
+import { initUserDataHolder, sealUserDataHolder } from '../services/storedWallet';
 import { newPinKey } from '../services/PinVault';
 import UserData, { UserSettings } from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';

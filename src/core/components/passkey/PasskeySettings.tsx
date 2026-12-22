@@ -11,7 +11,7 @@ import type { ConfirmWalletProps } from './ConfirmWallet';
 
 export type PasskeySettingsProps = ConfirmWalletProps
   & Pick<SettingsProps, 'addPasskey' | 'removePasskey' | 'closeSettings' | 'setPasskeySettingsRequested'>;
-import type { PinCheck } from '../../services/UserDataService';
+import type { PinCheck } from '../../services/storedWallet';
 import type { PasskeyInfo } from '../../services/KeyVault';
 import { passkeysKeptHere } from '../../services/passkey';
 import PassPhraseDialog from '../passphrase/PassPhraseDialog';

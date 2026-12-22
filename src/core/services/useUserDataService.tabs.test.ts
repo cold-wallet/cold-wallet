@@ -1,6 +1,6 @@
 // One wallet in several tabs of a browser: it is open in the one it was opened in last.
 import { act, renderHook, waitFor } from '@testing-library/react';
-import UserDataService from './UserDataService';
+import useUserDataService from './useUserDataService';
 import UserData from '../domain/UserData';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import UserDataStorageRepositoryFactory from '../../web/storage/UserDataStorageRepositoryFactory';
@@ -34,7 +34,7 @@ function browser() {
       storedSealed: (key) => { const raw = storage.getItem(key); return raw === null ? null : JSON.parse(raw).encryptedData; },
       openTab: openTabIn(storage),
     };
-    const hook = renderHook(() => UserDataService({ storageFactory: factory }));
+    const hook = renderHook(() => useUserDataService({ storageFactory: factory }));
     return { svc: () => hook.result.current, tab, close: () => { tabs.splice(tabs.indexOf(tab), 1); hook.unmount(); } };
   };
   const deliver = () => act(async () => { while (events.length) { events.shift()!(); await sleep(0); } await sleep(5); });
