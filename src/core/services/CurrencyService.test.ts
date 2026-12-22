@@ -2,6 +2,7 @@ import { CurrencyService } from './CurrencyService';
 import type FiatCurrency from '../fiatCurrencies/FiatCurrency';
 import type BinanceCurrencyResponse from '../integrations/binance/BinanceCurrencyResponse';
 import type CoinGeckoCurrencyResponse from '../integrations/coingecko/CoinGeckoCurrencyResponse';
+import type OkxCurrencyResponse from '../integrations/okx/OkxCurrencyResponse';
 
 const service = (binance: string[], monobank: string[], coingecko: { [code: string]: string }) => new CurrencyService(
   Object.fromEntries(binance.map((c) => [c, {} as BinanceCurrencyResponse])),
@@ -25,5 +26,17 @@ describe('CurrencyService choices', () => {
     const choices = service(['EUR', 'ETH'], [], {}).getCurrencyChoices();
     expect(choices.map((c) => [c.code, c.kind])).toEqual([['ETH', 'crypto'], ['EUR', 'fiat']]);
     expect(choices[1].name).toBe('Euro');
+  });
+
+  it('takes each source\'s currencies by its name (CurrencyService.of)', () => {
+    const choices = CurrencyService.of({
+      binance: { ETH: {} as BinanceCurrencyResponse },
+      monobank: { UAH: { name: 'UAH fiat' } as FiatCurrency },
+      okx: { DOT: {} as OkxCurrencyResponse },
+      coinGecko: { SOL: { name: 'Solana' } as CoinGeckoCurrencyResponse },
+    }).getCurrencyChoices();
+    expect(choices.map((c) => [c.code, c.kind, c.name])).toEqual([
+      ['DOT', 'crypto', undefined], ['ETH', 'crypto', undefined], ['SOL', 'crypto', 'Solana'], ['UAH', 'fiat', 'UAH fiat'],
+    ]);
   });
 });
