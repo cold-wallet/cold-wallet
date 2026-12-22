@@ -50,8 +50,12 @@ function searchCurrencies(options: CurrencyChoice[], query: string, limit = 60):
     .map((x) => x.o);
 }
 
+export type EditDialogProps = Pick<Props,
+  | 'userData' | 'changeUserData' | 'anyAssetExist' | 'demoPage' | 'allAssets' | 'saveAddress' | 'refresh'
+  | 'currencyOptions' | 'prefetchPrice' | 'binanceCurrencies'>;
+
 export default function EditDialog({ props, editing, onClose, onSettings }: {
-  props: Props;
+  props: EditDialogProps;
   /** the holding edited; null: a new one is added */
   editing: AssetDTO | null;
   onClose: () => void;

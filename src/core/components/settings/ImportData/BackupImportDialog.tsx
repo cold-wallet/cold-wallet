@@ -2,13 +2,12 @@
 // dialog of its own. Used by the start screen's "Import wallet", also when it is shown over a locked
 // wallet after "Forgot PIN?". Nothing is replaced until the token decrypts and validates.
 import React, { type ReactNode, useRef } from "react";
-import Props from "../../Props";
-import { useBackupImport } from "./useBackupImport";
+import { useBackupImport, type BackupImportProps } from "./useBackupImport";
 import BackupImportFields from "./BackupImportFields";
 import useBackCloses from "../../../utils/useBackCloses";
 
 interface BackupImportDialogProps {
-    props: Props;
+    props: BackupImportProps;
     title: string;
     intro: ReactNode;
     submitLabel: string;

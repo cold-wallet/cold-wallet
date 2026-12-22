@@ -1,7 +1,14 @@
 // components/dashboard/LoadingView.tsx — market-data sync screen (new look) driven by the REAL
 // loader flags from Props (Binance / OKX / CoinGecko / Monobank). Shown until `loaded`.
 import React from 'react';
-import Props from '../Props';
+import type { MarketProps } from '../Props';
+
+/** The loaders' flags it shows. */
+export type LoadingViewProps = Pick<MarketProps,
+  | 'binancePrices' | 'binancePricesLoaded' | 'binanceCurrencies' | 'binanceCurrenciesLoaded'
+  | 'okxPrices' | 'okxPricesLoaded' | 'okxCurrencies' | 'okxCurrenciesLoaded'
+  | 'coinGeckoPricesLoaded' | 'coinGeckoCurrencies' | 'coinGeckoCurrenciesLoaded'
+  | 'monobankCurrencies' | 'monobankRates'>;
 import { SourceMark } from './AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
 
@@ -19,7 +26,7 @@ function money(s: string | undefined): string {
   return isFinite(n) ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 }) : '…';
 }
 
-export default function LoadingView({ props }: { props: Props }) {
+export default function LoadingView({ props }: { props: LoadingViewProps }) {
   const steps: Step[] = [
     {
       key: 'binance', label: 'Binance', tint: '#e0a82e', mark: 'B',

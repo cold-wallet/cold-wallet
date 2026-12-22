@@ -5,6 +5,11 @@
 // they are shown but not changed. What is typed and not saved stays in this form, and goes with it.
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import type { SettingsProps } from './settingsNav';
+import type { ConfirmWalletProps } from '../passkey/ConfirmWallet';
+
+export type IntegrationFormProps = ConfirmWalletProps & Pick<SettingsProps,
+  | 'userData' | 'demoPage' | 'integrationSwitches' | 'saveIntegrationKeys' | 'removeIntegrationKeys' | 'refresh'
+  | 'setIntegrationWindowNameSelected'>;
 import ccxtConnector from '../../integrations/ccxt/ccxtConnector';
 import {
   anythingSaved, ccxtFields, filled, isSwitchedOn, KeyField, Keys, ownFields, sameKeys, savedKeys,
@@ -55,7 +60,7 @@ function useFields(name: string, demo: boolean): { fields: KeyField[] | null; kn
   return { fields: ccxtFields(name, Array.isArray(required) ? required : undefined), known: !look || required !== null };
 }
 
-export default function IntegrationForm({ props, name }: { props: SettingsProps; name: string }) {
+export default function IntegrationForm({ props, name }: { props: IntegrationFormProps; name: string }) {
   const { settings } = props.userData;
   const demo = !!props.demoPage;
   const askReal = useContext(AskRealWallet);

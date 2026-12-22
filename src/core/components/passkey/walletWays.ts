@@ -4,7 +4,10 @@ import type Props from '../Props';
 export type Way = 'pin' | 'passkey' | 'phrase';
 
 /** The ways the open wallet can be confirmed with in this browser. */
-export function confirmWays(props: Pick<Props, 'vaultInfo' | 'userDataHolder' | 'passkeysHere'>): Record<Way, boolean> {
+/** What confirmWays reads of the app. */
+export type WalletWaysProps = Pick<Props, 'vaultInfo' | 'userDataHolder' | 'passkeysHere'>;
+
+export function confirmWays(props: WalletWaysProps): Record<Way, boolean> {
     const info = props.vaultInfo;
     return {
         passkey: props.passkeysHere && !!info?.passkeys.length,

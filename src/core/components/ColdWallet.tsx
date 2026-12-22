@@ -770,34 +770,28 @@ export default function ColdWallet(
         termsAndPolicyAgreed, setTermsAndPolicyAgreed,
 
         integrationSwitches, saveIntegrationKeys, removeIntegrationKeys,
-        ccxtUserData,
 
         monobankCurrencies, monobankRates,
-        monobankUserData,
 
         binanceCurrencies, binanceCurrenciesLoaded,
         binancePrices, binancePricesLoaded,
-        binanceUserData,
 
         okxCurrencies, okxCurrenciesLoaded,
         okxPrices, okxPricesLoaded,
-        okxUserData,
 
         coinGeckoCurrencies, coinGeckoCurrenciesLoaded,
-        coinGeckoPrices, coinGeckoPricesLoaded,
+        coinGeckoPricesLoaded,
         prefetchPrice: prefetchCoinGeckoPrice,
 
         metaMaskSettingsEnabled,
         metaMaskHasProvider,
         metaMaskSwitch,
-        metaMaskAssets: addressAssets,
-        refreshMetaMaskAsset,
         metaMaskWallet,
         metaMaskGiven,
         saveAddress, removeMetaMaskAddress,
         searchAllMetaMaskTokens,
 
-        loadMonobankUserData, loadBinanceUserData, loadOkxUserData, loaded, syncing,
+        loaded, syncing,
         pricesStale, pricePending, allAssets, refresh,
 
         firstPageChartView, setFirstPageChartView,
@@ -810,7 +804,6 @@ export default function ColdWallet(
         passkeysHere, verifyPasskey, addPasskey, removePasskey,
         createWallet, createWalletWithPasskey,
         lockWallet: () => lockWallet('manual'),
-        currencyService,
         priceService,
         currencyOptions,
     };

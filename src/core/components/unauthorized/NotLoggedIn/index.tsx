@@ -7,7 +7,11 @@ import React, { useRef, useState, type ReactNode } from "react";
 import { page } from '../../../utils/page';
 import DeviceUnlockSetup from "../../passkey/DeviceUnlockSetup";
 import BackupImportDialog from "../../settings/ImportData/BackupImportDialog";
-import Props from "../../Props";
+import type { BackupImportProps } from "../../settings/ImportData/useBackupImport";
+import type { StartProps } from "../../Props";
+
+/** What the start screen reads of the app: the terms, a new wallet, a backup restored. */
+export type NotLoggedInProps = StartProps & BackupImportProps;
 
 interface Option {
     key: string;
@@ -20,7 +24,7 @@ interface Option {
 }
 
 export default function NotLoggedIn({ props, replacing }: {
-    props: Props,
+    props: NotLoggedInProps,
     /** a locked wallet is on this device; `onBack` returns to its PIN screen */
     replacing?: { onBack: () => void },
 }) {
@@ -145,7 +149,7 @@ export default function NotLoggedIn({ props, replacing }: {
     );
 }
 
-function WelcomeImport({ props, replacing, onClose }: { props: Props, replacing: boolean, onClose: () => void }) {
+function WelcomeImport({ props, replacing, onClose }: { props: BackupImportProps, replacing: boolean, onClose: () => void }) {
     // Same flow as Settings → Import: the token (and its PIN, if it has one) is decrypted and
     // validated before anything is replaced; a rejected token keeps the dialog open with the reason.
     return <BackupImportDialog props={props}

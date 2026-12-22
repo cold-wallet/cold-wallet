@@ -3,6 +3,12 @@
 // it gives them (it would give them again). Each says what it holds, or how far the search of its tokens is. All is saved at once.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { SettingsProps } from './settingsNav';
+import type { IntegrationActionsProps } from './integrationActions';
+
+export type AddressesSettingsProps = IntegrationActionsProps & Pick<SettingsProps,
+  | 'changeUserData' | 'saveAddress' | 'removeMetaMaskAddress' | 'searchAllMetaMaskTokens' | 'refresh'
+  | 'allAssets' | 'priceService' | 'pricePending' | 'totalCurrency' | 'hideAmounts'
+  | 'setIntegrationWindowNameSelected'>;
 import { withSettings, type TrackedAddress } from '../../domain/UserData';
 import { isAddressAsset } from '../../domain/AssetDTO';
 import { sameAddress } from '../../integrations/metamask/scanQueue';
@@ -43,7 +49,7 @@ export const AddressesIcon = () => (
   </svg>
 );
 
-export default function AddressesSettings({ props }: { props: SettingsProps }) {
+export default function AddressesSettings({ props }: { props: AddressesSettingsProps }) {
   const askReal = useContext(AskRealWallet);
   const demo = props.demoPage;
   const tracked = trackedAddresses(props.userData.settings);
