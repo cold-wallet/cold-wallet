@@ -524,6 +524,29 @@ describe('a lock closes every window, and nothing typed survives it', () => {
   });
 });
 
+describe('a wallet this browser couldn\'t save', () => {
+  it('its note\'s "Export backup" opens Settings at Export, and Back leads to the start of Settings', async () => {
+    // the browser says nothing is stored (storage full): the wallet stays open, and says so after its next save
+    const wallet = memoryWallet(await sealed('2580', [BTC]));
+    const factory = { ...wallet.factory, isStored: () => false } as UserDataStorageFactory;
+    render(<ColdWallet properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: factory,
+      integrationUserDataStorageFactory: inMemoryStorageFactory,
+    }} />);
+    await enterPin('2580');
+    edit('Cold storage');
+    await screen.findByRole('heading', { name: 'Edit holding' });
+    fireEvent.change(amountField(), { target: { value: '0.6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const note = await screen.findByText(/couldn.t save the wallet/);
+    fireEvent.click(within(note).getByRole('button', { name: 'Export backup' }));
+    await screen.findByText('Export backup', { selector: 'b' });
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    await waitFor(() => expect(settingsMain()).toBeTruthy());
+  });
+});
+
 describe('the start screen', () => {
   async function toStartScreen() {
     const wallet = memoryWallet(await sealed('2580', [BTC]));
