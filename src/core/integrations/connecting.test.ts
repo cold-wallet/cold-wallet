@@ -64,6 +64,19 @@ describe('what the form says of the accounts of an exchange', () => {
             .toBe('Gate didn’t give the balances of its Earn account. Check the keys’ permissions.');
     });
 
+    it('its accounts retried while its own balances come: by their titles, in its order', () => {
+        const status = fail(fail({}, 'ccxt:whitebit/collateral', T, 'No answer', 'retry'), 'ccxt:whitebit/main', T, 'No answer', 'retry');
+        expect(onState(fail({}, 'ccxt:whitebit/collateral', T, 'No answer', 'retry'), 'whitebit', 'WhiteBIT', 'keys'))
+            .toMatchObject({state: 'On', note: 'Couldn’t read the Collateral account of WhiteBIT. Trying again…'});
+        expect(onState(status, 'whitebit', 'WhiteBIT', 'keys').note).toBe('Couldn’t read the Main and Collateral accounts of WhiteBIT. Trying again…');
+        // (the list of integrations says it too: it isn't about the keys)
+        expect(onState(status, 'whitebit', 'WhiteBIT', 'keys', false).note).toBe('Couldn’t read the Main and Collateral accounts of WhiteBIT. Trying again…');
+        // (its own balances retried too: more than its accounts)
+        expect(onState(fail(status, 'ccxt:whitebit', T, 'No answer', 'retry'), 'whitebit', 'WhiteBIT', 'keys').note).toBe('Couldn’t update all balances. Trying again…');
+        // (one retried quietly reads as loading)
+        expect(onState(fail({}, 'ccxt:whitebit/collateral', T, 'No answer', 'retry', true), 'whitebit', 'WhiteBIT', 'keys').note).toBe('Balances update automatically');
+    });
+
     it('another of its accounts retried leaves it said', () => {
         const status = fail(refused({}, 'ccxt:gate/earn'), 'ccxt:gate/futures', T + 60_000, 'No answer', 'retry');
         expect(onState(status, 'gate', 'Gate', 'keys').note).toBe('Gate didn’t give the balances of its Earn account. Check the keys’ permissions.');

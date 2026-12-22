@@ -745,6 +745,23 @@ body {
 .group__refresh.spinning, .group__refresh.is-warn, .group__refresh.is-error { visibility: visible; }
 
 @media (hover: none) { .group__refresh { visibility: visible; } }
+/* what a refresh button's tooltip says, on a touch screen while it is held down (see RefreshButton) */
+.refresh { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.refresh-tip {
+  position: fixed; left: 0; top: 0; z-index: 1000; width: max-content; max-width: min(290px, calc(100vw - 16px));
+  padding: 10px 12px; border-radius: 12px; background: var(--card-hi); border: 1px solid var(--line-2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .55); color: var(--ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.refresh-tip::before {
+  content: ""; position: absolute; top: -6px; left: calc(var(--arrow, 20px) - 5px); width: 10px; height: 10px;
+  background: var(--card-hi); border-left: 1px solid var(--line-2); border-top: 1px solid var(--line-2); transform: rotate(45deg);
+}
+.refresh-tip--above::before { top: auto; bottom: -6px; transform: rotate(225deg); }
+.refresh-tip__head { font-weight: 600; }
+.refresh-tip__line { color: var(--ink-2); }
+.refresh-tip--warn .refresh-tip__line { color: var(--warn); }
+.refresh-tip--error .refresh-tip__line { color: var(--danger); }
+.refresh-tip__when { color: var(--ink-2); font-size: 12px; }
 /* long background job with a known size (MetaMask token search) */
 .scanline { display: flex; align-items: center; gap: 8px; padding: 0 6px 9px; font-size: 11px; color: var(--ink-3); }
 .scanline__bar { flex: 1; height: 3px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
