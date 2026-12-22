@@ -41,14 +41,16 @@ beforeEach(() => {
   binanceAsked = [];
   // (as the client does: each section answered goes into the account as it was last read)
   vi.spyOn(binanceApiClient, 'getUserInfoAsync').mockImplementation(async (_key, _secret, _currencies, latest, sections, onSection) => {
-    binanceAsked.push([...sections]);
+    const asked = [...(sections ?? [])];
+    binanceAsked.push(asked);
     let info: AccountInfo = latest ?? new AccountInfo();
-    for (const section of sections) {
+    for (const section of asked) {
       info = Object.assign(new AccountInfo(), info, section === 'spot'
         ? { account: { accountType: 'SPOT', balances: [binanceBtc] } as unknown as SpotAccount }
         : { [section]: [] });
-      onSection(section, info, null);
+      onSection?.(section, info, null);
     }
+    return info;
   });
   vi.spyOn(okxApiClient, 'fetchPrices').mockResolvedValue(ApiResponse.fail(0, 'offline') as never)
     .mockResolvedValueOnce(ApiResponse.success(200, { 'BTC-USDT': '60000' }));
