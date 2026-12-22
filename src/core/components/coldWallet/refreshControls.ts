@@ -3,23 +3,18 @@
 import AssetDTO, {isAddressAsset} from '../../domain/AssetDTO';
 import type {RefreshControls} from '../Props';
 import type {RefreshTracker} from '../../refresh/useRefreshTracker';
-import {assetRefreshScope, okxPartScope} from '../../refresh/scopes';
+import {assetRefreshScope} from '../../refresh/scopes';
 import {isAddressSource, METAMASK} from '../../refresh/scopeKeys';
-import {binanceSectionOf} from '../../integrations/binance/binanceApiClient';
-import {okxAssetPart} from '../../integrations/okx/okxApiClient';
 import type BinanceLoader from '../../integrations/binance/BinanceLoader';
-import type OkxLoader from '../../integrations/okx/OkxLoader';
-import type MonobankLoader from '../../integrations/monobank/MonobankLoader';
 import type CcxtLoader from '../../integrations/ccxt/CcxtLoader';
 import type CoinGeckoLoader from '../../integrations/coingecko/CoinGeckoLoader';
 import type CoinGeckoRatesLoader from '../../integrations/coingecko/CoinGeckoRatesLoader';
 import type MetaMaskLoader from '../../integrations/metamask/MetaMaskLoader';
 import type ChainAddressLoader from '../../integrations/chains/ChainAddressLoader';
+import type {KeyedSource} from './keyedSources';
 
-export default function refreshControls({refreshTracker, wakeBalances, chains, ...s}:
-    Pick<ReturnType<typeof BinanceLoader>, 'refreshBinance' | 'refreshBinancePrices' | 'binanceUserData'>
-    & Pick<ReturnType<typeof OkxLoader>, 'refreshOkx' | 'refreshOkxPrices'>
-    & Pick<ReturnType<typeof MonobankLoader>, 'refreshMonobank' | 'refreshMonobankRates'>
+export default function refreshControls({refreshTracker, wakeBalances, keyedSources, chains, ...s}:
+    Pick<ReturnType<typeof BinanceLoader>, 'binanceUserData'>
     & Pick<ReturnType<typeof CcxtLoader>, 'refreshCcxt'>
     & Pick<ReturnType<typeof CoinGeckoLoader>, 'refreshCoinGeckoPrices' | 'coinListRetryAt'>
     & Pick<ReturnType<typeof CoinGeckoRatesLoader>, 'refreshCoinGeckoRates'>
@@ -29,18 +24,18 @@ export default function refreshControls({refreshTracker, wakeBalances, chains, .
     refreshTracker: RefreshTracker,
     /** a refresh may load balances at once (see useMarketActive) */
     wakeBalances: () => void,
+    /** Binance, OKX and Monobank (see keyedSources) */
+    keyedSources: KeyedSource[],
     /** the wallet's Tron, TON, Bitcoin, Litecoin and Solana addresses */
     chains: ReturnType<typeof ChainAddressLoader>,
 }): RefreshControls {
     const refreshPrices = () => Promise.all([
-        s.refreshBinancePrices(), s.refreshOkxPrices(), s.refreshMonobankRates(), s.refreshCoinGeckoPrices(),
-        s.refreshCoinGeckoRates(),
+        ...keyedSources.map((source) => source.refreshPrices()), s.refreshCoinGeckoPrices(), s.refreshCoinGeckoRates(),
     ]);
     function refreshSource(sourceKey: string) {
         wakeBalances();
-        if (sourceKey === 'binance') void s.refreshBinance();
-        else if (sourceKey === 'okx') void s.refreshOkx();
-        else if (sourceKey === 'monobank') void s.refreshMonobank();
+        const keyed = keyedSources.find((source) => source.key === sourceKey);
+        if (keyed) void keyed.refresh();
         else if (chains.isChainSource(sourceKey)) void chains.refreshChains(sourceKey);
         else if (sourceKey === METAMASK || isAddressSource(sourceKey)) void s.refreshMetaMask(sourceKey);
         else if (sourceKey.startsWith('ccxt:')) void s.refreshCcxt([sourceKey.slice('ccxt:'.length)]);
@@ -48,22 +43,15 @@ export default function refreshControls({refreshTracker, wakeBalances, chains, .
     function refreshAll() {
         wakeBalances();
         void refreshPrices();
-        void s.refreshBinance();
-        void s.refreshOkx();
-        void s.refreshMonobank();
+        keyedSources.forEach((source) => void source.refresh());
         void s.refreshCcxt();
         void s.refreshMetaMask();
         void chains.refreshChains();
     }
     function refreshAsset(asset: AssetDTO) {
         wakeBalances();
-        if (asset.isBinanceAsset) {
-            const section = binanceSectionOf(s.binanceUserData, asset.id);
-            if (section) void s.refreshBinance([section]);
-        } else if (asset.isOkxAsset) {
-            const part = okxAssetPart(asset.id);
-            if (part) void s.refreshOkx([okxPartScope(part)]);
-        } else if (chains.isChainHolding(asset.id)) {
+        if (keyedSources.some((source) => source.refreshHolding(asset))) return;
+        if (chains.isChainHolding(asset.id)) {
             void chains.refreshChainAsset(asset.id);
         } else if (isAddressAsset(asset)) {
             void s.refreshMetaMaskAsset(asset.id);

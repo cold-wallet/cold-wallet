@@ -24,6 +24,16 @@ export class CurrencyService {
     ) {
     }
 
+    /** The currencies of each source, by name. */
+    static of(c: {
+        binance: { [index: string]: BinanceCurrencyResponse },
+        monobank: { [index: string]: FiatCurrency },
+        okx: { [index: string]: OkxCurrencyResponse },
+        coinGecko: { [index: string]: CoinGeckoCurrencyResponse },
+    }): CurrencyService {
+        return new CurrencyService(c.binance, c.monobank, c.okx, c.coinGecko);
+    }
+
     /**
      * Every currency and coin, by code (a fiat before a coin of the same code). Monobank's are fiat. An
      * exchange's are coins, except those with a fiat's code: exchanges hold fiat too (EUR on Binance).

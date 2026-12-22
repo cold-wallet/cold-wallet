@@ -20,6 +20,19 @@ function isFiat(currency: string) {
 /** a price was found: not 0 (none), NaN or Infinity (a rate missing on the way) */
 const known = (n: number) => isFinite(n) && n !== 0;
 
+/** The prices of each source (see PriceService.of). */
+export interface SourcePrices {
+    /** Binance's, by its pair ("BTCUSDT") */
+    binance: { [p: string]: string },
+    /** Monobank's rates of fiat (to UAH) */
+    monobank: MonobankCurrencyResponse[],
+    /** OKX's, by its pair ("BTC-USDT") */
+    okx: { [p: string]: string },
+    coinGecko: CoinGeckoPriceResponse,
+    /** USD for 1 unit of each fiat currency (CoinGecko's) */
+    fiatRates: FiatRates,
+}
+
 export default class PriceService {
     constructor(
         private binancePrices: { [p: string]: string },
@@ -32,6 +45,11 @@ export default class PriceService {
         /** asked where these prices give none (see `or`) */
         private fallback: PriceService | null = null,
     ) {
+    }
+
+    /** The prices of each source, by name. */
+    static of(p: SourcePrices): PriceService {
+        return new PriceService(p.binance, p.monobank, p.okx, p.coinGecko, p.fiatRates);
     }
 
     /** These prices, and `fallback`'s where they give none: the prices that came on this visit first, and one

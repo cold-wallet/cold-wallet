@@ -84,14 +84,14 @@ export default function useWalletHistory({
                     addresses: addressSources,
                     holds: (scope) => scopeHolds(scope, s.binanceUserData, s.okxUserData, s.ccxtUserData),
                 }),
-                fresh: new PriceService(
-                    (fresh('binance') && s.binancePrices) || {},
-                    (fresh('monobank') && s.monobankRates) || [],
-                    (fresh('okx') && s.okxPrices) || {},
+                fresh: PriceService.of({
+                    binance: (fresh('binance') && s.binancePrices) || {},
+                    monobank: (fresh('monobank') && s.monobankRates) || [],
+                    okx: (fresh('okx') && s.okxPrices) || {},
                     // (each coin's own: one CoinGecko stopped answering for keeps its price of then)
-                    (fresh('coingecko') && s.coinGeckoPricesSince(now - LATELY_MS)) || {},
-                    (fresh('coingecko-rates') && s.savedCoinGeckoRates) || {},
-                ),
+                    coinGecko: (fresh('coingecko') && s.coinGeckoPricesSince(now - LATELY_MS)) || {},
+                    fiatRates: (fresh('coingecko-rates') && s.savedCoinGeckoRates) || {},
+                }),
                 anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
                 lastKnown: lastKnownPrices(historyRead.current, at),
                 shown: priceService,

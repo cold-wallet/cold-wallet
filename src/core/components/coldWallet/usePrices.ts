@@ -40,12 +40,12 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
     /** the dashboard is (to be) shown: the wallet is open, and has a PIN or is the demo */
     dashboardOpen: boolean,
 }) {
-    const currencyService = useMemo(() => new CurrencyService(
-        s.binanceCurrencies || {},
-        s.monobankCurrencies || {},
-        s.okxCurrencies || {},
-        s.coinGeckoCurrencies || {},
-    ), [s.binanceCurrencies,
+    const currencyService = useMemo(() => CurrencyService.of({
+        binance: s.binanceCurrencies || {},
+        monobank: s.monobankCurrencies || {},
+        okx: s.okxCurrencies || {},
+        coinGecko: s.coinGeckoCurrencies || {},
+    }), [s.binanceCurrencies,
         s.monobankCurrencies,
         s.okxCurrencies,
         s.coinGeckoCurrencies])
@@ -58,20 +58,20 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
     // them prices the coin (at start, before any answer; a coin only an exchange that doesn't answer here
     // lists). So an exchange that turns the device away has no say in a price CoinGecko
     // just gave, and the price isn't called outdated (see pricesStale).
-    const visitPrices = useMemo(() => new PriceService(
-        (s.binancePricesLoaded && s.binancePrices) || {},
-        s.monobankRates || [],
-        (s.okxPricesLoaded && s.okxPrices) || {},
-        s.coinGeckoVisitPrices,
-        coinGeckoRates || {},
-    ), [s.binancePricesLoaded, s.binancePrices, s.monobankRates, s.okxPricesLoaded, s.okxPrices, s.coinGeckoVisitPrices, coinGeckoRates]);
-    const priceService = useMemo(() => visitPrices.or(new PriceService(
-        s.binancePrices || {},
-        s.monobankRates || [],
-        s.okxPrices || {},
-        s.coinGeckoPrices || {},
-        coinGeckoRates || {},
-    )), [visitPrices, s.binancePrices, s.monobankRates, s.okxPrices, s.coinGeckoPrices, coinGeckoRates]);
+    const visitPrices = useMemo(() => PriceService.of({
+        binance: (s.binancePricesLoaded && s.binancePrices) || {},
+        monobank: s.monobankRates || [],
+        okx: (s.okxPricesLoaded && s.okxPrices) || {},
+        coinGecko: s.coinGeckoVisitPrices,
+        fiatRates: coinGeckoRates || {},
+    }), [s.binancePricesLoaded, s.binancePrices, s.monobankRates, s.okxPricesLoaded, s.okxPrices, s.coinGeckoVisitPrices, coinGeckoRates]);
+    const priceService = useMemo(() => visitPrices.or(PriceService.of({
+        binance: s.binancePrices || {},
+        monobank: s.monobankRates || [],
+        okx: s.okxPrices || {},
+        coinGecko: s.coinGeckoPrices || {},
+        fiatRates: coinGeckoRates || {},
+    })), [visitPrices, s.binancePrices, s.monobankRates, s.okxPrices, s.coinGeckoPrices, coinGeckoRates]);
 
     // whether some holding has no price yet
     const pricesMissing = useMemo(

@@ -164,3 +164,14 @@ describe('PriceService.or: the prices of this visit first, those saved earlier w
         expect(priced(visit.or(saved).usdOf('ZZZ', 'crypto'))).toBe(false);
     });
 });
+
+describe('PriceService.of: each source\'s prices by its name', () => {
+    it('prices by each of them, as the constructor does', () => {
+        const none = { binance: {}, monobank: [], okx: {}, coinGecko: {}, fiatRates: {} };
+        expect(usd(PriceService.of({ ...none, binance: { BTCUSDT: '62500' } }), 'BTC')).toBeCloseTo(62_500);
+        expect(usd(PriceService.of({ ...none, okx: { 'ETH-USDT': '2500' } }), 'ETH')).toBeCloseTo(2_500);
+        expect(usd(PriceService.of({ ...none, coinGecko: { usdt: { usd: 1 } } }), 'USDT')).toBeCloseTo(1);
+        expect(PriceService.of({ ...none, fiatRates: { EUR: 1.2 } }).usdOf('EUR', 'fiat', 10)).toBeCloseTo(12);
+        expect(PriceService.of({ ...none, monobank: fx }).usdOf('EUR', 'fiat', 4)).toBeCloseTo(5);
+    });
+});

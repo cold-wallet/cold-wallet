@@ -41,6 +41,7 @@ import useWalletOpenings from "./coldWallet/useWalletOpenings";
 import usePrices from "./coldWallet/usePrices";
 import useWalletHistory from "./coldWallet/useWalletHistory";
 import refreshControls from "./coldWallet/refreshControls";
+import {binanceSource, monobankSource, okxSource} from "./coldWallet/keyedSources";
 
 // read once, as the page starts
 const lockedBeforeUpdate = lockReasonBeforeUpdate();
@@ -149,14 +150,7 @@ export default function ColdWallet(
     // carries the demo flag (its empty default holder), but nothing demo may be generated for its
     // start screen.
     const demoSession = isDemoMode && (loggedIn || shouldEnterPinCode);
-    const {
-        binancePrices, binancePricesLoaded, binancePricesAnswered, binanceCurrenciesAnswered,
-        binanceCurrencies, binanceCurrenciesLoaded,
-        binanceUserData, setBinanceUserData,
-        connectBinance,
-        loadBinanceUserData,
-        refreshBinance, refreshBinancePrices,
-    } = BinanceLoader(
+    const binance = BinanceLoader(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
@@ -168,13 +162,11 @@ export default function ColdWallet(
         marketActive,
     );
     const {
-        okxPrices, okxPricesLoaded, okxPricesAnswered, okxCurrenciesAnswered,
-        okxCurrencies, okxCurrenciesLoaded,
-        okxUserData, setOkxUserData,
-        connectOkx,
-        loadOkxUserData,
-        refreshOkx, refreshOkxPrices,
-    } = OkxLoader(
+        binancePrices, binancePricesLoaded, binancePricesAnswered, binanceCurrenciesAnswered,
+        binanceCurrencies, binanceCurrenciesLoaded,
+        binanceUserData,
+    } = binance;
+    const okx = OkxLoader(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
@@ -188,16 +180,11 @@ export default function ColdWallet(
         marketActive,
     );
     const {
-        monobankRates,
-        monobankCurrencies,
-        monobankRatesFresh,
-        monobankRatesAt,
-        monobankUserData,
-        setMonobankUserData,
-        connectMonobank,
-        loadMonobankUserData,
-        refreshMonobank, refreshMonobankRates,
-    } = MonobankLoader(
+        okxPrices, okxPricesLoaded, okxPricesAnswered, okxCurrenciesAnswered,
+        okxCurrencies, okxCurrenciesLoaded,
+        okxUserData,
+    } = okx;
+    const monobank = MonobankLoader(
         demoSession,
         loadingUserDataAllowed,
         properties.storageFactory,
@@ -207,6 +194,16 @@ export default function ColdWallet(
         refreshTracker,
         marketActive,
     );
+    const {
+        monobankRates,
+        monobankCurrencies,
+        monobankRatesFresh,
+        monobankRatesAt,
+        monobankUserData,
+    } = monobank;
+    // Binance, OKX and Monobank: what is done with each of them alike goes through this list
+    const keyedSources = [binanceSource(binance), okxSource(okx), monobankSource(monobank)];
+    const keyedSource = (name: string) => keyedSources.find((source) => source.key === name);
 
     const {
         ccxtUserData, setCcxtUserData,
@@ -219,14 +216,7 @@ export default function ColdWallet(
     const integrationSwitches = useIntegrationSwitches({
         walletId: userData.id,
         settings: userData.settings,
-        connect: (name, keys) => {
-            switch (name) {
-                case 'binance': return connectBinance(keys);
-                case 'okx': return connectOkx(keys);
-                case 'monobank': return connectMonobank(keys);
-                default: return connectCcxt(name, keys);
-            }
-        },
+        connect: (name, keys) => keyedSource(name)?.connect(keys) ?? connectCcxt(name, keys),
         save: (name, on) => changeUserData((now) => withSwitch(now, name, on)),
         sample: startInDemoMode,
     });
@@ -236,9 +226,7 @@ export default function ColdWallet(
         if (isSwitchedOn(userDataNow().settings, name)) return; // (they don't change while it is on)
         changeUserData(change);
         integrationSwitches.forgetRefusal(name);
-        if (name === 'binance') setBinanceUserData(null);
-        else if (name === 'okx') setOkxUserData(null);
-        else if (name === 'monobank') setMonobankUserData(null);
+        keyedSource(name)?.forget();
         // (a ccxt exchange's went when it was switched off, see CcxtLoader)
     };
     const saveIntegrationKeys = (name: string, keys: Keys) => changeKeys(name, (now) => withKeys(now, name, keys));
@@ -336,9 +324,7 @@ export default function ColdWallet(
         // (on the device: the store alone can remove those of a wallet that is locked; the rest is for a
         // store without a cache, in memory)
         walletCache?.clear();
-        setBinanceUserData(null);
-        setOkxUserData(null);
-        setMonobankUserData(null);
+        keyedSources.forEach((source) => source.forget());
         setCcxtUserData({} as CcxtAccountsData);
         clearMetaMaskData();
         chains.clearChainData();
@@ -346,9 +332,7 @@ export default function ColdWallet(
 
     // every integration's balances, fetched with the settings of the wallet that is open
     function loadIntegrationBalances() {
-        loadBinanceUserData();
-        loadOkxUserData();
-        loadMonobankUserData();
+        keyedSources.forEach((source) => source.load());
         loadCcxtUserData();
     }
 
@@ -407,9 +391,7 @@ export default function ColdWallet(
     });
 
     const refresh = refreshControls({
-        refreshTracker, wakeBalances, chains,
-        refreshBinance, refreshBinancePrices, binanceUserData, refreshOkx, refreshOkxPrices,
-        refreshMonobank, refreshMonobankRates, refreshCcxt, refreshCoinGeckoPrices, coinListRetryAt, refreshCoinGeckoRates,
+        refreshTracker, wakeBalances, keyedSources, chains, binanceUserData, refreshCcxt, refreshCoinGeckoPrices, coinListRetryAt, refreshCoinGeckoRates,
         refreshMetaMask, refreshMetaMaskAsset, metaMaskRefreshable, metaMaskScan,
         searchOfSource, searchOfAddress, awaitedSearchOf, addressRead, noteOf, scopesOf,
     });
