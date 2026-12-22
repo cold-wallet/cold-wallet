@@ -1,0 +1,117 @@
+// components/coldWallet/usePrices.ts — what the sums are counted with: the prices and rates of every source, how
+// fresh they are, and the market-data screen at start.
+import {useMemo} from 'react';
+import type AssetDTO from '../../domain/AssetDTO';
+import {AssetType} from '../../domain/AssetDTO';
+import {kindOf} from '../../domain/currencyKind';
+import {isPriced} from '../../ui/portfolio';
+import {CurrencyChoice, CurrencyService} from '../../services/CurrencyService';
+import PriceService from '../../services/PriceService';
+import {fiatFresh, fiatPricesFresh, type FiatSources, usableCoinGeckoRates} from '../../services/fiatRateSource';
+import OnStartupLoader from '../OnStartupLoader';
+import type BinanceLoader from '../../integrations/binance/BinanceLoader';
+import type OkxLoader from '../../integrations/okx/OkxLoader';
+import type MonobankLoader from '../../integrations/monobank/MonobankLoader';
+import type CoinGeckoLoader from '../../integrations/coingecko/CoinGeckoLoader';
+import type CoinGeckoRatesLoader from '../../integrations/coingecko/CoinGeckoRatesLoader';
+
+type Rates = ReturnType<typeof CoinGeckoRatesLoader>;
+
+export type PriceSources =
+    Pick<ReturnType<typeof BinanceLoader>, 'binancePrices' | 'binancePricesLoaded' | 'binancePricesAnswered'
+        | 'binanceCurrenciesAnswered' | 'binanceCurrencies'>
+    & Pick<ReturnType<typeof OkxLoader>, 'okxPrices' | 'okxPricesLoaded' | 'okxPricesAnswered' | 'okxCurrenciesAnswered'
+        | 'okxCurrencies'>
+    & Pick<ReturnType<typeof MonobankLoader>, 'monobankRates' | 'monobankCurrencies' | 'monobankRatesFresh' | 'monobankRatesAt'>
+    & Pick<ReturnType<typeof CoinGeckoLoader>, 'coinGeckoPrices' | 'coinGeckoVisitPrices' | 'coinGeckoCurrencies'
+        | 'coinGeckoPricePending'>
+    & {
+        /** CoinGecko's rates as they were saved (see CoinGeckoRatesLoader) */
+        savedCoinGeckoRates: Rates['coinGeckoRates'],
+        coinGeckoRatesAt: Rates['coinGeckoRatesAt'],
+        coinGeckoRatesFresh: Rates['coinGeckoRatesFresh'],
+    };
+
+export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: PriceSources & {
+    /** every holding the dashboard shows */
+    allAssets: AssetDTO[],
+    /** the coins held, priced as coins (upper case) */
+    heldCoins: Set<string>,
+    /** the dashboard is (to be) shown: the wallet is open, and has a PIN or is the demo */
+    dashboardOpen: boolean,
+}) {
+    const currencyService = useMemo(() => new CurrencyService(
+        s.binanceCurrencies || {},
+        s.monobankCurrencies || {},
+        s.okxCurrencies || {},
+        s.coinGeckoCurrencies || {},
+    ), [s.binanceCurrencies,
+        s.monobankCurrencies,
+        s.okxCurrencies,
+        s.coinGeckoCurrencies])
+
+    // CoinGecko's rates price fiat while they are young; old ones give way to Monobank's that came after
+    // them on this visit (see fiatRateSource)
+    const ratesNow = Date.now();
+    const coinGeckoRates = usableCoinGeckoRates(s.savedCoinGeckoRates, s.coinGeckoRatesAt, s.monobankRatesAt, ratesNow);
+    // Crypto is priced by the prices that came on this visit; one saved on an earlier visit only where none of
+    // them prices the coin (at start, before any answer; a coin only an exchange that doesn't answer here
+    // lists). So an exchange that turns the device away has no say in a price CoinGecko
+    // just gave, and the price isn't called outdated (see pricesStale).
+    const visitPrices = useMemo(() => new PriceService(
+        (s.binancePricesLoaded && s.binancePrices) || {},
+        s.monobankRates || [],
+        (s.okxPricesLoaded && s.okxPrices) || {},
+        s.coinGeckoVisitPrices,
+        coinGeckoRates || {},
+    ), [s.binancePricesLoaded, s.binancePrices, s.monobankRates, s.okxPricesLoaded, s.okxPrices, s.coinGeckoVisitPrices, coinGeckoRates]);
+    const priceService = useMemo(() => visitPrices.or(new PriceService(
+        s.binancePrices || {},
+        s.monobankRates || [],
+        s.okxPrices || {},
+        s.coinGeckoPrices || {},
+        coinGeckoRates || {},
+    )), [visitPrices, s.binancePrices, s.monobankRates, s.okxPrices, s.coinGeckoPrices, coinGeckoRates]);
+
+    // whether some holding has no price yet
+    const pricesMissing = useMemo(
+        () => allAssets.some((a) => !isPriced(a.currency, priceService, kindOf(a))),
+        [allAssets, priceService]);
+    // a fiat holding's price is fresh by the source that prices it: CoinGecko's rates, or Monobank's for a
+    // currency they don't have (or once they are old)
+    const fiatSources: FiatSources = {
+        coinGeckoRates, coinGeckoFresh: s.coinGeckoRatesFresh, coinGeckoAt: s.coinGeckoRatesAt,
+        monobankFresh: s.monobankRatesFresh, now: ratesNow,
+    };
+    const fiatRatesFresh = fiatPricesFresh(
+        allAssets.filter((a) => a.type !== AssetType.crypto).map((a) => a.currency), fiatSources);
+    const {loaded, syncing, waited} = OnStartupLoader({
+        binancePricesAnswered: s.binancePricesAnswered,
+        binanceCurrenciesAnswered: s.binanceCurrenciesAnswered,
+        okxPricesAnswered: s.okxPricesAnswered,
+        okxCurrenciesAnswered: s.okxCurrenciesAnswered,
+        fiatRatesFresh,
+        pricesMissing,
+        dashboardOpen,
+    });
+    // "May be outdated" only when it is true of the sum on screen, once the sources had their time at start: a
+    // coin priced only by a price saved on an earlier visit (whichever source didn't answer: Binance where it
+    // turns the device away is no reason while another one priced the coin), a fiat by rates that aren't fresh.
+    // (a holding with no price at all says so itself)
+    const pricesStale = waited && allAssets.some((a) => a.type === AssetType.crypto
+        ? !isPriced(a.currency, visitPrices, kindOf(a)) && isPriced(a.currency, priceService, kindOf(a))
+        : !fiatFresh(a.currency, fiatSources));
+    /** a price for `currency` may still arrive: some source hasn't answered, or CoinGecko owes it (only a
+     *  coin's: it isn't asked about fiat) */
+    const pricePending = (currency: string) => syncing
+        || (heldCoins.has(currency.toUpperCase()) && s.coinGeckoPricePending(currency));
+
+    // 16k coin names sorted: only when the Add asset search first asks for them, and once per change
+    // of the lists (not each time one of the four sources loads at start, behind the lock screen)
+    const currencyOptions = useMemo(() => {
+        let sorted: CurrencyChoice[] | null = null;
+        return () => (sorted ??= currencyService.getCurrencyChoices());
+    }, [currencyService])
+
+    return {priceService, loaded, syncing, pricesStale, pricePending, currencyOptions};
+}
