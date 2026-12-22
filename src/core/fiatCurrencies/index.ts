@@ -22,7 +22,7 @@ const fiatCurrencies = {
             strCode = "0" + strCode;
             --addZeros
         }
-        let res = currencyCodes[strCode];
+        const res = currencyCodes[strCode];
         if (!res) {
             console.warn("can't find currency data for code", strCode)
         }

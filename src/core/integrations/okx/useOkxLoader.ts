@@ -311,7 +311,7 @@ const useOkxLoader = (
         const status = tracker.current();
         return parts().filter(k => dueForPoll(stateOf(status, k), now, SLOW_PARTS.includes(k) ? EARN_INTERVAL_MS : USER_DATA_INTERVAL_MS));
     };
-    let loadOkxUserData = () => {
+    const loadOkxUserData = () => {
         if (isDemoMode) return;
         void loadScopes(dueParts(), false);
     };

@@ -139,7 +139,7 @@ export default function useCoinGeckoLoader(
     const [listRetryAt, setListRetryAt] = useState<number | null>(null);
     const listFailures = useRef(0);
 
-    let loadCoinGeckoCurrencies = () => {
+    const loadCoinGeckoCurrencies = () => {
         // Sentinel: the corrected map resolves BTC to "bitcoin", and now carries per-chain
         // `platforms` (added for the MetaMask token scan). Check platforms on USDT, not BTC —
         // Bitcoin has no EVM contract so its `platforms` is legitimately absent. A cached map

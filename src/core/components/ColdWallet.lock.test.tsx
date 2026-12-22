@@ -13,7 +13,8 @@ import ApiResponse from '../domain/ApiResponse';
 import { setVaultTimingsForTests, VAULT_TIMINGS } from './vault/useVault';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import InMemoryStorage from '../../web/storage/InMemoryStorage';
-import useWalletCache from '../../web/storage/walletCache';
+// named as the app's storage factory names it: called while ColdWallet renders (see LocalStorageFactory)
+import { default as WalletCacheRepository } from '../../web/storage/walletCache';
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');
@@ -395,7 +396,7 @@ describe("the wallet's balances on this device", () => {
     settings.integrations = { kraken: { enabled: true, apiKey: 'test-key', apiSecret: 'test-secret', password: null, additionalSetting: null } };
     const data = Object.assign(new UserData('u1', settings, []), cacheKey ? { cacheKey } : {});
     const wallet = memoryWallet(await sealUserDataHolder(data, await newPinKey('2580')));
-    const balances = { ...inMemoryStorageFactory, createWalletCache: (key: string | null) => useWalletCache(storage, key) };
+    const balances = { ...inMemoryStorageFactory, createWalletCache: (key: string | null) => WalletCacheRepository(storage, key) };
     render(<ColdWallet properties={{
       storageFactory: inMemoryStorageFactory,
       userDataStorageFactory: wallet.factory,

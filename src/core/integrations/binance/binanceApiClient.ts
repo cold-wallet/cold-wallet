@@ -1,5 +1,5 @@
 import ApiResponse from "../../domain/ApiResponse";
-import {Account, Symbol, TradingType, TradingType_LT} from 'binance-api-node'
+import {Account, Symbol as BinanceSymbol, TradingType, TradingType_LT} from 'binance-api-node'
 import Binance from './binance-api-node/dist'
 import {fetchInTime, LIST_MS} from "../answerTime";
 import BinanceApiService from "./BinanceApiService";
@@ -111,7 +111,7 @@ const binanceApiClient = {
                 (binance) => (binance.exchangeInfo as unknown as ExchangeInfo)({showPermissionSets: false}), LIST_MS);
             const binanceCurrenciesLoaded: {
                 [index: string]: BinanceCurrencyResponse
-            } = reduceToObject(response.symbols, (symbol: Symbol) => {
+            } = reduceToObject(response.symbols, (symbol: BinanceSymbol) => {
                 return [
                     symbol.baseAsset, new BinanceCurrencyResponse(symbol.baseAsset, symbol.baseAssetPrecision,),
                     symbol.quoteAsset, new BinanceCurrencyResponse(symbol.quoteAsset, symbol.quoteAssetPrecision,)

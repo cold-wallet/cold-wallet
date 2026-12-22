@@ -120,9 +120,9 @@ export default class PriceService {
         if (currencyNumCode === eurNumCode) {
             return 1
         }
-        let currencyToUAH = (currencyNumCode === uahNumCode) ? 1
+        const currencyToUAH = (currencyNumCode === uahNumCode) ? 1
             : this.findFiatRate(currencyNumCode, uahNumCode);
-        let eurToUAH = this.findFiatRate(eurNumCode, uahNumCode);
+        const eurToUAH = this.findFiatRate(eurNumCode, uahNumCode);
         return currencyToUAH / eurToUAH;
     }
 
@@ -288,11 +288,11 @@ export default class PriceService {
         if (currencyFrom === currencyTo) {
             return amount
         }
-        let resultAmount = this.transformCrypto(amount, currencyFrom, currencyTo);
+        const resultAmount = this.transformCrypto(amount, currencyFrom, currencyTo);
         if (resultAmount) {
             return resultAmount
         }
-        let btcAmount = this.transformCrypto(amount, currencyFrom, BTC);
+        const btcAmount = this.transformCrypto(amount, currencyFrom, BTC);
         return this.transformCrypto(btcAmount, BTC, currencyTo);
     }
 }

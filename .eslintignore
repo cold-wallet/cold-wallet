@@ -1,3 +1,4 @@
+/src/core/integrations/binance/@binance/**
 /src/core/integrations/binance/binance-api-node/**
 /src/core/integrations/binance/cipher-base/**
 /src/core/integrations/binance/connector/**

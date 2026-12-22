@@ -3,14 +3,14 @@ export default function noExponents(fixME: number | string) {
         return fixME
     }
 
-    let data = String(fixME).split(/[eE]/);
+    const data = String(fixME).split(/[eE]/);
     if (data.length === 1) {
         return data[0];
     }
 
     let z = '';
-    let sign = Number(fixME) < 0 ? '-' : '';
-    let str = data[0].replace('.', '');
+    const sign = Number(fixME) < 0 ? '-' : '';
+    const str = data[0].replace('.', '');
     let mag = Number(data[1]) + 1;
 
     if (mag < 0) {
@@ -21,4 +21,4 @@ export default function noExponents(fixME: number | string) {
     mag -= str.length;
     while (mag--) z += '0';
     return str + z;
-};
+}

@@ -27,9 +27,10 @@ function browser() {
     } as Storage;
     const tab = { storage, asleep: false };
     tabs.push(tab);
-    const [useRepo] = UserDataStorageRepositoryFactory(storage);
+    // called while the wallet renders, as the app's own factories call it (see InMemoryUserDataStorageFactory)
+    const [StorageRepository] = UserDataStorageRepositoryFactory(storage);
     const factory: UserDataStorageFactory = {
-      createStorage: (key, initializer) => useRepo(key, initializer),
+      createStorage: (key, initializer) => StorageRepository(key, initializer),
       isStored: (key) => storage.getItem(key) !== null,
       storedSealed: (key) => { const raw = storage.getItem(key); return raw === null ? null : JSON.parse(raw).encryptedData; },
       openTab: openTabIn(storage),
