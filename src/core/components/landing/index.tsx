@@ -272,8 +272,8 @@ export default function Landing() {
                 <div className="wrap trust__grid">
                     <div className="trust__head reveal">
                         <p className="eyebrow"><span className="dot">●</span> Read-only by design</p>
-                        <h2>It runs on your device.<br /><span className="g">There's nothing<br />to steal.</span></h2>
-                        <p>Cold Wallet is a non-custodial dashboard. There's no backend and nowhere for your data to be sent. It only reads your balances through the integrations you connect, straight from your bank, exchanges and wallets. It never asks for your seed phrase or private keys.</p>
+                        <h2>It runs on your device.<br /><span className="g">There&apos;s nothing<br />to steal.</span></h2>
+                        <p>Cold Wallet is a non-custodial dashboard. There&apos;s no backend and nowhere for your data to be sent. It only reads your balances through the integrations you connect, straight from your bank, exchanges and wallets. It never asks for your seed phrase or private keys.</p>
                         <a className="btn" href={GITHUB} {...ext}><IconGithub /> View source on GitHub</a>
                     </div>
                     <div className="trust__list reveal">
@@ -325,7 +325,7 @@ export default function Landing() {
                         <p className="eyebrow"><span className="dot">●</span> The CWT utility token</p>
                         <h2 className="cwt__title">What CWT unlocks in the wallet</h2>
                         <p className="cwt__intro">CWT is the utility token of Cold Wallet, on Ethereum and BNB Chain. A LayerZero bridge links the two networks, so the total supply is the same 1,000,000,000 CWT. It trades on-chain on SushiSwap and PancakeSwap.</p>
-                        <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: your wallet in sync across all your devices, balances that keep updating while you're offline, advanced charts, unlimited sources and priority market sync. CWT is how you'll get it cheaper or without paying at all.</p>
+                        <p className="cwt__intro">Next on the roadmap is Cold Wallet Pro, a paid plan with more features: your wallet in sync across all your devices, balances that keep updating while you&apos;re offline, advanced charts, unlimited sources and priority market sync. CWT is how you&apos;ll get it cheaper or without paying at all.</p>
 
                         <div className="util-list">
                             {CWT_UTILS.map((u) => <UtilRow key={u.title} {...u} />)}
@@ -366,7 +366,7 @@ export default function Landing() {
                 <div className="wrap finalcta__in reveal">
                     <p className="eyebrow"><span className="dot">●</span> Free and private</p>
                     <h2>See all of it in one place</h2>
-                    <p>Open the dashboard in your browser or on your phone. There's nothing to download and no account to create. When Pro launches, CWT gets you in for less.</p>
+                    <p>Open the dashboard in your browser or on your phone. There&apos;s nothing to download and no account to create. When Pro launches, CWT gets you in for less.</p>
                     <div className="finalcta__cta">
                         <a className="btn btn--p" href={DEMO}><IconPlay /> Try the demo</a>
                         <a className="btn" href={APP}>Open the app</a>

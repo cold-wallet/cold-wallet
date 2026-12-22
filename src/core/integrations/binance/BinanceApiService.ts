@@ -79,7 +79,7 @@ class BinanceApiService {
 
     async isolatedMarginAssets(): Promise<AssetDTO[]> {
         //this.newClient.marginIsolated
-        let account = await this.client.marginIsolatedAccount()//
+        const account = await this.client.marginIsolatedAccount()//
         return account.assets
             .reduce((arr: IsolatedAssetSingle[], account: IsolatedAsset) => {
                 arr.push(account.baseAsset)
@@ -88,7 +88,7 @@ class BinanceApiService {
             }, [])
             .filter((p) => +p.netAsset)
             .map((balance) => {
-                let name = `${balance.asset} Margin Isolated`
+                const name = `${balance.asset} Margin Isolated`
                 const id = `binance ${name}`;
                 return new AssetDTO(
                     id,
@@ -103,7 +103,7 @@ class BinanceApiService {
     }
 
     async crossMarginAssets(): Promise<AssetDTO[]> {
-        let marginAccount: IsolatedCrossAccount = await this.client.marginAccountInfo();//
+        const marginAccount: IsolatedCrossAccount = await this.client.marginAccountInfo();//
         return marginAccount.userAssets
             .filter((p) => +p.netAsset)
             .map((balance) => {
@@ -122,7 +122,7 @@ class BinanceApiService {
     }
 
     async futuresBalancesUsdM(): Promise<AssetDTO[]> {
-        let balances = await this.client.futuresAccountBalance();
+        const balances = await this.client.futuresAccountBalance();
         return balances.filter(f => +f.balance)
             .map((balance) => {
                 const name = `${balance.asset} Futures USD-M`
@@ -140,7 +140,7 @@ class BinanceApiService {
     }
 
     async futuresBalancesCoinM(): Promise<AssetDTO[]> {
-        let response: FuturesAssetCoinM[] = await this.client.deliveryAccountBalance();
+        const response: FuturesAssetCoinM[] = await this.client.deliveryAccountBalance();
         return response.filter((f: FuturesAssetCoinM) => +f.balance)
             .map((balance) => {
                 const name = `${balance.asset} Futures COIN-M`
@@ -158,7 +158,7 @@ class BinanceApiService {
     }
 
     async fundingAssets(): Promise<AssetDTO[]> {
-        let response: FundingWallet[] = await this.client.fundingWallet();//
+        const response: FundingWallet[] = await this.client.fundingWallet();//
         return response.filter((asset) => +asset.free)
             .map((balance) => {
                 const name = `${balance.asset} Funding`
@@ -270,7 +270,7 @@ class BinanceApiService {
 
         return rows
             .map((balance: SimpleEarnLockedProductPosition) => {
-                let name = `${balance.asset} Earning Fixed ${ratePercent(balance.apy)}%`;
+                const name = `${balance.asset} Earning Fixed ${ratePercent(balance.apy)}%`;
                 // two positions of one coin can have the same rate (subscribed twice): the position tells them apart
                 const id = balance.positionId != null ? `binance ${balance.asset} Earning Fixed #${balance.positionId}` : `binance ${name}`;
                 return new AssetDTO(

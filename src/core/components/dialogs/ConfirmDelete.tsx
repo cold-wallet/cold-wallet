@@ -43,7 +43,7 @@ export default function ConfirmDelete({ props, asset: a, onClose }: { props: Con
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
         </div>
         <h3 id="del-title">Delete asset?</h3>
-        <p className="confirm__text">This removes <b style={{ color: 'var(--ink)' }}>{a.normalizedName}</b> from your portfolio. This can't be undone.</p>
+        <p className="confirm__text">This removes <b style={{ color: 'var(--ink)' }}>{a.normalizedName}</b> from your portfolio. This can&apos;t be undone.</p>
         {/* Amount and USD value on two lines next to the chip, each cut with "…" (full value in the
             tooltip), so a large amount can't push the chip out of the box or the value past it. */}
         <div className="confirm__asset">

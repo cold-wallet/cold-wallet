@@ -10,7 +10,7 @@ import reduceToObject from "../../utils/reduceToObject";
 import MonobankUserData from "./MonobankUserData";
 import AssetDTO, {fiat} from "../../domain/AssetDTO";
 
-let monobankBaseUrl = 'https://api.monobank.ua';
+const monobankBaseUrl = 'https://api.monobank.ua';
 const urlMonobankRates = monobankBaseUrl + '/bank/currency';
 const urlMonobankClientInfo = monobankBaseUrl + '/personal/client-info';
 
@@ -129,7 +129,7 @@ const monobankApiClient = {
         try {
             const response: AxiosResponse<MonobankCurrencyResponse[]> = await axios.get(urlMonobankRates, inTime());
             if (response.data?.length) {
-                let monobankCurrencies: { [index: string]: FiatCurrency } = reduceToObject(
+                const monobankCurrencies: { [index: string]: FiatCurrency } = reduceToObject(
                     response.data, (rate: MonobankCurrencyResponse) => {
                         const currencyA = fiatCurrencies.getByNumCode(rate.currencyCodeA);
                         const currencyB = fiatCurrencies.getByNumCode(rate.currencyCodeB);

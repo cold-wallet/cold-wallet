@@ -74,6 +74,7 @@
     "test:ci": "vitest run",
     "test:ui": "vitest --ui",
     "lint": "eslint src --ext .ts,.tsx --fix",
+    "lint:check": "eslint src",
     "format": "prettier --write \"src/**/*.{ts,tsx,scss,css,json}\"",
     "postinstall": "husky install || echo 'Husky install skipped'"
   }

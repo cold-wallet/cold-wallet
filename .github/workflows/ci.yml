@@ -45,6 +45,20 @@ jobs:
       - run: npm ci
       - run: npm run test:ci
 
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # no errors may come in (warnings are shown, and taken out apart)
+      - run: npm run lint:check
+
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -61,7 +75,7 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: [typecheck, test, build]
+    needs: [typecheck, lint, test, build]
     if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30

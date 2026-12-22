@@ -297,7 +297,7 @@ const useBinanceLoader = (
             return dueForPoll(stateOf(status, binanceScope(section)), now, isHeavy(section) ? HEAVY_INTERVAL_MS : CORE_INTERVAL_MS);
         });
     };
-    let loadBinanceUserData = () => {
+    const loadBinanceUserData = () => {
         if (isDemoMode) return;
         void loadSections(dueSections(), false);
     };
