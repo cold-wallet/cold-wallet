@@ -4,13 +4,23 @@
     <meta charset="utf-8"/>
     <!-- Google tag (gtag.js) — GA4. Lives here, not in a React component, so every route
          (app, /landing, /demo, /terms, /privacy-policy) is tracked. SPA route changes are
-         picked up by GA4 Enhanced Measurement (browser history events). -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-2CWGTRX202"></script>
+         picked up by GA4 Enhanced Measurement (browser history events).
+         Only the site itself is counted: the same page on dev.cold-wallet.app, localhost or any other address loads no
+         tag and sends nothing (gtag is there all the same, and only queues). What is queued before the tag loads, it
+         sends once it does. -->
     <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
-        gtag('config', 'G-2CWGTRX202');
+        (function () {
+            var host = location.hostname;
+            window.dataLayer = window.dataLayer || [];
+            window.gtag = function () { window.dataLayer.push(arguments); };
+            if (host !== 'cold-wallet.app' && host !== 'www.cold-wallet.app') return;
+            var tag = document.createElement('script');
+            tag.async = true;
+            tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-2CWGTRX202';
+            document.head.appendChild(tag);
+            window.gtag('js', new Date());
+            window.gtag('config', 'G-2CWGTRX202');
+        })();
     </script>
     <title>Cold Wallet: all your money in one private view</title>
     <!-- The page comes with the landing's markup in it (the build puts it there, see scripts/agentPages.ts), and is the
