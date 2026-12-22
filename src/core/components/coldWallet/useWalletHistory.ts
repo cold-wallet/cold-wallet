@@ -1,0 +1,126 @@
+// components/coldWallet/useWalletHistory.ts — the open wallet's balance history: recorded as it goes (see
+// useBalanceHistory), read for the dashboard, a point deleted from the History view; a made-up one in the demo.
+import {type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import type AssetDTO from '../../domain/AssetDTO';
+import type {HistoryStore} from '../../domain/HistoryStore';
+import type UserData from '../../domain/UserData';
+import type {ServerTime} from '../../history/historyClock';
+import useBalanceHistory from '../../history/useBalanceHistory';
+import useStoredHistory from '../../history/useStoredHistory';
+import {demoHistory} from '../../utils/DemoAssetsGenerator/demoHistory';
+import {justLanded, lastKnownPrices, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from '../../history/snapshot';
+import {historySources, scopeHolds} from '../../history/historySources';
+import {type BalanceHistory, emptyHistory} from '../../history/balanceHistory';
+import PriceService from '../../services/PriceService';
+import type {RefreshTracker} from '../../refresh/useRefreshTracker';
+import type BinanceLoader from '../../integrations/binance/BinanceLoader';
+import type OkxLoader from '../../integrations/okx/OkxLoader';
+import type MonobankLoader from '../../integrations/monobank/MonobankLoader';
+import type CcxtLoader from '../../integrations/ccxt/CcxtLoader';
+import type CoinGeckoLoader from '../../integrations/coingecko/CoinGeckoLoader';
+import type {PriceSources} from './usePrices';
+
+/** the history of a wallet that keeps none on this device */
+const NO_HISTORY = emptyHistory();
+
+export default function useWalletHistory({
+    serverTime, historyStore, keysWanted, historyKey, newHistoryKey, setNewHistoryKey, isDemoMode, userData,
+    open, since, refreshTracker, allAssets, heldCoins, addressSources, priceService, pricePending, syncing, ...s
+}: Pick<ReturnType<typeof BinanceLoader>, 'binanceUserData' | 'binancePrices'>
+    & Pick<ReturnType<typeof OkxLoader>, 'okxUserData' | 'okxPrices'>
+    & Pick<ReturnType<typeof MonobankLoader>, 'monobankRates' | 'monobankCurrencies'>
+    & Pick<ReturnType<typeof CcxtLoader>, 'ccxtUserData'>
+    & Pick<ReturnType<typeof CoinGeckoLoader>, 'coinGeckoMayHavePrice' | 'coinGeckoPricesSince'>
+    & Pick<PriceSources, 'savedCoinGeckoRates'>
+    & {
+    /** a server's time, for the history's points (see historyClock); none in the demo */
+    serverTime: (() => Promise<ServerTime | null>) | undefined,
+    /** where the history is kept; none in the demo */
+    historyStore: HistoryStore | undefined,
+    /** a wallet of the user's own is open (see useWalletStores) */
+    keysWanted: boolean,
+    /** the wallet's history key, and one made on this visit (see useWalletStores) */
+    historyKey: string | null,
+    newHistoryKey: string | null,
+    setNewHistoryKey: Dispatch<SetStateAction<string | null>>,
+    isDemoMode: boolean,
+    userData: UserData,
+    /** the wallet is open and its balances may load */
+    open: boolean,
+    /** changes when its balances start loading anew (see useWalletOpenings) */
+    since: unknown,
+    refreshTracker: RefreshTracker,
+    allAssets: AssetDTO[],
+    /** the coins held, priced as coins (upper case) */
+    heldCoins: Set<string>,
+    /** each address, as a source of its own (see historySources) */
+    addressSources: Parameters<typeof historySources>[0]['addresses'],
+    /** the prices the dashboard counts with, and whether one may still arrive (see usePrices) */
+    priceService: PriceService,
+    pricePending: (currency: string) => boolean,
+    syncing: boolean,
+}): {totalHistory: BalanceHistory | null, deleteHistoryPoint?: (at: number) => Promise<void>} {
+    // (the history as last read: a price that hasn't come yet on this visit is recorded as it had it lately,
+    // see lastKnownPrices)
+    const historyRead = useRef<BalanceHistory | null>(null);
+    const pointsSaved = useBalanceHistory({
+        serverTime,
+        store: historyStore,
+        historyKey: keysWanted ? historyKey : null,
+        open,
+        since,
+        manual: userData.assets,
+        take: (now, waited, at) => {
+            const status = refreshTracker.current();
+            if (justLanded(status, now)) return null;
+            const fresh = (source: string) => loadedLately(status, `prices/${source}`, now);
+            return takeSnapshot({
+                at, waited, pricePending,
+                mayHavePrice: (currency) => syncing
+                    || (heldCoins.has(currency.toUpperCase()) && s.coinGeckoMayHavePrice(currency)),
+                assets: allAssets,
+                sources: historySources({
+                    status, settings: userData.settings, now,
+                    addresses: addressSources,
+                    holds: (scope) => scopeHolds(scope, s.binanceUserData, s.okxUserData, s.ccxtUserData),
+                }),
+                fresh: new PriceService(
+                    (fresh('binance') && s.binancePrices) || {},
+                    (fresh('monobank') && s.monobankRates) || [],
+                    (fresh('okx') && s.okxPrices) || {},
+                    // (each coin's own: one CoinGecko stopped answering for keeps its price of then)
+                    (fresh('coingecko') && s.coinGeckoPricesSince(now - LATELY_MS)) || {},
+                    (fresh('coingecko-rates') && s.savedCoinGeckoRates) || {},
+                ),
+                anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
+                lastKnown: lastKnownPrices(historyRead.current, at),
+                shown: priceService,
+                rates: rateCurrencies(s.monobankCurrencies, s.savedCoinGeckoRates, fresh('coingecko-rates')),
+            });
+        },
+    });
+    // (a point deleted from the History view: read again, as after a point saved)
+    const [pointsDeleted, setPointsDeleted] = useState(0);
+    const storedHistory = useStoredHistory(historyStore, keysWanted ? historyKey : null, pointsSaved + pointsDeleted);
+    useEffect(() => { historyRead.current = storedHistory; }, [storedHistory]);
+    // once read, a new key's history is as any other's: it grows, and is read again after an unlock
+    useEffect(() => { if (storedHistory && newHistoryKey !== null) setNewHistoryKey(null); }, [storedHistory, newHistoryKey, setNewHistoryKey]);
+    // (the demo has no history of its own: a made-up one shows what the change of the total looks like; a
+    // wallet that keeps none on this device, with no storage for it, an empty one rather than one still being
+    // read, so that nothing waits for it; so is one whose key is being made, or was just made, until it is
+    // first read)
+    const keepsHistory = !!historyStore && keysWanted && !!historyKey;
+    const keyIsNew = historyKey !== null && historyKey === newHistoryKey;
+    const totalHistory = useMemo(() => (isDemoMode ? demoHistory(allAssets, priceService, Date.now())
+        : keepsHistory ? storedHistory ?? (keyIsNew ? NO_HISTORY : null) : NO_HISTORY),
+        [isDemoMode, allAssets, priceService, storedHistory, keepsHistory, keyIsNew]);
+    // (none for the demo's made-up history; the same one while nothing it needs changes: what the History view
+    // draws is kept by it)
+    const canDeletePoint = !isDemoMode && keepsHistory;
+    const deletePoint = useCallback(async (at: number) => {
+        if (!historyStore || !historyKey) return;
+        await historyStore.remove(historyKey, at);
+        setPointsDeleted((n) => n + 1);
+    }, [historyStore, historyKey]);
+    return {totalHistory, deleteHistoryPoint: canDeletePoint ? deletePoint : undefined};
+}

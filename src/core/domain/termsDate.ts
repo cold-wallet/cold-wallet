@@ -1,6 +1,6 @@
 // domain/termsDate.ts — the date of the Terms of Use and the Privacy Policy in force. Both pages show it, and a
 // wallet keeps the date of those its user agreed to or was told of (UserData.terms): a wallet that keeps an
-// earlier one, or none, is told once that they changed (see ColdWallet).
+// earlier one, or none, is told once that they changed (see useTermsNote).
 //
 // Change it with either text: every wallet is then told of the change the next time it is opened.
 export const TERMS_DATE = '2026-12-21';

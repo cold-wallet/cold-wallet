@@ -381,7 +381,7 @@ describe('CcxtLoader', () => {
       const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
       act(() => { asked = result.current.refreshCcxt(); });
       await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(2));
-      // (as on every lock: see ColdWallet)
+      // (as on every lock: see useWalletOpenings)
       act(() => result.current.tracker.reset());
       await act(async () => { land(Object.assign(ApiResponse.success(200, [coin('bybit', 'ETH')]), { overview: 'refused' })); await asked; });
       clock.mockRestore();
