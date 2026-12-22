@@ -5,7 +5,12 @@ import { page } from "../../utils/page";
 import { APP } from "../../utils/routes";
 import useInterval from "../../utils/useInterval";
 import AssetDTO from "../../domain/AssetDTO";
-import Props from "../Props";
+import type Props from "../Props";
+import type { ViewProps } from "../Props";
+import type { EditDialogProps } from "../dialogs/EditDialog";
+import type { ConfirmDeleteProps } from "../dialogs/ConfirmDelete";
+import type { SettingsAppProps } from "../dialogs/settingsNav";
+import type { LoadingViewProps } from "../dashboard/LoadingView";
 import type { MetaMaskScanProgress } from "../../integrations/metamask/MetaMaskLoader";
 
 import EditDialog from "../dialogs/EditDialog";
@@ -82,8 +87,17 @@ type DashboardWindow = { n: number } & (
 );
 type WindowOpening = DashboardWindow extends infer W ? W extends DashboardWindow ? Omit<W, 'n'> : never : never;
 
+/** What the dashboard reads of the app, with what the windows over it do. Not the start screen's. */
+export type DashboardProps = ViewProps
+    & Pick<Props,
+        | 'userData' | 'userDataHolder' | 'anyAssetExist' | 'isDemoMode' | 'lockWallet' | 'walletNotStored'
+        | 'termsChanged' | 'acknowledgeTerms'
+        | 'allAssets' | 'refresh' | 'metaMaskSettingsEnabled'
+        | 'loaded' | 'syncing' | 'pricesStale' | 'priceService' | 'pricePending' | 'coinGeckoCurrencies'>
+    & LoadingViewProps & EditDialogProps & ConfirmDeleteProps & SettingsAppProps;
+
 export default function AssetsDashboard({ props, addFirst = false, onAddShown }: {
-    props: Props,
+    props: DashboardProps,
     /** opens with Add asset (a wallet just created); `onAddShown` once it is open */
     addFirst?: boolean,
     onAddShown?: () => void,

@@ -7,7 +7,7 @@
 // or the PIN confirmed. A backup of a wallet without a pass-phrase opens with its PIN, which keeps
 // opening it here; where passkeys can be made, one is offered too before it is restored.
 import { useState } from "react";
-import Props from "../../Props";
+import type Props from "../../Props";
 import { dataImporter } from "./index";
 import { BACKUP_ERROR_TEXT, parseBackupToken, type BackupError, type BackupResult } from "../../../services/userDataValidation";
 import type { ImportedWallet } from "../../../services/UserDataService";
@@ -15,7 +15,10 @@ import type { PassPhraseKind } from "../../../services/KeyVault";
 import type { PasskeyCandidate } from "../../../services/passkey";
 import { PIN_MIN } from "../../pin/PinPad";
 
-export function useBackupImport(props: Props, onImported: () => void) {
+/** What a backup's import reads of the app. */
+export type BackupImportProps = Pick<Props, 'importWallet' | 'importWalletWithPasskey' | 'passkeysHere' | 'demoPage'>;
+
+export function useBackupImport(props: BackupImportProps, onImported: () => void) {
     const [text, setTextState] = useState('');
     const [error, setError] = useState<BackupError | null>(null);
     // the PIN dialog: open once the token turned out to be PIN-protected

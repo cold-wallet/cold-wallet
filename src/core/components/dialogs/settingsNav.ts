@@ -35,5 +35,19 @@ export interface SettingsNav {
     closeSettings: () => void,
 }
 
-/** What the views of Settings are given: the app's, and where Settings is. */
-export type SettingsProps = Props & SettingsNav;
+/** What Settings and its views read of the app. */
+export type SettingsAppProps = Pick<Props,
+    // the wallet, and the ways it opens
+    | 'userData' | 'changeUserData' | 'userDataHolder' | 'isDemoMode' | 'demoPage' | 'makeBackup'
+    | 'importWallet' | 'importWalletWithPasskey'
+    | 'vaultInfo' | 'verifyPin' | 'setWalletPin' | 'verifyPassPhrase' | 'setPassPhrase'
+    | 'passkeysHere' | 'verifyPasskey' | 'addPasskey' | 'removePasskey'
+    // the integrations, MetaMask and the addresses
+    | 'integrationSwitches' | 'saveIntegrationKeys' | 'removeIntegrationKeys' | 'refresh' | 'allAssets'
+    | 'metaMaskSettingsEnabled' | 'metaMaskHasProvider' | 'metaMaskSwitch' | 'metaMaskWallet' | 'metaMaskGiven'
+    | 'saveAddress' | 'removeMetaMaskAddress' | 'searchAllMetaMaskTokens'
+    // the addresses' sums
+    | 'priceService' | 'pricePending' | 'totalCurrency' | 'hideAmounts'>;
+
+/** What the views of Settings are given: the app's, and where Settings is. Each view takes the part it reads. */
+export type SettingsProps = SettingsAppProps & SettingsNav;

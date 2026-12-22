@@ -12,7 +12,9 @@ import { CoinChip } from '../dashboard/AssetIcon';
 import PendingValue from '../dashboard/PendingValue';
 import useBackCloses from '../../utils/useBackCloses';
 
-export default function ConfirmDelete({ props, asset: a, onClose }: { props: Props; asset: AssetDTO; onClose: () => void }) {
+export type ConfirmDeleteProps = Pick<Props, 'changeUserData' | 'hideAmounts' | 'priceService' | 'pricePending'>;
+
+export default function ConfirmDelete({ props, asset: a, onClose }: { props: ConfirmDeleteProps; asset: AssetDTO; onClose: () => void }) {
   const money = useMoney();
   const color = assetColor(a.currency);
   const kind = kindOf(a);

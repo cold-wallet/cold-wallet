@@ -15,7 +15,10 @@ import { BROWSER_PHRASE_ERROR } from '../passphrase/passPhraseText';
 import { PasskeyIcon, PasskeyMark } from './PasskeyIcon';
 import { PASSKEY_WAITING, PASSKEY_WRONG, passkeyErrorText, passkeyWays } from './passkeyText';
 
-import { confirmWays, type Way } from './walletWays';
+import { confirmWays, type Way, type WalletWaysProps } from './walletWays';
+
+/** What ConfirmWallet reads of the app. */
+export type ConfirmWalletProps = WalletWaysProps & Pick<Props, 'verifyPin' | 'verifyPassPhrase' | 'verifyPasskey'>;
 
 const LINK: Record<Way, string> = {
     pin: 'Use the PIN instead',
@@ -24,7 +27,7 @@ const LINK: Record<Way, string> = {
 };
 
 export default function ConfirmWallet({ props, title, step, purpose, onBack, onChecked }: {
-    props: Props;
+    props: ConfirmWalletProps;
     title: string;
     step?: string;
     /** what it is for, said on every way ("to show the Binance keys"); otherwise the PIN screen's status

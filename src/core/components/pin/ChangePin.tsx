@@ -5,12 +5,16 @@
 // step returns to Settings unchanged.
 import React, { useRef, useState } from 'react';
 import type { SettingsProps } from '../dialogs/settingsNav';
+import type { ConfirmWalletProps } from '../passkey/ConfirmWallet';
+
+export type ChangePinProps = ConfirmWalletProps
+  & Pick<SettingsProps, 'setWalletPin' | 'demoPage' | 'setPinChanged' | 'setPinCodeSettingsRequested'>;
 import PinSetup from './PinSetup';
 import type { PinCheck } from '../../services/UserDataService';
 import ConfirmWallet from '../passkey/ConfirmWallet';
 import { confirmWays } from '../passkey/walletWays';
 
-export default function ChangePin({ props }: { props: SettingsProps }) {
+export default function ChangePin({ props }: { props: ChangePinProps }) {
   // a wallet without any lock yet (an old one, a restored backup that had none) has nothing to confirm
   const locked = props.userDataHolder.pinCodeEncrypted;
   const hasPin = confirmWays(props).pin;

@@ -7,6 +7,10 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CautionNote } from '../pin/PinDialog';
 import type { SettingsProps } from '../dialogs/settingsNav';
+import type { ConfirmWalletProps } from './ConfirmWallet';
+
+export type PasskeySettingsProps = ConfirmWalletProps
+  & Pick<SettingsProps, 'addPasskey' | 'removePasskey' | 'closeSettings' | 'setPasskeySettingsRequested'>;
 import type { PinCheck } from '../../services/UserDataService';
 import type { PasskeyInfo } from '../../services/KeyVault';
 import { passkeysKeptHere } from '../../services/passkey';
@@ -24,7 +28,7 @@ const ANOTHER_PLACE = 'This device already has a passkey for this wallet.';
 
 type Step = 'about' | 'confirm' | 'create' | 'added' | 'remove';
 
-export default function PasskeySettings({ props }: { props: SettingsProps }) {
+export default function PasskeySettings({ props }: { props: PasskeySettingsProps }) {
   const close = () => props.setPasskeySettingsRequested(false);
   const [step, setStep] = useState<Step>('about');
   const mounted = useRef(true);
