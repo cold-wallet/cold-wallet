@@ -86,6 +86,23 @@ describe('OKX balance answers', () => {
   });
 });
 
+describe('OKX market list', () => {
+  it('one that did not come is asked again by its retry, not each time the page renders', async () => {
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.fail(500, 'down'));
+    const storage = new InMemoryStorage();
+    const [repo, nullable] = StorageRepositoryFactory(storage);
+    const dev: StorageFactory = { createStorage: repo, createStorageNullable: nullable };
+    const { rerender } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return useOkxLoader(false, false, dev, dev, false, null, null, null, null, tracker);
+    });
+    await waitFor(() => expect(api.fetchCurrencies).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    for (let i = 0; i < 3; i++) { rerender(); await act(async () => { await Promise.resolve(); }); }
+    expect(api.fetchCurrencies).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('OKX switched on', () => {
   const keys = { key: 'k', secret: 's', pass: ' p ', sub: '' };
   const loader = () => {
