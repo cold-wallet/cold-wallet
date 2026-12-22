@@ -86,18 +86,25 @@ export function onState(status: RefreshStatus, name: string, title: string, what
     // (one that is retried quietly reads as loading, see ScopeError.quiet)
     const retried = (e: { kind: FailKind, quiet?: boolean }) => e.kind === 'retry' && !e.quiet;
     const RETRIED = {state: 'On', note: 'Couldn’t update all balances. Trying again…'};
+    // (every account, as the exchange calls it and in its order)
+    const order = exchangeAccounts(name).map((a) => a.title);
+    const place = (t: string) => (order.includes(t) ? order.indexOf(t) : order.length);
     if (said && ABOUT_AN_ACCOUNT.includes(said.why)) {
         // (its own balances not coming is more than one of its accounts)
         if (errors.some((e) => e.key === source && retried(e))) return RETRIED;
-        // (every account, as the exchange calls it and in its order: those not given, then those not read)
-        const order = exchangeAccounts(name).map((a) => a.title);
-        const place = (t: string) => (order.includes(t) ? order.indexOf(t) : order.length);
+        // (those not given, then those not read)
         const note = ABOUT_AN_ACCOUNT
             .map((why) => errors.filter((e) => e.why === why).map((e) => accountTitleOf(e.key)).sort((x, y) => place(x) - place(y)))
             .flatMap((names, i) => (names.length ? [refusalText(ABOUT_AN_ACCOUNT[i] as Refusal, title, what, names)] : []));
         return {state: 'On', note: note.join(' '), failed: true, why: said.why};
     }
     if (said) return {state: 'On', note: refusalText(said.why ?? 'rejected', title, what, accountTitleOf(said.key)), failed: true, why: said.why};
-    if (errors.some(retried)) return RETRIED;
-    return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};
+    const again = errors.filter(retried);
+    if (!again.length) return {state: lastSuccessUnder(status, source) ? 'Connected' : 'On', note: 'Balances update automatically'};
+    // (of an exchange read through ccxt, its accounts beside its own balances, which do come: by their titles)
+    if (source === ccxtScope(name) && !again.some((e) => e.key === source)) {
+        const names = [...new Set(again.map((e) => accountTitleOf(e.key)))].sort((x, y) => place(x) - place(y));
+        return {state: 'On', note: `Couldn’t read the ${listed(names)} account${names.length > 1 ? 's' : ''} of ${title}. Trying again…`};
+    }
+    return RETRIED;
 }

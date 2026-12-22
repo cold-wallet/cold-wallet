@@ -4,7 +4,9 @@
 // until something changes (the tooltip says what). While a rate limit holds the next request the
 // icon dims and a click does nothing; how long is left ("in 25s") shows only where it answers a
 // question: on hover, and for a few seconds after a click or tap (touch screens have no hover).
-import React, { useEffect, useState } from 'react';
+// What its tooltip says shows on a touch screen too, while it is held down: a tap refreshes, as a click does.
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ButtonView } from '../../refresh/describe';
 import type { RefreshStatus } from '../../refresh/refreshState';
 import { RefreshStore, useRefreshStatus } from '../../refresh/useRefreshTracker';
@@ -13,6 +15,13 @@ import { RefreshStore, useRefreshStatus } from '../../refresh/useRefreshTracker'
 const SPIN_TURN_MS = 800;
 /** how long the wait shows after a click on a button that has to wait */
 const WAIT_NOTICE_MS = 3_000;
+/** how long a finger is held on it for what its tooltip says */
+const LONG_PRESS_MS = 500;
+/** a finger that moves this far scrolls the page: it doesn't hold the button */
+const PRESS_SLOP_PX = 10;
+/** the tip's distance from the button, and from the edges of the screen */
+const TIP_GAP_PX = 10;
+const TIP_MARGIN_PX = 8;
 
 interface RefreshButtonProps {
   /** the refresh status it shows (read here, so a change re-renders only the button) */
@@ -58,20 +67,85 @@ export default function RefreshButton({ store, view, onClick, className, label }
   }, [notice]);
   useEffect(() => { if (!blocked) setNotice(false); }, [blocked]);
 
+  // held down on a touch screen: what the tooltip says, under the button (above it where there is no room), until
+  // a tap elsewhere, a scroll or a resize; the tap that ends the press refreshes nothing
+  const button = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const tipId = useId();
+  const [tip, setTip] = useState(false);
+  const press = useRef<{ x: number, y: number, timer: ReturnType<typeof setTimeout> } | null>(null);
+  const held = useRef(false);
+  const letGo = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useEffect(() => letGo, []);
+  const onPointerDown = (e: React.PointerEvent) => {
+    letGo();
+    held.current = false;
+    if (e.pointerType === 'mouse') return;
+    press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press.current = null; held.current = true; setTip(true); }, LONG_PRESS_MS) };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const p = press.current;
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > PRESS_SLOP_PX) letGo();
+  };
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    const at = button.current?.getBoundingClientRect();
+    if (!tip || !el || !at) return;
+    const { width, height } = el.getBoundingClientRect();
+    const left = Math.max(TIP_MARGIN_PX, Math.min(at.left - 14, window.innerWidth - width - TIP_MARGIN_PX));
+    const above = at.bottom + TIP_GAP_PX + height > window.innerHeight - TIP_MARGIN_PX && at.top - TIP_GAP_PX - height >= TIP_MARGIN_PX;
+    el.style.left = `${left}px`;
+    el.style.top = `${above ? at.top - TIP_GAP_PX - height : at.bottom + TIP_GAP_PX}px`;
+    el.style.setProperty('--arrow', `${at.left + at.width / 2 - left}px`);
+    el.classList.toggle('refresh-tip--above', above);
+  }, [tip, v.title]);
+  useEffect(() => {
+    if (!tip) return;
+    const close = () => setTip(false);
+    const away = (e: Event) => { if (!tipRef.current?.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      document.removeEventListener('keydown', key);
+    };
+  }, [tip]);
+  const [head, ...rest] = tip ? v.title.split('\n') : [];
+
   const cls = className
     + (turning ? ' spinning' : '')
     + (v.tone === 'warn' ? ' is-warn' : v.tone === 'error' ? ' is-error' : '')
     + (blocked ? ' is-waiting' : '')
     + (blocked && notice ? ' show-wait' : '');
-  return (
+  return (<>
     <button
+      ref={button}
       type="button"
       className={cls}
       title={v.title}
       aria-label={label}
       aria-busy={v.spinning}
       aria-disabled={blocked || undefined}
-      onClick={(e) => { e.stopPropagation(); if (blocked) setNotice(true); else onClick(); }}
+      aria-describedby={tip ? tipId : undefined}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
+      // (the menu a long press opens on some phones)
+      onContextMenu={(e) => { if (press.current || held.current) e.preventDefault(); }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (held.current) { held.current = false; return; }
+        if (blocked) setNotice(true); else onClick();
+      }}
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" onAnimationIteration={onIteration}>
         <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" />
@@ -80,5 +154,15 @@ export default function RefreshButton({ store, view, onClick, className, label }
         <span className="refresh__wait" role="status">in {Math.max(1, Math.ceil((v.blockedUntil - now) / 1000))}s</span>
       )}
     </button>
-  );
+    {/* (beside the button, not in it: a tap on the tip is no click of the button) */}
+    {tip && createPortal(
+      <div ref={tipRef} id={tipId} role="tooltip" className={'refresh-tip refresh-tip--' + v.tone}>
+        <div className="refresh-tip__head">{head}</div>
+        {rest.map((line, i) => (
+          <div key={i} className={line.startsWith('Updated ') ? 'refresh-tip__when' : 'refresh-tip__line'}>{line}</div>
+        ))}
+      </div>,
+      document.body,
+    )}
+  </>);
 }
