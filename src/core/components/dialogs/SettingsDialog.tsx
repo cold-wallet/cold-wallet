@@ -152,9 +152,11 @@ function useSeenRefusals(props: SettingsProps, view: string): void {
   const shown = useRef(false);
   useEffect(() => {
     shown.current = true;
+    // (the same set all along)
+    const seenKeys = seen.current;
     return () => {
       shown.current = false;
-      queueMicrotask(() => { if (!shown.current) seen.current.forEach((key) => forgetNow.current(key)); });
+      queueMicrotask(() => { if (!shown.current) seenKeys.forEach((key) => forgetNow.current(key)); });
     };
   }, []);
 }

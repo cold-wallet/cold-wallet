@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import {useAnsweredAtStart} from "../answeredAtStart";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import okxApiClient, {CLOCK_OKX_CODES, OkxAccount, OkxCredentials, okxRefused, withOkxSpotCurrency} from "./okxApiClient";
@@ -7,6 +7,7 @@ import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refre
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {OKX, OKX_EARN, OKX_FUNDING, OKX_ONCHAIN, OKX_SPOT, OKX_SUB} from "../../refresh/scopeKeys";
 import useInterval from "../../../core/utils/useInterval";
+import useLatest from "../../utils/useLatest";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
@@ -87,7 +88,9 @@ const useOkxLoader = (
             pricesAtStart.failed();
         }
     });
-    useEffect(() => { void loadOkxPrices(); }, []);
+    // (once, as it starts: see useLatest)
+    const pricesNow = useLatest(loadOkxPrices);
+    useEffect(() => { void pricesNow.current(); }, [pricesNow]);
     const pollPrices = () => {
         checkMarkets();
         // (not while its prices fail: their retry asks, less and less often; where the exchange turns the
@@ -152,7 +155,8 @@ const useOkxLoader = (
         if (stateOf(tracker.current(), PAIRS_SCOPE).running) return;
         void loadOkxCurrencies();
     };
-    useEffect(() => { if (!okxCurrencies) void loadOkxCurrencies(); }, []);
+    const marketsNow = useLatest(() => { if (!okxCurrencies) void loadOkxCurrencies(); });
+    useEffect(() => { marketsNow.current(); }, [marketsNow]);
     useEffect(() => { if (pollingActive) checkMarkets(); }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, PRICES_SCOPE, () => void loadOkxPrices());
     useRetry(tracker, PAIRS_SCOPE, () => void loadOkxCurrencies());
@@ -211,7 +215,7 @@ const useOkxLoader = (
     const live = useRef(settingsNow);
     live.current = settingsNow;
 
-    const forgetAll = () => tracker.forget(k => k === OKX || k.startsWith(OKX + '/'));
+    const forgetAll = useCallback(() => tracker.forget(k => k === OKX || k.startsWith(OKX + '/')), [tracker]);
 
     /** Load these scopes (the trading account, the sub-account, funding, earn, single coins), one after another. */
     const loadScopes = (keys: string[], manual: boolean): Promise<void> => {
@@ -315,8 +319,10 @@ const useOkxLoader = (
         if (isDemoMode) return;
         void loadScopes(dueParts(), false);
     };
-    useEffect(loadOkxUserData, []);
-    useEffect(() => { if (okxCurrencies) loadOkxUserData(); }, [!!okxCurrencies]);
+    const userDataNow = useLatest(loadOkxUserData);
+    useEffect(() => { userDataNow.current(); }, [userDataNow]);
+    const marketsHere = !!okxCurrencies;
+    useEffect(() => { if (marketsHere) userDataNow.current(); }, [marketsHere, userDataNow]);
     useInterval(loadOkxUserData, USER_DATA_INTERVAL_MS);
     // just switched on: what connecting didn't ask for (see useBinanceLoader)
     const loadMissing = () => loadScopes(parts().filter(k => unanswered(stateOf(tracker.current(), k))), false);
@@ -330,10 +336,10 @@ const useOkxLoader = (
 
     useEffect(() => {
         if (!configured && !isDemoMode) forgetAll();
-    }, [configured, isDemoMode]);
+    }, [configured, isDemoMode, forgetAll]);
     useEffect(() => {
         if (!okxIntegrationSubAccountName) tracker.forget(k => k === OKX_SUB);
-    }, [okxIntegrationSubAccountName]);
+    }, [okxIntegrationSubAccountName, tracker]);
 
     /** Manual refresh of OKX scopes (default: everything); fresh ones answer at once. */
     const refreshOkx = (keys: string[] = parts()): Promise<void> => {

@@ -221,6 +221,15 @@ describe('Binance market list', () => {
     expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1);
   });
 
+  it('one that did not come is asked again by its retry, not each time the page renders', async () => {
+    api.fetchBinanceCurrencies.mockResolvedValue(ApiResponse.fail(500, 'down'));
+    const { rerender } = loader(at(null));
+    await waitFor(() => expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1));
+    await settle();
+    for (let i = 0; i < 3; i++) { rerender({ open: false }); await settle(); }
+    expect(api.fetchBinanceCurrencies).toHaveBeenCalledTimes(1);
+  });
+
   it('uses one saved today, without loading it again', async () => {
     const { result, rerender } = loader(at(Date.now() - 3_600_000));
     expect(result.current.binanceCurrenciesLoaded).toBe(true);

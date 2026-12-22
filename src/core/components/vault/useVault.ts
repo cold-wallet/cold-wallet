@@ -77,10 +77,11 @@ export default function useVault<R>({ locked, unlock, lock }: {
         timers.current.forEach((t) => window.clearTimeout(t)); timers.current = [];
         frames.current.forEach((f) => window.cancelAnimationFrame(f)); frames.current = [];
     };
-    const after = (ms: number, run: () => void) => { timers.current.push(window.setTimeout(run, ms)); };
+    // (the same on every render: they keep their timers in refs)
+    const after = useCallback((ms: number, run: () => void) => { timers.current.push(window.setTimeout(run, ms)); }, []);
     /** once the page has drawn what was just rendered (two frames on), or after PAINT_WAIT_MS at
      *  the latest (a tab that stops drawing, e.g. hidden, must not keep the doors shut) */
-    const afterPaint = (run: () => void) => {
+    const afterPaint = useCallback((run: () => void) => {
         let done = false;
         const go = () => { if (!done) { done = true; run(); } };
         if (typeof window.requestAnimationFrame === 'function') {
@@ -89,7 +90,7 @@ export default function useVault<R>({ locked, unlock, lock }: {
             }));
         }
         after(PAINT_WAIT_MS, go);
-    };
+    }, [after]);
     useEffect(() => clearTimers, []);
 
     // Store what is shown, so the next step starts from it.
@@ -123,7 +124,7 @@ export default function useVault<R>({ locked, unlock, lock }: {
             after(timings.open, () => setPhase('open'));
         }));
         return true;
-    }, [setPhase]);
+    }, [setPhase, after, afterPaint]);
 
     const openDoors = useCallback((pin: string) => openWith(() => latest.current.unlock(pin)), [openWith]);
 
@@ -165,7 +166,7 @@ export default function useVault<R>({ locked, unlock, lock }: {
             setPhase('latching');
             after(Math.max(timings.latch, timings.close * (1 - LATCH_AT)), lockNow);
         });
-    }, [setPhase, lockNow]);
+    }, [setPhase, lockNow, after]);
 
     // A tab hidden while the doors close locks at once: background timers can run late.
     const closingNow = shown === 'closing' || shown === 'latching';

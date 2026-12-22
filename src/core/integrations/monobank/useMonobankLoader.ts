@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import useInterval from "../../../core/utils/useInterval";
+import useLatest from "../../utils/useLatest";
 import monobankApiClient, {MONOBANK_UNREADABLE, MonobankUserInfo, UnreadMonobankItem} from "../../../core/integrations/monobank/monobankApiClient";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import MonobankPublicDataResponse from "../../../core/integrations/monobank/MonobankPublicDataResponse";
@@ -83,7 +84,9 @@ const useMonobankLoader = (
             settle.fail(RATES_SCOPE, response.error || 'Exchange rates did not load', 'retry');
         }
     });
-    useEffect(() => { void loadMonobank(); }, []);
+    // (once, as it starts: see useLatest)
+    const ratesNow = useLatest(loadMonobank);
+    useEffect(() => { void ratesNow.current(); }, [ratesNow]);
     const pollRates = () => {
         const s = stateOf(tracker.current(), RATES_SCOPE);
         // a failed request is left to its retry (below), which backs off: polling would ask on top of it
@@ -254,7 +257,8 @@ const useMonobankLoader = (
         }
         void loadUserData(false);
     };
-    useEffect(loadMonobankUserData, []);
+    const pollNow = useLatest(loadMonobankUserData);
+    useEffect(() => { pollNow.current(); }, [pollNow]);
     // a failed request (or an account that couldn't be read) is left to its retry, which backs off:
     // the timed poll would ask on top of it
     useInterval(() => {
@@ -265,7 +269,7 @@ const useMonobankLoader = (
 
     useEffect(() => {
         if (!configured && !isDemoMode) tracker.forget(k => isUnder(k, MONOBANK));
-    }, [configured, isDemoMode]);
+    }, [configured, isDemoMode, tracker]);
 
     /** Manual refresh: answered from data under a minute old, otherwise loaded once the minute since
      *  the previous request has passed (the button waits until then). */

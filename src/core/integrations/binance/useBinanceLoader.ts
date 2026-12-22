@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import {useAnsweredAtStart} from "../answeredAtStart";
 import {marketsDemand, marketsStale, MARKETS_MIN_GAP_MS, plausibleMarkets} from "../marketList";
 import binanceApiClient, {AccountInfo, BinanceMoney, BinanceSection, MoneyStore, CORE_SECTIONS, DIRECT_SECTIONS, HEAVY_SECTIONS, SpotAccount} from "../../../core/integrations/binance/binanceApiClient";
@@ -9,6 +9,7 @@ import {dueForPoll, FailKind, planManual, stateOf, unanswered} from "../../refre
 import {BINANCE, binanceLimits, binanceScope, binanceSectionOfScope} from "../../refresh/scopeKeys";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import useInterval from "../../../core/utils/useInterval";
+import useLatest from "../../utils/useLatest";
 import ApiResponse from "../../../core/domain/ApiResponse";
 import StorageFactory from "../../domain/StorageFactory";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
@@ -69,7 +70,9 @@ const useBinanceLoader = (
             pricesAtStart.failed();
         }
     });
-    useEffect(() => { void loadBinancePrices(); }, []);
+    // (once, as it starts: see useLatest)
+    const pricesNow = useLatest(loadBinancePrices);
+    useEffect(() => { void pricesNow.current(); }, [pricesNow]);
     const pollPrices = () => {
         checkMarkets();
         // (not while its prices fail: their retry asks, less and less often, down to once a minute; where
@@ -143,7 +146,8 @@ const useBinanceLoader = (
         if (stateOf(tracker.current(), PAIRS_SCOPE).running) return;
         void loadBinanceCurrencies();
     };
-    useEffect(() => { if (!binanceCurrencies) void loadBinanceCurrencies(); }, []);
+    const marketsNow = useLatest(() => { if (!binanceCurrencies) void loadBinanceCurrencies(); });
+    useEffect(() => { marketsNow.current(); }, [marketsNow]);
     useEffect(() => { if (pollingActive) checkMarkets(); }, [pollingActive]); // eslint-disable-line react-hooks/exhaustive-deps
     useRetry(tracker, PRICES_SCOPE, () => void loadBinancePrices());
     useRetry(tracker, PAIRS_SCOPE, () => void loadBinanceCurrencies());
@@ -213,7 +217,7 @@ const useBinanceLoader = (
             && error?.kind === 'fatal' && now - error.at < TURNED_DOWN_WAIT_MS;
     };
 
-    const forgetAll = () => tracker.forget(k => k === BINANCE || k.startsWith(BINANCE + '/'));
+    const forgetAll = useCallback(() => tracker.forget(k => k === BINANCE || k.startsWith(BINANCE + '/')), [tracker]);
 
     /** Load `sections` (one request each, queued behind any load already running). */
     const loadSections = (sections: BinanceSection[], manual: boolean): Promise<void> => {
@@ -301,9 +305,11 @@ const useBinanceLoader = (
         if (isDemoMode) return;
         void loadSections(dueSections(), false);
     };
-    useEffect(loadBinanceUserData, []);
+    const userDataNow = useLatest(loadBinanceUserData);
+    useEffect(() => { userDataNow.current(); }, [userDataNow]);
     // the market list arrives after the first render on a first visit: load as soon as it's here
-    useEffect(() => { if (binanceCurrencies) loadBinanceUserData(); }, [!!binanceCurrencies]);
+    const marketsHere = !!binanceCurrencies;
+    useEffect(() => { if (marketsHere) userDataNow.current(); }, [marketsHere, userDataNow]);
     useInterval(loadBinanceUserData, CORE_INTERVAL_MS);
     // Just switched on: the rest of its sections at once. (Once more after that: one still on its way with
     // the keys it had before is waited for, not asked again, and its answer doesn't count.)
@@ -320,7 +326,7 @@ const useBinanceLoader = (
     // switched off or keys removed: its refresh state goes too
     useEffect(() => {
         if (!configured && !isDemoMode) forgetAll();
-    }, [configured, isDemoMode]);
+    }, [configured, isDemoMode, forgetAll]);
 
     /** Manual refresh of `sections` (all by default): fresh ones answer at once, rate-limited ones
      *  wait, the rest load. */
