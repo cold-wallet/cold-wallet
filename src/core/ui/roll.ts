@@ -82,7 +82,7 @@ export function planRoll(from: string, to: string): RollPart[] | null {
     if (p === null) { run += ch; return; }
     const d = +ch;
     // a new leading digit comes in from blank; a decimal that wasn't there was a 0
-    const o = old.has(p) ? old.get(p)! : p < 0 ? 0 : null;
+    const o = old.get(p) ?? (p < 0 ? 0 : null);
     if (o === d) { run += ch; return; }
     flush();
     // the digits from the new one back to the old one, the way the magnitude went

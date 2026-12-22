@@ -125,7 +125,7 @@ function failureOf<T>(error: unknown): ApiResponse<T> {
 }
 
 const monobankApiClient = {
-    fetchMonobankRatesAndCurrencies: async (): Promise<ApiResponse<MonobankPublicDataResponse | any>> => {
+    fetchMonobankRatesAndCurrencies: async (): Promise<ApiResponse<MonobankPublicDataResponse>> => {
         try {
             const response: AxiosResponse<MonobankCurrencyResponse[]> = await axios.get(urlMonobankRates, inTime());
             if (response.data?.length) {
@@ -155,7 +155,7 @@ const monobankApiClient = {
                     "empty response",
                 )
             }
-        } catch (error: any) {
+        } catch (error) {
             return failureOf(error)
         }
     },
@@ -179,7 +179,7 @@ const monobankApiClient = {
             // not the answer itself: it holds the client's name, cards and IBANs
             console.warn(MONOBANK_UNREADABLE);
             return ApiResponse.fail(0, MONOBANK_UNREADABLE)
-        } catch (error: any) {
+        } catch (error) {
             if (!axios.isAxiosError(error)) {
                 console.error(MONOBANK_UNREADABLE, error instanceof Error ? error.message : '');
                 return ApiResponse.fail(0, MONOBANK_UNREADABLE)

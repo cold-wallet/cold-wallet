@@ -42,12 +42,13 @@ export default function useBalanceReader(coinGeckoCurrencies: { [symbol: string]
         // after the other requests to CoinGecko, not while it is asked to wait (see gate): asked next time
         if (!(await coinGeckoTurn())) return;
         const response = await coinGeckoApi.fetchUsdPricesById([...new Set(pairs.flatMap(p => [p.coinId, p.mainId]))]);
-        if (!response.success) {
+        if (!response.success || !response.result) {
             coinGeckoFailed();
             return; // asked again next time
         }
+        const prices = response.result;
         pairs.forEach(p => {
-            const verdict = sameAsset(response.result, p.coinId, p.mainId);
+            const verdict = sameAsset(prices, p.coinId, p.mainId);
             sameAssetVerdicts.current.set(`${p.coinId}|${p.mainId}`, verdict === undefined ? 'unpriced' : verdict ? 'same' : 'other');
         });
     };
@@ -58,11 +59,11 @@ export default function useBalanceReader(coinGeckoCurrencies: { [symbol: string]
         const refused = new Set<number>();
         const tokenRequests = requests
             .map((req, index) => ({req, index}))
-            .filter(({req}) => !!req.token);
+            .filter((r): r is { req: BalanceRequest & { token: `0x${string}` }, index: number } => !!r.req.token);
 
         // Phase A — balanceOf (raw bigint; detecting non-zero needs no decimals)
         const contracts = tokenRequests.map(({req}) => ({
-            address: req.token!,
+            address: req.token,
             abi: erc20Abi,
             functionName: 'balanceOf',
             args: [req.address],
@@ -91,13 +92,13 @@ export default function useBalanceReader(coinGeckoCurrencies: { [symbol: string]
         await judgeSameAsset(hits.map(h => h.req));
 
         // Phase B — resolve decimals ONLY for the non-zero hits we haven't seen before
-        const needDecimals = hits.filter(h => !decimalsCache.current.has(decimalsKey(h.req.chainId, h.req.token!)));
+        const needDecimals = hits.filter(h => !decimalsCache.current.has(decimalsKey(h.req.chainId, h.req.token)));
         if (needDecimals.length) {
-            let decResults: any[] = [];
+            let decResults: { status: string, result?: unknown, error?: unknown }[] = [];
             try {
                 decResults = await readContracts(wagmiConfig(), {
                     contracts: needDecimals.map(h => ({
-                        address: h.req.token!, abi: erc20Abi, functionName: 'decimals', chainId: h.req.chainId,
+                        address: h.req.token, abi: erc20Abi, functionName: 'decimals', chainId: h.req.chainId,
                     })),
                     allowFailure: true,
                 });
@@ -106,7 +107,7 @@ export default function useBalanceReader(coinGeckoCurrencies: { [symbol: string]
                 if (res && res.status !== 'success' && isNetworkRefusal(res.error)) refused.add(needDecimals[i].index);
                 if (res && res.status === 'success') {
                     const h = needDecimals[i];
-                    decimalsCache.current.set(decimalsKey(h.req.chainId, h.req.token!), Number(res.result));
+                    decimalsCache.current.set(decimalsKey(h.req.chainId, h.req.token), Number(res.result));
                 }
             });
         }
@@ -139,7 +140,7 @@ export default function useBalanceReader(coinGeckoCurrencies: { [symbol: string]
                     return;
                 }
             }
-            const decimals = decimalsCache.current.get(decimalsKey(req.chainId, req.token!));
+            const decimals = decimalsCache.current.get(decimalsKey(req.chainId, req.token));
             if (decimals === undefined) return; // decimals unresolved (rare) → skip; retried next round
             results[index] = {
                 chainId: req.chainId,

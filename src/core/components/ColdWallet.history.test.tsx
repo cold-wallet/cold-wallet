@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.spyOn(monobankApiClient, 'fetchMonobankRatesAndCurrencies').mockResolvedValue(ApiResponse.success(200, {
     rates: [{ currencyCodeA: 978, currencyCodeB: 980, rateBuy: 50 }, { currencyCodeA: 840, currencyCodeB: 980, rateBuy: 45 }],
     currencies: { EUR: fiat('EUR'), USD: fiat('USD'), UAH: fiat('UAH') },
-  }));
+  }) as never);
   ccxtLoad.mockReset();
   ccxtLoad.mockResolvedValue(ApiResponse.success(200, [sol]));
 });

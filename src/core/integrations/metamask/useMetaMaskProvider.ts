@@ -27,7 +27,7 @@ export default function useMetaMaskProvider(
     const [answered, setAnswered] = useState(false)
 
     useEffect(() => {
-        const refreshAccounts = (accounts: any) => {
+        const refreshAccounts = (accounts: unknown) => {
             setAnswered(true)
             if (Array.isArray(accounts) && accounts.length > 0) {
                 updateWallet(accounts)
@@ -38,7 +38,7 @@ export default function useMetaMaskProvider(
             }
         }
 
-        const refreshChain = (chainId: any) => {
+        const refreshChain = (chainId: string) => {
             setWallet((wallet) => ({...wallet, chainId}))
         }
 
@@ -81,8 +81,10 @@ export default function useMetaMaskProvider(
     const updateWallet = async (accounts: string[]) => {
         const asked = ++walletAsked.current;
         setWallet((wallet) => ({...wallet, accounts}))
+        const ethereum = window.ethereum
+        if (!ethereum) return // (asked only once MetaMask is found)
         const ask = (method: string, params?: unknown[]) =>
-            window.ethereum!.request({method, params}).catch(() => undefined)
+            ethereum.request<string>({method, params}).catch(() => undefined)
         const [rawBalance, chainId] = await Promise.all([ask("eth_getBalance", [accounts[0], "latest"]), ask("eth_chainId")])
         if (asked !== walletAsked.current) return // other accounts came meanwhile: theirs is the wallet
         const balance = rawBalance === undefined ? "" : formatBalance(rawBalance)
@@ -94,12 +96,12 @@ export default function useMetaMaskProvider(
     const handleConnect = async (): Promise<MetaMaskAnswer> => {
         if (!providerAllowed || !window.ethereum) return 'refused'
         try {
-            const accounts: string[] = await window.ethereum.request({method: "eth_requestAccounts"})
+            const accounts = await window.ethereum.request<string[] | null>({method: "eth_requestAccounts"})
             if (!accounts?.length) return 'refused'
             void updateWallet(accounts) // the accounts are set at once; the rest comes when it comes
             return 'given'
-        } catch (err: any) {
-            return err?.code === ALREADY_ASKING ? 'asking' : 'refused'
+        } catch (err) {
+            return (err as { code?: unknown } | null)?.code === ALREADY_ASKING ? 'asking' : 'refused'
         }
     }
 

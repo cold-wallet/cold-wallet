@@ -159,11 +159,17 @@ export interface UnlockOptions {
 
 export const PIN_ONLY: UnlockOptions = {methods: ['pin'], deviceKeyMissing: false, hasPin: true, phraseSetAt: null, phraseKind: null};
 
+/** The PIN an older-format wallet was opened with: what its session seals with, having no keys. */
+function legacyPinOf(session: Session): string {
+    if (session.legacyPin === undefined) throw new Error('the open wallet holds nothing to seal it with');
+    return session.legacyPin;
+}
+
 /** Seal `data` the way the open wallet is stored (`stored`: the wallet as stored now). */
 export async function sealForSession(data: UserData, session: Session, stored: string): Promise<UserDataHolder> {
     if (session.vault) return new UserDataHolder(true, await sealV3(withoutStoredPin(data), session.vault, stored), false);
     if (session.pinKey) return sealUserDataHolder(data, session.pinKey);
-    return new UserDataHolder(true, cypherService.encrypt(withoutStoredPin(data), session.legacyPin!), false);
+    return new UserDataHolder(true, cypherService.encrypt(withoutStoredPin(data), legacyPinOf(session)), false);
 }
 
 /** Open stored data with what the open session holds (its keys, or the PIN of an older-format wallet). */
@@ -172,7 +178,7 @@ export async function openForSession(encrypted: string, session: Session): Promi
     if (session.pinKey) return openWithKey<UserData>(encrypted, session.pinKey);
     if (isSealed(encrypted)) throw new WrongPinError();
     try {
-        return cypherService.decrypt<UserData>(encrypted, session.legacyPin!);
+        return cypherService.decrypt<UserData>(encrypted, legacyPinOf(session));
     } catch {
         throw new WrongPinError();
     }

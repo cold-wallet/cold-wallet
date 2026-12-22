@@ -39,7 +39,7 @@ describe("Binance's market data", () => {
   it('comes from api.binance.com where it answers: its spare host isn\'t asked', async () => {
     hosts({ [MAIN]: ok, [SPARE]: ok });
     expect((await client.fetchBinancePrices()).result).toEqual({ BTCUSDT: '60000.00' });
-    expect(Object.keys((await client.fetchBinanceCurrencies()).result)).toEqual(['BTC', 'USDT']);
+    expect(Object.keys((await client.fetchBinanceCurrencies()).result!)).toEqual(['BTC', 'USDT']);
     expect(asked).toEqual([MAIN, MAIN]);
   });
 
@@ -51,7 +51,7 @@ describe("Binance's market data", () => {
       expect(p.result).toEqual({ BTCUSDT: '60000.00' });
       const list = await client.fetchBinanceCurrencies();
       expect(list.success).toBe(true);
-      expect(Object.keys(list.result)).toEqual(['BTC', 'USDT']);
+      expect(Object.keys(list.result!)).toEqual(['BTC', 'USDT']);
       // (the list is asked of the host that answered first)
       expect(asked).toEqual([MAIN, SPARE, SPARE]);
     });

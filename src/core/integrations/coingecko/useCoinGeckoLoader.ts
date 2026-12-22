@@ -180,10 +180,10 @@ export default function useCoinGeckoLoader(
         coinGeckoSent();
         const {caps, at: capsAt} = capsNow.current;
         apiClient.fetchCurrencies(caps)
-            .then((response: ApiResponse<CoinGeckoDirectory | any>) => {
+            .then((response: ApiResponse<CoinGeckoDirectory>) => {
                 listInFlight.current = false;
                 if (!response.success) coinGeckoFailed();
-                if (response.success && Object.keys(response.result?.currencies || {}).length >= CURRENCIES_MIN) {
+                if (response.success && response.result && Object.keys(response.result.currencies || {}).length >= CURRENCIES_MIN) {
                     setCurrenciesFailed(false);
                     listFailures.current = 0;
                     setListRetryAt(null);
@@ -397,7 +397,7 @@ export default function useCoinGeckoLoader(
         if (track) inFlight.current = true;
         coinGeckoSent();
         return apiClient.fetchPrices(toLoad, subCurrencies)
-            .then((response: ApiResponse<CoinGeckoPriceResponse | any>) => {
+            .then((response: ApiResponse<CoinGeckoPriceResponse>) => {
                 if (response.success) {
                     if (track) tracker.succeed(ticket, PRICES_SCOPE);
                     setFailuresInRow(0);

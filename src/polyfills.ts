@@ -3,9 +3,10 @@ import { Buffer } from 'buffer';
 import process from 'process';
 
 // Make available globally
-(window as any).Buffer = Buffer;
-(window as any).process = process;
-(window as any).global = window;
+const globals = window as unknown as Record<string, unknown>;
+globals.Buffer = Buffer;
+globals.process = process;
+globals.global = window;
 
 // Export for TypeScript
 export {};

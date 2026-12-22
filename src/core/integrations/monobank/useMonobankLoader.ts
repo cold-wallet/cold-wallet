@@ -70,7 +70,7 @@ const useMonobankLoader = (
 
     const ratesRunner = useScopedRunner(tracker, false);
     const loadMonobank = (manual = false) => ratesRunner([RATES_SCOPE], manual, async (_, settle) => {
-        const response: ApiResponse<MonobankPublicDataResponse | any> = await monobankApiClient.fetchMonobankRatesAndCurrencies();
+        const response: ApiResponse<MonobankPublicDataResponse> = await monobankApiClient.fetchMonobankRatesAndCurrencies();
         if (response.success && response.result) {
             const result: MonobankPublicDataResponse = response.result;
             setMonobankRates(result.rates);

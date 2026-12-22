@@ -150,7 +150,7 @@ export default class PriceService {
         const fetchPrice = (receiver: (left: string, right: string) => number) => {
             try {
                 return receiver(left, right)
-            } catch (e: any) {
+            } catch (e) {
                 console.error(e)
             }
         }

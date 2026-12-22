@@ -4,6 +4,7 @@ import {inTime, LIST_MS} from "../answerTime";
 import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import {CoinGeckoDirectory, makeDirectory, MarketCaps} from "./directory";
+import {failedRequest, statusOf} from "../../utils/errorKind";
 
 /** USD for 1 unit of a fiat currency, by its code ("EUR"). */
 export interface FiatRates {
@@ -24,7 +25,7 @@ const apiClient = {
     async fetchPrices(
         currencies: { [index: string]: CoinGeckoCurrencyResponse },
         subCurrencies: string[],
-    ): Promise<ApiResponse<CoinGeckoPriceResponse | any>> {
+    ): Promise<ApiResponse<CoinGeckoPriceResponse>> {
         try {
             const currencyIdToSymbol = Object
                 .values(currencies)
@@ -60,17 +61,18 @@ const apiClient = {
                 0,
                 "empty response",
             )
-        } catch (error: any) {
-            console.warn(`Error fetching prices from ${name}:`, error.message || error);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching prices from ${name}:`, error.message || caught);
             return ApiResponse.fail(
-                error?.response?.status,
-                error.message || error.response?.data?.errorDescription,
+                statusOf(error),
+                error.message || error.response?.data?.errorDescription || '',
             )
         }
     },
     /** The directory (see directory.ts); each symbol's coin the one of `caps` worth the most (see coinChoice: none
      *  known, the first of the list). */
-    async fetchCurrencies(caps?: MarketCaps | null): Promise<ApiResponse<CoinGeckoDirectory | any>> {
+    async fetchCurrencies(caps?: MarketCaps | null): Promise<ApiResponse<CoinGeckoDirectory>> {
         try {
             // include_platform gives per-chain contract addresses, used to drive the MetaMask
             // token scan (covers tokens the small Uniswap list omits, e.g. XAUT/Tether Gold).
@@ -87,18 +89,19 @@ const apiClient = {
                     "empty response",
                 )
             }
-        } catch (error: any) {
-            console.warn(`Error fetching currencies from ${name}:`, error.message || error);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching currencies from ${name}:`, error.message || caught);
             return ApiResponse.fail(
-                error?.response?.status,
-                error.message || error.response?.data?.errorDescription,
+                statusOf(error),
+                error.message || error.response?.data?.errorDescription || '',
             )
         }
     },
     /** The market caps of the coins on page `page` (from 1) of all of them, the biggest first: MARKET_PAGE_SIZE
      *  of them. (Only the first pages are asked for, of the ~15k coins with a market: a page with hardly any is
      *  a broken answer.) */
-    async fetchMarketCaps(page: number): Promise<ApiResponse<MarketCaps | any>> {
+    async fetchMarketCaps(page: number): Promise<ApiResponse<MarketCaps>> {
         try {
             const response: AxiosResponse<{ id?: unknown; market_cap?: unknown }[]> = await axios.get(
                 apiBaseUrl + apiPrefix + "/coins/markets",
@@ -111,13 +114,14 @@ const apiClient = {
             });
             if (Object.keys(caps).length < MARKET_PAGE_MIN) return ApiResponse.fail(0, "the page came back nearly empty");
             return ApiResponse.success(200, caps);
-        } catch (error: any) {
-            console.warn(`Error fetching market caps from ${name}:`, error.message || error);
-            return ApiResponse.fail(error?.response?.status, error.message);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching market caps from ${name}:`, error.message || caught);
+            return ApiResponse.fail(statusOf(error), error.message || '');
         }
     },
     /** USD prices by coin id; a coin without one is left out of the answer. */
-    async fetchUsdPricesById(ids: string[]): Promise<ApiResponse<{ [id: string]: number } | any>> {
+    async fetchUsdPricesById(ids: string[]): Promise<ApiResponse<{ [id: string]: number }>> {
         try {
             const response: AxiosResponse<{ [id: string]: { usd?: number } }> = await axios.get(
                 apiBaseUrl + apiPrefix + "/simple/price",
@@ -128,14 +132,15 @@ const apiClient = {
                 if (typeof p?.usd === "number" && p.usd > 0) prices[id] = p.usd;
             });
             return ApiResponse.success(200, prices);
-        } catch (error: any) {
-            console.warn(`Error fetching prices from ${name}:`, error.message || error);
-            return ApiResponse.fail(error?.response?.status, error.message);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching prices from ${name}:`, error.message || caught);
+            return ApiResponse.fail(statusOf(error), error.message || '');
         }
     },
     /** What 1 unit of each fiat currency is worth in USD, by its code ("EUR"); USD itself is 1. CoinGecko
      *  gives every rate against Bitcoin: that against USD over that against the currency. */
-    async fetchFiatRates(): Promise<ApiResponse<FiatRates | any>> {
+    async fetchFiatRates(): Promise<ApiResponse<FiatRates>> {
         try {
             const response: AxiosResponse<{ rates?: { [code: string]: { value?: number, type?: string } } }> =
                 await axios.get(apiBaseUrl + apiPrefix + "/exchange_rates", inTime());
@@ -151,12 +156,13 @@ const apiClient = {
             });
             rates.USD = 1;
             return ApiResponse.success(200, rates);
-        } catch (error: any) {
-            console.warn(`Error fetching exchange rates from ${name}:`, error.message || error);
-            return ApiResponse.fail(error?.response?.status, error.message);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching exchange rates from ${name}:`, error.message || caught);
+            return ApiResponse.fail(statusOf(error), error.message || '');
         }
     },
-    async fetchSubCurrencies(): Promise<ApiResponse<string[] | any>> {
+    async fetchSubCurrencies(): Promise<ApiResponse<string[]>> {
         try {
             const urlVsCurrencies = apiBaseUrl + apiPrefix + "/simple/supported_vs_currencies";
             const response: AxiosResponse<string[]> = await axios.get(urlVsCurrencies, inTime());
@@ -168,11 +174,12 @@ const apiClient = {
                     "empty response",
                 )
             }
-        } catch (error: any) {
-            console.warn(`Error fetching currencies from ${name}:`, error.message || error);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching currencies from ${name}:`, error.message || caught);
             return ApiResponse.fail(
-                error?.response?.status,
-                error.message || error.response?.data?.errorDescription,
+                statusOf(error),
+                error.message || error.response?.data?.errorDescription || '',
             )
         }
     },

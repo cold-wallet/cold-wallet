@@ -6,9 +6,10 @@ import AssetDTO from "../../domain/AssetDTO";
 import {exchangeAssetType, isFiatCode} from "../../domain/currencyKind";
 import {amountScale} from "../../utils/amount";
 import OkxCurrencyResponse from "./OkxCurrencyResponse";
+import {failedRequest, statusOf} from "../../utils/errorKind";
 
 const okxApiClient = {
-    fetchPrices: async (): Promise<ApiResponse<{ [p: string]: string } | any>> => {
+    fetchPrices: async (): Promise<ApiResponse<{ [p: string]: string }>> => {
         try {
             const response = await axios.get('https://www.okx.com/api/v5/market/tickers', {
                 ...inTime(), params: { instType: 'SPOT' }
@@ -19,15 +20,16 @@ const okxApiClient = {
                 return merged;
             }, {});
             return ApiResponse.success(200, prices,)
-        } catch (error: any) {
-            console.warn('Error fetching prices from OKX:', error.message || error);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn('Error fetching prices from OKX:', error.message || caught);
             return ApiResponse.fail(
-                error?.response?.status,
-                error.message || error.response?.data?.errorDescription,
+                statusOf(error),
+                error.message || error.response?.data?.errorDescription || '',
             )
         }
     },
-    fetchCurrencies: async (): Promise<ApiResponse<{ [index: string]: OkxCurrencyResponse } | any>> => {
+    fetchCurrencies: async (): Promise<ApiResponse<{ [index: string]: OkxCurrencyResponse }>> => {
         try {
             const extractPrecision = (instrument: Instrument) => {
                 try {
@@ -36,7 +38,7 @@ const okxApiClient = {
                     } else {
                         return instrument.lotSz.split(".")[1].length;
                     }
-                } catch (e: any) {
+                } catch (e) {
                     console.error("error on " + instrument, e)
                     return 0
                 }
@@ -63,11 +65,12 @@ const okxApiClient = {
                 };
             });
             return ApiResponse.success(200, currencies,)
-        } catch (error: any) {
-            console.warn('Error fetching currencies from OKX:', error.message || error);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn('Error fetching currencies from OKX:', error.message || caught);
             return ApiResponse.fail(
-                error?.response?.status,
-                error.message || error.response?.data?.errorDescription,
+                statusOf(error),
+                error.message || error.response?.data?.errorDescription || '',
             )
         }
     },
@@ -140,7 +143,7 @@ const RETRYABLE_OKX_CODES = new Set(['50001', '50004', '50011', '50013', '50026'
 
 /** OKX said no, and asking again won't change it (not the network, throttling or the clock). */
 export function okxRefused(e: unknown): boolean {
-    const code = e && typeof e === 'object' && 'code' in e ? String((e as any).code) : '';
+    const code = e && typeof e === 'object' && 'code' in e ? String((e as { code?: unknown }).code) : '';
     return typeof e === 'string' || (/^\d+$/.test(code) && !RETRYABLE_OKX_CODES.has(code));
 }
 
