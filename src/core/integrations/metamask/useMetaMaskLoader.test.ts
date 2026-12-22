@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import MetaMaskLoader, { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './MetaMaskLoader';
+import useMetaMaskLoader, { applyBalances, balanceRequestFor, BalanceRequest, keptOutsideSearch, withoutUncheckable } from './useMetaMaskLoader';
 import { stateOf } from '../../refresh/refreshState';
 import { headerView } from '../../refresh/describe';
 import { addressScope } from '../../refresh/scopeKeys';
@@ -195,7 +195,7 @@ describe('MetaMask in the demo', () => {
     user.settings.metaMask.enabled = true; // (as the demo's wallet has it)
     const { result, rerender } = renderHook(({ binance, coins }) => {
       const tracker = useRefreshTracker();
-      return MetaMaskLoader(true, false, binance, coins, null, inMemoryStorageFactory, user, tracker);
+      return useMetaMaskLoader(true, false, binance, coins, null, inMemoryStorageFactory, user, tracker);
     }, { initialProps: { binance: null as { [s: string]: BinanceCurrencyResponse } | null, coins: null as typeof coinList | null } });
     await act(async () => { await Promise.resolve(); });
     const first = result.current.metaMaskAssets.map((a) => a.id);
@@ -214,7 +214,7 @@ describe('MetaMask in the demo', () => {
     try {
       const { result } = renderHook(() => {
         const tracker = useRefreshTracker();
-        return MetaMaskLoader(true, false, null, null, null, inMemoryStorageFactory, new UserData('demo'), tracker, false);
+        return useMetaMaskLoader(true, false, null, null, null, inMemoryStorageFactory, new UserData('demo'), tracker, false);
       });
       await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
       await act(async () => { await result.current.metaMaskHandleConnect(); });
@@ -241,7 +241,7 @@ describe('a stored balance of a coin the list leaves out', () => {
     user.settings.addresses = [{ network: 'evm', address: WALLET, addedAt: 0 }];
     return renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...MetaMaskLoader(false, true, binance, coinList, tokens,
+      return { tracker, ...useMetaMaskLoader(false, true, binance, coinList, tokens,
         { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
     });
   }
@@ -327,7 +327,7 @@ describe('a stored balance when the symbol\'s coin is another one now', () => {
     user.settings.addresses = [{ network: 'evm', address: WALLET, addedAt: 0 }];
     return renderHook(({ coins }) => {
       const tracker = useRefreshTracker();
-      return { tracker, ...MetaMaskLoader(false, true, binance, coins, leftOut,
+      return { tracker, ...useMetaMaskLoader(false, true, binance, coins, leftOut,
         { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
     }, { initialProps: { coins } });
   }
@@ -383,7 +383,7 @@ describe('the tokens already found', () => {
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
     if (kept) user.settings.metaMask.accounts = { [WALLET]: {} };
-    return renderHook(({ allowed }) => MetaMaskLoader(false, allowed, binance, coinList, leftOut,
+    return renderHook(({ allowed }) => useMetaMaskLoader(false, allowed, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { allowed: true } });
   }
   const asked = () => chain.readContracts.mock.calls.filter(([, { contracts }]) => contracts[0].functionName === 'balanceOf').length;
@@ -425,7 +425,7 @@ describe('the tokens already found', () => {
       user.settings.addresses = [{ network: 'evm', address: WALLET, addedAt: 0 }];
       const { result } = renderHook(() => {
         const tracker = useRefreshTracker();
-        return { tracker, ...MetaMaskLoader(false, true, binance, coinList, leftOut, { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
+        return { tracker, ...useMetaMaskLoader(false, true, binance, coinList, leftOut, { createStorage: repo, createStorageNullable: nullable }, user, tracker) };
       });
       const header = () => headerView(result.current.tracker.current(), Date.now());
       await pass(5_000);
@@ -484,7 +484,7 @@ describe('the token search', () => {
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
     const view = renderHook(({ coins, read, listed }: { coins: typeof coinList | null, read?: boolean, listed: typeof binance | null }) =>
-      MetaMaskLoader(false, true, listed, coins, tokens,
+      useMetaMaskLoader(false, true, listed, coins, tokens,
         { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, undefined, read),
     { initialProps: { coins: lists.coins, read: lists.read, listed: lists.binance } as { coins: typeof coinList | null, read?: boolean, listed: typeof binance | null } });
     const scanNow = () => JSON.parse(storage.getItem('metamaskScan') || '{}')[WALLET];
@@ -777,7 +777,7 @@ describe('the addresses kept with the wallet', () => {
     const user = new UserData('u1');
     user.settings.metaMask.enabled = enabled;
     user.settings.metaMask.accounts = Object.fromEntries(accounts.map((a) => [a, {}]));
-    const view = renderHook(() => MetaMaskLoader(false, allowed, binance, coinList, leftOut,
+    const view = renderHook(() => useMetaMaskLoader(false, allowed, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, keep));
     const scans = () => JSON.parse(storage.getItem('metamaskScan') || '{}');
     return { ...view, scans, keep };
@@ -813,7 +813,7 @@ describe('the addresses kept with the wallet', () => {
       user.settings.addresses = list.map((address) => ({ network: 'evm', address, addedAt: 0 }));
       return user;
     };
-    const { result, rerender } = renderHook(({ user }) => MetaMaskLoader(false, true, binance, many, {},
+    const { result, rerender } = renderHook(({ user }) => useMetaMaskLoader(false, true, binance, many, {},
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { user: holding([WALLET]) } });
     const scan = () => JSON.parse(storage.getItem('metamaskScan') || '{}')[WALLET];
     await waitFor(() => expect(answer).toBeTruthy(), { timeout: 8_000 });
@@ -834,7 +834,7 @@ describe('the addresses kept with the wallet', () => {
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
     user.settings.metaMask.accounts = { [WALLET]: {}, [OTHER]: {} };
-    const { result } = renderHook(() => MetaMaskLoader(false, true, binance, coinList, leftOut,
+    const { result } = renderHook(() => useMetaMaskLoader(false, true, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
     // the old address rests (its tokens count as searched); the new one is searched from the start
     const scan = result.current.metaMaskScan!;
@@ -866,7 +866,7 @@ describe('the addresses kept with the wallet', () => {
       user.settings.metaMask.enabled = enabled;
       // (it is on the list too: added by hand, or kept from MetaMask before)
       user.settings.addresses = [{ network: 'evm', address: WALLET, addedAt: 0 }, { network: 'evm', address: OTHER, name: 'Cold', addedAt: 0 }];
-      return renderHook(() => MetaMaskLoader(false, open, binance, coinList, leftOut,
+      return renderHook(() => useMetaMaskLoader(false, open, binance, coinList, leftOut,
         { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, vi.fn()));
     }
     counted.storage = new InMemoryStorage();
@@ -928,7 +928,7 @@ describe('the addresses kept with the wallet', () => {
       const user = new UserData('u1');
       user.settings.metaMask.enabled = true;
       const [repo, nullable] = StorageRepositoryFactory(new InMemoryStorage());
-      const { result } = renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
+      const { result } = renderHook(() => useMetaMaskLoader(false, false, binance, coinList, leftOut,
         { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), true, vi.fn()));
       await waitFor(() => expect(on).toHaveBeenCalledWith('accountsChanged', expect.any(Function)));
       expect(result.current.metaMaskGiven).toEqual([]);
@@ -985,7 +985,7 @@ describe('the addresses kept with the wallet', () => {
     const user = new UserData('u1');
     const NEW = '0x00000000000000000000000000000000000000ee';
     user.settings.addresses = [WALLET, OTHER, NEW].map((address) => ({ network: 'evm', address, addedAt: 0 }));
-    const open = (coins: typeof binance | null) => renderHook(() => MetaMaskLoader(false, false, coins, null, null,
+    const open = (coins: typeof binance | null) => renderHook(() => useMetaMaskLoader(false, false, coins, null, null,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker(), false)).result.current;
     const asRead = (coins: typeof binance | null) => [WALLET, OTHER, NEW].map((a) => sourceOf(open(coins), a)?.asRead);
     // (the last one was never searched)
@@ -1093,7 +1093,7 @@ describe('the addresses kept with the wallet', () => {
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
     user.settings.metaMask.accounts = { [WALLET]: {} };
-    const { result } = renderHook(() => MetaMaskLoader(false, true, binance, coinList, leftOut,
+    const { result } = renderHook(() => useMetaMaskLoader(false, true, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
     expect(result.current.metaMaskScan).toBeNull();
     act(() => result.current.searchAllMetaMaskTokens());
@@ -1110,7 +1110,7 @@ describe('the addresses kept with the wallet', () => {
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const user = new UserData('u1');
     user.settings.metaMask.accounts = { [WALLET]: {}, [OTHER]: {} };
-    const { result } = renderHook(() => MetaMaskLoader(false, true, binance, coinList, leftOut,
+    const { result } = renderHook(() => useMetaMaskLoader(false, true, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
     expect(result.current.metaMaskAssets).toEqual([]);
     act(() => { void result.current.refreshMetaMask('address:' + OTHER); });
@@ -1134,12 +1134,12 @@ describe('the addresses kept with the wallet', () => {
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const user = new UserData('u1');
     user.settings.metaMask.accounts = { [WALLET]: {} };
-    const locked = renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
+    const locked = renderHook(() => useMetaMaskLoader(false, false, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, new UserData('unauthorized'), useRefreshTracker()));
     act(() => { void locked.result.current.refreshMetaMask(); });
     expect(storage.getItem('metamaskScan')).toBe(saved);
     locked.unmount();
-    const { result, rerender } = renderHook(({ allowed }) => MetaMaskLoader(false, allowed, binance, coinList, leftOut,
+    const { result, rerender } = renderHook(({ allowed }) => useMetaMaskLoader(false, allowed, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { allowed: false } });
     act(() => { void result.current.refreshMetaMask(); });
     expect(result.current.metaMaskAssets.length).toBe(0);
@@ -1156,7 +1156,7 @@ describe('the addresses kept with the wallet', () => {
     user.settings.metaMask.accounts = { [WALLET]: {}, [OTHER]: {} };
     const view = renderHook(({ open }) => {
       const cache = useWalletCache(storage, open ? key : null, open ? 'u1' : 'unauthorized');
-      const loader = MetaMaskLoader(false, open && cache.ready, binance, coinList, leftOut, cache.storage, open ? user : new UserData('unauthorized'), useRefreshTracker());
+      const loader = useMetaMaskLoader(false, open && cache.ready, binance, coinList, leftOut, cache.storage, open ? user : new UserData('unauthorized'), useRefreshTracker());
       return { ready: cache.ready, loader };
     }, { initialProps: { open: true } });
     await waitFor(() => expect(view.result.current.loader.metaMaskAssets).toHaveLength(2), { timeout: 12_000 });
@@ -1207,7 +1207,7 @@ describe('the addresses kept with the wallet', () => {
       u.settings.metaMask.accounts = { [address]: {} };
       return u;
     };
-    const { result, rerender } = renderHook(({ user }) => MetaMaskLoader(false, true, binance, coinList, leftOut,
+    const { result, rerender } = renderHook(({ user }) => useMetaMaskLoader(false, true, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()), { initialProps: { user: walletOf('w1', OTHER) } });
     await waitFor(() => expect(chain.getPublicClient).toHaveBeenCalled(), { timeout: 5_000 });
     // another wallet takes its place (see dropIntegrationBalances)
@@ -1233,7 +1233,7 @@ describe('the addresses kept with the wallet', () => {
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const user = new UserData('u1');
     user.settings.metaMask.enabled = true;
-    const { result } = renderHook(() => MetaMaskLoader(false, false, binance, coinList, leftOut,
+    const { result } = renderHook(() => useMetaMaskLoader(false, false, binance, coinList, leftOut,
       { createStorage: repo, createStorageNullable: nullable }, user, useRefreshTracker()));
     act(() => result.current.forgetMetaMaskAddress(OTHER));
     expect(Object.keys(JSON.parse(storage.getItem('metamaskUserData') || '{}'))).toEqual([WALLET]);

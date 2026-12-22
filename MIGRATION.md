@@ -102,7 +102,7 @@ so Rollup splits it into a separate, lazily-loaded chunk. Affected files:
 
 - `src/core/integrations/ccxt/ccxtConnector.ts`
 - `src/core/components/assets/IntegrationAsset/index.tsx`
-- `src/core/integrations/ccxt/CcxtLoader.ts`
+- `src/core/integrations/ccxt/useCcxtLoader.ts`
 
 **Expected benefit:** initial payload drops dramatically; `ccxt` loads only when the
 CCXT/OKX flow is first used. Verify afterwards that `npm run build` + `npm run preview`

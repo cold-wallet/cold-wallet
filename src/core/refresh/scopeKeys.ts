@@ -23,7 +23,7 @@ export const OKX_SPOT = `${OKX}/spot`;
 export const OKX_SUB = `${OKX}/sub`;
 /** where coins arrive and wait to be moved to trade */
 export const OKX_FUNDING = `${OKX}/funding`;
-/** Simple Earn, and on-chain earn: each changes slowly, read less often (see OkxLoader) */
+/** Simple Earn, and on-chain earn: each changes slowly, read less often (see useOkxLoader) */
 export const OKX_EARN = `${OKX}/earn`;
 export const OKX_ONCHAIN = `${OKX}/onchain`;
 export const okxCoinScope = (ccy: string) => `${OKX_SPOT}/${ccy}`;
@@ -62,7 +62,7 @@ export const isAddressScope = (key: string) =>
 /** The holding such a scope is of. */
 export const assetIdOfAddressScope = (key: string) => key.slice(key.indexOf('/') + 1);
 
-/** A Tron or TON address's holdings are all read in one answer (see ChainAddressLoader): one scope for them
+/** A Tron or TON address's holdings are all read in one answer (see useChainAddressLoader): one scope for them
  *  all, under the address, "address:<address>/chain <address>". */
 export const chainScope = (address: string) => addressScope(addressSourceKey(address), 'chain ' + address);
 export const isChainScope = (key: string) => isAddressScope(key) && assetIdOfAddressScope(key).startsWith('chain ');

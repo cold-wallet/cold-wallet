@@ -15,7 +15,7 @@ import PriceService from "../services/PriceService";
 import {CurrencyPick} from "../domain/currencyKind";
 import type {BalanceHistory} from "../history/balanceHistory";
 import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
-import type {MetaMaskScanProgress} from "../integrations/metamask/MetaMaskLoader";
+import type {MetaMaskScanProgress} from "../integrations/metamask/useMetaMaskLoader";
 import type {MetaMaskSwitch} from "../integrations/metamask/useMetaMaskSwitch";
 import type {IntegrationSwitches} from "../integrations/useIntegrationSwitches";
 import type {Keys} from "../integrations/integrationKeys";
@@ -44,8 +44,8 @@ export interface RefreshControls {
     scanOfAddress?: (address: string) => MetaMaskScanProgress | null;
     /** an address's tokens were looked for, and what was found can be shown (false: nothing is known of it yet) */
     addressRead?: (address: string) => boolean;
-    /** what to say, quietly, of an address that is read, but not all of it (see ChainAddressLoader.chainNoteOf,
-     *  MetaMaskLoader.noteOf) */
+    /** what to say, quietly, of an address that is read, but not all of it (see useChainAddressLoader.chainNoteOf,
+     *  useMetaMaskLoader.noteOf) */
     addressNote?: (address: string) => string | null;
     /** the wallet's Bitcoin or Litecoin key an address is one of (its balance is counted there); undefined: none */
     keyOfAddress?: (address: string) => TrackedAddress | undefined;

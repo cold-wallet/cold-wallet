@@ -49,7 +49,7 @@ const sameCredentials = (a: OkxCredentials, b: OkxCredentials) =>
     a.apiKey === b.apiKey && a.apiSecret === b.apiSecret && a.apiPass === b.apiPass;
 const message = (e: unknown) => (e as any)?.msg || (e as any)?.message || String(e);
 
-const OkxLoader = (
+const useOkxLoader = (
     isDemoMode: boolean,
     loadingUserDataAllowed: boolean,
     storageFactory: StorageFactory,
@@ -299,7 +299,7 @@ const OkxLoader = (
         }
     };
 
-    // a demo session gets one sample portfolio when it opens (see BinanceLoader)
+    // a demo session gets one sample portfolio when it opens (see useBinanceLoader)
     useEffect(() => {
         if (isDemoMode) store(new OkxAccount(createDemoOkxAssets()));
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -318,7 +318,7 @@ const OkxLoader = (
     useEffect(loadOkxUserData, []);
     useEffect(() => { if (okxCurrencies) loadOkxUserData(); }, [!!okxCurrencies]);
     useInterval(loadOkxUserData, USER_DATA_INTERVAL_MS);
-    // just switched on: what connecting didn't ask for (see BinanceLoader)
+    // just switched on: what connecting didn't ask for (see useBinanceLoader)
     const loadMissing = () => loadScopes(parts().filter(k => unanswered(stateOf(tracker.current(), k))), false);
     const missing = useRef(loadMissing);
     missing.current = loadMissing;
@@ -355,4 +355,4 @@ const OkxLoader = (
     }
 }
 
-export default OkxLoader;
+export default useOkxLoader;

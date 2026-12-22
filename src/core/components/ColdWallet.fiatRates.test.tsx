@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
-import { SYNC_GIVE_UP } from './OnStartupLoader';
+import { SYNC_GIVE_UP } from './useOnStartupLoader';
 import { sealUserDataHolder } from '../services/UserDataService';
 import { newPinKey } from '../services/PinVault';
 import UserData, { UserSettings } from '../domain/UserData';

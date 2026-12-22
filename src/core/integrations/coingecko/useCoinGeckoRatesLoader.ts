@@ -1,4 +1,4 @@
-// CoinGeckoRatesLoader — what each fiat currency is worth in USD, from CoinGecko (one request for all of
+// useCoinGeckoRatesLoader — what each fiat currency is worth in USD, from CoinGecko (one request for all of
 // them). These rates price fiat holdings and show the total in another currency; Monobank's are the
 // fallback for a currency CoinGecko has no rate for, and once these are old (see fiatRateSource).
 import {useEffect, useRef, useState} from "react";
@@ -13,7 +13,7 @@ import {coinGeckoFailed, coinGeckoPausedFor, coinGeckoTurn} from "./gate";
 /** fewer currencies than this is a broken answer, not the rates (CoinGecko has some 80) */
 const RATES_MIN = 10;
 
-export default function CoinGeckoRatesLoader(
+export default function useCoinGeckoRatesLoader(
     storageFactory: StorageFactory,
     tracker: RefreshTracker,
     /** false while the wallet is locked: the regular polling waits (the load at start still runs) */

@@ -39,7 +39,7 @@ export function keepLastKnown(data: MonobankUserData, unread: UnreadMonobankItem
     return {...data, accounts: [...data.accounts, ...kept(previous.accounts)], jars: [...data.jars, ...kept(previous.jars)]};
 }
 
-const MonobankLoader = (
+const useMonobankLoader = (
     isDemoMode: boolean,
     loadingUserDataAllowed: boolean,
     storageFactory: StorageFactory,
@@ -238,7 +238,7 @@ const MonobankLoader = (
         });
     };
 
-    // a demo session gets one sample portfolio when it opens (see BinanceLoader)
+    // a demo session gets one sample portfolio when it opens (see useBinanceLoader)
     useEffect(() => {
         if (isDemoMode) setMonobankUserData(demoData());
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -290,4 +290,4 @@ const MonobankLoader = (
     }
 }
 
-export default MonobankLoader;
+export default useMonobankLoader;

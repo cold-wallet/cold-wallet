@@ -8,25 +8,25 @@ import {isPriced} from '../../ui/portfolio';
 import {CurrencyChoice, CurrencyService} from '../../services/CurrencyService';
 import PriceService from '../../services/PriceService';
 import {fiatFresh, fiatPricesFresh, type FiatSources, usableCoinGeckoRates} from '../../services/fiatRateSource';
-import OnStartupLoader from '../OnStartupLoader';
-import type BinanceLoader from '../../integrations/binance/BinanceLoader';
-import type OkxLoader from '../../integrations/okx/OkxLoader';
-import type MonobankLoader from '../../integrations/monobank/MonobankLoader';
-import type CoinGeckoLoader from '../../integrations/coingecko/CoinGeckoLoader';
-import type CoinGeckoRatesLoader from '../../integrations/coingecko/CoinGeckoRatesLoader';
+import useOnStartupLoader from '../useOnStartupLoader';
+import type useBinanceLoader from '../../integrations/binance/useBinanceLoader';
+import type useOkxLoader from '../../integrations/okx/useOkxLoader';
+import type useMonobankLoader from '../../integrations/monobank/useMonobankLoader';
+import type useCoinGeckoLoader from '../../integrations/coingecko/useCoinGeckoLoader';
+import type useCoinGeckoRatesLoader from '../../integrations/coingecko/useCoinGeckoRatesLoader';
 
-type Rates = ReturnType<typeof CoinGeckoRatesLoader>;
+type Rates = ReturnType<typeof useCoinGeckoRatesLoader>;
 
 export type PriceSources =
-    Pick<ReturnType<typeof BinanceLoader>, 'binancePrices' | 'binancePricesLoaded' | 'binancePricesAnswered'
+    Pick<ReturnType<typeof useBinanceLoader>, 'binancePrices' | 'binancePricesLoaded' | 'binancePricesAnswered'
         | 'binanceCurrenciesAnswered' | 'binanceCurrencies'>
-    & Pick<ReturnType<typeof OkxLoader>, 'okxPrices' | 'okxPricesLoaded' | 'okxPricesAnswered' | 'okxCurrenciesAnswered'
+    & Pick<ReturnType<typeof useOkxLoader>, 'okxPrices' | 'okxPricesLoaded' | 'okxPricesAnswered' | 'okxCurrenciesAnswered'
         | 'okxCurrencies'>
-    & Pick<ReturnType<typeof MonobankLoader>, 'monobankRates' | 'monobankCurrencies' | 'monobankRatesFresh' | 'monobankRatesAt'>
-    & Pick<ReturnType<typeof CoinGeckoLoader>, 'coinGeckoPrices' | 'coinGeckoVisitPrices' | 'coinGeckoCurrencies'
+    & Pick<ReturnType<typeof useMonobankLoader>, 'monobankRates' | 'monobankCurrencies' | 'monobankRatesFresh' | 'monobankRatesAt'>
+    & Pick<ReturnType<typeof useCoinGeckoLoader>, 'coinGeckoPrices' | 'coinGeckoVisitPrices' | 'coinGeckoCurrencies'
         | 'coinGeckoPricePending'>
     & {
-        /** CoinGecko's rates as they were saved (see CoinGeckoRatesLoader) */
+        /** CoinGecko's rates as they were saved (see useCoinGeckoRatesLoader) */
         savedCoinGeckoRates: Rates['coinGeckoRates'],
         coinGeckoRatesAt: Rates['coinGeckoRatesAt'],
         coinGeckoRatesFresh: Rates['coinGeckoRatesFresh'],
@@ -85,7 +85,7 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
     };
     const fiatRatesFresh = fiatPricesFresh(
         allAssets.filter((a) => a.type !== AssetType.crypto).map((a) => a.currency), fiatSources);
-    const {loaded, syncing, waited} = OnStartupLoader({
+    const {loaded, syncing, waited} = useOnStartupLoader({
         binancePricesAnswered: s.binancePricesAnswered,
         binanceCurrenciesAnswered: s.binanceCurrenciesAnswered,
         okxPricesAnswered: s.okxPricesAnswered,

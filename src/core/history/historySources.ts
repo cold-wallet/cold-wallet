@@ -6,7 +6,7 @@ import type {RefreshStatus} from "../refresh/refreshState";
 import type {AccountInfo} from "../integrations/binance/binanceApiClient";
 import type {OkxAccount} from "../integrations/okx/okxApiClient";
 import type AssetDTO from "../domain/AssetDTO";
-import type {CcxtAccountsData} from "../integrations/ccxt/CcxtLoader";
+import type {CcxtAccountsData} from "../integrations/ccxt/useCcxtLoader";
 import {accountScope, accountScopes, holdingAccount} from "../integrations/ccxt/exchangeAccounts";
 import {MetaMaskState, metaMaskState, SourceState, sourceState} from "./snapshot";
 
@@ -36,7 +36,7 @@ export function historySources({status, settings, addresses = [], now, holds}: {
     status: RefreshStatus;
     settings: UserSettings;
     /** each address, as a source of its own (MetaMask's too: see historySource), and whether its balances
-     *  are all there are (see MetaMaskLoader) */
+     *  are all there are (see useMetaMaskLoader) */
     addresses?: { key: string; state: MetaMaskState }[];
     now: number;
     /** balances of that scope are on the dashboard (see scopeHolds) */

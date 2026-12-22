@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import axios from 'axios';
-import ChainAddressLoader, { chainAssetId, TRONGRID_GAP_MS, withRead } from './ChainAddressLoader';
+import useChainAddressLoader, { chainAssetId, TRONGRID_GAP_MS, withRead } from './useChainAddressLoader';
 import { KEPT_ACCOUNTS } from './readSolana';
 import { keyAddress, UtxoKey, utxoKeyOf } from './utxoKeys';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
@@ -50,7 +50,7 @@ function open(addresses: TrackedAddress[], { demo = false, coins = directory as 
   user.settings.addresses = addresses;
   const hook = renderHook(({ list }) => {
     const tracker = useRefreshTracker();
-    return { tracker, ...ChainAddressLoader(demo, !demo, null, list, { createStorage: repo, createStorageNullable: nullable }, user, tracker, onNetwork) };
+    return { tracker, ...useChainAddressLoader(demo, !demo, null, list, { createStorage: repo, createStorageNullable: nullable }, user, tracker, onNetwork) };
   }, { initialProps: { list: coins } });
   return { ...hook, storage, user };
 }

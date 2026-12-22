@@ -5,9 +5,9 @@ import { chainScope } from './scopeKeys';
 import { assetView, balancesComing, headerView, sourceView } from './describe';
 import { begin, fail, succeed } from './refreshState';
 import { binanceFailKind } from '../integrations/binance/binanceErrors';
-import { okxFailKind } from '../integrations/okx/OkxLoader';
-import { monobankFailKind } from '../integrations/monobank/MonobankLoader';
-import { ccxtFailKind } from '../integrations/ccxt/CcxtLoader';
+import { okxFailKind } from '../integrations/okx/useOkxLoader';
+import { monobankFailKind } from '../integrations/monobank/useMonobankLoader';
+import { ccxtFailKind } from '../integrations/ccxt/useCcxtLoader';
 import { withOkxSpotCurrency, OkxAccount } from '../integrations/okx/okxApiClient';
 
 const binance = (id: string, currency: string) =>

@@ -112,7 +112,7 @@ export function keepEnabledCcxt(saved: CcxtAccountsData, enabled: string[]): Ccx
     return next;
 }
 
-export default function CcxtLoader(
+export default function useCcxtLoader(
     loadingUserDataAllowed: boolean,
     storageFactory: StorageFactory,
     userData: UserData,

@@ -20,7 +20,7 @@ vi.unmock('./ColdWallet');
 
 // Binance stands in for the exchanges: each fetch records whether that render allowed loading.
 const { loadBinance } = vi.hoisted(() => ({ loadBinance: vi.fn() }));
-vi.mock('../integrations/binance/BinanceLoader', () => ({
+vi.mock('../integrations/binance/useBinanceLoader', () => ({
   default: (_demo: boolean, loadingAllowed: boolean) => ({
     binancePrices: null, binancePricesLoaded: true,
     binanceCurrencies: null, binanceCurrenciesLoaded: true,

@@ -1,5 +1,5 @@
 // integrations/answeredAtStart.ts — whether an exchange's market data (its prices, its market list) is still
-// waited for at start (see components/OnStartupLoader). It has answered once its data came, or once it failed
+// waited for at start (see components/useOnStartupLoader). It has answered once its data came, or once it failed
 // FAILURES_TO_STOP_WAITING times before that: an exchange that turns the device's address away (a refusal a
 // page sees only as a failed request) isn't waited for, while one request lost on the way is (its retry comes
 // 15 s after it).

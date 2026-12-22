@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import BinanceLoader from './BinanceLoader';
+import useBinanceLoader from './useBinanceLoader';
 import { binanceFailKind } from './binanceErrors';
 import { AccountInfo, BinanceSection, type MoneyStore } from './binanceApiClient';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
@@ -43,7 +43,7 @@ const answering = (failing: BinanceSection[] = []) =>
 function render(storage: StorageFactory, keys = { key: 'test-key', secret: 'test-secret' }) {
   return renderHook(({ key, secret }) => {
     const tracker = useRefreshTracker();
-    return { tracker, ...BinanceLoader(false, true, storage, storage, true, key, secret, tracker) };
+    return { tracker, ...useBinanceLoader(false, true, storage, storage, true, key, secret, tracker) };
   }, { initialProps: keys });
 }
 
@@ -165,7 +165,7 @@ describe('Binance in the demo', () => {
       api.fetchBinanceCurrencies.mockReturnValue(new Promise((r) => { marketList = r; }));
       const { result, rerender } = renderHook(({ demo }) => {
         const tracker = useRefreshTracker();
-        return { tracker, ...BinanceLoader(demo, false, storage, storage, false, null, null, tracker) };
+        return { tracker, ...useBinanceLoader(demo, false, storage, storage, false, null, null, tracker) };
       }, { initialProps: { demo: true } });
       await act(async () => { await vi.advanceTimersByTimeAsync(100); });
       const first = result.current.binanceUserData?.account?.balances?.map((a) => a.id);
@@ -191,7 +191,7 @@ describe('Binance in the demo', () => {
     const storage = device();
     const { result } = renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...BinanceLoader(false, false, storage, storage, false, null, null, tracker) };
+      return { tracker, ...useBinanceLoader(false, false, storage, storage, false, null, null, tracker) };
     });
     await act(async () => { await Promise.resolve(); });
     expect(result.current.binanceUserData).toBeNull();
@@ -211,7 +211,7 @@ describe('Binance market list', () => {
   };
   const loader = (storage: StorageFactory) => renderHook(({ open }) => {
     const tracker = useRefreshTracker();
-    return BinanceLoader(false, false, storage, storage, false, null, null, tracker, open);
+    return useBinanceLoader(false, false, storage, storage, false, null, null, tracker, open);
   }, { initialProps: { open: false } });
   const settle = () => act(async () => { await Promise.resolve(); });
 
@@ -272,7 +272,7 @@ describe('Binance market list', () => {
     storage.setItem('binanceUserData', JSON.stringify(new AccountInfo(undefined, [], [], [], [], [coin('binance_funding_NEW', 'NEW')])));
     const [repo, nullable] = StorageRepositoryFactory(storage);
     const factory = { createStorage: repo, createStorageNullable: nullable };
-    renderHook(() => BinanceLoader(true, false, factory, factory, false, null, null, useRefreshTracker(), true));
+    renderHook(() => useBinanceLoader(true, false, factory, factory, false, null, null, useRefreshTracker(), true));
     await settle();
     expect(api.fetchBinanceCurrencies).not.toHaveBeenCalled();
     expect(storage.getItem('binanceUnlisted')).toBe('[]');
@@ -299,7 +299,7 @@ describe('Binance switched on', () => {
   /** the loader of a wallet whose switch and keys the test changes */
   const loader = () => renderHook(({ on, key }: { on: boolean; key: string }) => {
     const tracker = useRefreshTracker();
-    return { tracker, ...BinanceLoader(false, true, dev, dev, on, key, 's', tracker) };
+    return { tracker, ...useBinanceLoader(false, true, dev, dev, on, key, 's', tracker) };
   }, { initialProps: { on: false, key: 'A' } });
   let dev: StorageFactory;
   beforeEach(() => { dev = device(); });

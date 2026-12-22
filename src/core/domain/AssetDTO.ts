@@ -9,7 +9,7 @@ export const fiat = AssetType.fiat
 export default class AssetDTO {
     normalizedName
 
-    /** For a balance read from an address's tokens (see MetaMaskLoader): the address, in lower case. Not
+    /** For a balance read from an address's tokens (see useMetaMaskLoader): the address, in lower case. Not
      *  counted under MetaMask (isMetaMaskAsset false), it is a source of its own, called `addressName`. */
     address?: string;
     addressName?: string;

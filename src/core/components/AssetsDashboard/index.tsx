@@ -11,7 +11,7 @@ import type { EditDialogProps } from "../dialogs/EditDialog";
 import type { ConfirmDeleteProps } from "../dialogs/ConfirmDelete";
 import type { SettingsAppProps } from "../dialogs/settingsNav";
 import type { LoadingViewProps } from "../dashboard/LoadingView";
-import type { MetaMaskScanProgress } from "../../integrations/metamask/MetaMaskLoader";
+import type { MetaMaskScanProgress } from "../../integrations/metamask/useMetaMaskLoader";
 
 import EditDialog from "../dialogs/EditDialog";
 import ConfirmDelete from "../dialogs/ConfirmDelete";

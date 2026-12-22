@@ -4,7 +4,7 @@ import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { balancesComing, headerView, sourceView } from '../../refresh/describe';
 import { sourceState } from '../../history/snapshot';
 import { onState } from '../connecting';
-import CcxtLoader, { accountRead, CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, OVERVIEW_AGAIN_MS, savedEnabledCcxtIntegrations } from './CcxtLoader';
+import useCcxtLoader, { accountRead, CcxtAccountsData, keepEnabledCcxt, mergeCcxtSync, notDue, OVERVIEW_AGAIN_MS, savedEnabledCcxtIntegrations } from './useCcxtLoader';
 import type { RefreshStatus, ScopeState } from '../../refresh/refreshState';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
@@ -18,7 +18,7 @@ const { connector } = vi.hoisted(() => ({ connector: { loadUserData: vi.fn(), ge
 vi.mock('./ccxtConnector', () => ({ default: connector }));
 
 /** the loader as ColdWallet runs it: with a refresh tracker of its own */
-const useCcxt = (allowed: boolean, storage: StorageFactory, user: UserData) => CcxtLoader(allowed, storage, user, useRefreshTracker());
+const useCcxt = (allowed: boolean, storage: StorageFactory, user: UserData) => useCcxtLoader(allowed, storage, user, useRefreshTracker());
 
 const coin = (exchange: string, currency: string) =>
   new AssetDTO(`${exchange}_${currency} SPOT`, currency, '1', `${currency} SPOT`, 8, AssetType.crypto, false, false, false, true, exchange);
@@ -99,7 +99,7 @@ describe("an exchange's other account", () => {
     connector.loadUserData.mockResolvedValueOnce(answer('ok'));
     const { result } = renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
     });
     await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').lastSuccessAt).toBeGreaterThan(0));
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
@@ -133,7 +133,7 @@ describe("an exchange's other account", () => {
     const dev = device();
     const { result } = renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
     });
     connector.loadUserData.mockResolvedValueOnce(Object.assign(ApiResponse.success(200, [coin('whitebit', 'BTC')]),
       { accounts: { Main: 'refused', Hold: 'ok', Collateral: 'refused' } }));
@@ -146,7 +146,7 @@ describe("an exchange's other account", () => {
     const dev = device();
     const { result, rerender } = renderHook(({ on }) => {
       const tracker = useRefreshTracker();
-      return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(on) }), tracker) };
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { whitebit: integration(on) }), tracker) };
     }, { initialProps: { on: false } });
     const state = () => stateOf(result.current.tracker.current(), 'ccxt:whitebit/main');
     connector.loadUserData.mockResolvedValueOnce(answer('refused', coin('whitebit', 'BTC')));
@@ -230,7 +230,7 @@ describe("an exchange's other account", () => {
       const dev = device();
       const { result, unmount } = renderHook(() => {
         const tracker = useRefreshTracker();
-        return { tracker, ...CcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+        return { tracker, ...useCcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
       });
       for (let i = 0; i < seconds * 2; i++) {
         await act(async () => { await vi.advanceTimersByTimeAsync(500); });
@@ -307,7 +307,7 @@ describe('savedEnabledCcxtIntegrations', () => {
   });
 });
 
-describe('CcxtLoader', () => {
+describe('useCcxtLoader', () => {
   it('a locked wallet syncs nothing and keeps the saved balances', async () => {
     const saved = { kraken: [coin('kraken', 'BTC')] };
     const { result } = renderHook(() => useCcxt(false, device(saved), new UserData('unauthorized')));
@@ -372,7 +372,7 @@ describe('CcxtLoader', () => {
       connector.loadUserData.mockResolvedValue(ApiResponse.success(200, [coin('bybit', 'BTC')]));
       const { result } = renderHook(() => {
         const tracker = useRefreshTracker();
-        return { tracker, ...CcxtLoader(true, device(), keyed('a'), tracker) };
+        return { tracker, ...useCcxtLoader(true, device(), keyed('a'), tracker) };
       });
       await waitFor(() => expect(currencies(result.current.ccxtUserData)).toEqual({ bybit: ['BTC'] }));
       let land: (a: unknown) => void = () => undefined;
@@ -519,7 +519,7 @@ describe('CcxtLoader', () => {
     const dev = device();
     const { result, rerender } = renderHook(({ on }) => {
       const tracker = useRefreshTracker();
-      return { tracker, ...CcxtLoader(true, dev, wallet('w', { kraken: integration(on) }), tracker) };
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { kraken: integration(on) }), tracker) };
     }, { initialProps: { on: true } });
     await waitFor(() => expect(connector.loadUserData).toHaveBeenCalledTimes(1));
     rerender({ on: false });
@@ -533,7 +533,7 @@ describe('CcxtLoader', () => {
     const dev = device();
     const { result } = renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...CcxtLoader(true, dev, wallet('w', { gemini: integration(true) }), tracker) };
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { gemini: integration(true) }), tracker) };
     });
     await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:gemini').error)
       .toMatchObject({ kind: 'fatal', quiet: true, why: 'country' }));
@@ -544,7 +544,7 @@ describe('CcxtLoader', () => {
       const dev = device(saved);
       return renderHook(() => {
         const tracker = useRefreshTracker();
-        return { tracker, ...CcxtLoader(true, dev, wallet('w', { latoken: integration(true) }), tracker) };
+        return { tracker, ...useCcxtLoader(true, dev, wallet('w', { latoken: integration(true) }), tracker) };
       });
     };
     const error = (r: ReturnType<typeof start>) => stateOf(r.result.current.tracker.current(), 'ccxt:latoken').error;
@@ -587,7 +587,7 @@ describe('CcxtLoader', () => {
     // kraken is asked through the proxy, bybit directly
     const { result, unmount } = renderHook(() => {
       const tracker = useRefreshTracker();
-      return { tracker, ...CcxtLoader(true, dev, wallet('w', { kraken: integration(true), bybit: integration(true) }), tracker) };
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { kraken: integration(true), bybit: integration(true) }), tracker) };
     });
     const asked = () => connector.loadUserData.mock.calls.splice(0).map((c) => c[0]).sort();
     await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:kraken').error).toBeTruthy());
@@ -612,7 +612,7 @@ describe('CcxtLoader', () => {
       const dev = device();
       const { result, unmount } = renderHook(() => {
         const tracker = useRefreshTracker();
-        return { tracker, ...CcxtLoader(true, dev, wallet('w', { kraken: integration(true) }), tracker) };
+        return { tracker, ...useCcxtLoader(true, dev, wallet('w', { kraken: integration(true) }), tracker) };
       });
       const error = () => stateOf(result.current.tracker.current(), 'ccxt:kraken').error;
       await waitFor(() => expect(error()).toBeTruthy());

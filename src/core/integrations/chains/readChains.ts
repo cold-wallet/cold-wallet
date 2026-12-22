@@ -1,6 +1,6 @@
 // integrations/chains/readChains.ts — what a Tron or TON address holds, from a public API that answers a browser
 // without a key: TronGrid (Tron's) and tonapi (TON's). An address's every token comes in one answer, so there is
-// no search here as for an EVM one (see MetaMaskLoader). Only the tokens CoinGecko names as a coin of its
+// no search here as for an EVM one (see useMetaMaskLoader). Only the tokens CoinGecko names as a coin of its
 // directory are counted: the rest is mostly tokens sent to everyone unasked, worth nothing, and a token the
 // directory doesn't name couldn't be priced by its symbol anyway.
 import axios from "axios";

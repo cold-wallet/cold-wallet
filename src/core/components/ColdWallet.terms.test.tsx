@@ -15,7 +15,7 @@ import { TERMS_DATE, termsChangedSince, termsDateText } from '../domain/termsDat
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');
 
-vi.mock('../integrations/binance/BinanceLoader', () => ({
+vi.mock('../integrations/binance/useBinanceLoader', () => ({
   default: () => ({
     binancePrices: null, binancePricesLoaded: true,
     binanceCurrencies: null, binanceCurrenciesLoaded: true,

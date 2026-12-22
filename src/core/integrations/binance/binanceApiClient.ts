@@ -10,7 +10,7 @@ import {kindByCode, typeOf} from "../../domain/currencyKind";
 import {errorKind} from "../../utils/errorKind";
 
 // A user-data refresh is split into sections so the slow-changing, heavier ones can be
-// refreshed less often (see BinanceLoader). Each maps to one signed request / AccountInfo field.
+// refreshed less often (see useBinanceLoader). Each maps to one signed request / AccountInfo field.
 export type BinanceSection =
     'spot' | 'marginIsolated' | 'marginCross' | 'futuresUsdM' | 'futuresCoinM' | 'funding'
     | 'lockedDeFiStaking' | 'flexibleDefiStaking' | 'savingsFixed' | 'savingsFlexible';

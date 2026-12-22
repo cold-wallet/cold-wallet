@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import OkxLoader from './OkxLoader';
+import useOkxLoader from './useOkxLoader';
 import { accountDetails, OkxAccount } from './okxApiClient';
 import useRefreshTracker from '../../refresh/useRefreshTracker';
 import { stateOf } from '../../refresh/refreshState';
@@ -34,7 +34,7 @@ const device = (saved?: OkxAccount): StorageFactory => {
 function render(storage: StorageFactory) {
   return renderHook(() => {
     const tracker = useRefreshTracker();
-    return { tracker, ...OkxLoader(false, true, storage, storage, true, 'test-key', 'test-secret', 'test-pass', null, tracker) };
+    return { tracker, ...useOkxLoader(false, true, storage, storage, true, 'test-key', 'test-secret', 'test-pass', null, tracker) };
   });
 }
 
@@ -92,7 +92,7 @@ describe('OKX switched on', () => {
     const dev = device();
     return renderHook(({ on, key, sub }: { on: boolean; key: string; sub: string | null }) => {
       const tracker = useRefreshTracker();
-      return { tracker, ...OkxLoader(false, true, dev, dev, on, key, 's', ' p ', sub, tracker) };
+      return { tracker, ...useOkxLoader(false, true, dev, dev, on, key, 's', ' p ', sub, tracker) };
     }, { initialProps: { on: false, key: 'k', sub: null as string | null } });
   };
   const apiError = (code: string) => ({ code, msg: 'no' });
