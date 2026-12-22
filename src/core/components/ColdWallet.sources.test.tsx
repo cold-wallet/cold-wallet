@@ -1,10 +1,13 @@
-// The refresh buttons of the open wallet, through the whole app: "Refresh all" asks every source and the prices
-// again, a source's button only that source, a holding's only the part of the exchange it was read from.
+// Every source of balances of the open wallet, through the whole app (Binance, OKX, Monobank and a ccxt exchange):
+// each is read once the wallet opens, a backup imported in its place takes all of theirs away, and the refresh
+// buttons: "Refresh all" asks every source and the prices again, a source's button only that source, a holding's
+// only the part of the exchange it was read from.
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
 import { sealUserDataHolder } from '../services/UserDataService';
+import { longBackupToken } from '../services/backupToken';
 import { newPinKey } from '../services/PinVault';
 import UserData, { UserSettings } from '../domain/UserData';
 import type UserDataHolder from '../domain/UserDataHolder';
@@ -24,6 +27,11 @@ vi.mock('../integrations/ccxt/ccxtConnector', () => ({
 
 const sol = new AssetDTO('kraken_SOL SPOT', 'SOL', '3', 'SOL SPOT', 8, AssetType.crypto, false, false, false, true, 'kraken');
 const binanceBtc = new AssetDTO('binance_spot_BTC', 'BTC', '0.25', 'BTC', 8, AssetType.crypto, true);
+const okxAda = new AssetDTO('okx_spot_ADA', 'ADA', '2', 'ADA spot OKX', 8, AssetType.crypto, false, false, true);
+const monobankCard = new AssetDTO('monobank_a', 'UAH', '1000', 'UAH card', 2, AssetType.fiat, false, true);
+/** keys that are asked and never answer (a source still loading) */
+const SLOW = 'slow-key';
+const never = () => new Promise<never>(() => undefined);
 
 /** the sections Binance was asked for, one entry per request */
 let binanceAsked: BinanceSection[][] = [];
@@ -40,9 +48,10 @@ beforeEach(() => {
   vi.spyOn(binanceApiClient, 'fetchBinanceCurrencies').mockResolvedValue(ApiResponse.success(200, many));
   binanceAsked = [];
   // (as the client does: each section answered goes into the account as it was last read)
-  vi.spyOn(binanceApiClient, 'getUserInfoAsync').mockImplementation(async (_key, _secret, _currencies, latest, sections, onSection) => {
+  vi.spyOn(binanceApiClient, 'getUserInfoAsync').mockImplementation(async (key, _secret, _currencies, latest, sections, onSection) => {
     const asked = [...(sections ?? [])];
     binanceAsked.push(asked);
+    if (key === SLOW) return never();
     let info: AccountInfo = latest ?? new AccountInfo();
     for (const section of asked) {
       info = Object.assign(new AccountInfo(), info, section === 'spot'
@@ -55,12 +64,19 @@ beforeEach(() => {
   vi.spyOn(okxApiClient, 'fetchPrices').mockResolvedValue(ApiResponse.fail(0, 'offline') as never)
     .mockResolvedValueOnce(ApiResponse.success(200, { 'BTC-USDT': '60000' }));
   vi.spyOn(okxApiClient, 'fetchCurrencies').mockResolvedValue(ApiResponse.success(200, many));
+  vi.spyOn(okxApiClient, 'fetchSpotBalances').mockImplementation(async (credentials) =>
+    (credentials.apiKey === SLOW ? never() : [okxAda]));
+  for (const part of ['fetchSubAccountBalances', 'fetchFundingBalances', 'fetchEarnBalances', 'fetchOnchainBalances'] as const) {
+    vi.spyOn(okxApiClient, part).mockResolvedValue([]);
+  }
+  vi.spyOn(monobankApiClient, 'getUserInfo').mockImplementation(async (token) => (token === SLOW ? never()
+    : ApiResponse.success(200, { data: { accounts: [monobankCard], jars: [] }, unread: [] }) as never));
   vi.spyOn(coinGeckoApi, 'fetchCurrencies').mockResolvedValue(ApiResponse.fail(0, 'offline') as never);
   vi.spyOn(coinGeckoApi, 'fetchFiatRates').mockResolvedValue(ApiResponse.fail(0, 'offline') as never);
   // (rates that came are fresh for minutes; these never come, see "Refresh all")
   vi.spyOn(monobankApiClient, 'fetchMonobankRatesAndCurrencies').mockResolvedValue(ApiResponse.fail(0, 'offline') as never);
   ccxtLoad.mockReset();
-  ccxtLoad.mockResolvedValue(ApiResponse.success(200, [sol]));
+  ccxtLoad.mockImplementation(async (_exchange: string, key: string) => (key === SLOW ? never() : ApiResponse.success(200, [sol])));
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -68,15 +84,34 @@ const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync
 /** as the app runs for `seconds` */
 const run = async (seconds: number) => { for (let i = 0; i < seconds; i++) await pass(1_000); };
 
-/** A wallet with Binance and Kraken switched on, unlocked, with what they hold on screen; then `seconds` go by,
- *  so that nothing of it is fresh any more (a refresh of what was just loaded asks nobody). */
-async function openWallet(seconds = 75) {
+/** Binance, OKX, Monobank and Kraken switched on, each with `key` */
+function allOn(key: string) {
   const settings = new UserSettings();
   settings.binanceIntegrationEnabled = true;
-  settings.binanceIntegrationApiKey = 'test-key';
+  settings.binanceIntegrationApiKey = key;
   settings.binanceIntegrationApiSecret = 'test-secret';
-  settings.integrations = { kraken: { enabled: true, apiKey: 'test-key', apiSecret: 'test-secret', password: null, additionalSetting: null } };
-  let stored: UserDataHolder = await sealUserDataHolder(new UserData('u1', settings, []), await newPinKey('2580'));
+  settings.okxIntegrationEnabled = true;
+  settings.okxIntegrationApiKey = key;
+  settings.okxIntegrationApiSecret = 'test-secret';
+  settings.okxIntegrationPassPhrase = 'test-pass';
+  settings.monobankIntegrationEnabled = true;
+  settings.monobankIntegrationToken = key;
+  settings.integrations = { kraken: { enabled: true, apiKey: key, apiSecret: 'test-secret', password: null, additionalSetting: null } };
+  return settings;
+}
+
+/** what each source holds, as the dashboard shows it */
+const shown = () => ({
+  binance: !!screen.queryByRole('button', { name: 'Refresh BTC' }),
+  okx: screen.queryAllByText('ADA').length > 0,
+  monobank: !!screen.queryByTitle('UAH card'),
+  kraken: screen.queryAllByText('SOL').length > 0,
+});
+
+/** A wallet with Binance, OKX, Monobank and Kraken switched on, unlocked, with what they hold on screen; then
+ *  `seconds` go by, so that nothing of it is fresh any more (a refresh of what was just loaded asks nobody). */
+async function openWallet(seconds = 75) {
+  let stored: UserDataHolder = await sealUserDataHolder(new UserData('u1', allOn('test-key'), []), await newPinKey('2580'));
   const factory = {
     createStorage: () => {
       const [value, set] = useState(stored); // eslint-disable-line react-hooks/rules-of-hooks
@@ -94,7 +129,7 @@ async function openWallet(seconds = 75) {
   await screen.findByTitle('Settings');
   await waitFor(() => expect(ccxtLoad).toHaveBeenCalled());
   await waitFor(() => expect(binanceAsked.flat()).toContain('spot'));
-  await screen.findByRole('button', { name: 'Refresh BTC' });
+  await waitFor(() => expect(shown()).toEqual({ binance: true, okx: true, monobank: true, kraken: true }));
   await run(seconds);
 }
 
@@ -103,6 +138,8 @@ async function askedAfter(click: () => void) {
   const binancePrices = vi.mocked(binanceApiClient.fetchBinancePrices).mock.calls.length;
   const okxPrices = vi.mocked(okxApiClient.fetchPrices).mock.calls.length;
   const monobankRates = vi.mocked(monobankApiClient.fetchMonobankRatesAndCurrencies).mock.calls.length;
+  const okxSpot = vi.mocked(okxApiClient.fetchSpotBalances).mock.calls.length;
+  const monobank = vi.mocked(monobankApiClient.getUserInfo).mock.calls.length;
   binanceAsked = [];
   ccxtLoad.mockClear();
   click();
@@ -112,6 +149,9 @@ async function askedAfter(click: () => void) {
     okxPrices: vi.mocked(okxApiClient.fetchPrices).mock.calls.length - okxPrices,
     monobankRates: vi.mocked(monobankApiClient.fetchMonobankRatesAndCurrencies).mock.calls.length - monobankRates,
     binance: binanceAsked.flat().sort(),
+    // (a coin asked for alone, by its code; the whole trading account: 'spot')
+    okx: vi.mocked(okxApiClient.fetchSpotBalances).mock.calls.slice(okxSpot).map((call) => call[2] ?? 'spot'),
+    monobank: vi.mocked(monobankApiClient.getUserInfo).mock.calls.length - monobank,
     exchanges: ccxtLoad.mock.calls.map((call) => call[0]),
   };
 }
@@ -126,20 +166,47 @@ it('"Refresh all" asks every source and every price again', async () => {
   expect(asked.okxPrices).toBeGreaterThan(0);
   expect(asked.monobankRates).toBeGreaterThan(0);
   expect(asked.binance).toContain('spot');
+  expect(asked.okx).toContain('spot');
+  expect(asked.monobank).toBe(1);
   expect(asked.exchanges).toEqual(['kraken']);
 });
 
 it('a source\'s button asks only that source, and no prices', async () => {
   await openWallet();
-  const kraken = await askedAfter(() => fireEvent.click(screen.getByRole('button', { name: 'Refresh Kraken' })));
-  expect(kraken).toMatchObject({ binancePrices: 0, okxPrices: 0, monobankRates: 0, binance: [], exchanges: ['kraken'] });
-  const binance = await askedAfter(() => fireEvent.click(screen.getByRole('button', { name: 'Refresh Binance' })));
-  expect(binance).toMatchObject({ binancePrices: 0, exchanges: [] });
+  const none = { binancePrices: 0, okxPrices: 0, monobankRates: 0, binance: [], okx: [], monobank: 0, exchanges: [] };
+  const click = (name: string) => askedAfter(() => fireEvent.click(screen.getByRole('button', { name })));
+  expect(await click('Refresh Kraken')).toEqual({ ...none, exchanges: ['kraken'] });
+  const binance = await click('Refresh Binance');
+  expect({ ...binance, binance: [] }).toEqual(none);
   expect(binance.binance).toContain('spot');
+  expect(await click('Refresh OKX')).toEqual({ ...none, okx: ['spot'] });
+  expect(await click('Refresh Monobank')).toEqual({ ...none, monobank: 1 });
 });
 
 it('a holding\'s button asks only the part of the exchange it was read from', async () => {
   await openWallet();
-  const asked = await askedAfter(() => fireEvent.click(screen.getByRole('button', { name: 'Refresh BTC' })));
-  expect(asked).toMatchObject({ binancePrices: 0, binance: ['spot'], exchanges: [] });
+  const none = { binancePrices: 0, okxPrices: 0, monobankRates: 0, binance: [], okx: [], monobank: 0, exchanges: [] };
+  const click = (name: string) => askedAfter(() => fireEvent.click(screen.getByRole('button', { name })));
+  expect(await click('Refresh BTC')).toEqual({ ...none, binance: ['spot'] });
+  expect(await click('Refresh ADA')).toEqual({ ...none, okx: ['ADA'] });
+});
+
+it('a backup imported in Settings takes the balances of every source away, and its own are read with its keys', async () => {
+  await openWallet(0);
+  // (the backup's sources are all still loading)
+  const backup = longBackupToken(await sealUserDataHolder(new UserData('u2', allOn(SLOW), []), await newPinKey('2580')));
+  fireEvent.click(screen.getByTitle('Settings'));
+  fireEvent.click(await screen.findByText('Import'));
+  fireEvent.change(await screen.findByPlaceholderText(/Paste your backup token/), { target: { value: backup } });
+  fireEvent.click(screen.getByText('Restore'));
+  await screen.findByText('Enter backup PIN');
+  for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
+  fireEvent.click(screen.getByTitle('Confirm'));
+  await waitFor(() => {
+    expect(vi.mocked(binanceApiClient.getUserInfoAsync).mock.calls.at(-1)?.[0]).toBe(SLOW);
+    expect(vi.mocked(okxApiClient.fetchSpotBalances).mock.calls.at(-1)?.[0].apiKey).toBe(SLOW);
+    expect(vi.mocked(monobankApiClient.getUserInfo)).toHaveBeenLastCalledWith(SLOW);
+    expect(ccxtLoad.mock.calls.at(-1)?.slice(0, 2)).toEqual(['kraken', SLOW]);
+  });
+  expect(shown()).toEqual({ binance: false, okx: false, monobank: false, kraken: false });
 });
