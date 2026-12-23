@@ -207,6 +207,23 @@ describe('MetaMask in the demo', () => {
     expect(result.current.metaMaskAssets.map((a) => a.id)).toEqual(first);
   });
 
+  it('switched off, its samples go; on again, they are back', async () => {
+    const wallet = (enabled: boolean) => {
+      const user = new UserData('demo');
+      user.settings.metaMask = { ...user.settings.metaMask, enabled };
+      return user;
+    };
+    const { result, rerender } = renderHook(({ user }) =>
+      useMetaMaskLoader(true, false, null, null, null, inMemoryStorageFactory, user, useRefreshTracker()), { initialProps: { user: wallet(true) } });
+    await act(async () => { await Promise.resolve(); });
+    const samples = result.current.metaMaskAssets.map((a) => a.id);
+    expect(samples.length).toBeGreaterThan(0);
+    rerender({ user: wallet(false) });
+    expect(result.current.metaMaskAssets).toEqual([]);
+    rerender({ user: wallet(true) });
+    expect(result.current.metaMaskAssets.map((a) => a.id)).toEqual(samples);
+  });
+
   it('never asks the MetaMask extension anything on the demo page', async () => {
     const request = vi.fn(async () => ['0x000000000000000000000000000000000000beef']);
     const on = vi.fn();
@@ -964,6 +981,17 @@ describe('the addresses kept with the wallet', () => {
       expect(result.current.metaMaskRefreshable(`metamask ETH Ethereum ${OTHER}`)).toBe(true);
     });
 
+    it('a refresh of MetaMask reads the balances of the addresses it gives; of another address, that one\'s', async () => {
+      const { result } = counted(true, { open: true });
+      await settledOpening(result);
+      balanceOf = [];
+      await act(async () => { await result.current.refreshMetaMask('metamask'); });
+      expect([...new Set(balanceOf)]).toEqual([WALLET]);
+      balanceOf = [];
+      await act(async () => { await result.current.refreshMetaMask(`address:${OTHER}`); });
+      expect([...new Set(balanceOf)]).toEqual([OTHER]);
+    });
+
     it('MetaMask off, each is its own, under the same holding as before (its history goes on)', async () => {
       const { result } = counted(false);
       await settledOpening(result);
@@ -1023,6 +1051,19 @@ describe('the addresses kept with the wallet', () => {
     await waitFor(() => expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]));
     expect(keep).not.toHaveBeenCalled();
   });
+
+  it('with MetaMask off, an account it gives that isn\'t on the wallet\'s list isn\'t read', async () => {
+    browser.provider = {};
+    (window as unknown as { ethereum: unknown }).ethereum = {
+      request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? [OTHER] : '0x1'),
+      on: () => undefined, removeListener: () => undefined,
+    };
+    const { result, scans } = opened([WALLET], { enabled: false });
+    await waitFor(() => expect(result.current.metaMaskWallet.accounts).toEqual([OTHER]));
+    await waitFor(() => expect(scans()[WALLET]?.completedAt).toBeGreaterThan(0), { timeout: 10_000 });
+    expect([...new Set(balanceOf)]).toEqual([WALLET]);
+    expect(result.current.addressSources.map((s) => s.key)).toEqual([`address:${WALLET}`]);
+  }, 15_000);
 
   it('connecting on a device without MetaMask does nothing, and says no account was given', async () => {
     const { result } = opened([WALLET]);
