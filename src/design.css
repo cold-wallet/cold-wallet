@@ -363,7 +363,9 @@ body {
    on its side): the panel stands beside the cards there, with no room for it. Only by the donut: the treemap
    and the heatmap fill the width, and the History's layers have the list below for it. */
 @media (width >= 800px) and (max-width: 980px) and (height > 560px), (width >= 800px) and (max-width: 980px) and (orientation: portrait) {
-  .app:not(.m-classic) .chartwrap:has(> .donut):not(.chartwrap--solo) { grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); }
+  /* (the row as tall as the treemap, as from 1181px: below 832px the donut beside the list is a little smaller,
+     and the card would jump when the view is switched) */
+  .app:not(.m-classic) .chartwrap:has(> .donut):not(.chartwrap--solo) { grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); min-height: var(--chart-h); }
   .app:not(.m-classic) .chartwrap:has(> .donut) > .legend--holdings { display: flex; }
 }
 
