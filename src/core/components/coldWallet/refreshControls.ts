@@ -4,7 +4,7 @@ import AssetDTO, {isAddressAsset} from '../../domain/AssetDTO';
 import type {RefreshControls} from '../Props';
 import type {RefreshTracker} from '../../refresh/useRefreshTracker';
 import {assetRefreshScope} from '../../refresh/scopes';
-import {isAddressSource, METAMASK} from '../../refresh/scopeKeys';
+import {isAddressSource, isBrowserWallet} from '../../refresh/scopeKeys';
 import type useBinanceLoader from '../../integrations/binance/useBinanceLoader';
 import type useCcxtLoader from '../../integrations/ccxt/useCcxtLoader';
 import type useCoinGeckoLoader from '../../integrations/coingecko/useCoinGeckoLoader';
@@ -37,7 +37,7 @@ export default function refreshControls({refreshTracker, wakeBalances, keyedSour
         const keyed = keyedSources.find((source) => source.key === sourceKey);
         if (keyed) void keyed.refresh();
         else if (chains.isChainSource(sourceKey)) void chains.refreshChains(sourceKey);
-        else if (sourceKey === METAMASK || isAddressSource(sourceKey)) void s.refreshMetaMask(sourceKey);
+        else if (isBrowserWallet(sourceKey) || isAddressSource(sourceKey)) void s.refreshMetaMask(sourceKey);
         else if (sourceKey.startsWith('ccxt:')) void s.refreshCcxt([sourceKey.slice('ccxt:'.length)]);
     }
     function refreshAll() {
@@ -72,6 +72,6 @@ export default function refreshControls({refreshTracker, wakeBalances, keyedSour
         keyOfAddress: chains.chainKeyOf,
         addressNote: (address: string) => (chains.isChainAddress(address) ? chains.chainNoteOf(address) : s.noteOf(address)),
         scopesOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainScopesOf(sourceKey)
-            : sourceKey === METAMASK || isAddressSource(sourceKey) ? s.scopesOf(sourceKey) : undefined),
+            : isBrowserWallet(sourceKey) || isAddressSource(sourceKey) ? s.scopesOf(sourceKey) : undefined),
     };
 }

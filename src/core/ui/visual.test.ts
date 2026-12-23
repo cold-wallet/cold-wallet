@@ -1,5 +1,7 @@
 import { accountName, assetSource, assetSym, currencyFullName, holdingNetwork, holdingOwnName, holdingRowName, glyphWidth, historySource, holdingName, holdingTitle, pastHoldingTitle, isLongCode, isManual, isOwnGroup, nameWithAddress, rowName, shortAddress, sourceLabel, wordIndexOf } from './visual';
-import AssetDTO, { AssetType } from '../domain/AssetDTO';
+import AssetDTO, { AssetType, METAMASK_WALLET, type BrowserWallet } from '../domain/AssetDTO';
+
+const RABBY: BrowserWallet = { key: 'wallet:io.rabby', name: 'Rabby' };
 
 describe('assetSym', () => {
   it('keeps short tickers as they are, punctuation included', () => {
@@ -264,21 +266,23 @@ describe('a holding in the charts\' legends', () => {
 
   it('one not held any more too, by what the history recorded of it', () => {
     const none = new Map<string, string | undefined>();
-    expect(pastHoldingTitle('binance BTC', { name: 'BTC SPOT binance', currency: 'BTC', source: 'binance' }, none, [], 'Bitcoin'))
+    const nowhere = new Map<string, BrowserWallet>(); // (under no wallet in the browser)
+    expect(pastHoldingTitle('binance BTC', { name: 'BTC SPOT binance', currency: 'BTC', source: 'binance' }, none, nowhere, 'Bitcoin'))
       .toBe('Spot · Bitcoin · Binance');
-    expect(pastHoldingTitle('okx USDT', { name: 'USDT funding OKX', currency: 'USDT', source: 'okx' }, none, [], 'Tether USD'))
+    expect(pastHoldingTitle('okx USDT', { name: 'USDT funding OKX', currency: 'USDT', source: 'okx' }, none, nowhere, 'Tether USD'))
       .toBe('Funding · Tether USD · OKX');
-    expect(pastHoldingTitle('w', { name: 'USDT Hold', currency: 'USDT', source: 'ccxt:WhiteBIT' }, none, []))
+    expect(pastHoldingTitle('w', { name: 'USDT Hold', currency: 'USDT', source: 'ccxt:WhiteBIT' }, none, nowhere))
       .toBe('Hold · USDT · WhiteBIT');
-    expect(pastHoldingTitle('m', { name: 'BTC cold', currency: 'BTC', source: 'manual' }, none, [], 'Bitcoin')).toBe('cold · Cash / Manual');
+    expect(pastHoldingTitle('m', { name: 'BTC cold', currency: 'BTC', source: 'manual' }, none, nowhere, 'Bitcoin')).toBe('cold · Cash / Manual');
     const id = `metamask XAUT Ethereum ${A}`, was = { name: `XAUT Ethereum ${A}`, currency: 'XAUT', source: `address:${A}` };
-    expect(pastHoldingTitle(id, was, new Map([[A, 'main']]), [], 'Tether Gold')).toBe('Tether Gold · main');
-    expect(pastHoldingTitle(id, was, none, [`address:${A}`])).toBe('XAUT · MetaMask');
+    expect(pastHoldingTitle(id, was, new Map([[A, 'main']]), nowhere, 'Tether Gold')).toBe('Tether Gold · main');
+    expect(pastHoldingTitle(id, was, none, new Map([[`address:${A}`, METAMASK_WALLET]]))).toBe('XAUT · MetaMask');
+    expect(pastHoldingTitle(id, was, new Map([[A, 'main']]), new Map([[`address:${A}`, RABBY]]))).toBe('XAUT · Rabby');
     // (a Tron address's: its name kept by the address as it is written)
     const tron = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
     const usdt = { name: `USDT Tron ${tron}`, currency: 'USDT', source: `address:${tron.toLowerCase()}` };
-    expect(pastHoldingTitle(`chain USDT Tron ${tron}`, usdt, new Map([[tron, 'Tron wallet']]), [], 'Tether USD')).toBe('Tether USD · Tron wallet');
-    expect(pastHoldingTitle(`chain USDT Tron ${tron}`, usdt, none, [])).toBe('USDT · TR7NHq…Lj6t');
+    expect(pastHoldingTitle(`chain USDT Tron ${tron}`, usdt, new Map([[tron, 'Tron wallet']]), nowhere, 'Tether USD')).toBe('Tether USD · Tron wallet');
+    expect(pastHoldingTitle(`chain USDT Tron ${tron}`, usdt, none, nowhere)).toBe('USDT · TR7NHq…Lj6t');
   });
 });
 
@@ -326,5 +330,20 @@ describe('the group of a balance typed in', () => {
   it('is no group for a synced balance', () => {
     const synced = Object.assign(new AssetDTO('binance_BTC', 'BTC', '1', 'BTC', 8, AssetType.crypto, true), { group: 'own:Safe' });
     expect(assetSource(synced).key).toBe('binance');
+  });
+});
+
+describe('a balance counted under a wallet in the browser other than MetaMask', () => {
+  const A = '0x00000000000000000000000000000000000000ab';
+  const held = Object.assign(new AssetDTO(`metamask ETH Base ${A}`, 'ETH', '1', `ETH Base ${A}`, 8, AssetType.crypto),
+    { address: A, addressName: 'Main', wallet: RABBY });
+  it('is that wallet\'s on the dashboard, called and marked by its name', () => {
+    expect(assetSource(held)).toMatchObject({ key: 'wallet:io.rabby', label: 'Rabby', mark: 'R', icon: null });
+    expect(holdingTitle(held, 'ETH', 'Ether')).toBe('Ether · Rabby');
+    expect(nameWithAddress(held, true)).toBe('ETH Base Main'); // (which of the wallet's addresses it is on)
+    expect(isManual(held)).toBe(false);
+  });
+  it('is its address\'s in the history, as MetaMask\'s are: nothing there depends on the wallet', () => {
+    expect(historySource(held)).toBe(`address:${A}`);
   });
 });

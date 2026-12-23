@@ -1,7 +1,8 @@
 // integrations/metamask/walletAddresses.ts — the wallet's list of addresses (settings.addresses), and
-// which of them MetaMask counts on this device. One list for all of them: MetaMask is a property of the
-// device, not of the address. An address MetaMask gives here (with MetaMask on) is counted under MetaMask;
-// every other one, the same address on a device without MetaMask too, is a source of its own.
+// which of them a wallet in the browser (MetaMask) counts on this device. One list for all of them: such a wallet is
+// a property of the device, not of the address. An address MetaMask gives here (with MetaMask on) is counted under
+// MetaMask; every other one, the same address on a device without MetaMask too, is a source of its own.
+import type {BrowserWallet} from "../../domain/AssetDTO";
 import type {TrackedAddress, UserSettings} from "../../domain/UserData";
 import {isAddress, uniqueAddresses} from "./scanQueue";
 import {addressSourceKey} from "../../refresh/scopeKeys";
@@ -113,10 +114,14 @@ export function withoutTrackedAddress(settings: UserSettings, address: string): 
     return withList(settings, savedList(settings).filter((a) => isOther(a) || keyOf(a.address) !== gone));
 }
 
-/** The addresses counted under MetaMask on this device: those MetaMask gives here, while it is on in the
- *  wallet. In lower case. */
-export function metaMaskAddresses(enabled: boolean, given: string[] | null | undefined): Set<string> {
-    return new Set(enabled ? uniqueAddresses(given || []).map((a) => a.toLowerCase()) : []);
+/** The addresses counted under a wallet in the browser on this device, in lower case, each with that wallet: those
+ *  it gives here, while it is on. One that several give is counted once, under the first of them. */
+export function addressesByWallet(wallets: { wallet: BrowserWallet, enabled: boolean, given: string[] | null | undefined }[]): Map<string, BrowserWallet> {
+    const counted = new Map<string, BrowserWallet>();
+    wallets.filter((w) => w.enabled).forEach(({wallet, given}) =>
+        uniqueAddresses(given || []).map((a) => a.toLowerCase()).filter((a) => !counted.has(a))
+            .forEach((a) => counted.set(a, wallet)));
+    return counted;
 }
 
 /** What an address is called on the dashboard: its name, or the address shortened. */

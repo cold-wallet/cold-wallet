@@ -49,6 +49,8 @@ describe('a group named in the window', () => {
 describe('MetaMask and the addresses', () => {
   it('are no group of a balance typed in', () => {
     expect(isWalletGroup('metamask')).toBe(true);
+    expect(isWalletGroup('wallet:io.rabby')).toBe(true);
+    expect(isWalletGroup('wallet:')).toBe(false);
     expect(isWalletGroup(`address:${A}`)).toBe(true);
     expect(isWalletGroup('binance')).toBe(false);
     expect(isWalletGroup('own:Safe')).toBe(false);

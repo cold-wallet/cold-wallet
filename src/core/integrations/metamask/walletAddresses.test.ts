@@ -1,5 +1,6 @@
+import { METAMASK_WALLET, type BrowserWallet } from '../../domain/AssetDTO';
 import { UserSettings } from '../../domain/UserData';
-import { addressLabel, metaMaskAddresses, trackedAddress, trackedAddresses, walletAddresses, withAddresses, withAddressNetwork, withNamedAddress, withoutTrackedAddress } from './walletAddresses';
+import { addressesByWallet, addressLabel, trackedAddress, trackedAddresses, walletAddresses, withAddresses, withAddressNetwork, withNamedAddress, withoutTrackedAddress } from './walletAddresses';
 
 const A = '0x00000000000000000000000000000000000000aa';
 const B = '0x00000000000000000000000000000000000000bb';
@@ -148,11 +149,18 @@ describe('a Bitcoin or Litecoin wallet\'s key', () => {
   });
 });
 
-describe('the addresses MetaMask counts', () => {
+describe('the addresses a wallet in the browser counts', () => {
+  const rabby: BrowserWallet = { key: 'wallet:io.rabby', name: 'Rabby' };
+  const metaMask = (enabled: boolean, given?: string[]) => ({ wallet: METAMASK_WALLET, enabled, given });
   it('are those it gives here, while it is on', () => {
-    expect([...metaMaskAddresses(true, [MIXED_A, 'nope'])]).toEqual([A]);
-    expect([...metaMaskAddresses(false, [A])]).toEqual([]);
-    expect([...metaMaskAddresses(true, undefined)]).toEqual([]);
+    expect([...addressesByWallet([metaMask(true, [MIXED_A, 'nope'])]).keys()]).toEqual([A]);
+    expect([...addressesByWallet([metaMask(false, [A])])]).toEqual([]);
+    expect([...addressesByWallet([metaMask(true, undefined)])]).toEqual([]);
+  });
+  it('are counted once: one that two wallets give, under the first of those on', () => {
+    const both = (on: boolean) => addressesByWallet([metaMask(on, [A]), { wallet: rabby, enabled: true, given: [MIXED_A, B] }]);
+    expect([...both(true)]).toEqual([[A, METAMASK_WALLET], [B, rabby]]);
+    expect([...both(false)]).toEqual([[A, rabby], [B, rabby]]);
   });
 });
 

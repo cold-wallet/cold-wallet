@@ -6,13 +6,23 @@ export enum AssetType {
 export const crypto = AssetType.crypto
 export const fiat = AssetType.fiat
 
+/** A wallet in the browser (MetaMask, or another extension) that gives this site its addresses: its key as a source
+ *  (see scopeKeys.isBrowserWallet), and what it is called. */
+export interface BrowserWallet {
+    key: string;
+    name: string;
+}
+
 export default class AssetDTO {
     normalizedName
 
     /** For a balance read from an address's tokens (see useMetaMaskLoader): the address, in lower case. Not
-     *  counted under MetaMask (isMetaMaskAsset false), it is a source of its own, called `addressName`. */
+     *  counted under a wallet in the browser (see walletOf), it is a source of its own, called `addressName`. */
     address?: string;
     addressName?: string;
+    /** For a balance read from an address's tokens: the wallet in the browser it is counted under, other than
+     *  MetaMask (isMetaMaskAsset). */
+    wallet?: BrowserWallet;
     /** For a balance read from an address's tokens: the EVM network it is on (its chain id). */
     chainId?: number;
     /** For a typed-in balance: the group it is listed in instead of Cash / Manual. A source's key ('binance',
@@ -60,5 +70,10 @@ export default class AssetDTO {
     }
 }
 
-/** A balance read from an address's tokens: under MetaMask, or an address's own. */
+export const METAMASK_WALLET: BrowserWallet = {key: 'metamask', name: 'MetaMask'};
+/** The wallet in the browser a balance is counted under; undefined: none. */
+export const walletOf = (a: Pick<AssetDTO, 'wallet'> & { isMetaMaskAsset?: boolean }): BrowserWallet | undefined =>
+    a.isMetaMaskAsset ? METAMASK_WALLET : a.wallet;
+
+/** A balance read from an address's tokens: under a wallet in the browser, or an address's own. */
 export const isAddressAsset = (a: AssetDTO): boolean => a.isMetaMaskAsset || !!a.address;

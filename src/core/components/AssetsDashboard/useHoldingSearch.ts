@@ -1,6 +1,7 @@
 // components/AssetsDashboard/useHoldingSearch.ts — what the sidebar list shows: the holdings found by what is
 // searched for, the hidden balances among them, and the sources whose tokens are still being looked for.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { METAMASK_WALLET } from "../../domain/AssetDTO";
 import type UserData from "../../domain/UserData";
 import type Props from "../Props";
 import type { RefreshControls } from "../Props";
@@ -8,7 +9,7 @@ import { addressSourceKey } from "../../refresh/scopeKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
 import type { MetaMaskScanProgress } from "../../integrations/metamask/useMetaMaskLoader";
 import { searchNames, sidebarGroups, type Valued } from "../../ui/portfolio";
-import { ADDRESS_MARK, METAMASK_SOURCE, shortAddress, type SourceMeta } from "../../ui/visual";
+import { ADDRESS_MARK, shortAddress, walletSource, type SourceMeta } from "../../ui/visual";
 
 /** a source whose tokens are being looked for, with nothing found yet */
 export type AwaitedSource = SourceMeta & { address: string; progress: MetaMaskScanProgress };
@@ -37,10 +38,10 @@ export default function useHoldingSearch({ valued, allValued, coins, settings, r
             smallShown ? 0 : sidebarGroups(small, query, namesOf).reduce((n, g) => n + g.items.length, 0)];
     }, [valued, allValued, smallShown, query, coins]);
     // Sources with nothing here (nor a hidden balance that the search has shown) whose tokens are being looked
-    // for: an address just added, MetaMask just connected, or any as a click on refresh asked
+    // for: an address just added, a wallet in the browser just connected, or any as a click on refresh asked
     const found = new Set([...valued.map((h) => h.source.key), ...groups.map((g) => g.k)]);
     const awaited: AwaitedSource[] = [
-        { ...METAMASK_SOURCE, address: '' },
+        ...(refresh.wallets ?? [METAMASK_WALLET]).map((wallet) => ({ ...walletSource(wallet), address: '' })),
         ...trackedAddresses(settings).map((a) =>
             ({ key: addressSourceKey(a.address), label: a.name || shortAddress(a.address), icon: null, ...ADDRESS_MARK, address: a.address })),
     ].flatMap((source) => {

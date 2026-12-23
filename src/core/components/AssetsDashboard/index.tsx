@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
 import { APP } from "../../utils/routes";
-import AssetDTO from "../../domain/AssetDTO";
+import AssetDTO, { METAMASK_WALLET, type BrowserWallet } from "../../domain/AssetDTO";
 import type Props from "../Props";
 import type { ViewProps } from "../Props";
 import type { EditDialogProps } from "../dialogs/EditDialog";
@@ -58,7 +58,7 @@ import { groupSources } from "../../ui/groups";
 import { sourceNames } from "../../ui/sourceNames";
 import { anySwitchedOn } from "../../integrations/integrationKeys";
 import { trackedAddresses, walletAddresses } from "../../integrations/metamask/walletAddresses";
-import { addressSourceKey, METAMASK } from "../../refresh/scopeKeys";
+import { addressSourceKey, isAddressSource } from "../../refresh/scopeKeys";
 import { CoinChip, SourceMark } from "../dashboard/AssetIcon";
 import { termsDateText } from "../../domain/termsDate";
 import {
@@ -179,11 +179,14 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
         [props.totalHistory, nowHeld, unit, money.currency, pointsDue]);
     // What the tooltips call a source (one that failed to load, or is left out of a change or of a point of
     // the history): as the list does, dust and all; also one that holds nothing now (connected, empty).
-    const ofMetaMask = (props.refresh.scopesOf?.(METAMASK) ?? []).join(' ');
-    const names = useMemo(() => sourceNames(ofMetaMask.split(' '),
+    // (by the address's source, the wallet in the browser it is under: as a text, a new list only when it changes)
+    const inWallets = JSON.stringify((props.refresh.wallets ?? [METAMASK_WALLET]).flatMap((wallet) =>
+        (props.refresh.scopesOf?.(wallet.key) ?? []).filter(isAddressSource).map((source) => [source, wallet])));
+    const walletOfSource = useMemo(() => new Map<string, BrowserWallet>(JSON.parse(inWallets)), [inWallets]);
+    const names = useMemo(() => sourceNames(walletOfSource,
         // (one without a name by its address as it is written: a Tron or TON one's key is in lower case)
         new Map(trackedAddresses(props.userData.settings).map((a) => [addressSourceKey(a.address), a.name || shortAddress(a.address)] as const)),
-        allAssets), [ofMetaMask, props.userData.settings, allAssets]);
+        allAssets), [walletOfSource, props.userData.settings, allAssets]);
     // The change view only where there is a change to show: not without history a day old, nor in a currency
     // the history has no rate for. The treemap in its place then, the choice kept for when there is. While the
     // history is still being read, dots in its place, for a while at most (it may not be read at all: no
@@ -286,7 +289,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                 const id = key.slice('hold:'.length);
                 const held = heldById.get(id), was = props.totalHistory?.balances.get(id);
                 if (held) return holdingTitle(held.asset, held.code, fullNameOf(held));
-                return was ? pastHoldingTitle(id, was, addressNames, ofMetaMask.split(' '), currencyFullName(was.currency, was.kind, coins))
+                return was ? pastHoldingTitle(id, was, addressNames, walletOfSource, currencyFullName(was.currency, was.kind, coins))
                     : layer?.label ?? '';
             }
             return seg?.label ?? layer?.label ?? '';
@@ -301,7 +304,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
         sourceNames: names.ofSources,
         // (a point of the history deleted from its tip: asked first, see ConfirmPointDelete)
         onDelete: props.deleteHistoryPoint ? (at: number, total: string) => setPointToDelete({ at, total }) : undefined,
-    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, ofMetaMask, props.totalHistory, props.deleteHistoryPoint, fullNameOf, coins]);
+    }), [segOf, series, historyKind, money, unit, names, heldById, addressNames, walletOfSource, props.totalHistory, props.deleteHistoryPoint, fullNameOf, coins]);
     const [pointToDelete, setPointToDelete] = useState<{ at: number; total: string } | null>(null);
     const allocHead = useRef<HTMLDivElement>(null);
     // (the views sized beside the widest of the views' own choices offered: ChoiceGhost, see useHeadFit)

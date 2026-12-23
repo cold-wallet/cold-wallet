@@ -1,7 +1,7 @@
 // ui/visual.ts — bridges the real AssetDTO to the new design's visual needs
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
-import AssetDTO, { isAddressAsset } from '../domain/AssetDTO';
-import { ADDRESS_SOURCE, addressSourceKey, isAddressSource } from '../refresh/scopeKeys';
+import AssetDTO, { isAddressAsset, METAMASK_WALLET, walletOf, type BrowserWallet } from '../domain/AssetDTO';
+import { ADDRESS_SOURCE, addressSourceKey, isAddressSource, METAMASK } from '../refresh/scopeKeys';
 import { networkOf, sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
 import { exchangeTitle } from '../integrations/ccxt/exchangeNames';
@@ -17,7 +17,7 @@ export interface SourceMeta {
   badge?: string | null;
 }
 
-const SOURCE_LABELS: Record<string, string> = { binance: 'Binance', okx: 'OKX', monobank: 'Monobank', metamask: 'MetaMask', manual: 'Cash / Manual' };
+const SOURCE_LABELS: Record<string, string> = { binance: 'Binance', okx: 'OKX', monobank: 'Monobank', metamask: METAMASK_WALLET.name, manual: 'Cash / Manual' };
 /** A source's name by its key, as assetSource gives it ('ccxt:binanceus' → "Binance.US"): also for one no holding
  *  comes from now. */
 export const sourceLabel = (key: string): string => SOURCE_LABELS[key]
@@ -70,6 +70,10 @@ export function ownGroupSource(key: string): SourceMeta {
   return { key, label: name, mark: firstMark(name), tint: assetColor(name.toLowerCase()), icon: null };
 }
 
+/** A wallet in the browser as a source: MetaMask, or another by its name and its first letter. */
+export const walletSource = (w: BrowserWallet): SourceMeta => w.key === METAMASK ? METAMASK_SOURCE
+  : { key: w.key, label: w.name, mark: firstMark(w.name), tint: assetColor(w.name.toLowerCase()), icon: null };
+
 /** Which funding source a holding came from (derived from the AssetDTO origin flags). A balance typed in is in
  *  the group it was put in: one of the user's own, or a source among `sources` (those on now, see groupSources);
  *  otherwise, in Cash / Manual. */
@@ -77,8 +81,9 @@ export function assetSource(a: AssetDTO, sources?: ReadonlyMap<string, SourceMet
   if (a.isBinanceAsset) return integrationSource('binance');
   if (a.isOkxAsset) return integrationSource('okx');
   if (a.isMonobankAsset) return integrationSource('monobank');
-  if (a.isMetaMaskAsset) return METAMASK_SOURCE;
-  // an address of its own (not counted under MetaMask): a source of its own, called by its name
+  const wallet = walletOf(a);
+  if (wallet) return walletSource(wallet);
+  // an address of its own (not counted under a wallet in the browser): a source of its own, called by its name
   if (a.address) return addressSource(a.address, a.addressName);
   if (a.isCcxtAsset) {
     return a.ccxtExchangeName ? integrationSource(a.ccxtExchangeName) : { key: 'ccxt:CCXT', label: 'CCXT', mark: 'C', tint: '#9aa7b8', icon: sourceIconUrl('CCXT') };
@@ -89,8 +94,8 @@ export function assetSource(a: AssetDTO, sources?: ReadonlyMap<string, SourceMet
   return (group && sources?.get(group)) || MANUAL_SOURCE;
 }
 
-/** The source a holding is in in the history: an address's balances are the address's own, MetaMask's
- *  too, so that MetaMask switched off, locked or not on the device changes nothing there (see pointSources);
+/** The source a holding is in in the history: an address's balances are the address's own, those of a wallet in
+ *  the browser too, so that it switched off, locked or not on the device changes nothing there (see pointSources);
  *  one typed in, Cash / Manual's, whatever group it is listed in (were it Binance's, Binance not loading would
  *  leave it out of a point); the rest, as on the dashboard. */
 export function historySource(a: AssetDTO): string {
@@ -173,11 +178,11 @@ const AFTER_CODE = /^(?:[-–—·:|/,](?!\s)|\s*[-–—·:|/,](?:\s+|$))?\s*/u
 
 /** A holding's name with the address it is on called as the user calls it ("ETH Base 0x…" → "ETH Base Main").
  *  `grouped`: shown under, or beside, the source's own name, which says it already ("ETH Base"). */
-export function nameWithAddress(a: Pick<AssetDTO, 'name' | 'address' | 'addressName'> & { isMetaMaskAsset?: boolean }, grouped = false): string {
+export function nameWithAddress(a: Pick<AssetDTO, 'name' | 'address' | 'addressName' | 'wallet'> & { isMetaMaskAsset?: boolean }, grouped = false): string {
   const { address, addressName } = a;
   const at = address ? a.name.toLowerCase().indexOf(address.toLowerCase()) : -1;
   if (!address || at < 0) return a.name;
-  const called = grouped && !a.isMetaMaskAsset ? ''
+  const called = grouped && !walletOf(a) ? ''
     : addressName && addressName !== shortAddress(address) ? addressName : a.name.slice(at, at + address.length);
   return (a.name.slice(0, at) + called + a.name.slice(at + address.length)).trim();
 }
@@ -189,9 +194,9 @@ export const holdingTitle = (a: AssetDTO, code = a.currency, fullName?: string):
   `${holdingRowName(a, code, fullName)} · ${assetSource(a).label}`;
 
 /** The same for one that isn't held any more, by what the history recorded of it; its address called as it is
- *  now (`names`), and under MetaMask where it is now (`metaMask`: the sources of its addresses here). */
+ *  now (`names`), and under the wallet in the browser it is in now (`wallets`, by the address's source). */
 export function pastHoldingTitle(id: string, was: { name: string; currency: string; source: string },
-                                 names: ReadonlyMap<string, string | undefined>, metaMask: readonly string[],
+                                 names: ReadonlyMap<string, string | undefined>, wallets: ReadonlyMap<string, BrowserWallet>,
                                  fullName?: string): string {
   // (the id of one read from an address ends with it, see useMetaMaskLoader and useChainAddressLoader: a Tron one
   // as it is written)
@@ -203,9 +208,8 @@ export function pastHoldingTitle(id: string, was: { name: string; currency: stri
     const a = { name, currency, isBinanceAsset: source === 'binance', isOkxAsset: source === 'okx', isCcxtAsset: source.startsWith('ccxt:') };
     return `${holdingRowName(a as AssetDTO, currency, fullName)} · ${sourceLabel(source)}`;
   }
-  const isMetaMaskAsset = metaMask.includes(addressSourceKey(address));
   const addressName = names.get(address);
-  return `${fullName?.trim() || was.currency} · ` + (isMetaMaskAsset ? SOURCE_LABELS.metamask : addressName || shortAddress(address));
+  return `${fullName?.trim() || was.currency} · ` + (wallets.get(addressSourceKey(address))?.name || addressName || shortAddress(address));
 }
 
 /** The name a holding's row shows: its name without the currency every source puts in front
