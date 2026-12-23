@@ -382,7 +382,7 @@ export default function ColdWallet(
         dashboardOpen: loggedIn && !shouldEnterPinCode && !pinSetupRequired,
     });
 
-    const {totalHistory, deleteHistoryPoint} = useWalletHistory({
+    const {totalHistory, historyGrows, deleteHistoryPoint} = useWalletHistory({
         serverTime: properties.serverTime, historyStore, keysWanted: walletOpen, historyKey, newHistoryKey, setNewHistoryKey,
         isDemoMode, userData, open: loadingUserDataAllowed, since: opening.balancesReload, refreshTracker,
         allAssets, heldCoins, addressSources: allAddressSources, priceService, pricePending, syncing,
@@ -430,7 +430,7 @@ export default function ColdWallet(
         pricesStale, pricePending, allAssets, refresh,
 
         ...view,
-        totalHistory, deleteHistoryPoint,
+        totalHistory, historyGrows, deleteHistoryPoint,
         verifyPin, setWalletPin,
         vaultInfo, setPassPhrase, verifyPassPhrase, walletNotStored,
         termsChanged, acknowledgeTerms,

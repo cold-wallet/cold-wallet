@@ -35,9 +35,9 @@ const week: BalanceHistory = {
   points: [point(7 * DAY, 60_000, 1.5), point(DAY, 45_000)],
 };
 
-function Dashboard({ history = week, hidden = false, period = '24h', onChoose, held = assets, view = 'change', ps = prices, syncing = false, currency = USD }: {
+function Dashboard({ history = week, hidden = false, period = '24h', onChoose, held = assets, view = 'change', ps = prices, syncing = false, currency = USD, grows = false }: {
   history?: BalanceHistory | null; hidden?: boolean; period?: string; onChoose?: (p: string) => void; held?: AssetDTO[]; view?: string;
-  ps?: PriceService; syncing?: boolean; currency?: CurrencyPick;
+  ps?: PriceService; syncing?: boolean; currency?: CurrencyPick; grows?: boolean;
 }) {
   const [chosen, setChosen] = useState(period);
   const [shown, setShown] = useState(view);
@@ -47,7 +47,7 @@ function Dashboard({ history = week, hidden = false, period = '24h', onChoose, h
     priceService: ps, pricePending: () => syncing,
     syncing, refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: currency, setTotalCurrency: () => undefined,
-    totalHistory: history, changePeriod: '24h', setChangePeriod: () => undefined,
+    totalHistory: history, historyGrows: grows, changePeriod: '24h', setChangePeriod: () => undefined,
     allocationPeriod: chosen, setAllocationPeriod: (p: string) => { setChosen(p); onChoose?.(p); },
   } as unknown as Props} />;
 }
@@ -258,6 +258,36 @@ describe('the change view', () => {
     const tiles = [...document.querySelectorAll<HTMLElement>('.allocation .tm-cell:not(.tm-probe)')];
     expect(tiles.length).toBe(2);
     expect(tiles.some((t) => (t.getAttribute('aria-label') ?? '').includes(' over '))).toBe(false);
+  });
+
+  it('where the history grows here, is offered before it is a day old: says in its place when the change comes', () => {
+    const wait = (at: HTMLElement = document.querySelector('.allocation') as HTMLElement) =>
+      within(at).getByRole('status', { name: 'Heatmap: the history is too young' });
+    const { unmount } = render(<Dashboard grows history={{ ...week, points: [] }} />);
+    expect(heatmapOn()).toBe(true);
+    expect([...wait().querySelectorAll('p')].map((l) => l.textContent)).toEqual([
+      'The change shows once the history is 18 hours old.', 'A point is saved every 15 minutes while the wallet is open.']);
+    expect(choice()).toBeNull();
+    expect(document.querySelector('.allocation .treemap')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Expand/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(heatmapOn(dialog)).toBe(true);
+    expect(wait(dialog).textContent).toContain('18 hours old.');
+    unmount();
+    render(<Dashboard grows history={{ ...week, points: [point(3 * 60 * 60_000 + 60_000, 45_000)] }} />);
+    expect(wait().textContent).toContain('The change appears in about 15 h.');
+  });
+
+  it('where the history grows here but reaches a day back, isn\'t offered while there is nothing to compare', () => {
+    vi.useFakeTimers();
+    try {
+      render(<Dashboard grows ps={new PriceService({}, [], {}, {})} syncing />);
+      act(() => { vi.advanceTimersByTime(CHANGE_WAIT_MS); });
+      expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('waits while the wallet first loads for there to be something to compare (the prices), a few seconds at most', () => {

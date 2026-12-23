@@ -6,7 +6,7 @@ import type {HistoryStore} from '../../domain/HistoryStore';
 import type UserData from '../../domain/UserData';
 import type {ServerTime} from '../../history/historyClock';
 import useBalanceHistory from '../../history/useBalanceHistory';
-import useStoredHistory from '../../history/useStoredHistory';
+import useStoredHistory, { UNREADABLE } from '../../history/useStoredHistory';
 import {demoHistory} from '../../utils/DemoAssetsGenerator/demoHistory';
 import {justLanded, lastKnownPrices, LATELY_MS, loadedLately, rateCurrencies, takeSnapshot} from '../../history/snapshot';
 import {historySources, scopeHolds} from '../../history/historySources';
@@ -59,7 +59,7 @@ export default function useWalletHistory({
     priceService: PriceService,
     pricePending: (currency: string) => boolean,
     syncing: boolean,
-}): {totalHistory: BalanceHistory | null, deleteHistoryPoint?: (at: number) => Promise<void>} {
+}): {totalHistory: BalanceHistory | null, historyGrows: boolean, deleteHistoryPoint?: (at: number) => Promise<void>} {
     // (the history as last read: a price that hasn't come yet on this visit is recorded as it had it lately,
     // see lastKnownPrices)
     const historyRead = useRef<BalanceHistory | null>(null);
@@ -122,5 +122,7 @@ export default function useWalletHistory({
         await historyStore.remove(historyKey, at);
         setPointsDeleted((n) => n + 1);
     }, [historyStore, historyKey]);
-    return {totalHistory, deleteHistoryPoint: canDeletePoint ? deletePoint : undefined};
+    // (a wallet's own history, kept here and read: it grows while the wallet is open)
+    const historyGrows = !isDemoMode && keepsHistory && storedHistory !== UNREADABLE;
+    return {totalHistory, historyGrows, deleteHistoryPoint: canDeletePoint ? deletePoint : undefined};
 }
