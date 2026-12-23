@@ -13,6 +13,10 @@ import Terms from "./core/components/legal/Terms";
 import PrivacyPolicy from "./core/components/legal/PrivacyPolicy";
 import ErrorPage from "./core/components/ErrorPage";
 import Landing from "./core/components/landing";
+import { sayPageOpening } from "./core/utils/pageOpening";
+
+// (in the console: a wallet found locked while it was left open tells there whether the page was loaded anew)
+sayPageOpening();
 
 const router = createBrowserRouter([
     {
