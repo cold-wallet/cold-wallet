@@ -19,6 +19,7 @@ import type { HistoryKind, HistorySeries } from '../../history/historySeries';
 import { axisLabels, drawnPoints, leastShown, pointTime, timeTicks, valueTicks } from './historyAxis';
 import { AMOUNT_MASK } from '../../ui/format';
 import { shades } from './historyShades';
+import { cssRect, pageZoom } from '../../utils/cssPixels';
 
 /** px: room above the chart, under it for the dates, and left of it */
 const PAD_TOP = 8, PAD_BOTTOM = 22, PAD_LEFT = 2;
@@ -65,7 +66,7 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
     const el = box.current;
     if (!el) return;
     const measure = () => {
-      const r = el.getBoundingClientRect();
+      const r = cssRect(el);
       if (r.width > 0 && r.height > 0) setSize((s) => (s.w === Math.round(r.width) && s.h === Math.round(r.height) ? s : { w: Math.round(r.width), h: Math.round(r.height) }));
     };
     measure();
@@ -179,8 +180,8 @@ export default function HistoryChart({ series, kind, colorOf, nameOf, fmt, hidde
       setPinned(true);
       setPressed(true);
     }
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const r = cssRect(e.currentTarget), z = pageZoom();
+    const x = e.clientX / z - r.left, y = e.clientY / z - r.top;
     // the nearest point in time
     const t = times[0] + (times[times.length - 1] - times[0]) * Math.min(1, Math.max(0, (x - x0) / (x1 - x0)));
     let lo = 0, hi = times.length - 1;

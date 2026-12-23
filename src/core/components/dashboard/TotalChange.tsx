@@ -10,6 +10,7 @@ import PendingValue from './PendingValue';
 import useBackCloses from '../../utils/useBackCloses';
 import { CHANGE_PERIODS, type ChangePeriod, compactSum, type TotalChange as Change } from '../../history/totalChange';
 import { shownAs } from './changeText';
+import { cssRect, viewHeight } from '../../utils/cssPixels';
 
 const caret = <svg className="kpi__delta-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
 
@@ -102,9 +103,9 @@ export default function TotalChange({ changes, shown, onChoose, fmt, line = fals
   }, [open]);
   useLayoutEffect(() => {
     if (!open || !menu.current || !button.current) { setUp(false); return; }
-    const height = menu.current.getBoundingClientRect().height;
-    const { top, bottom } = button.current.getBoundingClientRect();
-    const under = bottom + 6 + height <= window.innerHeight;
+    const height = cssRect(menu.current).height;
+    const { top, bottom } = cssRect(button.current);
+    const under = bottom + 6 + height <= viewHeight();
     setUp(!under && top - 6 - height >= 0);
     // (room on neither side, as on a short phone on its side: the page scrolls to show it all)
     if (!under && top - 6 - height < 0) menu.current.scrollIntoView?.({ block: 'nearest' });

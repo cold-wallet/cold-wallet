@@ -22,6 +22,7 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import textWidth from './textWidth';
 import { ROLL_LANDED_MS } from './RollingNumber';
+import { cssRect } from '../../utils/cssPixels';
 
 export type TotalLabel = 'full' | 'short' | 'stack';
 export type CardLabel = 'inline' | 'stack';
@@ -43,7 +44,7 @@ const FIT_ROOM = 0.97;
  *  amounts. */
 export interface Parts { avail: number; value: number; full: number; short?: number; delta?: number; least?: number }
 
-const widthOf = (el: Element | null) => (el ? el.getBoundingClientRect().width : 0);
+const widthOf = (el: Element | null) => (el ? cssRect(el).width : 0);
 
 function parts(card: HTMLElement | null, small?: number): Parts | null {
   if (!card) return null;
@@ -56,9 +57,9 @@ function parts(card: HTMLElement | null, small?: number): Parts | null {
   // the text's own width (the box may be wider); some test DOMs have no range geometry
   const range = document.createRange();
   range.selectNodeContents(val);
-  let shown = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect().width : val.scrollWidth;
+  let shown = typeof range.getBoundingClientRect === 'function' ? cssRect(range).width : val.scrollWidth;
   // a leading digit rolling away (RollingNumber) is not part of the new amount
-  val.querySelectorAll<HTMLElement>('.roll__col--out').forEach((c) => { shown -= c.getBoundingClientRect().width; });
+  val.querySelectorAll<HTMLElement>('.roll__col--out').forEach((c) => { shown -= cssRect(c).width; });
   const size = parseFloat(getComputedStyle(val).fontSize) || 1;
   const max = parseFloat(card.dataset.max || '') || size;
   // the total's caret goes with its amount
@@ -118,7 +119,7 @@ export function standTogether(rects: { top: number; left: number; width: number 
  *  added back (on a wide screen the Fiat / Crypto cards scroll with the overview, the total card in
  *  the sidebar doesn't, so their screen positions part as soon as the overview is scrolled). */
 export function layoutRect(el: HTMLElement): { top: number; left: number; width: number } {
-  const r = el.getBoundingClientRect();
+  const r = cssRect(el);
   let top = r.top;
   let left = r.left;
   for (let n = el.parentElement; n; n = n.parentElement) { top += n.scrollTop; left += n.scrollLeft; }

@@ -16,6 +16,7 @@
 // strips rolling at once.
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { planRoll, type RollPart } from '../../ui/roll';
+import { cssRect, viewHeight, viewWidth } from '../../utils/cssPixels';
 
 const DURATION_MS = 800;
 /** each digit to the left starts a little later, like a carry running through the wheels */
@@ -68,8 +69,8 @@ function notWorthRolling(el: HTMLElement): boolean {
   if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return true;
   const host = clippingBox(el);
   if (host && host.scrollWidth > host.clientWidth + 1 && getComputedStyle(host).textOverflow === 'ellipsis') return true;
-  const r = el.getBoundingClientRect();
-  return r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth;
+  const r = cssRect(el);
+  return r.bottom < 0 || r.top > viewHeight() || r.right < 0 || r.left > viewWidth();
 }
 
 /**

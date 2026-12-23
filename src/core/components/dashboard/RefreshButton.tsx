@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import type { ButtonView } from '../../refresh/describe';
 import type { RefreshStatus } from '../../refresh/refreshState';
 import { RefreshStore, useRefreshStatus } from '../../refresh/useRefreshTracker';
+import { cssRect, viewHeight, viewWidth } from '../../utils/cssPixels';
 
 /** one turn of the icon (the CSS animation duration) */
 const SPIN_TURN_MS = 800;
@@ -102,13 +103,13 @@ export default function RefreshButton({ store, view, onClick, className, label }
   };
   useLayoutEffect(() => {
     const el = tipRef.current;
-    const at = button.current?.getBoundingClientRect();
+    const at = button.current ? cssRect(button.current) : undefined;
     if (!tip || !el || !at) return;
     // (its button no longer shown: a phone's row that is no longer failing, or opened, shows it elsewhere)
     if (!at.width && !at.height) { setTip(false); return; }
-    const { width, height } = el.getBoundingClientRect();
-    const left = Math.max(TIP_MARGIN_PX, Math.min(at.left - 14, window.innerWidth - width - TIP_MARGIN_PX));
-    const above = at.bottom + TIP_GAP_PX + height > window.innerHeight - TIP_MARGIN_PX && at.top - TIP_GAP_PX - height >= TIP_MARGIN_PX;
+    const { width, height } = cssRect(el);
+    const left = Math.max(TIP_MARGIN_PX, Math.min(at.left - 14, viewWidth() - width - TIP_MARGIN_PX));
+    const above = at.bottom + TIP_GAP_PX + height > viewHeight() - TIP_MARGIN_PX && at.top - TIP_GAP_PX - height >= TIP_MARGIN_PX;
     el.style.left = `${left}px`;
     el.style.top = `${above ? at.top - TIP_GAP_PX - height : at.bottom + TIP_GAP_PX}px`;
     el.style.setProperty('--arrow', `${at.left + at.width / 2 - left}px`);

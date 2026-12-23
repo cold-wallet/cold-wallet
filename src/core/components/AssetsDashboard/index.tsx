@@ -1,4 +1,3 @@
-import './index.css';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { page } from "../../utils/page";
