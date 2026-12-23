@@ -1042,6 +1042,18 @@ body:has(.scrim) { overflow: hidden; }
    their card only while it fits: auto margins never push it above the top, out of reach. */
 .welcome, .loading { overflow-y: auto; overscroll-behavior: contain; place-items: start center; }
 .welcome__card, .loading__card { margin-block: auto; }
+/* Narrower than 280px, what covers the whole screen keeps 280px of room too, as the page does (body), and
+   scrolls sideways: the lock screen, the first screens, a window and the breakdown on the whole window. They
+   are fixed to the screen, so the page's own width doesn't reach them. What they hold starts at the left
+   edge and is centred by its margins only while it fits: never pushed out of reach on the left. */
+@media (width < 280px) {
+  .scrim, .vault__card, .welcome, .loading { overflow: auto; justify-items: start; }
+  .scrim { padding-inline: 14px; }
+  .scrim > .dialog { min-width: 252px; margin: auto; }
+  .vault__card > .dialog { min-width: 248px; margin-inline: auto; }
+  .welcome__card, .loading__card { min-width: 232px; margin-inline: auto; }
+  .scrim.fs-scrim { padding-inline: 0; grid-template-columns: minmax(280px, 1fr); } /* (over its own rule, further on) */
+}
 
 .welcome__card {
   width: min(440px, 100%);
