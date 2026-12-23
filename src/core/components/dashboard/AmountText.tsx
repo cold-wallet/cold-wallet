@@ -10,10 +10,13 @@ import RollingNumber from './RollingNumber';
 const NBSP = '\u00a0'; // a no-break space: the number and its ticker never part
 
 // The ticker gets its own span so long tickers (CoinGecko has 38-char ones) can end in "…"
-// without eating the amount itself; the full ticker is in its tooltip.
+// without eating the amount itself; the full ticker is in its tooltip, where it may be cut (one of up to
+// SHORT_CODE characters always fits in .amt-code's 7em: a tooltip would only say it again).
 // A long ticker (which the row's name keeps whole, see rowName) may give way before the number does.
+const SHORT_CODE = 6;
 const Code = ({ code }: { code: string }) =>
-  <span className={'amt-code' + (isLongCode(code) ? ' amt-code--long' : '')} title={code}>{code}</span>;
+  <span className={'amt-code' + (isLongCode(code) ? ' amt-code--long' : '')}
+    title={Array.from(code).length > SHORT_CODE ? code : undefined}>{code}</span>;
 
 // The space between them is an element of its own: in the row's flex line a bare text node of it
 // would be dropped.

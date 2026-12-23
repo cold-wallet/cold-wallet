@@ -19,6 +19,9 @@ import okxApiClient from '../integrations/okx/okxApiClient';
 import monobankApiClient from '../integrations/monobank/monobankApiClient';
 import coinGeckoApi from '../integrations/coingecko/apiClient';
 
+/** the Monobank card's row ("UAH card", its row named "card") */
+const cardShown = () => screen.queryAllByText('card', { selector: '.row__name' }).length > 0;
+
 vi.unmock('./ColdWallet');
 const { ccxtLoad } = vi.hoisted(() => ({ ccxtLoad: vi.fn() }));
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({
@@ -104,7 +107,7 @@ function allOn(key: string) {
 const shown = () => ({
   binance: !!screen.queryByRole('button', { name: 'Refresh BTC' }),
   okx: screen.queryAllByText('ADA').length > 0,
-  monobank: !!screen.queryByTitle('UAH card'),
+  monobank: cardShown(),
   kraken: screen.queryAllByText('SOL').length > 0,
 });
 

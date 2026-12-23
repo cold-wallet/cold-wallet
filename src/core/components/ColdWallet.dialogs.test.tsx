@@ -70,8 +70,8 @@ const dialogs = () => document.querySelectorAll('[role="dialog"], [role="alertdi
 const field = (label: string) => screen.getByText(label, { selector: 'label' }).parentElement?.querySelector('input') as HTMLInputElement;
 const amountField = () => field('Amount');
 const nameField = () => field('Name');
-/** the row of a holding, by its name (the row's title is the code and the name) */
-const row = (name: string) => [...document.querySelectorAll<HTMLElement>('.list .row')].find((r) => r.title.endsWith(' ' + name) || r.title === name);
+/** the row of a holding, by the name it shows (its own, without the code its amount says) */
+const row = (name: string) => [...document.querySelectorAll<HTMLElement>('.list .row')].find((r) => r.querySelector('.row__name')?.textContent === name);
 const edit = (name: string) => fireEvent.click(within(row(name) as HTMLElement).getByTitle('Edit'));
 const remove = (name: string) => fireEvent.click(within(row(name) as HTMLElement).getByTitle('Delete'));
 /** the first field of the integration open in Settings (its API key or token) */
