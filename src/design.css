@@ -49,6 +49,8 @@ html, body { margin: 0; height: 100%; }
 @media (min-width: 3400px) and (min-height: 1500px) { :root { --z: 1.75; } }
 html { zoom: var(--z); }
 body {
+  /* narrower than this, the page stops shrinking and scrolls sideways instead (the layouts fit down to here) */
+  min-width: 280px;
   font-family: var(--ui);
   background: var(--bg);
   background-image: var(--bg-grad);
@@ -874,6 +876,11 @@ body {
   .app:not(.m-classic) .statcard:not(.kpi--stack) .kpi__top { height: 28px; }
   .app:not(.m-classic) .statcard .kpi__bar { margin-top: 10px; }
   .app:not(.m-classic) .allocation > .panel-lg { padding: 16px; }
+}
+/* A phone narrower than the usual 360px: Fiat and Crypto one under the other, each with the whole width for its
+   amount, not each in half of it with the amount made small to fit */
+@media (max-width: 359px) {
+  .app:not(.m-classic) .cards { grid-template-columns: 1fr; }
 }
 
 .chart-pending { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--ink-3); font-size: 13px; }
