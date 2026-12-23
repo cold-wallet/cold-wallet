@@ -137,7 +137,8 @@ function beside(segs: ArcSeg[], w: number, h: number, rowH: number, need: number
   const roomy = Math.min(plain, ROOMY_D);
   const widest = Math.max(MIN_LABEL_W, (w - roomy) / 2 - LEAD);
   const best = Math.min(plain, w - 2 * (LEAD + Math.min(Math.max(need, NAME_W), widest)));
-  if (best < roomy) return null;
+  // (a pixel less is as good: the dashboard's card at 912px wide, a Surface Pro upright, falls short by less)
+  if (best < roomy - 1) return null;
   const d = was && was >= roomy && was <= plain && Math.abs(was - best) <= best * STAY ? was : best;
 
   const R = d / 2;

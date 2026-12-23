@@ -10,11 +10,6 @@
 // neither move nor change size. The title then where it fits beside what this view has ("notitle" where
 // not). Measured, as the widths come from the font and the screen: again when the panel's size changes, a
 // font loads, or `deps` change (what the head holds).
-// In a column beside the chart, as a phone on its side has it, nothing to choose: no title, Expand at the
-// top, the choice and the views at the bottom (design.css).
-// It also says how a phone on its side lays the panel out (data-shape on it): where the panel is hardly
-// wider than it is tall, the head goes above the chart, which is then bigger than beside a column, in every
-// view (switching them, the buttons stay where they are).
 // What it gives back says how the head stands (HeadLayout), for what goes in the order it is seen.
 import { type RefObject, useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -22,11 +17,6 @@ import { cssRect } from '../../utils/cssPixels';
 
 /** the views' buttons smaller at each step, in the order tried */
 const STEPS = ['', 'narrow', 'small', 'two', 'two small'];
-
-/** a phone on its side: the head stands in a column beside the chart (see design.css) */
-const SIDE = '(width > 560px) and (max-width: 980px) and (max-height: 560px) and (orientation: landscape)';
-/** the panel no wider than this many times its height: the head goes above the donut */
-const TALL = 1.1;
 
 /** how many lines the head's parts stand on */
 function lines(head: HTMLElement): number {
@@ -38,8 +28,8 @@ function lines(head: HTMLElement): number {
   return n;
 }
 
-/** on one line; on two (the views across the second); in a column beside the chart */
-export type HeadLayout = 'row' | 'two' | 'column';
+/** on one line; on two (the views across the second) */
+export type HeadLayout = 'row' | 'two';
 
 export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: unknown[]): HeadLayout {
   const [layout, setLayout] = useState<HeadLayout>('row');
@@ -56,13 +46,6 @@ export default function useHeadFit(head: RefObject<HTMLElement | null>, deps: un
       // where it was; where it doesn't, the browser's keeping of the page is the right one)
       const scrolled = window.scrollY;
       const before = cssRect(panel).height;
-      const p = getComputedStyle(panel);
-      const w = panel.clientWidth - (parseFloat(p.paddingLeft) || 0) - (parseFloat(p.paddingRight) || 0);
-      const h = panel.clientHeight - (parseFloat(p.paddingTop) || 0) - (parseFloat(p.paddingBottom) || 0);
-      const tall = typeof matchMedia === 'function' && matchMedia(SIDE).matches && w > 0 && w <= TALL * h;
-      if (tall) panel.dataset.shape = 'tall'; else delete panel.dataset.shape;
-      el.dataset.fit = '';
-      if (getComputedStyle(el).flexDirection === 'column') { lay('column'); return; }
       // (on one line, to the fraction of a pixel: none of its parts past its end; on two, no more than two)
       const fits = (step: string) => {
         el.dataset.fit = step;

@@ -157,8 +157,8 @@ body {
 
 /* A phone on its side (or a small tablet or window lying across): the screen is short, so nothing
    stands above the chart. The header's buttons, the total and the FIAT and CRYPTO cards make a column
-   on the left; Allocation stands beside it from the very top on the screen's whole height, its title
-   and switch at the chart's right, and stays in view while a longer column scrolls past. Only on a short
+   on the left; Allocation stands beside it from the very top on the screen's whole height, its head
+   above the chart, and stays in view while a longer column scrolls past. Only on a short
    screen: on a taller one (a tablet, upright or not, a desktop window) the chart has its full size anyway
    and the cards stay in a row above it. */
 /* (wider than 560px: the one below doesn't hold, 560.5px too, as a zoomed page can be) */
@@ -280,93 +280,25 @@ body {
   }
   .app:not(.m-classic) .startpanel__sub { margin-bottom: 12px; }
 
-  /* Its buttons in a column beside the chart, in every view where they are in the others. */
+  /* Its head on a line above the chart, as anywhere else, in every view (switching them, the buttons stay
+     where they are): the chart has the rest of the panel. */
   .app:not(.m-classic) .allocation > .panel-lg {
     position: sticky; top: 8px; height: var(--panel-h); padding: 10px 12px;
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
   }
-  /* (not where the head goes above the chart, data-shape "tall": as anywhere else then) */
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head {
-    grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 6px;
-    margin: 0 0 0 12px; position: relative; z-index: 1;
-  }
-  /* No title: the column no wider than its buttons, the chart has the rest. Expand at the top; the view's
-     choice and the views at the bottom, under the finger that turns one view into another. The column as
-     wide in every view: the widest choice of those offered in it, at no height (useHeadFit measures nothing
-     here). The buttons a little lower than elsewhere. */
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .expandbtn { order: -1; align-self: flex-end; margin-bottom: auto; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .seg--views { margin-left: 0; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .panel-lg__head > .choice--ghost { display: flex; height: 0; margin-top: -6px; overflow: hidden; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .choice__btn { width: 100%; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .choice__list { left: auto; right: 0; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .seg { min-width: 0; flex-direction: column; gap: 2px; border-radius: 16px; }
-  .app:not(.m-classic) .allocation > .panel-lg:not([data-shape="tall"]) .seg button { padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; }
+  .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head { margin: 0 0 8px; }
   .app:not(.m-classic) .chartwrap,
-  .app:not(.m-classic) .chart-pending { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+  .app:not(.m-classic) .chart-pending { min-width: 0; min-height: 0; }
   .app:not(.m-classic) .chartwrap { place-items: center; }
-  .app:not(.m-classic) .donut { max-width: var(--chart-room); }
-  .app:not(.m-classic) .treemap { width: 100%; height: var(--chart-room); min-height: 0; }
+  /* (less the head's line: 30px and the gap under it) */
+  .app:not(.m-classic) .donut { max-width: calc(var(--chart-room) - 38px); margin: 0; }
+  .app:not(.m-classic) .treemap { width: 100%; height: calc(var(--chart-room) - 38px); min-height: 0; }
   /* as wide and as tall as the place left for it (cqw / cqh: % of that) */
   @supports (width: 1cqh) {
     .app:not(.m-classic) .chartwrap { container-type: size; }
     .app:not(.m-classic) .donut { width: min(100cqw, 100cqh); max-width: none; }
     .app:not(.m-classic) .treemap { height: 100%; }
-    /* A panel hardly wider than it is tall (data-shape, see useHeadFit): the head on a line above the chart,
-       as elsewhere, the chart bigger so than beside the column. In every view, so that switching them the
-       buttons stay where they are. */
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .panel-lg__head { grid-column: 1; grid-row: 1; margin: 0 0 8px; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 2; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .chartwrap { justify-items: center; }
-    .app:not(.m-classic) .allocation > .panel-lg[data-shape="tall"] .donut { width: min(100cqw, 100cqh); margin: 0; }
   }
-}
-
-/* A small tablet upright (from 800px wide the donut has its list beside it instead, the buttons above, see
-   below): the donut has room on both sides, so its buttons stand in a column at its right,
-   as on a phone on its side, rather than on a line above it. The donut a little right of the middle of the
-   room the column leaves: halfway to the middle of the panel (in the room's own middle it looks pushed to
-   the left), and never nearer the column than 24px. (--col: the column and its gap.) The treemap and the
-   heatmap beside the same column, so that switching views the buttons stay where they are and the card as
-   tall. */
-@media (width > 560px) and (width < 800px) and (orientation: portrait) {
-  @supports (width: 1cqw) {
-    /* (the column as wide in every view, its buttons as wide: the widest, "Currency", fits) */
-    .app:not(.m-classic) .allocation > .panel-lg { --col: 104px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head {
-      grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 6px;
-      width: calc(var(--col) - 12px); margin: 0 0 0 12px; position: relative; z-index: 1;
-    }
-    /* (as on a phone on its side: no title, Expand at the top, the choice and the views at the bottom) */
-    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head > .expandbtn { order: -1; align-self: flex-end; margin-bottom: auto; }
-    .app:not(.m-classic) .allocation > .panel-lg .panel-lg__head > .seg--views { margin-left: 0; }
-    .app:not(.m-classic) .allocation > .panel-lg .seg { flex-direction: column; border-radius: 16px; }
-    .app:not(.m-classic) .allocation > .panel-lg .choice__btn { width: 100%; }
-    .app:not(.m-classic) .allocation > .panel-lg .choice__list { left: auto; right: 0; }
-    .app:not(.m-classic) .allocation > .panel-lg :is(.chartwrap, .chart-pending) { grid-column: 1; grid-row: 1; min-width: 0; }
-    /* as tall as the donut would be (narrower than 420px where the panel is: 600px wide, 412) */
-    .app:not(.m-classic) .allocation > .panel-lg .chartwrap:has(> .treemap) { container-type: inline-size; }
-    .app:not(.m-classic) .allocation > .panel-lg .chartwrap > .treemap { min-height: min(var(--chart-h, 420px), 100cqw - 12px); }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .chartwrap { grid-column: 1 / span 2; container-type: inline-size; justify-items: start; }
-    .app:not(.m-classic) .allocation > .panel-lg:has(.donut) .donut {
-      --d: min(var(--chart-h, 420px), 100cqw - var(--col) - 12px);
-      width: var(--d); max-width: none;
-      margin: 0 0 0 clamp(0px, (100cqw - var(--d)) / 2 - var(--col) / 4, 100cqw - var(--col) - 24px - var(--d));
-    }
-  }
-}
-
-/* From 800px wide (a tablet, upright or lying across, a narrow window) the donut leaves room beside it: its
-   list there, as on a desktop, the buttons on a line above them. Not on a short screen lying across (a phone
-   on its side): the panel stands beside the cards there, with no room for it. Only by the donut: the treemap
-   and the heatmap fill the width, and the History's layers have the list below for it. */
-@media (width >= 800px) and (max-width: 980px) and (height > 560px), (width >= 800px) and (max-width: 980px) and (orientation: portrait) {
-  /* (the row as tall as the treemap, as from 1181px: below 832px the donut beside the list is a little smaller,
-     and the card would jump when the view is switched) */
-  .app:not(.m-classic) .chartwrap:has(> .donut):not(.chartwrap--solo) { grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); min-height: var(--chart-h); }
-  .app:not(.m-classic) .chartwrap:has(> .donut) > .legend--holdings { display: flex; }
 }
 
 /* ===== Sidebar ===== */
@@ -863,7 +795,7 @@ body {
 .choice__label > .on { visibility: visible; }
 /* (a measured copy's are never seen: their own visibility would show them through its hidden one) */
 .choice--ghost .choice__label > .on { visibility: hidden; }
-/* (opening to the right: the button stands at the left; in a column at the right, to the left) */
+/* (opening to the right: the button stands at the left) */
 .choice__list { min-width: 170px; left: -6px; right: auto; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
@@ -1392,6 +1324,12 @@ body:has(.scrim) { overflow: hidden; }
 .dlabel__name { flex: 0 100 auto; min-width: 1.5em; }
 .dlabel__src { flex: 0 1 auto; }
 .dlabel--probe { visibility: hidden; pointer-events: none; }
+/* The dashboard's, in the card (see DonutLabels' sidesOnly): as tall as the treemap, so that the card keeps its
+   height as the views are switched; where the labels don't fit beside it, the donut as it is without them. */
+.chartwrap > .dlabels { height: var(--chart-h); }
+.chartwrap > .dlabels:not(.dlabels--bare) .donut { width: 100%; max-width: none; margin: 0; }
+.dlabels--bare { display: grid; place-items: center; }
+.dlabels--bare > .dlabels__donut { position: static; width: 100%; }
 .dlabels.has-hover .dlabel:not(.hot) { opacity: .38; }
 .dlabels.has-hover polyline:not(.hot) { stroke-opacity: .2; }
 .dlabels.has-hover polyline.hot { stroke-opacity: 1; }

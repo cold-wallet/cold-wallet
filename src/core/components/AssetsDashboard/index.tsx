@@ -21,6 +21,8 @@ import useDashboardWindows from "./useDashboardWindows";
 import useHoldingSearch from "./useHoldingSearch";
 import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
+import DonutLabels from "../dashboard/DonutLabels";
+import useMedia from "../../utils/useMedia";
 import useLingeringHover, { pointAt } from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
 import type { TreemapChange } from "../dashboard/changeText";
@@ -71,6 +73,10 @@ import {
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
+
+/** The list under the chart (up to 980px wide), and room beside a donut as tall as the treemap (not on a phone
+ *  on its side, whose panel stands beside the cards): the donut's labels may fit beside it (see DonutLabels). */
+const LABELLED = '(width >= 900px) and (max-width: 980px) and (height > 560px)';
 
 /** What the dashboard reads of the app, with what the windows over it do. Not the start screen's. */
 export type DashboardProps = ViewProps
@@ -243,6 +249,13 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     // The holdings listed beside the chart: by the donut (its square leaves the room) and the History's layers. Not
     // by the treemap or the heatmap: their tiles say it, a small one as it is pointed at, and they take the room.
     const withList = view === 'donut' || (inHistory && !totalOnly);
+    // Where the list goes under the chart (a tablet, a narrow window), the donut has the room beside it for
+    // the names of its holdings instead, where they fit (not on a phone: there is none).
+    const labelled = useMedia(LABELLED);
+    const donut = (size?: number) => (
+        <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot}
+                    count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} size={size} />
+    );
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
         id: h.id, code: h.code, kind: h.kind, usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
@@ -568,9 +581,8 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                         {/* (one list, each part by its key: Expand moved as the head's layout changes, not made
                             anew, so the focus on it, or to come back to it from the expanded view, stays) */}
                         {[<div key="title" className="panel-lg__title">Allocation</div>,
-                        /* Expand where it is read in the order it is seen: at the top of a column, beside the choice
-                           on the first of two lines, after the views on one (see useHeadFit) */
-                        headLayout === 'column' && expand,
+                        /* Expand where it is read in the order it is seen: beside the choice on the first of two
+                           lines, after the views on one (see useHeadFit) */
                         /* the view's own choice: the heatmap's period (those there is no history for yet can't be
                            chosen), what the History view draws */
                         view === 'change' && changes.length > 0 && (
@@ -606,7 +618,11 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                             : view !== 'donut'
                             ? <TreemapChart classes={classes} leafSegs={inChange ? allocSegs : chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden}
                                             change={inChange ? treemapChange : undefined} />
-                            : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
+                            : labelled
+                            ? <DonutLabels leafSegs={chart.leafSegs} hidden={hidden} hot={hot} setHot={setHot} sidesOnly>
+                                {(size) => donut(size)}
+                              </DonutLabels>
+                            : donut()}
                         {withList && <div className="legend legend--holdings">
                             {[...chart.leafSegs].sort((a, b) => b.usd - a.usd).map((l) => {
                                 const amt = amountDisplay(l.amount as string, l.scale as number, l.unitUsd as number | undefined);
