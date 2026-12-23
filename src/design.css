@@ -323,13 +323,14 @@ body {
   }
 }
 
-/* A tablet upright: the donut has room on both sides, so its buttons stand in a column at its right,
+/* A small tablet upright (from 800px wide the donut has its list beside it instead, the buttons above, see
+   below): the donut has room on both sides, so its buttons stand in a column at its right,
    as on a phone on its side, rather than on a line above it. The donut a little right of the middle of the
    room the column leaves: halfway to the middle of the panel (in the room's own middle it looks pushed to
    the left), and never nearer the column than 24px. (--col: the column and its gap.) The treemap and the
    heatmap beside the same column, so that switching views the buttons stay where they are and the card as
    tall. */
-@media (width > 560px) and (max-width: 980px) and (orientation: portrait) {
+@media (width > 560px) and (width < 800px) and (orientation: portrait) {
   @supports (width: 1cqw) {
     /* (the column as wide in every view, its buttons as wide: the widest, "Currency", fits) */
     .app:not(.m-classic) .allocation > .panel-lg { --col: 104px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
@@ -355,6 +356,15 @@ body {
       margin: 0 0 0 clamp(0px, (100cqw - var(--d)) / 2 - var(--col) / 4, 100cqw - var(--col) - 24px - var(--d));
     }
   }
+}
+
+/* From 800px wide (a tablet, upright or lying across, a narrow window) the donut leaves room beside it: its
+   list there, as on a desktop, the buttons on a line above them. Not on a short screen lying across (a phone
+   on its side): the panel stands beside the cards there, with no room for it. Only by the donut: the treemap
+   and the heatmap fill the width, and the History's layers have the list below for it. */
+@media (width >= 800px) and (max-width: 980px) and (height > 560px), (width >= 800px) and (max-width: 980px) and (orientation: portrait) {
+  .app:not(.m-classic) .chartwrap:has(> .donut):not(.chartwrap--solo) { grid-template-columns: minmax(0, 1fr) clamp(304px, 38%, 560px); }
+  .app:not(.m-classic) .chartwrap:has(> .donut) > .legend--holdings { display: flex; }
 }
 
 /* ===== Sidebar ===== */
