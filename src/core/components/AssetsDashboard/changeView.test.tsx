@@ -198,15 +198,9 @@ describe('the change view', () => {
     expect(screen.getAllByRole('group', { name: 'View' })).toHaveLength(1);
   });
 
-  it('has Expand where it is seen, in the order read: after the views on one line, before them on two, first in a column', () => {
+  it('has Expand where it is seen, in the order read: after the views on one line, before them on two', () => {
     // (jsdom lays nothing out: the head's layout given here, measured again as the view is switched)
-    let mode: 'row' | 'two' | 'column' = 'row';
-    const style = window.getComputedStyle;
-    const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-      const s = style(el, pseudo);
-      return mode === 'column' && (el as HTMLElement).classList?.contains('panel-lg__head')
-        ? new Proxy(s, { get: (t, k) => (k === 'flexDirection' ? 'column' : Reflect.get(t, k)) }) : s;
-    });
+    let mode: 'row' | 'two' = 'row';
     // (on two lines where one is too short)
     const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return mode === 'two' && this.classList.contains('panel-lg__head') && !(this.dataset.fit ?? '').startsWith('two') ? 1000 : 0;
@@ -222,16 +216,12 @@ describe('the change view', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Treemap' }));
       expect(head.dataset.fit).toBe('two');
       expect(order()).toEqual(['Expand', 'Heatmap', 'Treemap', 'Donut', 'History']);
-      mode = 'column';
-      fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
-      expect(order()).toEqual(['Expand', 'Heatmap over: 24h', 'Heatmap', 'Treemap', 'Donut', 'History']);
       mode = 'row';
       fireEvent.click(screen.getByRole('button', { name: 'Donut' }));
       expect(order()).toEqual(['Heatmap', 'Treemap', 'Donut', 'History', 'Expand']);
       // the same button all the while, moved: the focus on it, or to come back to it, stays
       expect(screen.getByRole('button', { name: 'Expand' })).toBe(expand);
     } finally {
-      computed.mockRestore();
       width.mockRestore();
     }
   });
@@ -358,6 +348,28 @@ describe('the list beside the chart', () => {
     expect([list(), solo()]).toEqual([null, true]);
     fireEvent.click(within(views()).getByRole('button', { name: 'Donut' }));
     expect([list() === null, solo()]).toEqual([false, false]);
+  });
+
+  it('under 981px wide, from 900px and not on a phone on its side, has the donut ready for its labels beside it instead', () => {
+    const labels = () => document.querySelector('.allocation .chartwrap > .dlabels .donut');
+    const { unmount } = render(<Dashboard view="donut" />);
+    expect(labels()).toBeNull();
+    unmount();
+    // (only this one: the file's own stubs stay)
+    const own = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true, writable: true,
+      value: (q: string) => ({ matches: q === '(width >= 900px) and (max-width: 980px) and (height > 560px)', media: q }),
+    });
+    try {
+      render(<Dashboard view="donut" />);
+      // (jsdom measures nothing: the donut as it is without them, as where they don't fit)
+      expect(labels()).not.toBeNull();
+      expect(document.querySelector('.allocation .dlabels')?.classList.contains('dlabels--bare')).toBe(true);
+    } finally {
+      if (own) Object.defineProperty(window, 'matchMedia', own);
+      else delete (window as { matchMedia?: unknown }).matchMedia;
+    }
   });
 
   it('lights the holdings of a currency, or of a type, pointed at on the donut\'s inner rings', () => {

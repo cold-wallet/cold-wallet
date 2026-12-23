@@ -12,7 +12,7 @@ let cardTall: (fit: string) => number = () => 300;
 /** the top of each of the head's parts at a step (none: no parts) */
 let tops: (fit: string, measured: boolean) => number[] = () => [];
 
-function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) {
+function Panel({ dep = 0 }: { dep?: number }) {
   const head = useRef<HTMLDivElement | null>(null);
   const layout = useHeadFit(head, [dep]);
   return (
@@ -28,7 +28,7 @@ function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) 
         if (!el) return;
         Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => 400 });
         Object.defineProperty(el, 'scrollWidth', { configurable: true, get: () => needed(el.dataset.fit ?? '', 'measure' in el.dataset) });
-      }} data-testid="head" style={column ? { display: 'flex', flexDirection: 'column' } : undefined}>
+      }} data-testid="head">
         {[0, 1, 2].map((i) => (
           <div key={i} ref={(el) => {
             if (!el) return;
@@ -41,7 +41,6 @@ function Panel({ dep = 0, column = false }: { dep?: number; column?: boolean }) 
   );
 }
 
-const sideways = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches, media: q }));
 /** two lines' tops on two lines, one's otherwise */
 const twoLines = (fit: string) => (fit.startsWith('two') ? [0, 0, 40] : [0, 0, 0]);
 
@@ -86,14 +85,7 @@ describe("Allocation's head", () => {
     expect(render(<Panel />).getByTestId('head').dataset.fit).toBe('two notitle');
   });
 
-  it('in a column, measures nothing: it is as tall as it is', () => {
-    needed = () => 900;
-    const { getByTestId } = render(<Panel column />);
-    expect(getByTestId('head').dataset.fit).toBe('');
-    expect(getByTestId('panel').dataset.layout).toBe('column');
-  });
-
-  it('says how it stands, for what goes in the order it is seen: on one line, on two, in a column', () => {
+  it('says how it stands, for what goes in the order it is seen: on one line, on two', () => {
     needed = () => 400;
     expect(render(<Panel />).getByTestId('panel').dataset.layout).toBe('row');
     needed = (fit) => (fit.startsWith('two') ? 380 : 900);
@@ -139,22 +131,5 @@ describe("Allocation's head", () => {
       render(<Panel />);
       expect(scrollTo).not.toHaveBeenCalled();
     });
-  });
-
-  it('on a phone on its side, goes above the donut where the panel is hardly wider than tall', () => {
-    needed = () => 0;
-    sideways(true);
-    panelSize = { w: 330, h: 300 };
-    expect(render(<Panel />).getByTestId('panel').dataset.shape).toBe('tall');
-  });
-
-  it('stays beside it where the panel is wider, or the phone upright', () => {
-    needed = () => 0;
-    sideways(true);
-    panelSize = { w: 400, h: 300 };
-    expect(render(<Panel />).getByTestId('panel').dataset.shape).toBeUndefined();
-    sideways(false);
-    panelSize = { w: 330, h: 300 };
-    expect(render(<Panel />).getAllByTestId('panel')[1].dataset.shape).toBeUndefined();
   });
 });

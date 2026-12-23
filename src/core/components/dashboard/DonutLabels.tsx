@@ -1,7 +1,8 @@
 // components/dashboard/DonutLabels.tsx — the expanded donut with its holdings' names, amounts and shares
 // around it (see donutLayout). The worth is in the middle and in the head, once a label or a slice is
 // pointed at. A label and its slice focus each other; a hovered currency or type keeps
-// the labels of its holdings lit. Until the box is measured (test DOMs) there is the donut alone.
+// the labels of its holdings lit. Until the box is measured (test DOMs) there is the donut alone. Also the
+// dashboard's, in the card, where they fit beside it (sidesOnly).
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { amountDisplay, amountString } from '../../ui/format';
 import type { ArcSeg } from '../../ui/portfolio';
@@ -17,12 +18,15 @@ interface DonutLabelsProps {
   hidden: boolean;
   /** the donut, given its width in px once it is known */
   children: (size?: number) => ReactNode;
+  /** Only in a column on each side (the dashboard's card, where nothing else stands beside the donut): where
+   *  they don't fit there, the donut alone, as it is without them (bare). */
+  sidesOnly?: boolean;
 }
 
 
 interface Box { w: number; h: number; rowH: number }
 
-export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }: DonutLabelsProps) {
+export default function DonutLabels({ leafSegs, hot, setHot, hidden, children, sidesOnly = false }: DonutLabelsProps) {
   const root = useRef<HTMLDivElement>(null);
   // a hidden label, for the height and the font the CSS gives them
   const probe = useRef<HTMLDivElement>(null);
@@ -93,21 +97,23 @@ export default function DonutLabels({ leafSegs, hot, setHot, hidden, children }:
   }, [leafSegs, nameOf, hidden, box, fonts]);
 
   const lit = (s: ArcSeg) => hot === s.key || hot === 'cur:' + s.cur || hot === 'type:' + s.kind;
+  const shown = layout && (!sidesOnly || (layout.how === 'sides' && layout.labels.length > 0)) ? layout : null;
+  const bare = sidesOnly && !shown;
 
   return (
-    <div ref={root} className={'dlabels' + (hot ? ' has-hover' : '')}>
+    <div ref={root} className={'dlabels' + (bare ? ' dlabels--bare' : '') + (hot ? ' has-hover' : '')}>
       <div ref={probe} className="dlabel dlabel--probe" aria-hidden="true"><b ref={names}>M</b><span ref={nums} className="num">0</span></div>
-      <div className="dlabels__donut" style={layout ? { width: layout.d, height: layout.d, left: layout.cx - layout.d / 2, top: layout.cy - layout.d / 2 } : undefined}>
-        {children(layout?.d)}
+      <div className="dlabels__donut" style={shown ? { width: shown.d, height: shown.d, left: shown.cx - shown.d / 2, top: shown.cy - shown.d / 2 } : undefined}>
+        {children(shown?.d)}
       </div>
-      {layout && layout.labels.length > 0 && (
+      {shown && shown.labels.length > 0 && (
         <svg className="dlabels__lines" aria-hidden="true">
-          {layout.labels.map((l) => (
+          {shown.labels.map((l) => (
             <polyline key={l.seg.key} className={lit(l.seg) ? 'hot' : undefined} points={l.line.map((p) => p.join(',')).join(' ')} />
           ))}
         </svg>
       )}
-      {layout?.labels.map((l) => (
+      {shown?.labels.map((l) => (
         <div
           key={l.seg.key}
           className={'dlabel' + (l.right ? ' dlabel--left' : '') + (lit(l.seg) ? ' hot' : '')}

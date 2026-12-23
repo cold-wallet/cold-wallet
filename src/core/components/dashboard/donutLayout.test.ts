@@ -108,6 +108,10 @@ describe('layoutDonut', () => {
     expect(layoutDonut(ring([50, 50]), 950, 600, 40, 900).d).toBe(600 - 2 * 24);
   });
 
+  it("puts the labels beside the dashboard's donut from 912px wide (its chart 830×420), a pixel short of their room", () => {
+    expect(layoutDonut(ring([50, 25, 25]), 830, 420, 34, 150).how).toBe('sides');
+  });
+
   it('leaves the labels out where there is no room for any', () => {
     const at = layoutDonut(ring([50, 50]), 300, 300, 40, 200, () => 170);
     expect(at.labels).toEqual([]);
