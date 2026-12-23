@@ -35,8 +35,8 @@ const month: BalanceHistory = {
   points: [point(30 * DAY, 30_000), point(7 * DAY, 40_000)],
 };
 
-function Dashboard({ history = month, hidden = false, kind = 'total', view = 'history', onView, onKind, onDelete }: {
-  history?: BalanceHistory | null; hidden?: boolean; kind?: string; view?: string;
+function Dashboard({ history = month, hidden = false, kind = 'total', view = 'history', onView, onKind, onDelete, grows = false }: {
+  history?: BalanceHistory | null; hidden?: boolean; kind?: string; view?: string; grows?: boolean;
   onView?: (v: string) => void; onKind?: (k: string) => void; onDelete?: (at: number) => Promise<void>;
 }) {
   const [shown, setShown] = useState(view);
@@ -48,7 +48,7 @@ function Dashboard({ history = month, hidden = false, kind = 'total', view = 'hi
     priceService: prices, pricePending: () => false,
     syncing: false, refresh: { store, assetScope: () => null, metaMaskScan: null },
     totalCurrency: USD, setTotalCurrency: () => undefined,
-    totalHistory: history, deleteHistoryPoint: onDelete, changePeriod: '24h', setChangePeriod: () => undefined,
+    totalHistory: history, historyGrows: grows, deleteHistoryPoint: onDelete, changePeriod: '24h', setChangePeriod: () => undefined,
     allocationPeriod: '24h', setAllocationPeriod: () => undefined,
     historyKind: chosen, setHistoryKind: (k: string) => { setChosen(k); onKind?.(k); },
   } as unknown as Props} />;
@@ -275,6 +275,30 @@ describe('the History view', () => {
     // (a point and a dip: 1)
     render(<Dashboard history={{ ...month, points: [month.points[0], dip] }} />);
     expect(within(views()).queryByRole('button', { name: 'History' })).toBeNull();
+  });
+
+  it('where the history grows here, is offered before it has a line: says in its place when the line comes', () => {
+    const views = () => within(allocation()).getByRole('group', { name: 'View' });
+    const wait = (at: HTMLElement = allocation()) => within(at).getByRole('status', { name: 'History: too few points yet' });
+    // (by holding: no list beside it either, nor the choice of what it draws)
+    const { unmount } = render(<Dashboard grows kind="holding" history={{ ...month, points: [] }} />);
+    expect(within(views()).getByRole('button', { name: 'History' })).toHaveAttribute('aria-pressed', 'true');
+    expect([...wait().querySelectorAll('p')].map((l) => l.textContent)).toEqual([
+      'History starts here.', 'A point is saved every 15 minutes while the wallet is open.', 'Saving a point now…']);
+    expect(allocation().querySelector('.histchart')).toBeNull();
+    expect(allocation().querySelector('.choice:not(.choice--ghost)')).toBeNull();
+    expect(allocation().querySelector('.legend--holdings')).toBeNull();
+    fireEvent.click(within(allocation()).getByRole('button', { name: /Expand/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'History' })).toHaveAttribute('aria-pressed', 'true');
+    expect(wait(dialog).textContent).toContain('Saving a point now…');
+    unmount();
+    // a point of these 15 minutes: the line with the next
+    render(<Dashboard grows history={{ ...month, points: [point(0, 50_000)] }} />);
+    expect(wait().textContent).toMatch(/The line appears in (about \d+ min|under a minute)\.$/);
+    // chosen elsewhere, it is offered beside the others
+    fireEvent.click(within(views()).getByRole('button', { name: 'Donut' }));
+    expect(within(views()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Heatmap', 'Treemap', 'Donut', 'History']);
   });
 
   it('is offered once a point saved a moment ahead of this device\'s clock has come, not at the next one', () => {

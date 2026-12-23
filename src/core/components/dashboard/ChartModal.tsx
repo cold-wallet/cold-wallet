@@ -19,6 +19,7 @@ import { changeTexts, type NotLoaded, type TreemapChange } from './changeText';
 import ChangePeriods from './ChangePeriods';
 import HistoryChart from './HistoryChart';
 import HistoryKinds from './HistoryKinds';
+import ChartWait from './ChartWait';
 import { ChoiceGhost } from './ChoiceMenu';
 import { KIND_CHOICES, periodChoices } from './viewChoices';
 import useMedia from '../../utils/useMedia';
@@ -51,6 +52,10 @@ interface ChartModalProps {
     sourceNames?: (keys: string[]) => string[];
     onDelete?: (at: number, total: string) => void;
   };
+  /** what the History and Heatmap views say while the history is too young for them (see viewWait): where
+   *  given, the view is offered and says it in the chart's place */
+  historyWait?: (now: number) => string[];
+  changeWait?: (now: number) => string[];
   /** the holdings drawn plus those without a price yet (DonutChart's centre) */
   of?: number;
   /** the view chosen (as on the dashboard; one that has nothing to show here gives way to the treemap) */
@@ -66,15 +71,16 @@ export type ViewMode = 'change' | 'tree' | 'donut' | 'history';
 const VIEWS = [['change', 'Heatmap'], ['tree', 'Treemap'], ['donut', 'Donut'], ['history', 'History']] as const;
 const holdings = (n: number) => n + ' holding' + (n === 1 ? '' : 's');
 
-export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, history, of, chart, onView, hidden, onClose }: ChartModalProps) {
+export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs, changeSegs, change, periods, history, historyWait, changeWait, of, chart, onView, hidden, onClose }: ChartModalProps) {
   const [hotKey, setHotKey] = useState<string | null>(null);
   const money = useMoney();
   const [own, setOwn] = useState<ViewMode>(chart);
   const chosen = onView ? chart : own;
   const setView = onView ?? setOwn;
   // (the change view while there is one)
-  const view = (chosen === 'change' && !(change && changeSegs)) || (chosen === 'history' && !history) ? 'tree' : chosen;
-  const views = VIEWS.filter(([k]) => (k !== 'change' || (change && changeSegs)) && (k !== 'history' || history));
+  const hasChange = !!(change && changeSegs);
+  const view = (chosen === 'change' && !hasChange && !changeWait) || (chosen === 'history' && !history && !historyWait) ? 'tree' : chosen;
+  const views = VIEWS.filter(([k]) => (k !== 'change' || hasChange || changeWait) && (k !== 'history' || history || historyWait));
 
   // Only the key is kept: what it says is read from the current data, so the line under the title
   // follows a price update as the donut's centre does, and a slice that went away (it or its whole ring
@@ -166,7 +172,11 @@ export default function ChartModal({ total, classes, typeSegs, curSegs, leafSegs
           !narrow && closeBtn]}
         </div>
         <div className="fs__chart">
-          {series && history ? (
+          {view === 'change' && !hasChange && changeWait ? (
+            <ChartWait label="Heatmap: the history is too young" lines={changeWait} />
+          ) : view === 'history' && !history && historyWait ? (
+            <ChartWait label="History: too few points yet" lines={historyWait} />
+          ) : series && history ? (
             <HistoryChart series={series} kind={history.kind} colorOf={history.colorOf} nameOf={history.nameOf} layerOf={history.layerOf}
                           fmt={history.fmt} hidden={hidden} hot={hot} setHot={setHot} now={series.times[series.times.length - 1] ?? Date.now()}
                           sourceNames={history.sourceNames} onDelete={history.onDelete} />

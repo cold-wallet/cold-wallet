@@ -194,6 +194,9 @@ export interface ViewProps {
     /** the wallet's balance history on this device (a made-up one in the demo); null until it is read, empty
      *  where none is kept here or it can't be read */
     totalHistory: BalanceHistory | null,
+    /** the history is the wallet's own, kept here and read: it grows while the wallet is open, so the History
+     *  and Heatmap views are offered before it has enough for them, saying when it will (see viewWait) */
+    historyGrows?: boolean,
     /** deletes the point of the history at `at` (from the History view); none in the demo, or where no history
      *  is kept here */
     deleteHistoryPoint?: (at: number) => Promise<void>,

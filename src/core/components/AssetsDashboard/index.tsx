@@ -30,6 +30,8 @@ import useHeadFit from "../dashboard/useHeadFit";
 import ChangePeriods from "../dashboard/ChangePeriods";
 import HistoryChart from "../dashboard/HistoryChart";
 import HistoryKinds from "../dashboard/HistoryKinds";
+import ChartWait from "../dashboard/ChartWait";
+import { changeWait, historyWait } from "../dashboard/viewWait";
 import { ChoiceGhost } from "../dashboard/ChoiceMenu";
 import { KIND_CHOICES, periodChoices } from "../dashboard/viewChoices";
 import AmountText from "../dashboard/AmountText";
@@ -222,7 +224,16 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const historyDrawn = useMemo(() => historyPointsDrawn(props.totalHistory, Date.now(), money.currency), [props.totalHistory, money.currency, pointsDue]);
     const historyOffered = historyDrawn >= 2 || (savedView === 'history' && historyComing);
-    const view = (savedView === 'change' && !changeOffered) || (savedView === 'history' && !historyOffered) ? 'tree' : savedView;
+    // A history kept here that grows while the wallet is open (not one that can't be read): both views offered
+    // before it has enough for them, saying in the chart's place when it will (see viewWait). Not where it
+    // already reaches far enough back for a change and there is none: nothing would come of waiting.
+    const grows = props.historyGrows && props.totalHistory !== null ? props.totalHistory : null;
+    const historyWaits = !!grows && !historyOffered;
+    const changeWaits = !!grows && !changeOffered && changeWait(grows, Date.now(), money.currency) !== null;
+    const view = (savedView === 'change' && !changeOffered && !changeWaits) || (savedView === 'history' && !historyOffered && !historyWaits) ? 'tree' : savedView;
+    const historyLines = (now: number) => (grows ? historyWait(grows, now, money.currency) : []);
+    // (the history reached far enough back since it was last counted: the change comes as it is counted again)
+    const changeLines = (now: number) => (grows && changeWait(grows, now, money.currency)) || ['Counting the change…'];
     const change = hidden || empty || nothingPriced
         ? null : shownChange(changes, isChangePeriod(props.changePeriod) ? props.changePeriod : '24h');
     // Allocation's change view: each holding's part in the change of the total over its own period (the
@@ -248,7 +259,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const totalOnly = inHistory && historyKind === 'total';
     // The holdings listed beside the chart: by the donut (its square leaves the room) and the History's layers. Not
     // by the treemap or the heatmap: their tiles say it, a small one as it is pointed at, and they take the room.
-    const withList = view === 'donut' || (inHistory && !totalOnly);
+    const withList = view === 'donut' || (inHistory && !totalOnly && historyOffered);
     // Where the list goes under the chart (a tablet, a narrow window), the donut has the room beside it for
     // the names of its holdings instead, where they fit (not on a phone: there is none).
     const labelled = useMedia(LABELLED);
@@ -297,7 +308,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const choiceLabels = [...(changeOffered ? periodChoices(changes, allocChange).map((c) => c.label) : []),
         ...(historyOffered ? KIND_CHOICES.map((c) => c.label) : [])];
     // (each period says the span it is over, which grows with the history: "3w" turns into "30d", wider)
-    const headLayout = useHeadFit(allocHead, [view, choiceLabels.join(), changeOffered, historyOffered, changes.length > 0, chart.leafSegs.length > 0]);
+    const headLayout = useHeadFit(allocHead, [view, choiceLabels.join(), changeOffered || changeWaits, historyOffered || historyWaits, changes.length > 0, chart.leafSegs.length > 0]);
     // nothing to draw (no holding has a price yet): nothing to expand either
     const expand = chart.leafSegs.length > 0 && (
         <button key="expand" className="expandbtn" onClick={() => setBreakdownOpen(true)} title="Full breakdown" aria-label="Expand">
@@ -366,6 +377,8 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                     change={treemapChange}
                     periods={{ changes, shown: allocChange, onChoose: props.setAllocationPeriod }}
                     history={historyOffered ? { series, kind: historyKind, onKind: props.setHistoryKind, ...historyChart } : undefined}
+                    historyWait={historyWaits ? historyLines : undefined}
+                    changeWait={changeWaits ? changeLines : undefined}
                     of={notCounted ? chart.leafSegs.length + notCounted : undefined}
                     onClose={() => setBreakdownOpen(false)}
                 />
@@ -588,12 +601,12 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                         view === 'change' && changes.length > 0 && (
                             <ChangePeriods key="periods" changes={changes} shown={allocChange} onChoose={props.setAllocationPeriod} />
                         ),
-                        inHistory && <HistoryKinds key="kinds" kind={historyKind} onChoose={props.setHistoryKind} />,
+                        inHistory && historyOffered && <HistoryKinds key="kinds" kind={historyKind} onChoose={props.setHistoryKind} />,
                         choiceLabels.length > 0 && <ChoiceGhost key="ghost" labels={choiceLabels} />,
                         headLayout === 'two' && expand,
                         <div key="views" className="seg seg--xs seg--views" role="group" aria-label="View">
                             {([['change', 'Heatmap', 'change'], ['tree', 'Treemap', 'tree'], ['donut', 'Donut', 'pie'], ['history', 'History', 'history']] as const)
-                                .filter(([k]) => (k !== 'change' || changeOffered) && (k !== 'history' || historyOffered)).map(([k, label, saved]) => (
+                                .filter(([k]) => (k !== 'change' || changeOffered || changeWaits) && (k !== 'history' || historyOffered || historyWaits)).map(([k, label, saved]) => (
                                 <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k}
                                     title={k === 'change' ? 'The change of each holding' : k === 'history' ? 'The worth over time' : undefined}
                                     onClick={() => props.setFirstPageChartView(saved)}>
@@ -607,6 +620,13 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                         /* holdings, but none priced yet: not an empty "$0" chart */
                         <div className="chart-pending" role="status">
                             {loadingCount ? <><PendingValue /><span>Prices loading</span></> : <span>No prices for these holdings</span>}
+                        </div>
+                    ) : (view === 'change' && !changeOffered) || (inHistory && !historyOffered) ? (
+                        /* (in the chart's own place: as tall) */
+                        <div className="chartwrap chartwrap--solo">
+                            {inHistory
+                                ? <ChartWait label="History: too few points yet" lines={historyLines} />
+                                : <ChartWait label="Heatmap: the history is too young" lines={changeLines} />}
                         </div>
                     ) : (view === 'change' && !allocChange) || (inHistory && props.totalHistory === null && historyComing) ? (
                         /* the history still being read */

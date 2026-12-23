@@ -426,6 +426,17 @@ it('doesn\'t wait for a history that can\'t be read (no storage here): a saved c
   await waitFor(() => expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on'));
   expect(screen.queryByRole('status', { name: 'History loading' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Heatmap' })).toBeNull();
+  // (nor History: nothing said to come would)
+  expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
+});
+
+it('offers a new wallet\'s History and Heatmap from the start, each saying when it will have something', async () => {
+  await openWallet();
+  await run(2);
+  fireEvent.click(await screen.findByRole('button', { name: 'History' }));
+  expect((await screen.findByRole('status', { name: 'History: too few points yet' })).textContent).toContain('A point is saved every 15 minutes');
+  fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
+  expect(screen.getByRole('status', { name: 'Heatmap: the history is too young' }).textContent).toContain('18 hours old');
 });
 
 it('doesn\'t wait for the history of a key it has just made (a backup without one), but does once that has one', async () => {
@@ -455,7 +466,9 @@ it('doesn\'t wait for the history of a key it has just made (a backup without on
   await screen.findByTitle('Settings');
   await waitFor(async () => expect(await key()).toBeTruthy());
   await run(2);
-  expect(screen.getByRole('button', { name: 'Treemap' }).className).toBe('on');
+  // (the heatmap kept, saying when there will be a change to show: the history grows here)
+  expect(screen.getByRole('button', { name: 'Heatmap' }).className).toBe('on');
+  expect(screen.getByRole('status', { name: 'Heatmap: the history is too young' })).toBeInTheDocument();
   expect(seen.some((s) => s.includes('dots'))).toBe(false);
 
   // days later (the page left open), its history goes back two days: after an unlock, the dots while it is
