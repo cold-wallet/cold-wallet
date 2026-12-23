@@ -6,11 +6,15 @@
 type Measured = { getBoundingClientRect(): DOMRect };
 export type Rect = Pick<DOMRect, 'x' | 'y' | 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'>;
 
-/** by how much the page is drawn bigger (1 where it isn't, and in a test DOM) */
+/** by how much the page is drawn bigger (1 where it isn't, and in a test DOM): measured, not read from the
+ *  style, as the page's width on the screen over its width in its own pixels, so whatever a browser's zoom
+ *  does to getBoundingClientRect, the two are put in step (the page is drawn 1.25, 1.5 or 1.75 times bigger:
+ *  to the hundredth, as offsetWidth is a whole number) */
 export function pageZoom(): number {
-  const root = document.documentElement as HTMLElement & { currentCSSZoom?: number };
-  const z = root.currentCSSZoom ?? parseFloat(getComputedStyle(root).zoom);
-  return z > 0 ? z : 1;
+  const body = document.body;
+  if (!body) return 1;
+  const drawn = body.getBoundingClientRect().width, own = body.offsetWidth;
+  return drawn > 0 && own > 0 ? Math.round((drawn / own) * 100) / 100 : 1;
 }
 
 /** where it is drawn and how big, in the page's pixels */
