@@ -13,6 +13,7 @@ import { donutRings } from './donutRings';
 import { holeWidthAt, insideHole, nameLines } from './donutLayout';
 import { pointAt } from './useLingeringHover';
 import { amountDisplay, amountString } from '../../ui/format';
+import { cssRect, type Rect } from '../../utils/cssPixels';
 
 interface DonutChartProps {
   typeSegs: ArcSeg[];
@@ -152,16 +153,16 @@ export default function DonutChart({ typeSegs, curSegs, leafSegs, total, hot, se
   useLayoutEffect(() => {
     const el = root.current, c = centre.current;
     if (!subject || !el || !c) return;
-    const box = el.getBoundingClientRect();
+    const box = cssRect(el);
     if (!box.width) return;
     const [top, ...under] = [...c.children];
-    const named = (two ? [...top.children] : [top]).map((e) => e.getBoundingClientRect());
-    const rest = under.map((e) => e.getBoundingClientRect()), r = box.width * hole - 1;
+    const named = (two ? [...top.children] : [top]).map((e) => cssRect(e));
+    const rest = under.map((e) => cssRect(e)), r = box.width * hole - 1;
     if (insideHole(box, [...named, ...rest], r)) return;
     const restIn = insideHole(box, rest, r);
     // (a px under the hole's width: cut to the width itself, its corners would be on the edge, and out of
     // it by a rounding of the layout's on some screens)
-    const room = (l: DOMRect) => Math.floor(holeWidthAt(box, l, r)) - 1;
+    const room = (l: Rect) => Math.floor(holeWidthAt(box, l, r)) - 1;
     // how much smaller the name's lines would have to be to fit where they stand
     const scale = Math.min(1, ...named.map((l) => room(l) / l.width));
     // (its size as drawn: none where nothing is, and then it isn't made smaller)

@@ -7,6 +7,7 @@
 // the size. The stylesheet may make the design size smaller where there is less room (--fit-max, as on a
 // short screen): again when the window's size changes, as that may be what made it so.
 import React, { useLayoutEffect, useRef } from 'react';
+import { cssRect } from '../../utils/cssPixels';
 
 interface FitTextProps {
   children: React.ReactNode;
@@ -30,7 +31,7 @@ export default function FitText({ children, className, max, min, style }: FitTex
       el.style.fontSize = top + 'px';
       const avail = el.clientWidth;
       let needed = el.scrollWidth;
-      el.querySelectorAll('.roll__col--out').forEach((c) => { needed -= c.getBoundingClientRect().width; });
+      el.querySelectorAll('.roll__col--out').forEach((c) => { needed -= cssRect(c).width; });
       if (avail > 0 && needed > avail) {
         el.style.fontSize = Math.max(min, Math.floor((top * avail) / needed * 0.97)) + 'px';
       }

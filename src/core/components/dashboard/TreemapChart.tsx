@@ -26,6 +26,7 @@ import { outerCorners, tileLine, tileText, withUsd, type TileFit, type TileMetri
 import type { HoldingChange } from '../../history/totalChange';
 import { changeTexts, type NotLoaded, type TreemapChange } from './changeText';
 import { pointAt } from './useLingeringHover';
+import { cssRect } from '../../utils/cssPixels';
 
 
 /** the height a tile's tip needs above or under it, px; less on both sides: over the tile */
@@ -92,8 +93,8 @@ function readProbe(cell: HTMLElement | null): Probe | null {
   const b = inner?.querySelector('b');
   const num = inner?.querySelector('span');
   if (!cell || !inner || !b || !num) return null;
-  const labelH = b.getBoundingClientRect().height;
-  const numH = num.getBoundingClientRect().height;
+  const labelH = cssRect(b).height;
+  const numH = cssRect(num).height;
   if (!labelH || !numH) return null;
   const ci = getComputedStyle(inner);
   return {
@@ -303,7 +304,7 @@ export default function TreemapChart({ classes, leafSegs, hot, setHot, hidden, d
   useLayoutEffect(() => {
     const t = tipBox.current, r = root.current;
     if (!tipFor || !t || !r || (tipPlace.tipFor === tipFor && tipPlace.settled)) return;
-    const tb = t.getBoundingClientRect(), rb = r.getBoundingClientRect();
+    const tb = cssRect(t), rb = cssRect(r);
     if (!rb.width) return;
     if (tipPlace.tipFor !== tipFor) { setTipPlace({ tipFor, h: tb.height, dx: 0, dy: 0, settled: false }); return; }
     const back = (start: number, end: number, from: number, to: number) =>

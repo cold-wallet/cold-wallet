@@ -38,6 +38,16 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* A very wide screen that is tall too (a 2K or 4K monitor at 100%) has the whole page drawn bigger, as the
+   browser's own zoom would: what reads well on a usual screen isn't small in a sea of room there. Its width
+   in the page's own pixels stays over 1600 (the widest layout), its height over about 860. --z is by how
+   much: a size taken from the screen's (vh, vw) is divided by it, as the page's pixels are bigger; so is
+   what the code measures (see utils/cssPixels). */
+:root { --z: 1; }
+@media (min-width: 2200px) and (min-height: 1050px) { :root { --z: 1.25; } }
+@media (min-width: 2880px) and (min-height: 1300px) { :root { --z: 1.5; } }
+@media (min-width: 3400px) and (min-height: 1500px) { :root { --z: 1.75; } }
+html { zoom: var(--z); }
 body {
   font-family: var(--ui);
   background: var(--bg);
@@ -53,7 +63,7 @@ body {
 .app {
   display: grid;
   grid-template-columns: minmax(380px, 460px) 1fr;
-  height: 100vh;
+  height: calc(100vh / var(--z));
   /* carry the dark background on the shell itself so it covers the full content
      height when the mobile layout scrolls past one viewport (body is only 100vh) */
   background: var(--bg);
@@ -379,6 +389,7 @@ body {
 @media (max-width: 360px) {
   .brand { gap: 6px; }
   .brand__text { min-width: 0; overflow: hidden; }
+  .brand__name, .brand__sub { overflow: hidden; text-overflow: ellipsis; } /* (cut short with "…", below 320px) */
   .brand .iconbtn { width: 32px; height: 32px; }
 }
 .iconbtn {
@@ -548,9 +559,10 @@ body {
   flex: 1; display: flex; align-items: center; gap: 9px;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm);
   padding: 0 12px; height: 38px; color: var(--ink-3);
+  min-width: 0; /* (it gives way, not the Add button beside it, on the narrowest screens) */
 }
 .search input {
-  flex: 1; background: none; border: 0; outline: none; color: var(--ink);
+  flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--ink);
   font-family: var(--ui); font-size: 13px;
 }
 .search svg { width: 15px; height: 15px; flex: none; }
@@ -748,7 +760,7 @@ body {
 /* what a refresh button's tooltip says, on a touch screen while it is held down (see RefreshButton) */
 .refresh { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .refresh-tip {
-  position: fixed; left: 0; top: 0; z-index: 1000; width: max-content; max-width: min(290px, calc(100vw - 16px));
+  position: fixed; left: 0; top: 0; z-index: 1000; width: max-content; max-width: min(290px, calc(100vw / var(--z) - 16px));
   padding: 10px 12px; border-radius: 12px; background: var(--card-hi); border: 1px solid var(--line-2);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .55); color: var(--ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
 }
@@ -1094,7 +1106,7 @@ body:has(.scrim) { overflow: hidden; }
 .wterms--pointed .wterms__txt { color: var(--ink); }
 .wterms a { color: var(--accent); text-decoration: none; font-weight: 500; }
 .wterms a:hover { text-decoration: underline; }
-.dialog { width: 380px; box-sizing: border-box; max-width: calc(100vw - 28px); max-height: calc(100vh - 28px); overflow-y: auto; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-lg); padding: 24px; box-shadow: 0 30px 80px -20px #000; }
+.dialog { width: 380px; box-sizing: border-box; max-width: calc(100vw / var(--z) - 28px); max-height: calc(100vh / var(--z) - 28px); overflow-y: auto; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-lg); padding: 24px; box-shadow: 0 30px 80px -20px #000; }
 .dialog h3 { margin: 0 0 18px; font-size: 17px; font-weight: 600; }
 .field { margin-bottom: 14px; }
 .field label { display: block; font-size: 11px; color: var(--ink-3); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 7px; }
@@ -1358,7 +1370,7 @@ body:has(.scrim) { overflow: hidden; }
 .expandbtn svg { width: 13px; height: 13px; }
 
 /* ===== Settings modal ===== */
-.dialog--lg { width: 660px; max-width: calc(100vw - 32px); max-height: 88vh; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.dialog--lg { width: 660px; max-width: calc(100vw / var(--z) - 32px); max-height: calc(88vh / var(--z)); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .dlg__head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--line); }
 .dlg__head h3 { margin: 0; display: flex; align-items: center; gap: 11px; }
 .dlg__head .iconbtn svg { width: 15px; height: 15px; }
@@ -2087,8 +2099,8 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
    holds from about 800px of height up. --h is 1% of the screen's height with the browser's bars
    showing (svh): the smallest it gets, so nothing changes size as a phone's browser hides and shows
    its bars while the page scrolls. */
-:root { --h: 1vh; }
-@supports (height: 1svh) { :root { --h: 1svh; } }
+:root { --h: calc(1vh / var(--z)); }
+@supports (height: 1svh) { :root { --h: calc(1svh / var(--z)); } }
 
 .dialog {
   padding: clamp(14px, calc(var(--h) * 3), 24px);

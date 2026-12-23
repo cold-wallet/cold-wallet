@@ -3,6 +3,7 @@
 // "2 not counted") keeps its place at the end.
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { shareText } from '../../ui/format';
+import { cssRect } from '../../utils/cssPixels';
 
 export interface LegendItem { key: string; label: string; share: number; color: string }
 
@@ -22,7 +23,7 @@ export default function KpiLegend({ items, note, noteTitle }: { items: LegendIte
       const row = box.current;
       const m = measure.current;
       if (!row || !m) return;
-      const widths = Array.from(m.children).map((c) => (c as HTMLElement).getBoundingClientRect().width);
+      const widths = Array.from(m.children).map((c) => cssRect(c).width);
       const noteW = note ? widths.pop() || 0 : 0;
       const more = widths.pop() || 0;
       const room = row.clientWidth - (note ? GAP + noteW : 0);

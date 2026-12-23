@@ -1,4 +1,5 @@
 // dashboard/textWidth.ts — how wide a text would be, without putting it on the page.
+import { cssRect } from '../../utils/cssPixels';
 
 let canvas: HTMLCanvasElement | null = null;
 
@@ -9,7 +10,7 @@ export default function textWidth(el: HTMLElement, text: string): number {
   const t = cs.textTransform === 'uppercase' ? text.toUpperCase() : text;
   canvas ??= document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  if (!ctx) return el.getBoundingClientRect().width;
+  if (!ctx) return cssRect(el).width;
   ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   const spacing = parseFloat(cs.letterSpacing) || 0;
   return ctx.measureText(t).width + spacing * t.length;
