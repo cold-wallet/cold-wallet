@@ -23,7 +23,7 @@ import FitText from "../dashboard/FitText";
 import DonutChart from "../dashboard/DonutChart";
 import useLingeringHover, { pointAt } from "../dashboard/useLingeringHover";
 import TreemapChart from "../dashboard/TreemapChart";
-import { changeTexts, type NotLoaded, type TreemapChange } from "../dashboard/changeText";
+import type { TreemapChange } from "../dashboard/changeText";
 import useHeadFit from "../dashboard/useHeadFit";
 import ChangePeriods from "../dashboard/ChangePeriods";
 import HistoryChart from "../dashboard/HistoryChart";
@@ -37,7 +37,7 @@ import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
 import TotalChange from "../dashboard/TotalChange";
-import { CHANGE_WAIT_MS, compactSum, HISTORY_WAIT_MS, historyReaches, type HoldingChange, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
+import { CHANGE_WAIT_MS, compactSum, HISTORY_WAIT_MS, historyReaches, holdingChanges, isChangePeriod, shownChange, totalChanges } from "../../history/totalChange";
 import { historyPointsDrawn, historySeries, isHistoryKind } from "../../history/historySeries";
 import usePointsDue from "../../history/usePointsDue";
 import { balancesComing, headerView } from "../../refresh/describe";
@@ -68,7 +68,6 @@ import {
     isPriced,
     sourceBreakdown,
     totalUsd,
-    withOthers,
     valueAssets,
     type Valued,
 } from "../../ui/portfolio";
@@ -154,10 +153,6 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const notCounted = loadingCount + noPriceCount;
     const nothingPriced = valued.length > 0 && notCounted === valued.length;
     const maxLeaf = Math.max(...chart.leafSegs.map((l) => l.usd), 1);
-    // The treemap's tile of the small holdings of a type (withOthers), by each of them: pointed at, it lights
-    // them all in the list; one of them pointed at in the list lights it.
-    const inOthers = useMemo(() => new Map(withOthers(chart.leafSegs)
-        .flatMap((s) => ((s.members as (typeof s)[] | undefined) ?? []).map((m) => [m.key, s.key] as const))), [chart.leafSegs]);
     const hidden = props.hideAmounts;
     // every sum in the currency picked for them (USD until there is a rate for it)
     const picked = props.totalCurrency ?? USD;
@@ -245,6 +240,9 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const inHistory = view === 'history';
     // the History view's total line is the worth of them all: no holding of it to point at, so no list beside it
     const totalOnly = inHistory && historyKind === 'total';
+    // The holdings listed beside the chart: by the donut (its square leaves the room) and the History's layers. Not
+    // by the treemap or the heatmap: their tiles say it, a small one as it is pointed at, and they take the room.
+    const withList = view === 'donut' || (inHistory && !totalOnly);
     const series = useMemo(() => (inHistory || breakdownOpen ? historySeries(props.totalHistory, allValued.map((h) => ({
         id: h.id, code: h.code, kind: h.kind, usd: h.usd, priced: h.priced, source: historySource(h.asset),
     })), money.currency, unit, Date.now(), historyKind) : null),
@@ -602,20 +600,21 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                         /* the history still being read */
                         <div className="chart-pending" role="status" aria-label="History loading"><PendingValue /></div>
                     ) : (
-                    <div className={'chartwrap' + (totalOnly ? ' chartwrap--solo' : '')}>
+                    <div className={'chartwrap' + (withList ? '' : ' chartwrap--solo')}>
                         {inHistory && series
                             ? <HistoryChart series={series} kind={historyKind} hidden={hidden} hot={hot} setHot={setHot} now={series.times[series.times.length - 1] ?? Date.now()} {...historyChart} />
                             : view !== 'donut'
                             ? <TreemapChart classes={classes} leafSegs={inChange ? allocSegs : chart.leafSegs} hot={hot} setHot={setHot} hidden={hidden}
                                             change={inChange ? treemapChange : undefined} />
                             : <DonutChart typeSegs={chart.typeSegs} curSegs={chart.curSegs} leafSegs={chart.leafSegs} total={chartTotal} hot={hot} setHot={setHot} count={chart.leafSegs.length} of={notCounted ? chart.leafSegs.length + notCounted : undefined} hidden={hidden} />}
-                        {!totalOnly && <div className="legend legend--holdings">
-                            {[...(inChange ? allocSegs : chart.leafSegs)].sort((a, b) => b.usd - a.usd).map((l) => {
+                        {withList && <div className="legend legend--holdings">
+                            {[...chart.leafSegs].sort((a, b) => b.usd - a.usd).map((l) => {
                                 const amt = amountDisplay(l.amount as string, l.scale as number, l.unitUsd as number | undefined);
                                 return (
                                     <div
                                         key={l.id as string}
-                                        className={'legend__item' + (hot === l.key || (hot !== null && inOthers.get(l.key) === hot) ? ' hot' : '')}
+                                        // (lit by its own arc or tile, and by its currency's or its type's: the donut's inner rings)
+                                        className={'legend__item' + (hot === l.key || hot === 'cur:' + l.cur || hot === 'type:' + l.kind ? ' hot' : '')}
                                         {...pointAt(setHot, l.key)}
                                     >
                                         <span className="legend__fill" style={{ width: (l.usd / maxLeaf) * 100 + '%', background: l.color }} />
@@ -626,7 +625,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                                         </span>
                                         <span className="legend__usd num"><RollingNumber text={money.mask(l.usd, hidden, { cents: false })} /></span>
                                         <span className="legend__sub">{l.fullName as string} <small>· {l.srcLabel as string}</small></span>
-                                        <span className="legend__pct num">{inChange && treemapChange ? changeTexts(l.delta as HoldingChange | undefined, treemapChange, hidden, l.notLoaded as NotLoaded | undefined).share : l.pct.toFixed(2) + '%'}</span>
+                                        <span className="legend__pct num">{l.pct.toFixed(2) + '%'}</span>
                                     </div>
                                 );
                             })}

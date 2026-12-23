@@ -334,25 +334,46 @@ describe('the change view', () => {
     // $10 and $8 of ether beside $10 000: 0.1% and 0.08%, one tile
     const small = [...assets, new AssetDTO('c', 'ETH', '0.005', 'Hot wallet', 18, AssetType.crypto),
       new AssetDTO('d', 'ETH', '0.004', 'Paper wallet', 18, AssetType.crypto)];
-    const row = (name: string) => [...document.querySelectorAll<HTMLElement>('.allocation .legend__item')].find((r) => r.textContent?.includes(name)) as HTMLElement;
     const others = () => tile('Other crypto');
 
-    it('lights each of them in the list beside it while it is pointed at', () => {
+    it('names each of them on its tip while it is pointed at (no list beside the treemap names them)', () => {
       render(<Dashboard view="tree" held={small} />);
       fireEvent.mouseOver(others());
-      expect(row('Hot wallet').classList.contains('hot')).toBe(true);
-      expect(row('Paper wallet').classList.contains('hot')).toBe(true);
-      expect(row('Savings').classList.contains('hot')).toBe(false);
-    });
-
-    it('is lit by one of them pointed at in the list, in the heatmap too', () => {
-      render(<Dashboard view="tree" held={small} />);
-      fireEvent.mouseOver(row('Paper wallet'));
-      expect(others().classList.contains('hot')).toBe(true);
-      expect(document.querySelector('.allocation .tm-tip li.on')?.textContent).toMatch(/^Paper wallet/);
-      fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }));
-      fireEvent.mouseOver(row('Hot wallet'));
-      expect(others().classList.contains('hot')).toBe(true);
+      const named = [...document.querySelectorAll('.allocation .tm-tip li')].map((l) => l.textContent);
+      expect(named.some((n) => n?.startsWith('Hot wallet'))).toBe(true);
+      expect(named.some((n) => n?.startsWith('Paper wallet'))).toBe(true);
     });
   });
 });
+
+describe('the list beside the chart', () => {
+  const list = () => document.querySelector('.allocation .legend--holdings');
+  const solo = () => !!document.querySelector('.allocation .chartwrap')?.classList.contains('chartwrap--solo');
+  const views = () => within(document.querySelector('.allocation') as HTMLElement).getByRole('group', { name: 'View' });
+
+  it('stands beside the donut only: the treemap and the heatmap say on their tiles what it would, and take its room', () => {
+    render(<Dashboard view="tree" />);
+    expect([list(), solo()]).toEqual([null, true]);
+    fireEvent.click(within(views()).getByRole('button', { name: 'Heatmap' }));
+    expect([list(), solo()]).toEqual([null, true]);
+    fireEvent.click(within(views()).getByRole('button', { name: 'Donut' }));
+    expect([list() === null, solo()]).toEqual([false, false]);
+  });
+
+  it('lights the holdings of a currency, or of a type, pointed at on the donut\'s inner rings', () => {
+    const two = [...assets, new AssetDTO('c', 'BTC', '0.5', 'Cold storage', 8, AssetType.crypto)];
+    render(<Dashboard view="donut" held={two} />);
+    const lit = () => [...document.querySelectorAll<HTMLElement>('.allocation .legend__item.hot')].map((r) => r.querySelector('.legend__sub')?.textContent?.split(' ·')[0]).sort();
+    // each arc of the rings in turn: the holdings each lights in the list
+    const each = [...document.querySelectorAll<SVGPathElement>('.allocation .donut path.arc')].map((arc) => {
+      fireEvent.mouseEnter(arc);
+      const got = lit().join(', ');
+      fireEvent.mouseLeave(arc);
+      return got;
+    });
+    // every arc lights what it holds: one of the inner rings both bitcoin holdings
+    expect(each.filter((g) => g === '')).toEqual([]);
+    expect(each).toContain('Bitcoin, Cold storage');
+  });
+});
+
