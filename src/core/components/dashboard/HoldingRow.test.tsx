@@ -110,10 +110,10 @@ describe('HoldingRow name and buttons', () => {
     return container;
   }
 
-  it('shows the name without the currency, which the amount carries, and keeps the full one in the tooltip', () => {
+  it('shows the name without the currency, which the amount carries, with no tooltip saying it again', () => {
     const c = shown('UAH fop');
     expect(c.querySelector('.row__name')?.textContent).toBe('fop');
-    expect(c.querySelector('.row')?.getAttribute('title')).toBe('UAH fop');
+    expect(c.querySelectorAll('[title]:not(button)')).toHaveLength(0); // (its Edit and Delete buttons keep theirs)
     expect(c.querySelector('.row__usd')?.textContent).toContain('UAH');
     expect(c.querySelector('.tag')).toBeNull(); // no fiat/crypto label: the icon tells
   });
@@ -173,7 +173,9 @@ describe('HoldingRow of a balance read from an address', () => {
   it('by its code while the coin\'s name isn\'t known; a network not known leaves the source\'s badge', () => {
     const el = onAddress(undefined, 987654321);
     expect(el.querySelector('.row__name')?.textContent).toBe('XAUT');
-    expect((el.querySelector('.coin__src') as HTMLElement).title).toBe('main');
+    const badge = el.querySelector('.coin__src') as HTMLElement;
+    // (the source's: its group's header names it, so neither a tooltip nor a name read out)
+    expect([badge.title, badge.getAttribute('aria-label')]).toEqual(['', null]);
     expect(el.querySelector('.row__synced')?.textContent).toBe('Synced from main, updates automatically');
   });
 });

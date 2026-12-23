@@ -68,7 +68,6 @@ export function CoinChip({ code, kind, color, className, text, style, children }
     <span
       className={className + ' coin-text'}
       data-len={lenStep(label)}
-      title={code}
       style={{ background: color + '22', color, border: '1px solid ' + color + '55', ...style }}
     >
       <span className="coin-text__sym">{label}</span>

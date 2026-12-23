@@ -16,6 +16,9 @@ import binanceApiClient, { AccountInfo, type BinanceSection } from '../integrati
 import okxApiClient from '../integrations/okx/okxApiClient';
 import monobankApiClient from '../integrations/monobank/monobankApiClient';
 
+/** the Monobank card's row ("UAH card", its row named "card") */
+const cardShown = () => screen.queryAllByText('card', { selector: '.row__name' }).length > 0;
+
 vi.unmock('./ColdWallet');
 
 // each request to an exchange waits until the test answers it
@@ -155,7 +158,7 @@ it('the keys of one that is on are changed by switching it off, and its balances
   }) as never;
   const ask = vi.spyOn(monobankApiClient, 'getUserInfo').mockResolvedValue(info('10'));
   const saved = await openApp({ monobankIntegrationEnabled: true, monobankIntegrationToken: 'old' });
-  await waitFor(() => expect(!!screen.queryByTitle('UAH card')).toBe(true));
+  await waitFor(() => expect(cardShown()).toBe(true));
   await openSettings();
   fireEvent.click(row('Monobank'));
   expect((await screen.findByPlaceholderText('Monobank API token') as HTMLInputElement).readOnly).toBe(true);
@@ -168,9 +171,9 @@ it('the keys of one that is on are changed by switching it off, and its balances
   fireEvent.click(formSwitch());
   await waitFor(() => expect(ask).toHaveBeenLastCalledWith('new'));
   close();
-  expect(!!screen.queryByTitle('UAH card')).toBe(false); // (nothing of the old token's account meanwhile)
+  expect(cardShown()).toBe(false); // (nothing of the old token's account meanwhile)
   await act(async () => answerNew(info('20')));
-  await waitFor(() => expect(!!screen.queryByTitle('UAH card')).toBe(true));
+  await waitFor(() => expect(cardShown()).toBe(true));
   await waitFor(async () => {
     const settings = await saved();
     expect([settings.monobankIntegrationEnabled, settings.monobankIntegrationToken]).toEqual([true, 'new']);
