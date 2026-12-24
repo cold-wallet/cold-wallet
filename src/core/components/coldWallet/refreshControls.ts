@@ -19,7 +19,7 @@ export default function refreshControls({refreshTracker, wakeBalances, keyedSour
     & Pick<ReturnType<typeof useCoinGeckoLoader>, 'refreshCoinGeckoPrices' | 'coinListRetryAt'>
     & Pick<ReturnType<typeof useCoinGeckoRatesLoader>, 'refreshCoinGeckoRates'>
     & Pick<ReturnType<typeof useMetaMaskLoader>, 'refreshMetaMask' | 'refreshMetaMaskAsset' | 'metaMaskRefreshable'
-        | 'metaMaskScan' | 'searchOfSource' | 'searchOfAddress' | 'awaitedSearchOf' | 'addressRead' | 'noteOf' | 'scopesOf'>
+        | 'metaMaskScan' | 'searchOfSource' | 'searchOfAddress' | 'awaitedSearchOf' | 'addressRead' | 'noteOf' | 'scopesOf' | 'walletsOn'>
     & {
     refreshTracker: RefreshTracker,
     /** a refresh may load balances at once (see useMarketActive) */
@@ -73,5 +73,6 @@ export default function refreshControls({refreshTracker, wakeBalances, keyedSour
         addressNote: (address: string) => (chains.isChainAddress(address) ? chains.chainNoteOf(address) : s.noteOf(address)),
         scopesOf: (sourceKey: string) => (chains.isChainSource(sourceKey) ? chains.chainScopesOf(sourceKey)
             : isBrowserWallet(sourceKey) || isAddressSource(sourceKey) ? s.scopesOf(sourceKey) : undefined),
+        wallets: s.walletsOn,
     };
 }

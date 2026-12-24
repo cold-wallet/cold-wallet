@@ -1,20 +1,24 @@
 import { act, renderHook } from '@testing-library/react';
-import useMetaMaskSwitch, { MetaMaskAnswer } from './useMetaMaskSwitch';
+import { METAMASK_WALLET, type BrowserWallet } from '../../domain/AssetDTO';
+import useWalletSwitches, { type WalletAnswer } from './useWalletSwitches';
 
 const A = '0x00000000000000000000000000000000000000a1';
 
 /** MetaMask's switch in a wallet, and each request's answer in the test's hands */
 function setup({ accounts = [] as string[], sample = false } = {}) {
-  const answers: ((a: MetaMaskAnswer) => void)[] = [];
-  const connect = vi.fn(() => new Promise<MetaMaskAnswer>((r) => { answers.push(r); }));
+  const answers: ((a: WalletAnswer) => void)[] = [];
+  const connect = vi.fn(() => new Promise<WalletAnswer>((r) => { answers.push(r); }));
   const save = vi.fn();
   let now = { walletId: 'w', accounts, save };
-  const { result, rerender } = renderHook((p: typeof now) => useMetaMaskSwitch({ ...p, connect, sample }), { initialProps: now });
+  const { result, rerender } = renderHook((p: typeof now) => useWalletSwitches({
+    walletId: p.walletId, accounts: { metamask: p.accounts }, connect, sample,
+    save: (wallet, on) => { expect(wallet).toBe(METAMASK_WALLET); p.save(on); },
+  })(METAMASK_WALLET), { initialProps: now });
   return {
     connect, save,
     said: () => ({ asking: result.current.asking, refused: result.current.refused }),
     turn: (on: boolean) => act(async () => result.current.turn(on)),
-    answer: (n: number, a: MetaMaskAnswer) => act(async () => answers[n](a)),
+    answer: (n: number, a: WalletAnswer) => act(async () => answers[n](a)),
     give: (...given: string[]) => { now = { ...now, accounts: given }; rerender(now); },
     now: (over: Partial<typeof now>) => { now = { ...now, ...over }; rerender(now); },
     seen: () => act(() => result.current.forgetRefusal()),
@@ -131,4 +135,53 @@ it('the demo\'s is only switched: nothing is asked', async () => {
   expect(t.connect).not.toHaveBeenCalled();
   expect(t.save.mock.calls).toEqual([[true], [false]]);
   expect(t.said()).toEqual(idle);
+});
+
+describe('two wallets in the browser', () => {
+  const RABBY: BrowserWallet = { key: 'wallet:io.rabby', name: 'Rabby' };
+  /** both switches in one wallet, each request's answer in the test's hands */
+  function both() {
+    const answers: Record<string, (a: WalletAnswer) => void> = {};
+    const save = vi.fn();
+    const connect = (key: string) => new Promise<WalletAnswer>((r) => { answers[key] = r; });
+    let accounts: Record<string, string[]> = {};
+    const { result, rerender } = renderHook(() => useWalletSwitches({ walletId: 'w', accounts, connect, save }));
+    const said = (w: BrowserWallet) => { const { asking: a, refused: r } = result.current(w); return { asking: a, refused: r }; };
+    return {
+      save, said,
+      turn: (w: BrowserWallet, on: boolean) => act(async () => result.current(w).turn(on)),
+      answer: (w: BrowserWallet, a: WalletAnswer) => act(async () => answers[w.key](a)),
+      give: (now: Record<string, string[]>) => { accounts = now; rerender(); },
+      seen: (w: BrowserWallet) => act(() => result.current(w).forgetRefusal()),
+    };
+  }
+
+  it('are waited for each on its own: what one gives doesn\'t switch the other on', async () => {
+    const t = both();
+    await t.turn(METAMASK_WALLET, true);
+    await t.turn(RABBY, true);
+    t.give({ [RABBY.key]: [A] });
+    expect(t.save.mock.calls).toEqual([[RABBY, true]]);
+    expect([t.said(METAMASK_WALLET), t.said(RABBY)]).toEqual([asking, idle]);
+    t.give({ [RABBY.key]: [A], metamask: [A] });
+    expect(t.save.mock.calls).toEqual([[RABBY, true], [METAMASK_WALLET, true]]);
+  });
+
+  it('one turned down says so of itself alone, and is seen on its own', async () => {
+    const t = both();
+    await t.turn(METAMASK_WALLET, true);
+    await t.turn(RABBY, true);
+    await t.answer(RABBY, 'refused');
+    expect([t.said(METAMASK_WALLET), t.said(RABBY)]).toEqual([asking, refused]);
+    await t.answer(METAMASK_WALLET, 'refused');
+    t.seen(RABBY);
+    expect([t.said(METAMASK_WALLET), t.said(RABBY)]).toEqual([refused, idle]);
+  });
+
+  it('one switched off leaves the other on', async () => {
+    const t = both();
+    t.give({ [RABBY.key]: [A], metamask: [A] });
+    await t.turn(RABBY, false);
+    expect(t.save.mock.calls).toEqual([[RABBY, false]]);
+  });
 });

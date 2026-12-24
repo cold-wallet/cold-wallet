@@ -225,7 +225,7 @@ describe('Settings: export', () => {
   // Settings opened at Export (as the not-saved note's "Export backup" opens it); where it goes from there is its own
   function exportView(overrides: Partial<Props>) {
     const props = {
-      integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, metaMaskSwitch: { refused: false, forgetRefusal: vi.fn() }, userData: { settings: {} },
+      integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, browserWallets: [], walletsSearched: true, userData: { settings: {} },
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false },
       vaultInfo: null,
       makeBackup: () => new Promise(() => undefined), // the token itself isn't looked at here
@@ -302,7 +302,7 @@ describe('Settings: export', () => {
   });
 
   it('shows the token once it is made, and a new one when the wallet is saved meanwhile', async () => {
-    const props = { vaultInfo: null, integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, metaMaskSwitch: { refused: false, forgetRefusal: vi.fn() }, userData: { settings: {} },
+    const props = { vaultInfo: null, integrationSwitches: { refused: () => null, forgetRefusal: vi.fn() }, browserWallets: [], walletsSearched: true, userData: { settings: {} },
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw2.abc', demo: false } } as unknown as Props;
     let done: (token: string) => void = () => undefined;
     const onClose = vi.fn();

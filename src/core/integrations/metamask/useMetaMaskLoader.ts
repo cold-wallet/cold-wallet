@@ -7,7 +7,7 @@ import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {addressScope, assetIdOfAddressScope, isAddressScope, isChainScope, METAMASK, metaMaskScope} from "../../refresh/scopeKeys";
 import StorageFactory from "../../domain/StorageFactory";
-import AssetDTO, {crypto, METAMASK_WALLET} from "../../domain/AssetDTO";
+import AssetDTO, {crypto} from "../../domain/AssetDTO";
 import {chainIdToName} from "./MetaMaskChains";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
@@ -19,7 +19,8 @@ import {searchOrder} from "./searchOrder";
 import {RestingNetworks} from "./networkRefusal";
 import {addressesByWallet, addressLabel, addressSourceKey, trackedAddresses} from "./walletAddresses";
 import {errorKind} from "../../utils/errorKind";
-import useMetaMaskProvider from "./useMetaMaskProvider";
+import {connectedWallets} from "./browserWallets";
+import useBrowserWallets from "./useBrowserWallets";
 import useBalanceReader, {REDUCE_BATCH_SIZE_ERROR} from "./useBalanceReader";
 import {applyBalances, balanceAssetId, BalanceRequest, balanceRequestFor, keptOutsideSearch, nativeRequests, searchOptions, withoutUncheckable} from "./balanceRequests";
 
@@ -41,9 +42,6 @@ const FIRST_READ_GAP_MS = 60_000;
 const within = (at: number | undefined, now: number, ms: number) => !!at && now >= at && now - at < ms;
 const ASK_GAP_MS = 60_000; // a click on refresh searches an address's popular tokens at most this often
 const KNOWN_INTERVAL_MS = 10 * 60_000; // the tokens already found are read again this often
-
-/** none given (one list, so that what is worked out of it isn't worked out again on every render) */
-const NONE_GIVEN: string[] = [];
 
 const assetIdOfScope = assetIdOfAddressScope;
 
@@ -74,18 +72,25 @@ export default function useMetaMaskLoader(
     storageFactory: StorageFactory,
     userData: UserData,
     tracker: RefreshTracker,
-    /** false in the demo: the MetaMask extension is never asked anything (not even which account is
-     *  connected), and no site permission is given to it */
+    /** false in the demo: no wallet in the browser is looked for or asked anything (not even which account is
+     *  connected), and no site permission is given to one */
     providerAllowed = true,
     /** put these accounts on the wallet's list of addresses (it goes into its backups): the accounts
-     *  MetaMask gives this site that aren't on it yet */
+     *  the wallets in the browser give this site that aren't on it yet */
     keepAccounts?: (accounts: string[]) => void,
     /** the coin directory saved on this device was read (or there is none): until then it may yet be here */
     savedListRead = true,
 ) {
 
-    // MetaMask on this device: whether it is here, and the accounts it gives this site (see useMetaMaskProvider)
-    const {hasProvider, wallet, lastGiven, setLastGiven, answered, handleConnect} = useMetaMaskProvider(storageFactory, providerAllowed);
+    // The wallets in this browser (MetaMask, Rabby…): those here, and the accounts the connected ones give this site
+    const metaMaskKept = !!userData.settings?.metaMask?.enabled;
+    const savedWallets = useMemo(() => connectedWallets(userData.settings),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [userData.settings?.metaMask, userData.settings?.browserWallets]);
+    const {wallets: walletsHere, searched: walletsSearched, accounts: walletAccounts, givenBy: walletGiven, connect: connectWallet} =
+        useBrowserWallets({storageFactory, allowed: providerAllowed, connected: savedWallets, keep: !isDemoMode && loadingUserDataAllowed});
+    /** the connected ones, as they call themselves now where they are here */
+    const walletsOn = useMemo(() => savedWallets.map((w) => walletsHere.find((here) => here.key === w.key) ?? w), [savedWallets, walletsHere]);
 
     // the balances asked, read of the networks (see useBalanceReader)
     const {fetchAllBalances, verdictFor} = useBalanceReader(coinGeckoCurrencies);
@@ -113,32 +118,27 @@ export default function useMetaMaskLoader(
     const scanning = useRef(false);   // prevent overlapping ticks when a batch runs > REQUEST_DELAY_MS
 
 
-    // The addresses searched: the wallet's (in its backups too, so a wallet opened on a device without
-    // MetaMask goes on), and those MetaMask gives this site now, while it is on. In lower case, as MetaMask
+    // The addresses searched: the wallet's (in its backups too, so a wallet opened on a device without MetaMask
+    // or another such wallet goes on), and those the connected ones give this site now. In lower case, as MetaMask
     // gives them: one kept in mixed case (an edited backup) whose checksum is wrong would be refused by
     // the token reads (viem checks it), and no token of it would ever be found. They are read whether
     // MetaMask is on or not: switched off, its addresses are the wallet's own.
-    const metaMaskKept = !!userData.settings?.metaMask?.enabled;
     // (EVM ones: Tron's and TON's are read by useChainAddressLoader)
     const tracked = useMemo(() => trackedAddresses(userData.settings).filter(a => a.network === 'evm'),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [userData.settings?.addresses, userData.settings?.metaMask?.accounts]);
     const keptAccounts = useMemo(() => tracked.map(a => a.address), [tracked]);
-    const scanAccounts = useMemo(
-        () => uniqueAddresses([...keptAccounts, ...(metaMaskKept ? wallet?.accounts || [] : [])]).map(a => a.toLowerCase()),
-        [keptAccounts, wallet, metaMaskKept]);
-    // Those counted under MetaMask: given by it here, while it is on (until it has answered on this visit,
-    // those it gave last time). Each of the others is a source of its own (see walletAddresses).
-    const given = (answered ? wallet?.accounts : Array.isArray(lastGiven) ? lastGiven : null) || NONE_GIVEN;
-    const inWallets = useMemo(() => addressesByWallet([{wallet: METAMASK_WALLET, enabled: metaMaskKept, given}]), [metaMaskKept, given]);
-    // what it answers is kept for next time, while the wallet is open (locked, the wallet's store keeps
-    // nothing)
-    useEffect(() => {
-        if (isDemoMode || !answered || !loadingUserDataAllowed) return;
-        const now = wallet?.accounts || NONE_GIVEN;
-        if (JSON.stringify(now) !== JSON.stringify(lastGiven)) setLastGiven(now);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDemoMode, answered, wallet?.accounts, loadingUserDataAllowed, lastGiven]);
+    /** the accounts the connected wallets give now */
+    const accountsNow = useMemo(() => uniqueAddresses(savedWallets.flatMap(w => walletAccounts[w.key] ?? [])).map(a => a.toLowerCase()),
+        [savedWallets, walletAccounts]);
+    const scanAccounts = useMemo(() => uniqueAddresses([...keptAccounts, ...accountsNow]), [keptAccounts, accountsNow]);
+    // Those counted under a wallet in the browser: given by it here, while it is on (until it has answered on this
+    // visit, those it gave last time). Each of the others is a source of its own (see walletAddresses).
+    const givenNow = JSON.stringify(walletsOn.map(w => walletGiven(w.key)));
+    const inWallets = useMemo(() => {
+        const given = JSON.parse(givenNow) as string[][];
+        return addressesByWallet(walletsOn.map((wallet, i) => ({wallet, enabled: true, given: given[i]})));
+    }, [walletsOn, givenNow]);
     const names = useMemo(() => new Map(tracked.map(a => [a.address, a.name])), [tracked]);
     /** the source an address's balances are counted under */
     const sourceOf = (address: string) => inWallets.get(address.toLowerCase())?.key ?? addressSourceKey(address);
@@ -318,16 +318,16 @@ export default function useMetaMaskLoader(
     });
 
 
-    // MetaMask's accounts are kept with the wallet as they come (connecting, another account given to
-    // the site), while it is open and MetaMask is on in it. Only added: an account MetaMask doesn't give
+    // The accounts of the wallets in the browser are kept with this wallet as they come (connecting, another account
+    // given to the site), while it is open and they are on in it. Only added: an account such a wallet doesn't give
     // now (it gives one, or none while it is locked) stays.
     useEffect(() => {
-        if (!keepAccounts || !loadingUserDataAllowed || !metaMaskKept || !wallet?.accounts?.length) return;
+        if (!keepAccounts || !loadingUserDataAllowed) return;
         const kept = new Set(keptAccounts);
-        const added = uniqueAddresses(wallet.accounts).filter(a => !kept.has(a.toLowerCase()));
+        const added = accountsNow.filter(a => !kept.has(a));
         if (added.length) keepAccounts(added);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [wallet, keptAccounts, metaMaskKept, loadingUserDataAllowed]);
+    }, [accountsNow, keptAccounts, loadingUserDataAllowed]);
 
     // The tokens searched for, the same for every address (its own address is put in when searched), the
     // popular ones first (see searchOrder): wait for the CoinGecko token directory — it supplies the
@@ -722,7 +722,6 @@ export default function useMetaMaskLoader(
         clearMetaMaskData,
         forgetMetaMaskAddress,
         searchAllMetaMaskTokens,
-        metaMaskSettingsEnabled: metaMaskKept,
         metaMaskAssets,
         refreshMetaMaskAsset,
         refreshMetaMask,
@@ -735,11 +734,15 @@ export default function useMetaMaskLoader(
         awaitedSearchOf,
         addressRead,
         noteOf,
-        metaMaskWallet: wallet,
-        /** the accounts counted under MetaMask's on this visit, as the dashboard counts them: those it
-         *  gives, or until it answers, those it gave last time */
-        metaMaskGiven: given,
-        metaMaskHandleConnect: handleConnect,
-        metaMaskHasProvider: hasProvider,
+        /** the wallets in the browser: those here (connected or not), those connected, first the one connected first */
+        walletsHere,
+        walletsSearched,
+        walletsOn,
+        /** the accounts each gives now, of those that have answered */
+        walletAccounts,
+        /** the accounts counted under one on this visit, as the dashboard counts them: those it gives, or until it
+         *  answers, those it gave last time */
+        walletGiven,
+        connectWallet,
     }
 }

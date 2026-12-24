@@ -1376,7 +1376,7 @@ body:has(.scrim) { overflow: hidden; }
 .intg:has(.intg__name:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .intg__status { font-size: 11.5px; margin-top: 2px; color: var(--ink-3); display: flex; align-items: center; gap: 5px; }
 .intg__status.live { color: var(--accent); }
-.intg__status .ldot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 22%, transparent); }
+.intg__status .ldot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 22%, transparent); }
 
 /* toggle switch */
 .switch { width: 40px; height: 23px; border-radius: 999px; flex: none; cursor: pointer; position: relative; background: var(--line-2); border: 0; transition: background .18s; }
@@ -1386,10 +1386,13 @@ body:has(.scrim) { overflow: hidden; }
 /* one that can't be turned here (MetaMask on a device without it) */
 .switch:disabled { opacity: .45; cursor: not-allowed; }
 
-.addintg { display: flex; gap: 10px; margin-top: 10px; }
-.intg-grid--after { margin-top: 10px; }
-.addintg select { flex: 1; height: 44px; padding: 0 14px; border-radius: var(--r-md); background: var(--card); border: 1px dashed var(--line-2); color: var(--ink-2); font-family: var(--ui); font-size: 13.5px; outline: none; cursor: pointer; }
-.addintg select:focus { border-color: var(--accent); }
+/* more exchanges are added from the place the list leaves free: a tile where there is one beside the last exchange, a
+   thin row of its own where there isn't (and on a phone, where all are rows), or while an exchange is looked for */
+.addintg { min-width: 0; }
+.addintg:nth-child(odd), .addintg:has(.xpick) { grid-column: 1 / -1; }
+.intg-grid--after { margin-top: clamp(6px, calc(var(--h) * 1.25), 10px); }
+/* one left without a pair takes the whole row */
+.intg-grid--even > .intg:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 560px) { .duo { grid-template-columns: 1fr; } }
@@ -1412,14 +1415,16 @@ body:has(.scrim) { overflow: hidden; }
 .optbtn__chip svg { width: 18px; height: 18px; }
 .optbtn.soon .optbtn__chip { background: rgba(255,255,255,0.05); }
 
-/* "+ Add exchange integration…" and its search over the exchanges */
+/* "+ Add exchange integration" and its search over the exchanges: its plus where the exchanges have their icons, its
+   text where they have their names */
 .xpick__btn {
-  width: 100%; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px;
+  width: 100%; height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 14px;
   border-radius: var(--r-md); background: var(--card); border: 1px dashed var(--line-2);
-  color: var(--ink-2); font-family: var(--ui); font-size: 13.5px; cursor: pointer; transition: .15s;
+  color: var(--ink-2); font-family: var(--ui); font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; transition: .15s;
 }
 .xpick__btn:hover { border-color: var(--accent-dim); color: var(--ink); }
-.xpick__btn svg { width: 15px; height: 15px; color: var(--accent); }
+.xpick__plus { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; }
+.xpick__plus svg { width: 15px; height: 15px; color: var(--accent); }
 .xpick { width: 100%; border: 1px solid var(--accent-dim); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
 .xpick__search { margin: 0; border-bottom: 1px solid var(--line); }
 .xpick__search input, .xpick__search input:focus { border: 0; border-radius: 0; background: transparent; }
@@ -1472,7 +1477,7 @@ body:has(.scrim) { overflow: hidden; }
   background: color-mix(in oklab, var(--accent) 8%, transparent); border: 1px solid var(--accent-dim);
   border-radius: var(--r-sm); font-size: 12px; color: var(--ink-2); line-height: 1.5;
 }
-.cfg-note__link { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.cfg-note__link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; white-space: nowrap; cursor: pointer; }
 .cfg-note svg { width: 16px; height: 16px; color: var(--accent); flex: none; margin-top: 1px; }
 
 .cfg-foot { display: flex; gap: 10px; margin-top: 26px; }
@@ -1481,13 +1486,11 @@ body:has(.scrim) { overflow: hidden; }
 .cfg-foot--wrap { flex-wrap: wrap; }
 .cfg-foot--wrap .btn { flex: 1 1 0; min-width: max-content; padding: 0 16px; white-space: nowrap; } /* equal halves while both fit */
 
-/* MetaMask wallet display */
+/* the addresses of a wallet in the browser */
 .wallet-card {
   display: flex; align-items: center; gap: 14px; padding: 16px;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
 }
-.wallet-card__ico { width: 42px; height: 42px; border-radius: 11px; flex: none; display: grid; place-items: center; background: color-mix(in oklab, #e2761b 22%, transparent); border: 1px solid #e2761b55; }
-.wallet-card__ico svg { width: 24px; height: 24px; }
 .wallet-card__main { min-width: 0; flex: 1; }
 .wallet-card__label { font-size: 11px; color: var(--ink-3); letter-spacing: .04em; }
 /* each address a row of its own, one as several: the full width of the card, with a line between them.
@@ -1502,6 +1505,8 @@ body:has(.scrim) { overflow: hidden; }
 @media (hover: hover) {
   .wallet-card__addr:hover { background: var(--card-hi); }
 }
+/* another wallet in the browser that gives it too */
+.wallet-card__also { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
 /* the address: as much as fits (see AddressCopy), and a tap copies it; where there is a pointer, the copy
    mark shows just after it under the pointer (its place kept, so the address doesn't move) */
 .addr-copy { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
@@ -1530,7 +1535,7 @@ body:has(.scrim) { overflow: hidden; }
 .scan-row__txt { flex: 1; min-width: 0; }
 .scan-row__btn { flex: none; height: 30px; padding: 0 12px; font-size: 12.5px; }
 .scan-row__pct { flex: none; font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
-.wallet-card__src { flex: none; font-size: 11px; font-weight: 600; color: #e2761b; padding: 2px 7px; border-radius: 6px; background: color-mix(in oklab, #e2761b 14%, transparent); }
+.wallet-card__src { --tint: var(--ink-2); flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--tint); padding: 2px 7px; border-radius: 6px; background: color-mix(in oklab, var(--tint) 14%, transparent); }
 .copybtn { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 1px solid var(--line-2); background: var(--card-hi); color: var(--ink-3); cursor: pointer; display: grid; place-items: center; transition: .12s; }
 .copybtn:hover { color: var(--accent); border-color: var(--accent); }
 .copybtn svg { width: 14px; height: 14px; }
@@ -1544,7 +1549,7 @@ body:has(.scrim) { overflow: hidden; }
 .addr-row { position: relative; display: grid; grid-template-columns: minmax(82px, 1fr) auto auto; align-items: center; column-gap: 12px; padding: 10px 14px; min-height: 58px; }
 .addr-row + .addr-row { border-top: 1px solid var(--line); }
 .addr-row.is-open { background: var(--card-hi); }
-.addr-row__head { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 1px; }
+.addr-row__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin-bottom: 1px; }
 .addr-row__name { min-width: 0; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .addr-row .addr-copy { min-height: 26px; }
 .addr-row__head + .addr-copy code { font-size: 12px; color: var(--ink-3); }
@@ -1576,20 +1581,6 @@ body:has(.scrim) { overflow: hidden; }
 .cfg-link svg { width: 14px; height: 14px; }
 .chainrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .chip-mini { font-size: 11px; font-weight: 500; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 10px; }
-
-/* not-installed notice */
-.notice {
-  display: flex; gap: 14px; align-items: flex-start; padding: 18px;
-  background: color-mix(in oklab, var(--danger) 8%, transparent);
-  border: 1px solid color-mix(in oklab, var(--danger) 35%, transparent); border-radius: var(--r-md);
-}
-.notice__ico { width: 38px; height: 38px; border-radius: 10px; flex: none; display: grid; place-items: center; background: color-mix(in oklab, var(--danger) 18%, transparent); color: var(--danger); }
-.notice__ico svg { width: 20px; height: 20px; }
-.notice b { font-size: 13.5px; display: block; }
-.notice p { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
-.installbtn { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 9px 16px; border-radius: var(--r-sm); background: #e2761b; color: #1a0e02; font-family: var(--ui); font-weight: 600; font-size: 13px; text-decoration: none; border: 0; cursor: pointer; transition: .15s; white-space: nowrap; }
-.installbtn:hover { filter: brightness(1.08); }
-.installbtn svg { width: 15px; height: 15px; }
 
 /* preview state switcher (prototype helper) */
 .preview-switch { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 9px 12px; border: 1px dashed var(--line-2); border-radius: var(--r-sm); }
@@ -2103,10 +2094,15 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
 .intg-grid, .duo { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
 .intg { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); }
 .optbtn { padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
-.xpick__btn { height: clamp(38px, calc(var(--h) * 5.5), 44px); }
+.xpick__btn { height: clamp(38px, calc(var(--h) * 5.75), 46px); }
+@media (min-width: 561px) {
+  .addintg:nth-child(even) .xpick__btn { height: 100%; min-height: 60px; }
+  .addintg:nth-child(even) .xpick__plus { border: 1px dashed var(--line-2); }
+}
 .cfg-head { margin: clamp(8px, calc(var(--h) * 1.75), 14px) 0 clamp(12px, calc(var(--h) * 2.75), 22px); }
 .enable-row { padding-block: clamp(10px, calc(var(--h) * 1.9), 15px); margin-bottom: clamp(10px, calc(var(--h) * 2.25), 18px); }
 .cfg-note { margin-top: clamp(10px, calc(var(--h) * 2.25), 18px); padding-block: clamp(8px, calc(var(--h) * 1.5), 12px); }
+.cfg-note--first { margin-top: 0; }
 .cfg-foot { margin-top: clamp(14px, calc(var(--h) * 3.25), 26px); }
 .data-desc { margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
 .token-box { max-height: clamp(80px, calc(var(--h) * 25), 230px); padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }

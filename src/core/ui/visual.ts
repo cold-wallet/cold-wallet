@@ -70,9 +70,10 @@ export function ownGroupSource(key: string): SourceMeta {
   return { key, label: name, mark: firstMark(name), tint: assetColor(name.toLowerCase()), icon: null };
 }
 
-/** A wallet in the browser as a source: MetaMask, or another by its name and its first letter. */
+/** A wallet in the browser as a source: MetaMask, or another by its name and the icon it announces itself with (none, or
+ *  where it isn't in this browser: its first letter). */
 export const walletSource = (w: BrowserWallet): SourceMeta => w.key === METAMASK ? METAMASK_SOURCE
-  : { key: w.key, label: w.name, mark: firstMark(w.name), tint: assetColor(w.name.toLowerCase()), icon: null };
+  : { key: w.key, label: w.name, mark: firstMark(w.name), tint: assetColor(w.name.toLowerCase()), icon: w.icon ?? null };
 
 /** Which funding source a holding came from (derived from the AssetDTO origin flags). A balance typed in is in
  *  the group it was put in: one of the user's own, or a source among `sources` (those on now, see groupSources);

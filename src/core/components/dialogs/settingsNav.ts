@@ -9,7 +9,7 @@ import type { PinSaved } from '../Props';
 export type SettingsStart = 'export' | 'import' | null;
 
 export interface SettingsNav {
-    /** the integration open in it ('addresses' and 'metamask' too), or none */
+    /** the integration open in it ('addresses' and a wallet in the browser, 'metamask', too), or none */
     integrationWindowNameSelected: string | null,
     setIntegrationWindowNameSelected: Dispatch<SetStateAction<string | null>>,
     /** a backup's Export or Import is open */
@@ -42,9 +42,9 @@ export type SettingsAppProps = Pick<Props,
     | 'importWallet' | 'importWalletWithPasskey'
     | 'vaultInfo' | 'verifyPin' | 'setWalletPin' | 'verifyPassPhrase' | 'setPassPhrase'
     | 'passkeysHere' | 'verifyPasskey' | 'addPasskey' | 'removePasskey'
-    // the integrations, MetaMask and the addresses
+    // the integrations, the wallets in the browser and the addresses
     | 'integrationSwitches' | 'saveIntegrationKeys' | 'removeIntegrationKeys' | 'refresh' | 'allAssets'
-    | 'metaMaskSettingsEnabled' | 'metaMaskHasProvider' | 'metaMaskSwitch' | 'metaMaskWallet' | 'metaMaskGiven'
+    | 'browserWallets' | 'walletsSearched'
     | 'saveAddress' | 'removeMetaMaskAddress' | 'searchAllMetaMaskTokens'
     // the addresses' sums
     | 'priceService' | 'pricePending' | 'totalCurrency' | 'hideAmounts'>;

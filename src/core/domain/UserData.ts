@@ -17,9 +17,19 @@ export interface IntegrationSettingsData {
 export interface MetaMaskIntegrationSettingsData {
     enabled: boolean,
     accounts: MetaMaskAccount,
+    // when it was connected (none: before this was kept), see BrowserWalletSettingsData
+    since?: number,
     // Hide MetaMask holdings worth < $0.01 (dust / price-less scam tokens). Default ON: a missing
     // field is read as `true` (see `!== false` at the read sites), so existing users get it too.
     hideSmallAssets?: boolean,
+}
+
+/** A wallet in the browser other than MetaMask that is connected (see browserWallets). */
+export interface BrowserWalletSettingsData {
+    /** what it called itself then: shown until it announces itself again, or where it isn't */
+    name: string,
+    /** when it was connected: an address several wallets give is counted under the one connected first */
+    since: number,
 }
 
 /** An address whose balances the wallet reads from public nodes (see walletAddresses). Kept with the
@@ -73,8 +83,12 @@ export class UserSettings {
     allocationPeriod?: string;
     historyKind?: string;
 
-    /** The wallet's addresses, one list: those MetaMask gave and those added by hand. Each is counted once:
-     *  under MetaMask where MetaMask is on and gives it on this device, else as an address of its own (see
+    /** The wallets in the browser that are connected, besides MetaMask: by their key as a source ('wallet:io.rabby').
+     *  One switched off isn't there. */
+    browserWallets?: { [key: string]: BrowserWalletSettingsData };
+
+    /** The wallet's addresses, one list: those a wallet in the browser gave and those added by hand. Each is counted
+     *  once: under such a wallet where that is on and gives it on this device, else as an address of its own (see
      *  walletAddresses). Older wallets kept MetaMask's in `metaMask.accounts`: those are read as on this
      *  list, and moved onto it the first time it changes. */
     addresses?: TrackedAddress[];

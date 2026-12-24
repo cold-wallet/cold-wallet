@@ -55,9 +55,10 @@ describe('MetaMask and the addresses', () => {
     expect(isWalletGroup('binance')).toBe(false);
     expect(isWalletGroup('own:Safe')).toBe(false);
   });
-  it('give no name to a group of the user\'s: MetaMask, an address\'s name, or the address', () => {
-    const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, addedAt: 1, name: 'Main' }] });
+  it('give no name to a group of the user\'s: MetaMask, another connected wallet, an address\'s name, or the address', () => {
+    const settings = Object.assign(new UserSettings(), { addresses: [{ network: 'evm', address: A, addedAt: 1, name: 'Main' }], browserWallets: { 'wallet:io.rabby': { name: 'Rabby Wallet', since: 1 } } });
     expect(isWalletName(' metamask ', settings)).toBe(true);
+    expect(isWalletName('rabby  wallet', settings)).toBe(true);
     expect(isWalletName('MAIN', settings)).toBe(true);
     expect(isWalletName(A.toUpperCase(), settings)).toBe(true);
     expect(isWalletName('Pension', settings)).toBe(false);

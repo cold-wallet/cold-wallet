@@ -13,9 +13,3 @@ export interface AddressBalanceResult {
 export interface MetaMaskAccount {
     [address: string]: { [symbol: string]: { [chainId: number]: AddressBalanceResult } },
 }
-
-export interface MetaMaskWallet {
-    accounts: string[],
-    balance: string,
-    chainId: string,
-}

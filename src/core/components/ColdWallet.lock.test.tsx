@@ -197,7 +197,7 @@ describe('Settings: adding an exchange', () => {
     vi.mocked(ccxtConnector.getExchangesAsync).mockResolvedValueOnce(['kraken', 'bybit', 'bitget']);
     await start();
     fireEvent.click(screen.getByTitle('Settings'));
-    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    fireEvent.click(await screen.findByText('Add exchange integration'));
     const search = await screen.findByRole('combobox', { name: 'Search exchanges' });
     await screen.findByRole('option', { name: 'Kraken' });
     fireEvent.change(search, { target: { value: 'b' } });
@@ -222,10 +222,10 @@ describe('Settings: adding an exchange', () => {
       .mockResolvedValueOnce(['kraken']);
     await start();
     fireEvent.click(screen.getByTitle('Settings'));
-    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    fireEvent.click(await screen.findByText('Add exchange integration'));
     await screen.findByText(/Couldn.t load the list of exchanges/);
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search exchanges' }), { key: 'Escape' });
-    fireEvent.click(await screen.findByText('Add exchange integration…'));
+    fireEvent.click(await screen.findByText('Add exchange integration'));
     await screen.findByRole('option', { name: 'Kraken' });
   });
 });

@@ -894,7 +894,7 @@ describe('Settings: the passkey entry', () => {
     const base: Record<string, unknown> = {
       userDataHolder: { pinCodeEncrypted: true, encryptedData: 'cw3.x', demo: false },
       userData: { id: 'u', assets: [], settings: {} },
-      integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, metaMaskSwitch: { asking: false, refused: false },
+      integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, browserWallets: [], walletsSearched: true,
       vaultInfo: INFO, passkeysHere: true, isDemoMode: false,
       refresh: { store: idleStore },
       // (what the views opened from it use: Settings gives them its props as they are, with where it is)

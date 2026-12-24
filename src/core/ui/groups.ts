@@ -4,6 +4,7 @@
 import AssetDTO from '../domain/AssetDTO';
 import type { UserSettings } from '../domain/UserData';
 import { switchedOn } from '../integrations/integrationKeys';
+import { connectedWallets } from '../integrations/metamask/browserWallets';
 import { trackedAddresses } from '../integrations/metamask/walletAddresses';
 import { isAddressSource, isBrowserWallet } from '../refresh/scopeKeys';
 import { addressSource, assetSource, integrationSource, isManual, isOwnGroup, METAMASK_SOURCE, OWN_GROUP, ownGroupSource, type SourceMeta } from './visual';
@@ -21,11 +22,11 @@ export function groupSources(settings: UserSettings | null | undefined, assets: 
   return on.filter((s, i) => on.findIndex((x) => x.key === s.key) === i);
 }
 
-/** A name that is MetaMask's or an address's (its name, or the address itself): no group of the user's is
+/** A name that is MetaMask's, another connected wallet's in the browser or an address's (its name, or the address itself): no group of the user's is
  *  called so, it would be taken for the wallet's. Compared as groupNamed compares. */
 export function isWalletName(typed: string, settings: UserSettings | null | undefined): boolean {
   const name = typed.replace(/\s+/g, ' ').trim().toLowerCase();
-  return [METAMASK_SOURCE.label, ...trackedAddresses(settings).flatMap((a) => [a.address, addressSource(a.address, a.name).label])]
+  return [METAMASK_SOURCE.label, ...connectedWallets(settings).map((w) => w.name), ...trackedAddresses(settings).flatMap((a) => [a.address, addressSource(a.address, a.name).label])]
     .some((label) => label.toLowerCase() === name);
 }
 

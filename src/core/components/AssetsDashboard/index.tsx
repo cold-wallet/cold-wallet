@@ -85,7 +85,7 @@ export type DashboardProps = ViewProps
     & Pick<Props,
         | 'userData' | 'userDataHolder' | 'anyAssetExist' | 'isDemoMode' | 'lockWallet' | 'walletNotStored'
         | 'termsChanged' | 'acknowledgeTerms'
-        | 'allAssets' | 'refresh' | 'metaMaskSettingsEnabled'
+        | 'allAssets' | 'refresh' | 'browserWallets'
         | 'loaded' | 'syncing' | 'pricesStale' | 'priceService' | 'pricePending' | 'coinGeckoCurrencies'>
     & LoadingViewProps & EditDialogProps & ConfirmDeleteProps & SettingsAppProps;
 
@@ -154,7 +154,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     // Nothing held yet: the overview offers ways to start instead of charts of nothing. A source
     // that is switched on may still be syncing, so the header keeps its refresh button then.
     const empty = !props.anyAssetExist;
-    const anySourceOn = anySwitchedOn(props.userData.settings) || props.metaMaskSettingsEnabled
+    const anySourceOn = anySwitchedOn(props.userData.settings) || !!props.browserWallets?.some((w) => w.on)
         || walletAddresses(props.userData.settings).length > 0;
     const loadingCount = valued.filter((h) => h.pending).length;
     const noPriceCount = valued.filter((h) => !h.priced && !h.pending).length;
@@ -180,8 +180,8 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     // What the tooltips call a source (one that failed to load, or is left out of a change or of a point of
     // the history): as the list does, dust and all; also one that holds nothing now (connected, empty).
     // (by the address's source, the wallet in the browser it is under: as a text, a new list only when it changes)
-    const inWallets = JSON.stringify((props.refresh.wallets ?? [METAMASK_WALLET]).flatMap((wallet) =>
-        (props.refresh.scopesOf?.(wallet.key) ?? []).filter(isAddressSource).map((source) => [source, wallet])));
+    const inWallets = JSON.stringify((props.refresh.wallets ?? [METAMASK_WALLET]).flatMap(({ key, name }) =>
+        (props.refresh.scopesOf?.(key) ?? []).filter(isAddressSource).map((source) => [source, { key, name }])));
     const walletOfSource = useMemo(() => new Map<string, BrowserWallet>(JSON.parse(inWallets)), [inWallets]);
     const names = useMemo(() => sourceNames(walletOfSource,
         // (one without a name by its address as it is written: a Tron or TON one's key is in lower case)

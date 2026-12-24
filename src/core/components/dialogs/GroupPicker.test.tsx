@@ -29,7 +29,6 @@ function open(editing: AssetDTO | null, assets: AssetDTO[], withWallets = false)
     currencyOptions: () => [],
     userData,
     allAssets: [binanceHeld, ...(withWallets ? walletHeld : []), ...assets],
-    metaMaskSettingsEnabled: withWallets,
     changeUserData,
   };
   const props = new Proxy(base, {
@@ -150,7 +149,7 @@ describe('the Group field', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New group…' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'New group name' }), { target: { value: 'main' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add asset' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('MetaMask and addresses list only what they hold');
+    expect(screen.getByRole('alert')).toHaveTextContent('Browser wallets and addresses list only what they hold');
     expect(() => saved()).toThrow();
   });
 

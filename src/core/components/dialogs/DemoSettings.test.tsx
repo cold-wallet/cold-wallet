@@ -7,6 +7,7 @@ import SettingsDialog from './SettingsDialog';
 import PinSetup from '../pin/PinSetup';
 import { page } from '../../utils/page';
 import { idleStore } from '../../refresh/refreshTestKit';
+import { metaMaskView } from './walletsTestKit';
 
 /** what closes the Settings window last opened */
 let onClose = vi.fn();
@@ -21,10 +22,9 @@ function demoSettings(name: string | null, over: Record<string, unknown> = {}) {
       binanceIntegrationEnabled: true, binanceIntegrationApiKey: null, binanceIntegrationApiSecret: null,
       monobankIntegrationEnabled: false, metaMask: { enabled: true, accounts: { '0xdemo0123456789': {} } },
     } },
-    metaMaskSettingsEnabled: true,
+    browserWallets: [metaMaskView({ on: true, given: ['0xdemo0123456789'] })], walletsSearched: true,
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     refresh: { store: idleStore },
-    metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
     changeUserData: vi.fn(),
     ...over,
   };
@@ -69,7 +69,7 @@ describe('Settings in the demo', () => {
     fireEvent.click(switchOf('Monobank')); // off
     expect(props.integrationSwitches.turn).toHaveBeenCalledWith('monobank', true);
     fireEvent.click(switchOf('MetaMask')); // on
-    expect(props.metaMaskSwitch.turn).toHaveBeenCalledWith(false); // (asks nothing, see useMetaMaskSwitch)
+    expect(props.browserWallets[0].switch.turn).toHaveBeenCalledWith(false); // (asks nothing, see useWalletSwitches)
   });
 
   it('adding another exchange leads to creating a wallet', () => {
@@ -82,8 +82,9 @@ describe('Settings in the demo', () => {
   });
 
   it('MetaMask shows its sample wallet, never asks to install the extension', () => {
-    demoSettings('metamask', { metaMaskHasProvider: false });
-    expect(screen.queryByText('MetaMask not detected')).toBeNull();
+    demoSettings('metamask');
+    expect(screen.getByRole('button', { name: 'Copy address 0xdemo0123456789' })).toBeTruthy();
+    expect(screen.queryByText(/Get MetaMask|Found in this browser/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Connect your own' }));
     expect(screen.getByRole('dialog', { name: 'Not in the demo' }).textContent).toMatch(/your MetaMask/);
   });
@@ -166,7 +167,7 @@ describe('the rows of Settings, from the keyboard', () => {
     const props = new Proxy({
       demoPage: true, isDemoMode: true,
       userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, refresh: { store: idleStore }, allAssets: [],
-      priceService: { usdOf: () => 1 }, metaMaskSwitch: {},
+      priceService: { usdOf: () => 1 }, browserWallets: [metaMaskView()], walletsSearched: true,
     } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
     render(<SettingsDialog props={props} onClose={vi.fn()} />);
     const row = screen.getByRole('button', { name: 'Addresses' });
