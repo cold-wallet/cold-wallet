@@ -5,11 +5,13 @@ import type { SettingsProps } from "./settingsNav";
 import type { BrowserWalletView } from "../Props";
 import { evmAddresses, walletsGiving } from "./integrationActions";
 import DemoNote from "./DemoNote";
+import WaitBar from "../WaitBar";
 import { SourceMark } from "../dashboard/AssetIcon";
 import { walletSource } from "../../ui/visual";
 import AskRealWallet from "./AskRealWallet";
 import Back from "./SettingsBack";
 import AddressCopy from "./AddressCopy";
+import { METAMASK } from "../../refresh/scopeKeys";
 import { sameAddress } from "../../integrations/metamask/scanQueue";
 import { askingWallet, flipWallet, walletRefused } from "./integrationSwitch";
 
@@ -53,6 +55,7 @@ export default function BrowserWalletConfig({ props, view }: { props: SettingsPr
 
       {/* (the way to the wallet’s addresses, which are read with it off too, stays usable) */}
       <div className="cfg-fields">
+        {asking && <WaitBar label={askingWallet(name)} />}
         {addresses.length > 0 && (
           <div className="wallet-card">
             <div className="wallet-card__main">
@@ -72,7 +75,6 @@ export default function BrowserWalletConfig({ props, view }: { props: SettingsPr
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
           </button>
         )}
-        {asking && <progress style={{ width: '100%' }} />}
         {refused && <div className="import-err" style={{ marginTop: 10 }}>{walletRefused(name)}</div>}
         {shared && (
           <div className="cfg-note"><InfoIcon /><span>An address in two wallets is counted once, under the wallet connected first.</span></div>
@@ -82,7 +84,9 @@ export default function BrowserWalletConfig({ props, view }: { props: SettingsPr
         )}
         <div className="cfg-note">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-          Read-only access. We never request transaction permissions or your seed phrase.
+          {/* (MetaMask's own window says "Send requests for transactions" of any site, whatever it asks for) */}
+          <span>Read-only: Cold Wallet asks only for your addresses, never for a signature, a transaction or your seed phrase.
+            {view.wallet.key === METAMASK && !view.on && !demo && ' MetaMask shows every site the same list of permissions.'}</span>
         </div>
       </div>
 

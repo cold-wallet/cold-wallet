@@ -24,6 +24,8 @@ module.exports = {
     // TypeScript checks the props
     'react/prop-types': 'off',
     '@typescript-eslint/no-explicit-any': 'warn',
+    // each browser draws it in colors of its own
+    'react/forbid-elements': ['error', { forbid: [{ element: 'progress', message: 'use WaitBar, or ScanLine for a known size' }] }],
     '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
   },
   overrides: [

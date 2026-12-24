@@ -197,13 +197,17 @@ describe('with two extensions, each announcing itself', () => {
     expect(screen.getByRole('button', { name: 'Refresh Rabby Wallet' })).toBeTruthy();
     flip('MetaMask');
     await waitFor(() => expect(groups()).toEqual({ 'Rabby Wallet': ['1.5 ETH', '2 ETH'] }));
-    // (on again, it comes after Rabby)
+    // (on again, a moment later, it comes after Rabby)
+    await pass(10);
     flip('MetaMask');
     await waitFor(() => expect(walletRow('MetaMask').classList.contains('on')).toBe(true));
     expect(groups()).toEqual({ 'Rabby Wallet': ['1.5 ETH', '2 ETH'] });
     flip('Rabby Wallet');
     await waitFor(() => expect(groups()).toEqual({ MetaMask: ['1.5 ETH'], Cold: ['2 ETH'] }));
     expect(taken).not.toHaveBeenCalled();
+    // (as its settings promise: a wallet is asked for its addresses, and for nothing else)
+    const asked = [rabby, metaMaskThere].flatMap(({ provider }) => provider.request.mock.calls.map(([{ method }]) => method));
+    expect([...new Set(asked)].sort()).toEqual(['eth_accounts', 'eth_requestAccounts']);
   }, 30_000);
 
   it('MetaMask not among them, its addresses are the wallet\'s own, and it isn\'t in the list', async () => {

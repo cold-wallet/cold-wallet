@@ -32,6 +32,7 @@ import useBackCloses from "../../utils/useBackCloses";
 import { isBrowserWallet } from "../../refresh/scopeKeys";
 import ExchangePicker from "./ExchangePicker";
 import IntegrationRow from "./IntegrationRow";
+import useConnectedFirst from "./useConnectedFirst";
 import BrowserWallets from "./BrowserWallets";
 import BrowserWalletConfig from "./BrowserWalletConfig";
 import { ExportView, ImportView } from "./BackupViews";
@@ -195,7 +196,9 @@ function DefaultView({ props, pinNoteScrolled }: { props: SettingsProps; pinNote
   const ccxtKeys = Object.keys(props.userData.settings.integrations || {})
     .filter((k) => !PARTNERS.some((p) => p.key === k));
 
-  const rows = [...PARTNERS, ...ccxtKeys.map(integrationLook)];
+  const rows = useConnectedFirst([...PARTNERS, ...ccxtKeys.map(integrationLook)], (r) => r.key,
+    // those on, those whose keys are saved, the rest
+    (r) => (isSwitchedOn(props.userData.settings, r.key) ? 0 : keysSaved(props.userData.settings, r.key) ? 1 : 2));
 
   // the wallet is locked with something (a PIN, a passkey); and with what
   const locked = props.userDataHolder.pinCodeEncrypted;

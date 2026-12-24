@@ -79,6 +79,33 @@ describe('the list of exchanges to add', () => {
   });
 });
 
+describe('the order of the exchanges and banks', () => {
+  const names = () => [...document.querySelectorAll('.intg-grid:not(.intg-grid--after):not(.intg-grid--even) .intg__name')].map((n) => n.textContent);
+  /** Binance with keys (on, or off), and the ccxt exchanges given */
+  const wallet = (binanceOn: boolean, integrations: Record<string, unknown>) => {
+    const props = settings({}, integrations);
+    Object.assign(props.userData.settings, { binanceIntegrationEnabled: binanceOn, binanceIntegrationApiKey: 'k', binanceIntegrationApiSecret: 's' });
+    return props;
+  };
+  const whitebit = (enabled: boolean) => ({ whitebit: { enabled, apiKey: 'k', apiSecret: 's' } });
+
+  it('those on come first, then those whose keys are saved, then the rest; more are added after all of them', () => {
+    render(<SettingsDialog props={wallet(false, { ...whitebit(true), kraken: { enabled: true, apiKey: 'k', apiSecret: 's' } })} onClose={vi.fn()} />);
+    expect(names()).toEqual(['WhiteBIT', 'Kraken', 'Binance', 'OKX', 'Monobank']);
+    expect(document.querySelector('.intg-grid')?.lastElementChild?.className).toBe('addintg');
+  });
+
+  it('one switched on or off stays under the finger: the order changes once the list is opened again', () => {
+    const { rerender } = render(<SettingsDialog props={wallet(false, whitebit(true))} onClose={vi.fn()} />);
+    expect(names()).toEqual(['WhiteBIT', 'Binance', 'OKX', 'Monobank']);
+    rerender(<SettingsDialog props={wallet(true, whitebit(false))} onClose={vi.fn()} />);
+    expect(names()).toEqual(['WhiteBIT', 'Binance', 'OKX', 'Monobank']);
+    fireEvent.click(screen.getByText('OKX', { selector: '.intg__name' }));
+    fireEvent.click(document.querySelector('.backbtn') as HTMLElement);
+    expect(names()).toEqual(['Binance', 'WhiteBIT', 'OKX', 'Monobank']);
+  });
+});
+
 describe('Export', () => {
   const SAFARI_NOTE = /Safari may clear this site’s data/;
 
