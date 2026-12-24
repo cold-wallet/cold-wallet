@@ -47,9 +47,9 @@ const calls = (f: unknown) => (f as ReturnType<typeof vi.fn>).mock.calls;
 const panelSwitch = () => document.querySelector('.enable-row .switch') as HTMLElement;
 const row = (name: string) => screen.getByText(name, { selector: '.intg__name' }).closest('.intg') as HTMLElement;
 const listSwitch = (name = 'MetaMask') => row(name).querySelector('.switch') as HTMLElement;
-/** the names in the block of the wallets in the browser */
-const listed = (label = 'Wallets in this browser') =>
-  [...(screen.queryByText(label)?.closest('.sect')?.querySelectorAll('.intg__name') ?? [])].map((n) => n.textContent);
+/** the names of the wallets listed (after them: another one to add, the addresses) */
+const listed = () =>
+  [...(screen.getByText('Wallets').closest('.sect')?.querySelectorAll('.intg-grid:not(.intg-grid--after) .intg__name') ?? [])].map((n) => n.textContent);
 
 describe('a wallet\'s switch', () => {
   it('is the same in the list and in its own settings: off it asks, on it is off at once, while asking it is called off', () => {
@@ -161,7 +161,7 @@ describe('a wallet\'s settings', () => {
     for (const views of [[walletView(RABBY, { here: false, on: true })], []]) {
       rerender(<SettingsDialog props={propsFor(views)} onClose={vi.fn()} />);
       expect(document.querySelector('.cfg-title')).toBeNull();
-      expect(screen.getByText('Integrations')).toBeTruthy();
+      expect(screen.getByText('Exchanges and banks')).toBeTruthy();
     }
   });
 });
@@ -200,25 +200,28 @@ describe('the wallets in the list', () => {
     expect(row('Rabby').textContent).toContain('2 addresses · searching tokens 25%');
   });
 
-  it('none in this browser: says how to come by one, and leads to Addresses; not before they were looked for', () => {
+  it('none in this browser: says how one would come here; not before they were looked for, nor once a wallet was added by its address', () => {
+    const says = () => !!screen.queryByText(/^A wallet extension, such as MetaMask or Rabby, shows up here by itself/);
     const { rerender } = open(null, propsFor([], [], { walletsSearched: false }));
-    expect(screen.queryByText('Wallets in this browser')).toBeNull();
+    expect(says()).toBe(false);
     rerender(<SettingsDialog props={propsFor([metaMaskView({ here: false, on: true })])} onClose={vi.fn()} />);
-    expect(screen.getByText(/No wallet extension in this browser/)).toBeTruthy();
+    expect([says(), listed()]).toEqual([true, []]);
     expect(screen.getByRole('link', { name: 'Get MetaMask' }).getAttribute('href')).toBe('https://metamask.io');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Addresses' }).find((b) => b.classList.contains('cfg-note__link')) as HTMLElement);
-    expect(document.querySelector('.cfg-title')?.textContent).toBe('Addresses');
+    rerender(<SettingsDialog props={propsFor([], [A])} onClose={vi.fn()} />);
+    expect(says()).toBe(false);
+    rerender(<SettingsDialog props={propsFor([metaMaskView()])} onClose={vi.fn()} />);
+    expect(says()).toBe(false);
   });
 
-  it('on a phone: the one whose app the page is open in, or that a phone\'s own browser has none', () => {
+  it('on a phone: the one whose app the page is open in; in a phone\'s own browser, how to come by that', () => {
     const phone = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) MetaMaskMobile');
     try {
       const { unmount } = open(null, propsFor([metaMaskView()]));
-      expect(listed('Wallet in this app')).toEqual(['MetaMask']);
+      expect(listed()).toEqual(['MetaMask']);
       unmount();
       open(null, propsFor([]));
       expect(screen.getByText(/open this site in the browser inside your wallet’s app/)).toBeTruthy();
-      expect(screen.queryByText(/No wallet extension/)).toBeNull();
+      expect(screen.queryByText(/wallet extension/)).toBeNull();
     } finally {
       phone.mockRestore();
     }

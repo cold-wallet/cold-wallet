@@ -77,7 +77,7 @@ const remove = (name: string) => fireEvent.click(within(row(name) as HTMLElement
 /** the first field of the integration open in Settings (its API key or token) */
 const keyField = () => document.querySelector('.cfg-fields input') as HTMLInputElement;
 const openSettings = async () => { fireEvent.click(screen.getByTitle('Settings')); await screen.findByRole('heading', { name: /Settings/ }); };
-const settingsMain = () => screen.queryByText('Integrations', { selector: '.sect__label' });
+const settingsMain = () => screen.queryByText('Exchanges and banks', { selector: '.sect__label' });
 
 /** "Add" over the list, or "Add an asset" of an empty wallet */
 async function openAdd() {
@@ -172,10 +172,10 @@ describe('Add asset', () => {
     await waitFor(() => expect(heading('Add asset')).toBeNull());
   });
 
-  it('"Connect an exchange or wallet" opens Settings at its start', async () => {
+  it('"Connect a source" opens Settings at its start', async () => {
     await start([BTC]);
     await openAdd();
-    fireEvent.click(screen.getByText('Connect an exchange or wallet'));
+    fireEvent.click(screen.getByText('Connect a source'));
     await waitFor(() => expect(settingsMain()).toBeTruthy());
     expect(heading('Add asset')).toBeNull();
   });
@@ -184,6 +184,17 @@ describe('Add asset', () => {
     await start();
     fireEvent.click(screen.getByText('Connect a source'));
     await waitFor(() => expect(settingsMain()).toBeTruthy());
+  });
+
+  it('"Add a wallet" of an empty wallet goes straight to its address; opened from Add after that, it is Add asset again', async () => {
+    await start();
+    fireEvent.click(screen.getByText('Add a wallet'));
+    expect(await screen.findByLabelText('Address')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(heading('Add a wallet')).toBeNull());
+    expect(heading('Add asset')).toBeNull();
+    await openAdd();
+    expect(screen.queryByLabelText('Address')).toBeNull();
   });
 
   it('"Import it" of an empty wallet opens the import in Settings', async () => {
@@ -633,7 +644,7 @@ describe('the demo', () => {
   it('tracking an address asks for a wallet of one\'s own; staying leaves Add asset open', async () => {
     await startDemo();
     await openAdd();
-    fireEvent.click(screen.getByText('Track a wallet address'));
+    fireEvent.click(screen.getByText('Add a wallet'));
     const stay = await screen.findByRole('button', { name: /Stay/ });
     fireEvent.click(stay);
     await waitFor(() => expect(screen.queryByRole('button', { name: /Stay/ })).toBeNull());

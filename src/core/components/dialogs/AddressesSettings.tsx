@@ -123,7 +123,7 @@ export default function AddressesSettings({ props }: { props: AddressesSettingsP
       <div className="dlg__body" ref={panel} key="form">
         <AddressForm head={<div className="cfg-head">
                        <Back onClick={close} />
-                       <div className="cfg-title"><b>{renaming ? 'Name of the address' : 'Add address'}</b></div>
+                       <div className="cfg-title"><b>{renaming ? 'Name of the address' : 'Add a wallet'}</b></div>
                      </div>}
                      tracked={tracked} renaming={renaming} keyOf={props.refresh.keyOfAddress} onCancel={close}
                      onSave={(address, name) => { props.saveAddress(address, name); setOpen(null); close(); }} />

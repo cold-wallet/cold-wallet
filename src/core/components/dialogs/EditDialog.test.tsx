@@ -186,14 +186,14 @@ describe('an address to track, in Add asset', () => {
 
   it('is offered under the currencies, and once one is pasted in the search', () => {
     const { props, onClose } = open();
-    fireEvent.click(screen.getByText('Track a wallet address'));
+    fireEvent.click(screen.getByText('Add a wallet'));
     expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); // (back to the choice)
     expect(onClose).not.toHaveBeenCalled();
     search(ADDRESS);
     fireEvent.click(screen.getByText('Track 0xc02a…6cc2'));
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Main' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add wallet' }));
     expect(props.saveAddress).toHaveBeenCalledWith(ADDRESS.toLowerCase(), 'Main');
     expect(onClose).toHaveBeenCalled();
   });
@@ -225,7 +225,7 @@ describe('an address to track, in Add asset', () => {
 
   it('in the demo, asks for a wallet of one\'s own', () => {
     const { onClose } = open({ demoPage: true });
-    fireEvent.click(screen.getByText('Track a wallet address'));
+    fireEvent.click(screen.getByText('Add a wallet'));
     expect(screen.queryByLabelText('Address')).toBeNull();
     expect(screen.getByText(/an address of your own/)).toBeTruthy();
     // a tap beside it closes it alone: Add asset is still there

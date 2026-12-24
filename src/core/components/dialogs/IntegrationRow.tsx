@@ -1,5 +1,5 @@
 // components/dialogs/IntegrationRow.tsx — a source in the list of Settings: an exchange or a bank, a wallet in the
-// browser (see SettingsDialog, BrowserWallets).
+// browser (see SettingsDialog, Wallets).
 import React from "react";
 import type { SourceMeta } from "../../ui/visual";
 import { SourceMark } from "../dashboard/AssetIcon";

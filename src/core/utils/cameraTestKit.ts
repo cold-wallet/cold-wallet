@@ -39,7 +39,9 @@ export function putCamera({ refusals = [] as string[], facing = undefined as str
     return { getTracks: () => [track], getVideoTracks: () => [track] };
   });
   const allowed = Object.assign(new EventTarget(), { state });
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), {
+  // (its own: it is read off the browser's own object only)
+  const { userAgent } = navigator;
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator, { userAgent: { value: userAgent } }), {
     mediaDevices: Object.assign(new EventTarget(), {
       getUserMedia, enumerateDevices: async () => Array.from({ length: cameras }, () => ({ kind: 'videoinput' })),
     }),

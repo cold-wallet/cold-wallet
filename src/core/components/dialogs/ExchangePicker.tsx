@@ -5,6 +5,7 @@ import type { SettingsProps } from "./settingsNav";
 import ccxtConnector from "../../integrations/ccxt/ccxtConnector";
 import { ccxtName } from "../../integrations/ccxt/ccxtNames";
 import { exchangeMatches, exchangeTitle } from "../../integrations/ccxt/exchangeNames";
+import AddTile from "./AddTile";
 import AskRealWallet from "./AskRealWallet";
 import useBackCloses from "../../utils/useBackCloses";
 /** Whether its id or its name starts with what was typed. */
@@ -68,10 +69,7 @@ export default function ExchangePicker({ props, taken }: { props: SettingsProps;
 
   if (!open) {
     return (
-      <button type="button" className="xpick__btn" onClick={show}>
-        <span className="xpick__plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg></span>
-        Add exchange integration
-      </button>
+      <AddTile name="Add exchange integration" how="With its read-only API key" onClick={show} />
     );
   }
   return (

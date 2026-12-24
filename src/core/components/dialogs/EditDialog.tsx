@@ -16,6 +16,7 @@ import { groupNamed, groupSources, isWalletGroup, isWalletName, ownGroups } from
 import GroupPicker from './GroupPicker';
 import { CoinChip } from '../dashboard/AssetIcon';
 import useBackCloses from '../../utils/useBackCloses';
+import useWalletWays from '../../utils/useWalletWays';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
 import { trackedAddress, trackedAddresses } from '../../integrations/metamask/walletAddresses';
 import { widerKey } from '../../integrations/chains/chainAddresses';
@@ -54,10 +55,12 @@ export type EditDialogProps = Pick<Props,
   | 'userData' | 'changeUserData' | 'anyAssetExist' | 'demoPage' | 'allAssets' | 'saveAddress' | 'refresh'
   | 'currencyOptions' | 'prefetchPrice' | 'binanceCurrencies'>;
 
-export default function EditDialog({ props, editing, onClose, onSettings }: {
+export default function EditDialog({ props, editing, wallet = false, onClose, onSettings }: {
   props: EditDialogProps;
   /** the holding edited; null: a new one is added */
   editing: AssetDTO | null;
+  /** opens at adding a wallet by its address, and goes with it */
+  wallet?: boolean;
   onClose: () => void;
   /** Settings in its place, at its start or at Import */
   onSettings: (start: 'import' | null) => void;
@@ -71,8 +74,9 @@ export default function EditDialog({ props, editing, onClose, onSettings }: {
   const [newName, setNewName] = useState<string | null>(editing ? editing.name : null);
   const currency = editing ? editing.currency : picked?.code;
   // an address to track: what was pasted in the search, or '' (null: a holding is added)
-  const [address, setAddress] = useState<string | null>(null);
-  const [askReal, setAskReal] = useState(false);
+  const [address, setAddress] = useState<string | null>(wallet && !props.demoPage ? '' : null);
+  const [askReal, setAskReal] = useState(wallet && !!props.demoPage);
+  const { short: byIts } = useWalletWays();
   const stage: 'pick' | 'details' | 'address' = currency ? 'details' : address !== null ? 'address' : 'pick';
   // what the holding is: its own type, or what was picked (ALL is the lek and a coin)
   const kind: CurrencyKind = editing ? kindOf(editing) : picked?.kind ?? 'crypto';
@@ -116,7 +120,7 @@ export default function EditDialog({ props, editing, onClose, onSettings }: {
   // Back: from a new holding's details to the currencies (as Change), else closes. (The step first: what
   // opens at once is put on top in the reverse order, see useBackCloses.)
   useBackCloses(!editing && stage === 'details' && back);
-  useBackCloses(stage === 'address' && (() => setAddress(null)));
+  useBackCloses(stage === 'address' && !wallet && (() => setAddress(null)));
   // (Escape as Back; Tab stays in it)
   const box = useRef<HTMLDivElement>(null);
   useBackCloses(close, false, box);
@@ -192,9 +196,9 @@ export default function EditDialog({ props, editing, onClose, onSettings }: {
            onClick={(e) => e.stopPropagation()}>
         {stage === 'address' ? (
           <>
-            <h3 id="edit-title">Track an address</h3>
+            <h3 id="edit-title">Add a wallet</h3>
             <AddressForm tracked={trackedAddresses(props.userData.settings)} initial={address ?? ''} keyOf={props.refresh?.keyOfAddress}
-                         onCancel={() => setAddress(null)}
+                         onCancel={wallet ? close : () => setAddress(null)}
                          onSave={(a, name) => { props.saveAddress(a, name); close(); }} />
           </>
         ) : stage === 'pick' ? (
@@ -248,17 +252,17 @@ export default function EditDialog({ props, editing, onClose, onSettings }: {
                     );
                   })}
                 </div>
-                <div className="pop-label pop-label--next">Addresses</div>
-                <button className="connect-cta connect-cta--addr" onClick={() => track('')}>
+                <div className="pop-label pop-label--next">From a wallet or exchange</div>
+                <button className="connect-cta" onClick={() => track('')}>
                   <span className="connect-cta__ico"><AddressesIcon /></span>
-                  <span className="connect-cta__main"><b>Track a wallet address</b><small>Its balances update by themselves</small></span>
+                  <span className="connect-cta__main"><b>Add a wallet</b><small>{byIts}</small></span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg>
                 </button>
                 <button className="connect-cta" onClick={() => onSettings(null)}>
                   <span className="connect-cta__ico">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg>
                   </span>
-                  <span className="connect-cta__main"><b>Connect an exchange or wallet</b><small>Auto-sync balances from Binance, OKX, MetaMask…</small></span>
+                  <span className="connect-cta__main"><b>Connect a source</b><small>Binance, MetaMask and more</small></span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg>
                 </button>
                 {!props.anyAssetExist && (

@@ -1,10 +1,10 @@
 // components/dialogs/SettingsDialog.tsx — settings modal (new look, real mechanics).
 // Keeps where it is (see settingsNav), and routes by it:
-//   integrationWindowNameSelected → AddressesSettings ('addresses'), BrowserWalletConfig (a wallet in the browser: 'metamask', 'wallet:…') or IntegrationForm (an integration with keys)
+//   integrationWindowNameSelected → AddressesSettings ('addresses'), AddWallet ('add-wallet'), BrowserWalletConfig (a wallet in the browser: 'metamask', 'wallet:…') or IntegrationForm (an integration with keys)
 //   importOrExportSettingRequested → Export / Import (a backup token)
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
 //   passPhraseSettingsRequested → PassPhraseSettings (own compact dialogs; set or change, never remove)
-//   else → default view (Integrations · Wallets in this browser · Backup · Security)
+//   else → default view (Exchanges and banks · Wallets · Backup · Security)
 import React, { useEffect, useRef, useState } from "react";
 import type { SettingsAppProps, SettingsNav, SettingsProps, SettingsStart } from "./settingsNav";
 import type { PinSaved } from "../Props";
@@ -14,7 +14,6 @@ import IntegrationForm from "./IntegrationForm";
 import { isSwitchedOn, keysSaved } from "../../integrations/integrationKeys";
 import { incompleteText, onState, refusalText } from "../../integrations/connecting";
 import { useRefreshStatus } from "../../refresh/useRefreshTracker";
-import { trackedAddresses } from "../../integrations/metamask/walletAddresses";
 import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
 import PasskeySettings from "../passkey/PasskeySettings";
@@ -26,14 +25,15 @@ import { confirmWays } from "../passkey/walletWays";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
 import { sourceIconUrl } from "../../ui/assetIcons";
 import RealWalletNeeded from "./RealWalletNeeded";
-import AddressesSettings, { AddressesIcon } from "./AddressesSettings";
+import AddressesSettings from "./AddressesSettings";
+import AddWallet from "./AddWallet";
 import AskRealWallet from "./AskRealWallet";
 import useBackCloses from "../../utils/useBackCloses";
 import { isBrowserWallet } from "../../refresh/scopeKeys";
 import ExchangePicker from "./ExchangePicker";
 import IntegrationRow from "./IntegrationRow";
 import useConnectedFirst from "./useConnectedFirst";
-import BrowserWallets from "./BrowserWallets";
+import Wallets from "./Wallets";
 import BrowserWalletConfig from "./BrowserWalletConfig";
 import { ExportView, ImportView } from "./BackupViews";
 
@@ -81,8 +81,9 @@ export default function SettingsDialog({ props: app, start = null, onClose }: { 
     if (left === view || (at && at !== document.body && at !== dialog.current)) return;
     const to = view ? dialog.current?.querySelector<HTMLElement>('.backbtn')
       : [...dialog.current?.querySelectorAll<HTMLElement>('[data-view]') ?? []].find((b) => b.dataset.view === left)
-        // (an exchange with no keys saved has no row: where it was, or would be, added)
-        ?? dialog.current?.querySelector<HTMLElement>('.xpick__btn');
+        // (an exchange with no keys saved has no row, nor have the addresses once there are none: where they were, or
+        // would be, added)
+        ?? dialog.current?.querySelector<HTMLElement>(left === 'addresses' ? '[data-view="add-wallet"]' : '.addtile');
     to?.focus();
   }, [view]);
 
@@ -94,6 +95,8 @@ export default function SettingsDialog({ props: app, start = null, onClose }: { 
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected === 'addresses') {
     body = <AddressesSettings props={props} />;
+  } else if (props.integrationWindowNameSelected === 'add-wallet') {
+    body = <AddWallet props={props} />;
   } else if (wallet) {
     body = <BrowserWalletConfig key={wallet.wallet.key} props={props} view={wallet} />;
   } else if (props.integrationWindowNameSelected && !isBrowserWallet(props.integrationWindowNameSelected)) {
@@ -213,7 +216,7 @@ function DefaultView({ props, pinNoteScrolled }: { props: SettingsProps; pinNote
   return (
     <div className="dlg__body">
       <div className="sect">
-        <div className="sect__label">Integrations</div>
+        <div className="sect__label">Exchanges and banks</div>
         <div className="intg-grid">
           {rows.map((r) => {
             const on = isSwitchedOn(props.userData.settings, r.key);
@@ -235,18 +238,14 @@ function DefaultView({ props, pinNoteScrolled }: { props: SettingsProps; pinNote
                               onOpen={() => props.setIntegrationWindowNameSelected(r.key)} />
             );
           })}
-          {/* (more exchanges are added right after them, in the place left free or in a row of its own; addresses, which
-              are no exchange, come after) */}
+          {/* (more exchanges are added right after them, in the place left free or in a row of its own) */}
           <div className="addintg">
             <ExchangePicker props={props} taken={rows.map((r) => r.key)} />
           </div>
         </div>
-        <div className="intg-grid intg-grid--after">
-          <AddressesRow props={props} />
-        </div>
       </div>
 
-      <BrowserWallets props={props} />
+      <Wallets props={props} />
 
       <div className="sect">
         <div className="sect__label">Backup</div>
@@ -310,26 +309,6 @@ function DefaultView({ props, pinNoteScrolled }: { props: SettingsProps; pinNote
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-/** The wallet's addresses among the integrations: how many, and how far the search of their tokens is. */
-function AddressesRow({ props }: { props: SettingsProps }) {
-  const count = trackedAddresses(props.userData.settings).length;
-  const scan = props.refresh?.metaMaskScan;
-  return (
-    <div className={'intg cfg intg--wide' + (count ? ' on' : '')} onClick={() => props.setIntegrationWindowNameSelected('addresses')}>
-      <span className="intg__chip intg__chip--addr"><AddressesIcon /></span>
-      <div className="intg__main">
-        <button type="button" className="intg__name" data-view="addresses">Addresses</button>
-        <div className={'intg__status' + (count ? ' live' : '')}>
-          {count > 0 && <span className="ldot" />}
-          {count ? `${count} address${count === 1 ? '' : 'es'}${scan && scan.total ? ` · searching tokens ${Math.floor(scan.done * 100 / scan.total)}%` : ''}`
-            : 'Follow any wallet by its address'}
-        </div>
-      </div>
-      <span className="intg__chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg></span>
     </div>
   );
 }

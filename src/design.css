@@ -1366,6 +1366,8 @@ body:has(.scrim) { overflow: hidden; }
 .sect { margin-top: 22px; }
 .sect__label { font-size: 11px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 12px; }
 .sect__label .muted { color: var(--ink-3); opacity: .7; text-transform: none; letter-spacing: 0; font-size: 11.5px; margin-left: 8px; }
+/* what else there is to do, under a list */
+.sect__note { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 
 .intg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 560px) { .intg-grid { grid-template-columns: 1fr; } }
@@ -1378,7 +1380,7 @@ body:has(.scrim) { overflow: hidden; }
 .intg__main { min-width: 0; flex: 1; }
 .intg__name { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
 .intg__name:focus-visible { outline: none; }
-.intg:has(.intg__name:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intg:has(.intg__name:focus-visible), .addtile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .intg__status { font-size: 11.5px; margin-top: 2px; color: var(--ink-3); display: flex; align-items: center; gap: 5px; }
 .intg__status.live { color: var(--accent); }
 .intg__status .ldot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 22%, transparent); }
@@ -1391,13 +1393,11 @@ body:has(.scrim) { overflow: hidden; }
 /* one that can't be turned here (MetaMask on a device without it) */
 .switch:disabled { opacity: .45; cursor: not-allowed; }
 
-/* more exchanges are added from the place the list leaves free: a tile where there is one beside the last exchange, a
-   thin row of its own where there isn't (and on a phone, where all are rows), or while an exchange is looked for */
-.addintg { min-width: 0; }
+/* more are added from the place the list leaves free: a tile where there is one beside the last, a row of its own where
+   there isn't (and on a phone, where all are rows), or while an exchange is looked for */
+.addintg { min-width: 0; display: grid; }
 .addintg:nth-child(odd), .addintg:has(.xpick) { grid-column: 1 / -1; }
 .intg-grid--after { margin-top: clamp(6px, calc(var(--h) * 1.25), 10px); }
-/* one left without a pair takes the whole row */
-.intg-grid--even > .intg:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 560px) { .duo { grid-template-columns: 1fr; } }
@@ -1420,16 +1420,17 @@ body:has(.scrim) { overflow: hidden; }
 .optbtn__chip svg { width: 18px; height: 18px; }
 .optbtn.soon .optbtn__chip { background: rgba(255,255,255,0.05); }
 
-/* "+ Add exchange integration" and its search over the exchanges: its plus where the exchanges have their icons, its
-   text where they have their names */
-.xpick__btn {
-  width: 100%; height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 14px;
+/* "+ Add…" after the exchanges, or the wallets: its plus where they have their icons, its text where they have their
+   names; and the search over the exchanges */
+.addtile {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 14px;
   border-radius: var(--r-md); background: var(--card); border: 1px dashed var(--line-2);
   color: var(--ink-2); font-family: var(--ui); font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; transition: .15s;
 }
-.xpick__btn:hover { border-color: var(--accent-dim); color: var(--ink); }
-.xpick__plus { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; }
-.xpick__plus svg { width: 15px; height: 15px; color: var(--accent); }
+.addtile:hover { border-color: var(--accent-dim); color: var(--ink); }
+.addtile small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; color: var(--ink-3); }
+.addtile__plus { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; border: 1px dashed var(--line-2); }
+.addtile__plus svg { width: 15px; height: 15px; color: var(--accent); }
 .xpick { width: 100%; border: 1px solid var(--accent-dim); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
 .xpick__search { margin: 0; border-bottom: 1px solid var(--line); }
 .xpick__search input, .xpick__search input:focus { border: 0; border-radius: 0; background: transparent; }
@@ -2055,11 +2056,10 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
 .cur-list__none { padding: 28px; text-align: center; color: var(--ink-3); font-size: 13px; }
 
 .connect-cta {
-  display: flex; align-items: center; gap: 13px; width: 100%; margin-top: 16px; padding: 14px 16px;
-  background: var(--card); border: 1px dashed var(--line-2); border-radius: var(--r-md);
+  display: flex; align-items: center; gap: 13px; width: 100%; padding: 14px 16px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-md);
   color: var(--ink); font-family: var(--ui); cursor: pointer; transition: .15s; text-align: left;
 }
-.connect-cta--addr { border-style: solid; margin-top: 0; }
 .connect-cta:hover { border-color: var(--accent); background: var(--card-hi); }
 .connect-cta__ico { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--accent-dim); color: var(--accent); }
 .connect-cta__ico svg { width: 19px; height: 19px; }
@@ -2086,10 +2086,10 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
 .startpanel { padding: 28px; }
 .startpanel__title { font-size: 18px; font-weight: 600; }
 .startpanel__sub { margin: 6px 0 20px; font-size: 13px; line-height: 1.55; color: var(--ink-2); max-width: 520px; }
-/* three side by side when the panel has room for them, else stacked: never two and one left over */
+/* two by two when the panel has room for it, else stacked */
 .startpanel { container-type: inline-size; }
 .startpanel__grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
-@container (min-width: 600px) { .startpanel__grid { grid-template-columns: repeat(3, 1fr); } }
+@container (min-width: 600px) { .startpanel__grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .startpanel { padding: 20px; } }
 
 /* ===== Windows follow the screen's height =====
@@ -2122,13 +2122,9 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
 .sect { margin-top: clamp(12px, calc(var(--h) * 2.75), 22px); }
 .sect__label { margin-bottom: clamp(8px, calc(var(--h) * 1.5), 12px); }
 .intg-grid, .duo { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
-.intg { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); }
+.intg, .addtile { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); }
+.sect__note { margin-top: clamp(6px, calc(var(--h) * 1.25), 10px); }
 .optbtn { padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
-.xpick__btn { height: clamp(38px, calc(var(--h) * 5.75), 46px); }
-@media (min-width: 561px) {
-  .addintg:nth-child(even) .xpick__btn { height: 100%; min-height: 60px; }
-  .addintg:nth-child(even) .xpick__plus { border: 1px dashed var(--line-2); }
-}
 .cfg-head { margin: clamp(8px, calc(var(--h) * 1.75), 14px) 0 clamp(12px, calc(var(--h) * 2.75), 22px); }
 .enable-row { padding-block: clamp(10px, calc(var(--h) * 1.9), 15px); margin-bottom: clamp(10px, calc(var(--h) * 2.25), 18px); }
 .cfg-note { margin-top: clamp(10px, calc(var(--h) * 2.25), 18px); padding-block: clamp(8px, calc(var(--h) * 1.5), 12px); }
@@ -2163,7 +2159,8 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
 .asset-grid { gap: clamp(6px, calc(var(--h) * 1.25), 10px); }
 .asset-card { padding-block: clamp(8px, calc(var(--h) * 2), 16px); gap: clamp(5px, calc(var(--h) * 1.1), 9px); }
 .asset-card__ico { width: clamp(30px, calc(var(--h) * 5), 40px); height: clamp(30px, calc(var(--h) * 5), 40px); }
-.connect-cta { margin-top: clamp(10px, calc(var(--h) * 2), 16px); padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
+.connect-cta + .connect-cta { margin-top: clamp(6px, calc(var(--h) * 1.25), 10px); }
+.connect-cta { padding-block: clamp(10px, calc(var(--h) * 1.75), 14px); }
 .sel-chip { padding-block: clamp(9px, calc(var(--h) * 1.6), 13px); margin-bottom: clamp(10px, calc(var(--h) * 2), 16px); }
 
 /* Delete */

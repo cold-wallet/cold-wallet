@@ -40,11 +40,14 @@ function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
     get: (t, k: string) => (k in t ? t[k] : /^(set|load|toggle|revert|handle)/.test(k) ? (t[k] = vi.fn()) : undefined),
   }) as unknown as Props;
 }
-/** Settings with Addresses open in it, its row in the list of integrations tapped (`listed`: left at the list). */
+/** Settings with Addresses open in it, its row tapped (`listed`: left at the list of wallets). With no address there is no
+ *  row: the last one was taken off while they were open. */
 const open = (props: Props, listed = false) => {
   const onClose = vi.fn();
-  const view = render(<SettingsDialog props={props} onClose={onClose} />);
+  const none = !listed && !props.userData.settings.addresses?.length;
+  const view = render(<SettingsDialog props={none ? propsFor([{ address: A }]) : props} onClose={onClose} />);
   if (!listed) fireEvent.click(document.querySelector('.intg__name[data-view="addresses"]') as HTMLElement);
+  if (none) view.rerender(<SettingsDialog props={props} onClose={onClose} />);
   return { onClose, ...view };
 };
 const show = (list: Entry[], over: Record<string, unknown> = {}, listed = false) => {
@@ -203,7 +206,7 @@ describe('the list', () => {
     expect(screen.getByText('1 token')).toBeTruthy();
   });
 
-  it('is reached from the integrations, which say how many there are', () => {
+  it('is reached from the wallets, which say how many addresses there are', () => {
     show([{ address: A }, { address: B }], { refresh: { store: idleStore, metaMaskScan: { done: 42, total: 100 } } }, true);
     expect(document.querySelector('.cfg-title')).toBeNull();
     fireEvent.click(screen.getByText('2 addresses · searching tokens 42%'));
@@ -217,7 +220,7 @@ describe('adding one', () => {
     return { address: screen.getByLabelText('Address') as HTMLInputElement, name: screen.getByLabelText(/^Name/) as HTMLInputElement };
   };
   const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
-  const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Add wallet' }));
 
   it('a wallet\'s key says what is read of it; an address of a key on the list is counted there already', () => {
     const ZPUB = 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs';
@@ -285,7 +288,7 @@ describe('adding one', () => {
   it('Back leaves it for the list, nothing added', () => {
     const { props } = show([]);
     const f = form();
-    expect(document.querySelector('.cfg-title')?.textContent).toBe('Add address');
+    expect(document.querySelector('.cfg-title')?.textContent).toBe('Add a wallet');
     type(f.address, NEW);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(document.querySelector('.cfg-title')?.textContent).toBe('Addresses');
