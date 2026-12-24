@@ -33,6 +33,7 @@ const flip = () => fireEvent.click(row().querySelector('.switch') as HTMLElement
 async function start() {
   const mm = { give: (_: string[]): void => undefined, refuse: (_: number): void => undefined, changed: (_: string[]): void => undefined, asks: 0 };
   vi.stubGlobal('ethereum', {
+    isMetaMask: true,
     request: ({ method }: { method: string }) => (method === 'eth_requestAccounts'
       ? new Promise((yes, no) => { mm.asks++; mm.give = yes; mm.refuse = (code) => no(Object.assign(new Error('no'), { code })); })
       : Promise.resolve(method === 'eth_accounts' ? [] : '0x1')),

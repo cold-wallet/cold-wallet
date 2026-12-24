@@ -15,7 +15,8 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 
 vi.unmock('./ColdWallet');
 const { chain } = vi.hoisted(() => ({ chain: { getPublicClient: vi.fn() } }));
-vi.mock('@metamask/detect-provider', () => ({ default: async () => ({}) }));
+const detected = vi.hoisted(() => ({ none: false }));
+vi.mock('@metamask/detect-provider', () => ({ default: async () => (detected.none ? null : {}) }));
 vi.mock('../../wagmiConfig', () => ({ wagmiConfig: () => ({}) }));
 vi.mock('@wagmi/core', () => ({ readContracts: vi.fn(async () => []), getPublicClient: chain.getPublicClient }));
 
@@ -26,6 +27,8 @@ const COLD = '0x00000000000000000000000000000000000000c0';
 
 /** the addresses whose ETH was read */
 let read: string[] = [];
+/** MetaMask on this device: what it gives as the page asks, and what it tells of later */
+const metaMask = { gives: async (): Promise<string[]> => [GIVEN], changed: (_: string[]): void => undefined };
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'Date', 'performance'] });
@@ -34,12 +37,15 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
   for (const say of ['error', 'info', 'warn'] as const) vi.spyOn(console, say).mockImplementation(() => undefined);
   read = [];
+  detected.none = false;
   chain.getPublicClient.mockReset().mockImplementation((_config: unknown, { chainId }: { chainId: number }) => (chainId === 1 ? {
     getBalance: async ({ address }: { address: string }) => { read.push(address); return address === GIVEN ? 15n * 10n ** 17n : 2n * 10n ** 18n; },
   } : null));
+  metaMask.gives = async () => [GIVEN];
   vi.stubGlobal('ethereum', {
-    request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? [GIVEN] : '0x1'),
-    on: () => undefined, removeListener: () => undefined,
+    isMetaMask: true,
+    request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? metaMask.gives() : '0x1'),
+    on: (event: string, f: (a: string[]) => void) => { if (event === 'accountsChanged') metaMask.changed = f; }, removeListener: () => undefined,
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -51,21 +57,24 @@ const run = async (seconds: number) => { for (let i = 0; i < seconds; i++) await
 const groups = () => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.list .group')].map((g) =>
   [g.querySelector('.group__name')?.textContent, [...g.querySelectorAll('.row')].map((r) => r.querySelector('.row__usd')?.textContent?.replace(/\s+/g, ' '))]));
 
-async function open() {
+/** @param given the accounts MetaMask gave on the last visit, as they are kept on this device */
+async function open(given?: string[]) {
   const settings = new UserSettings();
   // (as it is saved today: MetaMask on, small balances shown, both addresses on the wallet's list)
   settings.metaMask = { enabled: true, accounts: {}, hideSmallAssets: false };
   settings.addresses = [{ network: 'evm', address: GIVEN, addedAt: 1 }, { network: 'evm', address: COLD, name: 'Cold', addedAt: 2 }];
   const sealed = await sealUserDataHolder(new UserData('u1', settings, []), await newPinKey('2580'));
   const useHolder = () => useState<UserDataHolder>(sealed) as ReturnType<UserDataStorageFactory['createStorage']>;
-  const store = (): StorageFactory => {
-    const [repo, nullable] = StorageRepositoryFactory(new InMemoryStorage());
+  const store = (saved: Record<string, unknown> = {}): StorageFactory => {
+    const storage = new InMemoryStorage();
+    Object.entries(saved).forEach(([key, value]) => storage.setItem(key, JSON.stringify(value)));
+    const [repo, nullable] = StorageRepositoryFactory(storage);
     return { createStorage: repo, createStorageNullable: nullable };
   };
   render(<ColdWallet properties={{
     storageFactory: store(),
     userDataStorageFactory: { createStorage: useHolder } as UserDataStorageFactory,
-    integrationUserDataStorageFactory: store(),
+    integrationUserDataStorageFactory: store(given && { metamaskGiven: given }),
   }} />);
   await screen.findByText('Enter PIN');
   for (const d of '2580') fireEvent.click(screen.getByRole('button', { name: d }));
@@ -123,4 +132,26 @@ it('switched off, MetaMask leaves the rest of the wallet\'s settings as they wer
   const small = await screen.findByRole('button', { name: 'Hide small balances' });
   expect(small.getAttribute('aria-pressed')).toBe('false');
   expect(within(small.closest('.dlg__body') as HTMLElement).getByText('Cold')).toBeTruthy();
+}, 30_000);
+
+it('what MetaMask gives while the wallet is open is followed: another account joins it, one it stops giving is its own', async () => {
+  await open();
+  await act(async () => metaMask.changed([GIVEN, COLD]));
+  await waitFor(() => expect(groups()).toEqual({ MetaMask: ['1.5 ETH', '2 ETH'] }));
+  await act(async () => metaMask.changed([]));
+  await waitFor(() => expect(groups()).toEqual({ '0x0000…00a1': ['1.5 ETH'], Cold: ['2 ETH'] }));
+}, 30_000);
+
+it('while MetaMask hasn\'t answered yet, the address it gave last time is listed under it', async () => {
+  metaMask.gives = () => new Promise(() => undefined);
+  await open([GIVEN]);
+  expect(groups()).toEqual({ MetaMask: ['1.5 ETH'], Cold: ['2 ETH'] });
+}, 30_000);
+
+it('on a device without MetaMask, a wallet that has it on lists the address on its own', async () => {
+  vi.stubGlobal('ethereum', undefined);
+  detected.none = true;
+  await open([GIVEN]);
+  await run(4);
+  expect(groups()).toEqual({ '0x0000…00a1': ['1.5 ETH'], Cold: ['2 ETH'] });
 }, 30_000);
