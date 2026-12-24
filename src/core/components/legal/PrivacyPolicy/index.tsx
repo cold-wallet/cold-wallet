@@ -75,6 +75,9 @@ export default function PrivacyPolicy() {
             <p>To remove all of this, clear this site’s data in the settings of your web-browser. Creating or
                 importing another wallet removes the wallet it replaces.</p>
 
+            <p>If you scan the QR code of an address, the picture from your camera is looked at on your device only. It is
+                neither kept nor sent, and the camera is on only while the scan is open.</p>
+
             <h2>What leaves your device, and who receives it</h2>
             <p>The app runs in your web-browser and asks other services itself. Each of them receives your IP address
                 and your browser’s description of itself (its user-agent), as any website you open does, and what is

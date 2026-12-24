@@ -56,10 +56,10 @@ export function detectAddress(pasted: string): DetectedAddress {
   const said = pasted.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim();
   if (!said) return { kind: 'empty' };
   // (broken over lines where it was copied; with its network, "base:0x…", "ethereum:0x…@1", "ethereum:pay-0x…")
-  const text = said.replace(/\s+/g, '').replace(/^[a-z0-9-]+:(?:pay-)?(?=0x)/i, '').replace(/^(0x[0-9a-f]{40})@\d+/i, '$1')
-    // (a Bitcoin, Litecoin or Solana one to be paid to, "bitcoin:bc1…?amount=…": the address is whoever is paid,
-    // as here)
-    .replace(/^(?:bitcoin|litecoin|solana):([^?]+)(?:\?.*)?$/i, '$1');
+  const text = said.replace(/\s+/g, '').replace(/^[a-z0-9-]+:(?:pay-)?(?=0x)/i, '').replace(/^(0x[0-9a-f]{40})@(?:0x[0-9a-f]+|\d+)/i, '$1')
+    // (a Bitcoin, Litecoin, Solana, Tron or TON one to be paid to, "bitcoin:bc1…?amount=…", "ton://transfer/UQ…", as a
+    // wallet's QR has it: the address is whoever is paid, as here)
+    .replace(/^(?:bitcoin|litecoin|solana|tron):([^?]+)(?:\?.*)?$/i, '$1').replace(/^ton:\/\/transfer\/([^?/]+)(?:\?.*)?$/i, '$1');
   if (/^0x[0-9a-f]{40}[/?]/i.test(text)) return { kind: 'wrong', why: 'payment' };
   if (/^0x[0-9a-f]{40}$/i.test(text)) {
     const digits = text.slice(2);
