@@ -170,7 +170,8 @@ export interface SourcesProps {
     /** save the keys of an integration that is off, asking nobody; it is switched on apart from that */
     saveIntegrationKeys: (name: string, keys: Keys) => void,
     removeIntegrationKeys: (name: string) => void,
-    /** the wallets in this browser, and those connected that aren't here: MetaMask first, then by name */
+    /** the wallets in this browser, and those connected that aren't here: MetaMask first, then by name (Settings
+     *  lists the connected ones first) */
     browserWallets: BrowserWalletView[],
     /** those in this browser have been looked for (false for a moment as the page opens) */
     walletsSearched: boolean,

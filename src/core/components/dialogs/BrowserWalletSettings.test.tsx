@@ -117,8 +117,29 @@ describe('a wallet\'s settings', () => {
     expect((document.querySelector('.cfg-title img') as HTMLImageElement).getAttribute('src')).toBe(RABBY.icon);
     expect(screen.getByText('Rabby will ask which of its addresses to give this site')).toBeTruthy();
     expect(screen.getByText(/Nothing is read from it until you connect it/)).toBeTruthy();
-    expect(screen.getByText(/Read-only access/)).toBeTruthy();
+    expect(screen.getByText('Read-only: Cold Wallet asks only for your addresses, never for a signature, a transaction or your seed phrase.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Copy address ' + A })).toBeNull();
+  });
+
+  it('say, before MetaMask is allowed, that its list of permissions is the same for every site; not of another wallet, nor once it is on', () => {
+    const says = (key: string, view: BrowserWalletView) => {
+      const { unmount } = open(key, propsFor([view], [A]));
+      const said = !!screen.queryByText(/MetaMask shows every site the same list of permissions/);
+      unmount();
+      return said;
+    };
+    expect(says('metamask', metaMaskView())).toBe(true);
+    expect(says('metamask', metaMaskView({ switch: { asking: true } }))).toBe(true);
+    expect(says('metamask', metaMaskView({ on: true, given: [A] }))).toBe(false);
+    expect(says(RABBY.key, walletView(RABBY))).toBe(false);
+  });
+
+  it('show a bar while the wallet is waited for, and only then', () => {
+    const { unmount } = open('metamask', propsFor([metaMaskView({ switch: { asking: true } })]));
+    expect(screen.getByRole('progressbar', { name: 'Connecting… Allow it in MetaMask.' })).toBeTruthy();
+    unmount();
+    open('metamask', propsFor([metaMaskView()]));
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   it('say which other wallet gives an address too, and that it is counted once', () => {
@@ -151,6 +172,19 @@ describe('the wallets in the list', () => {
     expect(listed()).toEqual(['Rabby']);
     expect(row('Rabby').textContent).toContain('Found · not connected');
     expect(screen.queryByText('MetaMask', { selector: '.intg__name' })).toBeNull();
+  });
+
+  it('are listed with the connected first; one switched here stays in its place until the list is opened again', () => {
+    const phantom = (on: boolean) => walletView({ key: 'wallet:app.phantom', name: 'Phantom' }, { on });
+    const views = (metaMask: boolean, rabby: boolean) => [metaMaskView({ on: metaMask }), phantom(false), walletView(RABBY, { on: rabby })];
+    const { rerender } = open(null, propsFor(views(false, true)));
+    expect(listed()).toEqual(['Rabby', 'MetaMask', 'Phantom']);
+    rerender(<SettingsDialog props={propsFor(views(true, false))} onClose={vi.fn()} />);
+    expect(listed()).toEqual(['Rabby', 'MetaMask', 'Phantom']);
+    // (its own settings opened, and back)
+    fireEvent.click(screen.getByText('Phantom', { selector: '.intg__name' }));
+    fireEvent.click(document.querySelector('.backbtn') as HTMLElement);
+    expect(listed()).toEqual(['MetaMask', 'Phantom', 'Rabby']);
   });
 
   it('name the accounts they give here; none (locked, or none allowed to the site) is said so', () => {

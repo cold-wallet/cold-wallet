@@ -729,6 +729,11 @@ body {
 /* (a sentence, not a percentage: it wraps) */
 .scanline--waiting .scanline__txt { white-space: normal; line-height: 1.4; }
 .app:not(.m-classic) .scanline { grid-column: 1 / -1; }
+/* something is waited for, however long it takes (see WaitBar) */
+.waitbar { height: 3px; margin: 0 0 14px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.waitbar i { display: block; width: 30%; height: 100%; border-radius: inherit; background: var(--accent); animation: waitbar-run 1.6s ease-in-out infinite alternate; }
+@keyframes waitbar-run { from { transform: translateX(0); } to { transform: translateX(calc(100% / .3 - 100%)); } }
+@media (prefers-reduced-motion: reduce) { .waitbar i { width: 100%; animation: none; opacity: .5; } }
 
 /* ===== Overview ===== */
 .main { overflow-y: auto; padding: 28px 34px 40px; min-height: 0; }

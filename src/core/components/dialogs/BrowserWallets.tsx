@@ -6,6 +6,7 @@ import type { BrowserWalletView } from "../Props";
 import { uniqueAddresses } from "../../integrations/metamask/scanQueue";
 import { shortAddress, walletSource } from "../../ui/visual";
 import IntegrationRow from "./IntegrationRow";
+import useConnectedFirst from "./useConnectedFirst";
 import { askingWallet, flipWallet, walletRefused } from "./integrationSwitch";
 
 /** A phone or a tablet: a wallet there is an app, and the page is open in its own browser. */
@@ -22,7 +23,7 @@ function statusOf(props: SettingsProps, view: BrowserWalletView): string {
 }
 
 export default function BrowserWallets({ props }: { props: SettingsProps }) {
-  const here = props.browserWallets.filter((v) => v.here);
+  const here = useConnectedFirst(props.browserWallets.filter((v) => v.here), (v) => v.wallet.key, (v) => (v.on ? 0 : 1));
   // (still looked for, for a moment as the page opens: neither here nor missing yet)
   if (!here.length && !props.walletsSearched) return null;
   const phone = isPhone();
