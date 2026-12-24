@@ -121,11 +121,11 @@ export default function AddressesSettings({ props }: { props: AddressesSettingsP
     const close = () => { focusAfter.current = renaming ? moreOf(renaming.address) : '[data-add]'; setForm(null); };
     return (
       <div className="dlg__body" ref={panel} key="form">
-        <div className="cfg-head">
-          <Back onClick={close} />
-          <div className="cfg-title"><b>{renaming ? 'Name of the address' : 'Add address'}</b></div>
-        </div>
-        <AddressForm tracked={tracked} renaming={renaming} keyOf={props.refresh.keyOfAddress} onCancel={close}
+        <AddressForm head={<div className="cfg-head">
+                       <Back onClick={close} />
+                       <div className="cfg-title"><b>{renaming ? 'Name of the address' : 'Add address'}</b></div>
+                     </div>}
+                     tracked={tracked} renaming={renaming} keyOf={props.refresh.keyOfAddress} onCancel={close}
                      onSave={(address, name) => { props.saveAddress(address, name); setOpen(null); close(); }} />
       </div>
     );

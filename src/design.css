@@ -1579,6 +1579,31 @@ body:has(.scrim) { overflow: hidden; }
   .cfg-head .addr-add { padding: 0 10px; }
 }
 .addr-form__address { font-family: var(--mono) !important; }
+/* the address, and what takes it: a scan beside it; under it, on a phone, a paste too */
+.addr-form__row { display: flex; gap: 8px; }
+.addr-form__row input { flex: 1; min-width: 0; }
+.addr-form__takes { display: flex; gap: 8px; margin-top: 8px; }
+.btn.addr-form__take { display: flex; align-items: center; justify-content: center; gap: 8px; height: auto; min-height: 38px; padding: 0 14px; white-space: nowrap; }
+.addr-form__row .addr-form__take { flex: none; }
+.addr-form__take svg { width: 17px; height: 17px; flex: none; }
+/* what the camera sees (see QrScan), and where to hold the QR */
+.qr-view { position: relative; overflow: hidden; aspect-ratio: 16 / 9; max-height: calc(var(--h) * 50); width: 100%; border: 1px solid var(--line-2); border-radius: var(--r-md); background: #000; }
+.qr-view[hidden] { display: none; }
+.qr-view video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.qr-view.is-mirrored video { transform: scaleX(-1); }
+.qr-view__frame { position: absolute; left: 50%; top: 50%; height: 62%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
+.qr-view__frame i { position: absolute; width: 26px; height: 26px; border: 0 solid var(--accent); }
+.qr-view__frame i:nth-child(1) { left: 0; top: 0; border-width: 3px 0 0 3px; border-top-left-radius: 10px; }
+.qr-view__frame i:nth-child(2) { right: 0; top: 0; border-width: 3px 3px 0 0; border-top-right-radius: 10px; }
+.qr-view__frame i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 3px 3px; border-bottom-left-radius: 10px; }
+.qr-view__frame i:nth-child(4) { right: 0; bottom: 0; border-width: 0 3px 3px 0; border-bottom-right-radius: 10px; }
+@media (max-width: 560px) { .qr-view { aspect-ratio: 3 / 4; } .qr-view__frame { height: auto; width: 78%; } }
+.qr-said { min-height: 1.5em; margin: 8px 0 10px; font-size: 12.5px; line-height: 1.5; color: var(--warn); }
+.qr-off { text-align: center; padding: 26px 18px; border: 1px dashed var(--line-2); border-radius: var(--r-md); }
+.qr-off svg { width: 38px; height: 38px; color: var(--ink-3); }
+.qr-off b { display: block; margin-top: 10px; font-size: 15px; }
+.qr-off p { margin: 8px auto 18px; max-width: 380px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.qr-off .btn { flex: none; padding: 0 22px; }
 .addr-form__opt { margin-left: 6px; letter-spacing: 0; text-transform: none; font-weight: 400; }
 .addr-form__whole { display: block; margin-bottom: 16px; font-family: var(--mono); font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
 .cfg-link { display: inline-flex; align-items: center; gap: 4px; margin: 14px 0 0; padding: 6px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }

@@ -282,6 +282,16 @@ describe('adding one', () => {
     expect(props.saveAddress).not.toHaveBeenCalled();
   });
 
+  it('Back leaves it for the list, nothing added', () => {
+    const { props } = show([]);
+    const f = form();
+    expect(document.querySelector('.cfg-title')?.textContent).toBe('Add address');
+    type(f.address, NEW);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(document.querySelector('.cfg-title')?.textContent).toBe('Addresses');
+    expect(props.saveAddress).not.toHaveBeenCalled();
+  });
+
   it('in the demo, asks for a wallet of one\'s own', () => {
     show([{ address: A }], { demoPage: true });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));

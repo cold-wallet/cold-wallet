@@ -6,7 +6,7 @@ describe('a pasted address', () => {
   it('of an EVM network is taken however it was copied, in lower case', () => {
     const it = { kind: 'evm', address: EVM.toLowerCase() };
     for (const text of [EVM, EVM.toLowerCase(), '0x' + EVM.slice(2).toUpperCase(), '0X' + EVM.slice(2), `  ${EVM}\n`, EVM.slice(0, 20) + '\n' + EVM.slice(20),
-      '\u200e' + EVM, `ethereum:${EVM}`, `ethereum:${EVM}@1`, `ethereum:pay-${EVM}`, `base:${EVM}`]) {
+      '\u200e' + EVM, `ethereum:${EVM}`, `ethereum:${EVM}@1`, `ethereum:${EVM}@0x1`, `ethereum:pay-${EVM}`, `base:${EVM}`]) {
       expect(detectAddress(text)).toEqual(it);
     }
   });
@@ -51,13 +51,15 @@ describe('a pasted address', () => {
 
   it('of Tron is taken as it is written; one with a character wrong isn\'t', () => {
     const tron = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
-    expect(detectAddress(` ${tron}\n`)).toEqual({ kind: 'tron', address: tron });
+    for (const text of [` ${tron}\n`, `tron:${tron}`, `tron:${tron}?amount=1`]) expect(detectAddress(text)).toEqual({ kind: 'tron', address: tron });
     expect(detectAddress(tron.slice(0, -1) + 'u')).toEqual({ kind: 'wrong', why: 'checksum' });
     expect(detectAddress(tron.toLowerCase())).toEqual({ kind: 'wrong', why: 'unknown' });
   });
 
   it('of TON is taken however it is written, as wallets show it now', () => {
     const shown = 'UQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_p0p';
+    // (as a wallet's QR has it)
+    for (const text of [`ton://transfer/${shown}`, `ton://transfer/${shown}?amount=1&text=x`]) expect(detectAddress(text)).toEqual({ kind: 'ton', address: shown });
     for (const text of ['EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs', shown, 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id/sDs',
       '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe']) {
       expect([text, detectAddress(text)]).toEqual([text, { kind: 'ton', address: shown }]);
