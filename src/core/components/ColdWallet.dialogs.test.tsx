@@ -180,6 +180,12 @@ describe('Add asset', () => {
     expect(heading('Add asset')).toBeNull();
   });
 
+  it('"Connect a source" of an empty wallet opens Settings at its start', async () => {
+    await start();
+    fireEvent.click(screen.getByText('Connect a source'));
+    await waitFor(() => expect(settingsMain()).toBeTruthy());
+  });
+
   it('"Import it" of an empty wallet opens the import in Settings', async () => {
     await start();
     await openAdd();
