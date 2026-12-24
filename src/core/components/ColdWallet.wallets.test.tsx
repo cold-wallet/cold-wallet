@@ -79,7 +79,7 @@ async function open(given?: string[]) {
   await screen.findByTitle('Settings');
   for (let i = 0; i < 20 && Object.values(groups()).flat().length < 2; i++) await pass(1_000);
 }
-const openSettings = async () => { fireEvent.click(screen.getByTitle('Settings')); await screen.findByText('Integrations'); };
+const openSettings = async () => { fireEvent.click(screen.getByTitle('Settings')); await screen.findByText('Exchanges and banks'); };
 const metaMaskRow = () => screen.getByText('MetaMask', { selector: '.intg__name' }).closest('.intg') as HTMLElement;
 
 it('lists the address MetaMask gives under MetaMask, the other on its own; MetaMask off, each on its own, as much in it', async () => {
@@ -189,7 +189,7 @@ describe('with two extensions, each announcing itself', () => {
     expect(rabby.provider.request).not.toHaveBeenCalled(); // (nothing is read from it until it is connected)
     expect(walletRow('Rabby Wallet').textContent).toContain('Found · not connected');
     // (MetaMask first, then by name)
-    expect([...document.querySelectorAll('.intg-grid--even .intg__name')].map((n) => n.textContent)).toEqual(['MetaMask', 'Coinbase Wallet', 'Rabby Wallet']);
+    expect([...(screen.getByText('Wallets').closest('.sect') as HTMLElement).querySelectorAll('.intg-grid:not(.intg-grid--after) .intg__name')].map((n) => n.textContent)).toEqual(['MetaMask', 'Coinbase Wallet', 'Rabby Wallet']);
     flip('Rabby Wallet');
     await waitFor(() => expect(groups()).toEqual({ MetaMask: ['1.5 ETH'], 'Rabby Wallet': ['2 ETH'] }));
     expect(walletRow('Rabby Wallet').textContent).toContain('2 addresses');

@@ -56,11 +56,11 @@ describe('Settings in the demo', () => {
     expect(props.integrationSwitches.turn).toHaveBeenCalledWith('binance', false);
   });
 
-  it('offers to add an exchange right under the integrations, and addresses after it', () => {
+  it('adding another wallet leads to creating one of one\'s own', () => {
     demoSettings(null);
-    const add = screen.getByText(/Add exchange integration/);
-    const addresses = screen.getByRole('button', { name: 'Addresses' });
-    expect(add.compareDocumentPosition(addresses) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Add another wallet/ }));
+    expect(screen.getByRole('dialog', { name: 'Not in the demo' }).textContent).toMatch(/an address of your own/);
+    expect(screen.queryByLabelText('Address')).toBeNull();
   });
 
   it('switches a sample integration from the list without connecting anything', () => {
@@ -166,7 +166,7 @@ describe('the rows of Settings, from the keyboard', () => {
   it('are buttons, and the keyboard goes on from Back, then from the row left', () => {
     const props = new Proxy({
       demoPage: true, isDemoMode: true,
-      userDataHolder: {}, userData: { id: 'd', assets: [], settings: {} }, integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, refresh: { store: idleStore }, allAssets: [],
+      userDataHolder: {}, userData: { id: 'd', assets: [], settings: { addresses: [{ network: 'evm', address: '0x00000000000000000000000000000000000000a1', addedAt: 0 }] } }, integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() }, refresh: { store: idleStore }, allAssets: [],
       priceService: { usdOf: () => 1 }, browserWallets: [metaMaskView()], walletsSearched: true,
     } as Record<string, unknown>, { get: (t, k: string) => (k in t ? t[k] : /^set/.test(k) ? vi.fn() : undefined) }) as unknown as Props;
     render(<SettingsDialog props={props} onClose={vi.fn()} />);

@@ -23,7 +23,7 @@ async function enterPin() {
   fireEvent.click(screen.getByTitle('Confirm'));
   await screen.findByTitle('Settings');
 }
-const openSettings = async () => { fireEvent.click(screen.getByTitle('Settings')); await screen.findByText('Integrations'); };
+const openSettings = async () => { fireEvent.click(screen.getByTitle('Settings')); await screen.findByText('Exchanges and banks'); };
 const closeSettings = () => fireEvent.click(screen.getByTitle('Close'));
 const row = () => screen.getByText('MetaMask', { selector: '.intg__name' }).closest('.intg') as HTMLElement;
 const flip = () => fireEvent.click(row().querySelector('.switch') as HTMLElement);

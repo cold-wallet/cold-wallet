@@ -80,7 +80,7 @@ describe('the list of exchanges to add', () => {
 });
 
 describe('the order of the exchanges and banks', () => {
-  const names = () => [...document.querySelectorAll('.intg-grid:not(.intg-grid--after):not(.intg-grid--even) .intg__name')].map((n) => n.textContent);
+  const names = () => [...(document.querySelector('.intg-grid') as HTMLElement).querySelectorAll('.intg__name')].map((n) => n.textContent);
   /** Binance with keys (on, or off), and the ccxt exchanges given */
   const wallet = (binanceOn: boolean, integrations: Record<string, unknown>) => {
     const props = settings({}, integrations);

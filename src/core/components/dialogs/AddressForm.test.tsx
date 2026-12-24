@@ -80,19 +80,19 @@ describe('taking the address', () => {
   it('a laptop reads it off a QR: it comes to the form to be looked at, the name typed before kept, and is added only then', async () => {
     const camera = putCamera();
     copied(EVM); // (a laptop pastes with its keyboard)
-    const { onSave } = show({ head: <h4>Add address</h4> });
+    const { onSave } = show({ head: <h4>Add a wallet</h4> });
     fireEvent.change(name(), { target: { value: 'Phone' } });
     await screen.findByRole('button', { name: 'Scan QR' });
     expect(button('Paste')).toBeNull();
     await scan();
-    expect(screen.queryByText('Add address')).toBeNull(); // (the camera has a head of its own)
+    expect(screen.queryByText('Add a wallet')).toBeNull(); // (the camera has a head of its own)
     camera.shows(`ethereum:${EVM}@1`);
     await waitFor(() => expect(screen.queryByLabelText('Address')).toBeTruthy());
     expect(camera.on()).toBe(0);
     expect([address().value, name().value]).toEqual([EVM.toLowerCase(), 'Phone']);
     expect(screen.getByText(/^EVM address/)).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add wallet' }));
     expect(onSave.mock.calls).toEqual([[EVM.toLowerCase(), 'Phone']]);
   });
 

@@ -7,7 +7,7 @@ import type { SettingsStart } from "../dialogs/settingsNav";
 /** The window open over the dashboard: one at a time. `n` tells each opening apart, so a window opened again
  *  starts as new (nothing typed in it before is there). */
 type DashboardWindow = { n: number } & (
-    | { kind: 'add' }
+    | { kind: 'add', wallet?: boolean }
     | { kind: 'edit', asset: AssetDTO }
     | { kind: 'delete', asset: AssetDTO }
     | { kind: 'settings', start: SettingsStart }
@@ -29,10 +29,11 @@ export default function useDashboardWindows(addFirst: boolean, onAddShown?: () =
     }, [addFirst]);
 
     const openAdd = () => show({ kind: 'add' });
+    const openAddWallet = () => show({ kind: 'add', wallet: true });
     const openSettings = (start: SettingsStart = null) => show({ kind: 'settings', start });
     const openImport = () => openSettings('import');
     const editAsset = (asset: AssetDTO) => show({ kind: 'edit', asset });
     const deleteAsset = (asset: AssetDTO) => show({ kind: 'delete', asset });
 
-    return { open, closeWindow, openAdd, openSettings, openImport, editAsset, deleteAsset };
+    return { open, closeWindow, openAdd, openAddWallet, openSettings, openImport, editAsset, deleteAsset };
 }

@@ -95,7 +95,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     addFirst?: boolean,
     onAddShown?: () => void,
 }) {
-    const { open, closeWindow, openAdd, openSettings, openImport, editAsset, deleteAsset } = useDashboardWindows(addFirst, onAddShown);
+    const { open, closeWindow, openAdd, openAddWallet, openSettings, openImport, editAsset, deleteAsset } = useDashboardWindows(addFirst, onAddShown);
     const [hot, setHotNow] = useState<string | null>(null);
     // the charts and the legend share the focus: leaving one for the other keeps it (useLingeringHover)
     const setHot = useLingeringHover(setHotNow);
@@ -360,6 +360,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
             {/* CRUD dialogs (new look, real mechanics); settings restyled in a later phase */}
             {open?.kind === 'add' || open?.kind === 'edit'
                 ? <EditDialog key={open.n} props={props} editing={open.kind === 'edit' ? open.asset : null}
+                              wallet={open.kind === 'add' && open.wallet}
                               onClose={closeWindow} onSettings={openSettings} />
                 : null}
             {open?.kind === 'delete' ? <ConfirmDelete key={open.n} props={props} asset={open.asset} onClose={closeWindow} /> : null}
@@ -553,7 +554,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                 </div>
 
                 {empty ? (
-                    <StartPanel sourcesOn={anySourceOn} searching={awaited.some((a) => !a.progress.waiting) || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={() => openSettings()} onImport={openImport} />
+                    <StartPanel sourcesOn={anySourceOn} searching={awaited.some((a) => !a.progress.waiting) || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={() => openSettings()} onAddWallet={openAddWallet} onImport={openImport} />
                 ) : (<>
                 {!single && <div className="cards">
                     {classes.map((c) => {

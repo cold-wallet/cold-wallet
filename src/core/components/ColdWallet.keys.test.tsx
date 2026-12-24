@@ -50,7 +50,7 @@ async function openApp(settings: Partial<UserSettings>, strict = false) {
   await screen.findByTitle('Settings');
   return async () => (await openUserDataHolder(holder as UserDataHolder, PIN)).data.settings;
 }
-const openSettings = async () => { fireEvent.click(screen.getByTitle('Settings')); await screen.findByText('Integrations'); };
+const openSettings = async () => { fireEvent.click(screen.getByTitle('Settings')); await screen.findByText('Exchanges and banks'); };
 const row = (name: string) => within(document.querySelector('.intg-grid') as HTMLElement).getByRole('button', { name }).closest('.intg') as HTMLElement;
 const switchOf = (name: string) => row(name).querySelector('.switch') as HTMLElement;
 const isOn = (el: Element) => el.classList.contains('on');

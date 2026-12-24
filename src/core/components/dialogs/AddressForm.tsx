@@ -1,14 +1,15 @@
-// components/dialogs/AddressForm.tsx — an address to track, and what to call it: in Settings → Addresses and
-// in Add asset. The network is told by the address itself (see detectAddress). It is typed, pasted, or read off a QR
+// components/dialogs/AddressForm.tsx — an address to track, and what to call it: in Settings and in
+// Add asset. The network is told by the address itself (see detectAddress). It is typed, pasted, or read off a QR
 // with the camera (see QrScan). Renaming, the address stays.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { TrackedAddress } from '../../domain/UserData';
 import { NAME_ERROR_TEXT, validateAssetName } from '../../utils/amount';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
 import { shortAddress } from '../../ui/visual';
 import { trackedAddress } from '../../integrations/metamask/walletAddresses';
 import { widerKey } from '../../integrations/chains/chainAddresses';
-import { hasCamera, isTouch } from '../../utils/qrCamera';
+import { isTouch } from '../../utils/qrCamera';
+import { useHasCamera } from '../../utils/useWalletWays';
 import QrScan from './QrScan';
 
 /** What is read of an address of each network, said once it is pasted. */
@@ -64,13 +65,7 @@ export default function AddressForm({ head, tracked, initial = '', renaming, key
   // phone with its camera. (Not asked for, nor its library loaded, before that is pressed.)
   const touch = isTouch();
   const canPaste = touch && !!navigator.clipboard?.readText;
-  const [camera, setCamera] = useState(false);
-  useEffect(() => {
-    if (renaming) return;
-    let here = true;
-    void hasCamera().then((has) => { if (here) setCamera(has); });
-    return () => { here = false; };
-  }, [renaming]);
+  const camera = !!useHasCamera();
   const [scanning, setScanning] = useState(false);
   const [notPasted, setNotPasted] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -177,7 +172,7 @@ export default function AddressForm({ head, tracked, initial = '', renaming, key
       </div>
       <div className="dialog__actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn--p">{renaming ? 'Save' : 'Add address'}</button>
+        <button type="submit" className="btn btn--p">{renaming ? 'Save' : 'Add wallet'}</button>
       </div>
     </form>
     </>
