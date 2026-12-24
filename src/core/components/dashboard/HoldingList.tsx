@@ -5,7 +5,7 @@ import AssetDTO from "../../domain/AssetDTO";
 import type { RefreshControls } from "../Props";
 import { assetView, sourceView } from "../../refresh/describe";
 import type { RefreshStatus } from "../../refresh/refreshState";
-import { isAddressSource } from "../../refresh/scopeKeys";
+import { isAddressSource, isBrowserWallet } from "../../refresh/scopeKeys";
 import type { SidebarGroup, Valued } from "../../ui/portfolio";
 import type { SourceNames } from "../../ui/sourceNames";
 import { isOwnGroup, MANUAL_SOURCE } from "../../ui/visual";
@@ -71,8 +71,8 @@ export default function HoldingList({ groups, awaited, smallFound, empty, query,
                                 className="act act--sm refresh group__refresh"
                                 label={'Refresh ' + g.label}
                                 store={refresh.store}
-                                // (an address by its name; the others as the refresh tooltips call them: "Kraken")
-                                view={(status, now) => sourceView(status, g.k, now, refresh.scopesOf?.(g.k), isAddressSource(g.k) ? g.label : undefined, names.ofPart)}
+                                // (an address or a wallet by its name; the others as the refresh tooltips call them: "Kraken")
+                                view={(status, now) => sourceView(status, g.k, now, refresh.scopesOf?.(g.k), isAddressSource(g.k) || isBrowserWallet(g.k) ? g.label : undefined, names.ofPart)}
                                 onClick={() => refresh.refreshSource(g.k)}
                             />
                         )}

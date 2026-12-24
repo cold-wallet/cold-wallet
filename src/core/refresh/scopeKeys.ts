@@ -45,6 +45,11 @@ export const MONOBANK_RETRY_DELAYS_MS = [MONOBANK_MIN_GAP_MS, MONOBANK_MIN_GAP_M
 export const monobankRatesLimits = {freshMs: () => MONOBANK_RATES_INTERVAL_MS, minGapMs: () => MONOBANK_MIN_GAP_MS};
 
 export const METAMASK = 'metamask';
+/** A wallet in the browser other than MetaMask, as a source on the dashboard: its key is this and the identifier
+ *  the wallet gives itself ('wallet:io.rabby'). MetaMask keeps the key it has always had. */
+export const WALLET_SOURCE = 'wallet:';
+/** A wallet in the browser, as a source: MetaMask or another. */
+export const isBrowserWallet = (key: string) => key === METAMASK || (key.startsWith(WALLET_SOURCE) && key.length > WALLET_SOURCE.length);
 /** A MetaMask holding's refresh scope (one token on one chain for one address). */
 export const metaMaskScope = (assetId: string) => `${METAMASK}/${assetId}`;
 

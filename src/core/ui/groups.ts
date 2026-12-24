@@ -5,11 +5,11 @@ import AssetDTO from '../domain/AssetDTO';
 import type { UserSettings } from '../domain/UserData';
 import { switchedOn } from '../integrations/integrationKeys';
 import { trackedAddresses } from '../integrations/metamask/walletAddresses';
-import { isAddressSource } from '../refresh/scopeKeys';
+import { isAddressSource, isBrowserWallet } from '../refresh/scopeKeys';
 import { addressSource, assetSource, integrationSource, isManual, isOwnGroup, METAMASK_SOURCE, OWN_GROUP, ownGroupSource, type SourceMeta } from './visual';
 
-/** MetaMask's and an address's: they list only what they hold, a balance typed in is never put in them. */
-export const isWalletGroup = (key: string): boolean => key === METAMASK_SOURCE.key || isAddressSource(key);
+/** A wallet's in the browser (MetaMask's) and an address's: they list only what they hold, a balance typed in is never put in them. */
+export const isWalletGroup = (key: string): boolean => isBrowserWallet(key) || isAddressSource(key);
 
 /** The sources on now that a balance typed in can be put in, each once: the integrations switched on, then any
  *  other a balance comes from (the demo's, which has no settings for them); not MetaMask or the addresses. */

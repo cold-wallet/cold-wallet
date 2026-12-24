@@ -1,5 +1,5 @@
-import AssetDTO, { AssetType } from '../domain/AssetDTO';
-import { sourceNames } from './sourceNames';
+import AssetDTO, { AssetType, METAMASK_WALLET, type BrowserWallet } from '../domain/AssetDTO';
+import { sourceNames as namesOf } from './sourceNames';
 
 const address = (n: string) => '0x' + n.padStart(40, '0');
 const [A, B, C, D] = ['aa', 'bb', 'cc', 'dd'].map(address);
@@ -8,6 +8,9 @@ const scope = (a: string) => `address:${a}/metamask USDC Polygon ${a}`;
 const held = (a: string, metaMask: boolean) => Object.assign(
   new AssetDTO(`metamask USDC Polygon ${a}`, 'USDC', '1', `USDC Polygon ${a}`, 8, AssetType.crypto, false, false, false, false, null, metaMask),
   { address: a });
+/** the names with these addresses under MetaMask */
+const sourceNames = (metaMask: string[], names: ReadonlyMap<string, string>, assets: AssetDTO[]) =>
+  namesOf(new Map(metaMask.map((k) => [k, METAMASK_WALLET])), names, assets);
 
 describe('what the tooltips call a source', () => {
   it('is MetaMask for the address it counts, as on the dashboard', () => {
@@ -62,5 +65,27 @@ describe('what the tooltips call a source', () => {
     expect(names.ofScope('metamask/metamask USDC Base 0xabc')).toBe('MetaMask');
     expect(names.ofScope('binance/spot')).toBe('Binance');
     expect(names.ofSources(['metamask', 'okx', 'ccxt:kraken'])).toEqual(['MetaMask', 'OKX', 'Kraken']);
+  });
+});
+
+describe('with another wallet in the browser beside MetaMask', () => {
+  const rabby: BrowserWallet = { key: 'wallet:io.rabby', name: 'Rabby' };
+  const inRabby = (a: string) => Object.assign(held(a, false), { wallet: rabby });
+
+  it('each is called by its own name, and says which of its addresses only where it has several itself', () => {
+    const names = namesOf(new Map([[key(A), METAMASK_WALLET], [key(B), rabby], [key(C), rabby]]), new Map([[key(B), 'Main']]),
+      [held(A, true), inRabby(B), inRabby(C), held(D, false)]);
+    expect(names.ofScope(scope(A))).toBe('MetaMask');
+    expect(names.ofScope(scope(B))).toBe('Rabby Main');
+    expect(names.ofScope(scope(C))).toBe('Rabby 0x0000…00cc');
+    expect(names.ofPart(scope(A))).toBe('USDC on Polygon');
+    expect(names.ofPart(scope(B))).toBe('Main · USDC on Polygon');
+  });
+
+  it('all of one wallet\'s addresses are that wallet, whatever is missing of the other', () => {
+    const names = namesOf(new Map(), new Map(), [held(A, true), held(D, true), inRabby(B), inRabby(C)]);
+    expect(names.ofSources([key(B), key(C)])).toEqual(['Rabby']);
+    expect(names.ofSources([key(A), key(B), key(C)])).toEqual(['MetaMask 0x0000…00aa', 'Rabby']);
+    expect(names.ofSources([key(A), key(D), key(B)])).toEqual(['MetaMask', 'Rabby 0x0000…00bb']);
   });
 });

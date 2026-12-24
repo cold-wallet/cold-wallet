@@ -7,7 +7,7 @@ import {dueForPoll, planManual, stateOf} from "../../refresh/refreshState";
 import {DEMO_REFRESH_MS} from "../../refresh/demo";
 import {addressScope, assetIdOfAddressScope, isAddressScope, isChainScope, METAMASK, metaMaskScope} from "../../refresh/scopeKeys";
 import StorageFactory from "../../domain/StorageFactory";
-import AssetDTO, {crypto} from "../../domain/AssetDTO";
+import AssetDTO, {crypto, METAMASK_WALLET} from "../../domain/AssetDTO";
 import {chainIdToName} from "./MetaMaskChains";
 import BinanceCurrencyResponse from "../binance/BinanceCurrencyResponse";
 import CoinGeckoCurrencyResponse from "../coingecko/CoinGeckoCurrencyResponse";
@@ -17,7 +17,7 @@ import {createDemoAddressAssets, createDemoMetamaskAssets} from "../../utils/Dem
 import {afterBatch, afterCatchUp, askedProgress, askPopular, balancesOf, behindAfter, behindOf, BehindPart, nextScan, popularGrew, readScanStates, scanOf, scanProgress, searchAllAgain, tokenPlaces, uniqueAddresses, wasSearched, wentThrough, withoutAddress} from "./scanQueue";
 import {searchOrder} from "./searchOrder";
 import {RestingNetworks} from "./networkRefusal";
-import {addressLabel, addressSourceKey, metaMaskAddresses, trackedAddresses} from "./walletAddresses";
+import {addressesByWallet, addressLabel, addressSourceKey, trackedAddresses} from "./walletAddresses";
 import {errorKind} from "../../utils/errorKind";
 import useMetaMaskProvider from "./useMetaMaskProvider";
 import useBalanceReader, {REDUCE_BATCH_SIZE_ERROR} from "./useBalanceReader";
@@ -130,7 +130,7 @@ export default function useMetaMaskLoader(
     // Those counted under MetaMask: given by it here, while it is on (until it has answered on this visit,
     // those it gave last time). Each of the others is a source of its own (see walletAddresses).
     const given = (answered ? wallet?.accounts : Array.isArray(lastGiven) ? lastGiven : null) || NONE_GIVEN;
-    const inMetaMask = useMemo(() => metaMaskAddresses(metaMaskKept, given), [metaMaskKept, given]);
+    const inWallets = useMemo(() => addressesByWallet([{wallet: METAMASK_WALLET, enabled: metaMaskKept, given}]), [metaMaskKept, given]);
     // what it answers is kept for next time, while the wallet is open (locked, the wallet's store keeps
     // nothing)
     useEffect(() => {
@@ -141,7 +141,7 @@ export default function useMetaMaskLoader(
     }, [isDemoMode, answered, wallet?.accounts, loadingUserDataAllowed, lastGiven]);
     const names = useMemo(() => new Map(tracked.map(a => [a.address, a.name])), [tracked]);
     /** the source an address's balances are counted under */
-    const sourceOf = (address: string) => inMetaMask.has(address.toLowerCase()) ? METAMASK : addressSourceKey(address);
+    const sourceOf = (address: string) => inWallets.get(address.toLowerCase())?.key ?? addressSourceKey(address);
     const reading = scanAccounts.length > 0;
     /** a holding's refresh scope: under its address (its id ends with it), whichever source counts it, so
      *  that it never changes; the demo's samples of MetaMask's have no address, and are under MetaMask */
@@ -185,6 +185,7 @@ export default function useMetaMaskLoader(
             // The id is the same whichever way it is counted (MetaMask's, or the address's own): a holding
             // keeps its history when MetaMask is switched off, locked, or not on the device the wallet
             // is opened on.
+            const wallet = inWallets.get(address);
             const asset = new AssetDTO(
                 id,
                 balance.symbol,
@@ -197,8 +198,9 @@ export default function useMetaMaskLoader(
                 false,
                 false,
                 null,
-                inMetaMask.has(address),
+                wallet?.key === METAMASK,
             );
+            if (wallet && wallet.key !== METAMASK) asset.wallet = wallet;
             asset.address = address;
             asset.addressName = addressLabel(address, names.get(address));
             asset.chainId = balance.chainId;
@@ -206,7 +208,7 @@ export default function useMetaMaskLoader(
         })
         // All inputs the memo reads: with only metaMaskUserData here, it froze on the first render
         // (demo mode not on yet / binanceCurrencies still null) and stayed [] until balances changed.
-    }, [isDemoMode, metaMaskKept, demoAssets, binanceCurrencies, reading, scanAccounts, inMetaMask, names, metaMaskUserData])
+    }, [isDemoMode, metaMaskKept, demoAssets, binanceCurrencies, reading, scanAccounts, inWallets, names, metaMaskUserData])
 
 
     // Addresses taken off the wallet (see forgetMetaMaskAddress), or of a wallet another one replaced (see

@@ -4,7 +4,7 @@ import UserDataHolder from "../domain/UserDataHolder";
 import type {ImportedWallet, PinCheck} from "../services/storedWallet";
 import type {PassPhraseKind, V3Info} from "../services/KeyVault";
 import type {PasskeyCandidate} from "../services/passkey";
-import AssetDTO from "../domain/AssetDTO";
+import AssetDTO, {type BrowserWallet} from "../domain/AssetDTO";
 import BinanceCurrencyResponse from "../integrations/binance/BinanceCurrencyResponse";
 import OkxCurrencyResponse from "../integrations/okx/OkxCurrencyResponse";
 import FiatCurrency from "../fiatCurrencies/FiatCurrency";
@@ -58,6 +58,8 @@ export interface RefreshControls {
     /** the refresh scopes a source's button shows, where it isn't simply its key: MetaMask's are those of
      *  the addresses it gives here (undefined: its key) */
     scopesOf?: (sourceKey: string) => string[] | undefined;
+    /** the wallets in the browser that addresses may be counted under here (none given: MetaMask alone) */
+    wallets?: BrowserWallet[];
 }
 
 /** The open wallet: its data, how it opens and locks, its backups. */
