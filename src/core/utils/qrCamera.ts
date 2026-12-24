@@ -57,6 +57,8 @@ export function readQrCodes(video: HTMLVideoElement, tell: {
   /** the start under way or the camera on: what comes of an earlier one is let go */
   let turn = 0;
   let working = false;
+  /** the user said no to it: it isn't asked for again until the browser says it is allowed */
+  let turnedDown = false;
   let stream: MediaStream | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const canvas = document.createElement('canvas');
@@ -72,6 +74,7 @@ export function readQrCodes(video: HTMLVideoElement, tell: {
   };
   const failed = (why: CameraProblem) => {
     off();
+    turnedDown = why === 'denied';
     tell.problem(why);
     if (why === 'busy') timer = setTimeout(start, BUSY_MS);
   };
@@ -91,6 +94,7 @@ export function readQrCodes(video: HTMLVideoElement, tell: {
       // (closed while the browser was asking: the camera doesn't stay on)
       if (mine !== turn) { letGo(got); return; }
       stream = got;
+      turnedDown = false;
       const [track] = got.getVideoTracks();
       track.onended = () => failed('busy'); // (taken away, or unplugged)
       video.srcObject = got;
@@ -118,13 +122,13 @@ export function readQrCodes(video: HTMLVideoElement, tell: {
     }
   }
 
-  // Away from the page, the camera is off. Back on it, on again: not where it was turned down, which would ask the
-  // user again and again; there only once the browser says it is allowed.
+  // Away from the page, the camera is off. Back on it, or with another camera connected, on again: not where it was
+  // turned down, which would ask the user again and again; there only once the browser says it is allowed. (Allowed for
+  // one time only, it never says so: what isn't a refusal isn't held back by that.)
   let allowed: PermissionStatus | null = null;
-  const mayAsk = () => !allowed || allowed.state === 'granted';
-  let wasOn = true;
+  const mayAsk = () => !turnedDown || !allowed || allowed.state === 'granted';
   const onSight = () => {
-    if (document.hidden) { wasOn = working; off(); } else if (wasOn || mayAsk()) void start();
+    if (document.hidden) off(); else if (mayAsk()) void start();
   };
   const onAllowed = () => { if (allowed?.state === 'granted') void start(); };
   const onDevices = () => { if (mayAsk()) void start(); };

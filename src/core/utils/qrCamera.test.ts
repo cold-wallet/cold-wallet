@@ -107,6 +107,27 @@ describe('a camera that can\'t be had', () => {
     expect(camera.getUserMedia).toHaveBeenCalledTimes(1);
     camera.permission('granted');
     await vi.waitFor(() => expect(s.on).toHaveBeenCalled());
+    // (allowed since, the refusal is over: away from the page and back, it is on again)
+    camera.permission('prompt');
+    sight(true);
+    sight(false);
+    await vi.waitFor(() => expect(s.on).toHaveBeenCalledTimes(2));
+  });
+
+  it('in use elsewhere or missing, is on once that is over, also where the browser asks for it each time (the permission stays "prompt")', async () => {
+    const over = {
+      NotReadableError: () => { sight(true); sight(false); }, // (the user goes to the app that has it, and comes back)
+      NotFoundError: () => navigator.mediaDevices.dispatchEvent(new Event('devicechange')),
+    };
+    for (const [error, then] of Object.entries(over)) {
+      putCamera({ refusals: [error], state: 'prompt' });
+      const s = scan();
+      await vi.waitFor(() => expect(s.problem).toHaveBeenCalled());
+      await wait(20);
+      then();
+      await vi.waitFor(() => expect(s.on).toHaveBeenCalled(), { timeout: 500 });
+      stop();
+    }
   });
 
   it('in use elsewhere, or unplugged, is asked for again after a while', async () => {
