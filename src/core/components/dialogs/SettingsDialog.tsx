@@ -1,21 +1,19 @@
 // components/dialogs/SettingsDialog.tsx — settings modal (new look, real mechanics).
 // Keeps where it is (see settingsNav), and routes by it:
-//   integrationWindowNameSelected → AddressesSettings ('addresses'), MetaMaskConfig ('metamask') or IntegrationForm (an integration with keys)
+//   integrationWindowNameSelected → AddressesSettings ('addresses'), BrowserWalletConfig (a wallet in the browser: 'metamask', 'wallet:…') or IntegrationForm (an integration with keys)
 //   importOrExportSettingRequested → Export / Import (a backup token)
 //   pinCodeSettingsRequested → ChangePin (own compact dialog; there is no "remove": a PIN is required)
 //   passPhraseSettingsRequested → PassPhraseSettings (own compact dialogs; set or change, never remove)
-//   else → default view (Integrations · Data · Security)
+//   else → default view (Integrations · Wallets in this browser · Backup · Security)
 import React, { useEffect, useRef, useState } from "react";
 import type { SettingsAppProps, SettingsNav, SettingsProps, SettingsStart } from "./settingsNav";
 import type { PinSaved } from "../Props";
 import usePassPhraseJustSet from "../passphrase/usePassPhraseJustSet";
-import { givenHere, isConfigured, keptMetaMaskAddresses } from "./integrationActions";
 import { PARTNERS, integrationLook } from "./partners";
 import IntegrationForm from "./IntegrationForm";
-import { keysSaved } from "../../integrations/integrationKeys";
+import { isSwitchedOn, keysSaved } from "../../integrations/integrationKeys";
 import { incompleteText, onState, refusalText } from "../../integrations/connecting";
 import { useRefreshStatus } from "../../refresh/useRefreshTracker";
-import { uniqueAddresses } from "../../integrations/metamask/scanQueue";
 import { trackedAddresses } from "../../integrations/metamask/walletAddresses";
 import ChangePin from "../pin/ChangePin";
 import PassPhraseSettings from "../passphrase/PassPhraseSettings";
@@ -26,15 +24,16 @@ import { PinIcon } from "../pin/PinIcon";
 import { PhraseIcon } from "../passphrase/PhraseIcon";
 import { confirmWays } from "../passkey/walletWays";
 import { formatPhraseDate } from "../passphrase/passPhraseText";
-import { SourceMark } from "../dashboard/AssetIcon";
 import { sourceIconUrl } from "../../ui/assetIcons";
 import RealWalletNeeded from "./RealWalletNeeded";
 import AddressesSettings, { AddressesIcon } from "./AddressesSettings";
 import AskRealWallet from "./AskRealWallet";
 import useBackCloses from "../../utils/useBackCloses";
-import { ASKING_METAMASK, flipMetaMask, integrationEnabled, METAMASK_REFUSED } from "./integrationSwitch";
+import { isBrowserWallet } from "../../refresh/scopeKeys";
 import ExchangePicker from "./ExchangePicker";
-import MetaMaskConfig from "./MetaMaskConfig";
+import IntegrationRow from "./IntegrationRow";
+import BrowserWallets from "./BrowserWallets";
+import BrowserWalletConfig from "./BrowserWalletConfig";
 import { ExportView, ImportView } from "./BackupViews";
 
 const GearIcon = () => (
@@ -89,12 +88,14 @@ export default function SettingsDialog({ props: app, start = null, onClose }: { 
   useSeenRefusals(props, props.pinCodeSettingsRequested || props.passPhraseSettingsRequested || props.passkeySettingsRequested
     ? 'other' : view);
 
+  // (gone while its settings are open, a wallet in the browser leaves the list in their place)
+  const wallet = props.browserWallets.find((v) => v.here && v.wallet.key === props.integrationWindowNameSelected);
   let body: React.ReactNode;
   if (props.integrationWindowNameSelected === 'addresses') {
     body = <AddressesSettings props={props} />;
-  } else if (props.integrationWindowNameSelected === 'metamask') {
-    body = <MetaMaskConfig props={props} />;
-  } else if (props.integrationWindowNameSelected) {
+  } else if (wallet) {
+    body = <BrowserWalletConfig key={wallet.wallet.key} props={props} view={wallet} />;
+  } else if (props.integrationWindowNameSelected && !isBrowserWallet(props.integrationWindowNameSelected)) {
     // keyed by the integration: another one starts with its keys hidden and asks for the PIN again
     body = <IntegrationForm key={props.integrationWindowNameSelected} props={props} name={props.integrationWindowNameSelected} />;
   } else if (props.importOrExportSettingRequested === 'export') {
@@ -137,13 +138,15 @@ export default function SettingsDialog({ props: app, start = null, onClose }: { 
 /** Why an integration didn't go on is said until Settings, where it was seen, is closed: in the list (no `view`) or
  *  in its own settings. One that came with another view open, or with Settings closed, is said the next time. */
 function useSeenRefusals(props: SettingsProps, view: string): void {
-  const refused = (key: string) => (key === 'metamask' ? props.metaMaskSwitch.refused : !!props.integrationSwitches.refused(key));
-  const forget = (key: string) => (key === 'metamask' ? props.metaMaskSwitch : props.integrationSwitches).forgetRefusal(key);
+  const walletSwitch = (key: string) => props.browserWallets.find((v) => v.wallet.key === key)?.switch;
+  const refused = (key: string) => (isBrowserWallet(key) ? !!walletSwitch(key)?.refused : !!props.integrationSwitches.refused(key));
+  const forget = (key: string) => (isBrowserWallet(key) ? walletSwitch(key)?.forgetRefusal() : props.integrationSwitches.forgetRefusal(key));
   const seen = useRef(new Set<string>());
   const forgetNow = useRef(forget);
   useEffect(() => {
     forgetNow.current = forget;
-    [...PARTNERS.map((p) => p.key), ...Object.keys(props.userData.settings.integrations || {})].forEach((key) => {
+    [...PARTNERS.map((p) => p.key), ...Object.keys(props.userData.settings.integrations || {}),
+      ...props.browserWallets.map((v) => v.wallet.key)].forEach((key) => {
       if (!refused(key)) seen.current.delete(key); // (asked again since: what comes of it is news)
       else if (!view || view === key) seen.current.add(key);
     });
@@ -164,29 +167,19 @@ function useSeenRefusals(props: SettingsProps, view: string): void {
 
 function statusNote(props: SettingsProps, key: string, on: boolean): string {
   if (!on) {
-    return key === 'metamask' || !isConfigured(props, key) ? 'Not connected'
+    return !keysSaved(props.userData.settings, key) ? 'Not connected'
       : key === 'monobank' ? 'Token saved · off' : 'Keys saved · off';
   }
   switch (key) {
     case 'binance':
     case 'okx': return 'API key · read-only';
     case 'monobank': return 'Token';
-    case 'metamask': {
-      // (MetaMask's: those it gives here, not the wallet's other addresses; none while it is locked, or
-      // the site isn't allowed any)
-      const addrs = props.demoPage ? keptMetaMaskAddresses(props) : uniqueAddresses(givenHere(props));
-      const name = addrs.length > 1 ? `${addrs.length} addresses`
-        : addrs.length ? addrs[0].slice(0, 6) + '…' + addrs[0].slice(-4) : 'No account shared now';
-      const scan = props.demoPage ? props.refresh.metaMaskScan : props.refresh.scanOf?.('metamask') ?? null;
-      return scan && scan.total ? `${name} · searching tokens ${Math.floor(scan.done * 100 / scan.total)}%` : name;
-    }
     default: return 'API key';
   }
 }
 
 
 function DefaultView({ props, pinNoteScrolled }: { props: SettingsProps; pinNoteScrolled: React.MutableRefObject<boolean> }) {
-  const metaMask = props.metaMaskSwitch;
   const switches = props.integrationSwitches;
   const status = useRefreshStatus(props.refresh.store);
   // "PIN set" / "PIN changed" is at the bottom, under Security: Settings opens at the top, so on a
@@ -220,55 +213,37 @@ function DefaultView({ props, pinNoteScrolled }: { props: SettingsProps; pinNote
         <div className="sect__label">Integrations</div>
         <div className="intg-grid">
           {rows.map((r) => {
-            const on = integrationEnabled(props, r.key);
-            const isMM = r.key === 'metamask';
-            const refusal = isMM ? null : switches.refused(r.key);
+            const on = isSwitchedOn(props.userData.settings, r.key);
+            const refusal = switches.refused(r.key);
             const what = r.key === 'monobank' ? 'token' : 'keys';
+            const saved = keysSaved(props.userData.settings, r.key);
             // (on, its balances may have stopped coming since. One of its accounts not given or read is said in its own
             // form only: the list stays short)
-            const trouble = !on || isMM || props.demoPage ? null
-              : keysSaved(props.userData.settings, r.key) ? onState(status, r.key, r.name, what, false)
-                : { failed: true, note: incompleteText(what) };
-            const err = isMM ? metaMask.refused && METAMASK_REFUSED
-              : refusal ? refusalText(refusal, r.name, what) : trouble?.failed && trouble.note;
-            const asking = isMM ? metaMask.asking : switches.connecting(r.key);
-            // a switch where one tap is enough (see isConfigured), or while it's on
-            const showSwitch = isConfigured(props, r.key) || on || props.demoPage;
+            const trouble = !on || props.demoPage ? null
+              : saved ? onState(status, r.key, r.name, what, false) : { failed: true, note: incompleteText(what) };
+            const asking = switches.connecting(r.key);
             return (
-              <div className={"intg cfg" + (on ? " on" : "")} key={r.key} onClick={() => props.setIntegrationWindowNameSelected(r.key)}>
-                <SourceMark className="intg__chip" icon={sourceIconUrl(r.key)} mark={r.mark} tint={r.tint} />
-                <div className="intg__main">
-                  {/* (a button for the keyboard: pressed, it opens what a click on the row does) */}
-                  <button type="button" className="intg__name" data-view={r.key}>{r.name}</button>
-                  <div className={"intg__status" + (on && !err ? " live" : "")}>
-                    {err
-                      ? <span style={{ color: 'var(--danger)' }}>{err}</span>
-                      : asking
-                        ? (isMM ? ASKING_METAMASK : 'Connecting…')
-                        : <>{on && <span className="ldot" />}{statusNote(props, r.key, on)}</>}
-                  </div>
-                </div>
-                {showSwitch && (
-                  <button className={"switch" + (on || asking ? " on" : "")} title={asking ? 'Cancel' : on ? 'Disconnect' : 'Connect'}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      // pressed while it is asked, that is called off
-                      if (isMM) flipMetaMask(props); else switches.turn(r.key, !(asking || on));
-                    }} />
-                )}
-                <span className="intg__chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg></span>
-              </div>
+              <IntegrationRow key={r.key} source={{ ...r, icon: sourceIconUrl(r.key) }} on={on} asking={asking}
+                              status={asking ? 'Connecting…' : statusNote(props, r.key, on)}
+                              error={refusal ? refusalText(refusal, r.name, what) : trouble?.failed && trouble.note}
+                              // a switch where one tap is enough: its keys are saved; or while it's on. Otherwise the row
+                              // opens its settings, to set it up first. (Pressed while it is asked, that is called off.)
+                              onFlip={saved || on || props.demoPage ? () => switches.turn(r.key, !(asking || on)) : undefined}
+                              onOpen={() => props.setIntegrationWindowNameSelected(r.key)} />
             );
           })}
-        </div>
-        {/* (more exchanges are added right under them; addresses, which are no exchange, come after) */}
-        <div className="addintg">
-          <ExchangePicker props={props} taken={rows.map((r) => r.key)} />
+          {/* (more exchanges are added right after them, in the place left free or in a row of its own; addresses, which
+              are no exchange, come after) */}
+          <div className="addintg">
+            <ExchangePicker props={props} taken={rows.map((r) => r.key)} />
+          </div>
         </div>
         <div className="intg-grid intg-grid--after">
           <AddressesRow props={props} />
         </div>
       </div>
+
+      <BrowserWallets props={props} />
 
       <div className="sect">
         <div className="sect__label">Backup</div>

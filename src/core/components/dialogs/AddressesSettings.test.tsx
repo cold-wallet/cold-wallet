@@ -8,6 +8,7 @@ import PriceService from '../../services/PriceService';
 import SettingsDialog from './SettingsDialog';
 import { back, settled, startOver } from '../../utils/backTestKit';
 import { idleStore } from '../../refresh/refreshTestKit';
+import { metaMaskView, RABBY, walletView } from './walletsTestKit';
 
 const address = (end: string) => '0x' + end.padStart(40, '0');
 const [A, B, C] = ['a1', 'b2', 'c3'].map(address);
@@ -23,9 +24,7 @@ function propsFor(list: Entry[], over: Record<string, unknown> = {}) {
     userData: { id: 'w', assets: [], settings: {
       metaMask: { enabled: false, accounts: {} }, addresses: list.map((a) => ({ network: 'evm', addedAt: 0, ...a })),
     } },
-    metaMaskSettingsEnabled: false,
-    metaMaskSwitch: { asking: false, refused: false },
-    metaMaskWallet: { accounts: [] },
+    browserWallets: [metaMaskView()], walletsSearched: true,
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
     allAssets: [],
     priceService: new PriceService({ ETHUSDT: '1000' }, [], {}, {}, { USD: 1 }),
@@ -52,7 +51,7 @@ const show = (list: Entry[], over: Record<string, unknown> = {}, listed = false)
   const props = propsFor(list, over);
   return { props, ...open(props, listed) };
 };
-const gives = (...accounts: string[]) => ({ metaMaskSettingsEnabled: true, metaMaskHasProvider: true, metaMaskWallet: { accounts } });
+const gives = (...given: string[]) => ({ browserWallets: [metaMaskView({ on: true, given })] });
 const short = (a: string) => a.slice(0, 6) + '…' + a.slice(-4);
 const more = (called: string) => screen.getByRole('button', { name: 'More for ' + called });
 const removeButton = (a: string) => screen.queryByRole('button', { name: 'Remove ' + a });
@@ -345,10 +344,20 @@ describe('taking one off', () => {
   });
 
   it('is there for one MetaMask gives while MetaMask is off: it is the wallet\'s own then', () => {
-    show([{ address: A }], { ...gives(A), metaMaskSettingsEnabled: false });
+    show([{ address: A }], { browserWallets: [metaMaskView({ given: [A] })] });
     expect(marks()).toHaveLength(0);
     fireEvent.click(more(short(A)));
     expect(removeButton(A)).toBeTruthy();
+  });
+
+  it('is not there for one that several wallets in the browser give: each is named, first the one it is counted under', () => {
+    const { props } = show([{ address: A }], { browserWallets: [metaMaskView({ on: true, given: [A] }), walletView(RABBY, { on: true, given: [A] })] });
+    // (Rabby was connected first)
+    Object.assign(props.userData.settings, { metaMask: { enabled: true, accounts: {}, since: 9 }, browserWallets: { [RABBY.key]: { name: 'Rabby', since: 5 } } });
+    fireEvent.click(more(short(A)));
+    expect([...document.querySelectorAll('.wallet-card__src')].map((m) => m.textContent)).toEqual(['Rabby', 'MetaMask']);
+    expect(removeButton(A)).toBeNull();
+    expect(screen.getByText('Rabby and MetaMask give it here. To remove it, disconnect it in them first.')).toBeTruthy();
   });
 
   it('the question goes when MetaMask starts giving the address meanwhile, and isn\'t back after', () => {

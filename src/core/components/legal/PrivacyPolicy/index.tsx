@@ -49,8 +49,8 @@ export default function PrivacyPolicy() {
                 <li><p><b>Your wallet:</b> the balances you type in and the groups you list them in; the API keys,
                     secret keys and API pass-phrases of the exchanges you connect, and your monobank token; the
                     addresses you add by their number (of EVM networks, Tron, TON, Bitcoin, Litecoin and Solana, or a
-                    public key of a Bitcoin or Litecoin wallet) and the names you give them; the addresses MetaMask
-                    gives; your settings. It is encrypted with a key that only your PIN, your pass-phrase or your
+                    public key of a Bitcoin or Litecoin wallet) and the names you give them; the addresses a wallet in
+                    your browser gives, such as MetaMask; your settings. It is encrypted with a key that only your PIN, your pass-phrase or your
                     passkey gives.</p></li>
                 <li><p><b>The balances read</b> from exchanges, banks and addresses, and the prices of the coins you
                     hold, kept so that they are shown at once the next time. They are encrypted with a key kept
@@ -145,8 +145,9 @@ export default function PrivacyPolicy() {
             </ul>
             <p>A public key of a Bitcoin or Litecoin wallet doesn’t leave your device. The addresses made from it
                 are asked about one after another, so the server asked can tell that they belong together.</p>
-            <p>With MetaMask switched on, the app asks the MetaMask extension for your addresses, which you allow in
-                MetaMask. It never asks MetaMask to sign or send anything.</p>
+            <p>The app sees which wallets are in your browser (MetaMask, Rabby and others): each tells every page its
+                name and icon. Only once you connect one does the app ask it for your addresses, which you allow in that
+                wallet. It never asks a wallet to sign or send anything.</p>
 
             <h3>Prices and rates</h3>
             <p>CoinGecko is asked for the list of coins and for prices: it receives which coins’ prices are asked

@@ -11,7 +11,6 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');
-vi.mock('@metamask/detect-provider', () => ({ default: async () => ({}) }));
 vi.mock('../../wagmiConfig', () => ({ wagmiConfig: () => ({}) }));
 vi.mock('@wagmi/core', () => ({ readContracts: vi.fn(async () => []), getPublicClient: vi.fn() }));
 
@@ -105,7 +104,7 @@ it('turned down, says so until Settings is closed', async () => {
   expect(row().textContent).toContain('Not allowed in MetaMask');
   closeSettings();
   await openSettings();
-  expect(row().textContent).toContain('Not connected');
+  expect(row().textContent).toContain('Found · not connected');
 });
 
 it('allowed once the wallet is locked, it stays off', async () => {
@@ -117,7 +116,7 @@ it('allowed once the wallet is locked, it stays off', async () => {
   await act(async () => mm.give([A]));
   await enterPin();
   await openSettings();
-  expect(row().textContent).toContain('Not connected');
+  expect(row().textContent).toContain('Found · not connected');
   expect(row().classList.contains('on')).toBe(false);
 });
 
@@ -130,5 +129,5 @@ it('turned down once Settings is closed, says so when it is opened, and only the
   expect(row().textContent).toContain('Not allowed in MetaMask');
   closeSettings();
   await openSettings();
-  expect(row().textContent).toContain('Not connected');
+  expect(row().textContent).toContain('Found · not connected');
 });

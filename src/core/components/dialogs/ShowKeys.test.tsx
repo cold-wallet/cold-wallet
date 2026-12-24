@@ -22,7 +22,7 @@ function settingsFor(name: string, over: Record<string, unknown> = {}) {
       okxIntegrationEnabled: true, okxIntegrationApiKey: 'OKX-KEY', okxIntegrationApiSecret: 'OKX-SECRET', okxIntegrationPassPhrase: 'OKX-PASS',
     } },
     integrationSwitches: { connecting: () => false, refused: () => null, turn: vi.fn(), forgetRefusal: vi.fn() },
-    metaMaskSwitch: { asking: false, refused: false, turn: vi.fn(), forgetRefusal: vi.fn() },
+    browserWallets: [], walletsSearched: true,
     verifyPin: vi.fn(async (pin: string) => (pin === '2580' ? { pinKey: null, proof: null } : null)),
     ...over,
   };

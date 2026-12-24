@@ -4,7 +4,6 @@
   "private": true,
   "dependencies": {
     "@binance/connector": "^3.6.1",
-    "@metamask/detect-provider": "^2.0.0",
     "@noble/curves": "1.9.1",
     "@noble/hashes": "1.8.0",
     "@scure/base": "1.2.6",

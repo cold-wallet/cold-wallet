@@ -3,7 +3,7 @@
 // earlier one, or none, is told once that they changed (see useTermsNote).
 //
 // Change it with either text: every wallet is then told of the change the next time it is opened.
-export const TERMS_DATE = '2026-12-21';
+export const TERMS_DATE = '2026-12-24';
 
 const isDate = (text: unknown): text is string => typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text);
 

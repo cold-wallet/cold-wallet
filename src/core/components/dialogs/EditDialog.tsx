@@ -324,7 +324,7 @@ export default function EditDialog({ props, editing, onClose, onSettings }: {
                            open={groupOpen} onOpen={setGroupOpen} invalid={groupError !== null} />
               {groupError
                 ? <small className="hint hint--error" role="alert">
-                    {groupError === 'wallet' ? 'MetaMask and addresses list only what they hold: call the group another name.' : NAME_ERROR_TEXT['too-long']}
+                    {groupError === 'wallet' ? 'Browser wallets and addresses list only what they hold: call the group another name.' : NAME_ERROR_TEXT['too-long']}
                   </small>
                 : <small className="hint">
                     {groupTyped !== null ? 'A group of your own. It goes once nothing is in it.' : 'Where it\'s listed. Balances you type in don\'t update by themselves.'}

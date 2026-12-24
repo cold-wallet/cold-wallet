@@ -1,4 +1,4 @@
-// A wallet as it is saved today, with MetaMask on, through the whole app: which of its addresses are listed under
+// The wallets in the browser through the whole app. A wallet as it was saved with MetaMask alone: which of its addresses are listed under
 // MetaMask and which on their own, what MetaMask's refresh button reads, and what is left of the wallet's settings
 // once MetaMask is switched off.
 import React, { useState } from 'react';
@@ -15,8 +15,6 @@ import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 
 vi.unmock('./ColdWallet');
 const { chain } = vi.hoisted(() => ({ chain: { getPublicClient: vi.fn() } }));
-const detected = vi.hoisted(() => ({ none: false }));
-vi.mock('@metamask/detect-provider', () => ({ default: async () => (detected.none ? null : {}) }));
 vi.mock('../../wagmiConfig', () => ({ wagmiConfig: () => ({}) }));
 vi.mock('@wagmi/core', () => ({ readContracts: vi.fn(async () => []), getPublicClient: chain.getPublicClient }));
 
@@ -37,7 +35,6 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
   for (const say of ['error', 'info', 'warn'] as const) vi.spyOn(console, say).mockImplementation(() => undefined);
   read = [];
-  detected.none = false;
   chain.getPublicClient.mockReset().mockImplementation((_config: unknown, { chainId }: { chainId: number }) => (chainId === 1 ? {
     getBalance: async ({ address }: { address: string }) => { read.push(address); return address === GIVEN ? 15n * 10n ** 17n : 2n * 10n ** 18n; },
   } : null));
@@ -150,8 +147,71 @@ it('while MetaMask hasn\'t answered yet, the address it gave last time is listed
 
 it('on a device without MetaMask, a wallet that has it on lists the address on its own', async () => {
   vi.stubGlobal('ethereum', undefined);
-  detected.none = true;
   await open([GIVEN]);
   await run(4);
   expect(groups()).toEqual({ '0x0000…00a1': ['1.5 ETH'], Cold: ['2 ETH'] });
 }, 30_000);
+
+describe('with two extensions, each announcing itself', () => {
+  const icon = 'data:image/svg+xml;base64,PHN2Zy8+';
+  /** an extension that gives `accounts` once it is allowed to */
+  const extension = (rdns: string, name: string, accounts: string[], allowed = false) => ({
+    info: { uuid: rdns, name, icon, rdns },
+    provider: {
+      request: vi.fn(async ({ method }: { method: string }) => {
+        if (method === 'eth_requestAccounts') { allowed = true; return accounts; }
+        return allowed ? accounts : [];
+      }),
+      on: () => undefined, removeListener: () => undefined,
+    },
+  });
+  const announce = (all: ReturnType<typeof extension>[]) => {
+    const tell = () => all.forEach(({ info, provider }) =>
+      window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) })));
+    window.addEventListener('eip6963:requestProvider', tell);
+    return () => window.removeEventListener('eip6963:requestProvider', tell);
+  };
+  const walletRow = (name: string) => screen.getByText(name, { selector: '.intg__name' }).closest('.intg') as HTMLElement;
+  const flip = (name: string) => fireEvent.click(walletRow(name).querySelector('.switch') as HTMLElement);
+  let quiet = (): void => undefined;
+  afterEach(() => quiet());
+
+  it('Rabby is connected on its own, a source by its name with its icon; an address both give stays under the first, and moves when that is off', async () => {
+    const metaMaskThere = extension('io.metamask', 'MetaMask', [GIVEN], true);
+    const rabby = extension('io.rabby', 'Rabby Wallet', [GIVEN, COLD]);
+    quiet = announce([rabby, extension('com.coinbase.wallet', 'Coinbase Wallet', []), metaMaskThere]);
+    // (what took window.ethereum isn't asked: whose it is can't be told)
+    const taken = vi.fn(async () => [COLD]);
+    vi.stubGlobal('ethereum', { isMetaMask: true, request: taken, on: () => undefined, removeListener: () => undefined });
+    await open();
+    expect(groups()).toEqual({ MetaMask: ['1.5 ETH'], Cold: ['2 ETH'] });
+    await openSettings();
+    expect(rabby.provider.request).not.toHaveBeenCalled(); // (nothing is read from it until it is connected)
+    expect(walletRow('Rabby Wallet').textContent).toContain('Found · not connected');
+    // (MetaMask first, then by name)
+    expect([...document.querySelectorAll('.intg-grid--even .intg__name')].map((n) => n.textContent)).toEqual(['MetaMask', 'Coinbase Wallet', 'Rabby Wallet']);
+    flip('Rabby Wallet');
+    await waitFor(() => expect(groups()).toEqual({ MetaMask: ['1.5 ETH'], 'Rabby Wallet': ['2 ETH'] }));
+    expect(walletRow('Rabby Wallet').textContent).toContain('2 addresses');
+    expect([...document.querySelectorAll<HTMLImageElement>('.list .group img')].some((i) => i.getAttribute('src') === icon)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Refresh Rabby Wallet' })).toBeTruthy();
+    flip('MetaMask');
+    await waitFor(() => expect(groups()).toEqual({ 'Rabby Wallet': ['1.5 ETH', '2 ETH'] }));
+    // (on again, it comes after Rabby)
+    flip('MetaMask');
+    await waitFor(() => expect(walletRow('MetaMask').classList.contains('on')).toBe(true));
+    expect(groups()).toEqual({ 'Rabby Wallet': ['1.5 ETH', '2 ETH'] });
+    flip('Rabby Wallet');
+    await waitFor(() => expect(groups()).toEqual({ MetaMask: ['1.5 ETH'], Cold: ['2 ETH'] }));
+    expect(taken).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('MetaMask not among them, its addresses are the wallet\'s own, and it isn\'t in the list', async () => {
+    quiet = announce([extension('io.rabby', 'Rabby', [COLD])]);
+    await open([GIVEN]);
+    expect(groups()).toEqual({ '0x0000…00a1': ['1.5 ETH'], Cold: ['2 ETH'] });
+    await openSettings();
+    expect(screen.queryByText('MetaMask', { selector: '.intg__name' })).toBeNull();
+    expect(walletRow('Rabby')).toBeTruthy();
+  }, 30_000);
+});

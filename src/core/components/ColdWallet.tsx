@@ -12,15 +12,17 @@ import useUserDataService from "../services/useUserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate, {type LockScreenState} from "../utils/useUpdate";
 import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
-import UserData, {withSettings} from "../domain/UserData";
+import UserData from "../domain/UserData";
 import useCoinGeckoLoader from "../integrations/coingecko/useCoinGeckoLoader";
 import useCoinGeckoRatesLoader from "../integrations/coingecko/useCoinGeckoRatesLoader";
 import {anyHoldingExists, collectHoldings} from "./holdings";
-import Props from "./Props";
+import Props, {type BrowserWalletView} from "./Props";
 import useCcxtLoader, {CcxtAccountsData} from "../integrations/ccxt/useCcxtLoader";
 import {isFiatCode, kindOf} from "../domain/currencyKind";
 import useMetaMaskLoader from "../integrations/metamask/useMetaMaskLoader";
-import useMetaMaskSwitch from "../integrations/metamask/useMetaMaskSwitch";
+import {withWalletConnected} from "../integrations/metamask/browserWallets";
+import useWalletSwitches from "../integrations/metamask/useWalletSwitches";
+import {METAMASK_WALLET} from "../domain/AssetDTO";
 import useIntegrationSwitches from "../integrations/useIntegrationSwitches";
 import {isSwitchedOn, Keys, withKeys, withoutKeys, withSwitch} from "../integrations/integrationKeys";
 import UserDataStorageFactory from "../domain/UserDataStorageFactory";
@@ -232,16 +234,15 @@ export default function ColdWallet(
     const saveIntegrationKeys = (name: string, keys: Keys) => changeKeys(name, (now) => withKeys(now, name, keys));
     const removeIntegrationKeys = (name: string) => changeKeys(name, (now) => withoutKeys(now, name));
 
-    // MetaMask's accounts as it gives them to this site, kept on the wallet's list of addresses: in its
-    // backups, so a wallet opened on a device without MetaMask goes on reading them (see useMetaMaskLoader)
-    const keepMetaMaskAccounts = (accounts: string[]) => {
+    // The accounts the wallets in the browser (MetaMask) give this site, kept on this wallet's list of addresses: in its
+    // backups, so that opened on a device without them it goes on reading them (see useMetaMaskLoader)
+    const keepWalletAccounts = (accounts: string[]) => {
         changeUserData((now) => ({...now, settings: withAddresses(now.settings, accounts, Date.now())}));
     };
     const {
         clearMetaMaskData,
         forgetMetaMaskAddress,
         searchAllMetaMaskTokens,
-        metaMaskSettingsEnabled,
         metaMaskAssets,
         refreshMetaMaskAsset,
         refreshMetaMask,
@@ -254,11 +255,9 @@ export default function ColdWallet(
         awaitedSearchOf,
         addressRead,
         noteOf,
-        metaMaskWallet,
-        metaMaskGiven,
-        metaMaskHasProvider,
-        metaMaskHandleConnect,
-    } = useMetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepMetaMaskAccounts, savedCoinListRead)
+        walletsHere, walletsSearched, walletsOn,
+        walletAccounts, walletGiven, connectWallet,
+    } = useMetaMaskLoader(demoSession, loadingUserDataAllowed, binanceCurrencies, coinGeckoCurrencies, coinGeckoTokens, balanceStorage, userData, refreshTracker, !startInDemoMode, keepWalletAccounts, savedCoinListRead)
     // the wallet's Tron, TON, Bitcoin, Litecoin and Solana addresses (and keys): each a source of its own, as an EVM
     // address (their tokens are those of the directory as this version keeps it: an older one has none of their
     // contracts, or not Solana's)
@@ -267,21 +266,29 @@ export default function ColdWallet(
         (address, network) => changeUserData((now) => ({...now, settings: withAddressNetwork(now.settings, address, network)})))
     const addressAssets = useMemo(() => [...metaMaskAssets, ...chains.chainAssets], [metaMaskAssets, chains.chainAssets])
     const allAddressSources = [...addressSources, ...chains.chainSources]
-    // (kept here, not in Settings: MetaMask may be allowed once that is closed)
-    const metaMaskSwitch = useMetaMaskSwitch({
+    // (kept here, not in Settings: a wallet may allow its accounts once that is closed)
+    const walletSwitch = useWalletSwitches({
         walletId: userData.id,
-        accounts: metaMaskWallet.accounts,
-        connect: metaMaskHandleConnect,
-        save: (enabled) => changeUserData((now) => withSettings(now, {metaMask: {...now.settings.metaMask, enabled}})),
+        accounts: walletAccounts,
+        connect: connectWallet,
+        save: (wallet, on) => changeUserData((now) => ({...now, settings: withWalletConnected(now.settings, wallet, on, Date.now())})),
         sample: startInDemoMode,
     });
+    // the wallets in the browser, MetaMask first, then by name; the demo has a sample of MetaMask's alone
+    const browserWallets: BrowserWalletView[] = startInDemoMode
+        ? [{wallet: METAMASK_WALLET, here: true, on: walletsOn.length > 0, given: Object.keys(userData.settings.metaMask?.accounts || {}), switch: walletSwitch(METAMASK_WALLET)}]
+        : [...walletsHere, ...walletsOn.filter((w) => !walletsHere.includes(w))]
+            .sort((a, b) => +(b.key === METAMASK_WALLET.key) - +(a.key === METAMASK_WALLET.key) || a.name.localeCompare(b.name))
+            .map((wallet) => ({
+                wallet, here: walletsHere.includes(wallet), on: walletsOn.includes(wallet), given: walletGiven(wallet.key), switch: walletSwitch(wallet),
+            }));
     // an address put on the wallet's list by hand, or one on it (MetaMask's too) given a name
     const saveAddress = (address: string, name: string | null) => {
         changeUserData((now) => ({...now, settings: withNamedAddress(now.settings, address, name, Date.now())}));
     };
-    // An address MetaMask doesn't give (here, or with MetaMask not on this device) taken off the wallet,
-    // its balances and token search with it. MetaMask stays as it was: on, it goes on with the addresses
-    // it gives here.
+    // An address no wallet in the browser gives (here, or with it not on this device) taken off the wallet,
+    // its balances and token search with it. MetaMask and the others stay as they were: on, they go on with
+    // the addresses they give here.
     const removeMetaMaskAddress = (address: string) => {
         changeUserData((now) => ({...now, settings: withoutTrackedAddress(now.settings, address)}));
         if (chains.isChainAddress(address)) chains.forgetChainAddress(address);
@@ -393,7 +400,7 @@ export default function ColdWallet(
     const refresh = refreshControls({
         refreshTracker, wakeBalances, keyedSources, chains, binanceUserData, refreshCcxt, refreshCoinGeckoPrices, coinListRetryAt, refreshCoinGeckoRates,
         refreshMetaMask, refreshMetaMaskAsset, metaMaskRefreshable, metaMaskScan,
-        searchOfSource, searchOfAddress, awaitedSearchOf, addressRead, noteOf, scopesOf,
+        searchOfSource, searchOfAddress, awaitedSearchOf, addressRead, noteOf, scopesOf, walletsOn,
     });
 
     const props: Props = {
@@ -418,11 +425,7 @@ export default function ColdWallet(
         coinGeckoPricesLoaded,
         prefetchPrice: prefetchCoinGeckoPrice,
 
-        metaMaskSettingsEnabled,
-        metaMaskHasProvider,
-        metaMaskSwitch,
-        metaMaskWallet,
-        metaMaskGiven,
+        browserWallets, walletsSearched,
         saveAddress, removeMetaMaskAddress,
         searchAllMetaMaskTokens,
 

@@ -1,6 +1,6 @@
 // components/dialogs/AddressesSettings.tsx — Settings → Addresses: every address the wallet tracks, one list.
-// Those MetaMask gives on this device are marked as its: they can be given a name, but not taken off while
-// it gives them (it would give them again). Each says what it holds, or how far the search of its tokens is. All is saved at once.
+// Those a wallet in the browser (MetaMask) gives on this device are marked as its: they can be given a name, but not
+// taken off while it gives them (it would give them again). Each says what it holds, or how far the search of its tokens is. All is saved at once.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { SettingsProps } from './settingsNav';
 import type { IntegrationActionsProps } from './integrationActions';
@@ -11,18 +11,17 @@ export type AddressesSettingsProps = IntegrationActionsProps & Pick<SettingsProp
   | 'setIntegrationWindowNameSelected'>;
 import { withSettings, type TrackedAddress } from '../../domain/UserData';
 import { isAddressAsset } from '../../domain/AssetDTO';
-import { sameAddress } from '../../integrations/metamask/scanQueue';
 import { trackedAddresses } from '../../integrations/metamask/walletAddresses';
 import { networkOfAddress } from '../../integrations/chains/chainAddresses';
 import { utxoKeyOf } from '../../integrations/chains/utxoKeys';
 import { makeMoney, USD } from '../../ui/money';
 import { totalUsd, valueAssets } from '../../ui/portfolio';
-import { shortAddress } from '../../ui/visual';
+import { shortAddress, walletSource } from '../../ui/visual';
 import AddressCopy from './AddressCopy';
 import AddressForm from './AddressForm';
 import AskRealWallet from './AskRealWallet';
 import ConfirmAddressRemove from './ConfirmAddressRemove';
-import { metaMaskGives } from './integrationActions';
+import { walletsGiving } from './integrationActions';
 import Back from './SettingsBack';
 
 /** Where an address is looked at: an EVM one on all the EVM networks at once, the others' on their own; a
@@ -41,6 +40,8 @@ const explorerUrl = (t: TrackedAddress): string | null => {
 };
 /** the characters a sum may have with its cents ("$12,345.67") */
 const LONG_SUM = 10;
+/** "MetaMask, Rabby and Phantom" */
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
 const percent = (p: { done: number; total: number }) => Math.floor(p.done * 100 / p.total);
 
 export const AddressesIcon = () => (
@@ -53,8 +54,8 @@ export default function AddressesSettings({ props }: { props: AddressesSettingsP
   const askReal = useContext(AskRealWallet);
   const demo = props.demoPage;
   const tracked = trackedAddresses(props.userData.settings);
-  const given = metaMaskGives(props);
-  const inMetaMask = (a: string) => given.some((m) => sameAddress(m, a));
+  /** the wallets in the browser that give it here, first the one it is counted under */
+  const giving = (a: string) => walletsGiving(props, a);
   const called = (a: TrackedAddress) => a.name || shortAddress(a.address);
 
   /** 'add', or the address whose name is changed */
@@ -62,9 +63,9 @@ export default function AddressesSettings({ props }: { props: AddressesSettingsP
   /** the address whose buttons show under it */
   const [open, setOpen] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
-  const removable = (a: string) => tracked.some((t) => t.address === a) && !inMetaMask(a);
-  // asked only while it can still be removed: MetaMask may start giving it (or it may go) meanwhile, and then
-  // the question is gone, not just hidden (it isn't back when MetaMask stops giving it again)
+  const removable = (a: string) => tracked.some((t) => t.address === a) && !giving(a).length;
+  // asked only while it can still be removed: a wallet in the browser may start giving it (or it may go) meanwhile, and then
+  // the question is gone, not just hidden (it isn't back when that stops giving it again)
   const asking = removing && removable(removing) ? removing : null;
 
   // Where the keyboard goes as a form or the question closes, or an address goes: not to the page under the
@@ -149,6 +150,7 @@ export default function AddressesSettings({ props }: { props: AddressesSettingsP
         <ul className="addr-list">
           {tracked.map((t) => {
             const a = t.address;
+            const from = giving(a);
             const own = valued.filter((v) => v.asset.address === a);
             const scan = props.refresh.scanOfAddress?.(a);
             const searching = scan && scan.total ? percent(scan) : null;
@@ -162,10 +164,10 @@ export default function AddressesSettings({ props }: { props: AddressesSettingsP
             return (
               <li className={'addr-row' + (isOpen ? ' is-open' : '')} key={a}>
                 <div className="addr-row__main">
-                  {(t.name || inMetaMask(a)) && (
+                  {(t.name || from.length > 0) && (
                     <div className="addr-row__head">
                       {t.name && <span className="addr-row__name">{t.name}</span>}
-                      {inMetaMask(a) && <span className="wallet-card__src">MetaMask</span>}
+                      {from.map((w) => <span className="wallet-card__src" key={w.key} style={{ '--tint': walletSource(w).tint } as React.CSSProperties}>{w.name}</span>)}
                     </div>
                   )}
                   <AddressCopy address={a} />
@@ -191,8 +193,8 @@ export default function AddressesSettings({ props }: { props: AddressesSettingsP
                     {/* (not a link: Google Analytics records the address of a link to another site as it is pressed, and
                         this one holds the wallet's) */}
                     {!demo && explorer && <button className="btn row__btn" onClick={() => window.open(explorer, '_blank', 'noopener,noreferrer')}>Explorer</button>}
-                    {inMetaMask(a)
-                      ? <small className="addr-row__why">MetaMask gives it here. To remove it, disconnect it in MetaMask first.</small>
+                    {from.length > 0
+                      ? <small className="addr-row__why">{listed(from.map((w) => w.name))} give{from.length > 1 ? '' : 's'} it here. To remove it, disconnect it in {from.length > 1 ? 'them' : from[0].name} first.</small>
                       : <button className="btn row__btn row__btn--del" aria-label={'Remove ' + a} onClick={() => setRemoving(a)}>Remove</button>}
                     {note && <small className="addr-row__why">{note}</small>}
                   </div>

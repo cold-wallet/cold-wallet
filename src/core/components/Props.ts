@@ -14,9 +14,8 @@ import {CurrencyChoice} from "../services/CurrencyService";
 import PriceService from "../services/PriceService";
 import {CurrencyPick} from "../domain/currencyKind";
 import type {BalanceHistory} from "../history/balanceHistory";
-import {MetaMaskWallet} from "../integrations/metamask/MetaMaskWallet";
 import type {MetaMaskScanProgress} from "../integrations/metamask/useMetaMaskLoader";
-import type {MetaMaskSwitch} from "../integrations/metamask/useMetaMaskSwitch";
+import type {WalletSwitch} from "../integrations/metamask/useWalletSwitches";
 import type {IntegrationSwitches} from "../integrations/useIntegrationSwitches";
 import type {Keys} from "../integrations/integrationKeys";
 import type {RefreshStore} from "../refresh/useRefreshTracker";
@@ -30,8 +29,8 @@ export interface RefreshControls {
     store: RefreshStore;
     /** prices and every connected source */
     refreshAll: () => void;
-    /** one source, by its dashboard key ("binance", "okx", "monobank", "metamask", "ccxt:<exchange>",
-     *  "address:<0x…>") */
+    /** one source, by its dashboard key ("binance", "okx", "monobank", "metamask", "wallet:<id>",
+     *  "ccxt:<exchange>", "address:<0x…>") */
     refreshSource: (sourceKey: string) => void;
     /** the scope a holding's own refresh button loads (null: its source loads everything at once) */
     assetScope: (asset: AssetDTO) => string | null;
@@ -148,28 +147,38 @@ export interface MarketProps {
     monobankRates: MonobankCurrencyResponse[] | null,
 }
 
-/** Where the balances come from: the integrations, MetaMask and the addresses, and their refresh. */
+/** A wallet in the browser (MetaMask, Rabby…) as Settings shows it. */
+export interface BrowserWalletView {
+    wallet: BrowserWallet;
+    /** it is in this browser (false: connected in the open wallet, on another device) */
+    here: boolean;
+    /** it is connected in the open wallet */
+    on: boolean;
+    /** the accounts counted under it on this visit, as the dashboard counts them: those it gives, or until it
+     *  answers, those it gave last time */
+    given: string[];
+    switch: WalletSwitch;
+}
+
+/** Where the balances come from: the integrations, the wallets in the browser and the addresses, and their refresh. */
 export interface SourcesProps {
     /** every holding the dashboard shows: manual plus connected integrations */
     allAssets: AssetDTO[],
     refresh: RefreshControls,
-    /** the switches of the integrations with keys (MetaMask's: metaMaskSwitch) */
+    /** the switches of the integrations with keys (a wallet's in the browser: browserWallets) */
     integrationSwitches: IntegrationSwitches,
     /** save the keys of an integration that is off, asking nobody; it is switched on apart from that */
     saveIntegrationKeys: (name: string, keys: Keys) => void,
     removeIntegrationKeys: (name: string) => void,
-    metaMaskSettingsEnabled: boolean,
-    metaMaskWallet: MetaMaskWallet,
-    /** the accounts counted under MetaMask on this visit, as the dashboard counts them (those it gives, or
-     *  until it answers, those it gave last time); without it, those of metaMaskWallet */
-    metaMaskGiven?: string[],
-    metaMaskHasProvider: boolean,
-    metaMaskSwitch: MetaMaskSwitch,
+    /** the wallets in this browser, and those connected that aren't here: MetaMask first, then by name */
+    browserWallets: BrowserWalletView[],
+    /** those in this browser have been looked for (false for a moment as the page opens) */
+    walletsSearched: boolean,
     /** put an address on the wallet's list, or rename one on it; `name`: none, it is called by itself */
     saveAddress: (address: string, name: string | null) => void,
-    /** take an address that MetaMask doesn't give off the wallet */
+    /** take an address that no wallet in the browser gives off this wallet */
     removeMetaMaskAddress: (address: string) => void,
-    /** search all the tokens of MetaMask's addresses now, not waiting for the day's rest to end */
+    /** search all the tokens of the EVM addresses now, not waiting for the day's rest to end */
     searchAllMetaMaskTokens: () => void,
 }
 

@@ -26,7 +26,7 @@ function open(name: string, settings: Partial<UserSettings> = {}, asked: { conne
     const [now, setNow] = useState(asked);
     set = { wallet: setData, asked: setNow };
     const base: Record<string, unknown> = {
-      userData: data, userDataHolder: { pinCodeEncrypted: false }, metaMaskSwitch: {}, refresh: { store: storeOf(() => status) }, allAssets: [],
+      userData: data, userDataHolder: { pinCodeEncrypted: false }, browserWallets: [], walletsSearched: true, refresh: { store: storeOf(() => status) }, allAssets: [],
       integrationSwitches: { connecting: () => !!now.connecting, refused: () => now.refused ?? null, turn, forgetRefusal: vi.fn() },
       saveIntegrationKeys: (n: string, keys: Record<string, string>) => change(withKeys(wallet, n, keys)),
       removeIntegrationKeys: (n: string) => change(withoutKeys(wallet, n)),

@@ -31,8 +31,9 @@ function controls(status: object, awaited: string[]) {
     chains: { isChainSource: () => false, isChainAddress: () => false, isChainHolding: () => false },
     refreshMetaMask, scopesOf: (key: string) => scopes[key] ?? [], metaMaskRefreshable: () => false, metaMaskScan: null,
     searchOfSource: none, searchOfAddress: none, awaitedSearchOf: (key: string) => (awaited.includes(key) ? { done: 5, total: 100 } : null), addressRead: () => true, noteOf: none,
+    walletsOn: [METAMASK_WALLET, RABBY],
   } as unknown as Parameters<typeof refreshControls>[0]);
-  return { refreshMetaMask, refresh: { ...all, wallets: [METAMASK_WALLET, RABBY] } };
+  return { refreshMetaMask, refresh: all };
 }
 
 function show(status: object = {}, { assets = [eth(A, { isMetaMaskAsset: true }), eth(B, { wallet: RABBY })], awaited = [] as string[] } = {}) {

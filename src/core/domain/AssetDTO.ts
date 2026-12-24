@@ -11,6 +11,8 @@ export const fiat = AssetType.fiat
 export interface BrowserWallet {
     key: string;
     name: string;
+    /** the icon it announces itself with, a picture inside its address (`data:`): shown by an <img> alone */
+    icon?: string;
 }
 
 export default class AssetDTO {

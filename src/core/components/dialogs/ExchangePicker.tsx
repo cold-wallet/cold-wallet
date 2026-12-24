@@ -1,4 +1,4 @@
-// components/dialogs/ExchangePicker.tsx — "+ Add exchange integration…" in Settings: a search over the exchanges
+// components/dialogs/ExchangePicker.tsx — "+ Add exchange integration" in Settings: a search over the exchanges
 // ccxt supports (see SettingsDialog).
 import React, { useContext, useEffect, useRef, useState } from "react";
 import type { SettingsProps } from "./settingsNav";
@@ -11,7 +11,7 @@ import useBackCloses from "../../utils/useBackCloses";
 const startsWith = (exchange: string, typed: string) =>
   [exchange, exchangeTitle(exchange)].some((s) => s.toLowerCase().startsWith(typed));
 
-/** "+ Add exchange integration…": opens a search over the exchanges ccxt supports. */
+/** "+ Add exchange integration": opens a search over the exchanges ccxt supports. */
 export default function ExchangePicker({ props, taken }: { props: SettingsProps; taken: string[] }) {
   const askReal = useContext(AskRealWallet);
   // The ccxt library is tens of MB; loading it just to list exchange names would block the app.
@@ -69,8 +69,8 @@ export default function ExchangePicker({ props, taken }: { props: SettingsProps;
   if (!open) {
     return (
       <button type="button" className="xpick__btn" onClick={show}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg>
-        Add exchange integration…
+        <span className="xpick__plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg></span>
+        Add exchange integration
       </button>
     );
   }
