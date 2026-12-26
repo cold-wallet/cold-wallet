@@ -5,7 +5,7 @@ import apiClient from '../coingecko/apiClient';
 import { coinGeckoFailed, coinGeckoPausedFor, COINGECKO_FAILURE_PAUSE_MS } from '../coingecko/gate';
 import binanceStocks from './binanceStocks';
 import { STOCK_PRICES_MS } from './useHeldPrices';
-import useStocksLoader, { BINANCE_RETRY_MS, COINGECKO_RETRY_MS, LISTS_TTL_MS } from './useStocksLoader';
+import useStocksLoader, { BINANCE_PRICES_MS, BINANCE_RETRY_MS, COINGECKO_RETRY_MS, LISTS_TTL_MS } from './useStocksLoader';
 import type { Stock, StockPrices } from './stocks';
 import ApiResponse from '../../domain/ApiResponse';
 import StorageFactory from '../../domain/StorageFactory';
@@ -288,6 +288,153 @@ describe('Binance beside CoinGecko', () => {
     unmount();
     expect(storage.getItem('binanceStockPrices')).toBeNull();
     expect(open({ needed: ['apple'], active: false }, storage, wallet).result.current.stockPrices.apple.usd).toBe(7);
+  });
+
+  it('is asked every 15 seconds, as for coins, and what came is shown at once; CoinGecko every 5 minutes as before', async () => {
+    const slow = answers();
+    const at: number[] = [];
+    contracts.mockImplementation(async () => ApiResponse.success(200, papers));
+    // (an answer takes a while: the next request is still 15 seconds after this one, not 30)
+    vi.spyOn(binanceStocks, 'fetchPrices').mockImplementation(async (names) => {
+      at.push(Date.now());
+      await new Promise((r) => { setTimeout(r, 700); });
+      return ApiResponse.success(200, Object.fromEntries(names.map((name) => [name, { usd: 5 + at.length / 100, busy: true, at: Date.now() }])));
+    });
+    const { result } = open({ needed: ['apple'] });
+    await pass(2_000);
+    expect(result.current.stockPrices.apple.usd).toBe(5.01);
+    await pass(14_000);
+    expect(result.current.stockPrices.apple.usd).toBe(5.02);
+    await pass(STOCK_PRICES_MS - 18_000);
+    expect(at).toHaveLength(20);
+    expect(at.slice(2).map((t, i) => t - at[i + 1])).toEqual(Array(18).fill(BINANCE_PRICES_MS));
+    expect(slow).toHaveBeenCalledTimes(1);
+    await pass(17_000);
+    expect(slow).toHaveBeenCalledTimes(2);
+  });
+
+  it('one request at a time, however slow it answers; none while the wallet is locked', async () => {
+    answers();
+    contracts.mockImplementation(async () => ApiResponse.success(200, papers));
+    let [running, most] = [0, 0];
+    const ask = vi.spyOn(binanceStocks, 'fetchPrices').mockImplementation(async (names) => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => { setTimeout(r, 40_000); });
+      running -= 1;
+      return ApiResponse.success(200, Object.fromEntries(names.map((name) => [name, price(5)])));
+    });
+    const { rerender } = open({ needed: ['apple'] });
+    await pass(3 * 60_000);
+    expect(most).toBe(1);
+    expect(ask.mock.calls.length).toBeGreaterThan(2);
+    rerender({ needed: ['apple'], active: false });
+    const before = ask.mock.calls.length;
+    await pass(5 * 60_000);
+    expect(ask.mock.calls.length).toBe(before);
+  });
+
+  it('is saved once in a few minutes, not every time; at once when another is held', async () => {
+    answers();
+    let usd = 5;
+    contracts.mockImplementation(async () => ApiResponse.success(200, papers));
+    vi.spyOn(binanceStocks, 'fetchPrices').mockImplementation(async (names) => {
+      usd += 0.001;
+      return ApiResponse.success(200, Object.fromEntries(names.map((name) => [name, { usd, busy: true, at: Date.now() }])));
+    });
+    const [storage, wallet] = [new InMemoryStorage(), new InMemoryStorage()];
+    const writes = vi.spyOn(wallet, 'setItem');
+    const saves = () => writes.mock.calls.filter(([key]) => key === 'binanceStockPrices').length;
+    const { result, rerender, unmount } = open({ needed: ['apple'] }, storage, wallet);
+    await pass(1_000);
+    const first = saves();
+    expect(first).toBeGreaterThan(0);
+    await pass(3 * 60_000);
+    expect(saves()).toBe(first);
+    rerender({ needed: ['apple', 'x1'] });
+    await pass(1_000);
+    await pass(1_000);
+    const second = saves();
+    expect(second).toBeGreaterThan(first);
+    expect(Object.keys(JSON.parse(wallet.getItem('binanceStockPrices') ?? '{}'))).toEqual(['stock:APPLE', 'stock:X1']);
+    await pass(3 * 60_000);
+    expect(saves()).toBe(second);
+    await pass(75_000);
+    expect(saves()).toBeGreaterThan(second);
+    // (the price shown goes on past the one saved)
+    await pass(60_000);
+    const shown = result.current.stockPrices.apple.usd;
+    unmount();
+    expect(JSON.parse(wallet.getItem('binanceStockPrices') ?? '{}')['stock:APPLE'].usd).toBeLessThan(shown);
+  });
+
+  it('an old list of contracts that can\'t be had anew serves on, and is asked for once in 5 minutes, not with every price', async () => {
+    answers();
+    const ask = binance(5);
+    const storage = new InMemoryStorage();
+    const first = open({ needed: ['apple'] }, storage);
+    await pass(1_000);
+    first.unmount();
+    vi.setSystemTime(NOW + LISTS_TTL_MS + 3_600_000);
+    contracts.mockClear();
+    ask.mockClear();
+    contracts.mockImplementation(async () => fails<string[]>());
+    open({ needed: ['apple'] }, storage);
+    await pass(4 * 60_000);
+    expect(ask.mock.calls.length).toBeGreaterThan(14);
+    expect(contracts).toHaveBeenCalledTimes(1);
+    await pass(2 * 60_000);
+    expect(contracts).toHaveBeenCalledTimes(2);
+  });
+
+  it('nothing is drawn anew while Binance has no contract on what is held', async () => {
+    answers();
+    binance(5);
+    let renders = 0;
+    renderHook(() => { renders += 1; return useStocksLoader(kept, quiet); });
+    await pass(1_000);
+    await pass(1_000);
+    const before = renders;
+    for (let i = 0; i < 16; i++) await pass(BINANCE_PRICES_MS);
+    // (React may draw once more to find that nothing changed)
+    expect(renders).toBeLessThanOrEqual(before + 1);
+  });
+  const quiet = [{ id: 'quiet', ticker: 'QUIET', type: 'stock' as const }];
+
+  it('CoinGecko\'s are saved with every answer, a little sooner or later than 5 minutes', async () => {
+    let usd = 5;
+    vi.spyOn(apiClient, 'fetchStockPrices').mockImplementation(async (ids) => {
+      const wait = usd % 2 ? 900 : 100;
+      usd += 1;
+      const came = price(usd);
+      await new Promise((r) => { setTimeout(r, wait); });
+      return ApiResponse.success(200, Object.fromEntries(ids.map((id) => [id, came])));
+    });
+    const wallet = new InMemoryStorage();
+    const { result } = open({ needed: ['apple'] }, new InMemoryStorage(), wallet);
+    await pass(2_000);
+    for (let i = 0; i < 4; i++) {
+      await pass(STOCK_PRICES_MS);
+      expect(JSON.parse(wallet.getItem('coinGeckoStockPrices') ?? '{}').apple.usd).toBe(result.current.stockPrices.apple.usd);
+    }
+    expect(usd).toBeGreaterThan(8);
+  });
+
+  it('one that has answered isn\'t turning the device away: a connection lost for long is no hour\'s pause', async () => {
+    answers();
+    const ask = binance(5);
+    open({ needed: ['apple'] });
+    await pass(1_000);
+    const at: number[] = [];
+    ask.mockImplementation(async () => { at.push(Date.now()); return fails<StockPrices>(); });
+    await pass(3 * 3_600_000);
+    const gaps = at.slice(1).map((t, i) => Math.round((t - at[i]) / 60_000));
+    expect(gaps[0]).toBe(BINANCE_RETRY_MS[0] / 60_000);
+    expect(Math.max(...gaps)).toBe(BINANCE_RETRY_MS[1] / 60_000);
+    // (back: every 15 seconds again)
+    const back = binance(6);
+    back.mockClear();
+    await pass(11 * 60_000);
+    expect(back.mock.calls.length).toBeGreaterThan(3);
   });
 });
 
