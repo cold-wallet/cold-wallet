@@ -1,5 +1,6 @@
 // integrations/stocks/useHeldPrices.ts — the prices of what is held from one source: every 5 minutes, only while anything is
-// held and the wallet is open, later and later after failures; what is held kept for the next visit.
+// held and the wallet is open, later and later after failures (one just added is asked about once all the same); what is held
+// kept for the next visit.
 import {useEffect, useMemo, useRef, useState} from "react";
 import useInterval from "../../utils/useInterval";
 import StorageFactory from "../../domain/StorageFactory";
@@ -9,12 +10,24 @@ export const STOCK_PRICES_MS = 5 * 60_000;
 const TICK_MS = 15_000;
 /** the holdings of a wallet come one after another as it opens: asked for once they have settled */
 const SETTLE_MS = 500;
+/** a click on refresh asks for no price that came less than this ago */
+const JUST_CAME_MS = 10_000;
 
 /** The wallet's own values, encrypted: the prices saved name what it holds. */
 export interface WalletValues {
     storage: StorageFactory;
     /** what is saved there has been read (nothing is saved over it before that) */
     read: boolean;
+}
+
+export interface HeldPrices {
+    prices: StockPrices;
+    /** when each one's price last came on this visit */
+    cameAt: { [id: string]: number };
+    /** what came of asking about each on this visit, last */
+    asked: { [id: string]: 'answered' | 'failed' };
+    /** asks for them now */
+    refresh: () => Promise<void>;
 }
 
 export default function useHeldPrices({key, held, active, wallet, retryMs, ask}: {
@@ -28,10 +41,12 @@ export default function useHeldPrices({key, held, active, wallet, retryMs, ask}:
     retryMs: number[];
     /** The prices of `held`; one it has none for is left out. 'later': it can't be asked just now. Null: it failed. */
     ask: (held: string[], stillWanted: () => boolean) => Promise<StockPrices | 'later' | null>;
-}): StockPrices {
+}): HeldPrices {
     const [saved, save] = wallet.storage.createStorage<StockPrices>(key, () => ({}));
     // those that came on this visit, over the saved ones
     const [visit, setVisit] = useState<StockPrices>({});
+    const [cameAt, setCameAt] = useState<HeldPrices['cameAt']>({});
+    const [asked, setAsked] = useState<HeldPrices['asked']>({});
     const prices = useMemo(() => ({...saved, ...visit}), [saved, visit]);
 
     // (the latest, for an answer that comes after a later render)
@@ -47,6 +62,8 @@ export default function useHeldPrices({key, held, active, wallet, retryMs, ask}:
     const answeredAt = useRef(new Map<string, number>());
     const notBefore = useRef(0);
     const failures = useRef(0);
+    /** those it was asked about on this visit, whatever came of it */
+    const tried = useRef(new Set<string>());
     const busy = useRef(false);
     /** (a time "in the future", the device's clock put back since, counts as long ago) */
     const isDue = (id: string) => {
@@ -56,22 +73,31 @@ export default function useHeldPrices({key, held, active, wallet, retryMs, ask}:
     const wanted = () => latest.current.active && mounted.current && latest.current.held.some(isDue);
 
     async function load(): Promise<void> {
-        if (busy.current || !wanted() || Date.now() < notBefore.current) return;
+        if (busy.current || !wanted()) return;
+        // (it pauses after a failure: only for one it was never asked about, or that would seem to be on its way all along)
+        const pausing = Date.now() < notBefore.current;
+        if (pausing && latest.current.held.every((id) => tried.current.has(id))) return;
         busy.current = true;
         try {
-            const asked = [...new Set(latest.current.held)].sort();
-            const answer = await latest.current.ask(asked, wanted);
+            const ids = [...new Set(latest.current.held)].sort();
+            const answer = await latest.current.ask(ids, wanted);
             if (answer === 'later' || !mounted.current) return;
+            ids.forEach((id) => tried.current.add(id));
+            const each = <T, >(of: string[], value: T) => Object.fromEntries(of.map((id) => [id, value]));
+            setAsked((was) => ({...was, ...each(ids, answer ? 'answered' as const : 'failed' as const)}));
             if (!answer) {
+                if (pausing) return; // (the pause goes on as it was)
                 notBefore.current = Date.now() + retryMs[Math.min(failures.current, retryMs.length - 1)];
                 failures.current += 1;
                 return;
             }
             failures.current = 0;
-            asked.forEach((id) => answeredAt.current.set(id, Date.now()));
+            notBefore.current = 0;
+            ids.forEach((id) => answeredAt.current.set(id, Date.now()));
             // (one it now leaves out keeps the price it had, with its time: by that it is no longer relied on)
             const all = {...latest.current.prices, ...answer};
             setVisit((was) => ({...was, ...answer}));
+            setCameAt((was) => ({...was, ...each(Object.keys(answer), Date.now())}));
             if (latest.current.read) {
                 latest.current.save(Object.fromEntries(latest.current.held.filter((id) => all[id]).map((id) => [id, all[id]])));
             }
@@ -92,5 +118,10 @@ export default function useHeldPrices({key, held, active, wallet, retryMs, ask}:
     }, [active, heldKey]);
     useInterval(() => void loadNow.current(), active && heldKey ? TICK_MS : null);
 
-    return prices;
+    const refresh = async () => {
+        answeredAt.current.forEach((at, id) => { if (Math.abs(Date.now() - at) >= JUST_CAME_MS) answeredAt.current.delete(id); });
+        notBefore.current = 0;
+        await load();
+    };
+    return {prices, cameAt, asked, refresh};
 }

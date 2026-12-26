@@ -5,7 +5,7 @@
 // are as far apart as a real history keeps them (see balanceHistory), if fewer: an hour apart over the last
 // two days, four hours over the last month, a day before that.
 import AssetDTO from "../../domain/AssetDTO";
-import {kindOf} from "../../domain/currencyKind";
+import {type AssetKind, kindOf} from "../../domain/currencyKind";
 import PriceService from "../../services/PriceService";
 import {isPriced} from "../../ui/portfolio";
 import {assetSource, isManual, MANUAL_SOURCE} from "../../ui/visual";
@@ -31,7 +31,7 @@ function hash(text: string): number {
 export function demoHistory(assets: AssetDTO[], prices: PriceService, now: number): BalanceHistory {
     const balances = new Map<string, HistoryBalance>();
     const rates = new Map<string, number>();
-    const price = (currency: string, kind: 'fiat' | 'crypto') => {
+    const price = (currency: string, kind: AssetKind) => {
         if (isPriced(currency, prices, kind)) rates.set(priceKey(currency, kind), prices.usdOf(currency, kind));
     };
     assets.forEach((a) => {

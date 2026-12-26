@@ -9,7 +9,7 @@ const holding = (id: string, code: string, amount: string, usd: number, source: 
                  kind: 'fiat' | 'crypto' = 'fiat'): Valued => ({
   asset: new AssetDTO(id, code, amount, `${code} ${source}`, 2, kind === 'fiat' ? AssetType.fiat : AssetType.crypto),
   id, code, kind, usd, manual: false, color: '#2a5', sym: '$', scale: 2, unitUsd: usd / Number(amount),
-  priced: true, pending: false,
+  priced: true, approx: false, pending: false,
   source: { key: source.toLowerCase(), label: source, mark: '', tint: '', icon: null } as unknown as Valued['source'],
 });
 

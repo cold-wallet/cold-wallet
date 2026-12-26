@@ -105,6 +105,14 @@ describe('parseBackupToken', () => {
     });
   });
 
+  it('restores a stock whole, with what its price is asked by; a kind nobody knows is refused', async () => {
+    const apple = Object.assign(new AssetDTO('s', 'AAPL', '10', 'Apple', 8, AssetType.stock), { stock: { id: 'apple', type: 'stock' }, group: 'Broker' });
+    const r = await parseBackupToken(longBackupToken(initUserDataHolder(new UserData('u1', new UserSettings(), [apple]))));
+    expect(r.ok && JSON.parse(JSON.stringify(r.wallet.data.assets))).toEqual([JSON.parse(JSON.stringify(apple))]);
+    const unknown = Object.assign(new AssetDTO('x', 'AAPL', '10', 'Apple', 8, AssetType.stock), { type: 3 });
+    expect((await parseBackupToken(longBackupToken(initUserDataHolder(new UserData('u1', new UserSettings(), [unknown]))))).ok).toBe(false);
+  });
+
   it('rejects garbage, wrong JSON shapes and demo backups', async () => {
     expect(await parseBackupToken('not base64 at all !!!')).toEqual({ ok: false, error: 'not-a-backup' });
     expect(await parseBackupToken(toToken({ hello: 'world' }))).toEqual({ ok: false, error: 'not-a-backup' });

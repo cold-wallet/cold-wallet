@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { page } from "../../utils/page";
 import { APP } from "../../utils/routes";
 import AssetDTO, { METAMASK_WALLET, type BrowserWallet } from "../../domain/AssetDTO";
+import type { AssetKind } from "../../domain/currencyKind";
 import type Props from "../Props";
 import type { ViewProps } from "../Props";
 import type { EditDialogProps } from "../dialogs/EditDialog";
@@ -101,11 +102,13 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const setHot = useLingeringHover(setHotNow);
     const [breakdownOpen, setBreakdownOpen] = useState(false);
     const [currencyOpen, setCurrencyOpen] = useState(false);
-    // the total card and the Fiat / Crypto cards: where each one's label goes (see useKpiLabels)
+    // the total card and the Fiat / Crypto / Stocks cards: where each one's label goes (see useKpiLabels)
     const totalCard = useRef<HTMLDivElement>(null);
     const fiatCard = useRef<HTMLDivElement>(null);
     const cryptoCard = useRef<HTMLDivElement>(null);
-    const labels = useKpiLabels(totalCard, [fiatCard, cryptoCard]);
+    const stockCard = useRef<HTMLDivElement>(null);
+    const cardOf = { fiat: fiatCard, crypto: cryptoCard, stock: stockCard };
+    const labels = useKpiLabels(totalCard, [fiatCard, cryptoCard, stockCard]);
     const savedView = props.firstPageChartView === 'change' || props.firstPageChartView === 'tree' || props.firstPageChartView === 'history'
         ? props.firstPageChartView : 'donut';
 
@@ -323,6 +326,8 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     const heldCurrencies = useMemo(() => {
         const worth = new Map<string, { pick: CurrencyPick; usd: number }>();
         valued.forEach((h) => {
+            // (nothing is counted in stocks)
+            if (h.kind === 'stock') return;
             const k = h.kind + ':' + h.code;
             const w = worth.get(k) ?? { pick: { code: h.code, kind: h.kind }, usd: 0 };
             w.usd += h.usd;
@@ -332,9 +337,10 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     }, [valued]);
     // The classes the portfolio holds: a holding worth something, or one whose price isn't known yet
     // (a debt alone, such as a card spent into its credit line, is counted in the sums only). With one
-    // class, its card would repeat the total: the Fiat / Crypto cards give way and the total card
-    // shows what that class is made of instead of a 100% split.
+    // class, its card would repeat the total: the cards give way and the total card shows what that
+    // class is made of instead of a 100% split. (None: a wallet of debts, or of nothing worth a thing.)
     const held = heldClasses(classes, valued);
+    const carded = held.length ? held : classes.filter((c) => c.key !== 'stock');
     // per class: its holdings, how many have no price, whether one is on its way
     const classState = (key: string) => {
         const inClass = valued.filter((h) => h.kind === key);
@@ -475,16 +481,17 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                                     : <div className="kpi__leg">{'\u00A0'}</div>}
                             </>) : (<>
                                 <div className={'kpi__bar' + (chartTotal > 0 ? '' : ' kpi__bar--empty')}>
-                                    {classes.filter((c) => c.usd > 0).map((c) => <span key={c.key} title={`${c.label} ${c.pct.toFixed(2)}%`} style={{ flex: c.usd, background: c.color }} />)}
+                                    {carded.filter((c) => c.usd > 0).map((c) => <span key={c.key} title={`${c.label} ${c.pct.toFixed(2)}%`} style={{ flex: c.usd, background: c.color }} />)}
                                 </div>
-                                <div className="kpi__leg kpi__leg--split">
-                                    {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right */}
-                                    {chartTotal > 0 && classes.map((c, i) => {
+                                <div className={'kpi__leg kpi__leg--split' + (carded.length > 2 ? ' kpi__leg--3' : '')}>
+                                    {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right; of three, each after its dot */}
+                                    {chartTotal > 0 && carded.map((c, i) => {
+                                        const dotLast = i > 0 && carded.length === 2;
                                         const dot = <i className="dot" style={{ background: c.color }} />;
                                         // a class whose prices are all still to come has no share yet, not 0%
                                         const st = classState(c.key);
                                         const share = st.nothingPriced ? (st.pending ? <PendingValue /> : '—') : shareText(c.pct);
-                                        return <span key={c.key} className="kpi__item">{i === 0 && dot}<span className="kpi__name">{c.label}</span> <b>{share}</b>{i > 0 && dot}</span>;
+                                        return <span key={c.key} className="kpi__item">{!dotLast && dot}<span className="kpi__name">{c.label}</span> <b>{share}</b>{dotLast && dot}</span>;
                                     })}
                                 </div>
                             </>)}
@@ -556,8 +563,8 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                 {empty ? (
                     <StartPanel sourcesOn={anySourceOn} searching={awaited.some((a) => !a.progress.waiting) || (unread && !!props.refresh.metaMaskScan)} unread={unread} store={props.refresh.store} onAdd={openAdd} onConnect={() => openSettings()} onAddWallet={openAddWallet} onImport={openImport} />
                 ) : (<>
-                {!single && <div className="cards">
-                    {classes.map((c) => {
+                {!single && <div className={'cards' + (carded.length > 2 ? ' cards--3' : '')}>
+                    {carded.map((c) => {
                         const { notCounted: classNotCounted, nothingPriced: classNothingPriced, pending: classPending } = classState(c.key);
                         const parts = slices.filter((a) => a.kind === c.key);
                         // its share of the portfolio is on the total card; here, what the card is made of
@@ -570,7 +577,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                             : classNotCounted > 0 ? `${classNotCounted} not counted` : undefined;
                         const noteTitle = `${holdings(classNotCounted)} not counted: ${classPending ? 'price loading' : 'no price'}`;
                         return (
-                        <div ref={c.key === 'fiat' ? fiatCard : cryptoCard} data-max="26" key={c.key}
+                        <div ref={cardOf[c.key]} data-max="26" key={c.key}
                              className={'statcard kpi' + (labels.cards === 'stack' ? ' kpi--stack' : '')}>
                             <div className="kpi__top">
                                 {classNothingPriced
@@ -658,7 +665,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                                         {...pointAt(setHot, l.key)}
                                     >
                                         <span className="legend__fill" style={{ width: (l.usd / maxLeaf) * 100 + '%', background: l.color }} />
-                                        <CoinChip className="legend__chip" code={l.code as string || ''} kind={l.kind as 'fiat' | 'crypto'} color={l.color} text={Array.from(assetSym(l.code as string || '')).slice(0, 3).join('')} />
+                                        <CoinChip className="legend__chip" code={l.code as string || ''} kind={l.kind as AssetKind} color={l.color} text={Array.from(assetSym(l.code as string || '')).slice(0, 3).join('')} />
                                         <span className="legend__amt num">
                                             {/* as the list draws it: shortened, scientific or "<0.01" by the same rules */}
                                             <AmountText amt={amt} code={l.code as string} hidden={hidden} />

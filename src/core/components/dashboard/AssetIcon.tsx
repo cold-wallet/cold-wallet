@@ -3,6 +3,7 @@
 // to load — keeps the original coloured ticker chip / tinted letter.
 import React, { useEffect, useState } from 'react';
 import { cryptoIconUrl, isRoundCryptoIcon } from '../../ui/assetIcons';
+import type { AssetKind } from '../../domain/currencyKind';
 import { assetSym, glyphWidth } from '../../ui/visual';
 
 /** Font-size step for a chip label by its visual width (see .coin-text[data-len] in design.css). */
@@ -21,7 +22,7 @@ function useIcon(url: string | null): [string | null, () => void] {
 interface CoinChipProps {
   code: string;
   /** what the holding or the picked currency is: never guessed from the code */
-  kind: 'fiat' | 'crypto';
+  kind: AssetKind;
   /** chip colour for the text fallback */
   color: string;
   className: string;
@@ -31,10 +32,14 @@ interface CoinChipProps {
   children?: React.ReactNode;
 }
 
-/** Currency chip: fiat symbol tile, crypto logo, or the coloured ticker chip. */
+/** a stock's ticker on its chip: without the exchange's suffix ("9988.HK") or the class of its shares */
+const stockSym = (ticker: string) => Array.from(ticker.split('.')[0]).slice(0, 5).join('');
+
+/** Currency chip: fiat symbol tile, crypto logo, or the coloured ticker chip (a stock's is always that one: a coin's logo
+ *  under the same ticker isn't its). */
 export function CoinChip({ code, kind, color, className, text, style, children }: CoinChipProps) {
   const isFiat = kind === 'fiat';
-  const [src, onError] = useIcon(isFiat ? null : cryptoIconUrl(code));
+  const [src, onError] = useIcon(kind !== 'crypto' ? null : cryptoIconUrl(code));
   if (isFiat) {
     const sym = fiatSymbol(code) || code.toUpperCase();
     const t = fiatTint(code);
@@ -63,12 +68,15 @@ export function CoinChip({ code, kind, color, className, text, style, children }
   }
   // Text fallback: the ticker shrinks with its visual width (data-len, see .coin-text in design.css)
   // so 3–4 letter tickers (WETH, USDC) and wide CJK / emoji labels stay inside every chip size.
-  const label = text ?? assetSym(code);
+  const label = kind === 'stock' ? stockSym(code) : text ?? assetSym(code);
   return (
     <span
       className={className + ' coin-text'}
       data-len={lenStep(label)}
-      style={{ background: color + '22', color, border: '1px solid ' + color + '55', ...style }}
+      style={{
+        background: kind === 'stock' ? `color-mix(in srgb, ${color} 16%, transparent)` : color + '22', color,
+        border: '1px solid ' + (kind === 'stock' ? `color-mix(in srgb, ${color} 34%, transparent)` : color + '55'), ...style,
+      }}
     >
       <span className="coin-text__sym">{label}</span>
       {children}

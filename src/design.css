@@ -256,6 +256,9 @@ body {
     .app:not(.m-classic) .kpi--stack .kpi__leg:is(.kpi__leg--note, :has(.kpi__note)) { margin-top: 4px; }
     .app:not(.m-classic) .kpi--stack .kpi__leg .kpi__note { margin-left: 0; }
   }
+  /* (three cards are more than the screen's height: each as tall as what it holds, Allocation stays in view as they
+     scroll past) */
+  .app:not(.m-classic):has(.cards--3) .cards--3 .statcard { min-height: 0; grid-column: auto; }
   @media (max-height: 370px) { .app:not(.m-classic) .kpi { padding-block: 8px; } }
   @media (max-height: 356px) {
     .app:not(.m-classic) .kpi__bar,
@@ -804,6 +807,13 @@ body {
 .choice__list { min-width: 170px; left: -6px; right: auto; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+/* with Stocks: three in a row where each has the width for its amount; otherwise Stocks across the whole row under
+   the other two */
+.cards--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 699px), (min-width: 981px) and (max-width: 1239px) {
+  .cards--3 { grid-template-columns: 1fr 1fr; }
+  .cards--3 .statcard:last-child { grid-column: 1 / -1; }
+}
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
 
 .panel-lg {
@@ -831,6 +841,9 @@ body {
    amount, not each in half of it with the amount made small to fit */
 @media (max-width: 359px) {
   .app:not(.m-classic) .cards { grid-template-columns: 1fr; }
+  /* (the names of all three fit whole) */
+  .app:not(.m-classic) .kpi__leg--3 { gap: 6px; font-size: 10.5px; }
+  .app:not(.m-classic) .kpi__leg--3 .kpi__item { gap: 4px; }
 }
 
 .chart-pending { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--ink-3); font-size: 13px; }
@@ -2041,6 +2054,7 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
 .asset-li--addr .asset-li__ico svg { width: 18px; height: 18px; }
 .asset-li--addr .asset-li__main > span { display: block; }
 .asset-list__said { margin: 0; padding: 20px 14px; font-size: 13px; line-height: 1.5; color: var(--ink-2); text-align: center; }
+.asset-list__said--quiet { padding-top: 0; font-size: 11.5px; color: var(--ink-3); }
 .asset-li__kind { font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 7px; }
 /* the currency the sums are shown in (CurrencyDialog) */
 .cur-list { max-height: min(420px, 58vh); }
@@ -2079,6 +2093,9 @@ input.is-masked { -webkit-text-security: disc; text-security: disc; }
 .sel-chip__change { font-size: 12px; font-weight: 600; color: var(--accent); background: none; border: 0; cursor: pointer; font-family: var(--ui); padding: 6px 8px; border-radius: 8px; }
 .sel-chip__change:hover { background: var(--accent-dim); }
 .field small.hint { display: block; font-size: 11px; color: var(--ink-3); letter-spacing: 0; text-transform: none; margin-top: 6px; font-weight: 400; }
+.field small.stock-worth { font-size: 12px; font-variant-numeric: tabular-nums; }
+.field small.stock-worth b { color: var(--ink); font-weight: 600; }
+.stock-worth__why { display: block; margin-top: 3px; font-size: 11px; }
 .field small.hint--error { color: var(--danger); }
 .field small.hint--notice { color: var(--accent); }
 

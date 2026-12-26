@@ -161,7 +161,7 @@ describe('Add asset', () => {
     expect(address()).toBeTruthy();
     await back();
     expect(address()).toBeNull();
-    expect(screen.getByPlaceholderText(/Search all currencies/)).toBeTruthy();
+    expect(screen.getByPlaceholderText(/Search currencies/)).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     await back();
     expect(onClose).toHaveBeenCalledTimes(1);

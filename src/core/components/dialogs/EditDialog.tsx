@@ -3,9 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AmountInput from './AmountInput';
 import Props from '../Props';
-import type { CurrencyChoice } from '../../services/CurrencyService';
 import AssetDTO from '../../domain/AssetDTO';
-import { kindOf, typeOf, type CurrencyKind, type CurrencyPick } from '../../domain/currencyKind';
+import { kindOf, typeOf, type AssetKind, type CurrencyPick } from '../../domain/currencyKind';
 import uuidGenerator from '../../utils/uuidGenerator';
 import {
   AMOUNT_ERROR_TEXT, MAX_ASSET_NAME_LENGTH, MAX_SCALE, NAME_ERROR_TEXT, amountScale,
@@ -15,6 +14,10 @@ import { assetColor, assetSource, MANUAL_SOURCE } from '../../ui/visual';
 import { groupNamed, groupSources, isWalletGroup, isWalletName, ownGroups } from '../../ui/groups';
 import GroupPicker from './GroupPicker';
 import { CoinChip } from '../dashboard/AssetIcon';
+import StockWorth from './StockWorth';
+import useStocksList from './useStocksList';
+import searchAssets, { type AssetChoice } from '../../utils/searchAssets';
+import type { Stock } from '../../integrations/stocks/stocks';
 import useBackCloses from '../../utils/useBackCloses';
 import useWalletWays from '../../utils/useWalletWays';
 import { addressProblem, detectAddress } from '../../utils/detectAddress';
@@ -29,31 +32,12 @@ const POPULAR: CurrencyPick[] = [
   { code: 'USD', kind: 'fiat' }, { code: 'EUR', kind: 'fiat' }, { code: 'UAH', kind: 'fiat' },
   { code: 'USDT', kind: 'crypto' }, { code: 'BTC', kind: 'crypto' }, { code: 'ETH', kind: 'crypto' },
 ];
-const KIND_LABEL: Record<CurrencyKind, string> = { fiat: 'Fiat', crypto: 'Crypto' };
-
-/** The currencies the search finds, by code or by name: the code itself first, then codes that start
- *  with the query, then codes that have it, then names (so "eth" finds ETH before the many coins
- *  named "…ETH"), each in the list's order. */
-function searchCurrencies(options: CurrencyChoice[], query: string, limit = 60): CurrencyChoice[] {
-  const q = query.toLowerCase();
-  const rank = (o: CurrencyChoice): number => {
-    const code = o.code.toLowerCase();
-    if (code === q) return 0;
-    if (code.startsWith(q)) return 1;
-    if (code.includes(q)) return 2;
-    return o.name?.toLowerCase().includes(q) ? 3 : -1;
-  };
-  return options
-    .map((o) => ({ o, r: rank(o) }))
-    .filter((x) => x.r >= 0)
-    .sort((a, b) => a.r - b.r)
-    .slice(0, limit)
-    .map((x) => x.o);
-}
+const KIND_LABEL: Record<AssetKind, string> = { fiat: 'Fiat', crypto: 'Crypto', stock: 'Stock' };
+const labelOf = (o: AssetChoice): string => (o.kind === 'stock' && o.stock.type === 'etf' ? 'Fund' : KIND_LABEL[o.kind]);
 
 export type EditDialogProps = Pick<Props,
   | 'userData' | 'changeUserData' | 'anyAssetExist' | 'demoPage' | 'allAssets' | 'saveAddress' | 'refresh'
-  | 'currencyOptions' | 'prefetchPrice' | 'binanceCurrencies'>;
+  | 'currencyOptions' | 'prefetchPrice' | 'binanceCurrencies' | 'stocksOffered' | 'priceService' | 'pricePending'>;
 
 export default function EditDialog({ props, editing, wallet = false, onClose, onSettings }: {
   props: EditDialogProps;
@@ -66,7 +50,7 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
   onSettings: (start: 'import' | null) => void;
 }) {
   // the currency picked for a new holding, and what it is (ALL is the lek and a coin)
-  const [picked, setPicked] = useState<CurrencyPick | null>(null);
+  const [picked, setPicked] = useState<{ code: string; kind: AssetKind; stock?: Stock } | null>(null);
   // Opens with the canonical value (a legacy "1012.0000000000000000000" shows as "1012") but never rounded to
   // the currency's precision: opening a holding to rename it must not change its amount. Falls back to the raw
   // string if it can't be parsed.
@@ -79,8 +63,20 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
   const { short: byIts } = useWalletWays();
   const stage: 'pick' | 'details' | 'address' = currency ? 'details' : address !== null ? 'address' : 'pick';
   // what the holding is: its own type, or what was picked (ALL is the lek and a coin)
-  const kind: CurrencyKind = editing ? kindOf(editing) : picked?.kind ?? 'crypto';
+  const kind: AssetKind = editing ? kindOf(editing) : picked?.kind ?? 'crypto';
+  /** which stock it is, kept with the holding (see AssetDTO.stock) */
+  const stock: AssetDTO['stock'] = editing ? editing.stock : picked?.stock && { id: picked.stock.id, type: picked.stock.type === 'etf' ? 'etf' : 'stock' };
   const [q, setQ] = useState('');
+  const stocks = useStocksList(props.stocksOffered, stage === 'pick');
+  // (the price of the stock picked is asked for while its form is open, not of one left)
+  const lookAt = useRef(props.stocksOffered?.lookAt);
+  lookAt.current = props.stocksOffered?.lookAt;
+  const looked = picked?.stock;
+  useEffect(() => {
+    if (!looked) return;
+    lookAt.current?.(looked);
+    return () => lookAt.current?.(null);
+  }, [looked]);
   const [amountError, setAmountError] = useState<AmountError | null>(null);
   const [nameError, setNameError] = useState<NameError | null>(null);
   // The group it is listed in (see AssetDTO.group): the sources on now and the user's own groups to choose from.
@@ -106,10 +102,11 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
   // counted like validateAssetName (characters after trimming / collapsing spaces)
   const nameLength = Array.from((newName ?? '').replace(/\s+/g, ' ').trim()).length;
 
+  const defaultName = defaultAssetName(currency ?? '', picked?.stock?.name);
   // default the name when first entering the details stage for a brand-new asset
   useEffect(() => {
     if (!editing && currency && newName == null) {
-      setNewName(defaultAssetName(currency));
+      setNewName(defaultName);
     }
     // eslint-disable-next-line
   }, [editing, currency]);
@@ -124,8 +121,8 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
   // (Escape as Back; Tab stays in it)
   const box = useRef<HTMLDivElement>(null);
   useBackCloses(close, false, box);
-  function pick(choice: CurrencyPick) {
-    setPicked({ code: choice.code, kind: choice.kind });
+  function pick(choice: CurrencyPick | AssetChoice) {
+    setPicked({ code: choice.code, kind: choice.kind, ...('stock' in choice ? { stock: choice.stock } : {}) });
     // warm up a coin's price before the asset is even saved, so its USD value is ready (fiat is
     // priced from the rates)
     if (choice.kind === 'crypto') props.prefetchPrice(choice.code);
@@ -168,13 +165,14 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
       ? new AssetDTO(editing.id, editing.currency, amount.value, name.value, savedScale, editing.type)
       : new AssetDTO(uuidGenerator.generateUUID(), currency as string, amount.value, name.value, savedScale, typeOf(kind));
     if (chosen) asset.group = chosen;
+    if (stock) asset.stock = stock;
     props.changeUserData((now) => ({
       ...now, assets: editing ? now.assets.map((a) => (a.id === asset.id ? asset : a)) : [asset, ...now.assets],
     }));
     close();
   }
 
-  const results = q ? searchCurrencies(props.currencyOptions(), q) : [];
+  const results = q ? searchAssets(props.currencyOptions(), stocks.choices, q) : [];
 
   // an address pasted in the search: it is tracked; one that can't be is said so (a
   // mistyped one too, or one with something around it: any text with a long 0x…)
@@ -206,7 +204,7 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
             <h3 id="edit-title">Add asset</h3>
             <div className="asset-search">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>
-              <input placeholder="Search all currencies & coins…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus
+              <input placeholder="Search currencies, coins, stocks" value={q} onChange={(e) => setQ(e.target.value)} autoFocus
                      // (an address is pasted here too: not for the browser's spellcheck, which may send it away)
                      autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
@@ -230,12 +228,16 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
                         <div className="asset-li__code" title={o.code}>{o.code}</div>
                         <div className="asset-li__name">{o.name || o.code}</div>
                       </div>
-                      <span className="asset-li__kind">{KIND_LABEL[o.kind]}</span>
+                      <span className="asset-li__kind">{labelOf(o)}</span>
                     </div>
                   );
                 })}
                 {results.length === 0 &&  !readable && notAddress && <p className="asset-list__said" role="alert">{notAddress}</p>}
-                {results.length === 0 &&  !readable && !notAddress && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13, overflowWrap: 'anywhere' }}>No matches for “{q}”.</div>}
+                {results.length === 0 &&  !readable && !notAddress && <div style={{ padding: 28, textAlign: 'center', color: 'var(--ink-3)', fontSize: 13, overflowWrap: 'anywhere' }}>No matches for “{q}”{stocks.missing ? ' among currencies and coins' : ''}.</div>}
+                {/* (not found isn't "no such stock" while there is no list of them) */}
+                {stocks.missing && !readable && !notAddress && <p className="asset-list__said asset-list__said--quiet" role="status">
+                  {stocks.missing === 'loading' ? 'The list of stocks and funds is loading.' : 'The list of stocks and funds couldn’t be loaded. The app keeps trying.'}
+                </p>}
               </div>
             ) : (
               <>
@@ -283,13 +285,13 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
             <div className="sel-chip">
               <CoinChip className="sel-chip__ico" code={cur} kind={kind} color={color} />
               <div className="sel-chip__main">
-                <div className="sel-chip__code" title={cur}>{cur} <span style={{ color: 'var(--ink-3)', fontWeight: 400, fontSize: 12 }}>· {kind}</span></div>
-                <div className="sel-chip__name">{newName || defaultAssetName(cur)}</div>
+                <div className="sel-chip__code" title={cur}>{cur} <span style={{ color: 'var(--ink-3)', fontWeight: 400, fontSize: 12 }}>· {stock?.type === 'etf' ? 'fund' : kind}</span></div>
+                <div className="sel-chip__name">{newName || defaultName}</div>
               </div>
               {!editing && <button className="sel-chip__change" onClick={back}>Change</button>}
             </div>
             <div className="field">
-              <label>Amount</label>
+              <label>{kind === 'stock' ? 'How many' : 'Amount'}</label>
               <AmountInput
                 value={newAmount ?? ''}
                 scale={scale}
@@ -302,6 +304,7 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
                 onChange={(v) => { setAmountError(null); setNewAmount(v); }}
               />
               {amountError && <small className="hint hint--error" role="alert">{AMOUNT_ERROR_TEXT[amountError]}</small>}
+              {kind === 'stock' && <StockWorth ticker={cur} amount={newAmount ?? ''} priceService={props.priceService} pricePending={props.pricePending} />}
             </div>
             <div className="field">
               <label>Name</label>
@@ -312,7 +315,7 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
                 className={nameError ? 'invalid' : ''}
                 aria-invalid={!!nameError}
                 onChange={(e) => { setNameError(null); setNewName(e.target.value); }}
-                placeholder={defaultAssetName(cur)}
+                placeholder={defaultName}
               />
               {nameError
                 ? <small className="hint hint--error" role="alert">{NAME_ERROR_TEXT[nameError]}</small>
@@ -331,7 +334,8 @@ export default function EditDialog({ props, editing, wallet = false, onClose, on
                     {groupError === 'wallet' ? 'Browser wallets and addresses list only what they hold: call the group another name.' : NAME_ERROR_TEXT['too-long']}
                   </small>
                 : <small className="hint">
-                    {groupTyped !== null ? 'A group of your own. It goes once nothing is in it.' : 'Where it\'s listed. Balances you type in don\'t update by themselves.'}
+                    {groupTyped !== null ? 'A group of your own. It goes once nothing is in it.' : kind === 'stock' ? 'Where it\'s listed. The price updates by itself; how many you hold doesn\'t.'
+                        : 'Where it\'s listed. Balances you type in don\'t update by themselves.'}
                     {groupNameLength > MAX_ASSET_NAME_LENGTH - 10 && <> {groupNameLength}/{MAX_ASSET_NAME_LENGTH}</>}
                   </small>}
             </div>

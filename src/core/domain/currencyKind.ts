@@ -1,17 +1,26 @@
-// domain/currencyKind.ts — a holding is fiat or crypto by its type, not by its ticker: a coin may have a
-// fiat's code for a ticker (ALL, BOB). Only where there is no holding (a currency in a list, a rate)
+// domain/currencyKind.ts — a holding is fiat, crypto or a stock by its type, not by its ticker: a coin may have a
+// fiat's code for a ticker (ALL, BOB), or a stock's (T, a coin and AT&T). Only where there is no holding (a currency in a list, a rate)
 // does the code decide, by the ISO 4217 list.
 import AssetDTO, { AssetType } from './AssetDTO';
 import fiatCurrencies from '../fiatCurrencies';
 
 export type CurrencyKind = 'fiat' | 'crypto';
 
+/** What a holding can be: a currency, or a stock (a fund too), which nothing is counted in. */
+export type AssetKind = CurrencyKind | 'stock';
+
+/** in the order they are shown in, and what each is called as a part of the portfolio */
+export const KINDS: readonly AssetKind[] = ['fiat', 'crypto', 'stock'];
+export const KIND_NAMES: Readonly<Record<AssetKind, string>> = { fiat: 'Fiat', crypto: 'Crypto', stock: 'Stocks' };
+
 /** a currency together with what it is: a code alone can be both */
 export interface CurrencyPick { code: string; kind: CurrencyKind }
 
-export const kindOf = (a: AssetDTO): CurrencyKind => (a.type === AssetType.fiat ? 'fiat' : 'crypto');
+export const kindOf = (a: Pick<AssetDTO, 'type'>): AssetKind =>
+    (a.type === AssetType.fiat ? 'fiat' : a.type === AssetType.stock ? 'stock' : 'crypto');
 
-export const typeOf = (kind: CurrencyKind): AssetType => (kind === 'fiat' ? AssetType.fiat : AssetType.crypto);
+const TYPES: Readonly<Record<AssetKind, AssetType>> = { fiat: AssetType.fiat, crypto: AssetType.crypto, stock: AssetType.stock };
+export const typeOf = (kind: AssetKind): AssetType => TYPES[kind];
 
 /** the code is a fiat currency's (ISO 4217) */
 export const isFiatCode = (code: string): boolean => !!code && !!fiatCurrencies.getByStringCode(code.toUpperCase());

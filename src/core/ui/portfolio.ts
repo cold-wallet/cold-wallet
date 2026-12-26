@@ -5,13 +5,13 @@ import PriceService from '../services/PriceService';
 import { assetColor, assetSource, assetSym, currencyFullName, holdingOwnName, holdingRowName, isManual, nameWithAddress, rowName, type SourceMeta } from './visual';
 import { CLASS_COLORS, HEAT, heatColor, ringColors } from './palette';
 import type { HoldingChange } from '../history/totalChange';
-import { kindOf, type CurrencyKind } from '../domain/currencyKind';
+import { kindOf, KIND_NAMES, KINDS, type AssetKind } from '../domain/currencyKind';
 
 export interface Valued {
   asset: AssetDTO;
   id: string;
   code: string;
-  kind: 'fiat' | 'crypto';
+  kind: AssetKind;
   usd: number;
   source: SourceMeta;
   manual: boolean;
@@ -21,11 +21,13 @@ export interface Valued {
   unitUsd: number;
   /** a USD price is known; without one `usd` is 0 and the holding is left out of every total */
   priced: boolean;
+  /** its price is only about what it is worth (see PriceService.isApproximate) */
+  approx: boolean;
   /** no price yet, but one may still arrive (shown as loading, not as "no price") */
   pending: boolean;
 }
 
-export interface ClassSlice { key: 'fiat' | 'crypto'; label: string; usd: number; pct: number; color: string; }
+export interface ClassSlice { key: AssetKind; label: string; usd: number; pct: number; color: string; }
 export interface AssetSlice { key: string; label: string; kind: string; usd: number; pct: number; color: string; }
 export interface ArcSeg {
   a0: number; a1: number; usd: number; pct: number; color: string; label: string; key: string;
@@ -48,7 +50,7 @@ function usdOf(ps: PriceService, a: AssetDTO): number {
 
 /** USD for 1 unit of a currency held as `kind` is known (PriceService answers 0, NaN or Infinity when
  *  a rate is missing). */
-export function isPriced(currency: string, ps: PriceService, kind: CurrencyKind): boolean {
+export function isPriced(currency: string, ps: PriceService, kind: AssetKind): boolean {
   const unit = ps.usdOf(currency, kind);
   return isFinite(unit) && unit > 0;
 }
@@ -65,7 +67,7 @@ const MAX_CRYPTO_SCALE = 8;
 export function displayScale(asset: AssetDTO, ps: PriceService): number {
   const fallback = asset.decimalScale || (asset.type === AssetType.fiat ? 2 : 8);
   if (asset.type === AssetType.fiat) return fallback;
-  const unit = ps.usdOf(asset.currency, 'crypto'); // USD per 1 unit
+  const unit = ps.usdOf(asset.currency, kindOf(asset)); // USD per 1 unit
   if (!isFinite(unit) || unit <= 0) return fallback;
   const d = Math.floor(Math.log10(unit / SIGNIFICANCE_USD));
   return Math.min(MAX_CRYPTO_SCALE, fallback, Math.max(MIN_CRYPTO_SCALE, d));
@@ -75,7 +77,7 @@ export function displayScale(asset: AssetDTO, ps: PriceService): number {
  *  whose 0.01-unit step is worth < 1¢ collapses its dust digits, but fiat never does. */
 export function unitUsdOf(asset: AssetDTO, ps: PriceService): number {
   if (asset.type === AssetType.fiat) return 0;
-  const u = ps.usdOf(asset.currency, 'crypto');
+  const u = ps.usdOf(asset.currency, kindOf(asset));
   return isFinite(u) && u > 0 ? u : 0;
 }
 
@@ -88,7 +90,7 @@ export function valueAssets(
   assets: AssetDTO[],
   ps: PriceService,
   hideMetaMaskDust = false,
-  pricePending: (currency: string) => boolean = () => false,
+  pricePending: (currency: string, kind: AssetKind) => boolean = () => false,
   /** the sources on now, by key (see groupSources): a balance typed in is listed in one it was put in */
   sources?: ReadonlyMap<string, SourceMeta>,
 ): Valued[] {
@@ -103,7 +105,8 @@ export function valueAssets(
       kind,
       usd: known ? usdOf(ps, a) : 0,
       priced: known,
-      pending: !known && pricePending(a.currency),
+      approx: known && ps.isApproximate(a.currency, kind),
+      pending: !known && pricePending(a.currency, kind),
       source: assetSource(a, sources),
       manual: isManual(a),
       color: assetColor(a.currency),
@@ -121,14 +124,12 @@ export function totalUsd(v: Valued[]): number {
   return v.reduce((s, h) => s + h.usd, 0);
 }
 
-/** Fiat vs Crypto split for the two stat cards + donut inner ring. */
+/** The split by kind (fiat, crypto, stocks), for the stat cards and the donut's inner ring; a kind not held is nothing. */
 export function classSlices(v: Valued[], total: number): ClassSlice[] {
-  const cy = v.filter((h) => h.kind === 'crypto').reduce((s, h) => s + h.usd, 0);
-  const fi = total - cy;
-  return [
-    { key: 'fiat', label: 'Fiat', usd: fi, pct: total ? (fi / total) * 100 : 0, color: CLASS_COLORS.fiat },
-    { key: 'crypto', label: 'Crypto', usd: cy, pct: total ? (cy / total) * 100 : 0, color: CLASS_COLORS.crypto },
-  ];
+  return KINDS.map((key) => {
+    const usd = classNet(v, key);
+    return { key, label: KIND_NAMES[key], usd, pct: total ? (usd / total) * 100 : 0, color: CLASS_COLORS[key] };
+  });
 }
 
 /** The classes the portfolio holds: a holding worth something, or one whose price isn't known yet.
@@ -175,8 +176,8 @@ export function assetSlices(v: Valued[], total: number): AssetSlice[] {
     map[key].usd += h.usd;
   });
   const arr = Object.values(map).map((a) => ({ ...a, pct: total ? (a.usd / total) * 100 : 0 }));
-  const rank: Record<string, number> = { fiat: 0, crypto: 1 };
-  arr.sort((a, b) => (rank[a.kind] - rank[b.kind]) || (b.usd - a.usd));
+  const rank = (a: AssetSlice) => KINDS.indexOf(a.kind as AssetKind);
+  arr.sort((a, b) => (rank(a) - rank(b)) || (b.usd - a.usd));
   const ring = ringOrder(v, arr);
   const colors = ringColors(ring.map((h) => h.usd));
   arr.forEach((a) => { a.color = colors[ring.findIndex((h) => currencyKey(h) === a.key)]; });
@@ -302,7 +303,7 @@ export function chartData(v: Valued[], assets: AssetSlice[], classes: ClassSlice
       amount: g._leaves.length === 1 ? g._leaves[0].amount : sumAmounts(g._leaves.map((l) => String(l.amount))),
       scale: Math.max(...g._leaves.map((l) => Number(l.scale))), unitUsd: g._leaves[0].unitUsd,
     }));
-  const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: l.kind === 'crypto' ? 'Crypto' : 'Fiat', color: classColor[l.kind as string] })).map(done);
+  const typeSegs = group((l) => l.kind as string, (l) => ({ key: 'type:' + l.kind, label: KIND_NAMES[l.kind as AssetKind], color: classColor[l.kind as string] })).map(done);
   return { leafSegs, curSegs, typeSegs };
 }
 
@@ -403,8 +404,8 @@ export function withOthers(leafSegs: ArcSeg[]): ArcSeg[] {
     const members = of.filter(small).sort((a, b) => b.usd - a.usd);
     if (members.length < 2) { out.push(...of); return; }
     const kept = of.filter((l) => !small(l));
-    const type = kind === 'crypto' ? 'crypto' : 'fiat';
-    const label = kept.length ? 'Other ' + type : type === 'crypto' ? 'Crypto' : 'Fiat';
+    const name = KIND_NAMES[kind as AssetKind];
+    const label = kept.length ? 'Other ' + name.toLowerCase() : name;
     const usd = members.reduce((s, m) => s + m.usd, 0);
     const delta = heat ? combinedChange(members.map((m) => m.delta as HoldingChange | undefined)) : undefined;
     // (none known: their source hadn't loaded then, or some of them for that and the others for no price)

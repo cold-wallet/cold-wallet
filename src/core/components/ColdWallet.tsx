@@ -40,6 +40,7 @@ import useWalletStores from "./coldWallet/useWalletStores";
 import useMarketActive from "./coldWallet/useMarketActive";
 import useViewSettings from "./coldWallet/useViewSettings";
 import useWalletOpenings from "./coldWallet/useWalletOpenings";
+import useHeldStocks from "./coldWallet/useHeldStocks";
 import usePrices from "./coldWallet/usePrices";
 import useWalletHistory from "./coldWallet/useWalletHistory";
 import refreshControls from "./coldWallet/refreshControls";
@@ -143,6 +144,10 @@ export default function ColdWallet(
     } = useCoinGeckoLoader(properties.storageFactory, neededPriceSymbols, refreshTracker, marketActive, balanceStorage, balancesReadable)
     const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
         useCoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
+
+    const {heldStockPrices, stockVisitPrices, stockPricesSince, stockPricePending, stockMayHavePrice, refreshStockPrices, stocksOffered} =
+        useHeldStocks({assets: userData.assets, storageFactory: properties.storageFactory, active: marketActive,
+            walletStorage: balanceStorage, walletStorageRead: balancesReadable});
 
     // balances too: not while the doors open (their replies would land in the middle of it), and
     // not before the saved ones are read
@@ -307,7 +312,7 @@ export default function ColdWallet(
     // balances on the device, but needs no prices). Updates only when the set actually changes.
     const heldCoins = useMemo(
         () => new Set(allAssets
-            .filter((a) => kindOf(a) === 'crypto' || !isFiatCode(a.currency))
+            .filter((a) => kindOf(a) === 'crypto' || (kindOf(a) === 'fiat' && !isFiatCode(a.currency)))
             .map((a) => a.currency.toUpperCase())),
         [allAssets]);
     useEffect(() => {
@@ -385,6 +390,7 @@ export default function ColdWallet(
         monobankRates, monobankCurrencies, monobankRatesFresh, monobankRatesAt,
         coinGeckoPrices, coinGeckoVisitPrices, coinGeckoCurrencies, coinGeckoPricePending,
         savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh,
+        heldStockPrices, stockVisitPrices, stockPricePending,
         allAssets, heldCoins,
         dashboardOpen: loggedIn && !shouldEnterPinCode && !pinSetupRequired,
     });
@@ -394,11 +400,11 @@ export default function ColdWallet(
         isDemoMode, userData, open: loadingUserDataAllowed, since: opening.balancesReload, refreshTracker,
         allAssets, heldCoins, addressSources: allAddressSources, priceService, pricePending, syncing,
         binanceUserData, binancePrices, okxUserData, okxPrices, monobankRates, monobankCurrencies, ccxtUserData,
-        coinGeckoMayHavePrice, coinGeckoPricesSince, savedCoinGeckoRates,
+        coinGeckoMayHavePrice, coinGeckoPricesSince, savedCoinGeckoRates, stockMayHavePrice, stockPricesSince,
     });
 
     const refresh = refreshControls({
-        refreshTracker, wakeBalances, keyedSources, chains, binanceUserData, refreshCcxt, refreshCoinGeckoPrices, coinListRetryAt, refreshCoinGeckoRates,
+        refreshTracker, wakeBalances, keyedSources, chains, binanceUserData, refreshCcxt, refreshCoinGeckoPrices, coinListRetryAt, refreshCoinGeckoRates, refreshStockPrices,
         refreshMetaMask, refreshMetaMaskAsset, metaMaskRefreshable, metaMaskScan,
         searchOfSource, searchOfAddress, awaitedSearchOf, addressRead, noteOf, scopesOf, walletsOn,
     });
@@ -441,7 +447,7 @@ export default function ColdWallet(
         createWallet: opening.createWallet, createWalletWithPasskey: opening.createWalletWithPasskey,
         lockWallet: () => lockWallet('manual'),
         priceService,
-        currencyOptions,
+        currencyOptions, stocksOffered,
     };
     return (
         <div className={"app-root"}>

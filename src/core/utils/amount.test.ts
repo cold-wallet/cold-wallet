@@ -1,5 +1,5 @@
 import {
-  MAX_ASSET_NAME_LENGTH, amountScale, isAmountInputAllowed, normalizeAmount, validateAmount, validateAssetName,
+  MAX_ASSET_NAME_LENGTH, amountScale, defaultAssetName, isAmountInputAllowed, normalizeAmount, validateAmount, validateAssetName,
 } from './amount';
 
 describe('validateAmount', () => {
@@ -160,5 +160,13 @@ describe('amountInputNoticeText', () => {
     expect(amountInputNoticeText('too-many-decimals', 'EUR', 2, 2)).toBe('EUR allows up to 2 decimals.');
     expect(amountInputNoticeText('too-many-decimals', 'EUR', 4, 2)).toBe('At most 4 decimals for this holding.');
     expect(amountInputNoticeText('too-many-decimals', 'BTC', 1)).toBe('BTC allows up to 1 decimal.');
+  });
+});
+
+describe('a stock', () => {
+  it('is held in parts, whatever a coin of its code has, and is called by its name', () => {
+    expect(amountScale('T', 'stock', 2)).toBe(8);
+    expect(defaultAssetName('AAPL', 'Apple')).toBe('Apple');
+    expect(Array.from(defaultAssetName('XX', 'A very long name of a fund of funds of the whole world')).length).toBeLessThanOrEqual(40);
   });
 });

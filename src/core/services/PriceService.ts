@@ -1,7 +1,8 @@
 import fiatCurrencies from "../fiatCurrencies";
 import MonobankCurrencyResponse from "../integrations/monobank/MonobankCurrencyResponse";
 import CoinGeckoPriceResponse from "../integrations/coingecko/CoinGeckoPriceResponse";
-import {CurrencyKind} from "../domain/currencyKind";
+import type {AssetKind} from "../domain/currencyKind";
+import {isReliable, type StockPrices} from "../integrations/stocks/stocks";
 import type {FiatRates} from "../integrations/coingecko/apiClient";
 import {PRICED_AS} from "../domain/pricedAs";
 
@@ -31,6 +32,8 @@ export interface SourcePrices {
     coinGecko: CoinGeckoPriceResponse,
     /** USD for 1 unit of each fiat currency (CoinGecko's) */
     fiatRates: FiatRates,
+    /** the stocks', by ticker */
+    stocks?: StockPrices,
 }
 
 export default class PriceService {
@@ -44,12 +47,14 @@ export default class PriceService {
         private fiatRates: FiatRates = {},
         /** asked where these prices give none (see `or`) */
         private fallback: PriceService | null = null,
+        /** USD for 1 of each stock, by its ticker: a kind of its own, never looked for among the coins */
+        private stockPrices: StockPrices = {},
     ) {
     }
 
     /** The prices of each source, by name. */
     static of(p: SourcePrices): PriceService {
-        return new PriceService(p.binance, p.monobank, p.okx, p.coinGecko, p.fiatRates);
+        return new PriceService(p.binance, p.monobank, p.okx, p.coinGecko, p.fiatRates, null, p.stocks);
     }
 
     /** These prices, and `fallback`'s where they give none: the prices that came on this visit first, and one
@@ -57,7 +62,7 @@ export default class PriceService {
      *  say in a price another one gave). */
     or(fallback: PriceService): PriceService {
         return new PriceService(this.binancePrices, this.monobankPrices, this.okxPrices, this.coingeckoPrices,
-            this.fiatRates, fallback);
+            this.fiatRates, fallback, this.stockPrices);
     }
 
     /**
@@ -65,9 +70,20 @@ export default class PriceService {
      * whose ticker is a fiat's code (ALL, BOB) as the coin. A fiat holding whose code isn't a known
      * fiat's has no fiat rate, and is priced as a coin.
      */
-    usdOf(currency: string, kind: CurrencyKind, amount = 1): number {
-        const usd = this.convert(currency, kind === 'fiat' && isFiat(currency), amount, USD);
+    usdOf(currency: string, kind: AssetKind, amount = 1): number {
+        const usd = kind === 'stock' ? amount * (this.stockPrice(currency)?.usd ?? 0)
+            : this.convert(currency, kind === 'fiat' && isFiat(currency), amount, USD);
         return this.fallback && !known(usd) ? this.fallback.usdOf(currency, kind, amount) : usd;
+    }
+
+    /** Its price is only about what it is worth: a stock with little trade at the sources of prices, or a price grown old. */
+    isApproximate(currency: string, kind: AssetKind): boolean {
+        const price = kind === 'stock' ? this.stockPrice(currency) ?? this.fallback?.stockPrice(currency) : undefined;
+        return !!price && !isReliable(price);
+    }
+
+    private stockPrice(ticker: string) {
+        return Object.prototype.hasOwnProperty.call(this.stockPrices, ticker) ? this.stockPrices[ticker] : undefined;
     }
 
     /** `amount` of one currency in another, where there is no holding (a rate): the codes decide what they are. */

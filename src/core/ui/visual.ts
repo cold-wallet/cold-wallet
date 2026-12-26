@@ -1,6 +1,7 @@
 // ui/visual.ts — bridges the real AssetDTO to the new design's visual needs
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO, { isAddressAsset, METAMASK_WALLET, walletOf, type BrowserWallet } from '../domain/AssetDTO';
+import { kindOf, typeOf, type AssetKind } from '../domain/currencyKind';
 import { ADDRESS_SOURCE, addressSourceKey, isAddressSource, METAMASK } from '../refresh/scopeKeys';
 import { networkOf, sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
@@ -117,6 +118,9 @@ export function assetColor(code: string): string {
   return `hsl(${hue}deg ${sat}% 62%)`;
 }
 
+/** said of a worth counted at such a price (see PriceService.isApproximate) */
+export const APPROXIMATE = 'Approximate price: on the stock exchange it may be different';
+
 /** Short glyph shown inside the coin chip (currency ticker, trimmed). Tickers of up to 4 visible
  *  characters are kept verbatim, punctuation included, so "USD+" never reads as "USD". Longer
  *  ones are cut to 3, built from their letters and digits when they have any: "1-COIN-CAN-…" →
@@ -196,7 +200,7 @@ export const holdingTitle = (a: AssetDTO, code = a.currency, fullName?: string):
 
 /** The same for one that isn't held any more, by what the history recorded of it; its address called as it is
  *  now (`names`), and under the wallet in the browser it is in now (`wallets`, by the address's source). */
-export function pastHoldingTitle(id: string, was: { name: string; currency: string; source: string },
+export function pastHoldingTitle(id: string, was: { name: string; currency: string; source: string; kind?: AssetKind },
                                  names: ReadonlyMap<string, string | undefined>, wallets: ReadonlyMap<string, BrowserWallet>,
                                  fullName?: string): string {
   // (the id of one read from an address ends with it, see useMetaMaskLoader and useChainAddressLoader: a Tron one
@@ -205,8 +209,8 @@ export function pastHoldingTitle(id: string, was: { name: string; currency: stri
   const address = read && [...names.keys()].find((k) => k.toLowerCase() === read.toLowerCase()) || read;
   if (!address) {
     // (what its row was: an exchange's is named by its account, see holdingRowName)
-    const { name, currency, source } = was;
-    const a = { name, currency, isBinanceAsset: source === 'binance', isOkxAsset: source === 'okx', isCcxtAsset: source.startsWith('ccxt:') };
+    const { name, currency, source, kind = 'crypto' } = was;
+    const a = { name, currency, type: typeOf(kind), isBinanceAsset: source === 'binance', isOkxAsset: source === 'okx', isCcxtAsset: source.startsWith('ccxt:') };
     return `${holdingRowName(a as AssetDTO, currency, fullName)} · ${sourceLabel(source)}`;
   }
   const addressName = names.get(address);
@@ -247,13 +251,17 @@ export function accountName(account: string): string {
   return ACCOUNT_NAMES[own.toLowerCase()] ?? own;
 }
 
+/** A stock's name, whole: it is the company's, not its ticker's with something after it ("Meta Platforms" is META). */
+const stockName = (a: AssetDTO, code: string) => a.name.trim() || code;
+
 const isExchangeAsset = (a: AssetDTO) => a.isBinanceAsset || a.isOkxAsset || a.isCcxtAsset;
 
 /** The name a holding's row shows (see rowName). One read from an address is named by its coin ("Tether Gold"),
  *  not by the network it is on (its name says "XAUT Ethereum 0x…"): the network is the badge on its icon (see
  *  holdingNetwork). One of an exchange, by its account and its coin ("Spot · Tether USD", see accountName). The
- *  coin's code where its name isn't known. */
+ *  coin's code where its name isn't known. A stock, by its whole name (see stockName). */
 export function holdingRowName(a: AssetDTO, code: string, fullName?: string): string {
+  if (kindOf(a) === 'stock') return stockName(a, code);
   const coin = fullName?.trim() || code;
   if (isAddressAsset(a)) return coin;
   // an exchange's: its account, then its coin ("Spot · Tether USD"); what doesn't fit ends in "…"
@@ -269,6 +277,7 @@ export function holdingRowName(a: AssetDTO, code: string, fullName?: string): st
  *  an exchange's account ("Futures USD-M"), its own name ("Cold storage"); empty for one its coin names alone
  *  (an address's, where the name of the address says which it is). */
 export function holdingOwnName(a: AssetDTO, code: string): string {
+  if (kindOf(a) === 'stock') return stockName(a, code);
   if (isAddressAsset(a)) return '';
   if (isExchangeAsset(a)) {
     const account = nameRest(a.name, code, false);
@@ -301,11 +310,13 @@ const withoutNote = (name: string) => {
  *  for a fiat one, the coin's name ("Bitcoin": COIN_NAMES', else the CoinGecko list's) for a crypto one. By the
  *  holding's kind, so a coin whose ticker is also a fiat code (BOB, ALL) isn't named as the fiat. */
 export function currencyFullName(
-  code: string, kind: 'fiat' | 'crypto', coins?: { [symbol: string]: { name?: string } } | null,
+  code: string, kind: AssetKind, coins?: { [symbol: string]: { name?: string } } | null,
 ): string | undefined {
   const own = <T,>(map: { [k: string]: T } | null | undefined, key: string) =>
     (map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined);
   const listed = (name: string | undefined) => (name ? withoutNote(name) : undefined);
+  // (a stock is called what it was added as)
+  if (kind === 'stock') return undefined;
   const name = kind === 'fiat'
     ? fiatCurrencies.getByStringCode(code.toUpperCase())?.name
     : own(COIN_NAMES, code.toUpperCase()) ?? listed(own(coins, code.toUpperCase())?.name);

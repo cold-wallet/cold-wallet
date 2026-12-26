@@ -57,6 +57,7 @@ On your device only, encrypted. There are no accounts. The app asks the exchange
 - ${EXCHANGES.length} exchanges: ${[...KNOWN.map(exchangeTitle), ...OTHERS].join(', ')}.
 - Wallets by their public address: ${EVM.map((id) => networkOf(id)?.name).join(', ')}, Bitcoin, Litecoin, Solana, Tron and TON. MetaMask can be connected too.
 - Banks: monobank. Balances in other banks, cash and deposits are typed in by hand.
+- Stocks and funds: which and how many are typed in by hand, their prices update by themselves.
 
 ## The CWT token
 

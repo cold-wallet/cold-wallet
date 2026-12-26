@@ -4,6 +4,7 @@
 // BigInt, never Number, so long values don't lose precision before they are even saved.
 import fiatCurrencies from '../fiatCurrencies';
 import noExponents from './noExponents';
+import type { AssetKind } from '../domain/currencyKind';
 
 /**
  * Largest integer part we accept: 30 digits (< 10^30). Cheap meme / spam tokens are held in
@@ -22,16 +23,17 @@ const clampScale = (n: number) => Math.min(MAX_SCALE, Math.max(0, Math.floor(n))
  * Decimal places for a currency: ISO 4217 minor units for fiat (JPY 0, EUR 2, BHD 3; metals,
  * which have no minor unit in ISO, 8), else the exchange precision, else the stored scale, else 8.
  * `kind`: what the holding is; a coin whose ticker is a fiat's code (ALL) doesn't get the fiat's
- * decimals, and a fiat whose code isn't a known fiat's gets those of a coin.
+ * decimals, and a fiat whose code isn't a known fiat's gets those of a coin. A stock is held in parts too: 8.
  */
 export function amountScale(
   currency: string,
-  kind: 'fiat' | 'crypto',
+  kind: AssetKind,
   cryptoPrecision?: number | null,
   storedScale?: number | null,
 ): number {
   const fc = currency && kind === 'fiat' ? fiatCurrencies.getByStringCode(currency.toUpperCase()) : null;
   if (fc) return typeof fc.afterDecimalPoint === 'number' ? clampScale(fc.afterDecimalPoint) : 8;
+  if (kind === 'stock') return 8;
   if (typeof cryptoPrecision === 'number' && isFinite(cryptoPrecision)) return clampScale(cryptoPrecision);
   if (typeof storedScale === 'number' && isFinite(storedScale)) return clampScale(storedScale);
   return 8;
@@ -135,7 +137,9 @@ export function validateAssetName(raw: string | null | undefined): NameResult {
 
 /** Default label for a new holding: "<TICKER> amount", or just the ticker (cut to the name limit)
  *  when that would be too long — CoinGecko has 38-character tickers. */
-export function defaultAssetName(currency: string): string {
+export function defaultAssetName(currency: string, name?: string): string {
+  // (a stock is called what it is: "Apple")
+  if (name) return Array.from(name).slice(0, MAX_ASSET_NAME_LENGTH).join('').trim();
   const full = `${currency} amount`;
   if (Array.from(full).length <= MAX_ASSET_NAME_LENGTH) return full;
   return Array.from(currency).slice(0, MAX_ASSET_NAME_LENGTH).join('');

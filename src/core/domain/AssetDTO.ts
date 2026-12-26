@@ -1,6 +1,8 @@
 export enum AssetType {
     crypto,
     fiat,
+    /** a stock, or a fund traded as one (see AssetDTO.stock): `currency` is its ticker */
+    stock,
 }
 
 export const crypto = AssetType.crypto
@@ -32,6 +34,8 @@ export default class AssetDTO {
      *  no list of groups: one of the user's own is there while a balance is in it. (A source switched off,
      *  its balances are in Cash / Manual until it is on again, see assetSource.) */
     group?: string;
+    /** For a stock or a fund: what CoinGecko knows it by ("apple"; see stocks), and which of the two it is. */
+    stock?: { id: string; type: 'stock' | 'etf' };
 
     constructor(
         public id: string,

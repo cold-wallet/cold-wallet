@@ -49,8 +49,8 @@ export function litColor(color: string): string {
   return lit;
 }
 
-/** Colors for the two top-level class wedges (Fiat / Crypto). */
-export const CLASS_COLORS = { fiat: DARKEST, crypto: MIDDLE };
+/** Colors for the top-level class wedges (Fiat / Crypto / Stocks). */
+export const CLASS_COLORS = { fiat: DARKEST, crypto: MIDDLE, stock: '#b9e6d0' };
 
 /** a holding of this share of the total, or more, is a whole step of the scale away from the one before it */
 const WHOLE_STEP = 0.01;

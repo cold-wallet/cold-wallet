@@ -145,6 +145,80 @@ describe('the prices', () => {
   });
 });
 
+describe('what is known of a price', () => {
+  const apple = { id: 'apple', ticker: 'APPLE', type: 'stock' as const };
+  const known = (l: ReturnType<typeof useStocksLoader>) => [l.stockAsked(apple, 'tried'), l.stockAsked(apple, 'answered'), l.stockCame(apple) > 0];
+
+  it('neither asked yet; then answered, with the time it came', async () => {
+    answers();
+    const { result } = open({ needed: ['apple'] });
+    expect(known(result.current)).toEqual([false, false, false]);
+    await pass(1_000);
+    // (Binance turned the device away: not waited for)
+    expect(known(result.current)).toEqual([true, true, true]);
+    expect(result.current.stockCame(apple)).toBeGreaterThanOrEqual(NOW);
+  });
+
+  it('a failure is an attempt, not an answer; one saved earlier didn\'t come on this visit', async () => {
+    answers();
+    const storage = new InMemoryStorage();
+    const first = open({ needed: ['apple'] }, storage);
+    await pass(1_000);
+    first.unmount();
+    vi.spyOn(apiClient, 'fetchStockPrices').mockImplementation(async () => fails<StockPrices>());
+    const { result } = open({ needed: ['apple'] }, storage);
+    await pass(1_500);
+    expect(result.current.stockPrices.apple.usd).toBe(5);
+    expect(known(result.current)).toEqual([true, false, false]);
+  });
+
+  it('one added while a source pauses after a failure is asked about once, at once: not "on its way" till the pause ends', async () => {
+    const quiet = { id: 'quiet', ticker: 'QUIET', type: 'stock' as const };
+    answers(['quiet']);
+    const { result, rerender } = open({ needed: ['apple'] });
+    await pass(20 * 60_000); // (Binance has failed three times: an hour's pause)
+    const before = contracts.mock.calls.length;
+    rerender({ needed: ['apple', 'quiet'] });
+    expect(result.current.stockAsked(quiet, 'tried')).toBe(false);
+    await pass(1_000);
+    await pass(1_000);
+    expect([result.current.stockAsked(quiet, 'tried'), result.current.stockAsked(quiet, 'answered')]).toEqual([true, true]);
+    expect(result.current.stockPrices.quiet).toBeUndefined();
+    // (once: the pause goes on as it was, neither ended nor longer)
+    await pass(30 * 60_000);
+    expect(contracts.mock.calls.length).toBe(before + 1);
+    await pass(30 * 60_000);
+    expect(contracts.mock.calls.length).toBe(before + 2);
+  });
+
+  it('one added while CoinGecko pauses gets its price as soon as CoinGecko may be asked, and the others go on with it', async () => {
+    const ask = vi.spyOn(apiClient, 'fetchStockPrices').mockImplementation(async () => fails<StockPrices>());
+    const { result, rerender } = open({ needed: ['apple'] });
+    await pass(8 * 60_000); // (failed at 0, 1 and 6 minutes: a pause until 16)
+    expect(ask).toHaveBeenCalledTimes(3);
+    const now = answers();
+    rerender({ needed: ['apple', 'tesla'] });
+    await pass(1_000);
+    await pass(1_000);
+    expect(result.current.stockPrices).toEqual({ apple: price(5), tesla: price(5) });
+    now.mockClear();
+    await pass(STOCK_PRICES_MS + 16_000);
+    expect(now).toHaveBeenCalledTimes(1);
+  });
+
+  it('Refresh asks at once, also after a failure, but not for what has just come', async () => {
+    const ask = answers();
+    const { result } = open({ needed: ['apple'] });
+    await pass(1_000);
+    await act(async () => { await result.current.refreshStockPrices(); });
+    expect(ask).toHaveBeenCalledTimes(1);
+    await pass(20_000);
+    await act(async () => { await result.current.refreshStockPrices(); });
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(contracts.mock.calls.length).toBeGreaterThan(1);
+  });
+});
+
 describe('Binance beside CoinGecko', () => {
   const papers = ['stock:APPLE', 'commodity:OIL', ...Array.from({ length: 60 }, (_, i) => `stock:X${i}`)];
   const binance = (usd: number, at = NOW) => {

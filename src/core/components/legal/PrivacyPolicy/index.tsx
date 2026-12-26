@@ -65,7 +65,7 @@ export default function PrivacyPolicy() {
                     its identifier beside the wallet, and not the secret it gives. A wallet with a pass-phrase also
                     has a key of this browser’s own, which can’t be taken out of the browser.</p></li>
                 <li><p><b>Not encrypted</b> is only what says nothing about what you hold: public lists of coins,
-                    the price lists of Binance and OKX, rates, and how the dashboard is shown (the chart chosen, whether amounts are
+                    stocks and funds, the price lists of Binance and OKX, rates, and how the dashboard is shown (the chart chosen, whether amounts are
                     hidden).</p></li>
             </ul>
             <p>A <b>backup token</b> is a text you make in the app’s settings. It holds your wallet, with the keys of
@@ -156,6 +156,10 @@ export default function PrivacyPolicy() {
             <p>CoinGecko is asked for the list of coins and for prices: it receives which coins’ prices are asked
                 for, that is, the coins you hold, and not how much of them. Binance and OKX are asked for their
                 public prices, and monobank for its public rates: the same lists for everyone.</p>
+            <p>The same goes for stocks and funds. CoinGecko is asked for the list of them when you open the search for an
+                asset to add, and for the prices of those you hold or have picked there: it receives which they are, and
+                not how many. Binance is asked for its public prices of stocks only while you hold or pick any, the same
+                list for everyone; it receives nothing about which.</p>
 
             <h3>Links and email</h3>
             <p>The app has links to other sites, such as a block explorer for an address or an exchange’s page

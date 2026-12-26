@@ -12,7 +12,8 @@ import MonobankCurrencyResponse from "../integrations/monobank/MonobankCurrencyR
 import CoinGeckoCurrencyResponse from "../integrations/coingecko/CoinGeckoCurrencyResponse";
 import {CurrencyChoice} from "../services/CurrencyService";
 import PriceService from "../services/PriceService";
-import {CurrencyPick} from "../domain/currencyKind";
+import {type AssetKind, CurrencyPick} from "../domain/currencyKind";
+import type {StocksOffered} from "./coldWallet/useHeldStocks";
 import type {BalanceHistory} from "../history/balanceHistory";
 import type {MetaMaskScanProgress} from "../integrations/metamask/useMetaMaskLoader";
 import type {WalletSwitch} from "../integrations/metamask/useWalletSwitches";
@@ -122,10 +123,12 @@ export interface StartProps {
 export interface MarketProps {
     priceService: PriceService,
     /** a price for this currency may still arrive */
-    pricePending: (currency: string) => boolean,
+    pricePending: (currency: string, kind: AssetKind) => boolean,
     prefetchPrice: (symbol: string) => void,
     /** every currency and coin, sorted (built on the first call) */
     currencyOptions: () => CurrencyChoice[],
+    /** the stocks and funds there are, for Add asset */
+    stocksOffered?: StocksOffered,
     /** the market-data screen may give way to the dashboard */
     loaded: boolean,
     /** not every price source has answered yet (for at most a minute after the dashboard opened) */

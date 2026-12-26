@@ -22,7 +22,7 @@ const assetSchema = z.object({
   amount: z.union([z.string(), z.number()]).refine((v) => validateAmount(v).ok, 'amount must be a positive number'),
   name: z.string().min(1),
   decimalScale: z.number().int().min(0).max(36),
-  type: z.number().int().min(0).max(1),
+  type: z.number().int().min(0).max(2),
 }).passthrough();
 
 const userDataSchema = z.object({

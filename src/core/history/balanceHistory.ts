@@ -5,7 +5,7 @@
 // in any currency, the share of a currency, a source or one balance, and what came from prices and what
 // from deposits can all be worked out from it later.
 import {deflateSync, inflateSync} from "fflate";
-import {CurrencyKind, isFiatCode} from "../domain/currencyKind";
+import {type AssetKind, isFiatCode} from "../domain/currencyKind";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -45,7 +45,7 @@ export interface HistoryPoint {
 
 /** The key of a currency's price in a point: what it is and its code. A coin whose ticker is a fiat's
  *  code (ALL, BOB) has a price of its own, which isn't the fiat's. */
-export function priceKey(currency: string, kind: CurrencyKind): string {
+export function priceKey(currency: string, kind: AssetKind): string {
     return kind + ':' + currency;
 }
 
@@ -60,7 +60,7 @@ function priceKeyOfFormat1(key: string): string {
 export interface HistoryBalance {
     currency: string;
     name: string;
-    kind: 'fiat' | 'crypto';
+    kind: AssetKind;
     source: string;
 }
 
@@ -189,7 +189,7 @@ interface Packed {
     v: number;
     /** seconds: the first point's time, then the time passed since the point before */
     t: number[];
-    b: [id: string, currency: string, name: string, kind: 0 | 1, source: string][];
+    b: [id: string, currency: string, name: string, kind: number, source: string][];
     /** a column of amounts for each balance, in the order of `b` */
     a: string[];
     /** a column of prices for each priceKey */
@@ -218,6 +218,9 @@ interface Packed {
 const namesIn = (points: HistoryPoint[], of: (p: HistoryPoint) => Map<string, number>) =>
     [...new Set(points.flatMap((p) => [...of(p).keys()]))];
 
+/** a balance's kind as it is packed (whatever else is there is a coin) */
+const KIND_CODES: Record<AssetKind, number> = {fiat: 0, crypto: 1, stock: 2};
+
 export function packHistory({balances, points}: BalanceHistory): Uint8Array {
     const seconds = points.map((p) => Math.floor(p.at / 1000));
     const ids = namesIn(points, (p) => p.amounts).filter((id) => balances.has(id));
@@ -227,7 +230,7 @@ export function packHistory({balances, points}: BalanceHistory): Uint8Array {
         t: seconds.map((s, i) => i ? s - seconds[i - 1] : s),
         b: ids.map((id) => {
             const b = balances.get(id) as HistoryBalance;
-            return [id, b.currency, b.name, b.kind === 'fiat' ? 0 : 1, b.source];
+            return [id, b.currency, b.name, KIND_CODES[b.kind], b.source];
         }),
         a: ids.map((id) => pack(points, (p) => number(p.amounts.get(id), AMOUNT_DIGITS))),
         p: namesIn(points, (p) => p.prices)
@@ -254,7 +257,7 @@ export function unpackHistory(bytes: Uint8Array): BalanceHistory {
     });
     const balances = new Map<string, HistoryBalance>();
     packed.b.forEach(([id, currency, name, kind, source], i) => {
-        balances.set(id, {currency, name, kind: kind === 0 ? 'fiat' : 'crypto', source});
+        balances.set(id, {currency, name, kind: kind === KIND_CODES.fiat ? 'fiat' : kind === KIND_CODES.stock ? 'stock' : 'crypto', source});
         unpack(packed.a[i], points.length, (n, value) => points[n].amounts.set(id, +value));
     });
     const keyOf = packed.v < 2 ? priceKeyOfFormat1 : (key: string) => key;

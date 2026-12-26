@@ -17,6 +17,7 @@ The app is at [cold-wallet.app/app](https://cold-wallet.app/app). To look around
   - **Exchanges:** Binance, OKX and about 70 others, such as Bybit, Kraken, Coinbase, KuCoin and WhiteBIT.
   - **Blockchain addresses:** Ethereum and other EVM networks, Bitcoin, Litecoin, Solana, Tron and TON. A Bitcoin or Litecoin wallet can be added by its public key.
   - **MetaMask, Rabby** and other wallet extensions of your browser, and **monobank**.
+- Counts stocks and funds: you type in which and how many, and their prices update by themselves.
 - Lets you type in anything else by hand, in groups of your own.
 - Draws your portfolio as a donut, a treemap or a heatmap, and shows how your balance changed over time.
 
