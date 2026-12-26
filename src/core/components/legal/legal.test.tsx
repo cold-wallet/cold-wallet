@@ -61,6 +61,20 @@ describe('the main idea of the Terms of Use', () => {
   });
 });
 
+// (CoinGecko's API terms ask for it in the terms of whatever shows its prices)
+it('the Terms of Use say whose the prices are: not Cold-Wallet\'s', () => {
+  const { container } = render(<Terms />);
+  const section = [...container.querySelectorAll('h3')].find((h) => (h.textContent ?? "").startsWith('VII.'))?.parentElement;
+  const said = [...(section?.querySelectorAll('li') ?? [])].map((li) => (li.textContent ?? "").replace(/\s+/g, ' ').trim());
+  const prices = said.filter((clause) => /\bprices\b/i.test(clause));
+  // the one clause about them: none counts them among what belongs to Cold-Wallet
+  expect(prices).toHaveLength(1);
+  expect(prices[0]).toContain('belong to the Third-Party Services they are taken from, not to Cold-Wallet');
+  expect(prices[0]).toContain('The CoinGecko API is the property of CoinGecko');
+  expect(prices[0]).toContain('CoinGecko is not responsible or liable');
+  expect(section?.querySelector('a[href="https://creativecommons.org/licenses/by-nc-sa/4.0/"]')?.textContent).toBe('CC BY-NC-SA 4.0');
+});
+
 describe('Privacy Policy', () => {
   it('names every exchange asked through the proxy, and those asked directly', () => {
     const { container } = render(<PrivacyPolicy />);
