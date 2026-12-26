@@ -47,6 +47,8 @@ The app opens at [localhost:3000](http://localhost:3000), with the proxy running
 | `npm run test:ci` | runs all tests |
 | `npm run typecheck` | checks the types |
 | `npm run build` | builds the site into `build` |
+| `npm run preview` | serves `build` at [localhost:4173](http://localhost:4173); monobank isn't asked, its rates are made up |
+| `npm run preview:monobank` | the same, asking monobank itself |
 
 ## CWT Token
 
