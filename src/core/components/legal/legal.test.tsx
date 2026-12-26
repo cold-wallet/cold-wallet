@@ -75,6 +75,21 @@ it('the Terms of Use say whose the prices are: not Cold-Wallet\'s', () => {
   expect(section?.querySelector('a[href="https://creativecommons.org/licenses/by-nc-sa/4.0/"]')?.textContent).toBe('CC BY-NC-SA 4.0');
 });
 
+// (the same terms ask for this too)
+it('the Terms of Use say who answers for offering the CoinGecko API, within the limits of the sections that set them', () => {
+  const { container } = render(<Terms />);
+  const headings = [...container.querySelectorAll('h3')];
+  const section = headings.find((h) => (h.textContent ?? "").startsWith('V.'))?.parentElement;
+  const said = [...(section?.querySelectorAll('li') ?? [])].map((li) => (li.textContent ?? "").replace(/\s+/g, ' ').trim());
+  const clause = said.find((c) => c.includes('CoinGecko'));
+  expect(clause).toContain('Cold-Wallet, and not CoinGecko, takes full responsibility for offering the CoinGecko API');
+  expect(clause).toContain('all disclosures, disclaimers and warnings about it');
+  expect(clause).toContain('Sections V and XIV apply to this responsibility too.');
+  // the sections it names are still those
+  expect(headings.map((h) => h.textContent)).toContain('V. OUR RIGHTS, RESPONSIBILITIES AND WARRANTIES');
+  expect(headings.map((h) => h.textContent)).toContain('XIV. LIMITATION OF LIABILITY');
+});
+
 describe('Privacy Policy', () => {
   it('names every exchange asked through the proxy, and those asked directly', () => {
     const { container } = render(<PrivacyPolicy />);

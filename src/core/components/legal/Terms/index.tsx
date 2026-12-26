@@ -294,6 +294,12 @@ export default function Terms() {
                         price of Cryptocurrencies or Fiat currencies, but it should not be considered as an
                         investment or financial advice and should not be construed as such.
                     </li>
+                    <li>
+                        Cold-Wallet, and not CoinGecko, takes full responsibility for offering the CoinGecko API to the
+                        User as part of the Services, and for all disclosures, disclaimers and warnings about it.
+                        Prices may be inaccurate, late or missing, and the prices of Cryptocurrencies can change
+                        sharply. Sections V and XIV apply to this responsibility too.
+                    </li>
                 </Clauses>
             </Section>
             <Section title="VI. THE USER’S RIGHTS, RESPONSIBILITIES AND WARRANTIES">
