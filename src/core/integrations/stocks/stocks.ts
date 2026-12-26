@@ -1,6 +1,8 @@
-// integrations/coingecko/stocks.ts — stocks, funds and commodities as CoinGecko has them ("real world assets"): what can be
-// held, and its price. That is not an exchange's: it is what the tokens of the paper (Apple's xStock, Ondo's…) are traded
-// for, on average. So it is close where they are traded, and may be far off, or months old, where they aren't.
+// integrations/stocks/stocks.ts — stocks, funds and commodities: what can be held, and its price. Neither source gives an
+// exchange's price; both are asked without a key.
+// - CoinGecko ("real world assets") has the list, and what the tokens of a paper (Apple's xStock, Ondo's…) are traded
+//   for, on average: close where they are traded, and maybe far off, or months old, where they aren't.
+// - Binance has contracts on some 215 of them, and the price of the paper they go by (see binanceStocks).
 
 /** 'stock', a fund traded as one ('etf'), or 'commodity' (gold). */
 export type StockType = 'stock' | 'etf' | 'commodity';
@@ -17,8 +19,8 @@ export interface Stock {
 
 export interface StockPrice {
     usd: number;
-    /** USD its tokens were traded for in 24 hours */
-    volume: number;
+    /** it comes from a market busy enough to tell what the paper is worth */
+    busy: boolean;
     /** when the price was last a new one (0: not said) */
     at: number;
 }
@@ -26,14 +28,28 @@ export interface StockPrices { [id: string]: StockPrice }
 
 /** Compared with Binance's contracts on the same 198 papers at the same moment (26.12.2026): with more than this traded a
  *  day a price is typically 0.2% off (at most 3.5%), with less now and then 5–30%. */
-export const RELIABLE_VOLUME_USD = 100_000;
-/** Tokens are traded round the clock: a price that hasn't changed for this long is no longer the paper's (and the volume
- *  told with it is from then too). */
+export const BUSY_VOLUME_USD = 100_000;
+/** Both are traded round the clock: a price that hasn't changed for this long is no longer the paper's (and the volume
+ *  CoinGecko tells with it is from then too). */
 export const RELIABLE_FOR_MS = 2 * 3_600_000;
 
 /** The price can be counted on; otherwise it is only about what the paper is worth, or was once. */
 export const isReliable = (p: StockPrice, now = Date.now()): boolean =>
-    p.volume >= RELIABLE_VOLUME_USD && now - p.at <= RELIABLE_FOR_MS;
+    p.busy && now - p.at <= RELIABLE_FOR_MS;
+
+/** Two sources that differ by more than this speak of different papers (or of one before and after a split): of 127 the
+ *  most was 3.5%. */
+const SAME_PAPER = 0.1;
+
+/** The price to go by, of CoinGecko's and Binance's: Binance's, unless it is old, or CoinGecko's is reliable too and says
+ *  it is another paper. */
+export function bestPrice(coinGecko: StockPrice | undefined, binance: StockPrice | undefined, now = Date.now()): StockPrice | undefined {
+    if (!coinGecko || !binance) return coinGecko ?? binance;
+    if (isReliable(coinGecko, now)) {
+        return isReliable(binance, now) && Math.abs(binance.usd / coinGecko.usd - 1) <= SAME_PAPER ? binance : coinGecko;
+    }
+    return isReliable(binance, now) || binance.at >= coinGecko.at ? binance : coinGecko;
+}
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
 const isText = (v: unknown): v is string => typeof v === 'string' && !!v.trim();
@@ -53,7 +69,7 @@ export function readStockPrices(answer: unknown): StockPrices {
         if (typeof usd !== 'number' || !isFinite(usd) || usd <= 0) return;
         prices[s.id] = {
             usd,
-            volume: typeof volume === 'number' && volume > 0 ? volume : 0,
+            busy: typeof volume === 'number' && volume >= BUSY_VOLUME_USD,
             at: (typeof updated === 'string' && Date.parse(updated)) || 0,
         };
     });

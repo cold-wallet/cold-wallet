@@ -5,7 +5,7 @@ import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import {CoinGeckoDirectory, makeDirectory, MarketCaps} from "./directory";
 import {failedRequest, statusOf} from "../../utils/errorKind";
-import {readStockPrices, readStocks, type Stock, type StockPrices} from "./stocks";
+import {readStockPrices, readStocks, type Stock, type StockPrices} from "../stocks/stocks";
 
 /** USD for 1 unit of a fiat currency, by its code ("EUR"). */
 export interface FiatRates {
