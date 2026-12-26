@@ -7,6 +7,7 @@ import binanceStocks from './binanceStocks';
 import { STOCK_PRICES_MS } from './useHeldPrices';
 import useStocksLoader, { BINANCE_PRICES_MS, BINANCE_RETRY_MS, COINGECKO_RETRY_MS, LISTS_TTL_MS } from './useStocksLoader';
 import type { Stock, StockPrices } from './stocks';
+import { RETRY_DELAYS_MS } from '../../refresh/refreshState';
 import ApiResponse from '../../domain/ApiResponse';
 import StorageFactory from '../../domain/StorageFactory';
 import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFactory';
@@ -419,22 +420,34 @@ describe('Binance beside CoinGecko', () => {
     expect(usd).toBeGreaterThan(8);
   });
 
-  it('one that has answered isn\'t turning the device away: a connection lost for long is no hour\'s pause', async () => {
+  it('one that has answered isn\'t turning the device away: after a lost connection it is asked again as soon as for coins', async () => {
     answers();
     const ask = binance(5);
     open({ needed: ['apple'] });
     await pass(1_000);
     const at: number[] = [];
-    ask.mockImplementation(async () => { at.push(Date.now()); return fails<StockPrices>(); });
-    await pass(3 * 3_600_000);
-    const gaps = at.slice(1).map((t, i) => Math.round((t - at[i]) / 60_000));
-    expect(gaps[0]).toBe(BINANCE_RETRY_MS[0] / 60_000);
-    expect(Math.max(...gaps)).toBe(BINANCE_RETRY_MS[1] / 60_000);
-    // (back: every 15 seconds again)
-    const back = binance(6);
+    ask.mockImplementation(async () => { at.push(Date.now()); await new Promise((r) => { setTimeout(r, 300); }); return fails<StockPrices>(); });
+    await pass(3_600_000);
+    const gaps = at.slice(1).map((t, i) => t - at[i]);
+    expect(gaps.slice(0, 4)).toEqual([...RETRY_DELAYS_MS, 60_000]);
+    expect(new Set(gaps.slice(2))).toEqual(new Set([60_000]));
+  });
+
+  it('90 seconds without a connection: the price moves again within a minute of its return, then every 15 seconds', async () => {
+    answers();
+    const ask = binance(5);
+    const { result } = open({ needed: ['apple'] });
+    await pass(1_000);
+    ask.mockImplementation(async () => fails<StockPrices>());
+    await pass(90_000);
+    // (within 10% of CoinGecko's, or it would be another paper's)
+    const back = binance(5.2);
     back.mockClear();
-    await pass(11 * 60_000);
-    expect(back.mock.calls.length).toBeGreaterThan(3);
+    await pass(60_000);
+    expect(result.current.stockPrices.apple.usd).toBe(5.2);
+    const before = back.mock.calls.length;
+    await pass(60_000);
+    expect(back.mock.calls.length).toBe(before + 4);
   });
 });
 

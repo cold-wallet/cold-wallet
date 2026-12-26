@@ -7,14 +7,13 @@ import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import binanceStocks, {contractOf} from "./binanceStocks";
 import {bestPrice, type Stock, type StockPrices} from "./stocks";
 import useHeldPrices, {STOCK_PRICES_MS} from "./useHeldPrices";
+import {RETRY_DELAYS_MS} from "../../refresh/refreshState";
 
 /** as often as a coin's price (all of them in one answer, 11 KB) */
 export const BINANCE_PRICES_MS = 15_000;
 export const COINGECKO_RETRY_MS = [60_000, 5 * 60_000, 10 * 60_000];
 /** (where it turns the device's address away, as in the US, it goes on doing so) */
 export const BINANCE_RETRY_MS = [60_000, 10 * 60_000, 60 * 60_000];
-/** (one that has answered on this visit doesn't: the connection was lost) */
-const BINANCE_BACK_MS = BINANCE_RETRY_MS.slice(0, 2);
 /** a new list of contracts that didn't come, while the old one serves: asked for again after this */
 const CONTRACTS_RETRY_MS = 5 * 60_000;
 export const LISTS_TTL_MS = 7 * 24 * 3_600_000;
@@ -53,11 +52,12 @@ export default function useStocksLoader(
         },
     });
 
+    /** on this visit: then it doesn't turn the device away, and a failure is a lost connection (asked again as for coins) */
     const binanceAnswered = useRef(false);
     const contractsFailedAt = useRef(0);
     const fromBinance = useHeldPrices({
         key: "binanceStockPrices", held: held.flatMap((s) => contractOf(s) ?? []), active, wallet, everyMs: BINANCE_PRICES_MS,
-        retryMs: binanceAnswered.current ? BINANCE_BACK_MS : BINANCE_RETRY_MS,
+        retryMs: binanceAnswered.current ? RETRY_DELAYS_MS : BINANCE_RETRY_MS,
         ask: async (names) => {
             let known = contracts;
             const justFailed = Math.abs(Date.now() - contractsFailedAt.current) < CONTRACTS_RETRY_MS;

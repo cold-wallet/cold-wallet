@@ -8,8 +8,8 @@ import type {StockPrices} from "./stocks";
 
 export const STOCK_PRICES_MS = 5 * 60_000;
 const TICK_MS = 15_000;
-/** a price's age is counted from its answer, a little after the tick that asked: without this every other tick would find
- *  it too young (as in dueForPoll) */
+/** a price's age, and a pause after a failure, are counted from the answer, a little after the tick that asked: without this
+ *  the tick they end at would find them not over yet (as in dueForPoll) */
 const SLACK_MS = 5_000;
 /** what is saved serves the next visit until the first answer: no need to encrypt it anew with every price
  *  (under 5 minutes, so that each of CoinGecko's is) */
@@ -85,7 +85,7 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
     async function load(): Promise<void> {
         if (busy.current || !wanted()) return;
         // (it pauses after a failure: only for one it was never asked about, or that would seem to be on its way all along)
-        const pausing = Date.now() < notBefore.current;
+        const pausing = Date.now() < notBefore.current - SLACK_MS;
         if (pausing && latest.current.held.every((id) => tried.current.has(id))) return;
         busy.current = true;
         try {
