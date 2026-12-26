@@ -807,12 +807,12 @@ body {
 .choice__list { min-width: 170px; left: -6px; right: auto; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
-/* with Stocks: three in a row where each has the width for its amount; otherwise Stocks across the whole row under
-   the other two */
+/* all three: in a row where each has the width for its amount; otherwise the first, the biggest sum, across the whole
+   row over the other two */
 .cards--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 699px), (min-width: 981px) and (max-width: 1239px) {
   .cards--3 { grid-template-columns: 1fr 1fr; }
-  .cards--3 .statcard:last-child { grid-column: 1 / -1; }
+  .cards--3 .statcard:first-child { grid-column: 1 / -1; }
 }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
 
@@ -837,7 +837,7 @@ body {
   .app:not(.m-classic) .statcard .kpi__bar { margin-top: 10px; }
   .app:not(.m-classic) .allocation > .panel-lg { padding: 16px; }
 }
-/* A phone narrower than the usual 360px: Fiat and Crypto one under the other, each with the whole width for its
+/* A phone narrower than the usual 360px: the cards one under the other, each with the whole width for its
    amount, not each in half of it with the amount made small to fit */
 @media (max-width: 359px) {
   .app:not(.m-classic) .cards { grid-template-columns: 1fr; }
