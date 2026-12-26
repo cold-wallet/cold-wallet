@@ -142,7 +142,7 @@ export default function HoldingList({ groups, awaited, smallFound, empty, query,
                     {!empty && !query && <div className="emptylist__s">They are worth less than $0.01 or have no price. To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
                 </div>
             )}
-            {!empty && <PriceCredit at="list" />}
+            <PriceCredit at="list" />
         </div>
     );
 }

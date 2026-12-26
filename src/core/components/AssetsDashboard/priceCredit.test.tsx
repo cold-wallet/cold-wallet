@@ -1,5 +1,5 @@
 // Whose prices these are, said on the page itself (the terms of Binance and CoinGecko ask for it): at the end of
-// the sidebar's list on a wide screen, at the end of the page on a narrow one, and not where there are no prices.
+// the sidebar's list on a wide screen, at the end of the page on a narrow one, in an empty wallet too.
 import React from 'react';
 import css from '../../../design.css?raw';
 import { render } from '@testing-library/react';
@@ -44,17 +44,14 @@ it('names both price sources and the licence, each with its link, opened beside 
   });
 });
 
-it('stands last in the list, and last on the page', () => {
-  show([eth()]);
+// (an empty wallet too: its total is a sum, and the prices are loaded before the first asset is added)
+it.each([['with assets', () => [eth()], '.toprow'], ['empty', () => [], '.startpanel']])('stands last in the list, and last on the page (a wallet %s)', (_, assets, before) => {
+  show(assets());
+  expect(credits()).toHaveLength(2);
   const [inList, onPage] = credits();
   expect(inList).toBe(document.querySelector('.list')?.lastElementChild);
   expect(onPage).toBe(document.querySelector('.main')?.lastElementChild);
-});
-
-it('an empty wallet has no prices and no credit', () => {
-  show([]);
-  expect(document.querySelector('.startpanel')).toBeTruthy();
-  expect(credits()).toHaveLength(0);
+  expect(onPage.previousElementSibling).toBe(document.querySelector(before));
 });
 
 it('one of the two is seen at a time: the list\'s on a wide screen, the page\'s on a narrow one', () => {

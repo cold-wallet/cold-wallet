@@ -703,8 +703,8 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                         ))}
                     </div>
                 </div>
-                <PriceCredit at="page" />
                 </>)}
+                <PriceCredit at="page" />
             </main>
         </div>
         </MoneyContext.Provider>
