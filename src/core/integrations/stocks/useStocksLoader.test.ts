@@ -4,8 +4,10 @@ import { act, renderHook } from '@testing-library/react';
 import apiClient from '../coingecko/apiClient';
 import { coinGeckoFailed, coinGeckoPausedFor, COINGECKO_FAILURE_PAUSE_MS } from '../coingecko/gate';
 import binanceStocks from './binanceStocks';
+import gateStocks from './gateStocks';
 import { STOCK_PRICES_MS } from './useHeldPrices';
-import useStocksLoader, { BINANCE_PRICES_MS, BINANCE_RETRY_MS, COINGECKO_RETRY_MS, LISTS_TTL_MS } from './useStocksLoader';
+import useStocksLoader, { BINANCE_PRICES_MS, BINANCE_RETRY_MS, COINGECKO_RETRY_MS } from './useStocksLoader';
+import { LISTS_TTL_MS } from './useContracts';
 import type { Stock, StockPrices } from './stocks';
 import { RETRY_DELAYS_MS } from '../../refresh/refreshState';
 import ApiResponse from '../../domain/ApiResponse';
@@ -16,10 +18,13 @@ import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 const spied = () => vi.spyOn(binanceStocks, 'fetchContracts');
 let contracts: ReturnType<typeof spied>;
+const spiedGate = () => vi.spyOn(gateStocks, 'fetchContracts');
+let gateContracts: ReturnType<typeof spiedGate>;
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
-  // (Binance turns the device away, unless a test says otherwise)
+  // (Binance and Gate turn the device away, unless a test says otherwise)
   contracts = spied().mockImplementation(async () => fails<string[]>());
+  gateContracts = spiedGate().mockImplementation(async () => fails<string[]>());
 });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -489,5 +494,131 @@ describe('the list', () => {
     expect(await load(result)).toBe(true);
     expect(result.current.stocks).toHaveLength(1900);
     expect(ask).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('Gate, where neither of the others can be counted on', () => {
+  const papers = (...more: string[]) => [...more, ...Array.from({ length: 60 }, (_, i) => `stock:X${i}`)];
+  const gate = (usd: number) => {
+    gateContracts.mockImplementation(async () => ApiResponse.success(200, papers('stock:APPLE', 'stock:QUIET')));
+    return vi.spyOn(gateStocks, 'fetchPrices').mockImplementation(async (names) =>
+      ApiResponse.success(200, Object.fromEntries(names.map((name) => [name, { usd, busy: true, at: Date.now() }]))));
+  };
+  /** CoinGecko's price of "quiet" is of few trades */
+  const thin = (usd = 5) => vi.spyOn(apiClient, 'fetchStockPrices').mockImplementation(async (ids) =>
+    ApiResponse.success(200, Object.fromEntries(ids.map((id) => [id, { usd: id === 'quiet' ? usd : 5, busy: id !== 'quiet', at: Date.now() }]))));
+  const quiet = { id: 'quiet', ticker: 'QUIET', type: 'stock' as const };
+  const settle = async () => { for (let i = 0; i < 4; i++) await pass(1_000); };
+
+  it('is asked for nothing while the others\' prices can be counted on', async () => {
+    answers();
+    const ask = gate(5.2);
+    const { result } = open({ needed: ['apple'] });
+    await settle();
+    expect([gateContracts.mock.calls.length, ask.mock.calls.length]).toEqual([0, 0]);
+    expect(result.current.stockPrices.apple.usd).toBe(5);
+  });
+
+  it('is asked about the one they aren\'t sure of alone, and its price is gone by', async () => {
+    thin();
+    const ask = gate(5.2);
+    const { result } = open({ needed: ['apple', 'quiet'] });
+    await settle();
+    expect(ask.mock.calls).toEqual([[['stock:QUIET']]]);
+    expect([result.current.stockPrices.apple.usd, result.current.stockPrices.quiet.usd]).toEqual([5, 5.2]);
+    expect(result.current.stockCame(quiet)).toBeGreaterThan(NOW);
+  });
+
+  it('a price far from CoinGecko\'s is of another paper', async () => {
+    thin();
+    gate(50);
+    const { result } = open({ needed: ['quiet'] });
+    await settle();
+    expect(result.current.stockPrices.quiet.usd).toBe(5);
+  });
+
+  it('is asked every 5 minutes, half a megabyte each time; what it has contracts on once a week', async () => {
+    thin();
+    const ask = gate(5.2);
+    open({ needed: ['quiet'] });
+    await settle();
+    await pass(STOCK_PRICES_MS - 15_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await pass(30_000);
+    expect(ask).toHaveBeenCalledTimes(2);
+    await pass(5 * STOCK_PRICES_MS);
+    expect(gateContracts).toHaveBeenCalledTimes(1);
+  });
+
+  it('there is still a price to come until it was asked too; none after it said it has none', async () => {
+    answers(['quiet', 'else']);
+    gate(5.2);
+    let answer: (() => void) | undefined;
+    vi.spyOn(gateStocks, 'fetchPrices').mockImplementation((names) => new Promise((r) => {
+      answer = () => r(ApiResponse.success(200, { [names[0]]: price(5.2) }));
+    }));
+    const { result, rerender } = open({ needed: ['quiet'] });
+    await settle();
+    const known = (s = quiet) => [result.current.stockAsked(s, 'tried'), result.current.stockAsked(s, 'answered')];
+    expect([known(), result.current.stockPrices.quiet]).toEqual([[false, false], undefined]);
+    answer?.();
+    await settle();
+    expect([known(), result.current.stockPrices.quiet.usd]).toEqual([[true, true], 5.2]);
+    // (it has no contract on this one)
+    rerender({ needed: ['quiet', 'else'] });
+    await settle();
+    expect(known({ id: 'else', ticker: 'ELSE', type: 'stock' })).toEqual([false, false]);
+    answer?.();
+    await settle();
+    expect(known({ id: 'else', ticker: 'ELSE', type: 'stock' })).toEqual([true, true]);
+  });
+
+  it('where it doesn\'t answer, there is what CoinGecko says, and it is asked later and later', async () => {
+    thin();
+    const at: number[] = [];
+    gateContracts.mockImplementation(async () => { at.push(Date.now()); return fails<string[]>(); });
+    const { result } = open({ needed: ['quiet'] });
+    await settle();
+    expect([result.current.stockPrices.quiet.usd, result.current.stockAsked(quiet, 'tried')]).toEqual([5, true]);
+    await pass(40 * 60_000);
+    expect(at.slice(1).map((t, i) => Math.round((t - at[i]) / 60_000)).slice(0, 3)).toEqual(COINGECKO_RETRY_MS.map((ms) => ms / 60_000));
+  });
+
+  it('its price is there at once on the next visit, kept with the wallet; not asked while the wallet is locked', async () => {
+    thin();
+    const ask = gate(5.2);
+    const [storage, wallet] = [new InMemoryStorage(), new InMemoryStorage()];
+    const { result, unmount } = open({ needed: ['quiet'] }, storage, wallet);
+    await settle();
+    await act(async () => { await result.current.refreshStockPrices(); });
+    unmount();
+    expect(storage.getItem('gateStockPrices')).toBeNull();
+    ask.mockClear();
+    const next = open({ needed: ['quiet'], active: false }, storage, wallet);
+    expect(next.result.current.stockPrices.quiet.usd).toBe(5.2);
+    await pass(2 * STOCK_PRICES_MS);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('a price of its alone counts as come on this visit; without a contract on what is held its prices aren\'t asked for', async () => {
+    answers(['quiet', 'else']);
+    const ask = gate(5.2);
+    const { result } = open({ needed: ['quiet'] });
+    await settle();
+    expect(result.current.stockCame(quiet)).toBeGreaterThan(NOW);
+    ask.mockClear();
+    open({ needed: ['else'] });
+    await settle();
+    expect([gateContracts.mock.calls.length, ask.mock.calls.length]).toEqual([2, 0]);
+  });
+
+  it('Refresh asks it too', async () => {
+    thin();
+    const ask = gate(5.2);
+    const { result } = open({ needed: ['quiet'] });
+    await settle();
+    await pass(20_000);
+    await act(async () => { await result.current.refreshStockPrices(); });
+    expect(ask).toHaveBeenCalledTimes(2);
   });
 });

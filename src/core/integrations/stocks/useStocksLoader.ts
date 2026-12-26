@@ -5,7 +5,9 @@ import StorageFactory from "../../domain/StorageFactory";
 import coinGecko from "../coingecko/apiClient";
 import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import binanceStocks, {contractOf} from "./binanceStocks";
-import {bestPrice, type Stock, type StockPrices} from "./stocks";
+import gateStocks from "./gateStocks";
+import {bestOfThree, bestPrice, isReliable, type Stock, type StockPrices} from "./stocks";
+import useContracts, {isYoung} from "./useContracts";
 import useHeldPrices, {STOCK_PRICES_MS} from "./useHeldPrices";
 import {RETRY_DELAYS_MS} from "../../refresh/refreshState";
 
@@ -14,15 +16,8 @@ export const BINANCE_PRICES_MS = 15_000;
 export const COINGECKO_RETRY_MS = [60_000, 5 * 60_000, 10 * 60_000];
 /** (where it turns the device's address away, as in the US, it goes on doing so) */
 export const BINANCE_RETRY_MS = [60_000, 10 * 60_000, 60 * 60_000];
-/** a new list of contracts that didn't come, while the old one serves: asked for again after this */
-const CONTRACTS_RETRY_MS = 5 * 60_000;
-export const LISTS_TTL_MS = 7 * 24 * 3_600_000;
 /** fewer than this is a broken answer, not the list (it has some 1,900) */
 const STOCKS_MIN = 500;
-/** (some 220) */
-const CONTRACTS_MIN = 50;
-
-const isYoung = (at: number) => { const age = Date.now() - at; return age >= 0 && age < LISTS_TTL_MS; };
 
 export default function useStocksLoader(
     storageFactory: StorageFactory,
@@ -36,8 +31,8 @@ export default function useStocksLoader(
 ) {
     const [stocks, setStocks] = storageFactory.createStorageNullable<Stock[]>("coinGeckoStocks");
     const [stocksAt, setStocksAt] = storageFactory.createStorage<number>("coinGeckoStocksAt", () => 0);
-    const [contracts, setContracts] = storageFactory.createStorageNullable<string[]>("binanceStockContracts");
-    const [contractsAt, setContractsAt] = storageFactory.createStorage<number>("binanceStockContractsAt", () => 0);
+    const binanceContracts = useContracts(storageFactory, "binanceStockContracts", () => binanceStocks.fetchContracts());
+    const gateContracts = useContracts(storageFactory, "gateStockContracts", () => gateStocks.fetchContracts());
     const wallet = {storage: walletStorage, read: walletStorageRead};
 
     // CoinGecko counts all requests to it together: these go in turn with the coins' prices (see gate)
@@ -54,25 +49,13 @@ export default function useStocksLoader(
 
     /** on this visit: then it doesn't turn the device away, and a failure is a lost connection (asked again as for coins) */
     const binanceAnswered = useRef(false);
-    const contractsFailedAt = useRef(0);
     const fromBinance = useHeldPrices({
         key: "binanceStockPrices", held: held.flatMap((s) => contractOf(s) ?? []), active, wallet, everyMs: BINANCE_PRICES_MS,
         retryMs: binanceAnswered.current ? RETRY_DELAYS_MS : BINANCE_RETRY_MS,
         ask: async (names) => {
-            let known = contracts;
-            const justFailed = Math.abs(Date.now() - contractsFailedAt.current) < CONTRACTS_RETRY_MS;
-            if (!known?.length || (!isYoung(contractsAt) && !justFailed)) {
-                const list = await binanceStocks.fetchContracts();
-                if (list.success && list.result && list.result.length >= CONTRACTS_MIN) {
-                    known = list.result;
-                    setContracts(known);
-                    setContractsAt(Date.now());
-                } else {
-                    contractsFailedAt.current = Date.now();
-                    if (!known?.length) return null;
-                }
-            }
-            const has = names.filter((name) => known?.includes(name));
+            const known = await binanceContracts();
+            if (!known) return null;
+            const has = names.filter((name) => known.includes(name));
             if (!has.length) return {};
             const response = await binanceStocks.fetchPrices(has);
             if (!response.success || !response.result) return null;
@@ -81,32 +64,54 @@ export default function useStocksLoader(
         },
     });
 
+    type Paper = Pick<Stock, 'id' | 'ticker' | 'type'>;
+    /** the two were asked about it, whatever came of it */
+    const bothAsked = (s: Paper) => { const c = contractOf(s); return !!fromCoinGecko.asked[s.id] && (!c || !!fromBinance.asked[c]); };
+    /** Gate is asked only about what neither gave a price to count on of: its answer is half a megabyte */
+    const forGate = held.flatMap((s) => {
+        const contract = contractOf(s);
+        const price = bestPrice(fromCoinGecko.prices[s.id], fromBinance.prices[contract ?? '']);
+        return contract && bothAsked(s) && !(price && isReliable(price)) ? [contract] : [];
+    });
+    const fromGate = useHeldPrices({
+        key: "gateStockPrices", held: forGate, active, wallet, everyMs: STOCK_PRICES_MS, retryMs: COINGECKO_RETRY_MS,
+        ask: async (names) => {
+            const known = await gateContracts();
+            if (!known) return null;
+            const has = names.filter((name) => known.includes(name));
+            if (!has.length) return {};
+            const response = await gateStocks.fetchPrices(has);
+            return response.success && response.result ? response.result : null;
+        },
+    });
+
     const heldKey = held.map((s) => `${s.id} ${s.type} ${s.ticker}`).sort().join('\n');
     /** by CoinGecko's id */
     const stockPrices = useMemo(() => {
         const prices: StockPrices = {};
         held.forEach((s) => {
-            const best = bestPrice(fromCoinGecko.prices[s.id], fromBinance.prices[contractOf(s) ?? '']);
+            const contract = contractOf(s) ?? '';
+            const best = bestOfThree(fromCoinGecko.prices[s.id], fromBinance.prices[contract], fromGate.prices[contract]);
             if (best) prices[s.id] = best;
         });
         return prices;
         // (the same holdings may come in a new list)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [heldKey, fromCoinGecko.prices, fromBinance.prices]);
+    }, [heldKey, fromCoinGecko.prices, fromBinance.prices, fromGate.prices]);
 
-    type Paper = Pick<Stock, 'id' | 'ticker' | 'type'>;
-    /** when a price of it last came on this visit, from either; 0: none has */
-    const stockCame = useCallback((s: Paper): number =>
-        Math.max(fromCoinGecko.cameAt[s.id] ?? 0, fromBinance.cameAt[contractOf(s) ?? ''] ?? 0),
-        [fromCoinGecko.cameAt, fromBinance.cameAt]);
-    /** Both were asked about it: 'tried', whatever came of it; 'answered', CoinGecko said (Binance, which has few of them
-     *  and turns some countries away, isn't waited for once it failed). */
+    /** when a price of it last came on this visit, from any of them; 0: none has */
+    const stockCame = useCallback((s: Paper): number => {
+        const contract = contractOf(s) ?? '';
+        return Math.max(fromCoinGecko.cameAt[s.id] ?? 0, fromBinance.cameAt[contract] ?? 0, fromGate.cameAt[contract] ?? 0);
+    }, [fromCoinGecko.cameAt, fromBinance.cameAt, fromGate.cameAt]);
+    /** All that are to be were asked about it: 'tried', whatever came of it; 'answered', CoinGecko said (Binance and Gate,
+     *  which have few of them and turn some countries away, aren't waited for once they failed). */
     const stockAsked = (s: Paper, how: 'tried' | 'answered'): boolean => {
         const contract = contractOf(s);
-        const said = fromCoinGecko.asked[s.id];
-        return (how === 'tried' ? !!said : said === 'answered') && (!contract || !!fromBinance.asked[contract]);
+        return bothAsked(s) && (how === 'tried' || fromCoinGecko.asked[s.id] === 'answered')
+            && (!contract || !forGate.includes(contract) || !!fromGate.asked[contract]);
     };
-    const refreshStockPrices = () => Promise.all([fromCoinGecko.refresh(), fromBinance.refresh()]);
+    const refreshStockPrices = () => Promise.all([fromCoinGecko.refresh(), fromBinance.refresh(), fromGate.refresh()]);
 
     // The list, for the search: asked for once it is needed, at most weekly.
     const listOnItsWay = useRef<Promise<boolean> | null>(null);

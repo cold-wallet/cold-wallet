@@ -100,6 +100,13 @@ describe('Privacy Policy', () => {
     DIRECT.forEach((exchange) => expect(directly).toContain(exchangeTitle(exchange)));
   });
 
+  it('names whoever is asked for the prices of stocks, and what each learns', () => {
+    const { container } = render(<PrivacyPolicy />);
+    const stocks = paragraph(container, 'The same goes for stocks and funds.');
+    ['CoinGecko', 'Binance', 'Gate'].forEach((source) => expect(stocks).toContain(source + ' '));
+    expect(stocks).toContain('they receive nothing about which');
+  });
+
   it('names the exchanges whose pass-phrase the proxy receives', () => {
     const { container } = render(<PrivacyPolicy />);
     const receives = paragraph(container, 'What the proxy receives:');

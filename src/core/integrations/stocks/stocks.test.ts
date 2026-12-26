@@ -1,8 +1,10 @@
 // Stocks and funds: what is read of CoinGecko's and Binance's answers, and which price can be counted on.
 import axios from 'axios';
 import apiClient, { STOCKS_PER_REQUEST } from '../coingecko/apiClient';
-import { bestPrice, isReliable, readStockPrices, readStocks, RELIABLE_FOR_MS } from './stocks';
+import { bestOfThree, bestPrice, isReliable, readStockPrices, readStocks, RELIABLE_FOR_MS } from './stocks';
 import binanceStocks, { contractOf } from './binanceStocks';
+import gateStocks from './gateStocks';
+import { LIST_MS } from '../answerTime';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -60,6 +62,52 @@ it('of two prices: Binance\'s, unless it is old or of another paper', () => {
   // (neither to be counted on: the newer)
   expect(best(p(100, false, 5), p(103, true, old))).toBe(100);
   expect(best(p(100, false, 2 * old), p(103, true, old))).toBe(103);
+});
+
+it('Gate\'s price is gone by where neither of the others can be counted on, unless it is of another paper', () => {
+  const now = 1e12;
+  const p = (usd: number, busy = true, age = 0) => ({ usd, busy, at: now - age });
+  const old = RELIABLE_FOR_MS + 1;
+  const best = (...of: (ReturnType<typeof p> | undefined)[]) => bestOfThree(of[0], of[1], of[2], now)?.usd;
+  expect([best(), best(p(1)), best(undefined, undefined, p(3))]).toEqual([undefined, 1, 3]);
+  // (one of the others can be counted on)
+  expect([best(p(100), undefined, p(101)), best(p(100, false), p(102), p(101))]).toEqual([100, 102]);
+  // (PepsiCo: few of its tokens are traded, 4% too cheap; Autodesk's, 13% too dear)
+  expect([best(p(136.4, false), undefined, p(142.1)), best(p(246.6, false), undefined, p(217.9)), best(undefined, p(100, true, old), p(120))]).toEqual([142.1, 217.9, 120]);
+  // (Boyd Gaming, and what Gate calls BYD)
+  expect([best(p(69, false), undefined, p(7.4)), best(p(7.4, false), undefined, p(69))]).toEqual([69, 7.4]);
+  // (none to be counted on: the newer)
+  expect([best(p(100, false, 5), undefined, p(103, true, old)), best(p(100, false, 2 * old), undefined, p(103, true, old))]).toEqual([100, 103]);
+});
+
+describe('Gate', () => {
+  it('its contracts on stocks and funds alone: not a coin\'s, not of a company that isn\'t on an exchange yet, not of another paper', async () => {
+    const on = (name: string, over: object = {}) => ({ name, contract_type: 'stocks', status: 'trading', in_delisting: false, is_pre_market: false, ...over });
+    vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: [on('VOO_USDT'), on('BRKB_USDT'), on('T_USDT', { contract_type: '' }), on('XAU_USDT', { contract_type: 'metals' }),
+      on('OPENAI_USDT', { is_pre_market: true }), on('GONE_USDT', { in_delisting: true }), on('OLD_USDT', { status: 'delisted' }),
+      on('BYD_USDT'), on('TFC_USDT'), on('VOO_USD'), null, { name: 5, contract_type: 'stocks' }] })
+      .mockResolvedValueOnce({ data: 'blocked' });
+    expect((await gateStocks.fetchContracts()).result).toEqual(['stock:VOO', 'stock:BRKB']);
+    expect((await gateStocks.fetchContracts()).result).toEqual([]);
+  });
+
+  it('the price is that of the paper it goes by, not of its own few trades; asked for all at once, without saying which are held', async () => {
+    const ticker = (contract: string, index_price: unknown, over: object = {}) => ({ contract, last: '679.3', index_price, cur_time: 1798319377656, ...over });
+    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: [ticker('VOO_USDT', '680.19'), ticker('PG_USDT', '176'), ticker('KMB_USDT', '0'),
+      ticker('SO_USDT', ''), ticker('VZ_USDT', '51.2', { cur_time: 'soon' }), null] }).mockResolvedValueOnce({ data: { label: 'x' } });
+    expect((await gateStocks.fetchPrices(['stock:VOO', 'stock:KMB', 'stock:SO', 'stock:VZ'])).result).toEqual({
+      'stock:VOO': { usd: 680.19, busy: true, at: 1798319377656 }, 'stock:VZ': { usd: 51.2, busy: true, at: 0 },
+    });
+    expect(JSON.stringify(get.mock.calls[0])).not.toMatch(/VOO|KMB/);
+    expect((await gateStocks.fetchPrices(['stock:VOO'])).success).toBe(false);
+  });
+
+  it('a request that failed is a failure; its lists are half a megabyte and more, and are waited for as such', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const get = vi.spyOn(axios, 'get').mockRejectedValue(new Error('403'));
+    expect([(await gateStocks.fetchContracts()).success, (await gateStocks.fetchPrices(['stock:VOO'])).success]).toEqual([false, false]);
+    expect(get.mock.calls.map(([, config]) => config?.timeout)).toEqual([LIST_MS, LIST_MS]);
+  });
 });
 
 describe('Binance', () => {

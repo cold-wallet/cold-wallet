@@ -20,9 +20,9 @@ export function contractOf({ticker, type}: Pick<Stock, 'ticker' | 'type'>): stri
     return /^[A-Z0-9]+$/.test(name) ? (type === "commodity" ? ON.COMMODITY : ON.EQUITY) + ":" + name : null;
 }
 
-function failed<T>(what: string, caught: unknown): ApiResponse<T> {
+export function failedAsk<T>(source: string, what: string, caught: unknown): ApiResponse<T> {
     const error = failedRequest(caught);
-    console.warn(`Error fetching ${what} from binance:`, error.message || caught);
+    console.warn(`Error fetching ${what} from ${source}:`, error.message || caught);
     return ApiResponse.fail<T>(statusOf(error), error.message || '');
 }
 
@@ -37,7 +37,7 @@ const binanceStocks = {
                 (s && ON[s.underlyingType ?? ""] && s.quoteAsset === QUOTE && s.status === "TRADING" && typeof s.baseAsset === "string"
                     ? [ON[s.underlyingType ?? ""] + ":" + s.baseAsset] : [])));
         } catch (caught) {
-            return failed("contracts on stocks", caught);
+            return failedAsk("binance", "contracts on stocks", caught);
         }
     },
     /** The prices of the papers of `contracts`, by the contract. */
@@ -59,7 +59,7 @@ const binanceStocks = {
             });
             return ApiResponse.success(200, prices);
         } catch (caught) {
-            return failed("prices of stocks", caught);
+            return failedAsk("binance", "prices of stocks", caught);
         }
     },
 };

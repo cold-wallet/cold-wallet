@@ -1,8 +1,9 @@
-// integrations/stocks/stocks.ts — stocks, funds and commodities: what can be held, and its price. Neither source gives an
-// exchange's price; both are asked without a key.
+// integrations/stocks/stocks.ts — stocks, funds and commodities: what can be held, and its price. No source gives an
+// exchange's price; all are asked without a key.
 // - CoinGecko ("real world assets") has the list, and what the tokens of a paper (Apple's xStock, Ondo's…) are traded
 //   for, on average: close where they are traded, and maybe far off, or months old, where they aren't.
 // - Binance has contracts on some 215 of them, traded round the clock close to the paper's price (see binanceStocks).
+// - Gate has some 350, asked only for what the two aren't sure of (see gateStocks).
 
 /** 'stock', a fund traded as one ('etf'), or 'commodity' (gold). */
 export type StockType = 'stock' | 'etf' | 'commodity';
@@ -49,6 +50,18 @@ export function bestPrice(coinGecko: StockPrice | undefined, binance: StockPrice
         return isReliable(binance, now) && Math.abs(binance.usd / coinGecko.usd - 1) <= SAME_PAPER ? binance : coinGecko;
     }
     return isReliable(binance, now) || binance.at >= coinGecko.at ? binance : coinGecko;
+}
+
+/** The price of a paper few of whose tokens are traded was up to 28% off (Pfizer's): one that is further from Gate's is of
+ *  another paper. */
+const SAME_THIN_PAPER = 0.3;
+
+/** The price to go by, of all three: Gate's where neither of the others can be counted on, unless it is of another paper. */
+export function bestOfThree(coinGecko: StockPrice | undefined, binance: StockPrice | undefined, gate: StockPrice | undefined, now = Date.now()): StockPrice | undefined {
+    const best = bestPrice(coinGecko, binance, now);
+    if (!best || !gate) return best ?? gate;
+    if (isReliable(best, now) || Math.abs(gate.usd / best.usd - 1) > SAME_THIN_PAPER) return best;
+    return isReliable(gate, now) || gate.at >= best.at ? gate : best;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';

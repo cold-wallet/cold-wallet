@@ -158,8 +158,9 @@ export default function PrivacyPolicy() {
                 public prices, and monobank for its public rates: the same lists for everyone.</p>
             <p>The same goes for stocks and funds. CoinGecko is asked for the list of them when you open the search for an
                 asset to add, and for the prices of those you hold or have picked there: it receives which they are, and
-                not how many. Binance is asked for its public prices of stocks only while you hold or pick any, the same
-                list for everyone; it receives nothing about which.</p>
+                not how many. Binance is asked for its public prices of stocks only while you hold or pick any, and
+                Gate only while the prices of the other two aren’t enough: the same lists for everyone; they receive
+                nothing about which.</p>
 
             <h3>Links and email</h3>
             <p>The app has links to other sites, such as a block explorer for an address or an exchange’s page
