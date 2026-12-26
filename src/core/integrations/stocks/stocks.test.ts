@@ -80,12 +80,22 @@ describe('Binance', () => {
   });
 
   it('is asked for all prices at once, without saying which are held', async () => {
-    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: [{ symbol: 'AAPLUSDT', indexPrice: '344.60027323', markPrice: '1', time: 1798286435824 },
-      { symbol: 'TSLAUSDT', indexPrice: '392.7', time: 5 }, { symbol: 'KOUSDT', indexPrice: '0.00000000', time: 5 }, { symbol: 'AAPLUSDC', indexPrice: '9', time: 5 }] })
+    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: [{ symbol: 'AAPLUSDT', price: '344.48000', time: 1798288395174 },
+      { symbol: 'TSLAUSDT', price: '392.7', time: 5 }, { symbol: 'KOUSDT', price: '0.00000', time: 5 }, { symbol: 'AAPLUSDC', price: '9', time: 5 }] })
       .mockResolvedValueOnce({ data: { code: 0 } });
-    expect((await binanceStocks.fetchPrices(['stock:AAPL', 'stock:KO'])).result).toEqual({ 'stock:AAPL': { usd: 344.60027323, busy: true, at: 1798286435824 } });
+    expect((await binanceStocks.fetchPrices(['stock:AAPL', 'stock:KO'])).result).toEqual({ 'stock:AAPL': { usd: 344.48, busy: true, at: 1798288395174 } });
     expect(JSON.stringify(get.mock.calls[0])).not.toMatch(/AAPL|KO/);
     expect((await binanceStocks.fetchPrices(['AAPL'])).success).toBe(false);
+  });
+
+  it('a contract nobody trades any more isn\'t counted on: its price is as old as its last trade', async () => {
+    const now = 1798288400000;
+    // (as Binance answers: its list of the running prices, with a contract that has just stopped, is told apart by the time;
+    // the other one, of the prices they go by, gives stopped contracts too, all with the time of the answer)
+    vi.spyOn(axios, 'get').mockImplementation(async (url) => ({ data: url.endsWith('/premiumIndex')
+      ? [{ symbol: 'GONEUSDT', indexPrice: '50', time: now }] : [{ symbol: 'GONEUSDT', price: '50', time: now - RELIABLE_FOR_MS - 1 }] }));
+    const gone = (await binanceStocks.fetchPrices(['stock:GONE'])).result?.['stock:GONE'];
+    expect(gone && isReliable(gone, now)).toBe(false);
   });
 
   it('where it turns the device away, that is a failure', async () => {

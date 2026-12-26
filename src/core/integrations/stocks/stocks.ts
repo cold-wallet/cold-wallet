@@ -2,7 +2,7 @@
 // exchange's price; both are asked without a key.
 // - CoinGecko ("real world assets") has the list, and what the tokens of a paper (Apple's xStock, Ondo's…) are traded
 //   for, on average: close where they are traded, and maybe far off, or months old, where they aren't.
-// - Binance has contracts on some 215 of them, and the price of the paper they go by (see binanceStocks).
+// - Binance has contracts on some 215 of them, traded round the clock close to the paper's price (see binanceStocks).
 
 /** 'stock', a fund traded as one ('etf'), or 'commodity' (gold). */
 export type StockType = 'stock' | 'etf' | 'commodity';
