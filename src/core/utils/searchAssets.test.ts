@@ -31,6 +31,16 @@ describe('the search of Add asset', () => {
     expect(found('all').slice(0, 3)).toEqual(['ALL fiat', 'ALL stock', 'ALL crypto']);
   });
 
+  it('finds a coin by its exact code before companies whose names only start with the same letters', () => {
+    const coins = [coin('CORE', 'Core'), coin('SAND', 'The Sandbox'), coin('UNI', 'Uniswap'), coin('UNIBOT', 'Unibot')];
+    const papers = stockChoices([stock('UL', 'Unilever'), stock('UNP', 'Union Pacific'), stock('QURE', 'uniQure'), stock('SNDK', 'Sandisk'), stock('CORZ', 'Core Scientific'), stock('CNXC', 'CoreCivic')]);
+    const codes = (q: string) => searchAssets(coins, papers, q).map((o) => o.code);
+    expect(codes('uni')).toEqual(['UNI', 'UL', 'UNP', 'QURE', 'UNIBOT']);
+    expect(codes('sand')).toEqual(['SAND', 'SNDK']);
+    // (a company called by that word stays before the coin)
+    expect(codes('core')).toEqual(['CORZ', 'CORE', 'CNXC']);
+  });
+
   it('finds a class of shares however it is written', () => {
     ['brk.b', 'BRK-B', 'brk/b', 'berkshire'].forEach((q) => expect(found(q)).toEqual(['BRK.B stock']));
   });

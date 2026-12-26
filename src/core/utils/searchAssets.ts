@@ -1,6 +1,7 @@
 // utils/searchAssets.ts — what the search of Add asset finds: money and coins, and stocks and funds. Several of them have the
 // same name or code ("apple" is a company and a little-known coin; T is AT&T and a coin), so what most people look for comes
-// first: money and the best-known coins by their own code or name, then stocks, then the other coins.
+// first: money and the best-known coins by their own code or name, then stocks by theirs, then the other coins by their code,
+// then the rest.
 import type { CurrencyChoice } from '../services/CurrencyService';
 import type { Stock } from '../integrations/stocks/stocks';
 
@@ -26,17 +27,18 @@ function rankOf(o: AssetChoice, q: string): number {
   const isCode = code === typed;
   if (o.kind === 'stock') {
     if (isCode) return 1;
-    // (from its start, a whole word or most of one: "apple", "tesl")
-    if (name === q || name.startsWith(q + ' ') || (q.length >= 3 && name.startsWith(q))) return 2;
+    if (name === q || name.startsWith(q + ' ')) return 2;
+    // (a word begun: "tesl"; after a coin of that very code, "uni" is Uniswap's before it is Unilever)
+    if (q.length >= 3 && name.startsWith(q)) return 4;
   } else {
     // ("dollar" is the US one's name too, "ethereum" Ether's)
     const isName = name === q || name.endsWith(' ' + q);
     if ((isCode && o.kind === 'fiat') || (WELL_KNOWN.has(o.kind + ':' + o.code.toUpperCase()) && (isCode || isName))) return 0;
     if (isCode) return 3;
   }
-  if (code.startsWith(typed)) return 4;
-  if (code.includes(typed)) return 5;
-  return name.includes(q) ? 6 : -1;
+  if (code.startsWith(typed)) return 5;
+  if (code.includes(typed)) return 6;
+  return name.includes(q) ? 7 : -1;
 }
 
 const LIMIT = 60;

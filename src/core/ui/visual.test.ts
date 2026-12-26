@@ -286,6 +286,21 @@ describe('a holding in the charts\' legends', () => {
   });
 });
 
+describe('a stock', () => {
+  const none = new Map<string, string | undefined>();
+  const paper = (code: string, name: string) => new AssetDTO('s', code, '1', name, 8, AssetType.stock);
+  // (a currency's code in front of a name says nothing new; a company's name often begins with its ticker)
+  it('is called by its whole name, also where that begins with its ticker', () => {
+    [['META', 'Meta Platforms'], ['JD', 'JD.com'], ['HUT', 'Hut 8'], ['SPACEX', 'SpaceX (Pre-IPO)'], ['UBER', 'Uber'], ['AAPL', 'Apple']].forEach(([code, name]) => {
+      expect(holdingRowName(paper(code, name), code)).toBe(name);
+      expect(holdingOwnName(paper(code, name), code)).toBe(name);
+      expect(holdingTitle(paper(code, name), code)).toBe(`${name} · Cash / Manual`);
+      expect(pastHoldingTitle('s', { name, currency: code, kind: 'stock', source: 'manual' }, none, new Map())).toBe(`${name} · Cash / Manual`);
+    });
+    expect(holdingRowName(paper('META', ' '), 'META')).toBe('META');
+  });
+});
+
 describe('accountName', () => {
   it('leaves out the source the group\'s header names, in one case', () => {
     expect(['SPOT binance', 'spot OKX', 'funding OKX', 'on-chain earn OKX', 'sub OKX', 'SPOT', 'earn OKX'].map(accountName))
