@@ -1,5 +1,5 @@
 import { deflateSync, inflateSync } from 'fflate';
-import { emptyHistory, HistoryBalance, HistoryPoint, NewerHistoryError, packHistory, pointSources, POINT_EVERY, thin, thinningDue, unpackHistory, withPoint } from './balanceHistory';
+import { type BalanceHistory, emptyHistory, HistoryBalance, HistoryPoint, NewerHistoryError, packHistory, pointSources, POINT_EVERY, thin, thinningDue, unpackHistory, withPoint } from './balanceHistory';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 3, 12); // a Thursday
@@ -197,6 +197,24 @@ describe('packing', () => {
     const made = (o: unknown) => deflateSync(new TextEncoder().encode(JSON.stringify(o)));
     const old = unpackHistory(made({ v: 1, t: [1], b: [], a: [], p: [['BTC', '60000'], ['UAH', '0.02'], ['ALL:crypto', '3']], s: 'manual', c: '1' }));
     expect([...old.points[0].prices]).toEqual([['crypto:BTC', 60_000], ['fiat:UAH', 0.02], ['crypto:ALL', 3]]);
+  });
+
+  it('reads what is stored on devices now as it was: money and coins (and packs them the same)', () => {
+    const history: BalanceHistory = {
+      balances: new Map([
+        ['a', { currency: 'BTC', name: 'Cold storage', kind: 'crypto', source: 'manual' }],
+        ['b', { currency: 'EUR', name: 'Cash', kind: 'fiat', source: 'manual' }],
+        ['c', { currency: 'ALL', name: 'A coin', kind: 'crypto', source: 'binance' }],
+      ]),
+      points: [{
+        at: 1_766_000_000_000, amounts: new Map([['a', 0.5], ['b', 120], ['c', 7]]),
+        prices: new Map([['crypto:BTC', 90000], ['fiat:EUR', 1.17], ['crypto:ALL', 0.02]]),
+        sources: ['manual', 'binance'], complete: true,
+      }],
+    };
+    const STORED = 'VY4xC8IwEIX/SnnzUZKCFrNpceskOpUOaaxaqElpoyDif/eSqmCGN1ze3fc9cYfKCB6qkvlyKeKrCQ0PKmgQNvuCs3D9MZm8G/W5BUnCVdub7lFTxV3C9rALLT1dQOLv1/B8XZYhE+M6G7ebzmprWtSM0oyCSBfckJngzHkPQxQw42PwTs0Oq+AWb5467dWMlKkM/V91RolUZPH4BPWRSb5MYiUFidcb';
+    expect(unpackHistory(new Uint8Array(Buffer.from(STORED, 'base64')))).toEqual(history);
+    expect(Buffer.from(packHistory(history)).toString('base64')).toBe(STORED);
   });
 
   it('stays small: 50 balances over ten years', () => {
