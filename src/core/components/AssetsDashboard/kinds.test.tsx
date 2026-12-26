@@ -1,6 +1,6 @@
 // What a wallet is made of, as its cards show it: the total's split, a card for each kind held.
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
@@ -42,6 +42,16 @@ describe('the cards of a wallet of money and coins', () => {
     expect(cards()).toEqual([['Fiat', '$15,000.00'], ['Crypto', '$5,000.00']]);
   });
 
+  it('are by the sum each says, a debt counted: the smaller second, one with no price last', () => {
+    const more = new AssetDTO('g', 'BTC', '0.2', 'Bitcoin', 8, AssetType.crypto); // $10 000
+    const card = Object.assign(new AssetDTO('h', 'EUR', '8000', 'Card', 2, AssetType.fiat), { amount: '-8000' }); // -$10 000
+    dashboard([more, eur, card]);
+    expect(cards()).toEqual([['Crypto', '$10,000.00'], ['Fiat', '$5,000.00']]);
+    cleanup();
+    dashboard([nameless, new AssetDTO('i', 'EUR', '1', 'Cash', 2, AssetType.fiat)]);
+    expect(cards().map(([label]) => label)).toEqual(['Fiat', 'Crypto · no price']);
+  });
+
   it('are none where it holds one kind: the total says what that is made of', () => {
     dashboard([btc]);
     expect(split()).toEqual([]);
@@ -67,6 +77,14 @@ describe('with stocks', () => {
     expect(bar().map(([, color]) => color)).toEqual([DARK, MIDDLE, LIGHT]);
     expect(cards()).toEqual([['Fiat', '$15,000.00'], ['Crypto', '$5,000.00'], ['Stocks', '$5,000.00']]);
     expect(document.querySelector('.cards--3')).not.toBeNull();
+  });
+
+  it('come by their sums, the biggest first, and so do the parts of the total', () => {
+    const many = new AssetDTO('f', 'AAPL', '100', 'Apple', 8, AssetType.stock); // $20 000
+    dashboard([btc, eur, many]);
+    expect(cards()).toEqual([['Stocks', '$20,000.00'], ['Fiat', '$15,000.00'], ['Crypto', '$5,000.00']]);
+    expect(split()).toEqual(['● Stocks 50%', '● Fiat 38%', '● Crypto 13%']);
+    expect(bar().map(([, color]) => color)).toEqual([LIGHT, DARK, MIDDLE]);
   });
 
   it('they are of the kinds held only: none for coins there are none of', () => {

@@ -146,6 +146,10 @@ export function classNet(v: Valued[], kind: string): number {
   return v.filter((h) => h.kind === kind).reduce((s, h) => s + h.usd, 0);
 }
 
+/** The classes by the sums their cards say, the biggest first; of equal ones, in their usual order. */
+export const classesByWorth = (classes: ClassSlice[], v: Valued[]): ClassSlice[] =>
+  classes.map((c) => ({ c, net: classNet(v, c.key) })).sort((a, b) => b.net - a.net).map((x) => x.c);
+
 /** A card's bar: its biggest currencies, the rest as one "other" segment, so that a wallet of
  *  dozens of tokens still shows its proportions (each segment needs a few pixels and a gap). */
 export const BAR_SEGMENTS = 7;

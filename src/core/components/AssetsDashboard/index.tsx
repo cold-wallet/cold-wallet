@@ -67,6 +67,7 @@ import {
     chartData,
     barSegments,
     changeSegs,
+    classesByWorth,
     classNet,
     classSlices,
     heldClasses,
@@ -340,7 +341,8 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
     // class, its card would repeat the total: the cards give way and the total card shows what that
     // class is made of instead of a 100% split. (None: a wallet of debts, or of nothing worth a thing.)
     const held = heldClasses(classes, valued);
-    const carded = held.length ? held : classes.filter((c) => c.key !== 'stock');
+    // (the cards, and the parts of the total above them, come by their sums)
+    const carded = classesByWorth(held.length ? held : classes.filter((c) => c.key !== 'stock'), valued);
     // per class: its holdings, how many have no price, whether one is on its way
     const classState = (key: string) => {
         const inClass = valued.filter((h) => h.kind === key);
@@ -484,7 +486,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                                     {carded.filter((c) => c.usd > 0).map((c) => <span key={c.key} title={`${c.label} ${c.pct.toFixed(2)}%`} style={{ flex: c.usd, background: c.color }} />)}
                                 </div>
                                 <div className={'kpi__leg kpi__leg--split' + (carded.length > 2 ? ' kpi__leg--3' : '')}>
-                                    {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right; of three, each after its dot */}
+                                    {/* "● Fiat 71%" at the left end, "Crypto 29% ●" at the right (the bigger first); of three, each after its dot */}
                                     {chartTotal > 0 && carded.map((c, i) => {
                                         const dotLast = i > 0 && carded.length === 2;
                                         const dot = <i className="dot" style={{ background: c.color }} />;
