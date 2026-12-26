@@ -76,7 +76,7 @@ export default class PriceService {
         return this.fallback && !known(usd) ? this.fallback.usdOf(currency, kind, amount) : usd;
     }
 
-    /** Its price is only about what it is worth: a stock hardly traded where the app looks, or a price grown old. */
+    /** Its price is only about what it is worth: a stock with little trade at the sources of prices, or a price grown old. */
     isApproximate(currency: string, kind: AssetKind): boolean {
         const price = kind === 'stock' ? this.stockPrice(currency) ?? this.fallback?.stockPrice(currency) : undefined;
         return !!price && !isReliable(price);

@@ -2,6 +2,7 @@
 import React from 'react';
 import type Props from '../Props';
 import { isPriced } from '../../ui/portfolio';
+import { APPROXIMATE } from '../../ui/visual';
 import { useMoney } from '../dashboard/useMoney';
 import PendingValue from '../dashboard/PendingValue';
 
@@ -20,7 +21,7 @@ export default function StockWorth({ ticker, amount, priceService, pricePending 
   return (
     <small className="hint stock-worth">
       {many && <><b>{about && '≈\u00A0'}{many}</b> · </>}{about && 'about '}{each} each
-      {about && <span className="stock-worth__why">Its price is approximate: little of it is traded where the app looks.</span>}
+      {about && <span className="stock-worth__why">{APPROXIMATE}.</span>}
     </small>
   );
 }

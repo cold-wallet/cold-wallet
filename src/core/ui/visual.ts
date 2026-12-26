@@ -119,7 +119,7 @@ export function assetColor(code: string): string {
 }
 
 /** said of a worth counted at such a price (see PriceService.isApproximate) */
-export const APPROXIMATE = 'Its price is approximate: little of it is traded where the app looks';
+export const APPROXIMATE = 'Approximate price: on the stock exchange it may be different';
 
 /** Short glyph shown inside the coin chip (currency ticker, trimmed). Tickers of up to 4 visible
  *  characters are kept verbatim, punctuation included, so "USD+" never reads as "USD". Longer

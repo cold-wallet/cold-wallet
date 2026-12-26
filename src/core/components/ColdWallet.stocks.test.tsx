@@ -104,7 +104,7 @@ describe('a stock', () => {
     await start([usd, held('vanguard-voo', 'VOO', '2', 'Vanguard', 'etf')]);
     await waitFor(() => expect(worth('Vanguard')).toBe('≈ $1,200.00'), { timeout: 4000 });
     fireEvent.click(within(row('Vanguard')).getByTitle('Edit'));
-    expect(under()).toBe('≈ $1,200.00 · about $600.00 eachIts price is approximate: little of it is traded where the app looks.');
+    expect(under()).toBe('≈ $1,200.00 · about $600.00 eachApproximate price: on the stock exchange it may be different.');
     expect(text(document.querySelector('.sel-chip__code'))).toBe('VOO · fund');
     // (edited, it is still the same paper: its price goes on coming)
     fireEvent.change(field('How many'), { target: { value: '3' } });

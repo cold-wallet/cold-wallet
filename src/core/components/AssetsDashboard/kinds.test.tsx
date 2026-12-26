@@ -91,6 +91,6 @@ describe('with stocks', () => {
     dashboard([apple, voo]);
     const worth = (name: string) => all('.list .row').filter((r) => text(r.querySelector('.row__name')) === name).map((r) => r.querySelector('.row__amt') as HTMLElement)[0];
     expect([text(worth('Apple')), text(worth('Vanguard'))]).toEqual(['$5,000.00', '≈ $600.00']);
-    expect([worth('Apple').title, worth('Vanguard').title.slice(0, 24)]).toEqual(['', 'Its price is approximate']);
+    expect([worth('Apple').title, worth('Vanguard').title]).toEqual(['', 'Approximate price: on the stock exchange it may be different']);
   });
 });
