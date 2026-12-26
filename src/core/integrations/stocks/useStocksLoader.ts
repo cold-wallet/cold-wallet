@@ -67,11 +67,15 @@ export default function useStocksLoader(
     type Paper = Pick<Stock, 'id' | 'ticker' | 'type'>;
     /** the two were asked about it, whatever came of it */
     const bothAsked = (s: Paper) => { const c = contractOf(s); return !!fromCoinGecko.asked[s.id] && (!c || !!fromBinance.asked[c]); };
+    /** one of the two has a price of it to count on */
+    const bothSuffice = (s: Paper) => {
+        const price = bestPrice(fromCoinGecko.prices[s.id], fromBinance.prices[contractOf(s) ?? '']);
+        return !!price && isReliable(price);
+    };
     /** Gate is asked only about what neither gave a price to count on of: its answer is half a megabyte */
     const forGate = held.flatMap((s) => {
         const contract = contractOf(s);
-        const price = bestPrice(fromCoinGecko.prices[s.id], fromBinance.prices[contract ?? '']);
-        return contract && bothAsked(s) && !(price && isReliable(price)) ? [contract] : [];
+        return contract && bothAsked(s) && !bothSuffice(s) ? [contract] : [];
     });
     const fromGate = useHeldPrices({
         key: "gateStockPrices", held: forGate, active, wallet, everyMs: STOCK_PRICES_MS, retryMs: COINGECKO_RETRY_MS,
@@ -85,19 +89,27 @@ export default function useStocksLoader(
         },
     });
 
+    /** a price to count on may come from Gate any moment: what there is meanwhile isn't one to record */
+    const gateToCome = (s: Paper): boolean => {
+        const contract = contractOf(s);
+        return !!contract && !bothSuffice(s) && !(bothAsked(s) && fromGate.asked[contract]);
+    };
+    const toComeKey = held.filter(gateToCome).map((s) => s.id).sort().join('\n');
+
     const heldKey = held.map((s) => `${s.id} ${s.type} ${s.ticker}`).sort().join('\n');
     /** by CoinGecko's id */
     const stockPrices = useMemo(() => {
         const prices: StockPrices = {};
         held.forEach((s) => {
             const contract = contractOf(s) ?? '';
-            const best = bestOfThree(fromCoinGecko.prices[s.id], fromBinance.prices[contract], fromGate.prices[contract]);
+            const best = bestOfThree(fromCoinGecko.prices[s.id], fromBinance.prices[contract], fromGate.prices[contract],
+                Date.now(), gateToCome(s));
             if (best) prices[s.id] = best;
         });
         return prices;
         // (the same holdings may come in a new list)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [heldKey, fromCoinGecko.prices, fromBinance.prices, fromGate.prices]);
+    }, [heldKey, fromCoinGecko.prices, fromBinance.prices, fromGate.prices, toComeKey]);
 
     /** when a price of it last came on this visit, from any of them; 0: none has */
     const stockCame = useCallback((s: Paper): number => {
@@ -131,5 +143,5 @@ export default function useStocksLoader(
         return listOnItsWay.current;
     };
 
-    return {stocks, loadStocks, stockPrices, stockCame, stockAsked, refreshStockPrices};
+    return {stocks, loadStocks, stockPrices, stockCame, stockAsked, gateToCome, refreshStockPrices};
 }

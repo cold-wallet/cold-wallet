@@ -76,6 +76,9 @@ it('Gate\'s price is gone by where neither of the others can be counted on, unle
   expect([best(p(136.4, false), undefined, p(142.1)), best(p(246.6, false), undefined, p(217.9)), best(undefined, p(100, true, old), p(120))]).toEqual([142.1, 217.9, 120]);
   // (Boyd Gaming, and what Gate calls BYD)
   expect([best(p(69, false), undefined, p(7.4)), best(p(7.4, false), undefined, p(69))]).toEqual([69, 7.4]);
+  // (up to twice as much or as little is a price of few trades, or a fund's of a month ago; more is another paper)
+  expect([51, 60, 160, 199].map((gate) => best(p(100, false, 30 * 12 * old), undefined, p(gate)))).toEqual([51, 60, 160, 199]);
+  expect([49, 201].map((gate) => best(p(100, false), undefined, p(gate)))).toEqual([100, 100]);
   // (none to be counted on: the newer)
   expect([best(p(100, false, 5), undefined, p(103, true, old)), best(p(100, false, 2 * old), undefined, p(103, true, old))]).toEqual([100, 103]);
 });

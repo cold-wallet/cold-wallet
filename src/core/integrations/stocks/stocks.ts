@@ -52,16 +52,19 @@ export function bestPrice(coinGecko: StockPrice | undefined, binance: StockPrice
     return isReliable(binance, now) || binance.at >= coinGecko.at ? binance : coinGecko;
 }
 
-/** The price of a paper few of whose tokens are traded was up to 28% off (Pfizer's): one that is further from Gate's is of
- *  another paper. */
-const SAME_THIN_PAPER = 0.3;
+/** Gate's price this many times above or below the other is of another paper: of the 316 that are the same the most was 1.27
+ *  (Pfizer's, few of whose tokens are traded), of the two that aren't 2.5 and 9 (26.12.2026). However old the other is: theirs
+ *  were 24 and 73 days old. */
+const OTHER_PAPER = 2;
 
-/** The price to go by, of all three: Gate's where neither of the others can be counted on, unless it is of another paper. */
-export function bestOfThree(coinGecko: StockPrice | undefined, binance: StockPrice | undefined, gate: StockPrice | undefined, now = Date.now()): StockPrice | undefined {
+/** The price to go by, of all three: Gate's where neither of the others can be counted on, unless it is of another paper.
+ *  `gateToCome`: Gate is still to be asked, and its saved price, however old, stays until then. */
+export function bestOfThree(coinGecko: StockPrice | undefined, binance: StockPrice | undefined, gate: StockPrice | undefined, now = Date.now(),
+    gateToCome = false): StockPrice | undefined {
     const best = bestPrice(coinGecko, binance, now);
     if (!best || !gate) return best ?? gate;
-    if (isReliable(best, now) || Math.abs(gate.usd / best.usd - 1) > SAME_THIN_PAPER) return best;
-    return isReliable(gate, now) || gate.at >= best.at ? gate : best;
+    if (isReliable(best, now) || Math.max(gate.usd / best.usd, best.usd / gate.usd) > OTHER_PAPER) return best;
+    return gateToCome || isReliable(gate, now) || gate.at >= best.at ? gate : best;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';

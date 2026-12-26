@@ -612,6 +612,42 @@ describe('Gate, where neither of the others can be counted on', () => {
     expect([gateContracts.mock.calls.length, ask.mock.calls.length]).toEqual([2, 0]);
   });
 
+  it('on the next visit its price stays until it answers, not that of a few trades meanwhile; if it doesn\'t answer, that one is gone by', async () => {
+    thin();
+    const ask = gate(5.2);
+    const [storage, wallet] = [new InMemoryStorage(), new InMemoryStorage()];
+    const first = open({ needed: ['quiet'] }, storage, wallet);
+    await settle();
+    first.unmount();
+    // (too long ago to be counted on)
+    vi.setSystemTime(Date.now() + 3 * 3_600_000);
+    let binanceAnswers: () => void = () => undefined, gateAnswers: () => void = () => undefined;
+    contracts.mockImplementation(() => new Promise((r) => { binanceAnswers = () => r(fails<string[]>()); }));
+    ask.mockImplementation(() => new Promise((r) => { gateAnswers = () => r(fails<StockPrices>()); }));
+    const { result } = open({ needed: ['quiet'] }, storage, wallet);
+    const usd = () => result.current.stockPrices.quiet.usd;
+    expect(usd()).toBe(5.2);
+    await settle();
+    expect(result.current.stockCame(quiet)).toBeGreaterThan(0);
+    expect(usd()).toBe(5.2);
+    binanceAnswers();
+    await settle();
+    expect(usd()).toBe(5.2);
+    gateAnswers();
+    await settle();
+    expect(usd()).toBe(5);
+  });
+
+  it('its price of an earlier visit doesn\'t stay over one that can be counted on, nor over that of another paper', async () => {
+    const [storage, wallet] = [new InMemoryStorage(), new InMemoryStorage()];
+    wallet.setItem('gateStockPrices', JSON.stringify({ 'stock:APPLE': { usd: 5.2, busy: true, at: 1 }, 'stock:QUIET': { usd: 50, busy: true, at: 1 } }));
+    thin();
+    contracts.mockImplementation(() => new Promise(() => undefined));
+    const { result } = open({ needed: ['apple', 'quiet'] }, storage, wallet);
+    await settle();
+    expect([result.current.stockPrices.apple.usd, result.current.stockPrices.quiet.usd]).toEqual([5, 5]);
+  });
+
   it('Refresh asks it too', async () => {
     thin();
     const ask = gate(5.2);
