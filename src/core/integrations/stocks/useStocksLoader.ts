@@ -6,11 +6,16 @@ import coinGecko from "../coingecko/apiClient";
 import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
 import binanceStocks, {contractOf} from "./binanceStocks";
 import {bestPrice, type Stock, type StockPrices} from "./stocks";
-import useHeldPrices from "./useHeldPrices";
+import useHeldPrices, {STOCK_PRICES_MS} from "./useHeldPrices";
+import {RETRY_DELAYS_MS} from "../../refresh/refreshState";
 
+/** as often as a coin's price (all of them in one answer, 11 KB) */
+export const BINANCE_PRICES_MS = 15_000;
 export const COINGECKO_RETRY_MS = [60_000, 5 * 60_000, 10 * 60_000];
 /** (where it turns the device's address away, as in the US, it goes on doing so) */
 export const BINANCE_RETRY_MS = [60_000, 10 * 60_000, 60 * 60_000];
+/** a new list of contracts that didn't come, while the old one serves: asked for again after this */
+const CONTRACTS_RETRY_MS = 5 * 60_000;
 export const LISTS_TTL_MS = 7 * 24 * 3_600_000;
 /** fewer than this is a broken answer, not the list (it has some 1,900) */
 const STOCKS_MIN = 500;
@@ -37,7 +42,7 @@ export default function useStocksLoader(
 
     // CoinGecko counts all requests to it together: these go in turn with the coins' prices (see gate)
     const fromCoinGecko = useHeldPrices({
-        key: "coinGeckoStockPrices", held: held.map((s) => s.id), active, wallet, retryMs: COINGECKO_RETRY_MS,
+        key: "coinGeckoStockPrices", held: held.map((s) => s.id), active, wallet, everyMs: STOCK_PRICES_MS, retryMs: COINGECKO_RETRY_MS,
         ask: async (ids, stillWanted) => {
             if (!await coinGeckoTurn() || !stillWanted()) return 'later';
             const response = await coinGecko.fetchStockPrices(ids);
@@ -47,22 +52,32 @@ export default function useStocksLoader(
         },
     });
 
+    /** on this visit: then it doesn't turn the device away, and a failure is a lost connection (asked again as for coins) */
+    const binanceAnswered = useRef(false);
+    const contractsFailedAt = useRef(0);
     const fromBinance = useHeldPrices({
-        key: "binanceStockPrices", held: held.flatMap((s) => contractOf(s) ?? []), active, wallet, retryMs: BINANCE_RETRY_MS,
+        key: "binanceStockPrices", held: held.flatMap((s) => contractOf(s) ?? []), active, wallet, everyMs: BINANCE_PRICES_MS,
+        retryMs: binanceAnswered.current ? RETRY_DELAYS_MS : BINANCE_RETRY_MS,
         ask: async (names) => {
             let known = contracts;
-            if (!known?.length || !isYoung(contractsAt)) {
+            const justFailed = Math.abs(Date.now() - contractsFailedAt.current) < CONTRACTS_RETRY_MS;
+            if (!known?.length || (!isYoung(contractsAt) && !justFailed)) {
                 const list = await binanceStocks.fetchContracts();
                 if (list.success && list.result && list.result.length >= CONTRACTS_MIN) {
                     known = list.result;
                     setContracts(known);
                     setContractsAt(Date.now());
-                } else if (!known?.length) return null;
+                } else {
+                    contractsFailedAt.current = Date.now();
+                    if (!known?.length) return null;
+                }
             }
             const has = names.filter((name) => known?.includes(name));
             if (!has.length) return {};
             const response = await binanceStocks.fetchPrices(has);
-            return response.success && response.result ? response.result : null;
+            if (!response.success || !response.result) return null;
+            binanceAnswered.current = true;
+            return response.result;
         },
     });
 
