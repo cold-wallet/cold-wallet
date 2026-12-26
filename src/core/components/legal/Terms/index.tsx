@@ -294,6 +294,12 @@ export default function Terms() {
                         price of Cryptocurrencies or Fiat currencies, but it should not be considered as an
                         investment or financial advice and should not be construed as such.
                     </li>
+                    <li>
+                        Cold-Wallet, and not CoinGecko, takes full responsibility for offering the CoinGecko API to the
+                        User as part of the Services, and for all disclosures, disclaimers and warnings about it.
+                        Prices may be inaccurate, late or missing, and the prices of Cryptocurrencies can change
+                        sharply. Sections V and XIV apply to this responsibility too.
+                    </li>
                 </Clauses>
             </Section>
             <Section title="VI. THE USER’S RIGHTS, RESPONSIBILITIES AND WARRANTIES">
@@ -382,7 +388,7 @@ export default function Terms() {
                     <li>
                         The Trademarks, Trade names, service marks and logos of Cold-Wallet and others used on
                         the Site (hereinafter the “Trademarks”) are the property of Cold-Wallet. The software,
-                        applications, text, images, graphics, data, prices, charts, graphs, video and
+                        applications, text, images, graphics, data, charts, graphs, video and
                         audio materials used on this Site belong to Cold-Wallet. The Trademarks and other
                         content on the Site may not be copied, reproduced, modified, republished, uploaded,
                         posted, transmitted, scraped, collected or distributed in any form or by any means, no
@@ -395,6 +401,15 @@ export default function Terms() {
                         The source code of the Cold-Wallet Software is published under the GNU General Public
                         License, version 3. Nothing in this section limits what that licence allows to do with
                         the source code. The licence gives no right to the Trademarks.
+                    </li>
+                    <li>
+                        The prices and rates shown in the Services belong to the Third-Party Services they are taken
+                        from, not to Cold-Wallet. The CoinGecko API is the property of CoinGecko. Binance gives its
+                        market data under
+                        the <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank"
+                               rel="noopener noreferrer">CC BY-NC-SA 4.0</a> licence. CoinGecko is not responsible or
+                        liable for the use of its API in the Services, nor for any decision the User makes relying
+                        on these prices and rates.
                     </li>
                 </Clauses>
             </Section>

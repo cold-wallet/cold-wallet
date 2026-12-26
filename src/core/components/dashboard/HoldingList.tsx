@@ -12,6 +12,7 @@ import { isOwnGroup, MANUAL_SOURCE } from "../../ui/visual";
 import { SourceMark } from "./AssetIcon";
 import HoldingRow from "./HoldingRow";
 import PendingValue from "./PendingValue";
+import PriceCredit from "./PriceCredit";
 import RefreshButton from "./RefreshButton";
 import RollingNumber from "./RollingNumber";
 import ScanLine from "./ScanLine";
@@ -141,6 +142,7 @@ export default function HoldingList({ groups, awaited, smallFound, empty, query,
                     {!empty && !query && <div className="emptylist__s">They are worth less than $0.01 or have no price. To see them, turn off “Hide small balances” in Settings, Addresses.</div>}
                 </div>
             )}
+            <PriceCredit at="list" />
         </div>
     );
 }
