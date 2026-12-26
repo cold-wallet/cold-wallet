@@ -1,6 +1,7 @@
 // ui/visual.ts — bridges the real AssetDTO to the new design's visual needs
 // (source chip metadata + deterministic per-currency color/glyph). Presentational only.
 import AssetDTO, { isAddressAsset, METAMASK_WALLET, walletOf, type BrowserWallet } from '../domain/AssetDTO';
+import type { AssetKind } from '../domain/currencyKind';
 import { ADDRESS_SOURCE, addressSourceKey, isAddressSource, METAMASK } from '../refresh/scopeKeys';
 import { networkOf, sourceBadgeUrl, sourceIconUrl } from './assetIcons';
 import fiatCurrencies from '../fiatCurrencies';
@@ -116,6 +117,9 @@ export function assetColor(code: string): string {
   const sat = 50 + (h % 20);
   return `hsl(${hue}deg ${sat}% 62%)`;
 }
+
+/** said of a worth counted at such a price (see PriceService.isApproximate) */
+export const APPROXIMATE = 'Its price is approximate: little of it is traded where the app looks';
 
 /** Short glyph shown inside the coin chip (currency ticker, trimmed). Tickers of up to 4 visible
  *  characters are kept verbatim, punctuation included, so "USD+" never reads as "USD". Longer
@@ -301,11 +305,13 @@ const withoutNote = (name: string) => {
  *  for a fiat one, the coin's name ("Bitcoin": COIN_NAMES', else the CoinGecko list's) for a crypto one. By the
  *  holding's kind, so a coin whose ticker is also a fiat code (BOB, ALL) isn't named as the fiat. */
 export function currencyFullName(
-  code: string, kind: 'fiat' | 'crypto', coins?: { [symbol: string]: { name?: string } } | null,
+  code: string, kind: AssetKind, coins?: { [symbol: string]: { name?: string } } | null,
 ): string | undefined {
   const own = <T,>(map: { [k: string]: T } | null | undefined, key: string) =>
     (map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined);
   const listed = (name: string | undefined) => (name ? withoutNote(name) : undefined);
+  // (a stock is called what it was added as)
+  if (kind === 'stock') return undefined;
   const name = kind === 'fiat'
     ? fiatCurrencies.getByStringCode(code.toUpperCase())?.name
     : own(COIN_NAMES, code.toUpperCase()) ?? listed(own(coins, code.toUpperCase())?.name);

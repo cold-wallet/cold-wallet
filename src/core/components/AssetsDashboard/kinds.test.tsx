@@ -1,6 +1,6 @@
 // What a wallet is made of, as its cards show it: the total's split, a card for each kind held.
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import AssetsDashboard from './index';
 import type Props from '../Props';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
@@ -8,7 +8,8 @@ import UserData from '../../domain/UserData';
 import PriceService from '../../services/PriceService';
 
 const store = (() => { const status = {}; return { current: () => status, subscribe: () => () => undefined }; })();
-const prices = PriceService.of({ binance: { BTCUSDT: '50000' }, monobank: [], okx: {}, coinGecko: {}, fiatRates: { USD: 1, EUR: 1.25 } });
+const prices = PriceService.of({ binance: { BTCUSDT: '50000' }, monobank: [], okx: {}, coinGecko: {}, fiatRates: { USD: 1, EUR: 1.25 },
+  stocks: { AAPL: { usd: 200, busy: true, at: Date.now() }, VOO: { usd: 600, busy: false, at: Date.now() } } });
 const btc = new AssetDTO('a', 'BTC', '0.1', 'Bitcoin', 8, AssetType.crypto); // $5 000
 const eur = new AssetDTO('b', 'EUR', '12000', 'Savings', 2, AssetType.fiat); // $15 000
 const nameless = new AssetDTO('c', 'XYZQ', '5', 'Some coin', 8, AssetType.crypto);
@@ -52,5 +53,44 @@ describe('the cards of a wallet of money and coins', () => {
     dashboard([eur, nameless]);
     expect(split()).toEqual(['● Fiat 100%', 'Crypto — ●']);
     expect(cards()).toEqual([['Fiat', '$15,000.00'], ['Crypto · no price', '—']]);
+  });
+});
+
+describe('with stocks', () => {
+  const apple = new AssetDTO('d', 'AAPL', '25', 'Apple', 8, AssetType.stock); // $5 000
+  const voo = new AssetDTO('e', 'VOO', '1', 'Vanguard', 8, AssetType.stock);
+  const LIGHT = 'rgb(185, 230, 208)';
+
+  it('they are three, each part of the total after its dot', () => {
+    dashboard([btc, eur, apple]);
+    expect(split()).toEqual(['● Fiat 60%', '● Crypto 20%', '● Stocks 20%']);
+    expect(bar().map(([, color]) => color)).toEqual([DARK, MIDDLE, LIGHT]);
+    expect(cards()).toEqual([['Fiat', '$15,000.00'], ['Crypto', '$5,000.00'], ['Stocks', '$5,000.00']]);
+    expect(document.querySelector('.cards--3')).not.toBeNull();
+  });
+
+  it('they are of the kinds held only: none for coins there are none of', () => {
+    dashboard([eur, apple]);
+    expect(split()).toEqual(['● Fiat 75%', 'Stocks 25% ●']);
+    expect(cards()).toEqual([['Fiat', '$15,000.00'], ['Stocks', '$5,000.00']]);
+    expect(document.querySelector('.cards--3')).toBeNull();
+  });
+
+  it('there are none for stocks alone, and the total can\'t be shown in one', () => {
+    dashboard([apple]);
+    expect(cards()).toEqual([]);
+    expect(text(document.querySelector('.kpi--total .kpi__leg .kpi__item'))).toBe('AAPL 100%');
+    fireEvent.click(screen.getByTitle('Show amounts in another currency'));
+    const offered = all('[role="dialog"] .asset-li__code').map(text);
+    expect(offered).not.toContain('AAPL');
+    // (nor is a coin offered as the wallet's own for a stock of its code)
+    expect(offered.slice(0, 3)).toEqual(['USD', 'EUR', 'UAH']);
+  });
+
+  it('a row says a worth that is only about right, one of a price to count on as it is', () => {
+    dashboard([apple, voo]);
+    const worth = (name: string) => all('.list .row').filter((r) => text(r.querySelector('.row__name')) === name).map((r) => r.querySelector('.row__amt') as HTMLElement)[0];
+    expect([text(worth('Apple')), text(worth('Vanguard'))]).toEqual(['$5,000.00', '≈ $600.00']);
+    expect([worth('Apple').title, worth('Vanguard').title.slice(0, 24)]).toEqual(['', 'Its price is approximate']);
   });
 });

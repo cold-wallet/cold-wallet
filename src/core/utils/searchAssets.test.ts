@@ -1,0 +1,50 @@
+import searchAssets, { stockChoices } from './searchAssets';
+import type { CurrencyChoice } from '../services/CurrencyService';
+import type { Stock } from '../integrations/stocks/stocks';
+
+const coin = (code: string, name: string): CurrencyChoice => ({ code, kind: 'crypto', name });
+const fiat = (code: string, name: string): CurrencyChoice => ({ code, kind: 'fiat', name });
+const stock = (ticker: string, name: string, type: Stock['type'] = 'stock'): Stock => ({ id: name.toLowerCase(), ticker, name, type });
+const currencies = [
+  fiat('ALL', 'Albanian Lek'), coin('ALL', 'Alliance'), coin('APPLE', 'Apple'), coin('AAPLX', 'Apple xStock'), coin('BTC', 'Bitcoin'),
+  coin('BTCST', 'BTC Standard'), fiat('CAD', 'Canadian Dollar'), coin('ETH', 'Ethereum'), coin('ETHW', 'EthereumPoW'), coin('T', 'Threshold'), fiat('USD', 'US Dollar'),
+];
+const stocks = stockChoices([
+  stock('AAPL', 'Apple'), stock('T', 'AT&T'), stock('ALL', 'Allstate'), stock('BTC', 'Grayscale Bitcoin Mini Trust', 'etf'), stock('ETHA', 'iShares Ethereum Trust', 'etf'),
+  stock('BRK.B', 'Berkshire Hathaway'), stock('DG', 'Dollar General'), stock('TSLA', 'Tesla'), stock('GOLD', 'Gold', 'commodity'), stock('PNPL', 'Pineapple Energy'),
+]);
+const found = (q: string) => searchAssets(currencies, stocks, q).map((o) => `${o.code} ${o.kind}`);
+
+describe('the search of Add asset', () => {
+  it('finds a company before a coin of the same name', () => {
+    expect(found('apple')).toEqual(['AAPL stock', 'APPLE crypto', 'PNPL stock', 'AAPLX crypto']);
+    expect(found('aapl').slice(0, 2)).toEqual(['AAPL stock', 'AAPLX crypto']);
+    expect(found('T').slice(0, 2)).toEqual(['T stock', 'T crypto']);
+    expect(found('tesl')).toEqual(['TSLA stock']);
+  });
+
+  it('finds money and the best-known coins by their code or name before stocks', () => {
+    expect(found('btc').slice(0, 2)).toEqual(['BTC crypto', 'BTC stock']);
+    expect(found('bitcoin')[0]).toBe('BTC crypto');
+    expect(found('ETH')[0]).toBe('ETH crypto');
+    expect(found('dollar').slice(0, 2)).toEqual(['USD fiat', 'DG stock']);
+    expect(found('all').slice(0, 3)).toEqual(['ALL fiat', 'ALL stock', 'ALL crypto']);
+  });
+
+  it('finds a class of shares however it is written', () => {
+    ['brk.b', 'BRK-B', 'brk/b', 'berkshire'].forEach((q) => expect(found(q)).toEqual(['BRK.B stock']));
+  });
+
+  it('doesn\'t offer commodities, nor anything for nothing', () => {
+    expect(found('gold')).toEqual([]);
+    expect(found('  ')).toEqual([]);
+    expect(stockChoices(null)).toEqual([]);
+  });
+
+  it('leaves room for coins among many stocks', () => {
+    const many = stockChoices(Array.from({ length: 200 }, (_, i) => stock('E' + i, 'E ' + i)));
+    const kinds = searchAssets(currencies, many, 'e').map((o) => o.kind);
+    expect(kinds.filter((k) => k === 'stock')).toHaveLength(25);
+    expect(kinds).toContain('crypto');
+  });
+});

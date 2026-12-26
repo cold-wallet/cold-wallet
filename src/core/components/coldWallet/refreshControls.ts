@@ -12,12 +12,14 @@ import type useCoinGeckoRatesLoader from '../../integrations/coingecko/useCoinGe
 import type useMetaMaskLoader from '../../integrations/metamask/useMetaMaskLoader';
 import type useChainAddressLoader from '../../integrations/chains/useChainAddressLoader';
 import type {KeyedSource} from './keyedSources';
+import type useHeldStocks from './useHeldStocks';
 
 export default function refreshControls({refreshTracker, wakeBalances, keyedSources, chains, ...s}:
     Pick<ReturnType<typeof useBinanceLoader>, 'binanceUserData'>
     & Pick<ReturnType<typeof useCcxtLoader>, 'refreshCcxt'>
     & Pick<ReturnType<typeof useCoinGeckoLoader>, 'refreshCoinGeckoPrices' | 'coinListRetryAt'>
     & Pick<ReturnType<typeof useCoinGeckoRatesLoader>, 'refreshCoinGeckoRates'>
+    & Pick<ReturnType<typeof useHeldStocks>, 'refreshStockPrices'>
     & Pick<ReturnType<typeof useMetaMaskLoader>, 'refreshMetaMask' | 'refreshMetaMaskAsset' | 'metaMaskRefreshable'
         | 'metaMaskScan' | 'searchOfSource' | 'searchOfAddress' | 'awaitedSearchOf' | 'addressRead' | 'noteOf' | 'scopesOf' | 'walletsOn'>
     & {
@@ -31,6 +33,7 @@ export default function refreshControls({refreshTracker, wakeBalances, keyedSour
 }): RefreshControls {
     const refreshPrices = () => Promise.all([
         ...keyedSources.map((source) => source.refreshPrices()), s.refreshCoinGeckoPrices(), s.refreshCoinGeckoRates(),
+        s.refreshStockPrices(),
     ]);
     function refreshSource(sourceKey: string) {
         wakeBalances();

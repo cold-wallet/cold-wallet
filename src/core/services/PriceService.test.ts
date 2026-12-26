@@ -174,4 +174,30 @@ describe('PriceService.of: each source\'s prices by its name', () => {
         expect(PriceService.of({ ...none, fiatRates: { EUR: 1.2 } }).usdOf('EUR', 'fiat', 10)).toBeCloseTo(12);
         expect(PriceService.of({ ...none, monobank: fx }).usdOf('EUR', 'fiat', 4)).toBeCloseTo(5);
     });
+
+    describe('stocks', () => {
+        const NOW = Date.now();
+        const stocks = {T: {usd: 28, busy: true, at: NOW}, VOO: {usd: 600, busy: false, at: NOW}, OLD: {usd: 5, busy: true, at: NOW - 3 * 3_600_000}};
+        const none = {binance: {}, monobank: [], okx: {}, coinGecko: {}, fiatRates: {}};
+        const service = PriceService.of({...none, coinGecko: {t: {usd: 0.02}, mmm: {usd: 7}}, stocks});
+
+        it('have prices of their own, apart from a coin of the same code', () => {
+            expect([service.usdOf('T', 'stock', 2), service.usdOf('T', 'crypto')]).toEqual([56, 0.02]);
+            // (one nobody prices has none, though a coin of that code has)
+            expect(service.usdOf('MMM', 'stock')).toBe(0);
+            expect(service.usdOf('toString', 'stock')).toBe(0);
+        });
+
+        it('are approximate where little is traded, or the price is old; money and coins never are', () => {
+            expect(['T', 'VOO', 'OLD', 'NONE'].map((t) => service.isApproximate(t, 'stock'))).toEqual([false, true, true, false]);
+            expect([service.isApproximate('VOO', 'crypto'), service.isApproximate('VOO', 'fiat')]).toEqual([false, false]);
+        });
+
+        it('a price of this visit goes before one saved, which serves until then', () => {
+            const visit = PriceService.of({...none, stocks: {T: {usd: 30, busy: true, at: NOW}}});
+            const both = visit.or(service);
+            expect([both.usdOf('T', 'stock'), both.usdOf('VOO', 'stock')]).toEqual([30, 600]);
+            expect([both.isApproximate('T', 'stock'), both.isApproximate('VOO', 'stock')]).toEqual([false, true]);
+        });
+    });
 });

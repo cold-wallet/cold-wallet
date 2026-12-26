@@ -16,7 +16,7 @@ const dashboard = (view: 'pie' | 'tree', prices: Record<string, number>, pending
   <AssetsDashboard props={{
     loaded: true, allAssets: assets, anyAssetExist: true, userData: new UserData(), userDataHolder: {},
     firstPageChartView: view, hideAmounts: false,
-    priceService: { usdOf: (code: string, _kind: string, amount = 1) => amount * (prices[code] ?? NaN) },
+    priceService: { usdOf: (code: string, _kind: string, amount = 1) => amount * (prices[code] ?? NaN), isApproximate: () => false },
     pricePending: () => pending,
     refresh: { store, assetScope: () => null, metaMaskScan: null },
   } as unknown as Props} />

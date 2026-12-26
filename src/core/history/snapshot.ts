@@ -4,7 +4,7 @@
 // show on a chart as a fall that never happened. Whether a point is complete goes by what is known being read
 // again: a search for more (MetaMask's tokens) isn't waited for, what it finds comes in a later point.
 import AssetDTO, {isAddressAsset} from "../domain/AssetDTO";
-import {CurrencyKind, kindOf} from "../domain/currencyKind";
+import {type AssetKind, kindOf} from "../domain/currencyKind";
 import PriceService from "../services/PriceService";
 import {isPriced} from "../ui/portfolio";
 import {historySource} from "../ui/visual";
@@ -161,9 +161,9 @@ export interface SnapshotInput {
     /** the prices the dashboard shows: maybe also some saved on an earlier visit */
     shown: PriceService;
     /** a price may still arrive */
-    pricePending: (currency: string) => boolean;
+    pricePending: (currency: string, kind: AssetKind) => boolean;
     /** someone may have a price for it: not everyone has answered, even if that isn't waited for any more */
-    mayHavePrice: (currency: string) => boolean;
+    mayHavePrice: (currency: string, kind: AssetKind) => boolean;
     /** the fiat currencies there is a rate for */
     rates: { [currency: string]: unknown };
     /** the wallet has been open long enough: what hasn't loaded by now isn't waited for */
@@ -181,13 +181,13 @@ export interface Snapshot {
 export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     // without any prices of today (offline) there is nothing to record
     if (!s.anyFresh) return null;
-    const priceIn = (prices: PriceService, currency: string, kind: CurrencyKind) =>
+    const priceIn = (prices: PriceService, currency: string, kind: AssetKind) =>
         isPriced(currency, prices, kind) ? prices.usdOf(currency, kind) : undefined;
     const isDust = (asset: AssetDTO, amount: number) => {
         const currency = asset.currency;
         const price = priceIn(s.fresh, currency, kindOf(asset)) ?? priceIn(s.shown, currency, kindOf(asset));
         // (one whose price hasn't come yet isn't: left out, it would look sold)
-        return price === undefined ? !s.mayHavePrice(currency) : !(amount * price >= DUST_USD);
+        return price === undefined ? !s.mayHavePrice(currency, kindOf(asset)) : !(amount * price >= DUST_USD);
     };
     const known = new Set(['manual', ...s.sources.filter((x) => x.known).map((x) => x.key)]);
     const held = s.assets
@@ -204,10 +204,10 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
     let complete = settled && !kept.length && s.sources.every((x) => x.known && !x.partial)
         && !held.some((h) => unchecked.has(h.asset.id));
     // every price to record, by its key: the currencies held (each as what it is), then the rates
-    const wanted = new Map<string, {currency: string; kind: CurrencyKind; isHeld: boolean}>();
+    const wanted = new Map<string, {currency: string; kind: AssetKind; isHeld: boolean}>();
     held.forEach(({asset}) => wanted.set(priceKey(asset.currency, kindOf(asset)),
         {currency: asset.currency, kind: kindOf(asset), isHeld: true}));
-    const rate = (currency: string, kind: CurrencyKind) => {
+    const rate = (currency: string, kind: AssetKind) => {
         if (!wanted.has(priceKey(currency, kind))) wanted.set(priceKey(currency, kind), {currency, kind, isHeld: false});
     };
     COIN_RATES.forEach((currency) => rate(currency, 'crypto'));
@@ -223,9 +223,9 @@ export function takeSnapshot(s: SnapshotInput): Snapshot | null {
         // a price of an earlier visit isn't one of now, but says that there is one to wait for (one only
         // for the rates isn't asked for: it never comes); meanwhile it is recorded as the history had it
         // lately, if it had (see lastKnownPrices)
-        const coming = isPriced(currency, s.shown, kind) || (isHeld && s.pricePending(currency));
+        const coming = isPriced(currency, s.shown, kind) || (isHeld && s.pricePending(currency, kind));
         if (coming) settled = false;
-        if (coming || (isHeld && s.mayHavePrice(currency))) complete = false;
+        if (coming || (isHeld && s.mayHavePrice(currency, kind))) complete = false;
         const known = s.lastKnown?.get(key);
         if (known !== undefined) {
             prices.set(key, known);

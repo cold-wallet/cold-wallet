@@ -9,7 +9,7 @@ import { assetSlices, chartData, classSlices, totalUsd, type Valued } from '../.
 const holding = (id: string, code: string, usd: number): Valued => ({
   asset: new AssetDTO(id, code, String(usd), `${code} ${id}`, 2, AssetType.fiat),
   id, code, kind: 'fiat', usd, manual: false, color: '#2a5', sym: '$', scale: 2, unitUsd: 1,
-  priced: true, pending: false,
+  priced: true, approx: false, pending: false,
   source: { key: 'cash', label: 'Cash', mark: '', tint: '', icon: null } as unknown as Valued['source'],
 });
 const valued = [holding('a', 'USD', 700), holding('b', 'EUR', 300)];

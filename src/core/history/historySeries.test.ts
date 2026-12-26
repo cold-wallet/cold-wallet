@@ -59,6 +59,18 @@ describe('the history drawn', () => {
     holding.times.forEach((_, i) => expect(holding.layers.reduce((sum, l) => sum + l.values[i], 0)).toBeCloseTo(holding.totals[i]));
   });
 
+  it('has stocks as a type of their own, above the coins; a stock and a coin of one code are two', () => {
+    const p = point(NOW - DAY, { amounts: { btc: 1, eur: 1000, t: 10, coin: 5 } });
+    p.prices.set('stock:T', 28).set('crypto:T', 2);
+    const h = history(p);
+    h.balances.set('t', { currency: 'T', name: 'AT&T', kind: 'stock', source: 'manual' }).set('coin', { currency: 'T', name: 'Threshold', kind: 'crypto', source: 'manual' });
+    const now: HeldNow[] = [{ id: 't', code: 'T', kind: 'stock', usd: 300, priced: true }, ...HELD.filter((x) => x.id !== 'eth'), { id: 'coin', code: 'T', kind: 'crypto', usd: 10, priced: true }];
+    expect(historySeries(h, now, USD, 1, NOW, 'type').layers.map((l) => [l.key, l.label, l.values])).toEqual([
+      ['type:fiat', 'Fiat', [1_250, 1_250]], ['type:crypto', 'Crypto', [50_010, 60_010]], ['type:stock', 'Stocks', [280, 300]],
+    ]);
+    expect(historySeries(h, now, USD, 1, NOW, 'currency').layers.map((l) => l.key)).toEqual(['cur:fiat:EUR', 'cur:crypto:BTC', 'cur:crypto:T', 'cur:stock:T']);
+  });
+
   it('keeps a holding sold since: worth nothing now', () => {
     const h = history(point(NOW - DAY));
     const s = historySeries(h, HELD.filter((x) => x.id !== 'eth'), USD, 1, NOW, 'holding');

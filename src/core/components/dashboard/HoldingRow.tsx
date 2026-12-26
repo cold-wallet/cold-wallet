@@ -17,7 +17,7 @@ import { useMoney } from './useMoney';
 import AmountText from './AmountText';
 import PendingValue from './PendingValue';
 import RollingNumber from './RollingNumber';
-import { holdingNetwork, holdingRowName, MANUAL_SOURCE } from '../../ui/visual';
+import { APPROXIMATE, holdingNetwork, holdingRowName, MANUAL_SOURCE } from '../../ui/visual';
 import { CoinChip, SourceMark } from './AssetIcon';
 import type { Valued } from '../../ui/portfolio';
 
@@ -95,7 +95,7 @@ export default function HoldingRow({ h, hidden, active, onSelect, onEdit, onDele
         </div>
         {/* never "$0.00" for a holding whose price isn't known: that would read as worthless */}
         {h.priced
-          ? <div className="row__amt num"><RollingNumber text={money.mask(h.usd, hidden)} /></div>
+          ? <div className="row__amt num" title={h.approx ? APPROXIMATE : undefined}>{h.approx && !hidden && '≈\u00A0'}<RollingNumber text={money.mask(h.usd, hidden)} /></div>
           : h.pending
             ? <div className="row__amt"><PendingValue /></div>
             : <div className="row__amt row__amt--noprice">no price</div>}

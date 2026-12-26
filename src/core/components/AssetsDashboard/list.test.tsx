@@ -64,6 +64,6 @@ it('an address read for the first time that couldn\'t be says why, and in how ma
 it('a wallet just made opens with Add asset, and says once that it did', () => {
   const onAddShown = vi.fn();
   show([], { addFirst: true, onAddShown });
-  expect(screen.getByPlaceholderText('Search all currencies & coins…')).toBeTruthy();
+  expect(screen.getByPlaceholderText('Search currencies, coins, stocks')).toBeTruthy();
   expect(onAddShown).toHaveBeenCalledTimes(1);
 });

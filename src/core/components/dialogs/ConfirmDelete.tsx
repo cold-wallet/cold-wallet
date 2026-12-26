@@ -55,8 +55,8 @@ export default function ConfirmDelete({ props, asset: a, onClose }: { props: Con
             </span>
             {/* an unknown price is not $0.00 */}
             {priced
-              ? <span className="num confirm__usd" title={hidden ? undefined : money.fmt(usd)}>{money.mask(usd, hidden)}</span>
-              : <span className="confirm__usd">{props.pricePending(a.currency) ? <PendingValue /> : 'no price'}</span>}
+              ? <span className="num confirm__usd" title={hidden ? undefined : money.fmt(usd)}>{!hidden && props.priceService.isApproximate(a.currency, kind) && '≈\u00A0'}{money.mask(usd, hidden)}</span>
+              : <span className="confirm__usd">{props.pricePending(a.currency, kind) ? <PendingValue /> : 'no price'}</span>}
           </div>
         </div>
         <div className="dialog__actions">

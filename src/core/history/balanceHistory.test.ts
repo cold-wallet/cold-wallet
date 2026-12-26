@@ -217,6 +217,14 @@ describe('packing', () => {
     expect(Buffer.from(packHistory(history)).toString('base64')).toBe(STORED);
   });
 
+  it('keeps a stock what it is, with its price apart from a coin\'s of the same code', () => {
+    const history: BalanceHistory = {
+      balances: new Map([['t', { currency: 'T', name: 'AT&T', kind: 'stock', source: 'manual' }], ['c', { currency: 'T', name: 'Threshold', kind: 'crypto', source: 'manual' }]]),
+      points: [{ at: 1_766_000_000_000, amounts: new Map([['t', 10], ['c', 5]]), prices: new Map([['stock:T', 28], ['crypto:T', 0.02]]), sources: ['manual'], complete: true }],
+    };
+    expect(unpackHistory(packHistory(history))).toEqual(history);
+  });
+
   it('stays small: 50 balances over ten years', () => {
     // prices and rates that change all the time, amounts that change now and then
     let seed = 1;

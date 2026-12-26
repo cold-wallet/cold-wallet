@@ -4,6 +4,7 @@ import EditDialog from './EditDialog';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import UserData, { UserSettings } from '../../domain/UserData';
 import type Props from '../Props';
+import PriceService from '../../services/PriceService';
 
 // Minimal Props for the dialog; only the fields it reads or calls.
 function makeProps(over: Partial<Props>): Props {
@@ -178,7 +179,7 @@ describe('EditDialog for an empty wallet', () => {
 
 describe('an address to track, in Add asset', () => {
   const ADDRESS = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
-  const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Search all currencies/), { target: { value: text } });
+  const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Search currencies/), { target: { value: text } });
   const open = (over: Partial<Props> = {}) => {
     const props = makeProps({ saveAddress: vi.fn(), ...over });
     return { props, ...renderDialog(props) };
@@ -232,5 +233,18 @@ describe('an address to track, in Add asset', () => {
     fireEvent.click(screen.getByText('Not in the demo').closest('.scrim') as HTMLElement);
     expect(screen.queryByText('Not in the demo')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('a stock edited', () => {
+  it('stays the paper it was, in its group', () => {
+    const apple = Object.assign(new AssetDTO('s', 'AAPL', '10', 'Apple', 8, AssetType.stock), { stock: { id: 'apple', type: 'stock' as const }, group: 'Broker' });
+    const changeUserData = vi.fn();
+    const userData = new UserData('u1', new UserSettings(), [apple]);
+    renderDialog(makeProps({ userData, changeUserData, priceService: PriceService.of({ binance: {}, monobank: [], okx: {}, coinGecko: {}, fiatRates: {} }), pricePending: () => false }), apple);
+    expect(document.querySelector('.stock-worth')?.textContent).toBe('No price for it now.');
+    type('How many', '12.5');
+    fireEvent.click(screen.getByText('Save'));
+    expect(savedBy(changeUserData, userData).assets).toEqual([Object.assign(new AssetDTO('s', 'AAPL', '12.5', 'Apple', 8, AssetType.stock), { group: 'Broker', stock: { id: 'apple', type: 'stock' } })]);
   });
 });

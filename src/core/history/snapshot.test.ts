@@ -42,6 +42,32 @@ describe('a point of the history', () => {
     expect(s.balances.get('mono')).toEqual({ currency: 'UAH', name: 'black', kind: 'fiat', source: 'monobank' });
   });
 
+  describe('of a stock', () => {
+    const apple = new AssetDTO('s', 'AAPL', '10', 'Apple', 8, AssetType.stock);
+    const priced = (usd: number) => PriceService.of({ binance: prices, monobank: rates, okx: {}, coinGecko: {}, fiatRates: {}, stocks: { AAPL: { usd, busy: true, at: NOW } } });
+
+    it('has its price as a stock', () => {
+      const s = takeSnapshot(input({ assets: [apple], fresh: priced(200), shown: priced(200) }));
+      expect(s?.point.prices.get('stock:AAPL')).toBe(200);
+      expect(s?.balances.get('s')?.kind).toBe('stock');
+      expect(s?.point.complete).toBe(true);
+    });
+
+    it('asks as of a stock whether its price is on its way, and waits for it', () => {
+      const asked: string[] = [];
+      const waiting = input({ assets: [apple], pricePending: (c, kind) => { asked.push(kind + ':' + c); return kind === 'stock'; } });
+      expect(takeSnapshot(waiting)).toBeNull();
+      expect(asked).toContain('stock:AAPL');
+      // (no longer waited for: a point that isn't complete)
+      expect(takeSnapshot({ ...waiting, waited: true })?.point.complete).toBe(false);
+    });
+
+    it('nobody prices is recorded without one, and the point is complete', () => {
+      const s = takeSnapshot(input({ assets: [apple] }));
+      expect([s?.point.amounts.get('s'), s?.point.prices.has('stock:AAPL'), s?.point.complete]).toEqual([10, false, true]);
+    });
+  });
+
   it('is worth what the dashboard shows', () => {
     const assets = [coin('a', 'BTC', '0.5'), coin('b', 'ETH', '2')];
     const { point, balances } = takeSnapshot(input({ assets }))!;

@@ -69,7 +69,7 @@ describe('allocation colours', () => {
     expect(litColor('var(--accent)')).toBe('var(--accent)');
   });
 
-  it('paint fiat with the dark end and crypto with the middle of the scale', () => {
-    expect(CLASS_COLORS).toEqual({ fiat: '#0e4a38', crypto: '#3fb985' });
+  it('paint fiat with the dark end and crypto with the middle of the scale, stocks lighter than both', () => {
+    expect(CLASS_COLORS).toEqual({ fiat: '#0e4a38', crypto: '#3fb985', stock: '#b9e6d0' });
   });
 });

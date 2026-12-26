@@ -3,6 +3,7 @@
 import {type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type AssetDTO from '../../domain/AssetDTO';
 import type {HistoryStore} from '../../domain/HistoryStore';
+import type {AssetKind} from '../../domain/currencyKind';
 import type UserData from '../../domain/UserData';
 import type {ServerTime} from '../../history/historyClock';
 import useBalanceHistory from '../../history/useBalanceHistory';
@@ -18,6 +19,7 @@ import type useOkxLoader from '../../integrations/okx/useOkxLoader';
 import type useMonobankLoader from '../../integrations/monobank/useMonobankLoader';
 import type useCcxtLoader from '../../integrations/ccxt/useCcxtLoader';
 import type useCoinGeckoLoader from '../../integrations/coingecko/useCoinGeckoLoader';
+import type useHeldStocks from './useHeldStocks';
 import type {PriceSources} from './usePrices';
 
 /** the history of a wallet that keeps none on this device */
@@ -31,6 +33,7 @@ export default function useWalletHistory({
     & Pick<ReturnType<typeof useMonobankLoader>, 'monobankRates' | 'monobankCurrencies'>
     & Pick<ReturnType<typeof useCcxtLoader>, 'ccxtUserData'>
     & Pick<ReturnType<typeof useCoinGeckoLoader>, 'coinGeckoMayHavePrice' | 'coinGeckoPricesSince'>
+    & Pick<ReturnType<typeof useHeldStocks>, 'stockMayHavePrice' | 'stockPricesSince'>
     & Pick<PriceSources, 'savedCoinGeckoRates'>
     & {
     /** a server's time, for the history's points (see historyClock); none in the demo */
@@ -57,7 +60,7 @@ export default function useWalletHistory({
     addressSources: Parameters<typeof historySources>[0]['addresses'],
     /** the prices the dashboard counts with, and whether one may still arrive (see usePrices) */
     priceService: PriceService,
-    pricePending: (currency: string) => boolean,
+    pricePending: (currency: string, kind: AssetKind) => boolean,
     syncing: boolean,
 }): {totalHistory: BalanceHistory | null, historyGrows: boolean, deleteHistoryPoint?: (at: number) => Promise<void>} {
     // (the history as last read: a price that hasn't come yet on this visit is recorded as it had it lately,
@@ -74,10 +77,11 @@ export default function useWalletHistory({
             const status = refreshTracker.current();
             if (justLanded(status, now)) return null;
             const fresh = (source: string) => loadedLately(status, `prices/${source}`, now);
+            const stocksLately = s.stockPricesSince(now - LATELY_MS);
             return takeSnapshot({
                 at, waited, pricePending,
-                mayHavePrice: (currency) => syncing
-                    || (heldCoins.has(currency.toUpperCase()) && s.coinGeckoMayHavePrice(currency)),
+                mayHavePrice: (currency, kind) => (kind === 'stock' ? s.stockMayHavePrice(currency) : syncing
+                    || (heldCoins.has(currency.toUpperCase()) && s.coinGeckoMayHavePrice(currency))),
                 assets: allAssets,
                 sources: historySources({
                     status, settings: userData.settings, now,
@@ -91,8 +95,9 @@ export default function useWalletHistory({
                     // (each coin's own: one CoinGecko stopped answering for keeps its price of then)
                     coinGecko: (fresh('coingecko') && s.coinGeckoPricesSince(now - LATELY_MS)) || {},
                     fiatRates: (fresh('coingecko-rates') && s.savedCoinGeckoRates) || {},
+                    stocks: stocksLately,
                 }),
-                anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh),
+                anyFresh: ['binance', 'okx', 'monobank', 'coingecko', 'coingecko-rates'].some(fresh) || Object.keys(stocksLately).length > 0,
                 lastKnown: lastKnownPrices(historyRead.current, at),
                 shown: priceService,
                 rates: rateCurrencies(s.monobankCurrencies, s.savedCoinGeckoRates, fresh('coingecko-rates')),

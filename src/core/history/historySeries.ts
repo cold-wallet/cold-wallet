@@ -7,7 +7,7 @@
 // didn't come that once isn't drawn as sold for a moment); one never known before is none, the balance
 // worth nothing there. A point that lacks a source the points on both sides of it have (taken before that
 // source had loaded, see HistoryPoint.complete) is left out: it would draw a dip of all that source holds.
-import type {CurrencyKind, CurrencyPick} from "../domain/currencyKind";
+import {type AssetKind, type CurrencyPick, KIND_NAMES, KINDS} from "../domain/currencyKind";
 import {BalanceHistory, HistoryPoint, POINT_EVERY, pointSources, priceKey} from "./balanceHistory";
 
 export type HistoryKind = 'total' | 'type' | 'currency' | 'holding';
@@ -26,7 +26,7 @@ export const isHistoryKind = (key: unknown): key is HistoryKind => HISTORY_KINDS
 export interface HeldNow {
     id: string;
     code: string;
-    kind: CurrencyKind;
+    kind: AssetKind;
     /** its worth in dollars; 0 without a price */
     usd: number;
     priced: boolean;
@@ -40,7 +40,7 @@ export interface HistoryLayer {
     key: string;
     /** "Fiat", "BTC"; a holding's currency */
     label: string;
-    kind: CurrencyKind;
+    kind: AssetKind;
     values: number[];
 }
 
@@ -69,7 +69,7 @@ const isUsd = (c: CurrencyPick) => c.kind === 'fiat' && c.code === 'USD';
 const fine = (n: number | undefined): n is number => n !== undefined && isFinite(n);
 
 /** The key of the layer a balance of `currency` (as `kind`) with id `id` is in, for `kind` asked for. */
-function layerKey(by: HistoryKind, id: string, currency: string, kind: CurrencyKind): string {
+function layerKey(by: HistoryKind, id: string, currency: string, kind: AssetKind): string {
     if (by === 'type') return 'type:' + kind;
     if (by === 'currency') return 'cur:' + kind + ':' + currency;
     return 'hold:' + id;
@@ -118,9 +118,9 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
     const lacks: string[][] = [];
     const leftAfter: number[] = [];
     const sourcesNow = [...new Set(held.filter((h) => h.priced && h.source).map((h) => h.source as string))];
-    const about = new Map<string, { label: string; kind: CurrencyKind }>();
-    const describe = (currency: string, kind: CurrencyKind) => ({
-        label: by === 'type' ? kindLabel(kind) : currency, kind,
+    const about = new Map<string, { label: string; kind: AssetKind }>();
+    const describe = (currency: string, kind: AssetKind) => ({
+        label: by === 'type' ? KIND_NAMES[kind] : currency, kind,
     });
     const lastPrice = new Map<string, number>();
     let lastUnit: number | undefined = isUsd(currency) ? 1 : undefined;
@@ -218,15 +218,13 @@ export function historySeries(history: BalanceHistory | null, held: HeldNow[], c
     }
     const worth = (key: string): [number, number] => (by === 'holding' ? groupWorth.get(currencyOf(key)) ?? [0, 0] : [last?.get(key) ?? 0, most(key)]);
     const layers = [...about.entries()].sort(([a, x], [b, y]) =>
-        (+(x.kind === 'crypto') - +(y.kind === 'crypto'))
+        (KINDS.indexOf(x.kind) - KINDS.indexOf(y.kind))
         || (worth(b)[0] - worth(a)[0]) || (worth(b)[1] - worth(a)[1])
         || (by === 'holding' ? currencyOf(a).localeCompare(currencyOf(b)) : 0)
         || ((last?.get(b) ?? 0) - (last?.get(a) ?? 0)) || (most(b) - most(a)) || a.localeCompare(b))
         .map(([key, d]) => ({key, ...d, values: rows.map((r) => r.get(key) ?? 0)}));
     return {times, totals, layers, recorded, gaveWay, lacks, leftAfter};
 }
-
-const kindLabel = (kind: CurrencyKind) => (kind === 'fiat' ? 'Fiat' : 'Crypto');
 
 /** The currency layer key a holding is in: as held now, or as the history last saw it. */
 function holdingCurrency(history: BalanceHistory | null, held: HeldNow[], id: string): string {

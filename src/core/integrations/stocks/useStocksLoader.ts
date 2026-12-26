@@ -1,6 +1,6 @@
 // integrations/stocks/useStocksLoader.ts — the prices of the stocks and funds held (see stocks), and the list of those there
 // are. Nothing is asked for while none is held and none is looked for.
-import {useMemo, useRef} from "react";
+import {useCallback, useMemo, useRef} from "react";
 import StorageFactory from "../../domain/StorageFactory";
 import coinGecko from "../coingecko/apiClient";
 import {coinGeckoFailed, coinGeckoTurn} from "../coingecko/gate";
@@ -71,13 +71,27 @@ export default function useStocksLoader(
     const stockPrices = useMemo(() => {
         const prices: StockPrices = {};
         held.forEach((s) => {
-            const best = bestPrice(fromCoinGecko[s.id], fromBinance[contractOf(s) ?? '']);
+            const best = bestPrice(fromCoinGecko.prices[s.id], fromBinance.prices[contractOf(s) ?? '']);
             if (best) prices[s.id] = best;
         });
         return prices;
         // (the same holdings may come in a new list)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [heldKey, fromCoinGecko, fromBinance]);
+    }, [heldKey, fromCoinGecko.prices, fromBinance.prices]);
+
+    type Paper = Pick<Stock, 'id' | 'ticker' | 'type'>;
+    /** when a price of it last came on this visit, from either; 0: none has */
+    const stockCame = useCallback((s: Paper): number =>
+        Math.max(fromCoinGecko.cameAt[s.id] ?? 0, fromBinance.cameAt[contractOf(s) ?? ''] ?? 0),
+        [fromCoinGecko.cameAt, fromBinance.cameAt]);
+    /** Both were asked about it: 'tried', whatever came of it; 'answered', CoinGecko said (Binance, which has few of them
+     *  and turns some countries away, isn't waited for once it failed). */
+    const stockAsked = (s: Paper, how: 'tried' | 'answered'): boolean => {
+        const contract = contractOf(s);
+        const said = fromCoinGecko.asked[s.id];
+        return (how === 'tried' ? !!said : said === 'answered') && (!contract || !!fromBinance.asked[contract]);
+    };
+    const refreshStockPrices = () => Promise.all([fromCoinGecko.refresh(), fromBinance.refresh()]);
 
     // The list, for the search: asked for once it is needed, at most weekly.
     const listOnItsWay = useRef<Promise<boolean> | null>(null);
@@ -97,5 +111,5 @@ export default function useStocksLoader(
         return listOnItsWay.current;
     };
 
-    return {stocks, loadStocks, stockPrices};
+    return {stocks, loadStocks, stockPrices, stockCame, stockAsked, refreshStockPrices};
 }
