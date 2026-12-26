@@ -105,6 +105,8 @@ body {
   .app:not(.m-classic) .searchrow       { order: 5; }
   .app:not(.m-classic) .list            { order: 6; }
   .app:not(.m-classic) .toprow          { order: 7; }
+  .app:not(.m-classic) .pricecredit--list { display: none; }
+  .app:not(.m-classic) .pricecredit--page { display: block; order: 8; padding: 22px 4px 6px; }
 
   /* let the list grow to its full height instead of scrolling in a peephole */
   /* bottom padding small: By source's own margin makes the gap, as between the other sections */
@@ -185,6 +187,7 @@ body {
   .app:not(.m-classic) .searchrow { grid-column: 1 / -1; grid-row: 6; }
   .app:not(.m-classic) .list { grid-column: 1 / -1; grid-row: 7; }
   .app:not(.m-classic) .toprow { grid-column: 1 / -1; grid-row: 8; }
+  .app:not(.m-classic) .pricecredit--page { grid-column: 1 / -1; grid-row: 9; }
 
   /* the header in that column: the buttons with the logo (in a demo with a lock, one button more, without
      it), and the name too where it fits on the same line: the logo (34), the name (83), three buttons (34
@@ -536,6 +539,12 @@ body {
 /* the search found hidden balances (small, or without a price) */
 .list__small { padding: 14px 16px; text-align: center; font-size: 12.5px; color: var(--ink-3); }
 .list__small button { padding: 6px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+/* whose prices these are: once, after the holdings (on a narrow screen at the end of the page, see above) */
+.pricecredit { margin: 0; padding: 18px 4px 2px; text-align: center; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+.pricecredit a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 2px; }
+.pricecredit a:hover { color: var(--ink-2); }
+.pricecredit__by { white-space: nowrap; }
+.pricecredit--page { display: none; }
 
 /* pinned sidebar footer: grouping toggle + settings */
 .side__foot {
@@ -967,7 +976,7 @@ body:has(.scrim) { overflow: hidden; }
 /* ===== Loading / market-data sync ===== */
 .loading {
   position: fixed; inset: 0; z-index: 62;
-  display: grid; place-items: center; padding: 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px;
   background: var(--bg); background-image: var(--bg-grad); background-attachment: fixed;
 }
 .loading__card {
@@ -997,6 +1006,11 @@ body:has(.scrim) { overflow: hidden; }
 .lstep__label { font-size: 13.5px; font-weight: 600; }
 .lstep__status { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
 .lstep--done .lstep__status { color: var(--ink-2); }
+/* a phone: under the source's name, there is no room for both on a line */
+@media (max-width: 480px) {
+  .lstep__row { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .lstep__status { white-space: normal; }
+}
 .lstep__track { height: 4px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
 .lstep__track i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .12s linear; }
 .lstep__icon { flex: none; width: 22px; height: 22px; display: grid; place-items: center; }

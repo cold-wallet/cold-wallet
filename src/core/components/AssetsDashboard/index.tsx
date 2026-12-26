@@ -37,6 +37,7 @@ import { ChoiceGhost } from "../dashboard/ChoiceMenu";
 import { KIND_CHOICES, periodChoices } from "../dashboard/viewChoices";
 import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
+import PriceCredit from "../dashboard/PriceCredit";
 import RollingNumber from "../dashboard/RollingNumber";
 import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
@@ -702,6 +703,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                         ))}
                     </div>
                 </div>
+                <PriceCredit at="page" />
                 </>)}
             </main>
         </div>
