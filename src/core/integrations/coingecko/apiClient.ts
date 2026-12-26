@@ -5,6 +5,7 @@ import CoinGeckoCurrencyResponse from "./CoinGeckoCurrencyResponse";
 import CoinGeckoPriceResponse from "./CoinGeckoPriceResponse";
 import {CoinGeckoDirectory, makeDirectory, MarketCaps} from "./directory";
 import {failedRequest, statusOf} from "../../utils/errorKind";
+import {readStockPrices, readStocks, type Stock, type StockPrices} from "./stocks";
 
 /** USD for 1 unit of a fiat currency, by its code ("EUR"). */
 export interface FiatRates {
@@ -16,6 +17,8 @@ export type {CoinGeckoDirectory, MarketCaps} from "./directory";
 export const MARKET_PAGE_SIZE = 250;
 /** Fewer market caps than this on a page is a broken answer, not a page of the biggest coins (each of them has one). */
 export const MARKET_PAGE_MIN = 200;
+/** How many stocks one request may ask the prices of. */
+export const STOCKS_PER_REQUEST = 250;
 
 const name = "coingecko"
 const apiBaseUrl = "https://api.coingecko.com"
@@ -135,6 +138,37 @@ const apiClient = {
         } catch (caught) {
             const error = failedRequest(caught);
             console.warn(`Error fetching prices from ${name}:`, error.message || caught);
+            return ApiResponse.fail(statusOf(error), error.message || '');
+        }
+    },
+    /** The stocks, funds and commodities there are (see stocks). */
+    async fetchStocks(): Promise<ApiResponse<Stock[]>> {
+        try {
+            const response: AxiosResponse<unknown> = await axios.get(apiBaseUrl + apiPrefix + "/rwas/list", inTime(LIST_MS));
+            return ApiResponse.success(200, readStocks(response.data));
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching stocks from ${name}:`, error.message || caught);
+            return ApiResponse.fail(statusOf(error), error.message || '');
+        }
+    },
+    /** Their prices by id; one without a price is left out of the answer. */
+    async fetchStockPrices(ids: string[]): Promise<ApiResponse<StockPrices>> {
+        try {
+            const prices: StockPrices = {};
+            for (let i = 0; i < ids.length; i += STOCKS_PER_REQUEST) {
+                const response: AxiosResponse<unknown> = await axios.get(apiBaseUrl + apiPrefix + "/rwas/markets", {
+                    ...inTime(),
+                    // (as many a page as are asked for: it gives 100 unless told)
+                    params: {ids: ids.slice(i, i + STOCKS_PER_REQUEST).join(","), per_page: STOCKS_PER_REQUEST},
+                });
+                if (!Array.isArray(response.data)) return ApiResponse.fail(0, "broken answer");
+                Object.assign(prices, readStockPrices(response.data));
+            }
+            return ApiResponse.success(200, prices);
+        } catch (caught) {
+            const error = failedRequest(caught);
+            console.warn(`Error fetching stock prices from ${name}:`, error.message || caught);
             return ApiResponse.fail(statusOf(error), error.message || '');
         }
     },
