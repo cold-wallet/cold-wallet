@@ -1,6 +1,7 @@
 // @vitest-environment node
 import axios from 'axios';
 import { preview, type PreviewServer } from 'vite';
+import { previewMonobank } from './previewMonobank';
 
 const servers: PreviewServer[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map((s) => s.close())); });
@@ -52,4 +53,8 @@ it('with the flag the page is as built: monobank itself is asked', async () => {
   const page = await html(site + '/app');
   expect(page).not.toContain('<script>');
   expect(goesTo(page, 'https://api.monobank.ua/bank/currency')[0]).toBe('https://api.monobank.ua/bank/currency');
+});
+
+it('is of the preview alone: it has no part in the site\'s build, nor in npm run dev', () => {
+  expect(Object.keys(previewMonobank()).sort()).toEqual(['configurePreviewServer', 'name']);
 });
