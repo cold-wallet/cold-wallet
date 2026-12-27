@@ -12,6 +12,7 @@ import ApiResponse from '../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import coinGecko from '../integrations/coingecko/apiClient';
 import binanceStocks from '../integrations/stocks/binanceStocks';
+import gateStocks from '../integrations/stocks/gateStocks';
 import type { Stock, StockPrices } from '../integrations/stocks/stocks';
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
@@ -41,6 +42,7 @@ beforeEach(() => {
   vi.spyOn(coinGecko, 'fetchCurrencies').mockResolvedValue(ApiResponse.success(200, { currencies: COINS, tokens: {}, rest: {} }) as never);
   vi.spyOn(coinGecko, 'fetchMarketCaps').mockResolvedValue(ApiResponse.success(200, {}) as never);
   vi.spyOn(binanceStocks, 'fetchContracts').mockResolvedValue(ApiResponse.fail(451, 'not here'));
+  vi.spyOn(gateStocks, 'fetchContracts').mockResolvedValue(ApiResponse.fail(403, 'not here'));
 });
 afterEach(() => { vi.restoreAllMocks(); });
 

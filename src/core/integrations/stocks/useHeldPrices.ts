@@ -30,7 +30,7 @@ export interface HeldPrices {
     prices: StockPrices;
     /** when each one's price last came on this visit */
     cameAt: { [id: string]: number };
-    /** what came of asking about each on this visit, last */
+    /** what came of asking about each on this visit, last; not after the wallet was locked, if it is to be asked anew */
     asked: { [id: string]: 'answered' | 'failed' };
     /** asks for them now */
     refresh: () => Promise<void>;
@@ -70,7 +70,7 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
     const answeredAt = useRef(new Map<string, number>());
     const notBefore = useRef(0);
     const failures = useRef(0);
-    /** those it was asked about on this visit, whatever came of it */
+    /** those it was asked about since the wallet was opened, whatever came of it */
     const tried = useRef(new Set<string>());
     const busy = useRef(false);
     /** what was saved last on this visit: whose prices, and when */
@@ -80,6 +80,14 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
         const age = Date.now() - (answeredAt.current.get(id) ?? 0);
         return age < 0 || age >= everyMs - SLACK_MS;
     };
+    // (what came of it before the wallet was locked says nothing of now, hours later: as on the next visit, it is to be asked
+    // first. While drawing, so that nothing is ever shown or recorded by it; a short lock changes nothing)
+    const [wasActive, setWasActive] = useState(active);
+    if (active !== wasActive) {
+        setWasActive(active);
+        if (active) setAsked((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !isDue(id))));
+    }
+    useEffect(() => { tried.current.clear(); }, [active]);
     const wanted = () => latest.current.active && mounted.current && latest.current.held.some(isDue);
 
     async function load(): Promise<void> {

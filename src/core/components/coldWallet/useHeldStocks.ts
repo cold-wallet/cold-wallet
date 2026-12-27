@@ -40,7 +40,7 @@ export default function useHeldStocks({assets, storageFactory, active, walletSto
         [...assets.map(paperOf), lookedAt].forEach((p) => { if (p && !byId.has(p.id)) byId.set(p.id, p); });
         return [...byId.values()];
     }, [assets, lookedAt]);
-    const {stocks, loadStocks, stockPrices, stockCame, stockAsked, refreshStockPrices} =
+    const {stocks, loadStocks, stockPrices, stockCame, stockAsked, gateToCome, refreshStockPrices} =
         useStocksLoader(storageFactory, papers, active, walletStorage, walletStorageRead);
 
     const byTicker = (wanted: (p: Paper) => boolean): StockPrices => Object.fromEntries(papers
@@ -54,8 +54,8 @@ export default function useHeldStocks({assets, storageFactory, active, walletSto
         heldStockPrices,
         /** those of them that came on this visit */
         stockVisitPrices,
-        /** those that came since then */
-        stockPricesSince: (since: number) => byTicker((p) => stockCame(p) >= since),
+        /** those that came since then, to be recorded: not one that Gate's, more exact, is about to replace */
+        stockPricesSince: (since: number) => byTicker((p) => stockCame(p) >= since && !gateToCome(p)),
         /** it may come any moment */
         stockPricePending: (ticker: string) => !isAsked(ticker, 'tried'),
         /** nobody has said yet that there is none */
