@@ -648,6 +648,99 @@ describe('Gate, where neither of the others can be counted on', () => {
     expect([result.current.stockPrices.apple.usd, result.current.stockPrices.quiet.usd]).toEqual([5, 5]);
   });
 
+  describe('the same tab, locked for a while', () => {
+    const HOURS = 3 * 3_600_000;
+    const lock = { needed: ['quiet'], active: false }, unlock = { needed: ['quiet'] };
+    /** Gate answers when told to */
+    const slowGate = (ask: ReturnType<typeof gate>) => {
+      const answer = { now: () => undefined as void };
+      ask.mockImplementation((names) => new Promise((r) => {
+        answer.now = () => r(ApiResponse.success(200, { [names[0]]: { usd: 5.3, busy: true, at: Date.now() } }));
+      }));
+      return answer;
+    };
+
+    it.each([['the balances stay', ['quiet']], ['the balances are hidden meanwhile', []]])('hours later Gate\'s price stays until it answers again (%s)', async (_, needed) => {
+      thin();
+      const ask = gate(5.2);
+      const { result, rerender } = open(unlock);
+      await settle();
+      expect(result.current.stockPrices.quiet.usd).toBe(5.2);
+      rerender({ needed, active: false });
+      await pass(HOURS);
+      const answer = slowGate(ask);
+      rerender(unlock);
+      const shown = () => [result.current.stockPrices.quiet.usd, result.current.gateToCome(quiet)];
+      expect(shown()).toEqual([5.2, true]);
+      await settle();
+      expect(shown()).toEqual([5.2, true]);
+      answer.now();
+      await settle();
+      expect(shown()).toEqual([5.3, false]);
+    });
+
+    it('also when an answer came just after it was locked', async () => {
+      const coinGecko = thin();
+      const ask = gate(5.2);
+      const { result, rerender } = open(unlock);
+      await settle();
+      await pass(STOCK_PRICES_MS);
+      let late: () => void = () => undefined;
+      coinGecko.mockImplementationOnce(() => new Promise((r) => { late = () => r(ApiResponse.success(200, { quiet: { usd: 5, busy: false, at: Date.now() } })); }));
+      await pass(STOCK_PRICES_MS);
+      rerender(lock);
+      late();
+      await pass(HOURS);
+      slowGate(ask);
+      rerender(unlock);
+      await settle();
+      expect([result.current.stockPrices.quiet.usd, result.current.gateToCome(quiet)]).toEqual([5.2, true]);
+    });
+
+    it('a minute later what was asked still counts: nothing is asked again, nothing is waited for', async () => {
+      const coinGecko = thin();
+      const ask = gate(5.2);
+      const { result, rerender } = open(unlock);
+      await settle();
+      // (Binance, which has none of it, was asked before)
+      contracts.mockResolvedValue(ApiResponse.success(200, papers('APPLE')));
+      await pass(70_000);
+      rerender(lock);
+      await pass(10_000);
+      rerender(unlock);
+      await settle();
+      expect([coinGecko.mock.calls.length, ask.mock.calls.length]).toEqual([1, 1]);
+      expect([result.current.stockAsked(quiet, 'answered'), result.current.gateToCome(quiet)]).toEqual([true, false]);
+    });
+
+    it('one that turned the device away and is left alone for an hour is asked once all the same: Gate waits for that', async () => {
+      thin();
+      const ask = gate(5.2);
+      const { result, rerender } = open(unlock);
+      await pass(20 * 60_000);
+      const before = [contracts.mock.calls.length, ask.mock.calls.length];
+      rerender(lock);
+      await pass(10 * 60_000);
+      rerender(unlock);
+      await settle();
+      expect([contracts.mock.calls.length, ask.mock.calls.length]).toEqual([before[0] + 1, before[1] + 1]);
+      expect(result.current.gateToCome(quiet)).toBe(false);
+    });
+
+    it('one that can be counted on asks Gate nothing after it either', async () => {
+      thin();
+      gate(5.2);
+      const { result, rerender } = open({ needed: ['apple'] });
+      await settle();
+      rerender({ needed: ['apple'], active: false });
+      await pass(HOURS);
+      rerender({ needed: ['apple'] });
+      await settle();
+      expect(gateContracts).not.toHaveBeenCalled();
+      expect([result.current.stockPrices.apple.at > NOW + HOURS, result.current.stockAsked({ ...quiet, id: 'apple', ticker: 'APPLE' }, 'answered')]).toEqual([true, true]);
+    });
+  });
+
   it('Refresh asks it too', async () => {
     thin();
     const ask = gate(5.2);
