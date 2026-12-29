@@ -3,7 +3,7 @@
 import whitepaper from '../docs/whitepaper.html?raw';
 import startPage from '../index.html?raw';
 import { landingHtml, structuredData, textFiles, textOf } from './forAgents';
-import { QUESTIONS, SAFE } from './core/components/landing/facts';
+import { GITHUB, INSTAGRAM, QUESTIONS, SAFE, TELEGRAM, THREADS, X } from './core/components/landing/facts';
 import { EXCHANGES } from './core/components/landing/sources';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
 import { HOLDER_KEY } from './core/services/storedWallet';
@@ -21,6 +21,29 @@ describe('what is given to those who run no scripts', () => {
     for (const words of said) expect(files['llms.txt']).toContain(words);
     const data = JSON.stringify(structuredData());
     for (const { q, a } of QUESTIONS) for (const words of [q, a]) expect(data).toContain(JSON.stringify(words));
+  });
+
+  it.each([['X', X], ['Threads', THREADS], ['Instagram', INSTAGRAM], ['Telegram', TELEGRAM], ['GitHub', GITHUB]])(
+    'says where the project is on %s: on the landing, in llms.txt and in the structured data', (name, address) => {
+      expect(address).toMatch(/^https:\/\/[\w.]+\/./);
+      expect(landingHtml()).toContain(`<a href="${address}" target="_blank" rel="noopener noreferrer" aria-label="${name}">`);
+      expect(files['llms.txt']).toContain(`](${address})`);
+      expect(structuredData()['@graph'][0].sameAs).toContain(address);
+    });
+
+  it('says everywhere what can be counted: fiat, crypto, stocks and funds', () => {
+    const meta = [...startPage.matchAll(/<meta (?:property="og:description" )?content="([^"]*)"(?:\s+name="description")?>/g)].map((m) => m[1])
+      .filter((t) => t.startsWith('Free, open-source'));
+    expect(meta).toHaveLength(2);
+    const lead = textOf(landingHtml()).split('## ')[0];
+    for (const text of [...meta, lead, files['llms.txt'].split('\n')[2], structuredData()['@graph'][0].description]) {
+      expect(text).toMatch(/\bfiat, crypto, stocks and funds\b/);
+    }
+  });
+
+  it('names no wallet as the only one that can be connected', () => {
+    const texts = [textOf(landingHtml()), files['llms.txt'], files['whitepaper.txt']];
+    for (const text of texts) expect(text).toMatch(/MetaMask, Rabby|MetaMask or Rabby|MetaMask or another/);
   });
 
   it('says of the proxy that it passes signed requests on, without the secret, and what keeps a key safe', () => {

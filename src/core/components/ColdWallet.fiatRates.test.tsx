@@ -1,7 +1,7 @@
 // The open wallet prices fiat by CoinGecko's exchange rates while they are young, by Monobank's once they
 // are old (see services/fiatRateSource), and says "may be outdated" only when the rates in use are.
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import { SYNC_GIVE_UP } from './useOnStartupLoader';
 import { sealUserDataHolder } from '../services/storedWallet';
@@ -57,15 +57,15 @@ function monobank(answers: boolean) {
     : ApiResponse.fail(0, 'offline') as never);
 }
 
-/** The wallet with EUR savings opened, on a device with CoinGecko's rates saved `age` ago. */
-async function openWallet(age: number) {
+/** The wallet with EUR savings (or what is `held`) opened, on a device with CoinGecko's rates saved `age` ago. */
+async function openWallet(age: number, held: AssetDTO[] = [savings]) {
   const market = new InMemoryStorage();
   market.setItem('coinGeckoFiatRates', JSON.stringify(coinGeckoRates));
   market.setItem('coinGeckoFiatRatesAt', JSON.stringify(Date.now() - age));
   const [repo, nullable] = StorageRepositoryFactory(market);
   const storageFactory: StorageFactory = { createStorage: repo, createStorageNullable: nullable };
   const integrations = StorageRepositoryFactory(new InMemoryStorage());
-  let stored: UserDataHolder = await sealUserDataHolder(new UserData('u1', new UserSettings(), [savings]), await newPinKey('2580'));
+  let stored: UserDataHolder = await sealUserDataHolder(new UserData('u1', new UserSettings(), held), await newPinKey('2580'));
   const wallet = {
     createStorage: () => {
       const [value, set] = useState(stored); // eslint-disable-line react-hooks/rules-of-hooks
@@ -111,5 +111,42 @@ describe('fiat, while CoinGecko doesn\'t answer', () => {
     await sourcesGiveUp();
     expect(total()).toBe(BY_COINGECKO);
     expect(screen.getByText('may be outdated')).not.toBeNull();
+  });
+});
+
+describe('a fiat Monobank has no rate for', () => {
+  // 100 CHF: $100.00 by CoinGecko's rate; Monobank (see above) has none
+  const francs = new AssetDTO('francs', 'CHF', '100', 'Francs', 2, AssetType.fiat);
+
+  it('keeps CoinGecko\'s old rate once the others are priced by Monobank\'s, and is called outdated', async () => {
+    monobank(true);
+    await openWallet(7 * HOUR, [savings, francs]);
+    // (the euros by Monobank's all the same)
+    await waitFor(() => expect(total()).toBe('$4,544.44'));
+    expect(screen.queryByText('may be outdated')).toBeNull();
+    await sourcesGiveUp();
+    expect(total()).toBe('$4,544.44');
+    expect(screen.getByText('may be outdated')).not.toBeNull();
+  });
+
+  it('isn\'t outdated while CoinGecko\'s rates are young', async () => {
+    monobank(true);
+    await openWallet(20 * 60_000, [savings, francs]);
+    await waitFor(() => expect(total()).toBe('$5,100.00'));
+    await sourcesGiveUp();
+    expect(screen.queryByText('may be outdated')).toBeNull();
+  });
+});
+
+describe('Add asset, while Monobank doesn\'t answer', () => {
+  it('finds every currency CoinGecko has a rate for, and counts one added', async () => {
+    monobank(false);
+    await openWallet(20 * 60_000);
+    fireEvent.click(document.querySelector('.addbtn') as HTMLElement);
+    fireEvent.change(screen.getByPlaceholderText(/Search currencies/), { target: { value: 'franc' } });
+    fireEvent.click(await screen.findByText('Swiss franc', { selector: '.asset-li__name' }));
+    fireEvent.change(document.querySelector('.dialog input') as HTMLInputElement, { target: { value: '100' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Add asset'));
+    await waitFor(() => expect(total()).toBe('$5,100.00'));
   });
 });

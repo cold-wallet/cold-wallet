@@ -1,5 +1,8 @@
-import { createDemoAssets, createDemoBinanceAssets, createDemoMetamaskAssets, createDemoMonobankAssets, createDemoOkxAssets } from './index';
+import { buildDemoUserDataHolder, createDemoAssets, createDemoBinanceAssets, createDemoMetamaskAssets, createDemoMonobankAssets, createDemoOkxAssets, createDemoStocks, DEMO_STOCKS } from './index';
 import { AssetType } from '../../domain/AssetDTO';
+import { paperOf } from '../../components/coldWallet/useHeldStocks';
+import { assetSource, isManual } from '../../ui/visual';
+import { plainData } from '../../services/storedWallet';
 import { okxAssetPart } from '../../integrations/okx/okxApiClient';
 
 describe('demo OKX holdings', () => {
@@ -71,5 +74,33 @@ describe('demo holding names', () => {
         expect(new Set(shown).size).toBe(shown.length);
       });
     }
+  });
+});
+
+describe('the demo\'s stocks', () => {
+  it('are a few different papers typed in by hand, each with what its price is asked by', () => {
+    for (let i = 0; i < 50; i++) {
+      const stocks = createDemoStocks();
+      expect(stocks.length).toBeGreaterThanOrEqual(2);
+      expect(stocks.length).toBeLessThanOrEqual(4);
+      expect(new Set(stocks.map((a) => a.currency)).size).toBe(stocks.length);
+      stocks.forEach((a) => {
+        expect(isManual(a)).toBe(true);
+        expect(assetSource(a).key).toBe(assetSource(createDemoAssets()[0]).key);
+        const of = DEMO_STOCKS.find((s) => s.ticker === a.currency);
+        expect(paperOf(a)).toEqual({ id: of?.id, ticker: of?.ticker, type: of?.type });
+        expect(a.name).toBe(of?.name);
+        // whole shares, as most people have them
+        expect(+a.amount).toBeGreaterThanOrEqual(1);
+        expect(Number.isInteger(+a.amount)).toBe(true);
+      });
+    }
+  });
+
+  it('are in every demo, a fund among those it may have', () => {
+    const { assets } = plainData(buildDemoUserDataHolder());
+    expect(assets.some((a) => a.type === AssetType.stock)).toBe(true);
+    expect(assets.some((a) => a.type !== AssetType.stock)).toBe(true);
+    expect(DEMO_STOCKS.some((s) => s.type === 'etf')).toBe(true);
   });
 });

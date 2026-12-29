@@ -12,7 +12,7 @@ The app is at [cold-wallet.app/app](https://cold-wallet.app/app). To look around
 
 ## What it does
 
-- Shows everything you hold on one screen: crypto and ordinary money, with the total in the currency you choose.
+- Shows everything you hold on one screen: crypto, ordinary money, stocks and funds, with the total in the currency you choose.
 - Reads balances by itself, once you connect them:
   - **Exchanges:** Binance, OKX and about 70 others, such as Bybit, Kraken, Coinbase, KuCoin and WhiteBIT.
   - **Blockchain addresses:** Ethereum and other EVM networks, Bitcoin, Litecoin, Solana, Tron and TON. A Bitcoin or Litecoin wallet can be added by its public key.
@@ -71,6 +71,8 @@ What has been done so far:
   - Balance history: the change of the total over a period, the heatmap, the history chart, the total in a currency of your choice.
   - About 60 more exchanges through our own proxy, with their funding, futures, margin, earning and staking accounts where they can be read.
   - Blockchain addresses without MetaMask: EVM networks, Tron, TON, Bitcoin, Litecoin and Solana.
+  - Rabby and other wallet extensions beside MetaMask.
+  - Stocks and funds, with their prices.
   - Backup tokens several times shorter, groups of your own, and updated Terms of Use and Privacy Policy.
 
 ## Terms and Privacy

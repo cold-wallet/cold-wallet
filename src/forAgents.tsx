@@ -9,11 +9,11 @@ import PrivacyPolicy from './core/components/legal/PrivacyPolicy';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
 import { networkOf } from './core/ui/assetIcons';
 import { EVM, EXCHANGES, KNOWN, OTHERS } from './core/components/landing/sources';
-import { CMC_DEX, CMC_DEX_BNB, CONTRACT, CONTRACT_BNB, GITHUB, INSTAGRAM, PANCAKE, QUESTIONS, SAFE, SUSHI, THREADS, X } from './core/components/landing/facts';
+import { CMC_DEX, CMC_DEX_BNB, CONTRACT, CONTRACT_BNB, GITHUB, INSTAGRAM, PANCAKE, QUESTIONS, SAFE, SUSHI, TELEGRAM, THREADS, X } from './core/components/landing/facts';
 
 export const SITE = 'https://cold-wallet.app';
 
-const ABOUT = 'Free, open-source, read-only dashboard for fiat and crypto. It shows what you hold on exchanges, in wallets, '
+const ABOUT = 'Free, open-source, read-only dashboard for fiat, crypto, stocks and funds. It shows what you hold on exchanges, in wallets, '
     + 'in banks and in cash on one screen. It runs in the browser and needs no sign-up.';
 
 /** The landing as the browser gets it, before any script has run (index.tsx takes it over). */
@@ -55,9 +55,11 @@ On your device only, encrypted. There are no accounts. The app asks the exchange
 ## What it reads
 
 - ${EXCHANGES.length} exchanges: ${[...KNOWN.map(exchangeTitle), ...OTHERS].join(', ')}.
-- Wallets by their public address: ${EVM.map((id) => networkOf(id)?.name).join(', ')}, Bitcoin, Litecoin, Solana, Tron and TON. MetaMask can be connected too.
+- Wallets by their public address: ${EVM.map((id) => networkOf(id)?.name).join(', ')}, Bitcoin, Litecoin, Solana, Tron and TON. That works for hardware wallets such as Ledger and Trezor too.
+- Wallets in the browser: MetaMask, Rabby and other extensions can be connected.
 - Banks: monobank. Balances in other banks, cash and deposits are typed in by hand.
-- Stocks and funds: which and how many are typed in by hand, their prices update by themselves.
+- Stocks and funds: which and how many are typed in by hand, their prices update by themselves and may be a little delayed.
+- Prices: of world currencies, of the coins listed on CoinGecko, of stocks and funds. What has no price is shown without one and isn't counted.
 
 ## The CWT token
 
@@ -79,7 +81,7 @@ CWT is a utility token of the project. The app doesn't need it. A paid plan, Col
 ## Contact
 
 - info@cold-wallet.app
-- [X](${X}), [Threads](${THREADS}), [Instagram](${INSTAGRAM})
+- [X](${X}), [Threads](${THREADS}), [Instagram](${INSTAGRAM}), [Telegram](${TELEGRAM})
 `;
 
 /** The text files, by their names. `whitepaper`: the page the PDF is made from (docs/whitepaper.html). */
@@ -101,7 +103,7 @@ export const structuredData = () => ({
             applicationCategory: 'FinanceApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript',
             isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
             license: 'https://www.gnu.org/licenses/gpl-3.0.html', image: SITE + '/link-preview.png',
-            sameAs: [GITHUB, X, THREADS, INSTAGRAM],
+            sameAs: [GITHUB, X, THREADS, INSTAGRAM, TELEGRAM],
         },
         {
             '@type': 'FAQPage',
