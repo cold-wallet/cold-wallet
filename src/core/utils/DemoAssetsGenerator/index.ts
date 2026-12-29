@@ -4,6 +4,7 @@ import UserData, {MetaMaskIntegrationSettingsData, UserSettings} from "../../dom
 import {AddressBalanceResult, MetaMaskAccount} from "../../integrations/metamask/MetaMaskWallet";
 import {initUserDataHolder} from "../../services/storedWallet";
 import type {ChainNetwork} from "../../integrations/chains/chainAddresses";
+import type {Stock} from "../../integrations/stocks/stocks";
 import {ChainBalance, NATIVE} from "../../integrations/chains/readChains";
 
 /** Builds a fresh demo UserDataHolder (random demo assets + demo settings), already in demo mode. */
@@ -11,7 +12,7 @@ export function buildDemoUserDataHolder() {
     const userData = new UserData(
         uuidGenerator.generateUUID(),
         createDemoUserSettings(),
-        createDemoAssets(),
+        [...createDemoAssets(), ...createDemoStocks()],
     );
     userData.demo = true;
     return initUserDataHolder(userData, true);
@@ -181,6 +182,29 @@ export function createDemoAssets() {
     return Array.from({length}, createDemoAsset);
 }
 
+/** The papers a demo holds some of, with CoinGecko's ids (see stocks): widely traded ones, whose prices can be counted on. */
+export const DEMO_STOCKS: Stock[] = [
+    {id: "apple", ticker: "AAPL", name: "Apple", type: "stock"},
+    {id: "nvidia", ticker: "NVDA", name: "Nvidia", type: "stock"},
+    {id: "tesla", ticker: "TSLA", name: "Tesla", type: "stock"},
+    {id: "microsoft", ticker: "MSFT", name: "Microsoft", type: "stock"},
+    {id: "amazon", ticker: "AMZN", name: "Amazon", type: "stock"},
+    {id: "spdr-s-p-500-etf-trust", ticker: "SPY", name: "SPDR S&P 500 ETF Trust", type: "etf"},
+    {id: "invesco-qqq-etf", ticker: "QQQ", name: "Invesco QQQ ETF", type: "etf"},
+];
+
+/** The demo's stocks and funds: typed in by hand, as real ones are (see EditDialog). */
+export function createDemoStocks() {
+    const stock = names(DEMO_STOCKS);
+    return Array.from({length: 2 + Math.min(2, Math.floor(Math.random() * 3))}, () => {
+        const {id, ticker, name, type} = stock();
+        const amount = 1 + Math.min(19, Math.floor(Math.random() * 20));
+        const asset = new AssetDTO(uuidGenerator.generateUUID(), ticker, amount.toString(), name, 8, AssetType.stock);
+        asset.stock = {id, type: type === "etf" ? "etf" : "stock"};
+        return asset;
+    });
+}
+
 // Names as the real sources give them (the currency first, then what tells the holding apart), so
 // the list reads as it will with a real wallet: the row shows the part after the currency.
 /** The networks the demo's tokens are on, with their names as real ones have them (viem's), and chain ids. */
@@ -188,7 +212,7 @@ const DEMO_CHAINS: [string, number][] = [["Ethereum", 1], ["Base", 8453], ["Arbi
 const DEMO_JARS = ["Black card", "White card", "Savings jar", "Travel jar", "Deposit"];
 const DEMO_MANUAL = ["Cash", "Savings", "Ledger", "Emergency fund", "Cold storage"];
 
-/** The names of `list` in a random order, one per call: no two holdings of a group share one (a
+/** What is in `list` in a random order, one per call: no two holdings of a group share a name (a
  *  group has at most as many holdings as a list has names; past that, they repeat). */
 function names<T>(list: T[]): () => T {
     const order = [...list];

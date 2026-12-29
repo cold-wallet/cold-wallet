@@ -31,6 +31,21 @@ describe('what is given to those who run no scripts', () => {
       expect(structuredData()['@graph'][0].sameAs).toContain(address);
     });
 
+  it('says everywhere what can be counted: fiat, crypto, stocks and funds', () => {
+    const meta = [...startPage.matchAll(/<meta (?:property="og:description" )?content="([^"]*)"(?:\s+name="description")?>/g)].map((m) => m[1])
+      .filter((t) => t.startsWith('Free, open-source'));
+    expect(meta).toHaveLength(2);
+    const lead = textOf(landingHtml()).split('## ')[0];
+    for (const text of [...meta, lead, files['llms.txt'].split('\n')[2], structuredData()['@graph'][0].description]) {
+      expect(text).toMatch(/\bfiat, crypto, stocks and funds\b/);
+    }
+  });
+
+  it('names no wallet as the only one that can be connected', () => {
+    const texts = [textOf(landingHtml()), files['llms.txt'], files['whitepaper.txt']];
+    for (const text of texts) expect(text).toMatch(/MetaMask, Rabby|MetaMask or Rabby|MetaMask or another/);
+  });
+
   it('says of the proxy that it passes signed requests on, without the secret, and what keeps a key safe', () => {
     expect(files['llms.txt']).toContain('It passes on requests already signed on your device, without the secret key');
     expect(files['llms.txt']).toContain('give the app read-only API keys');

@@ -96,12 +96,12 @@ const FEATURES: Feature[] = [
     },
     {
         n: '02', title: 'Every asset, one view',
-        body: 'Fiat and crypto across banks, exchanges, wallets and cash, unified into one readable balance.',
+        body: 'World currencies, thousands of coins, stocks and funds. Whether in a bank, on an exchange, in a wallet or in cash, they add up to one readable total.',
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18" /><path d="M8 15h3" /></svg>,
     },
     {
         n: '03', title: 'See where it all sits',
-        body: 'Live allocation in donut, bars and treemap. Spot your concentration and exposure across assets and sources at a glance.',
+        body: 'A donut and a treemap show what your money is made of, a heatmap what grew and what fell, and the history how your total changed.',
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z" /><path d="M12 3v9l6.5-6.5" /></svg>,
     },
     {
@@ -110,13 +110,13 @@ const FEATURES: Feature[] = [
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>,
     },
     {
-        n: '05', title: 'Live market sync',
-        body: 'Prices update live, so every holding, chart and percentage stays current without a manual refresh.',
+        n: '05', title: 'Prices update by themselves',
+        body: 'Say what you own and how much. The app looks up what each currency, coin, stock and fund is worth and keeps your total up to date.',
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4" /></svg>,
     },
     {
         n: '06', title: 'Connect what you use',
-        body: 'MetaMask, Binance, OKX, Monobank or manual entries. Connect a source and its balances join the rest of your portfolio.',
+        body: 'An exchange, a wallet in your browser, monobank or just a public address. Its balances join the rest, and anything else you type in by hand.',
         link: { href: '#integrations', text: 'See all integrations' },
         icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 7H6a3 3 0 0 0 0 6h3" /><path d="M15 7h3a3 3 0 0 1 0 6h-3" /><path d="M8 10h8" /></svg>,
     },
@@ -216,7 +216,7 @@ export default function Landing() {
                     <div className="hero__copy">
                         <p className="eyebrow"><span className="dot">●</span> Free · Open source · Read-only</p>
                         <h1>All your money.<br /><span className="g">One cold,<br />private view.</span></h1>
-                        <p className="hero__sub">A free dashboard for everything you own: fiat and crypto from your banks, exchanges, wallets and cash on one screen. No sign-up, no email.</p>
+                        <p className="hero__sub">A free dashboard for everything you own: fiat, crypto, stocks and funds on one screen, from banks and exchanges to wallets and cash. No sign-up, no email.</p>
                         <ul className="hero__safe">
                             {SAFE.map(({ title, text }) => <li key={title}><IconCheck /><span><b>{title}</b> {text}</span></li>)}
                         </ul>

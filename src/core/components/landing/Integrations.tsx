@@ -51,12 +51,16 @@ export default function Integrations() {
                                 <Item key={id} icon={networkOf(id)?.icon} name={networkOf(id)?.name ?? ''} />
                             ))}
                         </ul>
-                        <p>Connect MetaMask, or just paste an address.</p>
+                        <p>Connect MetaMask, Rabby or another wallet in your browser. Or just paste a public address: that works for Ledger and Trezor too.</p>
                     </div>
                     <div>
                         <h3>Banks and cash</h3>
                         <ul className="integ__small"><Item icon={sourceIconUrl('monobank')} name="monobank" /></ul>
                         <p>Other banks, cash, deposits: type any balance in by hand.</p>
+                    </div>
+                    <div>
+                        <h3>Stocks and funds</h3>
+                        <p>Type in which ones and how many. The app finds their prices, which may be a little delayed.</p>
                     </div>
                 </div>
             </div>

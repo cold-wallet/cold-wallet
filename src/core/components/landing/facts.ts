@@ -22,6 +22,10 @@ export const SAFE = [
 
 export const QUESTIONS = [
     {
+        q: 'What can I track with it?',
+        a: 'World currencies, from the dollar to the hryvnia, the coins listed on CoinGecko, stocks and funds. Balances on exchanges, in crypto wallets and in monobank update by themselves. Cash, other banks, stocks and funds you type in: say what and how much, and the app finds the price. Where it finds none, it says so.',
+    },
+    {
         q: 'Is Cold Wallet a hardware or an offline wallet?',
         a: 'No. It is a dashboard that shows what you own. Your coins stay on your exchanges and in your own wallets, and your money stays in your bank. Cold Wallet never holds any of it.',
     },
@@ -35,7 +39,7 @@ export const QUESTIONS = [
     },
     {
         q: 'Will it ask me to sign or approve something?',
-        a: 'No. If you connect MetaMask, it only reads your addresses and their balances. It never asks for a signature, a transaction or a token approval.',
+        a: 'No. If you connect MetaMask or another wallet in your browser, it only reads your addresses and their balances. It never asks for a signature, a transaction or a token approval.',
     },
     {
         q: 'Do I need CWT to use it?',
