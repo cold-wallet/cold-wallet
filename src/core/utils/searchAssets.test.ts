@@ -69,4 +69,20 @@ describe('the search of Add asset', () => {
     expect(searchAssets(money, papers, 'franc').map((o) => o.code)).toEqual(['CHF', 'FNV']);
     expect(searchAssets(money, papers, 'yuan').map((o) => o.code)).toEqual(['CNY', 'YUAN', '688498.SS', 'TANGYUAN']);
   });
+
+  it('finds the British pound first by "pound", though its name is "Pound sterling"', () => {
+    const money = [
+      fiat('EGP', 'Egyptian pound'), fiat('GBP', 'Pound sterling'), fiat('LBP', 'Lebanese pound'), coin('GBPM', 'Mento British Pound'),
+      coin('COMP', 'Compound'), fiat('USD', 'United States dollar'), fiat('KRW', 'South Korean won'), fiat('ZAR', 'South African rand'),
+    ];
+    const papers = stockChoices([stock('UAL', 'United Airlines'), stock('SO', 'Southern'), stock('BTI', 'British American Tobacco'), stock('STRL', 'Sterling Infrastructure')]);
+    const codes = (q: string) => searchAssets(money, papers, q).map((o) => o.code);
+    expect(codes('pound')).toEqual(['GBP', 'EGP', 'LBP', 'GBPM', 'COMP']);
+    expect(codes('british pound')).toEqual(['GBP', 'GBPM']);
+    expect(codes('sterling')[0]).toBe('GBP');
+    // (the word a name begins with is another matter: a company's comes first)
+    expect(codes('british')[0]).toBe('BTI');
+    expect(codes('united')).toEqual(['UAL', 'USD']);
+    expect(codes('south')[0]).toBe('SO');
+  });
 });

@@ -14,9 +14,12 @@ export const stockChoices = (stocks: Stock[] | null | undefined): StockChoice[] 
   (stocks ?? []).flatMap((s) => (s.type === 'commodity' ? [] : [{ code: s.ticker, kind: 'stock' as const, name: s.name, stock: s }]));
 
 const WELL_KNOWN = new Set([
-  'fiat:USD', 'fiat:EUR', 'fiat:UAH',
+  'fiat:USD', 'fiat:EUR', 'fiat:UAH', 'fiat:GBP',
   ...['BTC', 'ETH', 'USDT', 'USDC', 'BNB', 'SOL', 'XRP', 'ADA', 'DOGE', 'TRX', 'TON', 'LTC', 'DOT', 'AVAX', 'BCH', 'LINK', 'XLM'].map((c) => 'crypto:' + c),
 ]);
+
+/** What people call a currency, where its name in the list says it otherwise ("Pound sterling"). */
+const ALSO_CALLED: { [code: string]: string | undefined } = { GBP: 'british pound' };
 
 /** a ticker however its class of shares is written: BRK.B, BRK-B, BRK/B */
 const plain = (code: string) => code.toLowerCase().replace(/[-/]/g, '.');
@@ -24,6 +27,7 @@ const plain = (code: string) => code.toLowerCase().replace(/[-/]/g, '.');
 /** Where a match stands; -1: none. */
 function rankOf(o: AssetChoice, q: string): number {
   const code = plain(o.code), typed = plain(q), name = o.name?.toLowerCase() ?? '';
+  const names = [name, (o.kind === 'fiat' && ALSO_CALLED[o.code.toUpperCase()]) || name];
   const isCode = code === typed;
   if (o.kind === 'stock') {
     if (isCode) return 1;
@@ -32,7 +36,7 @@ function rankOf(o: AssetChoice, q: string): number {
     if (q.length >= 3 && name.startsWith(q)) return 4;
   } else {
     // ("dollar" is the US one's name too, "ethereum" Ether's)
-    const isName = name === q || name.endsWith(' ' + q);
+    const isName = names.some((n) => n === q || n.endsWith(' ' + q));
     if ((isCode && o.kind === 'fiat') || (WELL_KNOWN.has(o.kind + ':' + o.code.toUpperCase()) && (isCode || isName))) return 0;
     // ("franc", "yuan": the word a currency goes by; after Dollar General, one of many dollars)
     if (isName && o.kind === 'fiat') return 2;
@@ -40,7 +44,7 @@ function rankOf(o: AssetChoice, q: string): number {
   }
   if (code.startsWith(typed)) return 5;
   if (code.includes(typed)) return 6;
-  return name.includes(q) ? 7 : -1;
+  return names.some((n) => n.includes(q)) ? 7 : -1;
 }
 
 const LIMIT = 60;
