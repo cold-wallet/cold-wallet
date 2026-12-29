@@ -57,4 +57,16 @@ describe('the search of Add asset', () => {
     expect(kinds.filter((k) => k === 'stock')).toHaveLength(25);
     expect(kinds).toContain('crypto');
   });
+
+  it('puts a currency called by its own word before stocks and coins that only begin with it', () => {
+    const money = [
+      { code: 'CHF', kind: 'fiat' as const, name: 'Swiss franc' }, { code: 'CNY', kind: 'fiat' as const, name: 'Renminbi (Chinese) yuan' },
+      { code: 'TANGYUAN', kind: 'crypto' as const, name: 'TangYuan' }, { code: 'YUAN', kind: 'crypto' as const, name: 'Yuan Chain' },
+    ];
+    const papers = stockChoices([
+      { id: 'fnv', ticker: 'FNV', name: 'Franco-Nevada', type: 'stock' }, { id: 'yuanjie', ticker: '688498.SS', name: 'Yuanjie Semiconductor', type: 'stock' },
+    ]);
+    expect(searchAssets(money, papers, 'franc').map((o) => o.code)).toEqual(['CHF', 'FNV']);
+    expect(searchAssets(money, papers, 'yuan').map((o) => o.code)).toEqual(['CNY', 'YUAN', '688498.SS', 'TANGYUAN']);
+  });
 });

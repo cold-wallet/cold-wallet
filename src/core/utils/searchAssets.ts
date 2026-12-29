@@ -1,7 +1,7 @@
 // utils/searchAssets.ts — what the search of Add asset finds: money and coins, and stocks and funds. Several of them have the
 // same name or code ("apple" is a company and a little-known coin; T is AT&T and a coin), so what most people look for comes
-// first: money and the best-known coins by their own code or name, then stocks by theirs, then the other coins by their code,
-// then the rest.
+// first: money and the best-known coins by their own code or name, then stocks by theirs, then the other
+// currencies by the word they go by, the other coins by their code, and the rest.
 import type { CurrencyChoice } from '../services/CurrencyService';
 import type { Stock } from '../integrations/stocks/stocks';
 
@@ -34,6 +34,8 @@ function rankOf(o: AssetChoice, q: string): number {
     // ("dollar" is the US one's name too, "ethereum" Ether's)
     const isName = name === q || name.endsWith(' ' + q);
     if ((isCode && o.kind === 'fiat') || (WELL_KNOWN.has(o.kind + ':' + o.code.toUpperCase()) && (isCode || isName))) return 0;
+    // ("franc", "yuan": the word a currency goes by; after Dollar General, one of many dollars)
+    if (isName && o.kind === 'fiat') return 2;
     if (isCode) return 3;
   }
   if (code.startsWith(typed)) return 5;
