@@ -57,15 +57,15 @@ function monobank(answers: boolean) {
     : ApiResponse.fail(0, 'offline') as never);
 }
 
-/** The wallet with EUR savings opened, on a device with CoinGecko's rates saved `age` ago. */
-async function openWallet(age: number) {
+/** The wallet with EUR savings (or what is `held`) opened, on a device with CoinGecko's rates saved `age` ago. */
+async function openWallet(age: number, held: AssetDTO[] = [savings]) {
   const market = new InMemoryStorage();
   market.setItem('coinGeckoFiatRates', JSON.stringify(coinGeckoRates));
   market.setItem('coinGeckoFiatRatesAt', JSON.stringify(Date.now() - age));
   const [repo, nullable] = StorageRepositoryFactory(market);
   const storageFactory: StorageFactory = { createStorage: repo, createStorageNullable: nullable };
   const integrations = StorageRepositoryFactory(new InMemoryStorage());
-  let stored: UserDataHolder = await sealUserDataHolder(new UserData('u1', new UserSettings(), [savings]), await newPinKey('2580'));
+  let stored: UserDataHolder = await sealUserDataHolder(new UserData('u1', new UserSettings(), held), await newPinKey('2580'));
   const wallet = {
     createStorage: () => {
       const [value, set] = useState(stored); // eslint-disable-line react-hooks/rules-of-hooks
@@ -111,6 +111,30 @@ describe('fiat, while CoinGecko doesn\'t answer', () => {
     await sourcesGiveUp();
     expect(total()).toBe(BY_COINGECKO);
     expect(screen.getByText('may be outdated')).not.toBeNull();
+  });
+});
+
+describe('a fiat Monobank has no rate for', () => {
+  // 100 CHF: $100.00 by CoinGecko's rate; Monobank (see above) has none
+  const francs = new AssetDTO('francs', 'CHF', '100', 'Francs', 2, AssetType.fiat);
+
+  it('keeps CoinGecko\'s old rate once the others are priced by Monobank\'s, and is called outdated', async () => {
+    monobank(true);
+    await openWallet(7 * HOUR, [savings, francs]);
+    // (the euros by Monobank's all the same)
+    await waitFor(() => expect(total()).toBe('$4,544.44'));
+    expect(screen.queryByText('may be outdated')).toBeNull();
+    await sourcesGiveUp();
+    expect(total()).toBe('$4,544.44');
+    expect(screen.getByText('may be outdated')).not.toBeNull();
+  });
+
+  it('isn\'t outdated while CoinGecko\'s rates are young', async () => {
+    monobank(true);
+    await openWallet(20 * 60_000, [savings, francs]);
+    await waitFor(() => expect(total()).toBe('$5,100.00'));
+    await sourcesGiveUp();
+    expect(screen.queryByText('may be outdated')).toBeNull();
   });
 });
 
