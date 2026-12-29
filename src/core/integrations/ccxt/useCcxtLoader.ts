@@ -8,7 +8,7 @@ import {
     CCXT_PROXY_STOPPED, CCXT_REJECTED, CCXT_UNKNOWN_EXCHANGE, CCXT_UNSIGNED, CCXT_UNSUPPORTED, CCXT_YOUR_ADDRESS,
 } from "./ccxtErrors";
 import {accountScope, ExchangeAccount, exchangeAccounts, holdingAccount} from "./exchangeAccounts";
-import {onDevSite} from "./accountProbe";
+import {onDevSite} from "../../utils/devSite";
 import {servesCountriesOnly, TURNED_DOWN_WAIT_MS, viaProxy} from "./exchangeProxy";
 import {signsWithOwnKey} from "./signingKey";
 import {ccxtName} from "./ccxtNames";

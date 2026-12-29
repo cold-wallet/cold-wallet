@@ -13,6 +13,8 @@ import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate, {type LockScreenState} from "../utils/useUpdate";
 import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate, updateTo} from "../utils/update";
 import {useFoundNewer} from "../utils/latePart";
+import {onDevSite} from "../utils/devSite";
+import useLockTrace from "../utils/lockTrace";
 import UserData from "../domain/UserData";
 import useCoinGeckoLoader from "../integrations/coingecko/useCoinGeckoLoader";
 import useCoinGeckoRatesLoader from "../integrations/coingecko/useCoinGeckoRatesLoader";
@@ -367,6 +369,8 @@ export default function ColdWallet(
         newerShown: () => lockScreen.current.newer,
         passkeyAsked: passkeyOnOpen.asked,
     });
+    // On the dev site, under the PIN: what locked the wallet (see lockTrace).
+    const lockTrace = useLockTrace({on: onDevSite() && !startInDemoMode, open: walletOpen, locked: shouldEnterPinCode && !demoSession, reason: lockReason});
     // An open wallet isn't reloaded by itself: once a part of this version is found gone from the site, the dashboard has
     // a button. Not over a wallet this browser couldn't save: that says to export it first.
     const newer = useFoundNewer();
@@ -497,6 +501,7 @@ export default function ColdWallet(
                         covered: !!cover,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } setStartingOver(true); },
                     }}/>}
+                    {lockTrace.length > 0 && <div className="lock-trace">{lockTrace.map((line) => <p key={line}>{line}</p>)}</div>}
                 </Vault>
             )}
         </div>

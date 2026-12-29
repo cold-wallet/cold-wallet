@@ -1828,6 +1828,10 @@ body:has(.scrim) { overflow: hidden; }
 /* (gone at once as the page is left; it fades in once the PIN may be typed) */
 .vault[data-cover] .vault__card { transition: none; }
 
+/* on the dev site only: what locked the wallet (see lockTrace). Over the card where there is no room under it */
+.lock-trace { position: absolute; left: 12px; right: 12px; bottom: 8px; pointer-events: none; text-align: center; font-size: 10px; line-height: 1.3; color: var(--ink-3); }
+.lock-trace p { margin: 2px auto 0; max-width: 520px; }
+
 /* The glow while the PIN is checked: a soft light behind the shield that only fades in and out (a
    filter on the emblem would be redrawn on every frame of the turning snowflake). It fades as the
    doors start to part, before its edge at the seam could show. */
