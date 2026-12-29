@@ -42,15 +42,19 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
     /** the dashboard is (to be) shown: the wallet is open, and has a PIN or is the demo */
     dashboardOpen: boolean,
 }) {
+    // (the codes alone: the rates themselves change every few minutes, and the list below would be sorted anew)
+    const ratedFiat = Object.keys(s.savedCoinGeckoRates || {}).sort().join(',');
     const currencyService = useMemo(() => CurrencyService.of({
         binance: s.binanceCurrencies || {},
         monobank: s.monobankCurrencies || {},
         okx: s.okxCurrencies || {},
         coinGecko: s.coinGeckoCurrencies || {},
+        ratedFiat: ratedFiat ? ratedFiat.split(',') : [],
     }), [s.binanceCurrencies,
         s.monobankCurrencies,
         s.okxCurrencies,
-        s.coinGeckoCurrencies])
+        s.coinGeckoCurrencies,
+        ratedFiat])
 
     // CoinGecko's rates price fiat while they are young; old ones give way to Monobank's that came after
     // them on this visit (see fiatRateSource)
@@ -111,7 +115,7 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
         || (heldCoins.has(currency.toUpperCase()) && s.coinGeckoPricePending(currency)));
 
     // 16k coin names sorted: only when the Add asset search first asks for them, and once per change
-    // of the lists (not each time one of the four sources loads at start, behind the lock screen)
+    // of the lists (not each time one of the sources loads at start, behind the lock screen)
     const currencyOptions = useMemo(() => {
         let sorted: CurrencyChoice[] | null = null;
         return () => (sorted ??= currencyService.getCurrencyChoices());
