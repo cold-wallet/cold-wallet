@@ -1,6 +1,7 @@
 import searchAssets, { stockChoices } from './searchAssets';
 import type { CurrencyChoice } from '../services/CurrencyService';
 import type { Stock } from '../integrations/stocks/stocks';
+import currenciesIso from '../../resources/currencies-iso-4217.json';
 
 const coin = (code: string, name: string): CurrencyChoice => ({ code, kind: 'crypto', name });
 const fiat = (code: string, name: string): CurrencyChoice => ({ code, kind: 'fiat', name });
@@ -84,5 +85,28 @@ describe('the search of Add asset', () => {
     expect(codes('british')[0]).toBe('BTI');
     expect(codes('united')).toEqual(['UAL', 'USD']);
     expect(codes('south')[0]).toBe('SO');
+  });
+
+  describe('by the words people call the best-known currencies', () => {
+    // (every currency of the list the app knows them by, so their names are the real ones)
+    const money = Object.values(currenciesIso).map((c) => fiat(c.code, c.name));
+    const papers = stockChoices([stock('DG', 'Dollar General'), stock('UAL', 'United Airlines'), stock('AXP', 'American Express'), stock('RMBS', 'Rambus')]);
+    const first = (q: string) => searchAssets(money, papers, q)[0]?.code;
+
+    it.each([
+      ['franc', 'CHF'], ['won', 'KRW'], ['peso', 'MXN'], ['riyal', 'SAR'], ['pound', 'GBP'], ['dollar', 'USD'], ['yuan', 'CNY'], ['rupee', 'INR'],
+    ])('"%s", which several go by, finds %s first', (word, code) => expect(first(word)).toBe(code));
+
+    it.each([
+      ['us dollar', 'USD'], ['american dollar', 'USD'], ['chinese yuan', 'CNY'], ['rmb', 'CNY'], ['zloty', 'PLN'], ['polish zloty', 'PLN'],
+      ['dong', 'VND'], ['vietnamese dong', 'VND'], ['israeli shekel', 'ILS'], ['uae dirham', 'AED'],
+    ])('"%s", as its name isn\'t written, finds %s', (words, code) => expect(first(words)).toBe(code));
+
+    it('leaves the other ones, and companies, where they were', () => {
+      expect(searchAssets(money, papers, 'dollar').slice(0, 3).map((o) => o.code)).toEqual(['USD', 'DG', 'AUD']);
+      expect(searchAssets(money, papers, 'krone').map((o) => o.code)).toEqual(['DKK', 'NOK']);
+      expect(first('american')).toBe('AXP');
+      expect(first('united')).toBe('UAL');
+    });
   });
 });

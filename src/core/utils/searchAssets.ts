@@ -14,12 +14,16 @@ export const stockChoices = (stocks: Stock[] | null | undefined): StockChoice[] 
   (stocks ?? []).flatMap((s) => (s.type === 'commodity' ? [] : [{ code: s.ticker, kind: 'stock' as const, name: s.name, stock: s }]));
 
 const WELL_KNOWN = new Set([
-  'fiat:USD', 'fiat:EUR', 'fiat:UAH', 'fiat:GBP',
+  // (of those that go by one word, the one most people mean: another dollar here would stand before the US one)
+  'fiat:USD', 'fiat:EUR', 'fiat:UAH', 'fiat:GBP', 'fiat:CHF', 'fiat:KRW', 'fiat:MXN', 'fiat:SAR',
   ...['BTC', 'ETH', 'USDT', 'USDC', 'BNB', 'SOL', 'XRP', 'ADA', 'DOGE', 'TRX', 'TON', 'LTC', 'DOT', 'AVAX', 'BCH', 'LINK', 'XLM'].map((c) => 'crypto:' + c),
 ]);
 
-/** What people call a currency, where its name in the list says it otherwise ("Pound sterling"). */
-const ALSO_CALLED: { [code: string]: string | undefined } = { GBP: 'british pound' };
+/** What people call a currency, where its name in the list says it otherwise ("Pound sterling", "Polish złoty"). */
+const ALSO_CALLED: { [code: string]: string[] | undefined } = {
+  USD: ['us dollar', 'american dollar'], GBP: ['british pound'], CNY: ['chinese yuan', 'rmb'], PLN: ['polish zloty'],
+  VND: ['vietnamese dong'], ILS: ['israeli shekel'], AED: ['uae dirham'],
+};
 
 /** a ticker however its class of shares is written: BRK.B, BRK-B, BRK/B */
 const plain = (code: string) => code.toLowerCase().replace(/[-/]/g, '.');
@@ -27,7 +31,7 @@ const plain = (code: string) => code.toLowerCase().replace(/[-/]/g, '.');
 /** Where a match stands; -1: none. */
 function rankOf(o: AssetChoice, q: string): number {
   const code = plain(o.code), typed = plain(q), name = o.name?.toLowerCase() ?? '';
-  const names = [name, (o.kind === 'fiat' && ALSO_CALLED[o.code.toUpperCase()]) || name];
+  const names = [name, ...((o.kind === 'fiat' && ALSO_CALLED[o.code.toUpperCase()]) || [])];
   const isCode = code === typed;
   if (o.kind === 'stock') {
     if (isCode) return 1;
