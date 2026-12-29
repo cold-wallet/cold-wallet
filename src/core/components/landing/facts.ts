@@ -10,6 +10,7 @@ export const GITHUB = 'https://github.com/cold-wallet/cold-wallet';
 export const X = 'https://x.com/offColdWallet';
 export const THREADS = 'https://www.threads.com/@thecoldwalletapp';
 export const INSTAGRAM = 'https://www.instagram.com/thecoldwalletapp/';
+export const TELEGRAM = 'https://t.me/theColdWalletApp';
 
 /** said on the first screen: what the app can't do and never asks for */
 export const SAFE = [

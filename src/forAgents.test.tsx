@@ -3,7 +3,7 @@
 import whitepaper from '../docs/whitepaper.html?raw';
 import startPage from '../index.html?raw';
 import { landingHtml, structuredData, textFiles, textOf } from './forAgents';
-import { QUESTIONS, SAFE } from './core/components/landing/facts';
+import { GITHUB, INSTAGRAM, QUESTIONS, SAFE, TELEGRAM, THREADS, X } from './core/components/landing/facts';
 import { EXCHANGES } from './core/components/landing/sources';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
 import { HOLDER_KEY } from './core/services/storedWallet';
@@ -22,6 +22,14 @@ describe('what is given to those who run no scripts', () => {
     const data = JSON.stringify(structuredData());
     for (const { q, a } of QUESTIONS) for (const words of [q, a]) expect(data).toContain(JSON.stringify(words));
   });
+
+  it.each([['X', X], ['Threads', THREADS], ['Instagram', INSTAGRAM], ['Telegram', TELEGRAM], ['GitHub', GITHUB]])(
+    'says where the project is on %s: on the landing, in llms.txt and in the structured data', (name, address) => {
+      expect(address).toMatch(/^https:\/\/[\w.]+\/./);
+      expect(landingHtml()).toContain(`<a href="${address}" target="_blank" rel="noopener noreferrer" aria-label="${name}">`);
+      expect(files['llms.txt']).toContain(`](${address})`);
+      expect(structuredData()['@graph'][0].sameAs).toContain(address);
+    });
 
   it('says of the proxy that it passes signed requests on, without the secret, and what keeps a key safe', () => {
     expect(files['llms.txt']).toContain('It passes on requests already signed on your device, without the secret key');

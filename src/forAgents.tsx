@@ -9,7 +9,7 @@ import PrivacyPolicy from './core/components/legal/PrivacyPolicy';
 import { exchangeTitle } from './core/integrations/ccxt/exchangeNames';
 import { networkOf } from './core/ui/assetIcons';
 import { EVM, EXCHANGES, KNOWN, OTHERS } from './core/components/landing/sources';
-import { CMC_DEX, CMC_DEX_BNB, CONTRACT, CONTRACT_BNB, GITHUB, INSTAGRAM, PANCAKE, QUESTIONS, SAFE, SUSHI, THREADS, X } from './core/components/landing/facts';
+import { CMC_DEX, CMC_DEX_BNB, CONTRACT, CONTRACT_BNB, GITHUB, INSTAGRAM, PANCAKE, QUESTIONS, SAFE, SUSHI, TELEGRAM, THREADS, X } from './core/components/landing/facts';
 
 export const SITE = 'https://cold-wallet.app';
 
@@ -79,7 +79,7 @@ CWT is a utility token of the project. The app doesn't need it. A paid plan, Col
 ## Contact
 
 - info@cold-wallet.app
-- [X](${X}), [Threads](${THREADS}), [Instagram](${INSTAGRAM})
+- [X](${X}), [Threads](${THREADS}), [Instagram](${INSTAGRAM}), [Telegram](${TELEGRAM})
 `;
 
 /** The text files, by their names. `whitepaper`: the page the PDF is made from (docs/whitepaper.html). */
@@ -101,7 +101,7 @@ export const structuredData = () => ({
             applicationCategory: 'FinanceApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript',
             isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
             license: 'https://www.gnu.org/licenses/gpl-3.0.html', image: SITE + '/link-preview.png',
-            sameAs: [GITHUB, X, THREADS, INSTAGRAM],
+            sameAs: [GITHUB, X, THREADS, INSTAGRAM, TELEGRAM],
         },
         {
             '@type': 'FAQPage',
