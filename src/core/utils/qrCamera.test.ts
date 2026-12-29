@@ -1,6 +1,13 @@
 // Reading QR codes with the camera: what it reads, and that the camera is on only while it is wanted and in sight.
 import { hasCamera, readQrCodes } from './qrCamera';
 import { putCamera } from './cameraTestKit';
+import { OldVersionError } from './latePart';
+
+const late = vi.hoisted(() => ({ fails: null as Error | null }));
+vi.mock('./latePart', async (original) => ({
+  ...await original<object>(),
+  latePart: (load: () => Promise<unknown>) => (late.fails ? Promise.reject(late.fails) : load()),
+}));
 
 const EVM = '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2';
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -91,6 +98,15 @@ describe('a camera that can\'t be had', () => {
       await vi.waitFor(() => expect(s.problem).toHaveBeenCalledWith(why));
       stop();
     }
+  });
+
+  it('isn\'t blamed where what reads a QR is no longer on the site: the app has a new version', async () => {
+    const camera = putCamera({});
+    late.fails = new OldVersionError();
+    const s = scan();
+    await vi.waitFor(() => expect(s.problem).toHaveBeenCalledWith('old-version'));
+    late.fails = null;
+    expect(camera.on()).toBe(0);
   });
 
   it('turned down, isn\'t asked for again until the browser says it is allowed', async () => {

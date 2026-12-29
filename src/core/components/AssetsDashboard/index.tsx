@@ -87,7 +87,7 @@ const LABELLED = '(width >= 900px) and (max-width: 980px) and (height > 560px)';
 export type DashboardProps = ViewProps
     & Pick<Props,
         | 'userData' | 'userDataHolder' | 'anyAssetExist' | 'isDemoMode' | 'lockWallet' | 'walletNotStored'
-        | 'termsChanged' | 'acknowledgeTerms'
+        | 'termsChanged' | 'acknowledgeTerms' | 'updateApp'
         | 'allAssets' | 'refresh' | 'browserWallets'
         | 'loaded' | 'syncing' | 'pricesStale' | 'priceService' | 'pricePending' | 'coinGeckoCurrencies'>
     & LoadingViewProps & EditDialogProps & ConfirmDeleteProps & SettingsAppProps;
@@ -538,12 +538,19 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
 
             {/* ===== Overview ===== */}
             <main className="main">
-                {(props.walletNotStored || props.termsChanged) && <div className="main__notes">
+                {(props.walletNotStored || props.termsChanged || props.updateApp) && <div className="main__notes">
                     {props.walletNotStored && (
                         <p className="pin-changed not-stored" role="alert">
                             This browser couldn&apos;t save the wallet (its storage may be full), so it won&apos;t be here once this page
                             is closed. Export a backup now.{' '}
                             <button className="pin-changed__link" onClick={() => openSettings('export')}>Export backup</button>
+                        </p>
+                    )}
+                    {/* found out as a part of this version was gone from the site (see latePart) */}
+                    {props.updateApp && (
+                        <p className="pin-changed terms-note" role="status">
+                            The app has a new version, and this one can&apos;t load everything any more.{' '}
+                            <button className="pin-changed__link" onClick={props.updateApp}>Update</button>
                         </p>
                     )}
                     {/* said once: closing it keeps the date of these texts in the wallet (see termsDate). The links open

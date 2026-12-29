@@ -85,6 +85,8 @@ export interface WalletProps {
     termsChanged: boolean,
     /** the user has seen that: not told again */
     acknowledgeTerms: () => void,
+    /** the site has a newer version, and a part of this one is no longer there: loads the newer one (it locks the wallet) */
+    updateApp: (() => void) | null,
     /** Lock the wallet now (it has a PIN): open dialogs close, the PIN screen shows. */
     lockWallet: () => void,
     /** check a PIN against the stored wallet without changing anything: null when it is wrong */

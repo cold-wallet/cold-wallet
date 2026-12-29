@@ -11,7 +11,8 @@ import useOkxLoader from "../integrations/okx/useOkxLoader";
 import useUserDataService from "../services/useUserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate, {type LockScreenState} from "../utils/useUpdate";
-import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
+import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate, updateTo} from "../utils/update";
+import {useFoundNewer} from "../utils/latePart";
 import UserData from "../domain/UserData";
 import useCoinGeckoLoader from "../integrations/coingecko/useCoinGeckoLoader";
 import useCoinGeckoRatesLoader from "../integrations/coingecko/useCoinGeckoRatesLoader";
@@ -364,6 +365,10 @@ export default function ColdWallet(
         newerShown: () => lockScreen.current.newer,
         passkeyAsked: passkeyOnOpen.asked,
     });
+    // An open wallet isn't reloaded by itself: once a part of this version is found gone from the site, the dashboard has
+    // a button. Not over a wallet this browser couldn't save: that says to export it first.
+    const newer = useFoundNewer();
+    const updateApp = newer && !walletNotStored ? () => updateTo(newer) : null;
     const onLockScreenState = useCallback((state: LockScreenState, newer: boolean) => {
         lockScreen.current = { state, newer };
         // saved by a newer version: the newer version is what the lock screen asks for
@@ -442,7 +447,7 @@ export default function ColdWallet(
         totalHistory, historyGrows, deleteHistoryPoint,
         verifyPin, setWalletPin,
         vaultInfo, setPassPhrase, verifyPassPhrase, walletNotStored,
-        termsChanged, acknowledgeTerms,
+        termsChanged, acknowledgeTerms, updateApp,
         passkeysHere, verifyPasskey, addPasskey, removePasskey,
         createWallet: opening.createWallet, createWalletWithPasskey: opening.createWalletWithPasskey,
         lockWallet: () => lockWallet('manual'),

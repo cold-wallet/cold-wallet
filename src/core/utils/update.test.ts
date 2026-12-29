@@ -1,4 +1,4 @@
-import { arrived, lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
+import { arrived, lockReasonBeforeUpdate, newerBuild, newerOnSite, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
 import { page } from './page';
 
 const html = (build: number | string | null, js: string, css = 'index-a.css') => `<!DOCTYPE html><html><head>
@@ -20,6 +20,25 @@ function site(startPage: string, { ok = true, file = () => true }: { ok?: boolea
 
 beforeEach(() => { sessionStorage.clear(); window.name = ''; });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('newerOnSite', () => {
+  it('is said without loading its files, also when this tab was reloaded for it before', async () => {
+    sessionStorage.setItem('updatedTo', '101');
+    const asked = site(html(101, 'index-b.js'));
+    expect(await newerOnSite(HERE)).toBe(101);
+    expect(asked()).toEqual(['/']);
+    expect(await newerBuild(HERE)).toBeNull();
+  });
+
+  it('isn\'t where the site has this version, or can\'t say', async () => {
+    site(html(100, 'index-a.js'));
+    expect(await newerOnSite(HERE)).toBeNull();
+    site('<html><body>Sign in to the Wi-Fi</body></html>');
+    expect(await newerOnSite(HERE)).toBeNull();
+    site('', { ok: false });
+    await expect(newerOnSite(HERE)).rejects.toThrow('503');
+  });
+});
 
 describe('newerBuild', () => {
   it('is the one on the site when its number is higher, with its files loaded', async () => {

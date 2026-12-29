@@ -8,6 +8,7 @@ import { exchangeMatches, exchangeTitle } from "../../integrations/ccxt/exchange
 import AddTile from "./AddTile";
 import AskRealWallet from "./AskRealWallet";
 import useBackCloses from "../../utils/useBackCloses";
+import { isOldVersion } from "../../utils/latePart";
 /** Whether its id or its name starts with what was typed. */
 const startsWith = (exchange: string, typed: string) =>
   [exchange, exchangeTitle(exchange)].some((s) => s.toLowerCase().startsWith(typed));
@@ -19,7 +20,7 @@ export default function ExchangePicker({ props, taken }: { props: SettingsProps;
   // The list loads only when the picker is opened.
   const [open, setOpen] = useState(false);
   const [exchanges, setExchanges] = useState<string[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'not-loaded' | 'old-version' | null>(null);
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const requested = useRef(false);
@@ -33,10 +34,10 @@ export default function ExchangePicker({ props, taken }: { props: SettingsProps;
     setActive(0);
     if (requested.current) return;
     requested.current = true;
-    setFailed(false); // a new try after a failed one
+    setFailed(null); // a new try after a failed one
     ccxtConnector.getExchangesAsync()
       .then((all) => setExchanges(all))
-      .catch(() => { setFailed(true); requested.current = false; });
+      .catch((e: unknown) => { setFailed(isOldVersion(e) ? 'old-version' : 'not-loaded'); requested.current = false; });
   }
   const hide = () => setOpen(false);
   // Back closes the list, as Escape does, not the Settings window it is in
@@ -82,7 +83,8 @@ export default function ExchangePicker({ props, taken }: { props: SettingsProps;
                aria-activedescendant={matches[active] ? `xpick-${matches[active]}` : undefined} />
       </div>
       <ul className="xpick__list" id="xpick-list" role="listbox" ref={list}>
-        {failed ? <li className="xpick__note">Couldn&apos;t load the list of exchanges. Close and try again.</li>
+        {failed ? <li className="xpick__note">{failed === 'old-version' ? 'The app has a new version, needed to add an exchange. Update it on the dashboard.'
+          : 'Couldn’t load the list of exchanges. Close and try again.'}</li>
           : exchanges === null ? <li className="xpick__note">Loading exchanges…</li>
           : matches.length === 0 ? <li className="xpick__note">No exchanges match “{q}”.</li>
           : matches.map((e, i) => (

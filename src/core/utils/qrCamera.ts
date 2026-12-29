@@ -1,8 +1,10 @@
 // utils/qrCamera.ts — reads QR codes with the device's camera. The picture is looked at here, on the device: it is
 // neither kept nor sent. The camera is on only while it is asked for and the page is in sight.
 
+import { latePart } from './latePart';
+
 /** Why the camera isn't on: not allowed for this site; none on the device; in use by another app; anything else. */
-export type CameraProblem = 'denied' | 'none' | 'busy' | 'failed';
+export type CameraProblem = 'denied' | 'none' | 'busy' | 'old-version' | 'failed';
 
 /** how often a picture is looked at */
 const LOOK_MS = 120;
@@ -29,6 +31,8 @@ function problemOf(e: unknown): CameraProblem {
     case 'NotAllowedError': case 'SecurityError': return 'denied';
     case 'NotFoundError': case 'OverconstrainedError': return 'none';
     case 'NotReadableError': case 'AbortError': return 'busy';
+    // (what reads a QR is no longer on the site)
+    case 'OldVersionError': return 'old-version';
     default: return 'failed';
   }
 }
@@ -86,7 +90,7 @@ export function readQrCodes(video: HTMLVideoElement, tell: {
     working = true;
     try {
       // (loaded only now: most never scan)
-      const { default: decodeQR } = await import('qr/decode.js');
+      const { default: decodeQR } = await latePart(() => import('qr/decode.js'));
       if (mine !== turn) return;
       const got = await navigator.mediaDevices.getUserMedia({
         audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },

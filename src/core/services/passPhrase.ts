@@ -7,6 +7,7 @@
 // words: a crypto wallet's recovery phrase (12 words or more) can't be typed here by mistake.
 //
 // The word list and the strength estimator are large, so they are loaded only when asked for.
+import { latePart } from '../utils/latePart';
 
 export const GENERATED_WORDS = 6;
 /** characters, for a pass-phrase of one's own */
@@ -38,7 +39,7 @@ export function randomIndex(n: number): number {
 let words: Promise<string[]> | null = null;
 /** A lazily loaded part that failed (offline, a chunk the browser couldn't fetch) is tried again next time. */
 function retryable<T>(load: () => Promise<T>, forget: () => void): Promise<T> {
-    return load().catch((e) => { forget(); throw e; });
+    return latePart(load).catch((e) => { forget(); throw e; });
 }
 const loadWords = () => (words ??= retryable(() => import('./passPhraseWords').then((m) => m.default), () => { words = null; }));
 

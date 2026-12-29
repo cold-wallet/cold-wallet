@@ -20,6 +20,7 @@ import {ccxtFields, Keys, sameKeys, savedKeys} from "../integrationKeys";
 import {ConnectAnswer, Refusal} from "../connecting";
 import {dueForPoll, FailKind, planManual, RefreshStatus, stateOf} from "../../refresh/refreshState";
 import {errorKind, withoutQuery} from "../../utils/errorKind";
+import {isOldVersion, LateLoadError} from "../../utils/latePart";
 
 const USER_DATA_INTERVAL_MS = 60_000;
 const exchangeOfScope = (key: string) => key.slice('ccxt:'.length).split('/')[0];
@@ -206,6 +207,8 @@ export default function useCcxtLoader(
         if (!enabled.length) return Promise.resolve();
         return runner(enabled.map(ccxtScope), manual, async (keys, settle) => {
             const ticket = tracker.ticket();
+            /** exchanges not asked at all, as what reads them didn't load */
+            const notLoaded = new Map<string, unknown>();
             await Promise.all(keys.map(exchangeOfScope).map(exchange => ccxtConnector.loadUserData(
                 exchange,
                 integrations[exchange].apiKey,
@@ -217,6 +220,7 @@ export default function useCcxtLoader(
                 noOverview(exchange, integrations[exchange].apiKey),
             ).catch((e: unknown) => {
                 console.warn(`could not sync ${exchange}:`, errorKind(e));
+                if (e instanceof LateLoadError) notLoaded.set(exchange, e);
                 return ApiResponse.fail<AssetDTO[]>(0, withoutQuery(String(e))) as CcxtBalances;
             }).then(response => {
                 const key = ccxtScope(exchange);
@@ -235,6 +239,12 @@ export default function useCcxtLoader(
                     settle.ok(key);
                     return;
                 }
+                if (notLoaded.has(exchange)) {
+                    // (gone from the site: only the newer version brings it, which the dashboard says)
+                    const old = isOldVersion(notLoaded.get(exchange));
+                    settle.fail(key, response.error || '', old ? 'fatal' : 'retry', old, old ? 'old-version' : 'not-loaded');
+                    return;
+                }
                 // closed to browsers: looked into once, and asked on at every poll, quietly
                 if (response.code === CCXT_CLOSED) closed.current.add(exchange);
                 // (one that has answered since isn't closed: it just gives no answer now)
@@ -250,8 +260,8 @@ export default function useCcxtLoader(
         try {
             required = await ccxtConnector.getRequiredCredentials(exchange);
         } catch (e) {
-            console.warn('could not load ccxt', e);
-            return {refused: 'not-loaded'};
+            console.warn('could not load ccxt:', errorKind(e));
+            return {refused: isOldVersion(e) ? 'old-version' : 'not-loaded'};
         }
         if (!required) return {refused: 'gone'};
         if (!ccxtFields(exchange, required)) return {refused: 'unsupported'};
