@@ -5,16 +5,23 @@
 // with nobody there, and each time someone comes back to it (also told by a timer that comes late: the
 // device slept) (then at once: a version that came out a
 // minute after the last look isn't left for minutes more). A page just loaded is the newest for a moment.
+// The lock screen waits for the site before it shows the PIN or asks for the passkey (`cover`: only the shield is
+// shown): as the page opens, as someone comes back to it and as the wallet locks. For a second at most, and not
+// where there is nothing to wait for (asked a moment ago, offline, a page just reloaded, something begun on the
+// lock screen). A newer version found in that time is reloaded into at once: there is nothing to type on yet, so
+// nothing typed can be lost. Not found in time: the PIN, and no reload under it; the version waits, and is
+// reloaded into at the next return without looking for it first. A key pressed meanwhile (a digit counts) shows
+// the PIN at once, and the version waits too.
 // When it reloads: no passkey prompt is open, the wallet here is the stored one, and
 // - the page is hidden: nobody can see it or be typing in it (the best time: back, it is new already),
 //   with nothing typed or being checked on the lock screen (what was said about the last attempt may go:
 //   nobody is reading it; a pass-phrase left as it was tried, or the PIN chosen and left with nothing
 //   typed, once nobody has touched the page for minutes), or
 // - it is shown, the lock screen is as a reload would show it, and nobody has come back to it or touched
-//   it for minutes (a tab left open on a screen nobody looks at). Not at a return: someone is there then,
-//   about to type the PIN, and a reload on its way can't be taken back for sure (window.stop() doesn't
+//   it for minutes (a tab left open on a screen nobody looks at), or
+// - it is shown with only the shield (see above). Not once the PIN is there: someone is about to type it, and a reload on its way can't be taken back for sure (window.stop() doesn't
 //   always stop it on a phone, on a slow connection it takes seconds, and the page reloads under the PIN
-//   just typed). A newer version found then waits, its files loaded, for the next time the page is left.
+//   just typed). A newer version found then waits, its files loaded, for the page to be left or come back to.
 //   A reload begun while the page was hidden (a phone may hold it back until the page is shown again) and
 //   still on its way as it is shown is left to come: the lock screen says it is updating and takes nothing
 //   typed meanwhile, so no PIN is typed into a page about to go. Taken back only if it hasn't come in a
@@ -24,7 +31,7 @@
 // Never more than once for each version in a tab (see update.ts), and not within minutes of a reload
 // this tab can't remember (it asks, the reload waits): no reload can follow another for ever.
 import { useEffect, useRef, useState } from 'react';
-import { newerBuild, reloadedUnremembered, reloadInto } from './update';
+import { hasVersion, newerBuild, openedNotReloaded, reloadedUnremembered, reloadInto } from './update';
 import { onPasskeyPrompt, passkeyPromptOpen } from '../services/passkey';
 import type { LockReason } from '../services/storedWallet';
 
@@ -44,6 +51,15 @@ export const SHOWN_QUIET = UPDATE_CHECK_EVERY;
 const SLEPT_AFTER = 60_000;
 /** A reload on its way as the page is shown: this long for it to come, before it is taken back. */
 export const RELOAD_LANDS_IN = 10_000;
+/** The PIN (or the passkey) waits at most this long for the site to say whether there is a newer version. */
+export const CHECK_WAITS = 1_000;
+/** ...with nothing said about it for this long: the answer usually comes sooner. */
+export const CHECK_SAID_AFTER = 300;
+/** ...and for the files of one found, at most this long. */
+export const FILES_WAIT = 5_000;
+
+/** What the lock screen shows in place of the PIN: only the shield ('quiet'), and what is being done. */
+export type UpdateCover = 'quiet' | 'checking' | 'updating';
 
 // click and input too: a screen reader or autofill may send nothing else
 const INPUT = ['pointerdown', 'keydown', 'touchstart', 'click', 'input'] as const;
@@ -68,9 +84,11 @@ const isHidden = () => document.visibilityState === 'hidden';
  *  'newer' — the wallet was saved by a newer version, which a reload brings, and nothing typed is left. */
 export type LockScreenState = 'pristine' | 'message' | 'left' | 'busy' | 'newer';
 
-export default function useUpdate({ locked, lockReason, nothingToLose, screen = () => 'pristine', newerShown = () => false, passkeyAsked = () => false }: {
+export default function useUpdate({ locked, locking = false, lockReason, nothingToLose, screen = () => 'pristine', newerShown = () => false, passkeyAsked = () => false }: {
     /** the lock screen is shown */
     locked: boolean;
+    /** the doors are closing, it is about to be: the site is asked meanwhile */
+    locking?: boolean;
     lockReason: LockReason | null;
     /** asked right before reloading: what this page holds is stored */
     nothingToLose: () => boolean;
@@ -84,9 +102,10 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
 }) {
     const now = useRef({ lockReason, nothingToLose, screen, newerShown, passkeyAsked });
     now.current = { lockReason, nothingToLose, screen, newerShown, passkeyAsked };
-    // a page just loaded is the newest, for a moment
     const [loadedAt] = useState(Date.now);
-    const checked = useRef({ at: loadedAt, failed: false });
+    // a page just reloaded is the newest, for a moment; one opened may be an old copy
+    const [checkedAt] = useState(() => openedNotReloaded() ? -Infinity : loadedAt);
+    const checked = useRef({ at: checkedAt, failed: false });
     // reloaded with nothing remembered (by hand, or by an update the browser forgot): it asks as usual,
     // but doesn't reload before this; if that reload brought nothing new, it isn't repeated at each return
     const [reloadAfter] = useState(() => reloadedUnremembered() ? loadedAt + UPDATE_CHECK_EVERY : 0);
@@ -100,12 +119,53 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     const [updating, setUpdating] = useState(false);
     // a reload begun while the page was hidden, on its way as it is shown: the lock screen waits for it
     const [landing, setLanding] = useState(false);
+    // this browser can't remember a reload: none is made, and the PIN doesn't wait for one
+    const unable = useRef(!hasVersion());
+    // asked as the doors were closing: taken up once locked
+    const early = useRef<Promise<number | null> | null>(null);
+    // a newer version was found, its files are on their way
+    const filesComing = useRef(false);
+    const onFound = useRef<() => void>(() => undefined);
+    const [ask] = useState(() => () => {
+        filesComing.current = false;
+        return newerBuild(undefined, () => { filesComing.current = true; onFound.current(); });
+    });
+    // how long until the site may be asked again (0: now)
+    const wait = (gap: number) => {
+        const { at, failed } = checked.current;
+        const passed = Date.now() - at;
+        if (passed < 0) return 0; // the clock was set back
+        // a version found already: asked again right away, but not before it may reload
+        if (waiting.current) return Math.max(0, reloadAfter - Date.now());
+        return Math.max(0, (failed ? Math.max(gap, UPDATE_RETRY_AFTER) : gap) - passed);
+    };
+    // whether the PIN is worth holding back: there is something to ask, and a reload may follow
+    const worthWaiting = () => !unable.current && navigator.onLine !== false && reloadAfter <= Date.now()
+        && (!!early.current || wait(RETURN_CHECK_GAP) === 0);
+    const waitNow = useRef({ wait, worthWaiting });
+    waitNow.current = { wait, worthWaiting };
+    // Decided with the render that locks, so the PIN isn't there for a frame first.
+    const coverAsLocked = (): UpdateCover | null => !locked || !worthWaiting() ? null : waiting.current ? 'updating' : 'quiet';
+    const [cover, setCover] = useState<UpdateCover | null>(coverAsLocked);
+    const [wasLocked, setWasLocked] = useState(locked);
+    if (locked !== wasLocked) {
+        setWasLocked(locked);
+        setCover(coverAsLocked());
+    }
     const used = useRef(-Infinity);
     useEffect(() => {
         const onInput = () => { used.current = Date.now(); };
         INPUT.forEach((e) => window.addEventListener(e, onInput, { passive: true, capture: true }));
         return () => INPUT.forEach((e) => window.removeEventListener(e, onInput, { capture: true }));
     }, []);
+
+    useEffect(() => {
+        const { worthWaiting: worth } = waitNow.current;
+        if (!locking || waiting.current || early.current || !worth()) return;
+        const asked = ask();
+        early.current = asked;
+        asked.catch(() => undefined); // taken up as it locks
+    }, [locking, ask]);
 
     useEffect(() => {
         if (!locked) return;
@@ -119,6 +179,16 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         // when someone last came back to the page (it was shown, or the window brought to the front; or
         // it was loaded). Not as it locks: one that locks itself nobody is looking at
         let shownAt = loadedAt;
+        // the PIN is held back on a page someone looks at, until the site answers
+        let holding = false;
+        // only the shield is shown (also left like that, for the next return)
+        let covered = false;
+        let saidIn: ReturnType<typeof setTimeout> | undefined;
+        let holdEnds: ReturnType<typeof setTimeout> | undefined;
+        let drawn = 0;
+        const show = (what: UpdateCover | null) => { covered = what !== null; setCover(what); };
+        const stopHolding = () => { holding = false; clearTimeout(saidIn); clearTimeout(holdEnds); };
+        const uncover = () => { stopHolding(); show(null); };
         const untouched = () => Date.now() - used.current > JUST_USED;
         const quiet = () => Date.now() - Math.max(used.current, shownAt) >= SHOWN_QUIET;
         const stopReload = () => {
@@ -132,7 +202,9 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
         const begin = () => {
             begun = true;
             // (waited for: nothing typed is taken meanwhile)
-            if (lands === undefined) stopReload();
+            if (lands !== undefined) return;
+            stopReload();
+            if (covered) uncover();
         };
         const onInput = (e: Event) => { if (beginsSomething(e)) begin(); };
         // whether it may ask the site (a version found then waits, its files loaded), or reload (`reload`)
@@ -142,22 +214,60 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             return state === 'newer'
                 || (state === 'message' && isHidden())
                 || (state === 'left' && isHidden() && Date.now() - used.current >= UPDATE_CHECK_EVERY)
-                || (state === 'pristine' && (isHidden() || (!begun && (!reload || quiet()))));
+                || (state === 'pristine' && (isHidden() || (!begun && (!reload || holding || quiet()))));
         };
-        // how long until it may ask again (0: now)
-        const wait = (gap: number) => {
-            const { at, failed } = checked.current;
-            const passed = Date.now() - at;
-            if (passed < 0) return 0; // the clock was set back
-            // a version found already: asked again right away, but not before it may reload
-            if (waiting.current) return Math.max(0, reloadAfter - Date.now());
-            return Math.max(0, (failed ? Math.max(gap, UPDATE_RETRY_AFTER) : gap) - passed);
+        // a reload on its way on a page someone sees: nothing typed is taken meanwhile; one that doesn't come
+        // is taken back, and the version waits for the next time the page is left
+        const land = () => {
+            stopHolding();
+            setLanding(true);
+            show('updating');
+            lands = setTimeout(() => { lands = undefined; stopReload(); waiting.current = true; uncover(); }, RELOAD_LANDS_IN);
         };
+        const sayUpdating = () => {
+            clearTimeout(saidIn);
+            clearTimeout(holdEnds);
+            show('updating');
+            holdEnds = setTimeout(uncover, FILES_WAIT);
+        };
+        /** Holds the PIN back until the site answers, where that is worth it; else the PIN is shown. */
+        const hold = () => {
+            if (holding || takeBack) return;
+            const { worthWaiting: worth } = waitNow.current;
+            if (now.current.screen() !== 'pristine' || !ready() || !(asking || worth())) { uncover(); return; }
+            holding = true;
+            if (waiting.current || filesComing.current) sayUpdating();
+            else {
+                show('quiet');
+                saidIn = setTimeout(() => show('checking'), CHECK_SAID_AFTER);
+                holdEnds = setTimeout(uncover, CHECK_WAITS);
+            }
+            void check(RETURN_CHECK_GAP);
+            if (!asking && !takeBack) uncover();
+        };
+        /** Left: the shield alone is what whoever comes back sees first, not a keypad that goes. */
+        const coverLeft = () => {
+            if (lands !== undefined) return;
+            stopHolding();
+            if (!unable.current && now.current.screen() === 'pristine' && now.current.nothingToLose() && !passkeyPromptOpen()) {
+                show('quiet');
+                cancelAnimationFrame(drawn);
+                drawn = requestAnimationFrame(onDrawn);
+            }
+        };
+        // A page is drawn only while someone can see it: back, also where the browser doesn't say so (an app's own
+        // may not), so the shield is never left there with nothing coming after it
+        const onDrawn = () => {
+            if (!live || !covered || holding) return;
+            if (isHidden()) drawn = requestAnimationFrame(onDrawn);
+            else cameBack();
+        };
+        onFound.current = () => { if (holding) sayUpdating(); };
         const check = async (gap: number) => {
             // (a reload on its way: nothing to ask, and its take-back is kept)
             if (asking || takeBack) return; // `wanted` is taken up as it ends
             if (!ready()) { wanted = false; setUpdating(false); return; }
-            const left = wait(gap);
+            const left = early.current ? 0 : waitNow.current.wait(gap);
             if (left > 0) {
                 if (wanted && later === undefined) later = setTimeout(() => { later = undefined; void check(0); }, left);
                 if (waiting.current) setUpdating(false);
@@ -166,16 +276,25 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             wanted = false;
             asking = true;
             try {
-                const build = await newerBuild();
+                const asked = early.current ?? ask();
+                early.current = null;
+                const build = await asked;
                 checked.current = { at: Date.now(), failed: false };
                 waiting.current = false;
                 if (!build) { setUpdating(false); return; }
                 const reloadIn = reloadAfter - Date.now();
                 // into the version that saved the wallet: the lock screen after it says why it is shown again
-                const reason = now.current.screen() === 'newer' || now.current.newerShown() ? 'updated' : now.current.lockReason;
+                // (also where "Updating…" was seen)
+                const newer = now.current.screen() === 'newer' || now.current.newerShown();
+                const before = now.current.lockReason;
                 if (ready(true) && reloadIn <= 0) {
-                    takeBack = reloadInto(build, reason, now.current.passkeyAsked());
-                    if (!takeBack) setUpdating(false);
+                    // the page after it asks for the passkey by itself only where this one, just opened, would have
+                    const asked = now.current.passkeyAsked() || newer || (holding && before !== null);
+                    takeBack = reloadInto(build, newer || holding ? 'updated' : before, asked);
+                    if (!takeBack) {
+                        setUpdating(false);
+                        unable.current = true;
+                    } else if (holding) land();
                 } else {
                     waiting.current = true;
                     if (reloadIn > 0) wanted = true; // tried again as soon as it may reload
@@ -189,6 +308,8 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
                 if (!wanted) setUpdating(false); // asked for meanwhile: tried again after the pause, still on its way
             } finally {
                 asking = false;
+                filesComing.current = false;
+                if (live && holding && !takeBack) uncover();
                 if (wanted) void check(0);
             }
         };
@@ -196,20 +317,18 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             if (isHidden()) {
                 // left: what stays is what is on the screen (see LockScreenState), not what was pressed
                 begun = false;
+                coverLeft();
                 void check(UPDATE_CHECK_EVERY);
             } else {
                 cameBack();
             }
         };
-        // someone is back: a reload begun while nobody saw the page, still on its way, is waited for,
-        // nothing typed taken meanwhile; one that doesn't come is taken back, and the version waits for the
-        // next time the page is left
+        // someone is back: a reload begun while nobody saw the page, still on its way, is waited for
         const cameBack = () => {
             shownAt = Date.now();
-            if (takeBack && lands === undefined && now.current.screen() !== 'newer') {
-                setLanding(true);
-                lands = setTimeout(() => { lands = undefined; stopReload(); waiting.current = true; }, RELOAD_LANDS_IN);
-            }
+            if (takeBack && lands === undefined && now.current.screen() !== 'newer') land();
+            // (a window only brought to the front had its PIN shown all along: it stays)
+            if (covered) hold();
             void check(RETURN_CHECK_GAP);
         };
         // nobody there for a while: the page hidden, or nobody touching it
@@ -222,7 +341,9 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             if (late && !isHidden()) cameBack();
             else if (isHidden() || untouched()) void check(UPDATE_CHECK_EVERY);
         };
+        if (isHidden()) coverLeft(); else hold();
         if (untouched()) void check(UPDATE_CHECK_EVERY);
+        early.current = null; // not taken up: old by the next time
         INPUT.forEach((e) => window.addEventListener(e, onInput, { passive: true, capture: true }));
         // it may be asked for without a click; what is done with it, the page isn't told
         const noPrompt = onPasskeyPrompt(begin);
@@ -238,7 +359,10 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             clearTimeout(lands);
             lands = undefined;
             checkNow.current = () => undefined;
+            stopHolding();
+            cancelAnimationFrame(drawn);
             begin(); // opened, or left for the start screen
+            onFound.current = () => undefined;
             noPrompt();
             clearInterval(timer);
             INPUT.forEach((e) => window.removeEventListener(e, onInput, { capture: true }));
@@ -246,7 +370,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
             window.removeEventListener('focus', onShown);
             window.removeEventListener('pageshow', onShown);
         };
-    }, [locked, reloadAfter, loadedAt]); // reloadAfter, loadedAt: fixed as the page starts
+    }, [locked, reloadAfter, loadedAt, ask]); // all but locked: fixed as the page starts
 
     /** Asks the site now, where nothing is in the way (data saved by a newer version: the lock screen asks
      *  for a reload): once the check on its way ends, or the pause after a failed try is over. The same
@@ -254,6 +378,7 @@ export default function useUpdate({ locked, lockReason, nothingToLose, screen = 
     const [askNow] = useState(() => () => checkNow.current());
     /** `updating`: what checkNow asked for is on its way (the lock screen says so in place of "reload");
      *  `landing`: a reload is on its way as the page is shown (the lock screen says it is updating and
-     *  takes nothing typed) */
-    return { checkNow: askNow, updating, landing };
+     *  takes nothing typed);
+     *  `cover`: only the shield is to be shown, with neither the PIN nor the passkey asked for (null: they are) */
+    return { checkNow: askNow, updating, landing, cover: locked ? cover : null };
 }

@@ -125,7 +125,7 @@ describe('lock screen with a passkey', () => {
       expect((screen.getByLabelText('Pass-phrase') as HTMLInputElement).value).toBe('lurk');
     });
 
-    it('after a reload into the version that saved the wallet: says the app was updated, and asks for nothing by itself', async () => {
+    it('after a reload into the version that saved the wallet: says the app was updated, and asks for nothing by itself where the page before had', async () => {
       const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
       const open = () => ({ worthAsking: vi.fn(async () => true), claim: vi.fn(() => true), asked: vi.fn(() => false), cancelled: vi.fn() });
       try {
@@ -133,7 +133,7 @@ describe('lock screen with a passkey', () => {
         const opened = lock({ passkeyOnOpen: open() });
         await waitFor(() => expect(opened.checkPasskey).toHaveBeenCalledTimes(1));
         cleanup();
-        const p = lock({ lockReason: 'updated', passkeyOnOpen: open() });
+        const p = lock({ lockReason: 'updated', passkeyOnOpen: { ...open(), worthAsking: vi.fn(async () => false) } });
         expect(screen.getByText(/^Cold Wallet was updated\. Use a passkey of this wallet/)).toBeTruthy();
         await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
         expect(p.checkPasskey).not.toHaveBeenCalled();
@@ -238,6 +238,23 @@ describe('lock screen with a passkey', () => {
       const p = lock({ passkeyOnOpen: onOpen(false) });
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
       expect(p.checkPasskey).not.toHaveBeenCalled();
+    });
+
+    it('...also updated just as it opened: the page before had not asked yet', async () => {
+      const p = lock({ lockReason: 'updated', passkeyOnOpen: onOpen(true) });
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
+    });
+
+    it('not while the site is asked for a newer version; once it has answered, at once', async () => {
+      const open = onOpen(true);
+      const p = { unlock: vi.fn(), startOver: vi.fn(), unlockOptions: ALL, checkPassPhrase: vi.fn(), unlockWithPassPhrase: vi.fn(),
+        checkPasskey: vi.fn(async () => OK), unlockWithPasskey: vi.fn(async () => true), passkeyOnOpen: open };
+      const view = render(<PinCodeOnLogin props={{ ...p, covered: true } as never} />);
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(p.checkPasskey).not.toHaveBeenCalled();
+      expect(open.claim).not.toHaveBeenCalled();
+      view.rerender(<PinCodeOnLogin props={{ ...p, covered: false } as never} />);
+      await waitFor(() => expect(p.checkPasskey).toHaveBeenCalledTimes(1));
     });
 
     it('not after it locked by itself, with Lock, or from another tab', async () => {

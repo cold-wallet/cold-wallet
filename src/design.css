@@ -1823,7 +1823,10 @@ body:has(.scrim) { overflow: hidden; }
 .vault__card > .dialog { margin-block: auto; }
 .vault__card > .dialog { box-shadow: 0 30px 80px -20px #000, 0 0 0 1px rgba(255,255,255,0.02); }
 .vault[data-phase="checking"] .vault__card,
-.vault[data-phase="opening"] .vault__card { opacity: 0; transform: scale(.97); pointer-events: none; }
+.vault[data-phase="opening"] .vault__card,
+.vault[data-cover] .vault__card { opacity: 0; transform: scale(.97); pointer-events: none; }
+/* (gone at once as the page is left; it fades in once the PIN may be typed) */
+.vault[data-cover] .vault__card { transition: none; }
 
 /* The glow while the PIN is checked: a soft light behind the shield that only fades in and out (a
    filter on the emblem would be redrawn on every frame of the turning snowflake). It fades as the
@@ -1834,7 +1837,9 @@ body:has(.scrim) { overflow: hidden; }
   background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 34%, transparent), transparent);
   opacity: 0; transition: opacity .15s ease; will-change: opacity;
 }
-.vault[data-phase="checking"] .vault__emblem::before { opacity: 1; }
+.vault[data-phase="checking"] .vault__emblem::before,
+.vault[data-cover="checking"] .vault__emblem::before,
+.vault[data-cover="updating"] .vault__emblem::before { opacity: 1; }
 .vault[data-phase="opening"] .vault__door--l { animation: vault-open-l var(--vault-open) cubic-bezier(.7,0,.2,1) forwards; }
 .vault[data-phase="opening"] .vault__door--r { animation: vault-open-r var(--vault-open) cubic-bezier(.7,0,.2,1) forwards; }
 /* the same animation through "latching", so the doors finish closing while the wheel turns back */
