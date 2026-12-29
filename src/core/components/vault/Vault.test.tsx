@@ -99,3 +99,36 @@ describe('Vault wheel', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('Vault while the site is asked for a newer version', () => {
+  const at = (cover: 'quiet' | 'checking' | 'updating' | null, phase: VaultPhase = 'shut') => <Vault phase={phase} cover={cover} onSkip={() => undefined}><i>card</i></Vault>;
+  const caption = () => document.querySelector('.vault__caption')?.textContent;
+  const said = () => document.querySelector('[role="status"]')?.textContent;
+
+  it('only the shield at first, then it turns and says what for; one turn goes on from asking to updating', () => {
+    const view = render(at('quiet'));
+    expect(document.querySelector('.vault')?.getAttribute('data-cover')).toBe('quiet');
+    expect(document.querySelector('.vault')?.getAttribute('data-phase')).toBe('shut'); // no seam
+    expect(caption()).toBeUndefined();
+    expect(calls).toHaveLength(0);
+    view.rerender(at('checking'));
+    expect(caption()).toBe('Checking for updates…');
+    expect(said()).toBe('Checking for updates…');
+    expect(calls).toHaveLength(2);
+    expect(calls[0].options.iterations).toBe(Infinity);
+    view.rerender(at('updating'));
+    expect(caption()).toBe('Updating Cold Wallet…');
+    expect(calls).toHaveLength(2);
+    angle = 44;
+    view.rerender(at(null));
+    expect(document.querySelector('.vault')?.hasAttribute('data-cover')).toBe(false);
+    expect(caption()).toBeUndefined();
+    expect(targets()[2]).toBe('rotate(60deg)'); // the dial rests on a spoke
+  });
+
+  it('nothing of it over doors that move, or a PIN being checked', () => {
+    render(at('updating', 'opening'));
+    expect(document.querySelector('.vault')?.hasAttribute('data-cover')).toBe(false);
+    expect(caption()).toBeUndefined();
+  });
+});

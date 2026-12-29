@@ -1,11 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
-import useUpdate, { RELOAD_LANDS_IN, RETURN_CHECK_GAP, SHOWN_QUIET, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, type LockScreenState } from './useUpdate';
+import useUpdate, { CHECK_SAID_AFTER, CHECK_WAITS, FILES_WAIT, RELOAD_LANDS_IN, RETURN_CHECK_GAP, SHOWN_QUIET, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, type LockScreenState } from './useUpdate';
 
-const { newerBuild, reloadInto, takeBack, promptOpen, prompted, unremembered } = vi.hoisted(() => ({
+const { newerBuild, reloadInto, takeBack, promptOpen, prompted, unremembered, opened, versioned } = vi.hoisted(() => ({
   newerBuild: vi.fn(), reloadInto: vi.fn(), takeBack: vi.fn(), promptOpen: vi.fn(), prompted: new Set<() => void>(),
-  unremembered: vi.fn(),
+  unremembered: vi.fn(), opened: vi.fn(), versioned: vi.fn(),
 }));
-vi.mock('./update', () => ({ newerBuild, reloadInto, reloadedUnremembered: unremembered }));
+vi.mock('./update', () => ({ newerBuild, reloadInto, reloadedUnremembered: unremembered, openedNotReloaded: opened, hasVersion: versioned }));
 vi.mock('../services/passkey', () => ({
   passkeyPromptOpen: promptOpen,
   onPasskeyPrompt: (f: () => void) => { prompted.add(f); return () => prompted.delete(f); },
@@ -41,6 +41,8 @@ beforeEach(() => {
   takeBack.mockReset();
   promptOpen.mockReset().mockReturnValue(false);
   unremembered.mockReset().mockReturnValue(false);
+  opened.mockReset().mockReturnValue(false); // reloaded a moment ago: nothing to ask as it starts
+  versioned.mockReset().mockReturnValue(true);
   screen = 'pristine';
 });
 afterEach(() => {
@@ -140,16 +142,15 @@ describe('useUpdate', () => {
     expect(takeBack).not.toHaveBeenCalled();
   });
 
-  it('asked as the page was left, answered once it is shown again: the version waits', async () => {
+  it('asked as the page was left, answered just as it is shown again: reloaded, only the shield is there', async () => {
     let answer: (build: number) => void = () => undefined;
     newerBuild.mockReturnValueOnce(new Promise((r) => { answer = r; }));
     start();
     away();
     await leave(); // asked; a phone holds the answer back while hidden
     await show();
-    await act(async () => answer(2));
     expect(reloadInto).not.toHaveBeenCalled();
-    await leave();
+    await act(async () => answer(2));
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
@@ -198,8 +199,7 @@ describe('useUpdate', () => {
     away(3 * 60_000); // released meanwhile
     await show();
     expect(newerBuild).toHaveBeenCalledTimes(2);
-    await leave();
-    expect(reloadInto).toHaveBeenCalledWith(2, 'idle', false);
+    expect(reloadInto).toHaveBeenCalledWith(2, 'updated', true);
   });
 
   it('a page reloaded into a version asks again at the next return, not minutes later', async () => {
@@ -260,14 +260,12 @@ describe('useUpdate', () => {
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
-  it('does not reload right after Lock was pressed', async () => {
+  it('right after Lock was pressed: asks before the PIN is there, and reloads', async () => {
     const { rerender } = start(false);
     away();
     press('pointerdown');
     await act(async () => rerender({ locked: true }));
-    expect(newerBuild).not.toHaveBeenCalled();
-    away();
-    await leave();
+    expect(newerBuild).toHaveBeenCalledTimes(1);
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
@@ -340,10 +338,11 @@ describe('useUpdate', () => {
     ['a passkey asked for', askPasskey],
     ['the wallet opened', null],
   ])('%s while the site has not answered the reload yet takes it back', async (_, doIt) => {
-    // locked by itself on a screen nobody looked at for minutes: reloaded as it is shown
-    const { rerender } = start(false);
-    away();
-    await act(async () => rerender({ locked: true }));
+    // the PIN is there, on a screen nobody looked at for minutes: reloaded as it is shown
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const { rerender } = start();
+    await act(async () => { vi.advanceTimersByTime(SHOWN_QUIET); });
     expect(reloadInto).toHaveBeenCalledTimes(1);
     key('Meta', { metaKey: true }); // only leaving
     expect(takeBack).not.toHaveBeenCalled();
@@ -384,7 +383,7 @@ describe('useUpdate', () => {
     key('2');
     screen = 'newer';
     await act(async () => result.current.checkNow());
-    expect(reloadInto).toHaveBeenCalledWith(2, 'updated', false);
+    expect(reloadInto).toHaveBeenCalledWith(2, 'updated', true); // the passkey isn't asked for by itself after it
   });
 
   it('asks now only where it may: not while something is typed, nor right after a failed try', async () => {
@@ -416,9 +415,7 @@ describe('useUpdate', () => {
     await leave();
     expect(newerBuild).toHaveBeenCalledTimes(2);
     away(UPDATE_RETRY_AFTER);
-    await show(); // found again: waits
-    expect(reloadInto).not.toHaveBeenCalled();
-    await leave();
+    await show(); // found again, before the PIN is there
     expect(reloadInto).toHaveBeenCalledTimes(1);
   });
 
@@ -583,6 +580,260 @@ describe('useUpdate', () => {
     renderHook(() => useUpdate({ locked: true, lockReason: 'manual', nothingToLose: () => true, screen: () => 'left', newerShown: () => true }));
     away();
     await leave();
+    expect(reloadInto).toHaveBeenCalledWith(2, 'updated', true);
+  });
+});
+
+describe('the PIN waits for the site, behind the shield', () => {
+  let answer: (build: number | null) => void, fail: () => void, found: () => void;
+  /** the site's next answer comes when the test says; `found()`: there is one, its files on their way */
+  const slowSite = () => newerBuild.mockImplementationOnce((_: unknown, onFound: () => void) => new Promise((ok, no) => {
+    answer = ok;
+    fail = () => no(new Error('offline'));
+    found = onFound;
+  }));
+  const pass = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+  beforeEach(() => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    opened.mockReturnValue(true);
+  });
+
+  /** every value of `cover` from the first render on */
+  const covers = (props: Partial<Parameters<typeof useUpdate>[0]> = {}) => {
+    const seen: (string | null)[] = [];
+    const view = renderHook((p: { locked: boolean; locking?: boolean }) => {
+      const now = useUpdate({ lockReason: null, nothingToLose: () => true, screen: () => screen, ...props, ...p });
+      if (seen[seen.length - 1] !== now.cover || !seen.length) seen.push(now.cover);
+      return now;
+    }, { initialProps: { locked: true } as { locked: boolean; locking?: boolean } });
+    return { ...view, seen };
+  };
+
+  it('as the page opens: only the shield from the first frame; nothing newer: the PIN, nothing said', async () => {
+    slowSite();
+    const { seen } = covers();
+    expect(seen).toEqual(['quiet']);
+    await pass(CHECK_SAID_AFTER - 1);
+    await act(async () => answer(null));
+    expect(seen).toEqual(['quiet', null]);
+    await pass(FILES_WAIT);
+    expect(seen).toEqual(['quiet', null]);
+    expect(reloadInto).not.toHaveBeenCalled();
+  });
+
+  it('a page just reloaded is the newest: the PIN at once', () => {
+    opened.mockReturnValue(false);
+    expect(covers().seen).toEqual([null]);
+    expect(newerBuild).not.toHaveBeenCalled();
+  });
+
+  it('a slow site: said after a moment; after a second the PIN, and no reload under it', async () => {
+    slowSite();
+    const { seen, result } = covers();
+    await pass(CHECK_SAID_AFTER);
+    expect(seen).toEqual(['quiet', 'checking']);
+    await pass(CHECK_WAITS - CHECK_SAID_AFTER - 1);
+    expect(result.current.cover).toBe('checking');
+    await pass(1);
+    expect(result.current.cover).toBeNull();
+    await act(async () => answer(2)); // too late
+    expect(reloadInto).not.toHaveBeenCalled();
+    expect(result.current.cover).toBeNull();
+  });
+
+  it('...what it found is reloaded into at the next return: "Updating" at once, not looked for first', async () => {
+    slowSite();
+    const { seen, result, rerender } = covers();
+    await pass(CHECK_WAITS);
+    await act(async () => answer(2));
+    await act(async () => rerender({ locked: false })); // opened with the PIN
+    expect(result.current.cover).toBeNull();
+    seen.length = 0;
+    await act(async () => rerender({ locked: true })); // seconds later: known, so not too soon to ask
+    expect(seen.filter(Boolean)).toEqual(['updating']);
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('a newer one: "Updating" while its files load, then the reload, with no digit taken', async () => {
+    slowSite();
+    const { result } = covers();
+    act(() => found());
+    expect(result.current.cover).toBe('updating');
+    await pass(CHECK_WAITS); // the second is for the answer, not the files
+    expect(result.current.cover).toBe('updating');
+    expect(result.current.landing).toBe(false);
+    await act(async () => answer(2));
+    // the page after says it was updated; just opened, it asks for the passkey itself
     expect(reloadInto).toHaveBeenCalledWith(2, 'updated', false);
+    expect(result.current).toMatchObject({ cover: 'updating', landing: true });
+    key('2');
+    expect(takeBack).not.toHaveBeenCalled();
+    await pass(RELOAD_LANDS_IN); // it never came
+    expect(takeBack).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({ cover: null, landing: false });
+  });
+
+  it('...its files too slow: the PIN, and no reload under it', async () => {
+    slowSite();
+    const { result } = covers();
+    act(() => found());
+    await pass(FILES_WAIT);
+    expect(result.current.cover).toBeNull();
+    await act(async () => answer(2));
+    expect(reloadInto).not.toHaveBeenCalled();
+  });
+
+  it.each([['while it is asked', false], ['while the files load', true]])('a digit from the keyboard %s: the PIN at once, and no reload', async (_, loading) => {
+    slowSite();
+    const { result } = covers();
+    if (loading) act(() => found());
+    key('2');
+    expect(result.current.cover).toBeNull();
+    screen = 'busy';
+    await act(async () => answer(2));
+    await pass(FILES_WAIT);
+    expect(result.current.cover).toBeNull();
+    expect(reloadInto).not.toHaveBeenCalled();
+  });
+
+  it('a tap on the shield begins nothing', async () => {
+    slowSite();
+    const { result } = covers();
+    act(() => { document.querySelector('p')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(result.current.cover).toBe('quiet');
+    await act(async () => answer(2));
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('the site out of reach: the PIN at once; offline, it isn\'t even asked', async () => {
+    slowSite();
+    const { result } = covers();
+    await act(async () => fail());
+    expect(result.current.cover).toBeNull();
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(covers().seen).toEqual([null]);
+    online.mockRestore();
+  });
+
+  it('left, the PIN goes at once; back a moment later it is there again, not asked for', async () => {
+    newerBuild.mockResolvedValue(null);
+    const { result } = covers();
+    await pass(0);
+    expect(result.current.cover).toBeNull();
+    await leave();
+    expect(result.current.cover).toBe('quiet');
+    await pass(RETURN_CHECK_GAP - 1);
+    await show();
+    expect(result.current.cover).toBeNull();
+    expect(newerBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it('...back later: held until the site answers, whatever events tell of the return', async () => {
+    newerBuild.mockResolvedValueOnce(null);
+    const { result } = covers();
+    await pass(0);
+    await leave();
+    vi.setSystemTime(Date.now() + 60_000);
+    slowSite();
+    await show();
+    await comeBack();
+    expect(result.current.cover).toBe('quiet');
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    await pass(CHECK_WAITS);
+    expect(result.current.cover).toBeNull();
+    await comeBack(); // still on its way: not held again
+    expect(result.current.cover).toBeNull();
+    await act(async () => answer(2));
+    expect(reloadInto).not.toHaveBeenCalled();
+  });
+
+  it('a window only brought to the front keeps the PIN it showed all along', async () => {
+    newerBuild.mockResolvedValueOnce(null);
+    const { result } = covers();
+    await pass(0);
+    vi.setSystemTime(Date.now() + 60_000);
+    slowSite();
+    await comeBack();
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    expect(result.current.cover).toBeNull();
+    await act(async () => answer(2));
+    expect(reloadInto).not.toHaveBeenCalled();
+  });
+
+  it.each(['busy', 'left', 'message', 'newer'] as const)('something on the lock screen (%s) is never hidden', async (state) => {
+    newerBuild.mockResolvedValue(null);
+    const { result } = covers();
+    await pass(0);
+    screen = state;
+    await leave();
+    expect(result.current.cover).toBeNull();
+    vi.setSystemTime(Date.now() + 60_000);
+    await show();
+    expect(result.current.cover).toBeNull();
+  });
+
+  it('back with no word of it from the browser: the shield doesn\'t stay', async () => {
+    vi.useRealTimers();
+    newerBuild.mockResolvedValue(null);
+    const { result } = covers();
+    await act(async () => undefined);
+    await leave();
+    expect(result.current.cover).toBe('quiet');
+    visibility?.mockRestore();
+    visibility = null;
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); }); // the next frames drawn
+    expect(result.current.cover).toBeNull();
+  });
+
+  it('asked while the doors close: answered by the time they have, the PIN waits for nothing', async () => {
+    slowSite();
+    const { seen, rerender } = covers();
+    await act(async () => answer(null));
+    await act(async () => rerender({ locked: false }));
+    vi.setSystemTime(Date.now() + 60_000);
+    slowSite();
+    act(() => rerender({ locked: false, locking: true }));
+    expect(newerBuild).toHaveBeenCalledTimes(2);
+    await pass(400);
+    seen.length = 0;
+    act(() => rerender({ locked: true, locking: false }));
+    expect(seen.filter(Boolean)).toEqual(['quiet']);
+    await act(async () => answer(2));
+    expect(newerBuild).toHaveBeenCalledTimes(2); // the same answer
+    expect(reloadInto).toHaveBeenCalledTimes(1);
+  });
+
+  it('locked from an open wallet, then updated: the page after doesn\'t ask for the passkey by itself', async () => {
+    covers({ lockReason: 'manual' });
+    await pass(0);
+    expect(reloadInto).toHaveBeenCalledWith(2, 'updated', true);
+  });
+
+  it('where the browser can\'t remember a reload, none is made and the PIN waits no more', async () => {
+    reloadInto.mockReturnValue(null);
+    const { result, seen, rerender } = covers();
+    await pass(0);
+    expect(result.current.cover).toBeNull();
+    await act(async () => rerender({ locked: false }));
+    vi.setSystemTime(Date.now() + UPDATE_CHECK_EVERY);
+    seen.length = 0;
+    await act(async () => rerender({ locked: true }));
+    await leave();
+    await show();
+    expect(seen.every((c) => c === null)).toBe(true);
+  });
+
+  it('nor on a dev server, soon after a reload by hand, or over a wallet that could not be stored', async () => {
+    versioned.mockReturnValue(false);
+    expect(covers().seen).toEqual([null]);
+    versioned.mockReturnValue(true);
+    unremembered.mockReturnValue(true);
+    expect(covers().seen).toEqual([null]);
+    unremembered.mockReturnValue(false);
+    const { result } = covers({ nothingToLose: () => false });
+    expect(result.current.cover).toBeNull();
+    await leave();
+    expect(result.current.cover).toBeNull();
   });
 });

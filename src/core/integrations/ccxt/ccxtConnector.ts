@@ -15,6 +15,7 @@ import {readSigningKey, signingKeyForCcxt, signsWithOwnKey} from "./signingKey";
 import {accountBalance, type Balances, cryptocomMain, totalBalance, exchangeAccounts, exchangeOverview, mainTitle} from "./exchangeAccounts";
 import {onDevSite, probe, PROBES} from "./accountProbe";
 import {answersHere, fetchThroughProxy, needsFixedAddress, ProxyError, servesCountriesOnly, viaProxy} from "./exchangeProxy";
+import {latePart} from "../../utils/latePart";
 import {errorKind, failedRequest, statusOf, withoutQuery} from "../../utils/errorKind";
 import type {Ccxt, CcxtExchange} from "./ccxtTypes";
 
@@ -27,7 +28,7 @@ let exchangesCache: string[] = [];
 
 function loadCcxt(): Promise<Ccxt> {
     if (!ccxtPromise) {
-        ccxtPromise = import("ccxt").then((m) => {
+        ccxtPromise = latePart(() => import("ccxt")).then((m) => {
             const lib = (m.default || m) as Ccxt;
             exchangesCache = lib.exchanges || [];
             return lib;

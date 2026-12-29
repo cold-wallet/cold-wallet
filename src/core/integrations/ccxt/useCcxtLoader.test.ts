@@ -13,6 +13,7 @@ import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import type { AccountRead } from './ccxtConnector';
 import UserData, { IntegrationSettingsData } from '../../domain/UserData';
+import { LateLoadError, OldVersionError } from '../../utils/latePart';
 
 const { connector } = vi.hoisted(() => ({ connector: { loadUserData: vi.fn(), getRequiredCredentials: vi.fn() } }));
 vi.mock('./ccxtConnector', () => ({ default: connector }));
@@ -510,7 +511,51 @@ describe('useCcxtLoader', () => {
     needs.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module'));
     vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
     expect(await why()).toEqual({ refused: 'not-loaded' });
+    needs.mockRejectedValue(new OldVersionError());
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    expect(await why()).toEqual({ refused: 'old-version' });
     expect(connector.loadUserData).not.toHaveBeenCalled();
+  });
+
+  it('what reads it is gone from the site with a newer version: said so, in place of a retry that can\'t help', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const dev = device({ whitebit: [coin('whitebit', 'BTC')] });
+    const open = () => renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { whitebit: integration(true) }), tracker) };
+    });
+    const now = Date.now();
+    connector.loadUserData.mockRejectedValue(new OldVersionError());
+    const { result } = open();
+    await waitFor(() => expect(stateOf(result.current.tracker.current(), 'ccxt:whitebit').error).toMatchObject({ kind: 'fatal', quiet: true, why: 'old-version' }));
+    const lines = headerView(result.current.tracker.current(), now).title;
+    expect(lines).toContain('WhiteBIT needs the app’s new version.');
+    expect(lines).not.toMatch(/retrying|TypeError|https?:|Settings/);
+    // (its last balances stay)
+    expect(currencies(result.current.ccxtUserData)).toEqual({ whitebit: ['BTC'] });
+
+    // the same version is there: a connection that broke off, tried again, in words of ours
+    connector.loadUserData.mockRejectedValue(new LateLoadError());
+    const other = open().result;
+    await waitFor(() => expect(stateOf(other.current.tracker.current(), 'ccxt:whitebit').error).toMatchObject({ kind: 'retry', why: 'not-loaded' }));
+    expect(headerView(other.current.tracker.current(), now).title).toMatch(/Couldn’t load what reads WhiteBIT\. Check your connection\. · retrying in \d+ s/);
+  });
+
+  it('what reads it wasn\'t there: tried again at the next poll, also where the proxy asks (nothing turned the keys down)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    connector.loadUserData.mockRejectedValueOnce(new OldVersionError());
+    const dev = device();
+    const { result } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { kraken: integration(true) }), tracker) };
+    });
+    const error = () => stateOf(result.current.tracker.current(), 'ccxt:kraken').error;
+    await waitFor(() => expect(error()).toMatchObject({ kind: 'fatal', why: 'old-version' }));
+    connector.loadUserData.mockResolvedValue(ApiResponse.success(200, [coin('kraken', 'BTC')]));
+    const minute = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    await act(async () => result.current.loadCcxtUserData());
+    minute.mockRestore();
+    expect([error(), currencies(result.current.ccxtUserData)]).toEqual([null, { kraken: ['BTC'] }]);
   });
 
   it('a failure that comes once it is off is not said of it', async () => {

@@ -54,10 +54,12 @@ export type LockScreenProps = {
     updating?: boolean,
     /** a reload into a newer version is on its way: said, and nothing typed is taken meanwhile */
     reloading?: boolean,
+    /** the site is asked for a newer version, this screen isn't seen yet: no passkey is asked for by itself */
+    covered?: boolean,
 };
 
 export default function useUnlockFlow(props: LockScreenProps) {
-    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onState, updating = false, reloading = false } = props;
+    const { unlock, lockReason, startOver, demo = false, unlockOptions, checkPassPhrase, unlockWithPassPhrase, checkPasskey, unlockWithPasskey, unlockWithNewPasskey, passkeyOnOpen, onState, updating = false, reloading = false, covered = false } = props;
     const methods = unlockOptions?.methods ?? ['pin'];
     const hasPassPhrase = methods.includes('passphrase') && !!checkPassPhrase && !!unlockWithPassPhrase;
     const hasPasskey = methods.includes('passkey') && !!checkPasskey && !!unlockWithPasskey && !!unlockWithPassPhrase;
@@ -154,16 +156,17 @@ export default function useUnlockFlow(props: LockScreenProps) {
         if (step === 'unlock' && !checking && !entry) { setPasskeyFailed(null); setStep('passkey'); setOpening('passkey'); }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hasPasskey]);
-    // Opened (not locked by itself, by Lock or from another tab, where nobody may be there or it would
-    // be unwanted): the passkey is asked for at once, once, where this device keeps it itself. A tab
-    // opened in the background asks once it is shown. Cancelled: the button, quietly, and not by itself
-    // again until used from it; failed: as always.
+    // Opened (also by an update made as it opened; not locked by itself, by Lock or from another tab, where nobody
+    // may be there or it would be unwanted): the passkey is asked for at once, once, where this device keeps it
+    // itself; not before the site was asked for a newer version (`covered`). A tab opened
+    // in the background asks once it is shown. Cancelled: the button, quietly, and not by itself again until
+    // used from it; failed: as always.
     // Used up only when asked: an answer dropped (the screen gone, React's dev re-run) leaves it.
     const passkeyAsked = useRef(false);
     const now = useRef({ hasPasskey, step, checking, reloading });
     now.current = { hasPasskey, step, checking, reloading };
     useEffect(() => {
-        if (passkeyAsked.current || !passkeyOnOpen || lockReason || demo || !hasPasskey) return;
+        if (passkeyAsked.current || !passkeyOnOpen || (lockReason && lockReason !== 'updated') || demo || !hasPasskey || covered) return;
         let live = true;
         const ask = () => {
             const n = now.current;
@@ -183,7 +186,7 @@ export default function useUnlockFlow(props: LockScreenProps) {
         }, () => undefined);
         return () => { live = false; stopWaiting(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [hasPasskey]);
+    }, [hasPasskey, covered]);
     // A wallet without a PIN whose passkey can't be used here: the pass-phrase, where it has one.
     useEffect(() => {
         if (step === 'unlock' && !walletHasPin && !hasPasskey && hasPassPhrase && !methods.includes('pin')) { askPassPhrase('passkey'); setOpening('phrase'); }

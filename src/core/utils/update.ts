@@ -136,6 +136,13 @@ export function reloadedUnremembered(): boolean {
     return navigation() === 'reload' && triedBuild() === 0;
 }
 
+/** This page can be compared with the site's: it is a build (not a dev server's page). */
+export const hasVersion = () => here.build > 0;
+
+/** This page was opened, not reloaded: what is shown may still be an old copy the browser kept (a tab brought
+ *  back after a restart). One reloaded came from the site a moment ago. */
+export const openedNotReloaded = () => navigation() !== 'reload';
+
 const PAGE_TIMEOUT_MS = 10_000;
 const FILES_TIMEOUT_MS = 60_000;
 
@@ -152,17 +159,28 @@ async function load<T>(url: string, ms: number, read: (reply: Response) => Promi
     }
 }
 
-/** The build on the site when it is newer than `current`, its files loaded already: a reload then finds
- *  them in the browser's cache, and a connection that breaks off leaves this page as it is, not an empty
- *  one. Null when there is none, or this tab was reloaded for it before. Rejects when the site, or one
- *  of the files, can't be reached. */
-export async function newerBuild(current: Version = here): Promise<number | null> {
+/** The version on the site, when it is newer than `current`. */
+async function newerThere(current: Version): Promise<Version | null> {
     if (!current.build) return null;
     const html = await load('/', PAGE_TIMEOUT_MS, (reply) => reply.text(), { cache: 'no-store' });
     const there = versionOf(new DOMParser().parseFromString(html, 'text/html'));
     // the same files: a build that changed nothing here
     const isNew = there.build > current.build && there.files.length > 0 && there.files.join() !== current.files.join();
-    if (!isNew || there.build <= triedBuild()) return null;
+    return isNew ? there : null;
+}
+
+/** The build on the site when it is newer than `current`, whether or not this tab was reloaded for it. Rejects
+ *  when the site can't be reached. */
+export const newerOnSite = async (current: Version = here): Promise<number | null> => (await newerThere(current))?.build ?? null;
+
+/** The build on the site when it is newer than `current`, its files loaded already: a reload then finds
+ *  them in the browser's cache, and a connection that breaks off leaves this page as it is, not an empty
+ *  one. Null when there is none, or this tab was reloaded for it before. Rejects when the site, or one
+ *  of the files, can't be reached. `onFound`: told as there is one, before its files are loaded. */
+export async function newerBuild(current: Version = here, onFound?: () => void): Promise<number | null> {
+    const there = await newerThere(current);
+    if (!there || there.build <= triedBuild()) return null;
+    onFound?.();
     await Promise.all(there.files.map((url) => load(url, FILES_TIMEOUT_MS, (reply) => reply.blob())));
     return there.build;
 }
@@ -187,6 +205,12 @@ export function reloadInto(build: number, lockReason: LockReason | null, passkey
         keep(LOCK_KEY, null);
         keep(PASSKEY_KEY, null);
     };
+}
+
+/** The newer version, asked for with a click in an open wallet: also when a reload for it before didn't bring it. */
+export function updateTo(build: number) {
+    // (the passkey isn't asked for by itself after it)
+    if (!reloadInto(build, 'updated', true)) page.reload();
 }
 
 /** Why the wallet was locked before this page was reloaded by an update; null otherwise. Told once. */

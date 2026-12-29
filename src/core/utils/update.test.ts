@@ -1,4 +1,4 @@
-import { arrived, lockReasonBeforeUpdate, newerBuild, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
+import { arrived, hasVersion, lockReasonBeforeUpdate, newerBuild, newerOnSite, openedNotReloaded, passkeyAskedBeforeUpdate, reloadedUnremembered, reloadInto } from './update';
 import { page } from './page';
 
 const html = (build: number | string | null, js: string, css = 'index-a.css') => `<!DOCTYPE html><html><head>
@@ -21,12 +21,44 @@ function site(startPage: string, { ok = true, file = () => true }: { ok?: boolea
 beforeEach(() => { sessionStorage.clear(); window.name = ''; });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+describe('newerOnSite', () => {
+  it('is said without loading its files, also when this tab was reloaded for it before', async () => {
+    sessionStorage.setItem('updatedTo', '101');
+    const asked = site(html(101, 'index-b.js'));
+    expect(await newerOnSite(HERE)).toBe(101);
+    expect(asked()).toEqual(['/']);
+    expect(await newerBuild(HERE)).toBeNull();
+  });
+
+  it('isn\'t where the site has this version, or can\'t say', async () => {
+    site(html(100, 'index-a.js'));
+    expect(await newerOnSite(HERE)).toBeNull();
+    site('<html><body>Sign in to the Wi-Fi</body></html>');
+    expect(await newerOnSite(HERE)).toBeNull();
+    site('', { ok: false });
+    await expect(newerOnSite(HERE)).rejects.toThrow('503');
+  });
+});
+
 describe('newerBuild', () => {
   it('is the one on the site when its number is higher, with its files loaded', async () => {
     const asked = site(html(101, 'index-b.js'));
     expect(await newerBuild(HERE)).toBe(101);
     expect(fetch).toHaveBeenCalledWith('/', expect.objectContaining({ cache: 'no-store' }));
     expect(asked()).toEqual(['/', '/assets/index-a.css', '/assets/index-b.js', '/assets/vendor-1.js']);
+  });
+
+  it('says there is one before its files are loaded, and nothing where there is none to reload into', async () => {
+    const onFound = vi.fn();
+    const asked = site(html(101, 'index-b.js'));
+    onFound.mockImplementation(() => expect(asked()).toEqual(['/']));
+    await newerBuild(HERE, onFound);
+    expect(onFound).toHaveBeenCalledTimes(1);
+    sessionStorage.setItem('updatedTo', '101');
+    await newerBuild(HERE, onFound); // reloaded for it before
+    site(html(100, 'index-a.js'));
+    await newerBuild(HERE, onFound);
+    expect(onFound).toHaveBeenCalledTimes(1);
   });
 
   it('is never an older one, the same one, or one with the same files', async () => {
@@ -196,4 +228,15 @@ describe('reloadInto', () => {
     reloadInto(103, null, true)?.();
     expect(passkeyAskedBeforeUpdate()).toBe(false);
   });
+});
+
+it('tells a page opened from one reloaded; a page with no version (a dev server) has none to compare', () => {
+  const entries = vi.spyOn(performance, 'getEntriesByType');
+  entries.mockReturnValue([{ type: 'navigate' }] as unknown as PerformanceEntryList);
+  expect(openedNotReloaded()).toBe(true);
+  entries.mockReturnValue([{ type: 'back_forward' }] as unknown as PerformanceEntryList);
+  expect(openedNotReloaded()).toBe(true);
+  entries.mockReturnValue([{ type: 'reload' }] as unknown as PerformanceEntryList);
+  expect(openedNotReloaded()).toBe(false);
+  expect(hasVersion()).toBe(false);
 });

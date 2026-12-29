@@ -9,6 +9,7 @@ const PROBLEMS: Record<CameraProblem, { title: string; text: string }> = {
   denied: { title: 'The camera isn’t allowed for this site', text: 'Allow it in the browser’s settings for this site: the app will notice and go on. Or paste the address.' },
   none: { title: 'No camera found', text: 'Connect one, and the app will go on. Or paste the address.' },
   busy: { title: 'The camera is in use elsewhere', text: 'Close the app that is using it, and this one will go on. Or paste the address.' },
+  'old-version': { title: 'The app has a new version', text: 'This one can’t scan any more. Update it on the dashboard, or paste the address.' },
   failed: { title: 'The camera didn’t start', text: 'Paste the address instead.' },
 };
 

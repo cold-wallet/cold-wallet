@@ -11,7 +11,8 @@ import useOkxLoader from "../integrations/okx/useOkxLoader";
 import useUserDataService from "../services/useUserDataService";
 import useIdleLock, {AUTO_LOCK_AFTER} from "../utils/useIdleLock";
 import useUpdate, {type LockScreenState} from "../utils/useUpdate";
-import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate} from "../utils/update";
+import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate, updateTo} from "../utils/update";
+import {useFoundNewer} from "../utils/latePart";
 import UserData from "../domain/UserData";
 import useCoinGeckoLoader from "../integrations/coingecko/useCoinGeckoLoader";
 import useCoinGeckoRatesLoader from "../integrations/coingecko/useCoinGeckoRatesLoader";
@@ -356,14 +357,20 @@ export default function ColdWallet(
     // screen only, never in an open wallet (nor in a demo, which lives in the page).
     // (the lock screen says what a reload would take away there: a digit, the pass-phrase, a message)
     const lockScreen = useRef<{ state: LockScreenState, newer: boolean }>({ state: 'pristine', newer: false });
-    const {checkNow: updateNow, updating, landing: reloading} = useUpdate({
+    // (before the PIN, or the passkey, is asked for: a moment with only the shield, `cover`)
+    const {checkNow: updateNow, updating, landing: reloading, cover} = useUpdate({
         locked: shouldEnterPinCode && !startInDemoMode && !demoSession && !startingOver,
+        locking: walletOpen && (vault.phase === 'closing' || vault.phase === 'latching'),
         lockReason,
         nothingToLose: storedAsHere,
         screen: () => lockScreen.current.state,
         newerShown: () => lockScreen.current.newer,
         passkeyAsked: passkeyOnOpen.asked,
     });
+    // An open wallet isn't reloaded by itself: once a part of this version is found gone from the site, the dashboard has
+    // a button. Not over a wallet this browser couldn't save: that says to export it first.
+    const newer = useFoundNewer();
+    const updateApp = newer && !walletNotStored ? () => updateTo(newer) : null;
     const onLockScreenState = useCallback((state: LockScreenState, newer: boolean) => {
         lockScreen.current = { state, newer };
         // saved by a newer version: the newer version is what the lock screen asks for
@@ -442,7 +449,7 @@ export default function ColdWallet(
         totalHistory, historyGrows, deleteHistoryPoint,
         verifyPin, setWalletPin,
         vaultInfo, setPassPhrase, verifyPassPhrase, walletNotStored,
-        termsChanged, acknowledgeTerms,
+        termsChanged, acknowledgeTerms, updateApp,
         passkeysHere, verifyPasskey, addPasskey, removePasskey,
         createWallet: opening.createWallet, createWalletWithPasskey: opening.createWalletWithPasskey,
         lockWallet: () => lockWallet('manual'),
@@ -467,7 +474,7 @@ export default function ColdWallet(
                     : <NotLoggedIn key={`start-${forgottenCount}`} props={props}/>
             }
             {vault.phase !== 'open' && !(shouldEnterPinCode && startingOver) && (
-                <Vault phase={vault.phase} onSkip={vault.skip}>
+                <Vault phase={vault.phase} cover={cover} onSkip={vault.skip}>
                     {shouldEnterPinCode && <PinCodeOnLogin props={{
                         unlock: vault.unlock,
                         lockReason,
@@ -487,6 +494,7 @@ export default function ColdWallet(
                         onState: onLockScreenState,
                         updating,
                         reloading,
+                        covered: !!cover,
                         startOver: () => { if (startInDemoMode) { page.go('/demo'); return; } setStartingOver(true); },
                     }}/>}
                 </Vault>
