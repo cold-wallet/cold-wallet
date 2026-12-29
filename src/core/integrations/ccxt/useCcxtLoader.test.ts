@@ -541,6 +541,23 @@ describe('useCcxtLoader', () => {
     expect(headerView(other.current.tracker.current(), now).title).toMatch(/Couldn’t load what reads WhiteBIT\. Check your connection\. · retrying in \d+ s/);
   });
 
+  it('what reads it wasn\'t there: tried again at the next poll, also where the proxy asks (nothing turned the keys down)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    connector.loadUserData.mockRejectedValueOnce(new OldVersionError());
+    const dev = device();
+    const { result } = renderHook(() => {
+      const tracker = useRefreshTracker();
+      return { tracker, ...useCcxtLoader(true, dev, wallet('w', { kraken: integration(true) }), tracker) };
+    });
+    const error = () => stateOf(result.current.tracker.current(), 'ccxt:kraken').error;
+    await waitFor(() => expect(error()).toMatchObject({ kind: 'fatal', why: 'old-version' }));
+    connector.loadUserData.mockResolvedValue(ApiResponse.success(200, [coin('kraken', 'BTC')]));
+    const minute = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    await act(async () => result.current.loadCcxtUserData());
+    minute.mockRestore();
+    expect([error(), currencies(result.current.ccxtUserData)]).toEqual([null, { kraken: ['BTC'] }]);
+  });
+
   it('a failure that comes once it is off is not said of it', async () => {
     let answer: (r: unknown) => void = () => undefined;
     connector.loadUserData.mockReturnValueOnce(new Promise((r) => { answer = r; }));

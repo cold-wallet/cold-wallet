@@ -36,6 +36,33 @@ it('that isn\'t there because the app has a newer version: it is said so, once f
   expect(newerOnSite).toHaveBeenCalledTimes(1);
 });
 
+it('that broke off once is given when asked for again, though the app has a newer version: nothing is said of it', async () => {
+  const { latePart, foundNewer } = await page();
+  newerOnSite.mockResolvedValue(101);
+  const load = vi.fn(async () => 'part').mockImplementationOnce(gone);
+  expect(await latePart(load)).toBe('part');
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(foundNewer()).toBeNull();
+});
+
+it('once one is found gone, another that only broke off is still given', async () => {
+  const { latePart, foundNewer } = await page();
+  newerOnSite.mockResolvedValue(101);
+  await latePart(gone).catch(() => undefined);
+  expect(foundNewer()).toBe(101);
+  expect(await latePart(vi.fn(async () => 'part').mockImplementationOnce(gone))).toBe('part');
+});
+
+it('made of another late part: that one\'s reason is passed on, with nothing asked or loaded twice for it', async () => {
+  for (const [there, name, times] of [[101, 'OldVersionError', 2], [null, 'LateLoadError', 1]] as const) {
+    const { latePart } = await page();
+    newerOnSite.mockReset().mockResolvedValue(there);
+    const load = vi.fn(gone);
+    expect(await latePart(() => latePart(load)).catch((e: Error) => e.name)).toBe(name);
+    expect([load.mock.calls.length, newerOnSite.mock.calls.length]).toEqual([times, 1]);
+  }
+});
+
 it('that didn\'t come for another reason is said not to have loaded: the same version is there, or the site can\'t be asked', async () => {
   const { latePart, foundNewer, isOldVersion, LateLoadError } = await page();
   for (const answer of [() => Promise.resolve(null), () => Promise.reject(new Error('offline'))]) {

@@ -26,10 +26,19 @@ export const useFoundNewer = (): number | null => useSyncExternalStore(subscribe
 export async function latePart<T>(load: () => Promise<T>): Promise<T> {
     try {
         return await load();
-    } catch {
+    } catch (e) {
+        // (found out already, by the part this one is made of)
+        if (e instanceof LateLoadError) throw e;
         // (the site can't be asked either: offline)
         const there = newer ?? await newerOnSite().catch(() => null);
         if (!there) throw new LateLoadError();
+        // The site keeps the files of a few versions before, so it may have been the connection. Safari and Firefox
+        // don't ask for a file again that failed once: there only a reload helps, which is what is said then.
+        try {
+            return await load();
+        } catch {
+            // gone, then
+        }
         if (newer !== there) {
             newer = there;
             told.forEach((tell) => tell());

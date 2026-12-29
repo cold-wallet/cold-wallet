@@ -292,7 +292,9 @@ export default function useCcxtLoader(
         void loadExchanges(savedEnabledCcxtIntegrations(userData)
             .filter(exchange => {
                 const state = stateOf(status, ccxtScope(exchange));
-                const turnedDown = state.error?.kind === 'fatal' && viaProxy(exchange) && now - state.error.at < TURNED_DOWN_WAIT_MS;
+                // (one what reads it didn't load for wasn't asked at all, so it turned nothing down)
+                const turnedDown = state.error?.kind === 'fatal' && state.error.why !== 'old-version'
+                    && viaProxy(exchange) && now - state.error.at < TURNED_DOWN_WAIT_MS;
                 return !turnedDown && dueForPoll(state, now, USER_DATA_INTERVAL_MS);
             }), false);
     };
