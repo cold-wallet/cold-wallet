@@ -44,6 +44,39 @@ describe('loaded on an entry of a window', () => {
     expect(depth()).toBe(0);
   });
 
+  it('goes back over them where the browser shows fewer than there are (WebKit, its page\'s process ended and loaded again)', async () => {
+    showEntries(0, true);
+    const go = vi.spyOn(window.history, 'go');
+    try {
+      await loadOnWindowEntry(2);
+      expect(go.mock.calls).toEqual([[-2]]);
+      expect(depth()).toBe(0);
+    } finally { go.mockRestore(); }
+  });
+
+  it('watches for the first tap from the start: entries ahead that aren\'t this page\'s are taken away on it', async () => {
+    const url = location.href, entries = [0, 1].map((index) => ({ url, sameDocument: true, index }));
+    Object.defineProperty(window, 'navigation', { value: { currentEntry: entries[0], entries: () => entries }, configurable: true });
+    await loadOnWindowEntry(0);
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      document.body.click();
+      await wait();
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(depth()).toBe(0);
+    } finally { push.mockRestore(); }
+  });
+
+  it('nothing behind to go back to after all: the entry is the page\'s own then', async () => {
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    try {
+      await loadOnWindowEntry(1);
+      expect(go).toHaveBeenCalledWith(-1);
+      await new Promise((r) => setTimeout(r, 850));
+      expect([depth(), window.history.state.idx]).toEqual([0, 3]);
+    } finally { go.mockRestore(); }
+  });
+
   it('doesn\'t go back where the browser would load the page anew: it is the page\'s own entry then, not left by closing a window', async () => {
     showEntries(2, false);
     const go = vi.spyOn(window.history, 'go');
