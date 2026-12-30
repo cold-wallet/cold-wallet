@@ -248,6 +248,30 @@ describe('useBackCloses', () => {
     await opensWithItsOwnEntry();
   });
 
+  // (an entry added on Back, not on a tap, is one the browser's Back skips: the next Back would leave the page)
+  it.each([['shown by the browser', true], ['not shown', false]])('back as it was left with a window open: a step gone back to goes forward into its entry again, none added (entries %s)', async (_, shown) => {
+    function Steps() {
+      const [step, setStep] = useState(3);
+      useBackCloses(step > 0 && (() => setStep((s) => s - 1)));
+      return <p>step {step}</p>;
+    }
+    render(<Steps />);
+    await settled();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    const hide = shown ? showEntries(() => 1 - depth()) : () => undefined;
+    const push = vi.spyOn(window.history, 'pushState');
+    try {
+      for (const step of [2, 1]) {
+        await back();
+        expect(screen.getByText(`step ${step}`)).toBeTruthy();
+        expect([push.mock.calls.length, depth()]).toEqual([0, 1]);
+      }
+      await back();
+      expect(screen.getByText('step 0')).toBeTruthy();
+      expect(depth()).toBe(0);
+    } finally { push.mockRestore(); hide(); }
+  });
+
   it('a link within the page (#…) takes away those ahead: not counted on', async () => {
     render(<Page />);
     await openAndClose();

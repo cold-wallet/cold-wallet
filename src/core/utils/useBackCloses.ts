@@ -241,9 +241,10 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', onPop);
   window.addEventListener('keydown', onKey);
   // entries ahead taken away other than by pushState: a link within the page (#…), or the page left and
-  // come back to as it was (the back-forward cache) after a page gone to from it
+  // come back to as it was (the back-forward cache) after a page gone to from it (with a
+  // window open the page is on its entry still, which Back then goes back from)
   const unknown = () => { known = 0; };
-  const shown = (e: PageTransitionEvent) => { if (e.persisted) known = 0; };
+  const shown = (e: PageTransitionEvent) => { if (e.persisted) known = depth(); };
   window.addEventListener('hashchange', unknown);
   window.addEventListener('pageshow', shown);
   unload = () => {
