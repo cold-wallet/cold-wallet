@@ -167,7 +167,8 @@ describe('useBackCloses', () => {
 
   it('an entry ahead of another page (or loaded anew) isn\'t gone into: one is added', async () => {
     render(<Page />);
-    await settled();
+    // (one of its own was ahead, and is gone since)
+    await openAndClose();
     const hide = showEntries(() => 0, 1);
     const push = vi.spyOn(window.history, 'pushState');
     try {
@@ -176,6 +177,29 @@ describe('useBackCloses', () => {
       expect(push).toHaveBeenCalledTimes(1);
       expect(depth()).toBe(1);
     } finally { push.mockRestore(); hide(); }
+  });
+
+  // (Chrome shows it as of the same document, and loads the page anew to go into it: the wallet locks)
+  it('an entry ahead kept from before the browser closed the tab isn\'t gone into: one is added, and gone into from then on', async () => {
+    render(<Page />);
+    await settled();
+    const hide = showEntries(() => 2);
+    const push = vi.spyOn(window.history, 'pushState'), go = vi.spyOn(window.history, 'go');
+    try {
+      fireEvent.click(screen.getByText('open'));
+      await settled();
+      expect([push.mock.calls.length, go.mock.calls]).toEqual([1, []]);
+      expect(depth()).toBe(1);
+      fireEvent.click(screen.getByText('close outer'));
+      await settled();
+      fireEvent.click(screen.getByText('open'));
+      await settled();
+      // (its own one, and not the one after it for the window inside)
+      expect([push.mock.calls.length, go.mock.calls]).toEqual([1, [[-1], [1]]]);
+      fireEvent.click(screen.getByText('open inner'));
+      await settled();
+      expect([push.mock.calls.length, go.mock.calls.length, depth()]).toEqual([2, 2, 2]);
+    } finally { push.mockRestore(); go.mockRestore(); hide(); }
   });
 
   it('the router adding an entry takes away those ahead: not gone into then', async () => {
