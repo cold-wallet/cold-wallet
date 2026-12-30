@@ -19,7 +19,9 @@
 //
 // (So an entry of a window closed stays ahead in the history, as entries gone back over do, and the next
 // window opened goes into it. The browser's Forward goes into it too, which opens nothing, and comes
-// straight back. In these entries the browser doesn't put back where the page was scrolled: the page
+// straight back. Only into one this very page has been in: the browser loads the page anew to go into one kept
+// from before it closed the tab to save memory, and a page loaded anew is a locked wallet. In these entries
+// the browser doesn't put back where the page was scrolled: the page
 // under a window stays where it is.)
 
 import { RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -47,8 +49,8 @@ let committed = false;
 let moving = false;
 /** moves through the history seen (popstate) */
 let moved = 0;
-/** where the browser doesn't show its entries: how deep this page's entries go from here on, as far as
- *  its own moves tell (0 once anything else adds an entry, which takes away those ahead) */
+/** how deep the entries this page has been in go from here on, as far as its own moves tell (0 as it is
+ *  loaded, and once anything else adds an entry, which takes away those ahead) */
 let known = 0;
 let queued = false;
 /** the page is to be left (or loaded again) once its entries are gone back over */
@@ -67,15 +69,18 @@ function depth(): number {
 interface NavEntry { url: string | null; sameDocument: boolean; index: number }
 interface Nav { currentEntry: NavEntry | null; entries(): NavEntry[] }
 
-/** how many entries of this page are just ahead (gone back from), to go into again rather than add one.
- *  Where the browser doesn't show its entries, as many as the page's own moves tell (`known`). */
+/** how many entries of this page are just ahead (gone back from), to go into again rather than add one: as many
+ *  as its own moves tell (`known`), and no more than the browser shows, where it does. What it shows isn't
+ *  enough: Chrome shows those kept from before it closed the tab to save memory as of the same document, and
+ *  loads the page anew to go into one. */
 function ahead(): number {
+  const own = Math.max(0, known - depth());
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;
-  if (!nav || !here) return Math.max(0, known - depth());
+  if (!nav || !here) return own;
   const all = nav.entries();
   let n = 0;
-  for (let i = here.index + 1; i < all.length && all[i].sameDocument && all[i].url === here.url; i++) n++;
+  for (let i = here.index + 1; n < own && i < all.length && all[i].sameDocument && all[i].url === here.url; i++) n++;
   return n;
 }
 
@@ -236,9 +241,10 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', onPop);
   window.addEventListener('keydown', onKey);
   // entries ahead taken away other than by pushState: a link within the page (#…), or the page left and
-  // come back to as it was (the back-forward cache) after a page gone to from it
+  // come back to as it was (the back-forward cache) after a page gone to from it (with a
+  // window open the page is on its entry still, which Back then goes back from)
   const unknown = () => { known = 0; };
-  const shown = (e: PageTransitionEvent) => { if (e.persisted) known = 0; };
+  const shown = (e: PageTransitionEvent) => { if (e.persisted) known = depth(); };
   window.addEventListener('hashchange', unknown);
   window.addEventListener('pageshow', shown);
   unload = () => {
@@ -249,8 +255,12 @@ if (typeof window !== 'undefined') {
     window.history.pushState = push;
   };
   // loaded again on an entry of a window (a reload while one was open): back over those entries, or
-  // each would be a Back that does nothing
-  if (depth() > 0 && behindOwn(depth())) soon();
+  // each would be a Back that does nothing. Where that would load the page once more, this one is its own
+  // entry from now on: with the mark left, closing the first window opened would go back out of the page
+  if (depth() > 0) {
+    if (behindOwn(depth())) soon();
+    else window.history.replaceState({ ...window.history.state, [KEY]: undefined }, '');
+  }
 }
 
 /** Before the page is left or loaded again (`then`): back over its entries first, or each would cost a

@@ -17,9 +17,9 @@ function showEntries(n: number, sameDocument: boolean) {
 }
 
 /** (each test loads its own copy of the module, which stops listening after it) */
-let loaded: { unloadForTests(): void } | null = null;
+let loaded: { unloadForTests(): void; leave(then: () => void): void } | null = null;
 async function loadOnWindowEntry(n: number) {
-  for (let d = 1; d <= n; d++) window.history.pushState({ coldWalletLayer: { depth: d } }, '');
+  for (let d = 1; d <= n; d++) window.history.pushState({ idx: 3, coldWalletLayer: { depth: d } }, '');
   vi.resetModules();
   loaded = await import('./useBackCloses');
   await wait();
@@ -44,13 +44,18 @@ describe('loaded on an entry of a window', () => {
     expect(depth()).toBe(0);
   });
 
-  it('leaves them where the browser would load the page anew to go back (no second load)', async () => {
+  it('doesn\'t go back where the browser would load the page anew: it is the page\'s own entry then, not left by closing a window', async () => {
     showEntries(2, false);
     const go = vi.spyOn(window.history, 'go');
     try {
       await loadOnWindowEntry(2);
       expect(go).not.toHaveBeenCalled();
-      expect(depth()).toBe(2);
+      // (the router's own state kept)
+      expect([depth(), window.history.state.idx]).toEqual([0, 3]);
+      const then = vi.fn();
+      loaded?.leave(then);
+      expect(then).toHaveBeenCalled();
+      expect(go).not.toHaveBeenCalled();
     } finally { go.mockRestore(); }
   });
 });
