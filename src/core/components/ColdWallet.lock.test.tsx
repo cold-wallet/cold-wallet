@@ -232,7 +232,7 @@ describe('Settings: adding an exchange', () => {
 
 describe('Settings: an integration', () => {
   it.each([
-    ['Monobank', 'How to get a monobank token', 'https://api.monobank.ua/'],
+    ['Monobank', 'Get a token', 'https://api.monobank.ua/'],
     ['Binance', 'How to create Binance API keys', 'https://www.binance.com/en/support/faq/how-to-create-api-keys-on-binance-360002502072'],
     ['OKX', 'How to create OKX API keys', 'https://www.okx.com/help/api-faq'],
   ])('%s says where to get its key', async (name, text, href) => {

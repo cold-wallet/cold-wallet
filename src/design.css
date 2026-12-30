@@ -1616,6 +1616,9 @@ body:has(.scrim) { overflow: hidden; }
 .btn.addr-form__take { display: flex; align-items: center; justify-content: center; gap: 8px; height: auto; min-height: 38px; padding: 0 14px; white-space: nowrap; }
 .addr-form__row .addr-form__take { flex: none; }
 .addr-form__take svg { width: 17px; height: 17px; flex: none; }
+/* a token's (see IntegrationForm): a link to the page that gives it, as tall as the field it stands by */
+a.addr-form__take { text-decoration: none; }
+.addr-form__row a.addr-form__take { min-height: 0; }
 /* what the camera sees (see QrScan), and where to hold the QR */
 .qr-view { position: relative; overflow: hidden; aspect-ratio: 16 / 9; max-height: calc(var(--h) * 50); width: 100%; border: 1px solid var(--line-2); border-radius: var(--r-md); background: #000; }
 .qr-view[hidden] { display: none; }

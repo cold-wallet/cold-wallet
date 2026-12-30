@@ -137,6 +137,91 @@ it('removing the keys is asked about; an exchange leaves the list with them', ()
   expect(screen.getByRole('button', { name: 'Bybit' })).toBeTruthy();
 });
 
+describe('the monobank token', () => {
+  const touch = (on: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q.includes('coarse') }));
+  /** what is copied; none: the browser doesn't give it */
+  const copied = (read: () => Promise<string>) => Object.assign(navigator, { clipboard: { readText: vi.fn(read) } });
+  const TOKEN = 'Monobank API token';
+  const link = () => screen.queryByRole('link', { name: 'Get a token' });
+  const paste = () => screen.queryByRole('button', { name: 'Paste' }) as HTMLButtonElement;
+  const tap = () => act(async () => { fireEvent.click(paste()); await Promise.resolve(); });
+  const hint = () => document.querySelector('.cfg-fields .hint')?.textContent;
+  const NOT_GIVEN = 'The browser didn’t give what was copied: paste it into the field.';
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); Object.assign(navigator, { clipboard: undefined }); });
+
+  it('a computer has a button beside the field, to the page that gives it, and pastes with its keyboard', () => {
+    touch(false);
+    copied(async () => 'abc');
+    open('monobank');
+    expect([link()?.getAttribute('href'), link()?.getAttribute('target')]).toEqual(['https://api.monobank.ua/', '_blank']);
+    expect(link()?.parentElement?.contains(field(TOKEN))).toBe(true);
+    expect([paste(), hint()]).toEqual([null, 'Sign in on the page it opens, copy the token and paste it here.']);
+  });
+
+  it('a phone pastes it with a tap: it is saved, and turned on, only as one typed is', async () => {
+    touch(true);
+    copied(async () => ' abc\n');
+    const t = open('monobank');
+    expect(link()?.parentElement).toBe(paste().parentElement);
+    expect(link()?.parentElement?.contains(field(TOKEN))).toBe(false);
+    expect(hint()).toBe('Sign in on the page it opens and copy the token, then tap Paste.');
+    await tap();
+    expect([field(TOKEN).value, field(TOKEN).className, save().disabled, toggle().disabled]).toEqual(['abc', 'is-masked', false, true]);
+    expect([t.saved().token, t.turn.mock.calls.length]).toEqual(['', 0]);
+    fireEvent.click(save());
+    expect([t.saved().token, toggle().disabled]).toEqual(['abc', false]);
+  });
+
+  it('one pasted over a saved one takes its place, not added to its dots', async () => {
+    touch(true);
+    copied(async () => 'new');
+    const t = open('monobank', { monobankIntegrationToken: 'old' });
+    await tap();
+    fireEvent.click(save());
+    expect(t.saved().token).toBe('new');
+  });
+
+  it.each<[string, () => Promise<string>]>([
+    ['the browser refuses', async () => { throw new Error('no'); }],
+    ['nothing is copied', async () => '  '],
+  ])('where %s, it says so, and what is in the field stays', async (_, read) => {
+    touch(true);
+    copied(read);
+    open('monobank');
+    type(TOKEN, 'typed');
+    await tap();
+    expect([hint(), field(TOKEN).value, document.activeElement === field(TOKEN)]).toEqual([NOT_GIVEN, 'typed', true]);
+    type(TOKEN, 'typed more');
+    expect(hint()).not.toBe(NOT_GIVEN);
+  });
+
+  it('a phone whose browser gives nothing copied has no such button', () => {
+    touch(true);
+    open('monobank');
+    expect([!!link(), paste(), hint()]).toEqual([true, null, 'Sign in on the page it opens, copy the token and paste it here.']);
+  });
+
+  it('while it is on, it has neither; what the browser gives only then is left out', async () => {
+    touch(true);
+    let give = (_: string) => {};
+    copied(() => new Promise((r) => { give = r; }));
+    const t = open('monobank', { monobankIntegrationToken: 'old' });
+    await tap();
+    t.answer({}, true);
+    expect([link(), paste(), hint()]).toEqual([null, null, undefined]);
+    await act(async () => { give('new'); await Promise.resolve(); });
+    t.answer({}, false);
+    expect([field(TOKEN).value, t.saved().token]).toEqual(['•••', 'old']);
+  });
+
+  it('others have a link to how it is done there, and no such buttons', () => {
+    touch(true);
+    copied(async () => 'abc');
+    open('binance');
+    expect([link(), paste(), !!screen.queryByRole('link', { name: 'How to create Binance API keys' })]).toEqual([null, null, true]);
+  });
+});
+
 describe('Revolut X, signed for with a private key the user makes', () => {
   // (Node's own: `node:crypto` is the browser's stand-in here)
   const { generateKeyPairSync } = process.getBuiltinModule('node:crypto');

@@ -25,19 +25,27 @@ import { SourceMark } from '../dashboard/AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
 import { maskedInput } from '../../ui/maskedInput';
 import copyText from '../../utils/copyText';
+import { canPaste, NOT_PASTED } from '../../utils/pasting';
+import { isTouch } from '../../utils/qrCamera';
 import AskRealWallet from './AskRealWallet';
 import ConfirmRemove from './ConfirmRemove';
 import DemoNote from './DemoNote';
+import PasteIcon from './PasteIcon';
 import Back from './SettingsBack';
 import { integrationLook } from './partners';
 
-/** where each partner explains how to get the key or token its fields ask for */
+/** Where a token is given: the page itself, not one that explains how. Its button stands by the field. */
+const TOKEN_PAGE: Record<string, string> = { monobank: 'https://api.monobank.ua/' };
+/** where each of the others explains how to get the keys its fields ask for */
 const KEY_HELP: Record<string, { href: string; text: string }> = {
-  monobank: { href: 'https://api.monobank.ua/', text: 'How to get a monobank token' },
   binance: { href: 'https://www.binance.com/en/support/faq/how-to-create-api-keys-on-binance-360002502072', text: 'How to create Binance API keys' },
   okx: { href: 'https://www.okx.com/help/api-faq', text: 'How to create OKX API keys' },
   revolutx: { href: 'https://developer.revolut.com/docs/guides/crypto-exchange/get-started/create-an-api-key', text: 'How to create Revolut X API keys' },
 };
+
+const OutIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+);
 
 /** The integration's fields; null: it asks for something that can't be given here, or (`gone`) ccxt no longer has
  *  it. `known`: false while what a ccxt
@@ -149,6 +157,32 @@ export default function IntegrationForm({ props, name }: { props: IntegrationFor
   /** What stands in the field in place of a saved key that is hidden: a screen reader says what is in it. Typing or
    *  pasting there starts a new key. */
   const dots = (f: KeyField) => (f.secret && !shown[f.id] && !edited[f.id] ? '•'.repeat((draft[f.id] || '').length) : '');
+
+  // The token: a button to the page that gives it, beside the field; on a phone under it, with one that pastes it. Not
+  // shown while the integration is on: the token isn't changed then.
+  const tokenPage = demo || locked ? undefined : TOKEN_PAGE[name];
+  const touch = isTouch();
+  const pastes = !!tokenPage && canPaste();
+  const tokenField = useRef<HTMLInputElement>(null);
+  const [notPasted, setNotPasted] = useState(false);
+  // (the browser may ask first, and the integration be turned on, or the form closed, meanwhile)
+  const takes = useRef(false);
+  takes.current = !!tokenPage;
+  async function pasteToken(id: string) {
+    let copied = '';
+    try {
+      copied = (await navigator.clipboard.readText()).trim();
+    } catch { /* (not allowed: said below, as when there is nothing) */ }
+    if (!alive.current || !takes.current) return;
+    setNotPasted(!copied);
+    if (!copied) { tokenField.current?.focus(); return; }
+    setDraft((d) => ({ ...d, [id]: copied }));
+    setEdited((d) => ({ ...d, [id]: true }));
+    setJustSaved(false);
+  }
+  const getToken = tokenPage && (
+    <a className="btn addr-form__take" href={tokenPage} target="_blank" rel="noreferrer"><OutIcon />Get a token</a>
+  );
 
   const doing = onState(status, name, title, what);
 
@@ -262,52 +296,69 @@ export default function IntegrationForm({ props, name }: { props: IntegrationFor
         {(fields || []).map((f) => (
           <div className="field" key={f.id}>
             <label>{f.label}{f.optional && <span style={{ color: 'var(--ink-3)', fontWeight: 400, marginLeft: 6 }}>optional</span>}</label>
-            <div style={{ position: 'relative' }}>
-              <input
-                {...maskedInput(!!f.secret && !shown[f.id] && !demo)}
-                // the demo's keys are not needed, and real ones are never typed into it
-                disabled={demo}
-                // (not disabled while it is on: a key shown can be selected and copied)
-                readOnly={locked}
-                value={demo ? '' : dots(f) || draft[f.id] || ''}
-                placeholder={demo ? 'Not needed in the demo' : f.label}
-                style={{ paddingRight: f.secret ? 44 : 12 }}
-                // a key is one whole, whatever is in it: the browser would pick only the part up to the next - / + or =,
-                // and one longer than the field would be copied cut, unnoticed
-                onDoubleClick={f.secret ? (e) => e.currentTarget.select() : undefined}
-                // Keys/tokens: keep the browser's helpers away — no saving/autofill, no
-                // autocorrect/capitalisation on phones (they'd silently change the key), and no
-                // spellcheck (Chrome's enhanced spellcheck sends field text to Google).
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                // A pasted key often carries a trailing space/newline → "invalid key" with no hint.
-                onChange={(e) => {
-                  const text = dots(f) ? e.target.value.replaceAll('•', '') : e.target.value;
-                  const typed = f.verbatim ? text : text.trim();
-                  setDraft((d) => ({ ...d, [f.id]: typed }));
-                  setEdited((d) => ({ ...d, [f.id]: true }));
-                  setJustSaved(false);
-                }}
-              />
-              {f.secret && !demo && (
-                <button onClick={() => toggleShown(f.id)} title={shown[f.id] ? 'Hide' : 'Show'} aria-label={(shown[f.id] ? 'Hide ' : 'Show ') + f.label}
-                  style={{ position: 'absolute', right: 6, top: 6, width: 30, height: 28, border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 16, height: 16 }}>
-                    {shown[f.id] ? <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /> : <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM1 1l22 22" />}
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                </button>
-              )}
+            <div className={getToken && !touch ? 'addr-form__row' : undefined}>
+              <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                <input
+                  ref={tokenPage ? tokenField : undefined}
+                  {...maskedInput(!!f.secret && !shown[f.id] && !demo)}
+                  // the demo's keys are not needed, and real ones are never typed into it
+                  disabled={demo}
+                  // (not disabled while it is on: a key shown can be selected and copied)
+                  readOnly={locked}
+                  value={demo ? '' : dots(f) || draft[f.id] || ''}
+                  placeholder={demo ? 'Not needed in the demo' : f.label}
+                  style={{ paddingRight: f.secret ? 44 : 12 }}
+                  // a key is one whole, whatever is in it: the browser would pick only the part up to the next - / + or =,
+                  // and one longer than the field would be copied cut, unnoticed
+                  onDoubleClick={f.secret ? (e) => e.currentTarget.select() : undefined}
+                  // Keys/tokens: keep the browser's helpers away — no saving/autofill, no
+                  // autocorrect/capitalisation on phones (they'd silently change the key), and no
+                  // spellcheck (Chrome's enhanced spellcheck sends field text to Google).
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  // A pasted key often carries a trailing space/newline → "invalid key" with no hint.
+                  onChange={(e) => {
+                    const text = dots(f) ? e.target.value.replaceAll('•', '') : e.target.value;
+                    const typed = f.verbatim ? text : text.trim();
+                    setDraft((d) => ({ ...d, [f.id]: typed }));
+                    setEdited((d) => ({ ...d, [f.id]: true }));
+                    setJustSaved(false);
+                    setNotPasted(false);
+                  }}
+                />
+                {f.secret && !demo && (
+                  <button onClick={() => toggleShown(f.id)} title={shown[f.id] ? 'Hide' : 'Show'} aria-label={(shown[f.id] ? 'Hide ' : 'Show ') + f.label}
+                    style={{ position: 'absolute', right: 6, top: 6, width: 30, height: 28, border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 16, height: 16 }}>
+                      {shown[f.id] ? <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /> : <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM1 1l22 22" />}
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+              {!touch && getToken}
             </div>
+            {getToken && (
+              <>
+                {touch && (
+                  <div className="addr-form__takes">
+                    {getToken}
+                    {pastes && <button type="button" className="btn addr-form__take" onClick={() => { void pasteToken(f.id); }}><PasteIcon />Paste</button>}
+                  </div>
+                )}
+                <small className="hint" role="status">{notPasted ? NOT_PASTED
+                  : pastes ? 'Sign in on the page it opens and copy the token, then tap Paste.' : 'Sign in on the page it opens, copy the token and paste it here.'}</small>
+              </>
+            )}
             {ownKey && f.id === 'secret' && !demo && signingKey()}
           </div>
         ))}
         {help && !demo && (
           <a className="cfg-help" href={help.href} target="_blank" rel="noreferrer">
             {help.text}
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+            <OutIcon />
           </a>
         )}
         {!demo && (
