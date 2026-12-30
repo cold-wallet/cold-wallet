@@ -106,6 +106,8 @@ export default function IntegrationForm({ props, name }: { props: IntegrationFor
   function save() {
     keep(draft);
     setEdited({});
+    // (what was typed could be shown without the PIN; saved, it can't)
+    setShown({});
     setJustSaved(true);
   }
   /** A private key made here, kept at once: its public half may be on the exchange before anything else is saved. One
@@ -117,6 +119,7 @@ export default function IntegrationForm({ props, name }: { props: IntegrationFor
     keep({ ...saved, secret, ...(replaced ? { key: '' } : {}) });
     setDraft((d) => ({ ...d, secret, ...(replaced ? { key: '' } : {}) }));
     setEdited((e) => ({ ...e, secret: false, ...(replaced ? { key: false } : {}) }));
+    setShown((sh) => ({ ...sh, secret: false }));
     setJustSaved(false);
     setReplacingKey(false);
   }
@@ -144,13 +147,14 @@ export default function IntegrationForm({ props, name }: { props: IntegrationFor
   }, [justSaved]);
 
   const [shown, setShown] = useState<Record<string, boolean>>({});
-  // Keys and tokens are hidden; showing them asks for the PIN, once while this integration is open
-  // (a wallet without a PIN, e.g. the demo, has nothing to ask).
+  // Keys and tokens are hidden; showing a saved one asks for the PIN, once while this integration is open
+  // (a wallet without a PIN, e.g. the demo, has nothing to ask). One typed or pasted here and not saved yet is shown
+  // at once: who gave it knows it, and nothing of the saved one is left in its field (see dots).
   const [showAllowed, setShowAllowed] = useState(!props.userDataHolder.pinCodeEncrypted);
   const [askingPinFor, setAskingPinFor] = useState<string | null>(null);
   function toggleShown(id: string) {
     if (shown[id]) { setShown((sh) => ({ ...sh, [id]: false })); return; }
-    if (!showAllowed) { setAskingPinFor(id); return; }
+    if (!showAllowed && !edited[id]) { setAskingPinFor(id); return; }
     setShown((sh) => ({ ...sh, [id]: true }));
   }
 
@@ -259,7 +263,7 @@ export default function IntegrationForm({ props, name }: { props: IntegrationFor
     <div className="dlg__body">
       {askingPinFor && (
         // the wallet confirmed (a passkey, the PIN or the pass-phrase) before the saved keys are shown
-        <ConfirmWallet props={props} title="Show saved keys" purpose={`to show the ${title} keys`}
+        <ConfirmWallet props={props} title={`Show saved ${what}`} purpose={`to show the ${title} ${what}`}
                        onBack={() => setAskingPinFor(null)}
                        onChecked={() => { setShowAllowed(true); setShown((sh) => ({ ...sh, [askingPinFor]: true })); setAskingPinFor(null); }} />
       )}
@@ -328,7 +332,8 @@ export default function IntegrationForm({ props, name }: { props: IntegrationFor
                     setNotPasted(false);
                   }}
                 />
-                {f.secret && !demo && (
+                {/* (nothing to show in an empty one) */}
+                {f.secret && !demo && !!draft[f.id] && (
                   <button onClick={() => toggleShown(f.id)} title={shown[f.id] ? 'Hide' : 'Show'} aria-label={(shown[f.id] ? 'Hide ' : 'Show ') + f.label}
                     style={{ position: 'absolute', right: 6, top: 6, width: 30, height: 28, border: 0, background: 'none', color: 'var(--ink-3)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 16, height: 16 }}>

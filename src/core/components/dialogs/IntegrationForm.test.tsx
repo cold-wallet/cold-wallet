@@ -249,6 +249,17 @@ describe('Revolut X, signed for with a private key the user makes', () => {
     expect(toggle().disabled).toBe(false);
   });
 
+  it('one made here is hidden, also where the one typed before it was shown', async () => {
+    await add('revolutx');
+    await shown();
+    type('Revolut X private key', 'typed');
+    fireEvent.click(screen.getByRole('button', { name: 'Show Revolut X private key' }));
+    expect(field('Revolut X private key').value).toBe('typed');
+    type('Revolut X private key', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Make a key pair here' }));
+    expect(field('Revolut X private key').value).toMatch(/^•+$/);
+  });
+
   it('takes one made elsewhere, and shows the public half the exchange has of it', async () => {
     const { privateKey, publicKey } = pair();
     await add('revolutx');
