@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ColdWallet from './ColdWallet';
 import inMemoryStorageFactory from '../../web/storage/InMemoryStorageFactory';
-import { sealUserDataHolder } from '../services/storedWallet';
+import { initUserDataHolder, sealUserDataHolder } from '../services/storedWallet';
 import { newPinKey } from '../services/PinVault';
 import UserData, { UserSettings } from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
@@ -12,6 +12,7 @@ import ccxtConnector from '../integrations/ccxt/ccxtConnector';
 import ApiResponse from '../domain/ApiResponse';
 import { setVaultTimingsForTests, VAULT_TIMINGS } from './vault/useVault';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
+import { depth, settled, startOver } from '../utils/backTestKit';
 import InMemoryStorage from '../../web/storage/InMemoryStorage';
 // named as the app's storage factory names it: called while ColdWallet renders (see LocalStorageFactory)
 import { default as WalletCacheRepository } from '../../web/storage/walletCache';
@@ -124,6 +125,50 @@ describe('locking the open wallet', () => {
     await screen.findByText(/changed in another tab/);
     await enterPin('1111');
     expect(screen.queryByText('Export backup')).toBeNull();
+  });
+});
+
+// (entries kept from before the browser closed the tab: Chrome's Forward into one loads the page anew, which locks the
+// wallet. The browser counts no tap here, as where a passkey asked for by itself opens it)
+describe('history entries ahead kept from before the browser closed the tab', () => {
+  beforeEach(async () => {
+    await startOver(); // (what the tests before opened)
+    const url = location.href, all = [0, 1].map((index) => ({ url, sameDocument: true, index }));
+    Object.defineProperty(window, 'navigation', { value: { currentEntry: all[0], entries: () => all }, configurable: true });
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: false }, configurable: true });
+  });
+  afterEach(async () => {
+    await startOver();
+    delete (window as unknown as { navigation?: unknown }).navigation;
+    delete (navigator as unknown as { userActivation?: unknown }).userActivation;
+  });
+
+  it('are taken away as the wallet opens, not on the lock screen, and once', async () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    await showLocked();
+    await screen.findByText('Enter PIN');
+    await settled();
+    expect(push).not.toHaveBeenCalled();
+    await enterPin('2580');
+    await settled();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(depth()).toBe(0);
+    fireEvent.click(screen.getByTitle('Lock'));
+    await enterPin('2580');
+    await settled();
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('are left in the demo, which has nothing to lock', async () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    render(<ColdWallet startInDemoMode properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: memoryWallet(initUserDataHolder(new UserData(), true)).factory,
+      integrationUserDataStorageFactory: inMemoryStorageFactory,
+    }} />);
+    await screen.findByLabelText('Exit demo');
+    await settled();
+    expect(push).not.toHaveBeenCalled();
   });
 });
 

@@ -15,7 +15,8 @@
 // skips with its Back button the entries a page adds without a tap since its last move through the history
 // (Chrome's "history manipulation intervention"), which here would be all of them, so Back would leave
 // the page. Where an entry is needed again after Back (a step gone back to one with a Back of its own,
-// Back while that is disabled), the one Back went back from is gone forward into again.
+// Back while that is disabled), the one Back went back from is gone forward into again. (One is added without a
+// tap as the wallet opens, and gone back over at once, see walletOpened: the next tap undoes what Chrome made of it.)
 //
 // (So an entry of a window closed stays ahead in the history, as entries gone back over do, and the next
 // window opened goes into it. The browser's Forward goes into it too, which opens nothing, and comes
@@ -148,12 +149,12 @@ function markAs(d: number) {
 /** Entries just ahead that this very page hasn't been in, kept from before the browser closed the tab, are taken
  *  away. Chrome loads the page anew to go into one, and says nothing to the page before it does, so the browser's
  *  Forward (a swipe too) would lock an open wallet. Adding an entry takes them away, and it is gone back over at
- *  once: a Forward then stays within the page. Only on a tap or a character typed, as every entry (see the head of
- *  the file): most often the one that unlocks the wallet. */
-function dropAhead() {
+ *  once: a Forward then stays within the page. On a tap or a character typed, most often the one that unlocks the
+ *  wallet; `untouched`: without one (see walletOpened). */
+function dropAhead(untouched = false) {
   const tapped = (navigator as { userActivation?: { isActive: boolean } }).userActivation;
   // (not one the browser counts, a move or a load under way: with the next one)
-  if ((tapped && !tapped.isActive) || moving || leaving || queued || loading) return;
+  if ((!untouched && tapped && !tapped.isActive) || moving || leaving || queued || loading) return;
   stopWatching();
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;
@@ -171,12 +172,15 @@ function dropAhead() {
 let loading = false;
 const onLoading = () => { loading = true; };
 /** (after what the tap itself opens or closes) */
-const dropSoon = () => { setTimeout(dropAhead); };
+const dropSoon = () => { setTimeout(() => dropAhead()); };
 /** Only a character typed (of a PIN, say). Enter and Space press something, which is a click then; the browser's own
  *  keys (F5, Cmd+R) load the page just after they are told of here. (A browser filling a field in may give no `key`.) */
 const onTyped = (e: KeyboardEvent) => {
   if (e.key?.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) dropSoon();
 };
+/** The wallet has just been opened, maybe with no touch of the page: a passkey asked for by itself (scrolling isn't a
+ *  tap either). */
+export function walletOpened() { setTimeout(() => dropAhead(true)); }
 function watchTaps() {
   window.addEventListener('click', dropSoon, true);
   window.addEventListener('keydown', onTyped, true);

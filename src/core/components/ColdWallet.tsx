@@ -14,6 +14,7 @@ import useUpdate, {type LockScreenState} from "../utils/useUpdate";
 import {lockReasonBeforeUpdate, passkeyAskedBeforeUpdate, updateTo} from "../utils/update";
 import {useFoundNewer} from "../utils/latePart";
 import {onDevSite} from "../utils/devSite";
+import {walletOpened} from "../utils/useBackCloses";
 import useLockTrace from "../utils/lockTrace";
 import UserData from "../domain/UserData";
 import useCoinGeckoLoader from "../integrations/coingecko/useCoinGeckoLoader";
@@ -100,6 +101,8 @@ export default function ColdWallet(
 
     // a wallet of the user's own is open: not the demo, not locked, with a PIN
     const walletOpen = loggedIn && !isDemoMode && !shouldEnterPinCode && userDataHolder.pinCodeEncrypted;
+    const opened = !!walletOpen;
+    useEffect(() => { if (opened) walletOpened(); }, [opened]);
     const {termsChanged, acknowledgeTerms} = useTermsNote({walletOpen, userData, changeUserData, termsAndPolicyAgreed});
 
     const historyStore = properties.historyStore;
