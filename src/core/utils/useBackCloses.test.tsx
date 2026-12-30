@@ -348,6 +348,38 @@ describe('useBackCloses', () => {
       expect(screen.queryByText('close outer')).toBeNull();
     });
 
+    // (the browser's own keys load the page just after the page is told of them, and the move would take that back;
+    // Enter and Space are a click then, where they press something)
+    it.each([['F5', { key: 'F5' }], ['Cmd+R', { key: 'r', metaKey: true }], ['Ctrl+R', { key: 'r', ctrlKey: true }], ['Alt and a letter', { key: 'd', altKey: true }],
+      ['Tab', { key: 'Tab' }], ['Enter', { key: 'Enter' }], ['Space', { key: ' ' }]])('not on %s; with the next tap', async (_, key) => {
+      expect(await movesOn(() => { fireEvent.keyDown(document.body, key); }, 1)).toEqual({ added: 0, went: [] });
+      expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
+    });
+
+    it('not on a key without a name (a browser filling a field in): no error either', async () => {
+      const onError = vi.fn((e: ErrorEvent) => e.preventDefault());
+      window.addEventListener('error', onError);
+      try {
+        expect(await movesOn(() => { document.body.dispatchEvent(new Event('keydown', { bubbles: true })); }, 1)).toEqual({ added: 0, went: [] });
+        expect(onError).not.toHaveBeenCalled();
+      } finally { window.removeEventListener('error', onError); }
+    });
+
+    // (Chrome takes the load back for a move through the history)
+    const load = () => { window.dispatchEvent(new Event('beforeunload')); };
+    it.each([['begun before the tap', () => { load(); tap(); }], ['begun by the tap itself', () => { tap(); load(); }],
+      ['a character typed meanwhile', () => { load(); fireEvent.keyDown(document.body, { key: '7' }); }]])('not while a page is being loaded: %s', async (_, doIt) => {
+      expect(await movesOn(doIt, 1)).toEqual({ added: 0, went: [] });
+      expect(await movesOn(tap, 1)).toEqual({ added: 0, went: [] });
+    });
+
+    it.each([['taken back', () => stay()], ['made, and the page come back to as it was', () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); }]])('a load %s: with the next tap', async (_, over) => {
+      load();
+      over();
+      await settled();
+      expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
+    });
+
     it('taken away also where what is tapped keeps the tap to itself', async () => {
       render(<button onClick={(e) => { e.nativeEvent.stopImmediatePropagation(); e.stopPropagation(); }}>own</button>);
       expect(await movesOn(() => { fireEvent.click(screen.getByText('own')); }, 1)).toEqual({ added: 1, went: [-1] });

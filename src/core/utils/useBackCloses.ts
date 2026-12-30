@@ -148,12 +148,12 @@ function markAs(d: number) {
 /** Entries just ahead that this very page hasn't been in, kept from before the browser closed the tab, are taken
  *  away. Chrome loads the page anew to go into one, and says nothing to the page before it does, so the browser's
  *  Forward (a swipe too) would lock an open wallet. Adding an entry takes them away, and it is gone back over at
- *  once: a Forward then stays within the page. Only on a tap or a key, as every entry (see the head of the file):
- *  most often the one that unlocks the wallet. */
+ *  once: a Forward then stays within the page. Only on a tap or a character typed, as every entry (see the head of
+ *  the file): most often the one that unlocks the wallet. */
 function dropAhead() {
   const tapped = (navigator as { userActivation?: { isActive: boolean } }).userActivation;
-  // (not one the browser counts, or a move under way: with the next one)
-  if ((tapped && !tapped.isActive) || moving || leaving || queued) return;
+  // (not one the browser counts, a move or a load under way: with the next one)
+  if ((tapped && !tapped.isActive) || moving || leaving || queued || loading) return;
   stopWatching();
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;
@@ -165,15 +165,27 @@ function dropAhead() {
   addEntry(1);
   settle();
 }
+/** Another page, or this one anew, is on its way: Chrome would take that load back for a move through the history (a
+ *  reload, "Exit demo" and the lock screen's update were lost so). One stopped by hand isn't told of: nothing is
+ *  taken away then until the page is loaded again. */
+let loading = false;
+const onLoading = () => { loading = true; };
 /** (after what the tap itself opens or closes) */
 const dropSoon = () => { setTimeout(dropAhead); };
+/** Only a character typed (of a PIN, say). Enter and Space press something, which is a click then; the browser's own
+ *  keys (F5, Cmd+R) load the page just after they are told of here. (A browser filling a field in may give no `key`.) */
+const onTyped = (e: KeyboardEvent) => {
+  if (e.key?.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) dropSoon();
+};
 function watchTaps() {
   window.addEventListener('click', dropSoon, true);
-  window.addEventListener('keydown', dropSoon, true);
+  window.addEventListener('keydown', onTyped, true);
+  window.addEventListener('beforeunload', onLoading);
 }
 function stopWatching() {
   window.removeEventListener('click', dropSoon, true);
-  window.removeEventListener('keydown', dropSoon, true);
+  window.removeEventListener('keydown', onTyped, true);
+  window.removeEventListener('beforeunload', onLoading);
 }
 
 /** an entry for a window `d` deep, gone into */
@@ -296,7 +308,7 @@ if (typeof window !== 'undefined') {
   // come back to as it was (the back-forward cache) after a page gone to from it (with a
   // window open the page is on its entry still, which Back then goes back from)
   const unknown = () => { known = 0; };
-  const shown = (e: PageTransitionEvent) => { if (e.persisted) known = depth(); };
+  const shown = (e: PageTransitionEvent) => { if (e.persisted) { known = depth(); loading = false; } };
   window.addEventListener('hashchange', unknown);
   window.addEventListener('pageshow', shown);
   unload = () => {
@@ -340,6 +352,7 @@ export function leave(then: () => void) {
 /** The page isn't left after all (a load taken back): what is still open gets its entries again. */
 export function stay() {
   leaving = null;
+  loading = false;
   soon();
 }
 
@@ -352,6 +365,7 @@ export function forgetAllForTests() {
   moving = false;
   queued = false;
   leaving = null;
+  loading = false;
   known = 0;
   stopWatching();
   watchTaps();
