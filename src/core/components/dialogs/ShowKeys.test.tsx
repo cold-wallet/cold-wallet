@@ -11,7 +11,7 @@ function typePin(pin: string) {
   fireEvent.keyDown(window, { key: 'Enter' });
 }
 
-const NAMES: Record<string, string> = { binance: 'Binance', okx: 'OKX' };
+const NAMES: Record<string, string> = { binance: 'Binance', okx: 'OKX', monobank: 'Monobank' };
 
 function settingsFor(name: string, over: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
@@ -93,6 +93,63 @@ it('a hidden saved key is not in its field; what is typed there is a new one', (
   fireEvent.change(secret, { target: { value: '•'.repeat(13) } });
   expect(secret.value).toBe('');
   expect(save().disabled).toBe(true);
+});
+
+describe('a key that is not saved', () => {
+  const NONE = { userData: { id: 'u', assets: [], settings: {} } };
+  const SAVED = { userData: { id: 'u', assets: [], settings: { binanceIntegrationApiKey: 'BINANCE-KEY', binanceIntegrationApiSecret: 'BINANCE-SECRET' } } };
+  const eye = (label: string) => screen.queryByRole('button', { name: new RegExp(`^(Show|Hide) ${label}$`) });
+  const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+  const asked = () => screen.queryByRole('dialog', { name: /^Show saved/ });
+
+  it('has no button to show it while its field is empty', () => {
+    settingsFor('binance', NONE);
+    expect([eye('Binance API key'), eye('Binance API secret')]).toEqual([null, null]);
+    type('Binance API key', 'NEW');
+    expect([!!eye('Binance API key'), eye('Binance API secret')]).toEqual([true, null]);
+    type('Binance API key', '');
+    expect(eye('Binance API key')).toBeNull();
+  });
+
+  it('is shown without the PIN', () => {
+    settingsFor('binance', NONE);
+    type('Binance API key', 'NEW');
+    expect(field('Binance API key').type).toBe('password');
+    show('Binance API key');
+    expect(asked()).toBeNull();
+    expect([field('Binance API key').type, field('Binance API key').value]).toEqual(['text', 'NEW']);
+  });
+
+  it('typed over a saved one, shows nothing of that one, nor the others that are saved', async () => {
+    settingsFor('binance', SAVED);
+    type('Binance API key', '•'.repeat(11) + 'N');
+    show('Binance API key');
+    expect(asked()).toBeNull();
+    expect(field('Binance API key').value).toBe('N');
+    show('Binance API secret');
+    expect(asked()).toBeTruthy();
+    expect(field('Binance API secret').value).toBe('•'.repeat(14));
+  });
+
+  it('is hidden as it is saved, and from then on asks for the PIN; another one shown doesn\'t show it', async () => {
+    settingsFor('binance', { ...SAVED, saveIntegrationKeys: vi.fn() });
+    type('Binance API key', 'NEW');
+    show('Binance API key');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect([field('Binance API key').type, field('Binance API key').value]).toEqual(['password', '•••']);
+    show('Binance API secret');
+    expect(asked()).toBeTruthy();
+    typePin('2580');
+    await waitFor(() => expect(field('Binance API secret').type).toBe('text'));
+    expect(field('Binance API key').value).toBe('•••');
+  });
+});
+
+it('the PIN is asked for "the token" where that is what is saved', async () => {
+  settingsFor('monobank', { userData: { id: 'u', assets: [], settings: { monobankIntegrationToken: 'tok' } } });
+  show('Monobank API token');
+  await screen.findByRole('dialog', { name: 'Show saved token' });
+  expect(screen.getByText(/to show the Monobank token/)).toBeTruthy();
 });
 
 describe('showing saved keys', () => {
