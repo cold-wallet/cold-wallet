@@ -10,6 +10,8 @@ import { trackedAddress } from '../../integrations/metamask/walletAddresses';
 import { widerKey } from '../../integrations/chains/chainAddresses';
 import { isTouch } from '../../utils/qrCamera';
 import { useHasCamera } from '../../utils/useWalletWays';
+import { canPaste as canPasteHere, NOT_PASTED } from '../../utils/pasting';
+import PasteIcon from './PasteIcon';
 import QrScan from './QrScan';
 
 /** What is read of an address of each network, said once it is pasted. */
@@ -28,16 +30,12 @@ const readOfKey = (coins: string) =>
 const QrIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" /></svg>
 );
-const PasteIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>
-);
 
 /** How to come by the address, by what there is here to take it with. */
 const howTo = (paste: boolean, scan: boolean) => paste
   ? `In your wallet’s app open Receive and copy the address, then tap Paste.${scan ? ' Scan QR reads one off another screen or a hardware wallet.' : ''}`
   : scan ? 'In your wallet’s app open Receive: scan the QR there, or copy the address and paste it.'
     : 'In your wallet’s app open Receive, copy the address and paste it here.';
-const NOT_PASTED = 'The browser didn’t give what was copied: paste it into the field.';
 
 interface AddressFormProps {
   /** over the form; the camera has one of its own */
@@ -64,7 +62,7 @@ export default function AddressForm({ head, tracked, initial = '', renaming, key
   // On a phone the wallet is on the same screen, so what is copied there is pasted with a tap; a laptop reads it off the
   // phone with its camera. (Not asked for, nor its library loaded, before that is pressed.)
   const touch = isTouch();
-  const canPaste = touch && !!navigator.clipboard?.readText;
+  const canPaste = canPasteHere();
   const camera = !!useHasCamera();
   const [scanning, setScanning] = useState(false);
   const [notPasted, setNotPasted] = useState(false);

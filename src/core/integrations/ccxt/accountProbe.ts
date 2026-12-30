@@ -95,7 +95,3 @@ export async function probe(exchange: string, instance: Record<string, unknown>)
     }
     return found;
 }
-
-/** The dev site and this computer: not the app's own address. */
-export const onDevSite = (host = globalThis.location?.hostname): boolean =>
-    host === 'dev.cold-wallet.app' || host === 'localhost' || host === '127.0.0.1';

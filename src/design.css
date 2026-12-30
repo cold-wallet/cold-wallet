@@ -1616,6 +1616,9 @@ body:has(.scrim) { overflow: hidden; }
 .btn.addr-form__take { display: flex; align-items: center; justify-content: center; gap: 8px; height: auto; min-height: 38px; padding: 0 14px; white-space: nowrap; }
 .addr-form__row .addr-form__take { flex: none; }
 .addr-form__take svg { width: 17px; height: 17px; flex: none; }
+/* a token's (see IntegrationForm): a link to the page that gives it, as tall as the field it stands by */
+a.addr-form__take { text-decoration: none; }
+.addr-form__row a.addr-form__take { min-height: 0; }
 /* what the camera sees (see QrScan), and where to hold the QR */
 .qr-view { position: relative; overflow: hidden; aspect-ratio: 16 / 9; max-height: calc(var(--h) * 50); width: 100%; border: 1px solid var(--line-2); border-radius: var(--r-md); background: #000; }
 .qr-view[hidden] { display: none; }
@@ -1827,6 +1830,10 @@ body:has(.scrim) { overflow: hidden; }
 .vault[data-cover] .vault__card { opacity: 0; transform: scale(.97); pointer-events: none; }
 /* (gone at once as the page is left; it fades in once the PIN may be typed) */
 .vault[data-cover] .vault__card { transition: none; }
+
+/* on the dev site only: what locked the wallet (see lockTrace). Over the card where there is no room under it */
+.lock-trace { position: absolute; left: 12px; right: 12px; bottom: 8px; pointer-events: none; text-align: center; font-size: 10px; line-height: 1.3; color: var(--ink-3); }
+.lock-trace p { margin: 2px auto 0; max-width: 520px; }
 
 /* The glow while the PIN is checked: a soft light behind the shield that only fades in and out (a
    filter on the emblem would be redrawn on every frame of the turning snowflake). It fades as the

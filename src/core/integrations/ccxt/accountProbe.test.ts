@@ -1,4 +1,4 @@
-import {errorShape, onDevSite, probe, PROBES, shapeOf} from './accountProbe';
+import {errorShape, probe, PROBES, shapeOf} from './accountProbe';
 
 describe('the probe of an exchange\'s accounts', () => {
   it('shows the shape of an answer without amounts, ids or names', () => {
@@ -41,9 +41,5 @@ describe('the probe of an exchange\'s accounts', () => {
     expect(asked).toEqual(PROBES.whitebit.map(([m]) => m));
     expect(found.v4PrivatePostMainAccountSmartInvestments).toEqual({error: 'Error', said: 'not allowed'});
     expect(found.v4PrivatePostCollateralAccountBalance).toEqual({BTC: '+', k: '+'});
-  });
-
-  it('is only on the dev site and this computer', () => {
-    expect(['dev.cold-wallet.app', 'localhost', 'cold-wallet.app', 'www.cold-wallet.app'].map((h) => onDevSite(h))).toEqual([true, true, false, false]);
   });
 });
