@@ -295,6 +295,155 @@ describe('useBackCloses', () => {
     expect(screen.queryByText('close outer')).toBeNull();
   });
 
+  // (the browser not making the move: nothing says so)
+  it.each([['the window', 1], ['the window inside', 2]])('gone back over the entry of %s closed, and the browser doesn\'t move: the next one still has an entry, and Back closes it', async (_, deep) => {
+    render(<Page startOpen startInner={deep === 2} />);
+    await settled();
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    try {
+      fireEvent.click(screen.getByText(deep === 2 ? 'close inner' : 'close outer'));
+      await act(() => new Promise((r) => setTimeout(r, 850)));
+      expect(go).toHaveBeenCalledTimes(1);
+      expect(depth()).toBe(deep - 1);
+    } finally { go.mockRestore(); }
+    fireEvent.click(screen.getByText(deep === 2 ? 'open inner' : 'open'));
+    await settled();
+    expect(depth()).toBe(deep);
+    await back();
+    expect(screen.queryByText(deep === 2 ? 'close inner' : 'close outer')).toBeNull();
+    expect(!!screen.queryByText('close outer')).toBe(deep === 2);
+    expect(depth()).toBe(deep - 1);
+  });
+
+  // (Chrome loads the page anew to go into one kept from before it closed the tab: its Forward would lock the wallet)
+  describe('entries ahead kept from before the browser closed the tab', () => {
+    const activation = (isActive: boolean) => Object.defineProperty(navigator, 'userActivation', { value: { isActive }, configurable: true });
+    afterEach(() => { delete (navigator as unknown as { userActivation?: unknown }).userActivation; });
+    /** what `act` adds and how it moves, with `ahead` entries of this page ahead, then `other` of another page */
+    async function movesOn(doIt: () => void, ahead: number, other = 0) {
+      const hide = showEntries(() => ahead, other);
+      const push = vi.spyOn(window.history, 'pushState'), go = vi.spyOn(window.history, 'go');
+      try {
+        doIt();
+        await settled();
+        return { added: push.mock.calls.length, went: go.mock.calls.map(([n]) => n) };
+      } finally { push.mockRestore(); go.mockRestore(); hide(); }
+    }
+    const tap = () => { fireEvent.click(document.body); };
+
+    it.each([['a tap', tap], ['a key', () => { fireEvent.keyDown(document.body, { key: '7' }); }]])('taken away on %s, once: an entry added and gone back over, the router\'s state and what is open as they were', async (_, doIt) => {
+      window.history.replaceState({ idx: 4 }, '');
+      render(<Page />);
+      await settled();
+      expect(await movesOn(doIt, 2)).toEqual({ added: 1, went: [-1] });
+      expect([depth(), window.history.state.idx]).toEqual([0, 4]);
+      expect(await movesOn(doIt, 2)).toEqual({ added: 0, went: [] });
+      // Forward goes into the page's own one now, and comes straight back
+      await forward();
+      expect(depth()).toBe(0);
+      expect(screen.queryByText('close outer')).toBeNull();
+      // a window opened then goes into it as well
+      expect(await movesOn(() => { fireEvent.click(screen.getByText('open')); }, 1)).toEqual({ added: 0, went: [1] });
+      await back();
+      expect(screen.queryByText('close outer')).toBeNull();
+    });
+
+    // (the browser's own keys load the page just after the page is told of them, and the move would take that back;
+    // Enter and Space are a click then, where they press something)
+    it.each([['F5', { key: 'F5' }], ['Cmd+R', { key: 'r', metaKey: true }], ['Ctrl+R', { key: 'r', ctrlKey: true }], ['Alt and a letter', { key: 'd', altKey: true }],
+      ['Tab', { key: 'Tab' }], ['Enter', { key: 'Enter' }], ['Space', { key: ' ' }]])('not on %s; with the next tap', async (_, key) => {
+      expect(await movesOn(() => { fireEvent.keyDown(document.body, key); }, 1)).toEqual({ added: 0, went: [] });
+      expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
+    });
+
+    it('not on a key without a name (a browser filling a field in): no error either', async () => {
+      const onError = vi.fn((e: ErrorEvent) => e.preventDefault());
+      window.addEventListener('error', onError);
+      try {
+        expect(await movesOn(() => { document.body.dispatchEvent(new Event('keydown', { bubbles: true })); }, 1)).toEqual({ added: 0, went: [] });
+        expect(onError).not.toHaveBeenCalled();
+      } finally { window.removeEventListener('error', onError); }
+    });
+
+    // (Chrome takes the load back for a move through the history)
+    const load = () => { window.dispatchEvent(new Event('beforeunload')); };
+    it.each([['begun before the tap', () => { load(); tap(); }], ['begun by the tap itself', () => { tap(); load(); }],
+      ['a character typed meanwhile', () => { load(); fireEvent.keyDown(document.body, { key: '7' }); }]])('not while a page is being loaded: %s', async (_, doIt) => {
+      expect(await movesOn(doIt, 1)).toEqual({ added: 0, went: [] });
+      expect(await movesOn(tap, 1)).toEqual({ added: 0, went: [] });
+    });
+
+    it.each([['taken back', () => stay()], ['made, and the page come back to as it was', () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); }]])('a load %s: with the next tap', async (_, over) => {
+      load();
+      over();
+      await settled();
+      expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
+    });
+
+    it('taken away also where what is tapped keeps the tap to itself', async () => {
+      render(<button onClick={(e) => { e.nativeEvent.stopImmediatePropagation(); e.stopPropagation(); }}>own</button>);
+      expect(await movesOn(() => { fireEvent.click(screen.getByText('own')); }, 1)).toEqual({ added: 1, went: [-1] });
+    });
+
+    it('not without a tap the browser counts (it would skip the page\'s own entry on Back); with the next one', async () => {
+      activation(false);
+      expect(await movesOn(tap, 1)).toEqual({ added: 0, went: [] });
+      activation(true);
+      expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
+    });
+
+    it('a window opened with the tap has its entry in their place: nothing else added', async () => {
+      render(<Page />);
+      await settled();
+      expect(await movesOn(() => { fireEvent.click(screen.getByText('open')); }, 2)).toEqual({ added: 1, went: [] });
+      expect(depth()).toBe(1);
+      await back();
+      expect(screen.queryByText('close outer')).toBeNull();
+    });
+
+    it('a move under way: with the next tap', async () => {
+      render(<Page startOpen />);
+      await settled();
+      // (one of its own closed as the tap comes)
+      expect((await movesOn(() => { fireEvent.click(screen.getByText('close outer')); }, 1)).added).toBe(0);
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+      expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
+    });
+
+    // (Forward goes to them as it should: another page of the site, or the same address loaded at another time)
+    it.each([['another page', '/terms', true], ['the same address, loaded apart', '', false]])('left alone: %s ahead', async (_, path, sameDocument) => {
+      const url = location.href, all = [{ url, sameDocument: true, index: 0 }, { url: path ? new URL(path, url).href : url, sameDocument, index: 1 }];
+      Object.defineProperty(window, 'navigation', { value: { currentEntry: all[0], entries: () => all }, configurable: true });
+      const push = vi.spyOn(window.history, 'pushState');
+      try {
+        tap();
+        await settled();
+        expect(push).not.toHaveBeenCalled();
+      } finally { push.mockRestore(); delete (window as unknown as { navigation?: unknown }).navigation; }
+    });
+
+    it('none ahead: not looked for again on later taps', async () => {
+      expect(await movesOn(tap, 0)).toEqual({ added: 0, went: [] });
+      const entries = vi.fn(() => []);
+      Object.defineProperty(window, 'navigation', { value: { currentEntry: { url: location.href, sameDocument: true, index: 0 }, entries }, configurable: true });
+      try {
+        tap();
+        await settled();
+        expect(entries).not.toHaveBeenCalled();
+      } finally { delete (window as unknown as { navigation?: unknown }).navigation; }
+    });
+
+    it('left alone where they are the page\'s own, and where the browser doesn\'t show its entries', async () => {
+      render(<Page startOpen />);
+      await settled();
+      await back();
+      expect(depth()).toBe(0);
+      expect(await movesOn(tap, 1)).toEqual({ added: 0, went: [] });
+      const push = vi.spyOn(window.history, 'pushState');
+      try { tap(); await settled(); expect(push).not.toHaveBeenCalled(); } finally { push.mockRestore(); }
+    });
+  });
+
   it('a page left with windows open goes back over their entries first (each would be a Back that loads it again)', async () => {
     render(<Page startOpen startInner />);
     await settled();

@@ -20,7 +20,8 @@
 // (So an entry of a window closed stays ahead in the history, as entries gone back over do, and the next
 // window opened goes into it. The browser's Forward goes into it too, which opens nothing, and comes
 // straight back. Only into one this very page has been in: the browser loads the page anew to go into one kept
-// from before it closed the tab to save memory, and a page loaded anew is a locked wallet. In these entries
+// from before it closed the tab to save memory, and a page loaded anew is a locked wallet. Those are taken
+// away as soon as they can be, for the browser's Forward would go into one too (see dropAhead). In these entries
 // the browser doesn't put back where the page was scrolled: the page
 // under a window stays where it is.)
 
@@ -86,12 +87,13 @@ function ahead(): number {
 
 /** the `n` entries just behind are this page's, moved to as within it (a browser that loads an earlier
  *  load's entries anew would load the page again: not gone back over then). Where the browser doesn't
- *  show its entries, taken as so: Chrome and Firefox both move to them within the page. */
+ *  show its entries, taken as so: Chrome, Firefox and Safari move to them within the page. */
 function behindOwn(n: number): boolean {
   const nav = (window as unknown as { navigation?: Nav }).navigation;
   const here = nav?.currentEntry;
-  if (!nav || !here) return true;
-  if (here.index < n) return false;
+  // (also where it shows fewer than there are, as WebKit does once it ended the page's process and loaded the
+  // page again: it moves to them within the page)
+  if (!nav || !here || here.index < n) return true;
   const all = nav.entries();
   for (let i = here.index - n; i < here.index; i++) {
     if (!all[i]?.sameDocument || all[i].url !== here.url) return false;
@@ -121,18 +123,79 @@ function settle() {
       }, 400);
       return;
     }
-    for (let d = at + 1; d <= open; d++) {
-      // (the router's own state kept: it is the same page)
-      ownPush({ ...(window.history.state ?? {}), [KEY]: { depth: d } });
-      // (in the window's entry the scroll isn't put back: going into it later, the page under it would
-      // jump to where it was then)
-      window.history.scrollRestoration = 'manual';
-      known = d;
-    }
+    for (let d = at + 1; d <= open; d++) addEntry(d);
   } else if (open < at) {
     moving = true;
+    const seen = moved;
     window.history.go(open - at);
+    // (the browser not moving: this entry is that of what is still open from now on, or the next window
+    // would wait for the move for good, with no entry of its own for Back to close it by)
+    setTimeout(() => {
+      if (moved !== seen || !moving || leaving) return;
+      moving = false;
+      markAs(open);
+      known = open;
+      settle();
+    }, 800);
   }
+}
+
+/** the entry the page is on is that of the window `d` deep from now on (0: the page's own) */
+function markAs(d: number) {
+  window.history.replaceState({ ...window.history.state, [KEY]: d > 0 ? { depth: d } : undefined }, '');
+}
+
+/** Entries just ahead that this very page hasn't been in, kept from before the browser closed the tab, are taken
+ *  away. Chrome loads the page anew to go into one, and says nothing to the page before it does, so the browser's
+ *  Forward (a swipe too) would lock an open wallet. Adding an entry takes them away, and it is gone back over at
+ *  once: a Forward then stays within the page. Only on a tap or a character typed, as every entry (see the head of
+ *  the file): most often the one that unlocks the wallet. */
+function dropAhead() {
+  const tapped = (navigator as { userActivation?: { isActive: boolean } }).userActivation;
+  // (not one the browser counts, a move or a load under way: with the next one)
+  if ((tapped && !tapped.isActive) || moving || leaving || queued || loading) return;
+  stopWatching();
+  const nav = (window as unknown as { navigation?: Nav }).navigation;
+  const here = nav?.currentEntry;
+  const next = here ? nav?.entries()[here.index + 1] : undefined;
+  // (an entry of another page is left there: Forward loads that page, as it should)
+  if (!here || !next?.sameDocument || next.url !== here.url) return;
+  // (its own ones, or a window open: the entry added for it took those ahead away)
+  if (known > 0) return;
+  addEntry(1);
+  settle();
+}
+/** Another page, or this one anew, is on its way: Chrome would take that load back for a move through the history (a
+ *  reload, "Exit demo" and the lock screen's update were lost so). One stopped by hand isn't told of: nothing is
+ *  taken away then until the page is loaded again. */
+let loading = false;
+const onLoading = () => { loading = true; };
+/** (after what the tap itself opens or closes) */
+const dropSoon = () => { setTimeout(dropAhead); };
+/** Only a character typed (of a PIN, say). Enter and Space press something, which is a click then; the browser's own
+ *  keys (F5, Cmd+R) load the page just after they are told of here. (A browser filling a field in may give no `key`.) */
+const onTyped = (e: KeyboardEvent) => {
+  if (e.key?.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) dropSoon();
+};
+function watchTaps() {
+  window.addEventListener('click', dropSoon, true);
+  window.addEventListener('keydown', onTyped, true);
+  window.addEventListener('beforeunload', onLoading);
+}
+function stopWatching() {
+  window.removeEventListener('click', dropSoon, true);
+  window.removeEventListener('keydown', onTyped, true);
+  window.removeEventListener('beforeunload', onLoading);
+}
+
+/** an entry for a window `d` deep, gone into */
+function addEntry(d: number) {
+  // (the router's own state kept: it is the same page)
+  ownPush({ ...(window.history.state ?? {}), [KEY]: { depth: d } });
+  // (in the window's entry the scroll isn't put back: going into it later, the page under it would
+  // jump to where it was then)
+  window.history.scrollRestoration = 'manual';
+  known = d;
 }
 
 /** once, after whatever else opens or closes at the same time (a window closing as another opens) */
@@ -240,16 +303,18 @@ if (typeof window !== 'undefined') {
   };
   window.addEventListener('popstate', onPop);
   window.addEventListener('keydown', onKey);
+  watchTaps();
   // entries ahead taken away other than by pushState: a link within the page (#…), or the page left and
   // come back to as it was (the back-forward cache) after a page gone to from it (with a
   // window open the page is on its entry still, which Back then goes back from)
   const unknown = () => { known = 0; };
-  const shown = (e: PageTransitionEvent) => { if (e.persisted) known = depth(); };
+  const shown = (e: PageTransitionEvent) => { if (e.persisted) { known = depth(); loading = false; } };
   window.addEventListener('hashchange', unknown);
   window.addEventListener('pageshow', shown);
   unload = () => {
     window.removeEventListener('popstate', onPop);
     window.removeEventListener('keydown', onKey);
+    stopWatching();
     window.removeEventListener('hashchange', unknown);
     window.removeEventListener('pageshow', shown);
     window.history.pushState = push;
@@ -259,7 +324,7 @@ if (typeof window !== 'undefined') {
   // entry from now on: with the mark left, closing the first window opened would go back out of the page
   if (depth() > 0) {
     if (behindOwn(depth())) soon();
-    else window.history.replaceState({ ...window.history.state, [KEY]: undefined }, '');
+    else markAs(0);
   }
 }
 
@@ -287,6 +352,7 @@ export function leave(then: () => void) {
 /** The page isn't left after all (a load taken back): what is still open gets its entries again. */
 export function stay() {
   leaving = null;
+  loading = false;
   soon();
 }
 
@@ -299,7 +365,10 @@ export function forgetAllForTests() {
   moving = false;
   queued = false;
   leaving = null;
+  loading = false;
   known = 0;
+  stopWatching();
+  watchTaps();
 }
 
 /** For tests only that load this module anew: this copy stops listening and leaves pushState as it was. */
