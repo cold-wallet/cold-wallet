@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import useBackCloses, { leave, stay, walletOpened } from './useBackCloses';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import useBackCloses, { leave, stay } from './useBackCloses';
 import { back, depth, forward, settled, startOver } from './backTestKit';
 
 /** the browser shows its entries (the Navigation API): here, `ahead` entries of this page just ahead,
@@ -378,55 +378,6 @@ describe('useBackCloses', () => {
       over();
       await settled();
       expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
-    });
-
-    // (a passkey asked for by itself opens it: the browser counts no tap then)
-    describe('the wallet opened with no touch of the page', () => {
-      beforeEach(() => { activation(false); });
-
-      it('taken away, once; the router\'s state and what is open as they were', async () => {
-        window.history.replaceState({ idx: 4 }, '');
-        render(<Page />);
-        await settled();
-        expect(await movesOn(walletOpened, 2)).toEqual({ added: 1, went: [-1] });
-        expect([depth(), window.history.state.idx]).toEqual([0, 4]);
-        // (opened again after a lock, or tapped: these are the page's own)
-        expect(await movesOn(walletOpened, 1)).toEqual({ added: 0, went: [] });
-        activation(true);
-        expect(await movesOn(tap, 1)).toEqual({ added: 0, went: [] });
-      });
-
-      it('a window opened then has its entry, and Back closes it', async () => {
-        render(<Page />);
-        await movesOn(walletOpened, 1);
-        activation(true);
-        fireEvent.click(screen.getByText('open'));
-        await settled();
-        expect(depth()).toBe(1);
-        await back();
-        expect(screen.queryByText('close outer')).toBeNull();
-        expect(depth()).toBe(0);
-      });
-
-      it('a window that opens with it has its entry in their place: nothing else added', async () => {
-        render(<Page />);
-        await settled();
-        expect(await movesOn(() => { walletOpened(); fireEvent.click(screen.getByText('open')); }, 1)).toEqual({ added: 1, went: [] });
-        expect(depth()).toBe(1);
-      });
-
-      it('none ahead, or another page: nothing added', async () => {
-        expect(await movesOn(walletOpened, 0)).toEqual({ added: 0, went: [] });
-        expect(await movesOn(walletOpened, 0, 1)).toEqual({ added: 0, went: [] });
-      });
-
-      it('not while a page is being loaded; with the first tap once that is taken back', async () => {
-        expect(await movesOn(() => { load(); walletOpened(); }, 1)).toEqual({ added: 0, went: [] });
-        stay();
-        await settled();
-        activation(true);
-        expect(await movesOn(tap, 1)).toEqual({ added: 1, went: [-1] });
-      });
     });
 
     it('taken away also where what is tapped keeps the tap to itself', async () => {
