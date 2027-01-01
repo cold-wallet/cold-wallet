@@ -292,6 +292,37 @@ describe('Binance beside CoinGecko', () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
+  it('a first price is to come until all were asked, or only CoinGecko is left and may not be; never after an earlier visit', async () => {
+    const quiet = { id: 'quiet', ticker: 'QUIET', type: 'stock' as const }, apple = { id: 'apple', ticker: 'APPLE', type: 'stock' as const };
+    const storage = new InMemoryStorage();
+    answers(['quiet']);
+    binance(7);
+    const first = open({ needed: ['quiet'] }, storage);
+    expect(first.result.current.firstPriceComing(quiet)).toBe(true);
+    await pass(100); // Binance has no contract on it; CoinGecko wasn't asked yet
+    expect(first.result.current.firstPriceComing(quiet)).toBe(true);
+    for (let i = 0; i < 3; i++) await pass(1_000); // (then Gate, once the two had no price)
+    expect(first.result.current.firstPriceComing(quiet)).toBe(false);
+    first.unmount();
+
+    // the next visit knows of no price, and that there was none
+    const next = open({ needed: ['quiet'] }, storage);
+    expect(next.result.current.stockPrices).toEqual({});
+    expect(next.result.current.firstPriceComing(quiet)).toBe(false);
+    next.unmount();
+
+    // CoinGecko has to be left alone: only Binance is waited for
+    coinGeckoFailed();
+    let reply: (() => void) | undefined;
+    contracts.mockImplementation(() => new Promise((r) => { reply = () => r(fails<string[]>()); }));
+    const held = open({ needed: ['apple'] });
+    await pass(1_000);
+    expect(held.result.current.firstPriceComing(apple)).toBe(true);
+    reply?.();
+    await pass(10);
+    expect(held.result.current.firstPriceComing(apple)).toBe(false);
+  });
+
   it('CoinGecko asked to wait doesn\'t hold it back; its price is there on the next visit, kept with the wallet', async () => {
     answers();
     binance(7);

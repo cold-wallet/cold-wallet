@@ -148,7 +148,7 @@ export default function ColdWallet(
     const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
         useCoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
 
-    const {heldStockPrices, stockVisitPrices, stockPricesSince, stockPricePending, stockMayHavePrice, refreshStockPrices, stocksOffered} =
+    const {heldStockPrices, stockVisitPrices, stockPricesSince, stockPricePending, firstStockPriceComing, stockMayHavePrice, refreshStockPrices, stocksOffered} =
         useHeldStocks({assets: userData.assets, storageFactory: properties.storageFactory, active: marketActive,
             walletStorage: balanceStorage, walletStorageRead: balancesReadable});
 
@@ -401,7 +401,7 @@ export default function ColdWallet(
         monobankRates, monobankCurrencies, monobankRatesFresh, monobankRatesAt,
         coinGeckoPrices, coinGeckoVisitPrices, coinGeckoCurrencies, coinGeckoPricePending,
         savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh,
-        heldStockPrices, stockVisitPrices, stockPricePending,
+        heldStockPrices, stockVisitPrices, stockPricePending, firstStockPriceComing,
         allAssets, heldCoins,
         dashboardOpen: loggedIn && !shouldEnterPinCode && !pinSetupRequired,
     });

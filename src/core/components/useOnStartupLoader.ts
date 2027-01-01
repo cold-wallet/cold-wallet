@@ -30,7 +30,7 @@ export interface MarketSources {
     fiatRatesFresh: boolean,
     /** some holding has no price yet */
     pricesMissing: boolean,
-    /** some stock or fund held has no price yet, and one may come any moment (they come apart from the others, a
+    /** some stock or fund held has no price yet, and its first may come any moment (they come apart from the others, a
      *  little later: the total would jump just after it was shown) */
     stockPricesComing: boolean,
     /** the dashboard is what the app shows (unlocked or demo, no PIN to set first) */

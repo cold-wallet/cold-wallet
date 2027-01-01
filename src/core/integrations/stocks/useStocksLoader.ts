@@ -125,6 +125,14 @@ export default function useStocksLoader(
         return bothAsked(s) && (how === 'tried' || fromCoinGecko.asked[s.id] === 'answered')
             && (!contract || !forGate.includes(contract) || !!fromGate.asked[contract]);
     };
+    /** Its first price may come any moment: it is worth holding the market-data screen for. Not where a source has answered
+     *  this wallet on an earlier visit (what it has no price of then would hold up every opening), nor while CoinGecko has to
+     *  be left alone and Binance was asked. */
+    const firstPriceComing = (s: Paper): boolean => {
+        if (fromCoinGecko.answeredEarlier || fromBinance.answeredEarlier || stockAsked(s, 'tried')) return false;
+        const contract = contractOf(s);
+        return !fromCoinGecko.heldBack || (!!contract && !fromBinance.asked[contract]);
+    };
     const refreshStockPrices = () => Promise.all([fromCoinGecko.refresh(), fromBinance.refresh(), fromGate.refresh()]);
 
     // The list, for the search: asked for once it is needed, at most weekly.
@@ -145,5 +153,5 @@ export default function useStocksLoader(
         return listOnItsWay.current;
     };
 
-    return {stocks, loadStocks, stockPrices, stockCame, stockAsked, gateToCome, refreshStockPrices};
+    return {stocks, loadStocks, stockPrices, stockCame, stockAsked, gateToCome, firstPriceComing, refreshStockPrices};
 }
