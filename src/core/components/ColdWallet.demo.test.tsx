@@ -92,6 +92,32 @@ describe('the demo flag of a device without a wallet', () => {
   });
 });
 
+describe('the start screen', () => {
+  /** it was on the page, if only until the demo started just after the first render (the browser may draw that) */
+  async function shown(demo: boolean) {
+    const container = document.body.appendChild(document.createElement('div'));
+    const seen = new MutationObserver(() => undefined);
+    seen.observe(container, { childList: true, subtree: true });
+    render(<ColdWallet startInDemoMode={demo} properties={{
+      storageFactory: inMemoryStorageFactory,
+      userDataStorageFactory: noWallet(),
+      integrationUserDataStorageFactory: integrationStore().factory,
+    }} />, { container });
+    // (taken off again by now: among those removed)
+    const were = seen.takeRecords().flatMap((r) => [...r.addedNodes, ...r.removedNodes]).filter((n): n is Element => n instanceof Element);
+    await waitFor(() => expect(container.querySelector(demo ? '[aria-label="Exit demo"]' : '.welcome')).not.toBeNull());
+    return were.some((el) => el.matches('.welcome') || !!el.querySelector('.welcome'));
+  }
+
+  it('is never shown on the demo page, not even before the demo starts', async () => {
+    expect(await shown(true)).toBe(false);
+  });
+
+  it('is there at once in the app', async () => {
+    expect(await shown(false)).toBe(true);
+  });
+});
+
 describe('the demo page keeps to itself', () => {
   it('display preferences go to the demo\'s own store, not the shared one', async () => {
     const market = integrationStore();

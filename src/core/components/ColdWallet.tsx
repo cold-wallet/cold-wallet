@@ -475,7 +475,8 @@ export default function ColdWallet(
                     // "No holdings yet" for a moment
                     ? (balancesReadable ? <AssetsDashboard props={props} addFirst={opening.addAssetFirst}
                                                            onAddShown={opening.addAssetShown}/> : null)
-                    : <NotLoggedIn key={`start-${forgottenCount}`} props={props}/>
+                    // the demo page starts its demo just after the first render: the start screen would show for a moment
+                    : startInDemoMode ? null : <NotLoggedIn key={`start-${forgottenCount}`} props={props}/>
             }
             {vault.phase !== 'open' && !(shouldEnterPinCode && startingOver) && (
                 <Vault phase={vault.phase} cover={cover} onSkip={vault.skip}>
