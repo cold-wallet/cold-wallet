@@ -57,6 +57,22 @@ beforeEach(() => {
   api.getUserInfoAsync.mockReset();
 });
 
+it('its prices stay as they were when a later answer is a failure, as while Binance stops all trading for maintenance', async () => {
+  vi.useFakeTimers();
+  try {
+    api.fetchBinancePrices.mockResolvedValueOnce(ApiResponse.success(200, { BTCUSDT: '60000' }))
+      .mockResolvedValue(ApiResponse.fail(0, 'The prices came back nearly empty'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { result } = render(device());
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000); });
+    expect(api.fetchBinancePrices.mock.calls.length).toBeGreaterThan(1);
+    expect(result.current.binancePrices).toEqual({ BTCUSDT: '60000' });
+    expect(result.current.binancePricesLoaded).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe('Binance refresh, section by section', () => {
   it("keeps what Binance says its coins are on the device, for a later visit's balances", async () => {
     const storage = new InMemoryStorage();

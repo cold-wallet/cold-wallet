@@ -1,4 +1,4 @@
-import { buildDemoUserDataHolder, createDemoAssets, createDemoBinanceAssets, createDemoMetamaskAssets, createDemoMonobankAssets, createDemoOkxAssets, createDemoStocks, DEMO_STOCKS } from './index';
+import { buildDemoUserDataHolder, createDemoAssets, createDemoBinanceAssets, createDemoMetamaskAssets, createDemoMonobankAssets, createDemoOkxAssets, createDemoStocks, DEMO_COINS, DEMO_STOCKS } from './index';
 import { AssetType } from '../../domain/AssetDTO';
 import { paperOf } from '../../components/coldWallet/useHeldStocks';
 import { assetSource, isManual } from '../../ui/visual';
@@ -103,4 +103,8 @@ describe('the demo\'s stocks', () => {
     expect(assets.some((a) => a.type !== AssetType.stock)).toBe(true);
     expect(DEMO_STOCKS.some((s) => s.type === 'etf')).toBe(true);
   });
+});
+
+it('holds no coin that only CoinGecko prices (the exchanges trade DAI no more): the demo would open without its price', () => {
+  expect(DEMO_COINS).not.toContain('DAI');
 });

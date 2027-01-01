@@ -241,8 +241,9 @@ function pick<T>(list: T[]): T {
     return list[Math.min(list.length - 1, Math.floor(Math.random() * list.length))];
 }
 
-/** the coins a demo holds */
-export const DEMO_COINS = ["BTC", "ETH", "SOL", "USDT", "USDC", "DOT", "DAI", "BNB", "XRP", "XLM", "ADA"];
+/** the coins a demo holds: each with a price at the exchanges. (One that only CoinGecko prices, as DAI, would have none
+ *  when the demo opens: CoinGecko answers later, and turns many requests away.) */
+export const DEMO_COINS = ["BTC", "ETH", "SOL", "USDT", "USDC", "DOT", "LTC", "BNB", "XRP", "XLM", "ADA"];
 /** the fiat currencies a demo holds */
 export const DEMO_FIAT = ["UAH", "USD", "EUR", "GBP", "TRY", "PLN"];
 

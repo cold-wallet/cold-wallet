@@ -90,6 +90,13 @@ describe('PriceService for a coin with no price of its own', () => {
         expect(ps.usdOf('WXDAI', 'crypto', 10)).toBeCloseTo(9.98);
         expect(ps.transform('USD', 9.98, 'WXDAI')).toBeCloseTo(10);
     });
+
+    it('prices TON as GRAM, its name since 2026, at each source', () => {
+        const each = [new PriceService({ GRAMUSDT: '0.7' }, fx, {}, {}), new PriceService({}, fx, { 'GRAM-USDT': '0.7' }, {}),
+            new PriceService({}, fx, {}, { gram: { usd: 0.7, eur: 0.6, uah: 29 } })];
+        each.forEach((ps) => expect(ps.usdOf('TON', 'crypto', 10)).toBeCloseTo(7));
+        each.forEach((ps) => expect(ps.usdOf('GRAM', 'crypto', 10)).toBeCloseTo(7));
+    });
 });
 
 describe('PriceService for a holding of a kind', () => {

@@ -158,6 +158,18 @@ describe('CoinGecko: requests stay within its rate limit', () => {
     expect(coinsAsked(0)).toEqual(['BTC', 'USDT', 'XDAI']);
   });
 
+  it('asks for GRAM\'s price for TON, renamed to it: one may still come for it, and it has one once that came', async () => {
+    api.fetchCurrencies.mockResolvedValue(ApiResponse.success(200, { currencies:
+      { ...directory, GRAM: { id: 'the-open-network', symbol: 'gram', name: 'Gram (prev. Toncoin)' } }, tokens: {}, rest: [] }));
+    api.fetchPrices.mockResolvedValue(ApiResponse.success(200, { gram: { usd: 0.7 } }));
+    const { result } = renderHook(() => useCoinGeckoLoader(device(), ['TON'], useRefreshTracker()));
+    await flush(1_000);
+    expect(api.fetchPrices).toHaveBeenCalled();
+    expect(coinsAsked(0)).toContain('GRAM');
+    expect(coinsAsked(0)).not.toContain('TON');
+    expect(result.current.coinGeckoPricePending('TON')).toBe(false);
+  });
+
   it('asks for a coin picked in the add-asset dialog at once, but not for one whose price just came', async () => {
     api.fetchPrices.mockResolvedValueOnce(ApiResponse.success(200, { btc: { usd: 60000 } }))
       .mockResolvedValue(ApiResponse.success(200, { odd: { usd: 2 } }));

@@ -89,10 +89,19 @@ async function fromMarkets<T>(ask: (client: ReturnType<typeof Binance>) => Promi
     }
 }
 
+/** Fewer pairs than this is a broken answer, or trading stopped everywhere for a while (about 1,400 are traded). */
+export const PRICES_MIN_PAIRS = 100;
+
 const binanceApiClient = {
+    /** The prices of the pairs traded now. Binance gives the last price of the others too, most of them stopped years
+     *  ago: XMR's was a third of what it is worth. */
     fetchBinancePrices: async (): Promise<ApiResponse<{ [p: string]: string }>> => {
         try {
-            const prices = await fromMarkets<{ [p: string]: string }>((binance) => binance.prices());
+            // (the library passes any query on; its typings only know `symbol`)
+            type Prices = (q: { symbolStatus: 'TRADING' }) => Promise<{ [p: string]: string }>;
+            const prices = await fromMarkets((binance) => (binance.prices as unknown as Prices)({symbolStatus: 'TRADING'}));
+            // (the prices known so far stay)
+            if (Object.keys(prices).length < PRICES_MIN_PAIRS) return ApiResponse.fail(0, 'The prices came back nearly empty');
             return ApiResponse.success(200, prices,)
         } catch (caught) {
             const error = failedRequest(caught);
