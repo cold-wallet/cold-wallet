@@ -395,7 +395,7 @@ export default function ColdWallet(
         loadBalances: loadIntegrationBalances, dropBalances: dropIntegrationBalances,
     });
 
-    const {priceService, loaded, syncing, pricesStale, pricePending, currencyOptions} = usePrices({
+    const {priceService, loaded, heldStocks, syncing, pricesStale, pricePending, currencyOptions} = usePrices({
         binancePrices, binancePricesLoaded, binancePricesAnswered, binanceCurrenciesAnswered, binanceCurrencies,
         okxPrices, okxPricesLoaded, okxPricesAnswered, okxCurrenciesAnswered, okxCurrencies,
         monobankRates, monobankCurrencies, monobankRatesFresh, monobankRatesAt,
@@ -446,7 +446,7 @@ export default function ColdWallet(
         saveAddress, removeMetaMaskAddress,
         searchAllMetaMaskTokens,
 
-        loaded, syncing,
+        loaded, heldStocks, syncing,
         pricesStale, pricePending, allAssets, refresh,
 
         ...view,

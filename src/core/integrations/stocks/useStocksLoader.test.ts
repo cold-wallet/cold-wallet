@@ -283,6 +283,15 @@ describe('Binance beside CoinGecko', () => {
     expect(ask.mock.calls.length).toBeGreaterThan(30);
   });
 
+  it('is asked at once, the market-data screen waits for it; CoinGecko a little later, the coins\' prices first', async () => {
+    const ask = answers();
+    open({ needed: ['apple'] });
+    await pass(10);
+    expect([contracts.mock.calls.length, ask.mock.calls.length]).toEqual([1, 0]);
+    await pass(1_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
   it('CoinGecko asked to wait doesn\'t hold it back; its price is there on the next visit, kept with the wallet', async () => {
     answers();
     binance(7);
@@ -400,7 +409,8 @@ describe('Binance beside CoinGecko', () => {
     await pass(1_000);
     await pass(1_000);
     const before = renders;
-    for (let i = 0; i < 16; i++) await pass(BINANCE_PRICES_MS);
+    // (under the 4 minutes after which what came is saved anew)
+    for (let i = 0; i < 15; i++) await pass(BINANCE_PRICES_MS);
     // (React may draw once more to find that nothing changed)
     expect(renders).toBeLessThanOrEqual(before + 1);
   });

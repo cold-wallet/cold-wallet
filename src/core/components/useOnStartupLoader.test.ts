@@ -4,7 +4,7 @@ import useOnStartupLoader, { MarketSources, SYNC_GIVE_UP, SYNC_SCREEN_MAX } from
 const nothingYet: MarketSources = {
   binancePricesAnswered: false, binanceCurrenciesAnswered: false,
   okxPricesAnswered: false, okxCurrenciesAnswered: false,
-  fiatRatesFresh: false, pricesMissing: true, dashboardOpen: true,
+  fiatRatesFresh: false, pricesMissing: true, stockPricesComing: false, dashboardOpen: true,
 };
 const allFresh: MarketSources = {
   ...nothingYet,
@@ -48,6 +48,30 @@ describe('the market-data screen', () => {
     rerender(nothingYet);
     expect(result.current.loaded).toBe(false);
     act(() => { vi.advanceTimersByTime(SYNC_SCREEN_MAX); });
+    expect(result.current.loaded).toBe(true);
+  });
+
+  it('waits for the stocks\' prices too, when everything else is here: the total would jump just after it was shown', () => {
+    const { result, rerender } = hook({ ...allFresh, stockPricesComing: true });
+    expect(result.current).toEqual({ loaded: false, syncing: false, waited: false });
+    rerender({ ...allFresh, pricesMissing: false }); // they came
+    expect(result.current.loaded).toBe(true);
+  });
+
+  it('is not held up by a stock nobody has a price of, nor by a slow source for longer than its limit', () => {
+    const { result, rerender } = hook({ ...allFresh, stockPricesComing: true });
+    rerender(allFresh); // its sources were asked: still no price
+    expect(result.current.loaded).toBe(true);
+    const slow = hook({ ...allFresh, stockPricesComing: true });
+    act(() => { vi.advanceTimersByTime(SYNC_SCREEN_MAX - 1); });
+    expect(slow.result.current.loaded).toBe(false);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(slow.result.current.loaded).toBe(true);
+  });
+
+  it('does not come back for the first stock added once the dashboard was shown', () => {
+    const { result, rerender } = hook({ ...allFresh, pricesMissing: false });
+    rerender({ ...allFresh, stockPricesComing: true });
     expect(result.current.loaded).toBe(true);
   });
 

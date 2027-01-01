@@ -52,6 +52,8 @@ export default function useStocksLoader(
     const fromBinance = useHeldPrices({
         key: "binanceStockPrices", held: held.flatMap((s) => contractOf(s) ?? []), active, wallet, everyMs: BINANCE_PRICES_MS,
         retryMs: binanceAnswered.current ? RETRY_DELAYS_MS : BINANCE_RETRY_MS,
+        // (at once: it answers first, and the market-data screen waits for it. CoinGecko is asked about the coins before)
+        settleMs: 0,
         ask: async (names) => {
             const known = await binanceContracts();
             if (!known) return null;

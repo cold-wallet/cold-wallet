@@ -1,5 +1,6 @@
 // components/dashboard/LoadingView.tsx — market-data sync screen (new look) driven by the REAL
-// loader flags from Props (Binance / OKX / CoinGecko / Monobank). Shown until `loaded`.
+// loader flags from Props (Binance / OKX / CoinGecko / Monobank, and the stocks' prices
+// where any are held). Shown until `loaded`.
 import React from 'react';
 import type { MarketProps } from '../Props';
 
@@ -8,9 +9,10 @@ export type LoadingViewProps = Pick<MarketProps,
   | 'binancePrices' | 'binancePricesLoaded' | 'binanceCurrencies' | 'binanceCurrenciesLoaded'
   | 'okxPrices' | 'okxPricesLoaded' | 'okxCurrencies' | 'okxCurrenciesLoaded'
   | 'coinGeckoPricesLoaded' | 'coinGeckoCurrencies' | 'coinGeckoCurrenciesLoaded'
-  | 'monobankCurrencies' | 'monobankRates'>;
+  | 'monobankCurrencies' | 'monobankRates' | 'heldStocks'>;
 import { SourceMark } from './AssetIcon';
 import { sourceIconUrl } from '../../ui/assetIcons';
+import { CLASS_COLORS } from '../../ui/palette';
 
 interface Step {
   key: string;
@@ -27,6 +29,8 @@ function money(s: string | undefined): string {
 }
 
 export default function LoadingView({ props }: { props: LoadingViewProps }) {
+  const stocks = props.heldStocks;
+  const stocksDone = !!stocks && stocks.priced > 0 && !stocks.coming;
   const steps: Step[] = [
     {
       key: 'binance', label: 'Binance', tint: '#e0a82e', mark: 'B',
@@ -52,6 +56,12 @@ export default function LoadingView({ props }: { props: LoadingViewProps }) {
       done: !!props.monobankRates && !!props.monobankCurrencies,
       status: props.monobankCurrencies ? `${Object.keys(props.monobankCurrencies).length} currencies · FX rates` : 'FX rates…',
     },
+    // (each from whichever source has it: see integrations/stocks)
+    ...(stocks ? [{
+      key: 'stocks', label: 'Stocks', tint: CLASS_COLORS.stock, mark: 'S',
+      done: stocksDone,
+      status: stocksDone ? `${stocks.priced} ${stocks.priced === 1 ? 'price' : 'prices'}` : 'Stock prices…',
+    }] : []),
   ];
   const doneCount = steps.filter((s) => s.done).length;
   const pct = Math.round((doneCount / steps.length) * 100);

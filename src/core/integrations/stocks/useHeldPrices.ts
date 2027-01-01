@@ -14,7 +14,7 @@ const SLACK_MS = 5_000;
 /** what is saved serves the next visit until the first answer: no need to encrypt it anew with every price
  *  (under 5 minutes, so that each of CoinGecko's is) */
 const SAVE_MS = 4 * 60_000;
-/** the holdings of a wallet come one after another as it opens: asked for once they have settled */
+/** what is held may change a few times in a row: asked about once it has settled */
 const SETTLE_MS = 500;
 /** a click on refresh asks for no price that came less than this ago */
 const JUST_CAME_MS = 10_000;
@@ -36,7 +36,7 @@ export interface HeldPrices {
     refresh: () => Promise<void>;
 }
 
-export default function useHeldPrices({key, held, active, wallet, everyMs, retryMs, ask}: {
+export default function useHeldPrices({key, held, active, wallet, everyMs, retryMs, settleMs = SETTLE_MS, ask}: {
     /** what they are saved as */
     key: string;
     /** what is held, as the source calls it */
@@ -47,6 +47,8 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
     everyMs: number;
     /** after a failed request, one after another */
     retryMs: number[];
+    /** how long what is held is to stay the same before it is asked about */
+    settleMs?: number;
     /** The prices of `held`; one it has none for is left out. 'later': it can't be asked just now. Null: it failed. */
     ask: (held: string[], stillWanted: () => boolean) => Promise<StockPrices | 'later' | null>;
 }): HeldPrices {
@@ -139,9 +141,9 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
     const heldKey = [...held].sort().join(',');
     useEffect(() => {
         if (!active || !heldKey) return;
-        const t = setTimeout(() => void loadNow.current(), SETTLE_MS);
+        const t = setTimeout(() => void loadNow.current(), settleMs);
         return () => clearTimeout(t);
-    }, [active, heldKey]);
+    }, [active, heldKey, settleMs]);
     useInterval(() => void loadNow.current(), active && heldKey ? TICK_MS : null);
 
     const refresh = async () => {

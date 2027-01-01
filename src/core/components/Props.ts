@@ -133,6 +133,8 @@ export interface MarketProps {
     stocksOffered?: StocksOffered,
     /** the market-data screen may give way to the dashboard */
     loaded: boolean,
+    /** the stocks and funds held (null: none): how many have a price, and whether the others' may come any moment */
+    heldStocks: { priced: number, coming: boolean } | null,
     /** not every price source has answered yet (for at most a minute after the dashboard opened) */
     syncing: boolean,
     /** some price source never answered: values may rest on prices saved on an earlier visit */
