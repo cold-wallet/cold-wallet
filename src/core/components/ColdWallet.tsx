@@ -148,7 +148,7 @@ export default function ColdWallet(
     const {coinGeckoRates: savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh, refreshCoinGeckoRates} =
         useCoinGeckoRatesLoader(properties.storageFactory, refreshTracker, marketActive);
 
-    const {heldStockPrices, stockVisitPrices, stockPricesSince, stockPricePending, stockMayHavePrice, refreshStockPrices, stocksOffered} =
+    const {heldStockPrices, stockVisitPrices, stockPricesSince, stockPricePending, firstStockPriceComing, stockMayHavePrice, refreshStockPrices, stocksOffered} =
         useHeldStocks({assets: userData.assets, storageFactory: properties.storageFactory, active: marketActive,
             walletStorage: balanceStorage, walletStorageRead: balancesReadable});
 
@@ -395,13 +395,13 @@ export default function ColdWallet(
         loadBalances: loadIntegrationBalances, dropBalances: dropIntegrationBalances,
     });
 
-    const {priceService, loaded, syncing, pricesStale, pricePending, currencyOptions} = usePrices({
+    const {priceService, loaded, heldStocks, syncing, pricesStale, pricePending, currencyOptions} = usePrices({
         binancePrices, binancePricesLoaded, binancePricesAnswered, binanceCurrenciesAnswered, binanceCurrencies,
         okxPrices, okxPricesLoaded, okxPricesAnswered, okxCurrenciesAnswered, okxCurrencies,
         monobankRates, monobankCurrencies, monobankRatesFresh, monobankRatesAt,
         coinGeckoPrices, coinGeckoVisitPrices, coinGeckoCurrencies, coinGeckoPricePending,
         savedCoinGeckoRates, coinGeckoRatesAt, coinGeckoRatesFresh,
-        heldStockPrices, stockVisitPrices, stockPricePending,
+        heldStockPrices, stockVisitPrices, stockPricePending, firstStockPriceComing,
         allAssets, heldCoins,
         dashboardOpen: loggedIn && !shouldEnterPinCode && !pinSetupRequired,
     });
@@ -446,7 +446,7 @@ export default function ColdWallet(
         saveAddress, removeMetaMaskAddress,
         searchAllMetaMaskTokens,
 
-        loaded, syncing,
+        loaded, heldStocks, syncing,
         pricesStale, pricePending, allAssets, refresh,
 
         ...view,

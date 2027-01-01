@@ -14,7 +14,7 @@ const SLACK_MS = 5_000;
 /** what is saved serves the next visit until the first answer: no need to encrypt it anew with every price
  *  (under 5 minutes, so that each of CoinGecko's is) */
 const SAVE_MS = 4 * 60_000;
-/** the holdings of a wallet come one after another as it opens: asked for once they have settled */
+/** what is held may change a few times in a row: asked about once it has settled */
 const SETTLE_MS = 500;
 /** a click on refresh asks for no price that came less than this ago */
 const JUST_CAME_MS = 10_000;
@@ -32,11 +32,15 @@ export interface HeldPrices {
     cameAt: { [id: string]: number };
     /** what came of asking about each on this visit, last; not after the wallet was locked, if it is to be asked anew */
     asked: { [id: string]: 'answered' | 'failed' };
+    /** it couldn't be asked when it was to be, last: no answer is to come soon */
+    heldBack: boolean;
+    /** it had answered this wallet here before this visit: what it has no saved price of, it had none for then */
+    answeredEarlier: boolean;
     /** asks for them now */
     refresh: () => Promise<void>;
 }
 
-export default function useHeldPrices({key, held, active, wallet, everyMs, retryMs, ask}: {
+export default function useHeldPrices({key, held, active, wallet, everyMs, retryMs, settleMs = SETTLE_MS, ask}: {
     /** what they are saved as */
     key: string;
     /** what is held, as the source calls it */
@@ -47,15 +51,22 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
     everyMs: number;
     /** after a failed request, one after another */
     retryMs: number[];
+    /** how long what is held is to stay the same before it is asked about */
+    settleMs?: number;
     /** The prices of `held`; one it has none for is left out. 'later': it can't be asked just now. Null: it failed. */
     ask: (held: string[], stillWanted: () => boolean) => Promise<StockPrices | 'later' | null>;
 }): HeldPrices {
-    const [saved, save] = wallet.storage.createStorage<StockPrices>(key, () => ({}));
+    const [saved, save] = wallet.storage.createStorageNullable<StockPrices>(key);
     // those that came on this visit, over the saved ones
     const [visit, setVisit] = useState<StockPrices>({});
     const [cameAt, setCameAt] = useState<HeldPrices['cameAt']>({});
     const [asked, setAsked] = useState<HeldPrices['asked']>({});
     const prices = useMemo(() => ({...saved, ...visit}), [saved, visit]);
+    const [heldBack, setHeldBack] = useState(false);
+    // (an answer is saved also when it has no price; as it was once the wallet was open, before any answer of this visit)
+    const savedAtStart = useRef<boolean | null>(null);
+    if (active && wallet.read) savedAtStart.current ??= saved !== null;
+    const answeredEarlier = savedAtStart.current ?? saved !== null;
 
     // (the latest, for an answer that comes after a later render)
     const latest = useRef({held, active, read: wallet.read, prices, save, ask});
@@ -99,7 +110,9 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
         try {
             const ids = [...new Set(latest.current.held)].sort();
             const answer = await latest.current.ask(ids, wanted);
-            if (answer === 'later' || !mounted.current) return;
+            if (!mounted.current) return;
+            setHeldBack(answer === 'later');
+            if (answer === 'later') return;
             ids.forEach((id) => tried.current.add(id));
             const each = <T, >(of: string[], value: T) => Object.fromEntries(of.map((id) => [id, value]));
             const came = answer ? 'answered' : 'failed';
@@ -139,9 +152,9 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
     const heldKey = [...held].sort().join(',');
     useEffect(() => {
         if (!active || !heldKey) return;
-        const t = setTimeout(() => void loadNow.current(), SETTLE_MS);
+        const t = setTimeout(() => void loadNow.current(), settleMs);
         return () => clearTimeout(t);
-    }, [active, heldKey]);
+    }, [active, heldKey, settleMs]);
     useInterval(() => void loadNow.current(), active && heldKey ? TICK_MS : null);
 
     const refresh = async () => {
@@ -149,5 +162,5 @@ export default function useHeldPrices({key, held, active, wallet, everyMs, retry
         notBefore.current = 0;
         await load();
     };
-    return {prices, cameAt, asked, refresh};
+    return {prices, cameAt, asked, heldBack, answeredEarlier, refresh};
 }

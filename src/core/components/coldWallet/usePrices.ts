@@ -26,7 +26,8 @@ export type PriceSources =
     & Pick<ReturnType<typeof useMonobankLoader>, 'monobankRates' | 'monobankCurrencies' | 'monobankRatesFresh' | 'monobankRatesAt'>
     & Pick<ReturnType<typeof useCoinGeckoLoader>, 'coinGeckoPrices' | 'coinGeckoVisitPrices' | 'coinGeckoCurrencies'
         | 'coinGeckoPricePending'>
-    & Pick<ReturnType<typeof useHeldStocks>, 'heldStockPrices' | 'stockVisitPrices' | 'stockPricePending'>
+    & Pick<ReturnType<typeof useHeldStocks>, 'heldStockPrices' | 'stockVisitPrices' | 'stockPricePending'
+        | 'firstStockPriceComing'>
     & {
         /** CoinGecko's rates as they were saved (see useCoinGeckoRatesLoader) */
         savedCoinGeckoRates: Rates['coinGeckoRates'],
@@ -87,6 +88,12 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
     const pricesMissing = useMemo(
         () => allAssets.some((a) => !isPriced(a.currency, priceService, kindOf(a))),
         [allAssets, priceService]);
+    // the stocks and funds held: how many have a price, and whether the first ones of others may come any moment
+    const stocksHeld = useMemo(
+        () => [...new Set(allAssets.filter((a) => kindOf(a) === 'stock').map((a) => a.currency))], [allAssets]);
+    const unpricedStocks = stocksHeld.filter((ticker) => !isPriced(ticker, priceService, 'stock'));
+    const stockPricesComing = unpricedStocks.some((ticker) => s.firstStockPriceComing(ticker));
+    const heldStocks = stocksHeld.length ? {priced: stocksHeld.length - unpricedStocks.length, coming: stockPricesComing} : null;
     // a fiat holding's price is fresh by the source that prices it: CoinGecko's rates, or Monobank's for a
     // currency they don't have (or once they are old)
     const fiatSources: FiatSources = {
@@ -102,6 +109,7 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
         okxCurrenciesAnswered: s.okxCurrenciesAnswered,
         fiatRatesFresh,
         pricesMissing,
+        stockPricesComing,
         dashboardOpen,
     });
     // "May be outdated" only when it is true of the sum on screen, once the sources had their time at start: a
@@ -124,5 +132,5 @@ export default function usePrices({allAssets, heldCoins, dashboardOpen, ...s}: P
         return () => (sorted ??= currencyService.getCurrencyChoices());
     }, [currencyService])
 
-    return {priceService, loaded, syncing, pricesStale, pricePending, currencyOptions};
+    return {priceService, loaded, heldStocks, syncing, pricesStale, pricePending, currencyOptions};
 }

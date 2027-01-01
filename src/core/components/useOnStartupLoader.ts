@@ -1,5 +1,6 @@
 // useOnStartupLoader — when the market-data screen may give way to the dashboard, and how fresh the
 // prices are. Prices come from Binance and OKX, plus CoinGecko for coins the exchanges don't list;
+// the stocks' from sources of their own (see integrations/stocks);
 // fiat is priced by exchange rates (CoinGecko's, Monobank's where it has none). The full-screen "Syncing market data" view is only for a
 // dashboard that opens with holdings it can't price yet (a first launch, an import): prices saved
 // on an earlier visit price holdings at once and are refreshed quietly, and the screen never stays
@@ -29,6 +30,9 @@ export interface MarketSources {
     fiatRatesFresh: boolean,
     /** some holding has no price yet */
     pricesMissing: boolean,
+    /** some stock or fund held has no price yet, and its first may come any moment (they come apart from the others, a
+     *  little later: the total would jump just after it was shown) */
+    stockPricesComing: boolean,
     /** the dashboard is what the app shows (unlocked or demo, no PIN to set first) */
     dashboardOpen: boolean,
 }
@@ -37,7 +41,7 @@ export default function useOnStartupLoader(s: MarketSources) {
     const synced = s.binancePricesAnswered && s.binanceCurrenciesAnswered
         && s.okxPricesAnswered && s.okxCurrenciesAnswered
         && s.fiatRatesFresh;
-    const waiting = s.dashboardOpen && s.pricesMissing && !synced;
+    const waiting = s.dashboardOpen && ((s.pricesMissing && !synced) || s.stockPricesComing);
 
     // the dashboard has been shown: the screen is done for good
     const [shown, setShown] = useState(false);
