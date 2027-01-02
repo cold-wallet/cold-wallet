@@ -99,6 +99,26 @@ it('the total is first shown with the stocks in it', async () => {
   expect([...document.querySelectorAll('.row')].some((r) => /Apple|Nvidia|Tesla|Microsoft|Amazon|SPDR|Invesco/.test(r.textContent ?? '') && /\$\d/.test(r.textContent ?? ''))).toBe(true);
 });
 
+it('the total is the whole one at once, not rolled to from what was counted under the screen', async () => {
+  // (the demo's sources each add their part after its first render, the stocks' prices come last)
+  const proto = HTMLElement.prototype as unknown as { animate?: unknown };
+  proto.animate = vi.fn(() => ({ finished: new Promise<void>(() => undefined), cancel: () => undefined }));
+  try {
+    await openDemo();
+    expect(document.querySelector('.kpi--total')).toBeTruthy();
+    expect(document.querySelectorAll('.roll__strip')).toHaveLength(0);
+    await pass(2_000);
+    const before = document.querySelector('.kpi--total .kpi__val')?.textContent;
+    await act(async () => { answer(ApiResponse.success(200, Object.fromEntries(asked.map((c) => [c, { usd: 100, busy: true, at: Date.now() }])))); });
+    expect(screenShown()).toBe(false);
+    expect(document.querySelector('.kpi--total .kpi__val')?.textContent).not.toBe(before);
+    expect(document.querySelectorAll('.roll__strip')).toHaveLength(0);
+    expect(proto.animate).not.toHaveBeenCalled();
+  } finally {
+    delete proto.animate;
+  }
+});
+
 it('a source that doesn\'t answer holds the demo up no longer than the screen\'s limit', async () => {
   await openDemo();
   await pass(SYNC_SCREEN_MAX - 200);

@@ -12,10 +12,11 @@
 // to the newest value. One it can't roll on to (the sum in another currency, the privacy mask) is
 // shown at once. No roll on the first show, on a switch to or from the privacy mask, for
 // "<$0.01", when `subject` changes (the donut's centre showing another slice is a different value,
-// not a change), with reduced motion, off screen, in an amount cut short by "…", or past a budget of
-// strips rolling at once.
-import React, { useLayoutEffect, useRef, useState } from 'react';
+// not a change), with reduced motion, off screen, in an amount cut short by "…", past a budget of
+// strips rolling at once, or from a value nobody saw (see RollsSeen).
+import React, { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { planRoll, type RollPart } from '../../ui/roll';
+import RollsSeen from './RollsSeen';
 import { cssRect, viewHeight, viewWidth } from '../../utils/cssPixels';
 
 const DURATION_MS = 800;
@@ -79,7 +80,8 @@ function notWorthRolling(el: HTMLElement): boolean {
  * span with this class, as the total's muted cents.
  */
 export default function RollingNumber({ text, subject, centsClass }: { text: string; subject?: unknown; centsClass?: string }) {
-  const [seen, setSeen] = useState({ text, subject });
+  const inView = useContext(RollsSeen);
+  const [seen, setSeen] = useState({ text, subject, inView });
   const [roll, setRoll] = useState<Roll | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   // the newest props, for a roll that lands and goes on to them
@@ -87,9 +89,9 @@ export default function RollingNumber({ text, subject, centsClass }: { text: str
   latest.current = { text, subject };
 
   // worked out while rendering, so the new value never shows for a frame before it rolls
-  if (seen.text !== text || seen.subject !== subject) {
-    setSeen({ text, subject });
-    const same = seen.subject === subject && motionOk();
+  if (seen.text !== text || seen.subject !== subject || seen.inView !== inView) {
+    setSeen({ text, subject, inView });
+    const same = seen.subject === subject && seen.inView && motionOk();
     if (roll && same && (text === roll.to || planRoll(roll.to, text) !== null)) {
       // a roll is running: it lands first, then rolls on to this value (see the effect)
     } else {

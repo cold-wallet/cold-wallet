@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
 import RollingNumber from './RollingNumber';
+import RollsSeen from './RollsSeen';
 import HoldingRow from './HoldingRow';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import type { Valued } from '../../ui/portfolio';
@@ -149,6 +150,20 @@ describe('RollingNumber', () => {
     const { container, rerender } = render(<RollingNumber text="$10" subject="a" />);
     rerender(<RollingNumber text="$90" subject="b" />);
     expect(container.innerHTML).toBe('$90');
+  });
+
+  it('changes at once under a screen that covers it, and once that is gone: with the last change or before it. Then it rolls', () => {
+    const at = (text: string, seen: boolean) => <RollsSeen.Provider value={seen}><RollingNumber text={text} /></RollsSeen.Provider>;
+    for (const first of ['$22', '$15']) {
+      const { container, rerender, unmount } = render(at('$10', false));
+      rerender(at('$15', false));
+      expect(container.innerHTML).toBe('$15');
+      rerender(at(first, true));
+      expect(container.innerHTML).toBe(first);
+      rerender(at('$23', true));
+      expect(container.querySelector('.roll__strip')).not.toBeNull();
+      unmount();
+    }
   });
 
   it('keeps still with reduced motion', () => {
