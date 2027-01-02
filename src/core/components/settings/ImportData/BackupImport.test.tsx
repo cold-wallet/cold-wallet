@@ -11,6 +11,9 @@ import UserDataHolder from '../../../domain/UserDataHolder';
 import UserData, { UserSettings } from '../../../domain/UserData';
 import AssetDTO, { AssetType } from '../../../domain/AssetDTO';
 import type Props from '../../Props';
+import { expectLogs } from '../../../../testLogs';
+
+expectLogs(/^backup import (failed|rejected): /);
 
 function Harness({ props, onImported }: { props: Props; onImported: () => void }) {
   const state = useBackupImport(props, onImported);

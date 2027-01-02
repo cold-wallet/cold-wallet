@@ -8,6 +8,9 @@ import cypherService from './CypherService';
 import { dataImporter } from '../components/settings/ImportData';
 import { longBackupToken } from './backupToken';
 import { parseBackupToken } from './userDataValidation';
+import { expectLogs } from '../../testLogs';
+
+expectLogs(/^backup import rejected: /);
 
 const asset = (amount: string) => new AssetDTO('id-1', 'EUR', amount, 'Savings', 2, AssetType.fiat);
 const toToken = (obj: unknown) => Buffer.from(encodeURIComponent(JSON.stringify(obj)), 'ascii').toString('base64');

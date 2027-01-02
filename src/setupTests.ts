@@ -4,20 +4,46 @@
 // learn more: https://github.com/testing-library/jest-dom
 import '@testing-library/jest-dom';
 
+// A warning or an error logged that the test file doesn't expect fails the test.
+import { checkLogs, watchLogs } from './testLogs';
+watchLogs();
+afterEach(checkLogs);
+
 // Heavy application modules are mocked so that unit tests don't pull
 // in their complex dependencies during import.
 vi.mock('./core/components/ColdWallet', () => ({ default: () => 'ColdWallet' }));
 
-// React 19 deprecates `act` from `react-dom/test-utils` in favor of the
-// implementation exported directly from `react`. Older versions of
-// @testing-library/react still import the deprecated helper, which triggers a
-// warning. We shim the module so that any consumers (like the test utilities)
-// receive the new `act` implementation instead.
-vi.mock('react-dom/test-utils', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('react-dom/test-utils');
-  const { act } = await vi.importActual<typeof import('react')>('react');
-  return { ...actual, act };
-});
+// This version of @testing-library/react takes `act` from react-dom/test-utils, where it is deprecated and warns: it
+// is given React's own. (The library `require`s it: a vi.mock doesn't reach that.)
+import React from 'react';
+const required = process.getBuiltinModule('node:module').createRequire(import.meta.url);
+required('react-dom/test-utils').act = React.act;
+
+// After a waitFor or a findBy…, what the app still does with the answer waited for (its next state updates) is let
+// through before the test goes on, as later versions of the library do: else it comes "not wrapped in act(...)".
+// (A node environment has no page to test.)
+const realTimeout = globalThis.setTimeout; // (a test may have timers of its own)
+if (typeof document !== 'undefined') {
+  const { configure } = required('@testing-library/react') as typeof import('@testing-library/react');
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  configure({
+    asyncWrapper: async (wait) => {
+      const was = env.IS_REACT_ACT_ENVIRONMENT;
+      env.IS_REACT_ACT_ENVIRONMENT = false;
+      try {
+        const found = await wait();
+        await new Promise((resolve) => { realTimeout(resolve, 0); });
+        return found;
+      } finally {
+        env.IS_REACT_ACT_ENVIRONMENT = was;
+      }
+    },
+  });
+}
+
+// jsdom draws nothing: a canvas has no context to draw with, as in a browser that gives none (without jsdom's
+// "Not implemented" for each). A test that needs one gives its own.
+if (typeof HTMLCanvasElement !== 'undefined') HTMLCanvasElement.prototype.getContext = () => null;
 
 // Real Argon2id parameters cost ~64 MB and a few hundred ms per key; tests use cheap ones. Data
 // sealed this way records its own parameters, so opening it uses the same cheap ones.

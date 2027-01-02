@@ -16,6 +16,9 @@ import UserData, { UserSettings, withSettings } from '../domain/UserData';
 import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import UserDataHolder from '../domain/UserDataHolder';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
+import { expectLogs } from '../../testLogs';
+
+expectLogs(/^could not make a short backup token /, /^could not save the wallet /);
 
 // In-memory storage seeded with `initial`; `stored()` reads what the service last saved, and
 // `saveElsewhere()` replaces it the way another tab would.
@@ -422,7 +425,8 @@ describe('useUserDataService with a pass-phrase', () => {
     const { svc, saveElsewhere } = await withPhrase();
     act(() => svc().lock());
     await waitFor(() => expect(svc().unlockOptions?.methods).toEqual(['pin', 'passphrase']));
-    saveElsewhere(await sealed('1111', wallet('u2')));
+    const other = await sealed('1111', wallet('u2'));
+    await act(async () => saveElsewhere(other));
     expect(svc().unlockOptions).toEqual({ methods: ['pin'], deviceKeyMissing: false, hasPin: true, phraseSetAt: null, phraseKind: null });
   });
 

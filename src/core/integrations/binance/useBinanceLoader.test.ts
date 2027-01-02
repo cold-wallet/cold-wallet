@@ -9,6 +9,9 @@ import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFact
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^Error fetching currencies from binance: /);
 
 const { api } = vi.hoisted(() => ({
   api: { fetchBinancePrices: vi.fn(), fetchBinanceCurrencies: vi.fn(), getUserInfoAsync: vi.fn() },
@@ -349,16 +352,17 @@ describe('Binance switched on', () => {
 
   it('tells keys turned down from no answer', async () => {
     const { result } = loader();
+    const connect = (key: string) => act(() => result.current.connectBinance({ key, secret: 's' }));
     const failing = (e: unknown) => async (...a: unknown[]) => { (a[5] as OnSection)('spot', new AccountInfo(), e); };
     api.getUserInfoAsync.mockImplementationOnce(failing(Object.assign(new Error('Invalid API-key'), { code: -2015 })));
-    expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'rejected' });
+    expect(await connect('A')).toEqual({ refused: 'rejected' });
     api.getUserInfoAsync.mockImplementationOnce(failing(new TypeError('Failed to fetch')));
-    expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'no-answer' });
+    expect(await connect('A')).toEqual({ refused: 'no-answer' });
     const clock = Object.assign(new Error('Timestamp for this request is outside of the recvWindow.'), { code: -1021 });
     api.getUserInfoAsync.mockImplementationOnce(failing(clock));
-    expect(await result.current.connectBinance({ key: 'A', secret: 's' })).toEqual({ refused: 'clock' });
+    expect(await connect('A')).toEqual({ refused: 'clock' });
     api.getUserInfoAsync.mockClear();
-    expect(await result.current.connectBinance({ key: '••••', secret: 's' })).toEqual({ refused: 'letters' });
+    expect(await connect('••••')).toEqual({ refused: 'letters' });
     expect(api.getUserInfoAsync).not.toHaveBeenCalled();
     // (it passes once the clock is right)
     expect([binanceFailKind('spot', clock), binanceFailKind('funding', clock)]).toEqual(['retry', 'retry']);

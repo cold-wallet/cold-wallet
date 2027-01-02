@@ -2,6 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import useWalletCache, { decryptCached, encryptCached, importCacheKey } from './walletCache';
 import InMemoryStorage from './InMemoryStorage';
 import { isCacheKey, newCacheKey } from '../../core/utils/cacheKey';
+import { expectLogs } from '../../testLogs';
+
+expectLogs(/^storage: could not use the wallet cache key /);
 
 interface Balances { BTC: string }
 

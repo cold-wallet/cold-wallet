@@ -12,6 +12,9 @@ import UserData, { UserSettings } from '../domain/UserData';
 import UserDataHolder from '../domain/UserDataHolder';
 import type StorageFactory from '../domain/StorageFactory';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 vi.unmock('./ColdWallet');
 const { chain } = vi.hoisted(() => ({ chain: { getPublicClient: vi.fn() } }));

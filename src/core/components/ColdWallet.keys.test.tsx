@@ -15,6 +15,9 @@ import { parseBackupToken } from '../services/userDataValidation';
 import binanceApiClient, { AccountInfo, type BinanceSection } from '../integrations/binance/binanceApiClient';
 import okxApiClient from '../integrations/okx/okxApiClient';
 import monobankApiClient from '../integrations/monobank/monobankApiClient';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 /** the Monobank card's row ("UAH card", its row named "card") */
 const cardShown = () => screen.queryAllByText('card', { selector: '.row__name' }).length > 0;

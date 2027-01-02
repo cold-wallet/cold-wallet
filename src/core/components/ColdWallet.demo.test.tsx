@@ -13,6 +13,9 @@ import { buildDemoUserDataHolder, DEMO_COINS, DEMO_FIAT } from '../utils/DemoAss
 import { page } from '../utils/page';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import type StorageFactory from '../domain/StorageFactory';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');

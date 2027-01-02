@@ -11,6 +11,9 @@ import { COINGECKO_RATES, COINGECKO_RATES_INTERVAL_MS } from '../../refresh/scop
 import { stateOf } from '../../refresh/refreshState';
 import { coinGeckoFailed } from './gate';
 import { COINGECKO_FAILURE_PAUSE_MS } from '../../refresh/scopeKeys';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^Error fetching exchange rates from coingecko: /);
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 

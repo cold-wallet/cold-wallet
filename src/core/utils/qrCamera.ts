@@ -11,13 +11,15 @@ const LOOK_MS = 120;
 /** how often a camera another app is using is asked for again */
 const BUSY_MS = 3000;
 
+/** The browser can be asked about cameras at all (not on a page opened over http, nor in some apps' own browsers). */
+export const knowsCameras = (): boolean => !!navigator.mediaDevices?.getUserMedia && !!navigator.mediaDevices.enumerateDevices;
+
 /** The device has a camera a page may ask for. (Asks for no permission: what the browser says of its devices before
  *  one is given is enough to tell.) */
 export async function hasCamera(): Promise<boolean> {
-  const media = navigator.mediaDevices;
-  if (!media?.getUserMedia || !media.enumerateDevices) return false;
+  if (!knowsCameras()) return false;
   try {
-    return (await media.enumerateDevices()).some((d) => d.kind === 'videoinput');
+    return (await navigator.mediaDevices.enumerateDevices()).some((d) => d.kind === 'videoinput');
   } catch {
     return false;
   }

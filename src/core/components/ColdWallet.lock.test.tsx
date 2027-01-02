@@ -15,6 +15,9 @@ import AssetDTO, { AssetType } from '../domain/AssetDTO';
 import InMemoryStorage from '../../web/storage/InMemoryStorage';
 // named as the app's storage factory names it: called while ColdWallet renders (see LocalStorageFactory)
 import { default as WalletCacheRepository } from '../../web/storage/walletCache';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');

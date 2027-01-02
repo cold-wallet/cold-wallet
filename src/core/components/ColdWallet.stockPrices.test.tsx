@@ -22,6 +22,9 @@ import type { StockPrices } from '../integrations/stocks/stocks';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import type StorageFactory from '../domain/StorageFactory';
 import { SYNC_SCREEN_MAX } from './useOnStartupLoader';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 vi.unmock('./ColdWallet');
 

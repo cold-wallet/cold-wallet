@@ -4,6 +4,9 @@ import type { ConnectAnswer } from './connecting';
 import { CONNECT_TIMEOUT_MS } from './connecting';
 import useIntegrationSwitches from './useIntegrationSwitches';
 import { withSwitch } from './integrationKeys';
+import { expectLogs } from '../../testLogs';
+
+expectLogs(/^could not connect kraken: /);
 
 const exchange = (key: string) => ({ enabled: false, apiKey: key, apiSecret: 's', password: null, additionalSetting: null });
 const walletOf = (id: string | null, key = 'k') =>

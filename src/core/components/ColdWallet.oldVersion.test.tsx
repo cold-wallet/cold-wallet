@@ -10,6 +10,9 @@ import UserData, { UserSettings } from '../domain/UserData';
 import type { IntegrationSettingsData } from '../domain/UserData';
 import type UserDataStorageFactory from '../domain/UserDataStorageFactory';
 import { page } from '../utils/page';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');

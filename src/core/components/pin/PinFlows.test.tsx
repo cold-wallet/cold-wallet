@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import PinSetup from './PinSetup';
 import PinCodeOnLogin from '../unauthorized/PinCodeOnLogin';
 import NotLoggedIn from '../unauthorized/NotLoggedIn';
@@ -13,10 +13,12 @@ function typePin(pin: string) {
   for (const d of pin) fireEvent.click(screen.getByRole('button', { name: d }));
   fireEvent.click(screen.getByTitle('Confirm'));
 }
+/** what follows a PIN handed over is done too */
+const settled = () => act(async () => undefined);
 const status = () => screen.getByRole('status').textContent || '';
 
 describe('PinSetup', () => {
-  it('hands over the PIN only after the second entry matches', () => {
+  it('hands over the PIN only after the second entry matches', async () => {
     const onDone = vi.fn();
     render(<PinSetup title="t" onDone={onDone} />);
     expect(screen.getByText('Step 1 of 2')).toBeTruthy();
@@ -26,9 +28,10 @@ describe('PinSetup', () => {
     expect(status()).toMatch(/same PIN again/);
     typePin('2580');
     expect(onDone).toHaveBeenCalledWith('2580');
+    await settled();
   });
 
-  it('starts over from the first step when the PINs differ', () => {
+  it('starts over from the first step when the PINs differ', async () => {
     const onDone = vi.fn();
     render(<PinSetup title="t" onDone={onDone} />);
     typePin('2580');
@@ -39,9 +42,10 @@ describe('PinSetup', () => {
     typePin('1111');
     typePin('1111');
     expect(onDone).toHaveBeenCalledWith('1111');
+    await settled();
   });
 
-  it('goes back from the confirming step to the first one, and leaves only from there', () => {
+  it('goes back from the confirming step to the first one, and leaves only from there', async () => {
     const onBack = vi.fn();
     const onDone = vi.fn();
     render(<PinSetup title="t" onBack={onBack} onDone={onDone} />);
@@ -52,6 +56,7 @@ describe('PinSetup', () => {
     typePin('1111');
     typePin('1111');
     expect(onDone).toHaveBeenCalledWith('1111');
+    await settled();
   });
 
   it('leaves from the first step with Back', () => {
@@ -76,7 +81,7 @@ describe('PinSetup', () => {
 });
 
 describe('PinPad from the keyboard', () => {
-  it('takes digits, Backspace and Enter, and ignores keys typed into a text field', () => {
+  it('takes digits, Backspace and Enter, and ignores keys typed into a text field', async () => {
     const onDone = vi.fn();
     render(<><input aria-label="other" /><PinSetup title="t" onDone={onDone} /></>);
     const key = (k: string) => fireEvent.keyDown(window, { key: k });
@@ -88,6 +93,7 @@ describe('PinPad from the keyboard', () => {
     fireEvent.keyDown(window, { key: '5', ctrlKey: true }); // shortcuts are left alone
     key('Enter');
     expect(onDone).toHaveBeenCalledWith('1234');
+    await settled();
   });
 
   it('does not accept a PIN shorter than 4 digits on Enter', () => {
@@ -233,13 +239,14 @@ describe('creating a wallet', () => {
     return props;
   }
 
-  it('asks for the PIN first and creates the wallet only once it is confirmed', () => {
+  it('asks for the PIN first and creates the wallet only once it is confirmed', async () => {
     const props = welcome();
     fireEvent.click(screen.getByText('Create new wallet'));
     typePin('2580');
     expect(props.createWallet).not.toHaveBeenCalled();
     typePin('2580');
     expect(props.createWallet).toHaveBeenCalledWith('2580');
+    await settled();
   });
 
   it('stores nothing when the user goes back to the start screen', () => {
@@ -279,7 +286,7 @@ describe('creating a wallet', () => {
     expect(props.createWallet).not.toHaveBeenCalled();
   });
 
-  it('a PIN instead of the passkey; Back returns to the passkey, then to the start screen', () => {
+  it('a PIN instead of the passkey; Back returns to the passkey, then to the start screen', async () => {
     const props = welcomeWithPasskeys();
     fireEvent.click(screen.getByText('Create new wallet'));
     fireEvent.click(screen.getByText('Use a PIN instead'));
@@ -287,6 +294,7 @@ describe('creating a wallet', () => {
     typePin('2580');
     expect(props.createWallet).toHaveBeenCalledWith('2580');
     expect(props.createWalletWithPasskey).not.toHaveBeenCalled();
+    await settled();
   });
 
   it('a passkey not given: says so, and the PIN is still there', async () => {
@@ -489,7 +497,7 @@ describe('start screen over a locked wallet', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('replaces it only once the new PIN is confirmed', () => {
+  it('replaces it only once the new PIN is confirmed', async () => {
     const { props } = startOver();
     fireEvent.click(screen.getByText('Create new wallet'));
     expect(screen.getByText(/The locked wallet is replaced once you confirm it/)).toBeTruthy();
@@ -497,6 +505,7 @@ describe('start screen over a locked wallet', () => {
     expect(props.createWallet).not.toHaveBeenCalled();
     typePin('9999');
     expect(props.createWallet).toHaveBeenCalledWith('9999');
+    await settled();
   });
 });
 

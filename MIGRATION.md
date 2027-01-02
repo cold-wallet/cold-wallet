@@ -31,7 +31,7 @@ npm run test:ui      # Visual test UI (new)
 ```
 
 ### Configuration Files
-- ✅ Added: `vite.config.ts` - Main Vite configuration
+- ✅ Added: `vite.config.mts` - Main Vite configuration
 - ✅ Added: `tsconfig.node.json` - TypeScript config for Vite
 - ✅ Added: `.eslintrc.cjs` - ESLint configuration
 - ✅ Moved: `index.html` to project root
@@ -54,7 +54,7 @@ No changes needed for most imports. Vite supports:
 - Asset imports
 
 ### Polyfills
-All Node.js polyfills are configured in `vite.config.ts`:
+All Node.js polyfills are configured in `vite.config.mts`:
 - crypto → crypto-browserify
 - stream → stream-browserify
 - buffer → buffer

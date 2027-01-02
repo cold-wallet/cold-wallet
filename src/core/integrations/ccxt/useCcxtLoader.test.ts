@@ -14,6 +14,9 @@ import AssetDTO, { AssetType } from '../../domain/AssetDTO';
 import type { AccountRead } from './ccxtConnector';
 import UserData, { IntegrationSettingsData } from '../../domain/UserData';
 import { LateLoadError, OldVersionError } from '../../utils/latePart';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^refresh failed: /);
 
 const { connector } = vi.hoisted(() => ({ connector: { loadUserData: vi.fn(), getRequiredCredentials: vi.fn() } }));
 vi.mock('./ccxtConnector', () => ({ default: connector }));

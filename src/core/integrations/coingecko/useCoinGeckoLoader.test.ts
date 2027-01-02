@@ -10,6 +10,9 @@ import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import { activeUnder } from '../../refresh/refreshState';
 import { coinGeckoFailed, coinGeckoPausedFor } from './gate';
 import { makeDirectory } from './directory';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^Error fetching (currencies|prices|exchange rates) from coingecko/);
 
 const { api } = vi.hoisted(() => ({ api: { fetchCurrencies: vi.fn(), fetchPrices: vi.fn(), fetchFiatRates: vi.fn(), fetchMarketCaps: vi.fn() } }));
 vi.mock('./apiClient', () => ({ default: api }));

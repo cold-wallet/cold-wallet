@@ -1,5 +1,8 @@
 import axios from 'axios';
 import apiClient, { MARKET_PAGE_SIZE } from './apiClient';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^Error fetching market caps from coingecko: /);
 
 const coin = (id: string, symbol: string, platforms?: { [p: string]: string }) => ({ id, symbol, name: id, ...(platforms ? { platforms } : {}) });
 // (as CoinGecko lists them: in no useful order, an impostor first)
