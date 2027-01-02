@@ -39,6 +39,7 @@ import AmountText from "../dashboard/AmountText";
 import PendingValue from "../dashboard/PendingValue";
 import PriceCredit from "../dashboard/PriceCredit";
 import RollingNumber from "../dashboard/RollingNumber";
+import RollsSeen from "../dashboard/RollsSeen";
 import KpiLegend from "../dashboard/KpiLegend";
 import { useKpiLabels } from "../dashboard/useKpiLabels";
 import RefreshButton from "../dashboard/RefreshButton";
@@ -357,6 +358,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
 
     return (
         <MoneyContext.Provider value={money}>
+        <RollsSeen.Provider value={props.loaded}>
         <div className="app">
             {!props.loaded && <LoadingView props={props} />}
             {currencyOpen && (
@@ -714,6 +716,7 @@ export default function AssetsDashboard({ props, addFirst = false, onAddShown }:
                 <PriceCredit at="page" />
             </main>
         </div>
+        </RollsSeen.Provider>
         </MoneyContext.Provider>
     );
 }
