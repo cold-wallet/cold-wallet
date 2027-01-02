@@ -24,6 +24,9 @@ import binanceApiClient from '../integrations/binance/binanceApiClient';
 import okxApiClient from '../integrations/okx/okxApiClient';
 import monobankApiClient from '../integrations/monobank/monobankApiClient';
 import coinGeckoApi from '../integrations/coingecko/apiClient';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 vi.unmock('./ColdWallet');
 const { ccxtLoad } = vi.hoisted(() => ({ ccxtLoad: vi.fn() }));
@@ -111,6 +114,7 @@ async function restoreWallet(historyKey?: string, db?: HistoryDb) {
   await screen.findByText('Enter backup PIN');
   pin();
   await screen.findByTitle('Settings');
+  await moment();
   return app;
 }
 /** as the app runs for `seconds` (what is loaded shows once each of these is over) */
@@ -118,13 +122,15 @@ const run = async (seconds: number) => { for (let i = 0; i < seconds; i++) await
 /** the page's own setTimeout, kept before the tests fake it: a real wait, for work the fake clock doesn't run
  *  (the browser's crypto) */
 const realSetTimeout = globalThis.setTimeout;
+/** a moment of real time in the app, for what the browser's crypto does (the wallet saved once it is imported) */
+const moment = () => act(() => new Promise<void>((resolve) => { realSetTimeout(resolve, 20); }));
 /** Moves the clock on, in steps of a quarter of a second, each with a moment of real time for work done
  *  outside it, until `done` or `ms` have gone by on the clock (a real moment moves it as much). */
 const runUntil = async (done: () => boolean, ms: number) => {
   const end = Date.now() + ms;
   while (!done() && Date.now() + 250 <= end) {
     await pass(250);
-    await act(() => new Promise<void>((resolve) => { realSetTimeout(resolve, 20); }));
+    await moment();
   }
 };
 const pointsOf = async (store: HistoryStore, key: string) => (await store.read(key)).points;

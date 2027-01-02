@@ -1,4 +1,7 @@
 import {AssetType} from "../../domain/AssetDTO";
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^could not load (the currencies of )?(fakex|gate|gemini): /, /^could not read the .+ account of (gateio|gemini): /);
 
 // a made-up exchange: the balances it holds, and what it says of its currencies (ccxt's `type`)
 const fake = vi.hoisted(() => ({

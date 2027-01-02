@@ -5,7 +5,7 @@ import type { LockReason } from '../services/storedWallet';
 
 /** What a start page says it is. */
 interface Version {
-    /** grows with every build (see vite.config.ts); 0: not said (a dev server, a page that isn't the app) */
+    /** grows with every build (see vite.config.mts); 0: not said (a dev server, a page that isn't the app) */
     build: number;
     /** the built files it starts with; their names change with what is in them */
     files: string[];

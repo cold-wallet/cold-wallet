@@ -6,6 +6,9 @@ import { headerView, sourceView } from '../../refresh/describe';
 import inMemoryStorageFactory from '../../../web/storage/InMemoryStorageFactory';
 import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { fiat } from '../../domain/AssetDTO';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^Error fetching (rates|user data) from monobank: /);
 
 const { api, UNREADABLE } = vi.hoisted(() => ({
   api: { getUserInfo: vi.fn(), fetchMonobankRatesAndCurrencies: vi.fn() },

@@ -9,6 +9,9 @@ import StorageRepositoryFactory from '../../../web/storage/StorageRepositoryFact
 import InMemoryStorage from '../../../web/storage/InMemoryStorage';
 import ApiResponse from '../../domain/ApiResponse';
 import AssetDTO, { AssetType } from '../../domain/AssetDTO';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^Error fetching currencies from okx: /, /^could not connect OKX: /, /^failed to load okx\/(spot|sub|earn) from OKX: /);
 
 const { api } = vi.hoisted(() => ({
   api: { fetchPrices: vi.fn(), fetchCurrencies: vi.fn(), fetchSpotBalances: vi.fn(), fetchSubAccountBalances: vi.fn(),
@@ -165,17 +168,18 @@ describe('OKX switched on', () => {
     api.fetchSpotBalances.mockRejectedValue(apiError('50120'));
     api.fetchSubAccountBalances.mockResolvedValue([coin('sub', 'ETH')]);
     const { result } = loader();
-    expect(await result.current.connectOkx(keys)).toEqual({ refused: 'rejected' });
-    expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toHaveProperty('take');
+    const connect = (k: typeof keys) => act(() => result.current.connectOkx(k));
+    expect(await connect(keys)).toEqual({ refused: 'rejected' });
+    expect(await connect({ ...keys, sub: 'mine' })).toHaveProperty('take');
     api.fetchSubAccountBalances.mockRejectedValue(apiError('50120'));
-    expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'rejected' });
+    expect(await connect({ ...keys, sub: 'mine' })).toEqual({ refused: 'rejected' });
     api.fetchSpotBalances.mockRejectedValue(apiError('50102'));
-    expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'clock' });
+    expect(await connect({ ...keys, sub: 'mine' })).toEqual({ refused: 'clock' });
     api.fetchSpotBalances.mockRejectedValue(new TypeError('Failed to fetch'));
-    expect(await result.current.connectOkx({ ...keys, sub: 'mine' })).toEqual({ refused: 'no-answer' });
+    expect(await connect({ ...keys, sub: 'mine' })).toEqual({ refused: 'no-answer' });
     api.fetchSpotBalances.mockClear();
-    expect(await result.current.connectOkx({ ...keys, pass: 'пароль' })).toEqual({ refused: 'letters' });
-    expect(await result.current.connectOkx({ ...keys, key: '••••' })).toEqual({ refused: 'letters' });
+    expect(await connect({ ...keys, pass: 'пароль' })).toEqual({ refused: 'letters' });
+    expect(await connect({ ...keys, key: '••••' })).toEqual({ refused: 'letters' });
     expect(api.fetchSpotBalances).not.toHaveBeenCalled();
   });
 

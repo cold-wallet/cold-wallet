@@ -8,7 +8,7 @@ afterEach(async () => { await Promise.all(servers.splice(0).map((s) => s.close()
 
 /** the project's own preview, of a build of one page; where it answers */
 async function start(mode?: string): Promise<string> {
-  const server = await preview({ configFile: 'vite.config.ts', logLevel: 'silent', mode, build: { outDir: 'scripts/previewPage' }, preview: { port: 45_170, open: false } });
+  const server = await preview({ configFile: 'vite.config.mts', logLevel: 'silent', mode, build: { outDir: 'scripts/previewPage' }, preview: { port: 45_170, open: false } });
   servers.push(server);
   return server.resolvedUrls?.local[0].replace(/\/$/, '') as string;
 }

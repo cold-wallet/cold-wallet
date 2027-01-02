@@ -17,7 +17,7 @@ const SOURCE = `
 /** ccxt's RSA signing as it is released: built with the app's own config, class names shortened. */
 it('RSA signatures of the released build can be verified', async () => {
     const [{output}] = await build({
-        configFile: `${process.cwd()}/vite.config.ts`,
+        configFile: `${process.cwd()}/vite.config.mts`,
         logLevel: 'silent',
         plugins: [{
             name: 'entry',
@@ -25,7 +25,7 @@ it('RSA signatures of the released build can be verified', async () => {
             resolveId: (id) => id.endsWith(ENTRY) ? `\0${ENTRY}` : null,
             load: (id) => id === `\0${ENTRY}` ? SOURCE : null,
         }],
-        build: {write: false, minify: 'esbuild', sourcemap: false, lib: {entry: ENTRY, formats: ['es'], fileName: 'signing'}},
+        build: {write: false, minify: 'esbuild', sourcemap: false, rollupOptions: {onwarn: () => undefined}, lib: {entry: ENTRY, formats: ['es'], fileName: 'signing'}},
     }) as Rollup.RollupOutput[];
     // a chunk as an address to import it from, with the chunks it imports in it
     const address = (name: string): string => {

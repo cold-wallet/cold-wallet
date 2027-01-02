@@ -2,6 +2,9 @@ import axios from 'axios';
 import { RestClient } from 'okx-api';
 import { AssetType } from '../../domain/AssetDTO';
 import okxApiClient, { okxAssetPart, okxRefused, summed } from './okxApiClient';
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^not found precision for (TRY|PEN|RON|DOT)/);
 
 describe("OKX's balances", () => {
   it('what is owed is an amount below zero, and the rest is there', async () => {

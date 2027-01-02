@@ -20,6 +20,9 @@ import binanceApiClient from '../integrations/binance/binanceApiClient';
 import okxApiClient from '../integrations/okx/okxApiClient';
 import monobankApiClient from '../integrations/monobank/monobankApiClient';
 import coinGeckoApi from '../integrations/coingecko/apiClient';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 vi.unmock('./ColdWallet');
 vi.mock('../integrations/ccxt/ccxtConnector', () => ({

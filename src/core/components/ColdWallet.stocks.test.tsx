@@ -14,6 +14,9 @@ import coinGecko from '../integrations/coingecko/apiClient';
 import binanceStocks from '../integrations/stocks/binanceStocks';
 import gateStocks from '../integrations/stocks/gateStocks';
 import type { Stock, StockPrices } from '../integrations/stocks/stocks';
+import { expectLogs, NO_SOURCES } from '../../testLogs';
+
+expectLogs(NO_SOURCES);
 
 // setupTests replaces ColdWallet with a stub for the other tests; this one needs the real thing.
 vi.unmock('./ColdWallet');

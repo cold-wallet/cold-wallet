@@ -24,7 +24,7 @@ export const agentPages = (): Plugin => {
       const server = await createServer({
         root, configFile: false, appType: 'custom', logLevel: 'error', plugins: [react()],
         resolve: { alias: { '@': path.resolve(root, 'src') } },
-        server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] },
+        server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] },
       });
       try {
         const from = await server.ssrLoadModule('/src/forAgents.tsx') as Pages;

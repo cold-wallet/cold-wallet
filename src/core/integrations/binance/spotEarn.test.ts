@@ -1,5 +1,8 @@
 import AssetDTO, {crypto} from "../../domain/AssetDTO";
 import BinanceCurrencyResponse from "./BinanceCurrencyResponse";
+import { expectLogs } from '../../../testLogs';
+
+expectLogs(/^not found precision for LDNEW/, /^could not load (Flexible Simple Earn|which Binance coins are money)/);
 
 // the API service is replaced: each test says what spot and Flexible Simple Earn answer
 const api = vi.hoisted(() => ({
