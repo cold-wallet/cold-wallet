@@ -32,6 +32,11 @@ describe('the coin directory', () => {
       'big-pump', 'the-ticker-is-eth', '=pump-fun', '=ethereum', 'rndr-impostor', '=weth', 'polygon-weth', 'ape-3', '=apecoin']);
   });
 
+  it('GRAM and TON are the same coin, renamed, whatever else goes by that name', () => {
+    const made = makeDirectory([coin('gram-impostor', 'gram'), coin('the-open-network', 'gram'), coin('ton-impostor', 'ton')], { 'gram-impostor': 1e12 });
+    expect([made.currencies.GRAM.id, made.currencies.TON.id]).toEqual(['the-open-network', 'the-open-network']);
+  });
+
   it('made again with other market caps: just as it would be made of the list', () => {
     const capsSets: (MarketCaps | null)[] = [null, {}, { 'pump-fun': 9e8 }, { 'big-pump': 1, 'pump-fun': 1 }, { 'ape-3': 7, 'polygon-weth': 9e12, 'rndr-impostor': 3 },
       { apecoin: 5e8, 'pump-fun': 9e8, 'the-ticker-is-eth': 1e13 }];
